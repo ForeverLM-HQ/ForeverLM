@@ -33,6 +33,24 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.0.22 (build 340) — 2026-11-28
+
+**Highlights:**
+- **Repeated source lookups share a row in Chat.** The work log groups repeated searches and source loads, shows how many calls ran, and keeps failed calls visible.
+
+## 1.0.21 (build 339) — 2026-11-28
+
+**Highlights:**
+- **Click a Board card to open it; its time comes from your calendar.**
+- **See what your scheduled tasks came up with.**
+
+- **Click a Board card to open it.** Like a card in Trello, it opens to its title and notes, its list, a due date, its links and a Chat About This button. The status circles are gone from the cards: the column already says where a card is.
+- **Time on a Board card comes from your calendar.** Open a card and click **Plan a Session** to put a block for it on the Mac's Calendar; its notes link the card. A card shows the time its past sessions add up to, and its detail lists every session. A card that names one of the quarter's objectives counts toward the quarter in **Plan**. Clicking the card's link in Calendar opens the card.
+- **See what your scheduled tasks came up with.** The Tasks pane has a **Results** view: every chat a task wrote, newest first and grouped by day, with the first lines of what it found and the notebook it is in. Right-click one and choose **Add to Board** to make it a card linked to that chat.
+- **Settings has a Learning group.** Day, Quick assistant, Think first and Context moved out of **Chat**, which now shows only the chat models.
+- **Billing says when ForeverLM is unlocked.** A paid or comped account now sees a green “ForeverLM is unlocked” and why. While your free days run, the strip shows how many are left above your avatar; click it for Billing.
+- **A paper added from Browser gets its PDF from the tab** when the publisher turns the app's own download away, as medRxiv does. The Reader shows “Downloading the paper…” meanwhile, and no longer tells you to save a paper that is already in your library.
+
 ## 1.0.20 (build 338) — 2026-11-28
 
 **Highlights:**
