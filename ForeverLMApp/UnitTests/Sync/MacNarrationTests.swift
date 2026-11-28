@@ -270,6 +270,48 @@ struct MacNarrationTests {
         #expect(try rig.serverRoles() == [NarrationSatellites.role(model: Self.model, voice: "rex")])
     }
 
+    @Test("Chunks go up as they are written, before the manifest: nothing points at them yet, and the finished narration sends only its manifest")
+    func chunksGoUpAhead() async throws {
+        let rig = try await Rig()
+        defer { rig.cleanUp() }
+        let before = rig.contentRecords()
+        let bodies = ["one", "two", "three"]
+        for (index, body) in bodies.enumerated() {
+            _ = try SyncedArticleAudioStore.saveChunk(Data(body.utf8), sourceID: "src-1", index: index, fileExtension: "mp3")
+        }
+        #expect(try await Self.eventually { rig.contentRecords() == before + bodies.count }, "every chunk is on the server while the narration is still being made")
+        #expect(try await rig.pointers().isEmpty, "nothing names a chunk before its manifest")
+        try await rig.send()
+        #expect(try rig.serverRoles().isEmpty)
+
+        let manifest = SyncedArticleAudioManifest(
+            schemaVersion: SyncedArticleAudioManifest.schemaVersion, sourceID: "src-1", title: "Source", subtitle: nil, sourceType: "article",
+            sourceURL: "https://example.org/src-1", provider: "xai", model: Self.model, voice: "rex", voiceLabel: "Rex",
+            contentSignature: "sig", totalCharacters: 11, createdAt: Self.created,
+            chunks: bodies.enumerated().map { index, body in
+                .init(index: index, fileName: SyncedArticleAudioStore.chunkFileName(index: index, fileExtension: "mp3"), byteCount: body.utf8.count, text: nil)
+            },
+            sourceTextFileName: nil, generatedOnPlatform: "macos"
+        )
+        try SyncedArticleAudioStore.saveManifest(manifest)
+        #expect(try await Self.eventually { try await rig.pointers()["src-1"] != nil })
+        #expect(rig.contentRecords() == before + bodies.count + 1, "the finished narration sent its manifest and no chunk again")
+        try await rig.send()
+        let file = try #require(try rig.serverNarrations().values.first)
+        #expect(file.children.compactMap(\.key) == bodies.indices.map { SyncedArticleAudioStore.chunkFileName(index: $0, fileExtension: "mp3") })
+        #expect(try M.onServer(rig.a, file))
+    }
+
+    @Test("A chunk of a source this Mac does not narrate is not sent ahead")
+    func noChunkAheadForASourceNotNarratedHere() async throws {
+        let rig = try await Rig()
+        defer { rig.cleanUp() }
+        let before = rig.contentRecords()
+        _ = try SyncedArticleAudioStore.saveChunk(Data("overview".utf8), sourceID: "art-overview", index: 0, fileExtension: "mp3")
+        try await Task.sleep(nanoseconds: 500_000_000)   // long enough for a send ahead, if one were started
+        #expect(rig.contentRecords() == before)
+    }
+
     @Test("A source the Mac does not hold as the learner's own keeps its narration here: a copy in a team, an id nobody holds")
     func staysOnTheMac() async throws {
         let rig = try await Rig()

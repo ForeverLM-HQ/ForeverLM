@@ -191,6 +191,13 @@ actor MacNarrationLibrary {
     private var waiting: [String] = []
     private var queued: Set<String> = []
     private var draining = false
+    /// Chunks of narrations being made here, sent ahead of their manifest in the order they were written.
+    private var ahead: [AheadChunk] = []
+    /// Per source, the chunks sent ahead that have not gone up yet (queued or in flight).
+    private var aheadPending: [String: Int] = [:]
+    /// `publish` calls waiting for a source's chunks sent ahead to settle.
+    private var aheadWaiters: [String: [CheckedContinuation<Void, Never>]] = [:]
+    private var sendingAhead = false
     private var carrying = false
     /// The carry ran in this launch, or the store says it is done: it is not looked for again until the next.
     private var carryRan = false
@@ -213,6 +220,7 @@ actor MacNarrationLibrary {
                 materialize: { manifest, progress in try await library.materialize(manifest, onProgress: progress) },
                 adopt: { sourceID in await library.refresh(only: sourceID) },
                 saved: { sourceID in Task(priority: .utility) { await library.refresh(only: sourceID) } },
+                chunkSaved: { sourceID, chunk in library.sendAhead(sourceID: sourceID, chunk: chunk) },
                 removed: { sourceID in library.removeNarration(sourceID: sourceID) }
             )
         }
@@ -319,14 +327,24 @@ actor MacNarrationLibrary {
         case .awaiting:
             for id in uploads { await publishLoggingFailure(sourceID: id) }
         case .background:
-            queueUploads(uploads)
+            // One source asked for by name is a narration just finished here: it goes before a full pass's backlog.
+            queueUploads(uploads, first: sourceID != nil)
         }
     }
 
     /// Sends narrations in the background one at a time, in the order they were asked for, so a pass that finds
     /// hundreds (what the carry from iCloud Drive brings) keeps one narration's chunks in flight, not every one's.
-    private func queueUploads(_ ids: [String]) {
-        for id in ids where queued.insert(id).inserted { waiting.append(id) }
+    /// `first` puts them at the head of the line: the narration the learner just made, which another device may be
+    /// waiting to play, never waits behind a carried library.
+    private func queueUploads(_ ids: [String], first: Bool = false) {
+        for id in ids {
+            if queued.insert(id).inserted {
+                if first { waiting.insert(id, at: 0) } else { waiting.append(id) }
+            } else if first, let place = waiting.firstIndex(of: id), place > 0 {
+                waiting.remove(at: place)
+                waiting.insert(id, at: 0)
+            }
+        }
         guard !draining, !waiting.isEmpty else { return }
         draining = true
         Task(priority: .utility) { [self] in await drainUploads() }
@@ -391,6 +409,9 @@ actor MacNarrationLibrary {
         let hash = SyncIdentity.sha256Hex(bytes)
         guard attempts[sourceID].map({ $0.hash != hash || clock().timeIntervalSince($0.at) >= Self.retryAfter }) != false else { return false }
         attempts[sourceID] = (hash, clock())
+        // The chunks sent ahead while the narration was made are acknowledged first, so the uploads below find
+        // them in the ledger and send nothing again; only a chunk that did not get up goes now.
+        await aheadSettled(sourceID)
 
         guard let view = try await Self.views(sourceIDs: [sourceID], session: session)[sourceID] else { return false }
         let zone = try await Self.contentZone(session)
@@ -431,6 +452,95 @@ actor MacNarrationLibrary {
         NarrationFolder.writePointer(file.hash, sourceID: sourceID)
         await session.wrote()
         return true
+    }
+
+    // MARK: - Sending chunks ahead
+
+    /// A chunk of a narration being made here and where it was written.
+    struct AheadChunk: Sendable {
+        let sourceID: String
+        let file: URL
+    }
+
+    /// A chunk of a narration being made here was written: it goes up now, as the `audioChunk` satellite the
+    /// finished narration will name, so that once the manifest is saved only the manifest and the pointer are left.
+    /// Waiting for the whole narration first held a 48-chunk paper back for two and a half minutes after its last
+    /// chunk (2026-11-27), long enough for the iPhone to find nothing and make it again. Bytes before pointer still
+    /// holds (§3.5.30 rule 2): nothing names a chunk until the manifest that lists it is acknowledged. A chunk of a
+    /// source this Mac does not narrate (a space's copy, an audio overview's carrier) is not sent, and one whose
+    /// narration is never finished is an unreachable satellite the maintenance sweep collects.
+    nonisolated func sendAhead(sourceID: String, chunk: URL) {
+        Task(priority: .utility) { [self] in await queueAhead(AheadChunk(sourceID: sourceID, file: chunk)) }
+    }
+
+    private func queueAhead(_ chunk: AheadChunk) {
+        // A publish already under way for the source sends every chunk it names itself.
+        guard !removals.contains(chunk.sourceID), !uploading.contains(chunk.sourceID) else { return }
+        ahead.append(chunk)
+        aheadPending[chunk.sourceID, default: 0] += 1
+        guard !sendingAhead else { return }
+        sendingAhead = true
+        Task(priority: .utility) { [self] in await drainAhead() }
+    }
+
+    /// Sends the chunks ahead a few at a time, in the order they were written, until none is left.
+    private func drainAhead() async {
+        while !ahead.isEmpty {
+            let window = Array(ahead.prefix(Self.width))
+            ahead.removeFirst(window.count)
+            await sendAhead(window)
+            for chunk in window { settleAhead(chunk.sourceID) }
+        }
+        sendingAhead = false
+    }
+
+    /// One chunk of `sourceID` sent ahead went up or failed: the last one lets a waiting `publish` go on.
+    private func settleAhead(_ sourceID: String) {
+        let left = (aheadPending[sourceID] ?? 1) - 1
+        guard left <= 0 else {
+            aheadPending[sourceID] = left
+            return
+        }
+        aheadPending[sourceID] = nil
+        for waiter in aheadWaiters.removeValue(forKey: sourceID) ?? [] { waiter.resume() }
+    }
+
+    /// Returns once every chunk of `sourceID` sent ahead has gone up or failed.
+    private func aheadSettled(_ sourceID: String) async {
+        guard (aheadPending[sourceID] ?? 0) > 0 else { return }
+        await withCheckedContinuation { aheadWaiters[sourceID, default: []].append($0) }
+    }
+
+    /// Uploads one window of chunks as their sources' `audioChunk` satellites. A chunk that fails is logged and
+    /// left to `publish`, which sends every chunk the ledger does not show acknowledged.
+    private func sendAhead(_ window: [AheadChunk]) async {
+        guard let session = await session() else { return }
+        let narrated: [String: MacNarrationView]
+        let zone: BlobZone
+        do {
+            narrated = try await Self.views(sourceIDs: Array(Set(window.map(\.sourceID))).sorted(), session: session)
+            zone = try await Self.contentZone(session)
+        } catch {
+            Self.logger.error("Narration chunks were not sent ahead: \(String(describing: error), privacy: .public)")
+            return
+        }
+        let sending = window.filter { narrated[$0.sourceID] != nil && !removals.contains($0.sourceID) }
+        let blobs = session.blobs
+        await withTaskGroup(of: Void.self) { group in
+            for chunk in sending {
+                group.addTask {
+                    do {
+                        let body = try Data(contentsOf: chunk.file, options: .mappedIfSafe)
+                        _ = try await blobs.upload(
+                            body, owner: chunk.sourceID, ownerType: .source, role: NarrationSatellites.chunkRole,
+                            mime: NarrationSatellites.chunkMime(fileName: chunk.file.lastPathComponent), encoding: .identity, into: zone
+                        )
+                    } catch {
+                        Self.logger.error("A narration chunk was not sent ahead: \(String(describing: error), privacy: .public)")
+                    }
+                }
+            }
+        }
     }
 
     // MARK: - Playing

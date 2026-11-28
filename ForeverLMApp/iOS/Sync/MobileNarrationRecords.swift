@@ -102,19 +102,34 @@ actor MobileNarrationLibrary {
     /// A failed upload is tried again no sooner than this.
     private static let retryAfter: TimeInterval = 60
 
+    /// How long a Listen waits for the round that asks the server before it takes the replica's word.
+    static let catchUpWait: Duration = .seconds(8)
+    /// A round asked for this recently is fresh enough: an automatic pass over many sources asks once.
+    static let catchUpFreshFor: TimeInterval = 15
+    /// A narration of files another device was playing this recently is one on its way here.
+    static let onItsWayWithin: TimeInterval = 20 * 60
+    /// How long a Listen waits for a narration on its way before it makes one itself.
+    static let onItsWayWait: Duration = .seconds(180)
+
     nonisolated let folder: Folder
     private let session: @Sendable () async -> Session?
     private let clock: @Sendable () -> Date
+    /// One sync round, waited for at most the given time (`MobileSyncSession.catchUp`).
+    private let catchUpRound: @Sendable (Duration) async -> Void
     private var tail: Task<Void, Never>?
     private var waitingForFullPass = false
     private var uploading: Set<String> = []
     private var attempts: [String: (hash: String, at: Date)] = [:]
     private var refused: [String: String] = [:]
+    private var catchingUp: Task<Void, Never>?
+    private var lastCatchUp: Date?
 
-    init(folder: Folder, session: @escaping @Sendable () async -> Session?, clock: @escaping @Sendable () -> Date = { Date() }) {
+    init(folder: Folder, session: @escaping @Sendable () async -> Session?, clock: @escaping @Sendable () -> Date = { Date() },
+         catchUp: @escaping @Sendable (Duration) async -> Void = { await MobileSyncSession.startIfEnabled()?.catchUp(within: $0) }) {
         self.folder = folder
         self.session = session
         self.clock = clock
+        catchUpRound = catchUp
     }
 
     private static func currentSession() async -> Session? {
@@ -129,9 +144,119 @@ actor MobileNarrationLibrary {
             return SyncedArticleAudioWorkingFolder(
                 root: library.folder.root,
                 materialize: { manifest, progress in try await library.materialize(manifest, onProgress: progress) },
-                adopt: { sourceID in await library.refresh(only: sourceID) }
+                adopt: { sourceID in await library.adopt(sourceID: sourceID) }
             )
         }
+    }
+
+    // MARK: - Finding what another device made
+
+    /// Lays down the narration the replica names for `sourceID`, and when it names none, asks the server first and
+    /// looks again: the Mac's pointer may be on the server while this phone's replica has not fetched it (a push
+    /// coalesced, a foreground round still running), and taking the replica's word made the narration a second
+    /// time (2026-11-27). The round is bounded (`catchUpWait`) and shared, and one asked for a moment ago is not
+    /// asked again.
+    func adopt(sourceID: String) async {
+        await refresh(only: sourceID)
+        guard !Self.holdsNarration(sourceID) else { return }
+        await catchUp()
+        await refresh(only: sourceID)
+    }
+
+    /// Waits for a narration another device is known to be making or sending: the learner's `ReadingState.listen`
+    /// for the source names a narration of files (a text signature, no Apple voice offset) played in the last
+    /// `onItsWayWithin`, and this phone holds none. A Mac sends a narration's pointer only once its chunks are up,
+    /// so for a while after it finishes the account knows of the narration only through its playing. Rechecks
+    /// when a sync round updates the replica and stops after `onItsWayWait`.
+    func awaitNarrationOnItsWay(
+        sourceID: String, waiting: @Sendable () async -> Void
+    ) async -> SyncedArticleAudioManifest? {
+        if let manifest = SyncedArticleAudioStore.publishedManifest(sourceID: sourceID) { return manifest }
+        guard await replicaNamesNoNarration(sourceID), await isOnItsWay(sourceID) else { return nil }
+        let (changes, change) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let center = NotificationCenter.default
+        let observer = center.addObserver(forName: .mobileReplicaDidChange, object: nil, queue: nil) { _ in
+            change.yield()
+        }
+        let timer = Task {
+            try? await Task.sleep(for: Self.onItsWayWait)
+            change.finish()
+        }
+        defer {
+            center.removeObserver(observer)
+            timer.cancel()
+        }
+
+        await waiting()
+        // Check once after subscribing to cover a round that finished during the lookups above.
+        change.yield()
+        for await _ in changes {
+            guard !Task.isCancelled else { return nil }
+            await refresh(only: sourceID)
+            if let manifest = SyncedArticleAudioStore.publishedManifest(sourceID: sourceID) { return manifest }
+            guard await replicaNamesNoNarration(sourceID) else { return nil }
+        }
+        return nil
+    }
+
+    /// Whether the replica names no narration for `sourceID` in any copy this phone holds.
+    private func replicaNamesNoNarration(_ sourceID: String) async -> Bool {
+        guard let session = await session() else { return false }
+        do {
+            return try await Self.replicaViews(sourceIDs: [sourceID], writer: session.writer)[sourceID]?.file == nil
+        } catch {
+            Self.logger.error("Reading a source's narration record failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// Whether the replica's `ReadingState.listen` for `sourceID` says another device played a narration of files
+    /// recently.
+    private func isOnItsWay(_ sourceID: String) async -> Bool {
+        guard let session = await session() else { return false }
+        do {
+            let state = try await session.satellites.projection.envelope(
+                .readingState, id: SyncIdentity.readingStateID(targetID: sourceID), zoneKey: MobileProjection.libraryKey
+            )
+            var leftBy: String?
+            if case .value(let stamp)? = state?.stamps["listen"] { leftBy = stamp.deviceID }
+            return Self.isOnItsWay(listen: state?.fields["listen"], leftBy: leftBy, thisDevice: session.writer.deviceID, now: clock())
+        } catch {
+            Self.logger.error("Reading where the learner left a narration failed: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    /// The rule `awaitNarrationOnItsWay` waits on: `listen` (`{globalTime, appleCharacterOffset?,
+    /// contentSignature?, at}`) names the text a narration was made from, was not left by an Apple voice (which
+    /// makes no files to send), was saved within `onItsWayWithin` of `now`, and was left by another device
+    /// (`leftBy`, the device of the field's stamp): this phone's own opening, played while a generation it then
+    /// stopped was under way, is not a narration on its way.
+    static func isOnItsWay(listen: SyncJSON?, leftBy: String?, thisDevice: String, now: Date) -> Bool {
+        guard let listen, let leftBy, leftBy != thisDevice, listen["contentSignature"]?.stringValue?.isEmpty == false,
+              listen["appleCharacterOffset"] == nil, let at = listen["at"]?.int64Value else { return false }
+        let age = now.timeIntervalSince(SyncTime.date(milliseconds: at))
+        return age >= -60 && age <= onItsWayWithin
+    }
+
+    /// A narration this phone would play: the manifest the audio store reads is in the folder.
+    private static func holdsNarration(_ sourceID: String) -> Bool {
+        SyncedArticleAudioStore.publishedManifest(sourceID: sourceID) != nil
+    }
+
+    /// One bounded round for every caller at once, and none when one was asked for a moment ago.
+    private func catchUp() async {
+        if let catchingUp {
+            await catchingUp.value
+            return
+        }
+        if let lastCatchUp, clock().timeIntervalSince(lastCatchUp) < Self.catchUpFreshFor { return }
+        let round = catchUpRound
+        let task = Task { await round(Self.catchUpWait) }
+        catchingUp = task
+        await task.value
+        catchingUp = nil
+        lastCatchUp = clock()
     }
 
     // MARK: - Reconciling

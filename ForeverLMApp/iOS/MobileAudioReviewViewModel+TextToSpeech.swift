@@ -296,17 +296,30 @@ extension MobileAudioReviewViewModel {
         return manifest
     }
 
-    /// Audio another device has published for this source, waited for briefly
-    /// when CloudDocs has announced it but not delivered it yet, and entered
-    /// into the library exactly as a generation here would be. nil means the
-    /// account has no narration for this source and generating is the only way.
+    /// Audio another device has published for this source, entered into the
+    /// library exactly as a generation here would be. The replica is asked,
+    /// then the server (a bounded round, for a pointer this phone has not
+    /// fetched yet), and when another device was heard playing a narration of
+    /// this source that has not arrived — a Mac sends the pointer only once its
+    /// chunks are up — the narration is waited for, a few minutes at most, with
+    /// `onDetail` saying so. nil means the account has no narration for this
+    /// source and generating is the only way.
     private func adoptPublishedSyncedAudioIfAvailable(
-        for source: MobileCloudSource
-    ) async -> MobileAudioItem? {
+        for source: MobileCloudSource,
+        onDetail: @escaping @MainActor (String) -> Void
+    ) async throws -> MobileAudioItem? {
+        try Task.checkCancellation()
         let sourceID = source.id
-        let manifest = await Task.detached(priority: .userInitiated) {
+        var manifest = await Task.detached(priority: .userInitiated) {
             await SyncedArticleAudioStore.awaitPublishedManifest(sourceID: sourceID)
         }.value
+        try Task.checkCancellation()
+        if manifest == nil, SyncedArticleAudioStore.workingFolder != nil {
+            manifest = await MobileNarrationLibrary.shared.awaitNarrationOnItsWay(sourceID: sourceID) {
+                await onDetail("Waiting for the narration your other device made…")
+            }
+        }
+        try Task.checkCancellation()
         guard let manifest else { return nil }
         return publishGeneratedTextToSpeechManifest(manifest, sourceID: sourceID)
     }
@@ -380,7 +393,10 @@ extension MobileAudioReviewViewModel {
 
         do {
             let item: MobileAudioItem
-            if let published = await adoptPublishedSyncedAudioIfAvailable(for: source) {
+            let detailSourceID = source.id
+            if let published = try await adoptPublishedSyncedAudioIfAvailable(for: source, onDetail: { [weak self] detail in
+                self?.backgroundTextToSpeechDetails[detailSourceID] = detail
+            }) {
                 // Another device already narrated this source; the list was
                 // behind. A Listen tap plays it the way a cache hit would, and
                 // a prepare-only request simply has its answer.
@@ -715,12 +731,15 @@ extension MobileAudioReviewViewModel {
         }
 
         // Audio another device already published for this source outranks any
-        // generation: the library's manifest walk may simply not have caught
-        // up with it. Waiting here is only ever spent on audio CloudDocs has
-        // announced, and it is what stands between a stale list and paying for
+        // generation: the replica may simply not have fetched its pointer yet,
+        // or the other device may still be sending it. Waiting here is only
+        // ever spent on audio the server or the learner's own listening says
+        // exists, and it is what stands between a stale replica and paying for
         // the same narration twice.
         textToSpeechPreparationDetail = "Checking iCloud for existing audio…"
-        if let published = await adoptPublishedSyncedAudioIfAvailable(for: source) {
+        if let published = try await adoptPublishedSyncedAudioIfAvailable(for: source, onDetail: { [weak self] detail in
+            self?.textToSpeechPreparationDetail = detail
+        }) {
             generationSucceeded = true
             guard autoplay, !MobileRealtimeVoice.controller.isActive else { return }
             await play(published)

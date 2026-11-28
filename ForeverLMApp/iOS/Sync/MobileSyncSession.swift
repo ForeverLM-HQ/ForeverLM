@@ -148,6 +148,26 @@ actor MobileSyncSession {
         await loop.wrote(dueIn: seconds)
     }
 
+    /// A round now, waited for no longer than `timeout`: what the phone asks before it spends on something
+    /// another device may already have made and the replica has not fetched yet (a narration the Mac finished a
+    /// moment ago, whose push was coalesced or is still on its way). A round slower than that goes on by itself;
+    /// a round already running is the one waited for (`SyncCoordinator.syncNow`). Returns early when the caller
+    /// is cancelled.
+    nonisolated func catchUp(within timeout: Duration) async {
+        let coordinator = coordinator
+        let (finished, finish) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        Task(priority: .userInitiated) {
+            await coordinator.runRound()
+            finish.yield()
+        }
+        let timer = Task {
+            try? await Task.sleep(for: timeout)
+            finish.yield()
+        }
+        for await _ in finished { break }
+        timer.cancel()
+    }
+
     /// A CloudKit push of the library container, with the database it came from.
     func handlePush(from database: CloudDatabaseScope) async {
         await coordinator.handleRemoteNotification(from: database)

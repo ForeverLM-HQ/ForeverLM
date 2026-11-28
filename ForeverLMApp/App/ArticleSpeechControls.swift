@@ -845,12 +845,15 @@ struct ArticleSpeechListenMenuItem: View {
     let article: StudioArticle
 
     var body: some View {
-        if ArticleSpeechContent.canAttemptRead(article), !speech.hasListeningUnderWay(for: article.id) {
+        let canListen = ArticleSpeechContent.canAttemptRead(article)
+        let hasPaperToRead = article.sourceType == .paper && article.cachedHasUsablePDF
+        if !speech.hasListeningUnderWay(for: article.id), canListen || hasPaperToRead {
             Button {
                 speech.listen(to: article)
             } label: {
-                Label("Listen", systemImage: "speaker.wave.2")
+                Label(canListen ? "Listen" : "Listen (text not ready)", systemImage: "speaker.wave.2")
             }
+            .disabled(!canListen)
             .help("Listen to this source")
         }
     }

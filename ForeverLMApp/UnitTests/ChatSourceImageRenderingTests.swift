@@ -5,8 +5,8 @@ import WebKit
 
 /// The chat transcript is a web page. These tests load the real message
 /// template into a WKWebView and check the picture pipeline in it: the
-/// Markdown image the tool asked the assistant to paste becomes a figure with a
-/// Copy button, waits for the app to supply bytes, and either shows them or
+/// Markdown image the tool asked the assistant to paste becomes a figure,
+/// waits for the app to supply bytes, and either shows them or
 /// says the picture is unavailable.
 @Suite("Chat source image rendering")
 struct ChatSourceImageRenderingTests {
@@ -51,8 +51,7 @@ struct ChatSourceImageRenderingTests {
             "document.querySelector('figure.source-image-figure img').alt"
         ) as? String
         #expect(alt == "Figure 3-4 (page 9)")
-        // Copy appears with the picture: there is nothing to copy until the
-        // app has supplied the bytes.
+        // The figure has no inline Copy control.
         let copyButtons = try await webView.evaluateJavaScript(
             "document.querySelectorAll('figure.source-image-figure .source-image-copy').length"
         ) as? Int
@@ -95,10 +94,11 @@ struct ChatSourceImageRenderingTests {
             "document.querySelector('img[data-source-image=\"\(Self.token)\"]').draggable"
         ) as? Bool
         #expect(draggable == true)
-        let copyLabel = try await webView.evaluateJavaScript(
-            "document.querySelector('img[data-source-image=\"\(Self.token)\"]').closest('figure').querySelector('.source-image-copy').textContent"
-        ) as? String
-        #expect(copyLabel == "Copy")
+        // The Mac's context menu owns Copy after the picture resolves.
+        let inlineCopyButtons = try await webView.evaluateJavaScript(
+            "document.querySelector('img[data-source-image=\"\(Self.token)\"]').closest('figure').querySelectorAll('.source-image-copy').length"
+        ) as? Int
+        #expect(inlineCopyButtons == 0)
 
         let unavailable = try await webView.evaluateJavaScript(
             "document.querySelector('img[data-source-image=\"\(other)\"]').closest('figure').classList.contains('source-image-unavailable')"

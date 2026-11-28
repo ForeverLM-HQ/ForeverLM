@@ -797,6 +797,9 @@ enum SyncedArticleAudioStore {
             .appendingPathComponent(chunkFileName(index: index, fileExtension: fileExtension))
         try createAudioDirectory(at: url.deletingLastPathComponent())
         try data.write(to: url, options: .atomic)
+        // A generation-2 Mac sends each chunk up as it lands, so the narration reaches the other devices
+        // moments after its last chunk rather than after a whole second pass of uploads.
+        workingFolder?.chunkSaved?(sourceID, url)
         return SyncedArticleAudioManifest.Chunk(
             index: index,
             fileName: url.lastPathComponent,
@@ -1416,6 +1419,9 @@ struct SyncedArticleAudioWorkingFolder: Sendable {
     let adopt: @Sendable (String) async -> Void
     /// A manifest was saved for a source: its narration is finished here.
     var saved: (@Sendable (String) -> Void)?
+    /// A chunk of a narration being made here was written (the source, the chunk file): it may go up as a
+    /// satellite before the narration is finished, so only the manifest and the pointer are left at the end.
+    var chunkSaved: (@Sendable (String, URL) -> Void)?
     /// The learner removed a source's narration: the replica's pointer goes too, or it would be laid down again.
     var removed: (@Sendable (String) -> Void)?
 }

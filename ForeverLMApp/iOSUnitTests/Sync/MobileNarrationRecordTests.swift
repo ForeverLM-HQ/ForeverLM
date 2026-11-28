@@ -401,6 +401,80 @@ struct MobileNarrationRecordTests {
         #expect(try (0 ..< 3).map { try Self.chunkText(after, $0) } == ["new one", "new two", "new three"])
     }
 
+    // MARK: - Asking before making one
+
+    @Test("A replica that names no narration asks the server once before it is believed, and not again a moment later")
+    func asksTheServerBeforeGenerating() async throws {
+        let rig = try await Rig()
+        defer { rig.cleanUp() }
+        let asked = AskLog()
+        let writer = rig.writer, satellites = rig.phone.satellites
+        let asking = MobileNarrationLibrary(folder: .init(root: rig.root.appendingPathComponent("asking", isDirectory: true)),
+                                            session: { (writer: writer, satellites: satellites) }, catchUp: { _ in await asked.add() })
+        rig.use(asking)
+        #expect(await SyncedArticleAudioStore.awaitPublishedManifest(sourceID: "src-1") == nil)
+        #expect(await asked.count == 1, "the server is asked before the phone makes a narration")
+        #expect(await SyncedArticleAudioStore.awaitPublishedManifest(sourceID: "src-1") == nil)
+        #expect(await asked.count == 1, "a round asked for a moment ago is not asked for again")
+    }
+
+    @Test("A pending narration is adopted when its pointer arrives in a sync round", .timeLimit(.minutes(1)))
+    func waitsForReplicaChanges() async throws {
+        let rig = try await Rig()
+        defer { rig.cleanUp() }
+        let sourceID = "src-1"
+        let (expected, _) = try Self.narrate(sourceID)
+        let contents = try String(contentsOf: SyncedArticleAudioStore.manifestURL(sourceID: sourceID), encoding: .utf8)
+        let file = try await rig.phone.upload(contents, owner: sourceID, role: "audio.x-ai-grok-tts.rex",
+                                              mime: "application/json", into: rig.phone.personal)
+        rig.use(rig.second)
+        let now = SyncTime.milliseconds(Date())
+        let state = try MobileSyncFixture.envelope(.readingState, SyncIdentity.readingStateID(targetID: sourceID), [
+            "targetKind": .string("source"), "targetID": .string(sourceID),
+            "listen": .object(["globalTime": .number(42), "contentSignature": .string(expected.contentSignature),
+                               "at": SyncJSON(now)]),
+        ], at: now)
+        try await MobileSyncFixture.apply([(F.library, state)], to: rig.phone.device.replica)
+
+        let (started, start) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let pending = Task {
+            defer { start.finish() }
+            return await rig.second.awaitNarrationOnItsWay(sourceID: sourceID) { start.finish() }
+        }
+        defer { pending.cancel() }
+        for await _ in started {}
+        try await rig.writer.transaction {
+            try $0.saveNarration(sourceID: sourceID, zoneKey: F.catalog, manifest: file)
+        }
+        NotificationCenter.default.post(name: .mobileReplicaDidChange, object: nil)
+        #expect(await pending.value == expected)
+    }
+
+    @Test("A narration another device was heard playing a moment ago is on its way; this phone's own, an Apple voice's, or an old one is not")
+    func onItsWayRule() {
+        let now = Date(timeIntervalSince1970: 1_790_000_000)
+        func listen(_ seconds: TimeInterval, signature: String? = "sig", appleOffset: Int? = nil) -> SyncJSON {
+            var object: [String: SyncJSON] = ["globalTime": .number(42), "at": SyncJSON(SyncTime.milliseconds(now.addingTimeInterval(-seconds)))]
+            if let signature { object["contentSignature"] = .string(signature) }
+            if let appleOffset { object["appleCharacterOffset"] = SyncJSON(appleOffset) }
+            return .object(object)
+        }
+        typealias L = MobileNarrationLibrary
+        #expect(L.isOnItsWay(listen: listen(90), leftBy: "macaaaaa", thisDevice: "phone111", now: now))
+        #expect(!L.isOnItsWay(listen: listen(90), leftBy: "phone111", thisDevice: "phone111", now: now), "this phone's own opening")
+        #expect(!L.isOnItsWay(listen: listen(90), leftBy: nil, thisDevice: "phone111", now: now), "no evidence of another device")
+        #expect(!L.isOnItsWay(listen: listen(90, appleOffset: 120), leftBy: "macaaaaa", thisDevice: "phone111", now: now), "an Apple voice makes no files")
+        #expect(!L.isOnItsWay(listen: listen(90, signature: nil), leftBy: "macaaaaa", thisDevice: "phone111", now: now), "no narration's text")
+        #expect(!L.isOnItsWay(listen: listen(L.onItsWayWithin + 60), leftBy: "macaaaaa", thisDevice: "phone111", now: now), "played too long ago")
+        #expect(!L.isOnItsWay(listen: nil, leftBy: nil, thisDevice: "phone111", now: now))
+    }
+
+    /// Rounds the library asked for, counted across tasks.
+    actor AskLog {
+        private(set) var count = 0
+        func add() { count += 1 }
+    }
+
     // MARK: - Where the store reads
 
     @Test("The audio store reads an Application Support folder out of backups")

@@ -13,6 +13,8 @@ Open a source in the Reader and choose **Listen** from the Reader's **⋯** menu
 
 While a source's audio is being generated, its row in the Library shows a spinner where the speaker badge appears once the audio is ready. While cloud audio is being generated, the progress status names the exact model handling that generation alongside its completion percentage. It remains tied to the in-flight generation even if the model selected in Settings changes before the remaining chunks finish. Web Studio shows the same model and percentage while it generates each chunk.
 
+On the Mac, a paper's PDF can be readable while its text is still being prepared for narration. The Reader menu shows **Listen (text not ready)** until the paper's text is ready.
+
 Sources that already carry their own audio — podcast episodes, YouTube videos, and meeting sessions whose recording plays in the reader — do not offer Text to Speech. Play the original recording instead; generating speech from their transcripts would only duplicate it. Meeting sessions without a playable recording (for example Read AI imports, which are transcript-only) keep Text to Speech.
 
 Playback controls include:
@@ -155,7 +157,7 @@ For cloud TTS providers, generated audio can be cached so replaying the same sou
 
 If the source changes or the chosen provider, model, or voice changes, ForeverLM may need to generate fresh audio.
 
-When cloud TTS finishes generating every chunk for a source, ForeverLM uploads the audio with the source to your iCloud, and your other Macs and the iPhone fetch each part when it plays. The iPhone can play that audio immediately. If a paper or article has no audio yet, asking Siri on the iPhone to play it can generate it on demand through managed AI, cache it in the same synced format, and start playback without needing the Mac.
+The Mac uploads narration chunks to iCloud as it makes them. Once the narration is complete, your other Macs and iPhone can fetch each part as it plays. When the iPhone finds a recent listening position from another device and that narration is still arriving, it gives iCloud time to deliver it before starting a new generation. If a paper or article has no audio yet, Siri can ask ForeverLM to generate it with your configured speech model and start playback on the iPhone.
 
 Web Studio offers the models ForeverLM curates and requests each from OpenRouter as well, Grok and Gemini included, through ForeverLM's proxy. It keeps audio generated there in its bounded, signed-in browser cache. It resumes from completed chunks after a failed request and plays the cached audio from the Reader's **Listen** button.
 
