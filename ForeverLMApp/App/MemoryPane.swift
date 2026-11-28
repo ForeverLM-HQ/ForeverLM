@@ -256,8 +256,7 @@ struct MemoryPane: View {
 
                 let offersPractice = counts.practice > 0
                 let primaryTitle = Self.primaryTitle(state: state, counts: counts)
-                if primaryTitle != nil || offersPractice {
-                    VStack(spacing: 8) {
+                VStack(spacing: 8) {
                         // No Return: inside a notebook the pane sits beside the
                         // chat, whose composer Return belongs to.
                         if let primaryTitle {
@@ -276,9 +275,15 @@ struct MemoryPane: View {
                             .help("Cards kept today, or past today's new cards, asked now")
                             .accessibilityIdentifier("memory.pane.practice")
                         }
+                        // A tutor that has read the past week (reading,
+                        // marks, chats, Docs, cards) and quizzes on it.
+                        MemoryReviewButton(title: WeekReview.title, kind: .quiet) {
+                            vm.inWindow(windowState) { vm.requestWeekReview() }
+                        }
+                        .help("A Feynman review of everything you read, discussed and wrote this past week")
+                        .accessibilityIdentifier("memory.pane.weekReview")
                     }
                     .padding(.top, 20)
-                }
 
                 // Screen record mode (admin only) keeps the learner's own
                 // review history off screen: the grid is months of their days.

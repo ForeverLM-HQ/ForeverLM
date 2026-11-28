@@ -68,6 +68,19 @@ extension StorageService {
         try knowledgeStore().explainedSourceDates()
     }
 
+    /// Review My Week's reads (`KnowledgeStore+WeekReview`).
+    func judgedExplanations(since: Date) throws -> [(at: Date, question: String, answer: String, score: Double, sourceIDs: [String])] {
+        try knowledgeStore().judgedExplanations(since: since)
+    }
+
+    func cardAnswers(since: Date) throws -> [WeekReview.CardAnswer] {
+        try knowledgeStore().cardAnswers(since: since)
+    }
+
+    func loadReviewExchanges(sessionID: String) throws -> [CloudKitReviewExchangePayload] {
+        try knowledgeStore().loadReviewExchanges(sessionID: sessionID)
+    }
+
     /// The morning pick's evidence of what was taken in since `since`: the
     /// sources the engagement ledger calls at least `substantial`, most
     /// engaged first (`KnowledgeStore.cohortCandidates`).

@@ -1283,6 +1283,9 @@ class StudioViewModel {
     /// the pick, consumed by the Chat panel's auto-start
     /// (`requestMorningExplanation`).
     @ObservationIgnored var pendingMorningTeachBack: MorningPick?
+    /// Memory's Review My Week: the week read for the tutor, consumed by the
+    /// Chat panel's auto-start (`requestWeekReview`).
+    @ObservationIgnored var pendingWeekReview: WeekReviewRequest?
     /// Sources passed over with Pick something else, and when: not picked
     /// again for `MorningRoutine.skipDays`. This Mac's, for its life.
     @ObservationIgnored var morningSkippedAt: [String: Date] = [:]

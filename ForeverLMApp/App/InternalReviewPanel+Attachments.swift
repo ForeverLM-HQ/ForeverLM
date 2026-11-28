@@ -427,6 +427,29 @@ extension InternalReviewPanelContent {
             return
         }
 
+        // Memory's Review My Week: a new library chat whose tutor has read
+        // the week and asks first (`WeekReview`).
+        if let pending = vm.pendingWeekReview {
+            vm.pendingWeekReview = nil
+            guard !manager.isSearching, !manager.isGenerating else {
+                vm.showToast("Start \(WeekReview.title) once this answer finishes")
+                return
+            }
+            if manager.sessionActive || !manager.chatMessages.isEmpty {
+                manager.endSession()
+            }
+            let articles = pending.sourceIDs.compactMap { vm.articlesById[$0] }
+            linkedResearchNotebookID = nil
+            readsNotebookTicksLive = false
+            vm.setContextSources(articles.map(\.id))
+            clearComposer()
+            pendingReaderSelection = nil
+            guard await syncSynthesisToolContext() else { return }
+            await manager.startWeekReview(articles: articles, briefing: pending.briefing)
+            await vm.loadReviewSessionLinks()
+            return
+        }
+
         // A course quiz row asked to take its quiz: a new chat on the lecture
         // sources, the tutor asking the stored questions.
         if let pending = vm.pendingCourseQuiz {

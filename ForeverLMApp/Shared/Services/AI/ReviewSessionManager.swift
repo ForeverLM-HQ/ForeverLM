@@ -759,6 +759,23 @@ final class ReviewSessionManager {
         )
     }
 
+    /// Review My Week (`WeekReview`): the teach-back's tutor with the whole
+    /// week in its briefing, the sources as a catalog read on demand. No
+    /// scripted opening: the tutor has read the week and asks first. The
+    /// briefing is kept on the session so a reopened chat still has it.
+    func startWeekReview(articles: [StudioArticle], briefing: String) async {
+        let id = WeekReview.sessionID()
+        teachBackBriefings[id] = briefing
+        await startSession(
+            topic: WeekReview.topic(),
+            articles: articles,
+            mode: .review,
+            fixedSessionID: id,
+            persistedBriefing: briefing
+        )
+        if sessionID != id { teachBackBriefings[id] = nil }
+    }
+
     /// This morning's explanation (docs/morning-routine-design.md): the
     /// teach-back on the morning's pick, a library chat whose id marks it as
     /// the morning's (`TeachBack.morningSessionIDPrefix`), opening with the
@@ -1201,6 +1218,12 @@ final class ReviewSessionManager {
             stagedTeachBackExplanation = nil
             if let quizRequest {
                 await resumeCourseQuiz(quizRequest, sessionID: session.id)
+            }
+            // Review My Week's briefing rides in the session record: the
+            // tutor reopens having read the same week.
+            if WeekReview.isSessionID(session.id), teachBackBriefings[session.id] == nil,
+               let briefing = try? await storage.loadReviewSessionBriefing(sessionID: session.id) {
+                teachBackBriefings[session.id] = briefing
             }
             if MemoryReviewSession.isMemorySession(session.id) {
                 // The briefing rides in the session record (schema 89), so the
