@@ -304,7 +304,7 @@ extension ReviewSessionManager {
     }
     /// What the chat's window and the other windows have open, less what the
     /// learner left out of this chat. Nil for a chat outside a Studio window.
-    /// While Settings › Chat › Chat sees what's open is off, only what the
+    /// While Settings › Learning › Chat sees what's open is off, only what the
     /// learner brought in with Add What's Open (`onScreenBroughtIn`) is left.
     func openPanesForThisChat() -> ChatOpenPanes? {
         openPanesProvider.map { provider in
@@ -315,7 +315,7 @@ extension ReviewSessionManager {
         }
     }
 
-    /// Settings › Chat › Chat sees what's open.
+    /// Settings › Learning › Chat sees what's open.
     static var chatSeesWhatIsOpen: Bool {
         Preferences.value(Prefs.Studio.chatSeesWhatIsOpen)
     }

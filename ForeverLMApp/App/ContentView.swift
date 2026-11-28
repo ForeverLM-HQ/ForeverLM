@@ -206,7 +206,9 @@ struct ContentView: View {
                 let showsPairingCode =
                     url.pathComponents.dropFirst(2).first?.lowercased() == "pairing"
                 pane = showsPairingCode ? .mcpPairing : .mcp
-            case "general", "appearance", "chat":
+            case "general", "learning", "day":
+                pane = .learning
+            case "appearance", "chat":
                 pane = .aiChatModels
             case "memory", "background":
                 pane = .aiBackgroundModels

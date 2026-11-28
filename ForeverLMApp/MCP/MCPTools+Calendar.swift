@@ -632,7 +632,7 @@ struct DayClock: Sendable {
     let now: Date
     /// Minutes after local midnight, now.
     let nowMinute: Int
-    /// The hours the learner's day runs (`PlannerDayHours`, Settings › Chat › Day).
+    /// The hours the learner's day runs (`PlannerDayHours`, Settings › Learning › Day).
     let dayHours: ClosedRange<Int>
     let calendar: Calendar
 
@@ -727,9 +727,9 @@ struct DayClock: Sendable {
     }
 }
 
-// MARK: - Settings › Chat › Day
+// MARK: - Settings › Learning › Day
 
-/// Settings › Chat › Day, readable and writable from a chat so the pane is
+/// Settings › Learning › Day, readable and writable from a chat so the pane is
 /// never the only place it can be changed (`get_day_settings` /
 /// `set_day_settings`): the hours the learner's day runs (synced) and the
 /// device-local "Plan your day?" switch. macOS's answer about ForeverLM's

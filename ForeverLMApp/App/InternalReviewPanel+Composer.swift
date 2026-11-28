@@ -576,7 +576,7 @@ extension InternalReviewPanelContent {
     }
 
     /// What is open beside the chat that it is not told of: everything open
-    /// while Settings › Chat › Chat sees what's open is off, until Add What's
+    /// while Settings › Learning › Chat sees what's open is off, until Add What's
     /// Open brings it in, and anything a chip's × left out. Less a source the
     /// chat has read in already, or a Page attached by identity.
     var openNotYetInContext: [(key: String, title: String)] {

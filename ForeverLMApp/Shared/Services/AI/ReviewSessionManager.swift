@@ -1777,7 +1777,7 @@ final class ReviewSessionManager {
     var onScreenSourcesLeftOut: Set<String> = []
 
     /// What the learner brought into this chat with Add What's Open, by the
-    /// same keys: while Settings › Chat › Chat sees what's open is off
+    /// same keys: while Settings › Learning › Chat sees what's open is off
     /// (the default), the only open items the chat is told of. An item leaves
     /// the set when it leaves the window; a new or reopened chat starts with
     /// none.
