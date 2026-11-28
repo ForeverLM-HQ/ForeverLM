@@ -6,8 +6,9 @@ import SwiftUI
 // among other settings", "the main page that should open is an ai models
 // page"). Its sections live where they belong instead:
 // - Your name: Data & Privacy, the account's pane (`SettingsNameSection`).
-// - Day, Quick assistant, Think first: Chat (`SettingsDaySection`,
-//   `QuickAssistantSettingsSection`, `SettingsThinkFirstSection`).
+// - Day, Quick assistant, Think first, Context: Learning
+//   (`LearningSettingsDetailView`), not Chat, which is models only
+//   (2026-11-28: "it's not part of the chat models").
 // - Memory review: Background, whose AI drafts the cards and readies the
 //   day's review (`SettingsMemoryReviewSection`).
 // - Beta releases: the Settings sidebar's footer, under the version
@@ -22,6 +23,25 @@ enum SettingsLayout {
 
     static var rowDivider: some View {
         Divider().padding(.vertical, 12)
+    }
+}
+
+/// Settings › Learning: how the day and study run — the day's hours and
+/// planning, the quick assistant, Think first and what the chat sees.
+struct LearningSettingsDetailView: View {
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 24) {
+                SettingsDaySection()
+                SettingsThinkFirstSection()
+                QuickAssistantSettingsSection()
+            }
+            .padding(24)
+            .frame(maxWidth: 760, alignment: .leading)
+        }
+        .background(Color(nsColor: .windowBackgroundColor))
+        .settingsFocusHost(pane: .learning)
+        .navigationTitle("Learning")
     }
 }
 

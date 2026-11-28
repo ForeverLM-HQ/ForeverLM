@@ -12,6 +12,11 @@ enum SettingsPane: Hashable {
     case teamGeneral
     case teamMembers
     case sources
+    /// How the learner's day and study run: the day's hours and planning,
+    /// the quick assistant, Think first and what the chat sees. Not models,
+    /// so not under AI Models (product owner, 2026-11-28: "it's not part of
+    /// the chat models", "maybe there can be separate learning settings").
+    case learning
     /// The models the chat offers, and its default.
     case aiChatModels
     /// The models background work runs on: the Text-only and Multimodal
@@ -156,6 +161,8 @@ struct SettingsView: View {
             TeamMembersSettingsDetailView(onShowAllTeams: { navigate(to: .dataPrivacy) })
         case .sources:
             SourcesSettingsDetailView()
+        case .learning:
+            LearningSettingsDetailView()
         case .aiChatModels:
             ChatModelsSettingsDetailView(
                 pane: .chat,
@@ -222,27 +229,27 @@ enum SettingsSearchCatalog {
             SettingsSearchItem(
                 id: "day",
                 title: "Day",
-                subtitle: "Chat",
+                subtitle: "Learning",
                 keywords: ["day", "hours", "start", "end", "plan the day", "make me plan", "planning", "morning"],
-                destination: .aiChatModels,
+                destination: .learning,
                 icon: "sun.max.fill",
                 tint: .yellow
             ),
             SettingsSearchItem(
                 id: "quick-assistant",
                 title: "Quick assistant",
-                subtitle: "Chat",
+                subtitle: "Learning",
                 keywords: ["quick assistant", "shortcut", "hotkey", "keyboard", "spotlight"],
-                destination: .aiChatModels,
+                destination: .learning,
                 icon: "command",
                 tint: .blue
             ),
             SettingsSearchItem(
                 id: "think-first",
                 title: "Think first",
-                subtitle: "Chat",
-                keywords: ["think first", "own line", "guess", "before the gist"],
-                destination: .aiChatModels,
+                subtitle: "Learning",
+                keywords: ["think first", "own line", "guess", "before the gist", "context", "what's open", "sees what's open", "add what's open"],
+                destination: .learning,
                 icon: "lightbulb.fill",
                 tint: .yellow
             ),
@@ -474,6 +481,11 @@ private struct SettingsSidebar: View {
 
     @ViewBuilder
     private var personalGroups: some View {
+        Group {
+            groupHeader("Learning")
+            row(.learning, icon: "graduationcap.fill", title: "Learning", tint: .green)
+        }
+
         Group {
             groupHeader("AI Models")
             row(.aiChatModels, icon: "bubble.left.and.bubble.right.fill", title: "Chat", tint: .blue)
@@ -1302,9 +1314,6 @@ private struct ReadOnlyPlainTextView: NSViewRepresentable {
     }
 }
 
-/// Settings → Billing: paying for ForeverLM, and nothing else
-/// (`AppPlanSettingsSection`), apart from all the AI usage, which is
-/// Settings › AI Usage (product owner, 2026-09-28).
 /// Settings › API Keys: the OpenRouter key, spending and the background
 /// limits, moved here from the rail's AI Usage popover.
 private struct APIKeysSettingsDetailView: View {
@@ -1321,6 +1330,9 @@ private struct APIKeysSettingsDetailView: View {
     }
 }
 
+/// Settings → Billing: paying for ForeverLM, and nothing else
+/// (`AppPlanSettingsSection`): the offer, or that the app is unlocked. The
+/// key and spending are Settings › API Keys.
 private struct BillingSettingsDetailView: View {
     @Environment(ManagedAIAccountModel.self) private var account
 
@@ -1333,8 +1345,7 @@ private struct BillingSettingsDetailView: View {
                     ManagedAISignInSection(title: "Plan", message: "Sign in to see your plan.")
                 }
 
-                // Checkout, the Stripe page and Keep My Plan report here;
-                // cancelling reports in its own sheet.
+                // Checkout and the Stripe page report here.
                 if let message = account.errorMessage {
                     Label(message, systemImage: "exclamationmark.circle.fill")
                         .font(.caption)

@@ -164,14 +164,47 @@ struct AppPlanSettingsSection: View {
         }
     }
 
+    /// A paid or comped account: one row that says plainly the app is
+    /// unlocked and why, with a green seal (product owner, 2026-11-28: "we
+    /// just need to show somewhere that the app is unlocked by a payment").
     @ViewBuilder
     private func planCard(_ access: ManagedAI.AppAccess) -> some View {
         BillingCard {
-            BillingRow(title: planTitle(access), detail: planDetail(access)) { EmptyView() }
-                // A group of its own, so the identifier stays on the row
-                // rather than stamping both texts.
-                .accessibilityElement(children: .contain)
-                .accessibilityIdentifier("billing.subscription.status")
+            HStack(alignment: .center, spacing: 12) {
+                Image(systemName: "checkmark.seal.fill")
+                    .font(.title2)
+                    .foregroundStyle(.green)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(Self.unlockedTitle)
+                        .font(.subheadline.weight(.semibold))
+                    Text(Self.unlockedDetail(access))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 12)
+            }
+            // A group of its own, so the identifier stays on the row
+            // rather than stamping both texts.
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("billing.subscription.status")
+        }
+    }
+
+    static let unlockedTitle = "ForeverLM is unlocked"
+
+    /// Why the account is unlocked: its payment, or a comp.
+    static func unlockedDetail(_ access: ManagedAI.AppAccess) -> String {
+        switch access.state {
+        case .paidOnce:
+            let deal = access.prices.onceCents.map { "the \(EarlyUserDealOffer.title), \(ManagedAI.dollars($0))" }
+                ?? "the \(EarlyUserDealOffer.title)"
+            return "Paid once with \(deal). Yours to keep, no subscription."
+        case .comped:
+            return "Unlocked for your account at no charge. Nothing to pay."
+        case .free, .freeDays, .locked:
+            return ""
         }
     }
 
@@ -181,18 +214,6 @@ struct AppPlanSettingsSection: View {
         if let status = account.freeDaysStatus { return status }
         if account.isAppLocked { return AppLockWall.title }
         return EarlyUserDealOffer.headline(onceCents: access.prices.onceCents, freeDays: access.freeDaysTotal)
-    }
-
-    private func planTitle(_ access: ManagedAI.AppAccess) -> String {
-        access.state == .paidOnce ? "Paid once" : "Plan"
-    }
-
-    private func planDetail(_ access: ManagedAI.AppAccess) -> String {
-        switch access.state {
-        case .paidOnce: return "ForeverLM is yours to use. No subscription"
-        case .comped: return "Included with your account"
-        case .free, .freeDays, .locked: return ""
-        }
     }
 }
 

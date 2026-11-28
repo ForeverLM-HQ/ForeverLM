@@ -217,7 +217,7 @@ struct ChatOpenPanes: Equatable {
     }
 
     /// The windows with only these items left (by the key `leavingOut`
-    /// takes): what a chat is told while Settings › Chat › Chat sees what's
+    /// takes): what a chat is told while Settings › Learning › Chat sees what's
     /// open is off, once the learner pressed Add What's Open. The card the
     /// chat was opened about (`pinnedCard`) stays, since the learner asked
     /// about it.

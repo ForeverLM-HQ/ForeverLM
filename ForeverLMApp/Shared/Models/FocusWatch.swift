@@ -28,7 +28,7 @@ import Foundation
 ///   reading"), which reads the words in the window in front
 ///   (`FocusScreenReader`).
 ///
-/// Device-local and off until the learner turns it on (Settings › Chat › Day,
+/// Device-local and off until the learner turns it on (Settings › Learning › Day,
 /// or `set_day_settings nudge_back_on_track`): it asks macOS for
 /// Accessibility, which only the learner can grant.
 enum FocusWatch {

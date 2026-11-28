@@ -176,7 +176,7 @@ extension MCPDataStore {
     /// caller never concludes a pane is unreachable.
     static let dedicatedSettingsTools: [[String: String]] = [
         ["pane": "Sources › Search & AI", "read": "get_source_settings", "write": "set_source_settings"],
-        ["pane": "Chat › Day", "read": "get_day_settings", "write": "set_day_settings"],
+        ["pane": "Learning › Day", "read": "get_day_settings", "write": "set_day_settings"],
         ["pane": "Background › Memory review", "read": "get_memory_review_settings", "write": "set_memory_review_settings"],
         ["pane": "Background › Models (Text-only, Multimodal, Tasks), a card's ⋯ for its host; Data & Privacy", "read": "get_ai_task_settings", "write": "set_ai_task_settings"],
         ["pane": "Chat › Models (which models the chat picker offers)", "read": "get_ai_task_settings", "write": "set_chat_model_offered"],
@@ -312,7 +312,7 @@ extension MCPDataStore {
             ),
             AppSettingEntry(
                 id: "think_first.level",
-                pane: "Chat › Think first",
+                pane: "Learning › Think first",
                 title: "Ask for your own line first",
                 detail: "Think first for the whole library: before ForeverLM shows what it wrote about the learner's material, it asks for the learner's own line, keeps it in their words and shows the two side by side, never graded. off (the default); summariesAndStudio asks before a source's gist in the Reader's Levels, a Studio report and Find directions; alsoChat also asks for a guess before a question in a notebook's chat. Skip is one click and costs nothing. A notebook may have its own level (update_notebook think_first; get_notebook shows it). Ask the learner before changing it.",
                 reach: .account,
@@ -332,7 +332,7 @@ extension MCPDataStore {
             ),
             AppSettingEntry(
                 id: "chat.sees_what_is_open",
-                pane: "Chat › Context",
+                pane: "Learning › Context",
                 title: "Chat sees what's open",
                 detail: "Whether the in-app chat is told, with every message, what is open beside it: the sources in the Reader, the card in the Memory pane, Pages, Sites, web pages and courses on screen (and list_open_panes reports them). Off by default: nothing open reaches the chat until the learner presses Add What's Open by the composer, which brings in what is open at that moment. A card opened with Ask in Chat is always seen. It follows the account to the learner's other Macs.",
                 reach: .account,
@@ -580,7 +580,7 @@ extension MCPDataStore {
         [
             AppSettingEntry(
                 id: "quick_assistant.shortcut",
-                pane: "Chat › Quick assistant",
+                pane: "Learning › Quick assistant",
                 title: "Shortcut",
                 detail: "The keys that bring up ForeverLM's quick assistant over any app: a bar that listens, sends what was said to a new ForeverLM chat with every app tool, and shows the answer above it. Modifiers and one key joined by +, such as ctrl+option+space (the default; ctrl+option+shift+space in ForeverLM Dev) or cmd+shift+k; ctrl, option or cmd must be held unless the key is f1–f20. off turns it off. Pick keys no other app on this Mac uses: macOS does not stop two apps taking the same ones. This Mac only; it never syncs.",
                 reach: .thisMac,
@@ -1150,8 +1150,8 @@ extension MCPDataStore {
     /// tool's contract is unchanged; they open the Plugins place.
     static let settingsPaneIDs: [(id: String, target: SettingsPaneTarget)] = [
         // "general" stays in the published enum; there is no General pane, and
-        // Settings opens on Chat in its place.
-        ("general", .pane(.aiChatModels)), ("chat", .pane(.aiChatModels)), ("voice", .pane(.aiTextToSpeech)),
+        // what it held (the day, Think first) is Settings › Learning.
+        ("general", .pane(.learning)), ("chat", .pane(.aiChatModels)), ("voice", .pane(.aiTextToSpeech)),
         ("images", .pane(.aiImages)), ("videos", .pane(.aiVideos)), ("background", .pane(.aiBackgroundModels)),
         ("billing", .pane(.aiBilling)), ("ai_usage", .pane(.aiUsage)), ("data_privacy", .pane(.dataPrivacy)),
         ("team_general", .pane(.teamGeneral)), ("team_members", .pane(.teamMembers)),

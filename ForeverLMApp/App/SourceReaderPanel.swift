@@ -27,11 +27,34 @@ struct ReaderLocalContentUnavailableView: View {
         }
     }
 
+    /// Whether the source is in the library: added already, so its fetch
+    /// ran and failed. Only a page restored from an older build is not.
+    private var isInLibrary: Bool {
+        vm.articles.contains { $0.id == article.id }
+    }
+
+    private var unavailableTitle: String {
+        guard isInLibrary else { return "Not Available Offline" }
+        return article.sourceType == .paper ? "PDF Not Downloaded" : "Not Downloaded"
+    }
+
+    /// A source already in the library is never told to be saved: the
+    /// learner did that. What failed is the download, and Browser — past the
+    /// publisher's check — is where the PDF comes from
+    /// (`BrowserTabController.fetchPaperPDFFromPage`).
+    private var unavailableMessage: String {
+        guard isInLibrary else { return "Save this source in Browser first." }
+        if article.sourceType == .paper {
+            return "The publisher turned the download away. Open the paper in Browser and its PDF is saved from the page."
+        }
+        return "The site turned the download away. Open it in Browser to read it there."
+    }
+
     private var unavailableView: some View {
         ContentUnavailableView {
-            Label("Not Available Offline", systemImage: "arrow.down.doc")
+            Label(unavailableTitle, systemImage: "arrow.down.doc")
         } description: {
-            Text("Save this source in Browser first.")
+            Text(unavailableMessage)
         } actions: {
             if let browserURL {
                 Button("Open in Browser") {
