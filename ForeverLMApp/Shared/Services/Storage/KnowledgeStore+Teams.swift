@@ -384,12 +384,54 @@ extension KnowledgeStore {
     func deleteNotebookTask(_ id: String, at date: Date = Date()) throws {
         try exec("BEGIN IMMEDIATE")
         do {
+            // Its links first, while the card is there, so no cascade lists the record as waiting on itself.
+            try execute("DELETE FROM notebook_task_links WHERE task_id = ?", [.text(id)])
             try execBind("DELETE FROM notebook_tasks WHERE id = ?") { stmt in bind(stmt, 1, id) }
             try exec("COMMIT")
         } catch {
             try? exec("ROLLBACK")
             throw error
         }
+    }
+
+    // MARK: - Card links
+
+    /// The links of a notebook's cards (`notebook_task_links`), oldest first. A row whose target is of a
+    /// kind a card does not link is skipped.
+    func loadNotebookTaskLinks(notebookID: String) throws -> [NotebookTaskLink] {
+        var links: [NotebookTaskLink] = []
+        try query("""
+            SELECT l.task_id, l.target_ref, l.added_at FROM notebook_task_links l
+            JOIN notebook_tasks t ON t.id = l.task_id
+            WHERE t.notebook_id = ? ORDER BY l.added_at, l.target_ref
+        """, [.text(notebookID)]) { row in
+            guard let taskID = row.text(0), let target = row.text(1).flatMap(NotebookTaskLink.Target.init(ref:)) else { return }
+            links.append(NotebookTaskLink(
+                taskID: taskID, target: target,
+                addedAt: Date(timeIntervalSinceReferenceDate: row.real(2) ?? 0)
+            ))
+        }
+        return links
+    }
+
+    /// Links a card to a chat, Page or source. Linking what it already links keeps the first date.
+    func addNotebookTaskLink(taskID: String, target: NotebookTaskLink.Target, at date: Date = Date()) throws {
+        guard try loadNotebookTask(taskID) != nil else {
+            throw KnowledgeStoreError.invalidData("Task \(taskID) does not exist.")
+        }
+        try execute(
+            "INSERT INTO notebook_task_links (task_id, target_ref, added_at) VALUES (?, ?, ?) ON CONFLICT(task_id, target_ref) DO NOTHING",
+            [.text(taskID), .text(target.ref), .real(date.timeIntervalSinceReferenceDate)]
+        )
+        noteStoreChanged()
+    }
+
+    func removeNotebookTaskLink(taskID: String, target: NotebookTaskLink.Target) throws {
+        try execute(
+            "DELETE FROM notebook_task_links WHERE task_id = ? AND target_ref = ?",
+            [.text(taskID), .text(target.ref)]
+        )
+        noteStoreChanged()
     }
 
     // MARK: - Board lists
@@ -490,6 +532,10 @@ extension KnowledgeStore {
     func deleteNotebookTaskList(_ listID: String, notebookID: String) throws {
         try exec("BEGIN IMMEDIATE")
         do {
+            try execute("""
+                DELETE FROM notebook_task_links
+                WHERE task_id IN (SELECT id FROM notebook_tasks WHERE notebook_id = ? AND list_id = ?)
+            """, [.text(notebookID), .text(listID)])
             try execute("DELETE FROM notebook_tasks WHERE notebook_id = ? AND list_id = ?", [.text(notebookID), .text(listID)])
             try execute("DELETE FROM notebook_task_lists WHERE notebook_id = ? AND id = ?", [.text(notebookID), .text(listID)])
             noteStoreChanged()

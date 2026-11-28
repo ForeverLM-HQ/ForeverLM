@@ -396,6 +396,7 @@ struct NotebookTaskRow: View {
     @State private var notes: String
     @State private var showsNotes: Bool
     @State private var showsDatePicker = false
+    @State private var showsLinkPicker = false
     @State private var editingNotes = false
     @State private var hovering = false
     @FocusState private var titleFocused: Bool
@@ -429,8 +430,11 @@ struct NotebookTaskRow: View {
     private var isInList: Bool { if case .list = column { return true } else { return false } }
     private var nextStatus: NotebookTaskStatus { NotebookTaskBoard.next(for: task, inList: isInList) }
     private var isOverdue: Bool { NotebookTaskBoard.isOverdue(task, now: Date()) }
+    /// The chats, Pages and sources the card points at, in the card's order.
+    private var linkedTargets: [NotebookTaskLink.Target] { vm.linkedTargets(of: task) }
+
     private var hasDetails: Bool {
-        task.dueAt != nil || link != nil || chatSession != nil || (isTeamNotebook && task.assigneeRecordName != nil)
+        task.dueAt != nil || !linkedTargets.isEmpty || (isTeamNotebook && task.assigneeRecordName != nil)
     }
 
     /// The chat this card was taken into, when this Mac holds it.
@@ -485,13 +489,16 @@ struct NotebookTaskRow: View {
                 // link or note is added from the card's context menu, so a
                 // plain card carries no row of small icons.
                 if hasDetails {
-                    HStack(spacing: 6) {
+                    // Wraps onto more lines rather than widening the card: a card
+                    // can link any number of chats, Pages and sources.
+                    FlowLayout(spacing: 4) {
                         if task.dueAt != nil { dueMenu }
                         if isTeamNotebook, task.assigneeRecordName != nil { assigneeMenu }
-                        if link != nil { linkMenu }
-                        if let chat = chatSession { chatChip(chat) }
-                        Spacer(minLength: 0)
+                        ForEach(linkedTargets, id: \.self) { target in
+                            linkChip(target)
+                        }
                     }
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 }
 
                 if showsNotes {
@@ -564,6 +571,11 @@ struct NotebookTaskRow: View {
         )
         .onHover { hovering = $0 }
         .overlay(alignment: .bottomLeading) { datePickerPopover }
+        .overlay(alignment: .bottomTrailing) {
+            Color.clear.frame(width: 0, height: 0).popover(isPresented: $showsLinkPicker, arrowEdge: .bottom) {
+                NotebookTaskLinkPicker(task: task) { showsLinkPicker = false }
+            }
+        }
         // A synced edit from another member arrives through the record, not
         // the field; mirror it unless this row is being typed in right now.
         .onChange(of: task.title) { _, newTitle in
@@ -591,7 +603,7 @@ struct NotebookTaskRow: View {
                 if isTeamNotebook {
                     Menu("Assign", systemImage: "person.crop.circle.badge.plus") { assigneeChoices }
                 }
-                Menu("Link", systemImage: "link") { linkChoices }
+                Button("Add Link…", systemImage: "link") { showsLinkPicker = true }
                 Button(showsNotes ? "Hide Notes" : "Notes", systemImage: "text.alignleft") {
                     showsNotes.toggle()
                     if showsNotes {
@@ -618,28 +630,6 @@ struct NotebookTaskRow: View {
             return Text(attributed)
         }
         return Text(notes)
-    }
-
-    /// A chip naming the chat the card was taken into; it opens that chat.
-    private func chatChip(_ chat: ReviewSessionRecord) -> some View {
-        Button {
-            vm.requestBoardCardChat(task)
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "bubble.left")
-                    .zoomedSystemFont(size: 10, weight: .medium)
-                Text(chat.title)
-                    .zoomedSystemFont(size: 10, weight: .medium)
-                    .lineLimit(1)
-                    .frame(maxWidth: 180, alignment: .leading)
-            }
-            .foregroundStyle(Color.primary.opacity(0.75))
-            .padding(.horizontal, 5)
-            .frame(minHeight: 20)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
-        .help("Open \u{201C}\(chat.title)\u{201D}")
     }
 
     /// The card's menu item for one column: a checkmark on the one it is in.
@@ -770,133 +760,53 @@ struct NotebookTaskRow: View {
         .help(task.assigneeDisplayName.map { "Assigned to \($0)" } ?? "Assign")
     }
 
-    // MARK: Source or Doc
+    // MARK: Links
 
-    private var link: NotebookTaskBoard.Link? { NotebookTaskBoard.link(of: task) }
-
-    /// The sources a task here can be about: the Notebook's own and those of
-    /// the context notebooks its chats read (`notebookChatPool`).
-    private var linkableSources: [StudioArticle] {
-        vm.notebookChatPool(goal).compactMap { vm.learningGoalSource(for: $0) }
-    }
-
-    /// The Notebook's Docs and pages; an audio overview is played, not worked on.
-    private var linkableDocs: [ArtifactRecord] {
-        vm.linkedArtifacts(notebookID: goal.id).filter { !vm.isAudioOverview($0) }
-    }
-
-    /// The linked item's title, or nil when it has left the library.
-    private var linkTitle: String? {
-        switch link {
-        case .source(let id): return vm.learningGoalSource(for: id)?.title
-        case .doc(let id): return vm.artifacts.first { $0.id == id }?.title
-        case nil: return nil
-        }
-    }
-
-    private var linkSymbol: String {
-        switch link {
-        case .source: return "book"
-        case .doc: return "doc.text"
-        case nil: return "link"
-        }
-    }
-
-    @ViewBuilder
-    private var linkChoices: some View {
-        if linkableSources.isEmpty, linkableDocs.isEmpty {
-            Text("No sources or Pages in this notebook")
-        }
-        if !linkableSources.isEmpty {
-            Menu("Source", systemImage: "book") {
-                ForEach(linkableSources) { source in
-                    Button {
-                        saveLink(.source(source.id))
-                    } label: {
-                        if link == .source(source.id) {
-                            Label(source.title, systemImage: "checkmark")
-                        } else {
-                            Text(source.title)
-                        }
-                    }
-                }
-            }
-        }
-        if !linkableDocs.isEmpty {
-            Menu("Page", systemImage: "doc.text") {
-                ForEach(linkableDocs) { doc in
-                    Button {
-                        saveLink(.doc(doc.id))
-                    } label: {
-                        if link == .doc(doc.id) {
-                            Label(doc.title, systemImage: "checkmark")
-                        } else {
-                            Text(doc.title)
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    /// One control: a chip naming the source or Doc the task is about, or a
-    /// link glyph when there is none. The menu opens the linked item, offers
-    /// the Notebook's sources and Docs, and removes the link.
-    private var linkMenu: some View {
-        Menu {
-            if let link {
-                Button("Open", systemImage: linkSymbol) { open(link) }
-                switch link {
-                case .source(let id): OtherWindowSourceMenuItem(sourceID: id)
-                case .doc(let id): OtherWindowMenuItem(.doc(id))
-                }
-            }
-            // A read-only member gets the Open item and nothing to change.
+    /// One chip a linked chat, Page or source: a click opens it, its menu
+    /// opens it or takes it off the card. One the library no longer holds
+    /// reads "Missing" and can still be removed.
+    private func linkChip(_ target: NotebookTaskLink.Target) -> some View {
+        let title = vm.title(ofLinked: target)
+        return Menu {
+            Button("Open", systemImage: Self.symbol(for: target)) { vm.openLinked(target) }
+                .disabled(title == nil)
+            if case .source(let id) = target { OtherWindowSourceMenuItem(sourceID: id) }
+            if case .page(let id) = target { OtherWindowMenuItem(.doc(id)) }
             if !isReadOnly {
-                if link != nil { Divider() }
-                linkChoices
-                if link != nil {
-                    Divider()
-                    Button("Remove Link", role: .destructive) { saveLink(nil) }
+                Divider()
+                Button("Remove Link", role: .destructive) {
+                    Task { await vm.removeLink(target, from: task) }
                 }
             }
         } label: {
             HStack(spacing: 4) {
-                Image(systemName: linkSymbol)
+                Image(systemName: Self.symbol(for: target))
                     .zoomedSystemFont(size: 10, weight: .medium)
-                if link != nil {
-                    Text(linkTitle ?? "Missing")
-                        .zoomedSystemFont(size: 10, weight: .medium)
-                        .lineLimit(1)
-                        .frame(maxWidth: 180, alignment: .leading)
-                }
+                Text(title ?? "Missing")
+                    .zoomedSystemFont(size: 10, weight: .medium)
+                    .lineLimit(1)
+                    .frame(maxWidth: 180, alignment: .leading)
             }
-            .foregroundStyle(link == nil ? Color.secondary : Color.primary.opacity(0.75))
-            .padding(.horizontal, link == nil ? 0 : 5)
-            .frame(minWidth: 20, minHeight: 20)
+            .foregroundStyle(title == nil ? Color.secondary : Color.primary.opacity(0.75))
+            .padding(.horizontal, 5)
+            .frame(minHeight: 20)
             .contentShape(Rectangle())
+        } primaryAction: {
+            if title != nil { vm.openLinked(target) }
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
         .hoverHighlight(cornerRadius: 6, inset: 0)
-        // Read-only members may still open what the task points at.
-        .disabled(isReadOnly && link == nil)
-        .help(linkTitle.map { "About \($0)" } ?? "Link a source or Page")
+        .help(title.map { "Open \u{201C}\($0)\u{201D}" } ?? "No longer in this library")
     }
 
-    private func open(_ link: NotebookTaskBoard.Link) {
-        switch link {
-        case .source(let id):
-            Task { await vm.revealSourceInReader(id) }
-        case .doc(let id):
-            vm.revealArtifact(id)
+    static func symbol(for target: NotebookTaskLink.Target) -> String {
+        switch target {
+        case .chat: return "bubble.left"
+        case .page: return "doc.text"
+        case .source: return "book"
         }
-    }
-
-    private func saveLink(_ link: NotebookTaskBoard.Link?) {
-        guard !isReadOnly else { return }
-        save(NotebookTaskBoard.linking(task, to: link))
     }
 
     private func commitTitle() {
@@ -1007,5 +917,138 @@ private struct NotebookTaskNewListField: View {
     private func close() {
         title = ""
         editing = false
+    }
+}
+
+// MARK: - Add Link
+
+/// What a card's Add Link… opens: one search over the library's chats, Pages
+/// and sources, as a Jira issue's "Link" dialog searches issues. A row the card
+/// already links shows a checkmark; any other row links on a click, and the
+/// picker stays open so a packet of work can be gathered in one go.
+struct NotebookTaskLinkPicker: View {
+    @Environment(StudioViewModel.self) private var vm
+    let task: NotebookTaskRecord
+    let close: () -> Void
+
+    enum Scope: String, CaseIterable, Identifiable {
+        case all = "All"
+        case chats = "Chats"
+        case pages = "Pages"
+        case sources = "Sources"
+        var id: String { rawValue }
+    }
+
+    struct Candidate: Identifiable, Equatable {
+        let target: NotebookTaskLink.Target
+        let title: String
+        var id: String { target.ref }
+    }
+
+    @State private var query = ""
+    @State private var scope: Scope = .all
+    @FocusState private var searchFocused: Bool
+
+    private static let limit = 60
+
+    private var linked: Set<NotebookTaskLink.Target> { Set(vm.linkedTargets(of: task)) }
+
+    /// The newest chats first; Pages and sources in the library's own order.
+    private var candidates: [Candidate] {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        func matches(_ title: String) -> Bool { words.isEmpty || title.localizedCaseInsensitiveContains(words) }
+        var found: [Candidate] = []
+        if scope == .all || scope == .chats {
+            for chat in vm.reviewSessionLinks.sorted(by: { $0.createdAt > $1.createdAt }) where matches(chat.title) {
+                found.append(Candidate(target: .chat(chat.id), title: chat.title))
+                if found.count >= Self.limit { return found }
+            }
+        }
+        if scope == .all || scope == .pages {
+            for page in vm.artifacts where matches(page.title) && !vm.isAudioOverview(page) {
+                found.append(Candidate(target: .page(page.id), title: page.title))
+                if found.count >= Self.limit * 2 { return found }
+            }
+        }
+        if scope == .all || scope == .sources {
+            for source in vm.articles where matches(source.title) {
+                found.append(Candidate(target: .source(source.id), title: source.title))
+                if found.count >= Self.limit * 3 { return found }
+            }
+        }
+        return found
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 6) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(.secondary)
+                TextField("Search chats, Pages and sources", text: $query)
+                    .textFieldStyle(.plain)
+                    .focused($searchFocused)
+                    .onExitCommand(perform: close)
+            }
+            .zoomedSystemFont(size: 12)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background(Color.primary.opacity(0.05), in: Capsule())
+
+            Picker("Kind", selection: $scope) {
+                ForEach(Scope.allCases) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+
+            let rows = candidates
+            if rows.isEmpty {
+                Text(query.isEmpty ? "Nothing to link yet" : "No matches")
+                    .zoomedSystemFont(size: 12)
+                    .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 80)
+            } else {
+                ScrollView(.vertical) {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        ForEach(rows) { row in
+                            candidateRow(row)
+                        }
+                    }
+                }
+                .frame(height: 300)
+            }
+        }
+        .padding(12)
+        .frame(width: 360)
+        .onAppear { searchFocused = true }
+    }
+
+    private func candidateRow(_ row: Candidate) -> some View {
+        let isLinked = linked.contains(row.target)
+        return Button {
+            guard !isLinked else { return }
+            Task { await vm.addLink(row.target, to: task) }
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: NotebookTaskRow.symbol(for: row.target))
+                    .zoomedSystemFont(size: 11, weight: .medium)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 16)
+                Text(row.title.isEmpty ? "Untitled" : row.title)
+                    .zoomedSystemFont(size: 12)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if isLinked {
+                    Image(systemName: "checkmark")
+                        .zoomedSystemFont(size: 11, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
+        .disabled(isLinked)
+        .help(isLinked ? "Already linked" : "Link to this card")
     }
 }

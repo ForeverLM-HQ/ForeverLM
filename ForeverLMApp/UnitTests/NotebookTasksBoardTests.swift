@@ -313,4 +313,22 @@ struct NotebookTasksBoardTests {
         card.chatID = "chat-1"
         #expect(card.chatID == "chat-1")
     }
+
+    @Test("A card lists its own chat, what it is about, then its added links oldest first, each once")
+    func linkedTargetsOrder() {
+        let card = NotebookTaskRecord(id: "t1", notebookID: "nb", title: "Packet", sourceID: "src-1", chatID: "chat-1")
+        let links = [
+            NotebookTaskLink(taskID: "t1", target: .page("art-2"), addedAt: Date(timeIntervalSinceReferenceDate: 20)),
+            NotebookTaskLink(taskID: "t1", target: .chat("chat-1"), addedAt: Date(timeIntervalSinceReferenceDate: 5)),
+            NotebookTaskLink(taskID: "t1", target: .chat("chat-3"), addedAt: Date(timeIntervalSinceReferenceDate: 10)),
+            NotebookTaskLink(taskID: "t2", target: .chat("chat-9"), addedAt: Date(timeIntervalSinceReferenceDate: 1)),
+        ]
+        #expect(NotebookTaskBoard.linkedTargets(of: card, links: links) == [.chat("chat-1"), .source("src-1"), .chat("chat-3"), .page("art-2")])
+        #expect(NotebookTaskBoard.isHeldOnCard(.chat("chat-1"), task: card))
+        #expect(NotebookTaskBoard.isHeldOnCard(.source("src-1"), task: card))
+        #expect(!NotebookTaskBoard.isHeldOnCard(.chat("chat-3"), task: card))
+        #expect(NotebookTaskLink.Target(ref: "art:art-2") == .page("art-2"))
+        #expect(NotebookTaskLink.Target(ref: "nb:x") == nil)
+    }
 }
+

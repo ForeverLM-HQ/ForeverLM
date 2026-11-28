@@ -308,3 +308,75 @@ enum NotebookTaskBoard {
         return nextDay.addingTimeInterval(-60)
     }
 }
+
+// MARK: - A card's links
+
+/// One thing a Board card's work spans (product owner, 2026-11-28: link a card to "one or more chats
+/// … different pages, chats, etc", as a Jira issue lists its links): a chat, a Page or a source, one
+/// row of `notebook_task_links` and one element of the Task record's `links`, keyed by the target's
+/// ItemRef.
+struct NotebookTaskLink: Identifiable, Equatable, Hashable, Sendable {
+    enum Target: Hashable, Sendable {
+        case chat(String)
+        case page(String)
+        case source(String)
+
+        /// The ItemRef the row and the record key it by: `cht:`, `art:` or `src:` and the id.
+        var ref: String {
+            switch self {
+            case .chat(let id): return "cht:" + id
+            case .page(let id): return "art:" + id
+            case .source(let id): return "src:" + id
+            }
+        }
+
+        /// The target an ItemRef names; nil for a kind a card does not link.
+        init?(ref: String) {
+            guard let colon = ref.firstIndex(of: ":") else { return nil }
+            let id = String(ref[ref.index(after: colon)...])
+            guard !id.isEmpty else { return nil }
+            switch ref[..<colon] {
+            case "cht": self = .chat(id)
+            case "art": self = .page(id)
+            case "src": self = .source(id)
+            default: return nil
+            }
+        }
+    }
+
+    let taskID: String
+    let target: Target
+    let addedAt: Date
+
+    var id: String { taskID + "|" + target.ref }
+}
+
+extension NotebookTaskBoard {
+    /// Everything a card points at, in the order the card shows it: the chat it was taken into, what it
+    /// is about, then the links added to it, oldest first. One entry per target, so a chat that is both
+    /// the card's own and an added link shows once.
+    static func linkedTargets(of task: NotebookTaskRecord, links: [NotebookTaskLink]) -> [NotebookTaskLink.Target] {
+        var targets: [NotebookTaskLink.Target] = []
+        if let chatID = task.chatID { targets.append(.chat(chatID)) }
+        switch link(of: task) {
+        case .source(let id)?: targets.append(.source(id))
+        case .doc(let id)?: targets.append(.page(id))
+        case nil: break
+        }
+        for link in links.filter({ $0.taskID == task.id }).sorted(by: { ($0.addedAt, $0.target.ref) < ($1.addedAt, $1.target.ref) }) {
+            targets.append(link.target)
+        }
+        var seen = Set<NotebookTaskLink.Target>()
+        return targets.filter { seen.insert($0).inserted }
+    }
+
+    /// Whether a target is the card's own chat or what it is about, held on the card's row rather than as
+    /// one of its added links: removing it clears that field.
+    static func isHeldOnCard(_ target: NotebookTaskLink.Target, task: NotebookTaskRecord) -> Bool {
+        switch target {
+        case .chat(let id): return task.chatID == id
+        case .source(let id): return task.sourceID == id
+        case .page(let id): return task.sourceID == nil && task.artifactID == id
+        }
+    }
+}

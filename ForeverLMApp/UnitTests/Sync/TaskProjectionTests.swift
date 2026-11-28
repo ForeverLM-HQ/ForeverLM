@@ -247,4 +247,54 @@ struct TaskProjectionTests {
         let orphan = try #require(try store.loadNotebookTask("task-web"))
         #expect(NotebookTaskBoard.sections([orphan], lists: []).first?.tasks.map(\.id) == ["task-web"], "a card whose list went reads as To do")
     }
+
+    // MARK: A card's links (schema 182)
+
+    @Test("A card's links ride on its record as a map keyed by ItemRef; removing one leaves a removal")
+    func cardLinksOutbound() throws {
+        let (root, store) = try Self.store("links-out")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try store.saveNotebookTask(Self.task("task-1", "Gather the transfer evidence", sortOrder: 0))
+        try store.addNotebookTaskLink(taskID: "task-1", target: .chat("chat-1"), at: Date(timeIntervalSinceReferenceDate: 2_000))
+        try store.addNotebookTaskLink(taskID: "task-1", target: .page("art-1"), at: Date(timeIntervalSinceReferenceDate: 3_000))
+        let fields = try #require(F.savedFields(try F.pending(store)["Task:task-1"]))
+        #expect(fields["links"] == .object([
+            "cht:chat-1": .object(["target": .string("cht:chat-1"), "addedAt": SyncJSON(SyncTime.milliseconds(cocoaSeconds: 2_000))]),
+            "art:art-1": .object(["target": .string("art:art-1"), "addedAt": SyncJSON(SyncTime.milliseconds(cocoaSeconds: 3_000))]),
+        ]))
+        #expect(try store.loadNotebookTaskLinks(notebookID: "nb-1").map(\.target) == [.chat("chat-1"), .page("art-1")])
+
+        try F.sendAll(store)
+        try store.removeNotebookTaskLink(taskID: "task-1", target: .chat("chat-1"))
+        let after = try #require(F.savedFields(try F.pending(store)["Task:task-1"]))
+        #expect(after["links"]?["art:art-1"] != nil)
+        #expect(after["links"]?["cht:chat-1"] == nil || after["links"]?["cht:chat-1"] == .null, "the removed link is gone from the map")
+
+        try store.deleteNotebookTask("task-1")
+        #expect(try store.loadNotebookTaskLinks(notebookID: "nb-1").isEmpty, "a card's links go with it")
+    }
+
+    @Test("Links from another device land, a removed one goes, and a card shows its own chat once")
+    func cardLinksInbound() throws {
+        let (root, store) = try Self.store("links-in")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try F.apply(store, [
+            try F.record(.task, "task-web", [
+                "kind": .string("todo"), "notebookID": .string("nb-1"), "title": .string("Review mitochondrial transfer"),
+                "status": .string("todo"), "chatID": .string("chat-1"), "createdAt": SyncJSON(Int64(1_759_000_000_000)),
+                "links": .object([
+                    "cht:chat-1": .object(["target": .string("cht:chat-1"), "addedAt": SyncJSON(Int64(1_759_000_100_000))]),
+                    "src:src-9": .object(["target": .string("src:src-9"), "addedAt": SyncJSON(Int64(1_759_000_200_000))]),
+                ]),
+            ]),
+        ])
+        let card = try #require(try store.loadNotebookTask("task-web"))
+        let links = try store.loadNotebookTaskLinks(notebookID: "nb-1")
+        #expect(links.map(\.target) == [.chat("chat-1"), .source("src-9")])
+        #expect(NotebookTaskBoard.linkedTargets(of: card, links: links) == [.chat("chat-1"), .source("src-9")])
+        #expect(try F.pending(store).isEmpty, "an applied record sends nothing back")
+
+        try F.apply(store, [try F.record(.task, "task-web", ["links": .object(["src:src-9": .null])], ms: 1_759_500_000_000)])
+        #expect(try store.loadNotebookTaskLinks(notebookID: "nb-1").map(\.target) == [.chat("chat-1")])
+    }
 }
