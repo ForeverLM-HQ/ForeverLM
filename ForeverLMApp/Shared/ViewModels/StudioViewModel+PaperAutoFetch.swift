@@ -10,6 +10,30 @@ import Darwin
 
 extension StudioViewModel {
 
+    /// Opening an offline paper in Browser also asks the paper pipeline for
+    /// its PDF. The browser stays available for sign-in or a manual download
+    /// while the identity-checked publisher and open-access routes run.
+    func savePaperPDFOpenedInBrowser(_ sourceID: String) async {
+        guard let paper = articles.first(where: { $0.id == sourceID }),
+              paper.sourceType == .paper, paper.status == .active, !paper.cachedHasUsablePDF,
+              !attachingPDFIds.contains(sourceID),
+              resolvingPaperPDFIds.insert(sourceID).inserted else { return }
+        defer { resolvingPaperPDFIds.remove(sourceID) }
+
+        let identity = PaperPDFIdentityGate(article: paper)
+        let direct = await downloadPaperPDF(for: sourceID, userInitiated: false, identity: identity)
+        if direct.success || articles.first(where: { $0.id == sourceID })?.cachedHasUsablePDF == true {
+            return
+        }
+        _ = await adoptOpenAccessAlternativeIfAvailable(
+            for: sourceID, userInitiated: false, markFailure: false, identity: identity
+        )
+        if let current = articles.first(where: { $0.id == sourceID }),
+           current.status == .active, !current.cachedHasUsablePDF {
+            showToast("Couldn’t save the paper automatically. Download its PDF in Browser.")
+        }
+    }
+
     /// Retry a failed Source Content Cleanup from the paper row. The row moves
     /// back to Processing immediately, while the durable retry continues in the
     /// view model even if that row scrolls offscreen or changes sections.

@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// Reader is an offline surface. A source record by itself is not readable:
 /// its PDF, EPUB, archive, transcript, or saved article text must be local.
 struct ReaderLocalContentUnavailableView: View {
+    @Environment(StudioViewModel.self) private var vm
     let article: StudioArticle
 
     private var browserURL: URL? {
@@ -19,7 +20,11 @@ struct ReaderLocalContentUnavailableView: View {
             Text("Save this source in Browser first.")
         } actions: {
             if let browserURL {
-                Button("Open in Browser") { WebLinkOpening.open(browserURL) }
+                Button("Open in Browser") {
+                    WebLinkOpening.open(browserURL)
+                    let sourceID = article.id
+                    Task { await vm.savePaperPDFOpenedInBrowser(sourceID) }
+                }
                     .buttonStyle(.hoverWash)
             }
         }

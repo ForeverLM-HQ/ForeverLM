@@ -112,6 +112,8 @@ For papers behind paywalls:
 1. **Download the PDF** from your institutional access.
 2. **Drop it on the paper's row** in Papers, or choose **Attach PDF File…** from the row's right-click menu.
 
+On the Mac, **Open in Browser** from an offline paper also looks for its PDF in the background. ForeverLM checks that the file matches the saved paper before attaching it. If the automatic attempt can't get the file, download it from the publisher in Browser.
+
 ### Read online, but no PDF (Nature and others)
 
 Some subscriptions let you read a paper on the publisher's site but never offer the PDF. Open the paper in ForeverLM: when the publisher refuses the PDF, the reader shows the publisher's page instead of a lock screen. The reader is a real browser session, so sign in to the publisher there if you have not already. Once the page in front of you is the paper, click **Save Paper from Page** in the reader's toolbar (it is in the reader's menu too). ForeverLM stores the page's text as the paper's content, asks the publisher for the PDF once more with your signed-in session, and when the file is still refused prints the page you are reading to a PDF and saves that as the paper's file. The text goes through the same Source Content Cleanup and metadata extraction as a downloaded PDF, so search, chat, review sessions, and Listen work on it, and the reader shows the PDF from then on.
