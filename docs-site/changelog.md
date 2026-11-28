@@ -33,6 +33,14 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.0.20 (build 338) — 2026-11-28
+
+**Highlights:**
+- **Link a Board card to chats, Pages and sources.**
+
+- **Link a Board card to chats, Pages and sources.** Right-click a card and choose **Add Link…** to search your chats, Pages and sources and link as many as the work spans, like the links on an issue in a tracker. Each shows on the card as a chip that opens it; its menu removes it. The chat a card was taken into shows among them, and links follow the card to your other devices.
+- **The Board fits half a screen.** A card holding a long web address no longer pushes To do under In progress and past the board's left edge; every card stays inside its column.
+
 ## 1.0.19 (build 337) — 2026-11-28
 
 **Highlights:**
