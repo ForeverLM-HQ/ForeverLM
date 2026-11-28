@@ -316,6 +316,7 @@
 		1F8E2ADE40A51529E018FA45 /* PaperWalkthroughMCPTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79001516040AF69FBB18CBA5 /* PaperWalkthroughMCPTests.swift */; };
 		1F9A3184F8409F119C01E30C /* MobileLearningBoutStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1409F53EEF7BE67B2DCF61D3 /* MobileLearningBoutStore.swift */; };
 		1FBAB3DCC0C9A1C409B3CC34 /* NotebookShareLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B31C609C7DAEEEB2F5FCD59 /* NotebookShareLine.swift */; };
+		1FC0907AA39BAC06349A2816 /* AgentResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77CF6652F7DE05E1A898A133 /* AgentResultsView.swift */; };
 		1FCC858444CF3CE263FD5C97 /* CanvasVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC2DDF5A2C6DB1D6F79305C5 /* CanvasVoiceTests.swift */; };
 		205AEE16063EC6935ACBBB95 /* BookFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7398F68C309B136374C9B491 /* BookFileTests.swift */; };
 		208D0A89474E69A51FEF19CB /* MemoryReviewActivityDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F8B17B9EF3614D82BA042B9 /* MemoryReviewActivityDevice.swift */; };
@@ -3485,6 +3486,7 @@
 		7766C78D7203F27900E78BD8 /* StorageService+CoursesAndArchiving.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StorageService+CoursesAndArchiving.swift"; sourceTree = "<group>"; };
 		778C737825281722FB92FD51 /* MobileNotebookHomeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileNotebookHomeView.swift; sourceTree = "<group>"; };
 		77C4F2A53E8305C4BB504553 /* KeychainService+Accounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KeychainService+Accounts.swift"; sourceTree = "<group>"; };
+		77CF6652F7DE05E1A898A133 /* AgentResultsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentResultsView.swift; sourceTree = "<group>"; };
 		77D092630E6C891C495BCA8C /* CutoverSeederTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutoverSeederTests.swift; sourceTree = "<group>"; };
 		77F7A3E8DE7858268A6E3478 /* MCPTools+BrowseLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+BrowseLibrary.swift"; sourceTree = "<group>"; };
 		781A15556BB93BFEC90DE275 /* KnowledgeStore+ScheduledSources.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeStore+ScheduledSources.swift"; sourceTree = "<group>"; };
@@ -6134,6 +6136,7 @@
 			isa = PBXGroup;
 			children = (
 				57691FF043C76368B587FE16 /* AddTextbookSheet.swift */,
+				77CF6652F7DE05E1A898A133 /* AgentResultsView.swift */,
 				62BBC553C8218758DD08B010 /* AIModelQualification.swift */,
 				64C0F1A2D591FF252E4A171A /* AISubscription.swift */,
 				6E2FCD5A7C11BF303DFF69B4 /* AIUsagePanel.swift */,
@@ -8836,6 +8839,7 @@
 				95BD2581B1EDF1A78C098C48 /* ActivationSupport.swift in Sources */,
 				8C14B001197C6DD28D35606D /* ActivityLogProjection.swift in Sources */,
 				0749D0B52021A60D3F746C4C /* AddTextbookSheet.swift in Sources */,
+				1FC0907AA39BAC06349A2816 /* AgentResultsView.swift in Sources */,
 				493B599762F78710DF27D0E1 /* AppLock.swift in Sources */,
 				4FE86EEB8FB84CE71B011974 /* AppPlanViews.swift in Sources */,
 				5BE37ABF6B0A55F18BEC2CF1 /* AppStorage+PreferenceKey.swift in Sources */,

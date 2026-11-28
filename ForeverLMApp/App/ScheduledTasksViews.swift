@@ -12,6 +12,8 @@ struct ScheduledTasksReaderPane: View {
     @State private var editingTask: ScheduledTask?
     @State private var expandedTaskIDs: Set<String> = []
     @State private var actionErrorMessage: String?
+    /// Results: what the runs came up with, newest first (`AgentResultsList`).
+    @State private var showsResults = false
 
     var body: some View {
         content
@@ -40,7 +42,10 @@ struct ScheduledTasksReaderPane: View {
             } message: {
                 Text(actionErrorMessage ?? "")
             }
-            .task { await runner.refresh() }
+            .task {
+                await runner.refresh()
+                await vm.loadBoard()
+            }
     }
 
     /// Quiet chrome (docs/ui-design.md): **+** (a new task, in
@@ -49,6 +54,10 @@ struct ScheduledTasksReaderPane: View {
     /// button on the line).
     private var toolbar: some View {
         HStack(spacing: 8) {
+            SpaceScopePill(title: "Tasks", isSelected: !showsResults) { showsResults = false }
+                .accessibilityIdentifier("studio.tasks.scope.tasks")
+            SpaceScopePill(title: "Results", isSelected: showsResults) { showsResults = true }
+                .accessibilityIdentifier("studio.tasks.scope.results")
             Spacer()
             Button {
                 vm.requestNewScheduledTaskChat()
@@ -105,7 +114,9 @@ struct ScheduledTasksReaderPane: View {
 
     @ViewBuilder
     private var content: some View {
-        if let message = runner.lastLoadErrorMessage {
+        if showsResults, runner.lastLoadErrorMessage == nil {
+            AgentResultsList(details: visibleDetails)
+        } else if let message = runner.lastLoadErrorMessage {
             ContentUnavailableView {
                 Label("Tasks could not be loaded", systemImage: "exclamationmark.triangle")
             } description: {

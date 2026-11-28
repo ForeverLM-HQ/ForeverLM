@@ -51,6 +51,28 @@ extension StudioViewModel {
         return draft
     }
 
+    /// Puts a chat on the Board as a card linked to it, at the top of To do:
+    /// what an agent came up with becomes an idea to act on (Tasks › Results).
+    func addBoardCard(forChat chatID: String, title: String, notes: String = "") async {
+        await loadBoard()
+        guard let board = boardNotebook else { return }
+        let card = NotebookTaskRecord(
+            notebookID: board.id,
+            title: title,
+            notes: notes,
+            sortOrder: (tasks(for: board.id).map(\.sortOrder).min() ?? 1) - 1
+        )
+        guard let saved = await saveNotebookTask(card) else { return }
+        do {
+            _ = try await storage.linkNotebookTask(id: saved.id, toChat: chatID)
+            await loadNotebookTasks(notebookID: board.id)
+            showToast("Added to the Board")
+        } catch {
+            logger.error("Linking card \(saved.id) to chat \(chatID) failed: \(error.localizedDescription)")
+            showToast("Could not link the card to the chat: \(error.localizedDescription)")
+        }
+    }
+
     /// Every card the Board and the notebooks have loaded, by id.
     func loadedNotebookTask(_ id: String) -> NotebookTaskRecord? {
         for tasks in notebookTasksByNotebookID.values {

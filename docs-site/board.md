@@ -29,6 +29,10 @@ A card's time lives on your Mac's Calendar. Open a card and click **Plan a Sessi
 
 For an idea that needs an answer, hover a card and click the speech bubble, or right-click it and choose **Chat About This**. A fresh chat opens with the card's words ready under the composer; send it when you like. You can also drag a card onto an open chat, which adds its words after what you have typed. Once you send, the card shows a chip with the chat's name, and that chip (or **Open Chat** in the card's menu) brings the chat back. The link follows the card to your other devices.
 
+## Putting an agent's result on the Board
+
+Your scheduled tasks write a chat each time they run. **Tasks › Results** lists those chats newest first, grouped by day, with the first lines of what each found, the task that ran and the notebook it is filed under. Click one to read it, or right-click it and choose **Add to Board** to turn it into a card linked to that chat.
+
 ## Linking a card to chats, Pages and sources
 
 A card can gather everything its work spans, the way an issue in a tracker lists its links. Right-click a card and choose **Add Link…**, then search your chats, Pages and sources (or narrow the list with **Chats**, **Pages** or **Sources**); click each one to link it. The picker stays open, so you can gather a whole packet of work in one go. Each link shows on the card as a chip: click it to open that chat, Page or source, or use its menu to remove it. The chat a card was taken into and anything it was already about show among the same chips. Links follow the card to your other devices; one whose chat or Page you deleted reads **Missing** until you remove it.
