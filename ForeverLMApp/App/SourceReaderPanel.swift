@@ -14,6 +14,20 @@ struct ReaderLocalContentUnavailableView: View {
     }
 
     var body: some View {
+        // A source just added from Browser has no local copy until its fetch
+        // lands (a paper's PDF can take half a minute). That wait is shown as
+        // one, not as "Not Available Offline" with nothing happening.
+        if vm.sourceFetchIsInFlight(article.id) || vm.hasActivePaperProcessingWork(article.id) {
+            ReaderLoadingView(
+                title: article.sourceType == .paper ? "Downloading the paper…" : "Saving the source…",
+                subtitle: "It will appear here when it finishes."
+            )
+        } else {
+            unavailableView
+        }
+    }
+
+    private var unavailableView: some View {
         ContentUnavailableView {
             Label("Not Available Offline", systemImage: "arrow.down.doc")
         } description: {
