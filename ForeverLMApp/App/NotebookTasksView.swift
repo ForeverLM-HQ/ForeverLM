@@ -74,9 +74,12 @@ struct NotebookTasksBoardView: View {
                             isReadOnly: isReadOnly,
                             lens: lens,
                             addFocusRequest: addFocusRequest,
+                            cardWidth: columnWidth - NotebookTaskColumn.padding * 2,
                             add: { title in addTask(title, in: section.column) }
                         )
-                        .frame(width: columnWidth)
+                        // Leading, so a column can never spill to its left
+                        // past the scroll view's start, out of reach.
+                        .frame(width: columnWidth, alignment: .topLeading)
                         .frame(maxHeight: .infinity, alignment: .top)
                     }
                     if !isReadOnly {
@@ -134,7 +137,11 @@ private struct NotebookTaskColumn: View {
     let isReadOnly: Bool
     let lens: NotebookTaskBoard.Lens
     let addFocusRequest: Int
+    /// The width every card is held to: the column's, less its padding.
+    let cardWidth: CGFloat
     let add: (String) -> Void
+
+    static let padding: CGFloat = 10
 
     @State private var newTitle = ""
     @State private var frames: [String: CGRect] = [:]
@@ -166,13 +173,14 @@ private struct NotebookTaskColumn: View {
                     }
                     if canAdd {
                         addField
+                            .frame(width: max(0, cardWidth))
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
             }
             .scrollIndicators(.never)
         }
-        .padding(10)
+        .padding(Self.padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
             Color.primary.opacity(dropTarget == nil ? 0.03 : 0.06),
@@ -315,6 +323,12 @@ private struct NotebookTaskColumn: View {
             save: { changed in Task { await vm.saveNotebookTask(changed) } },
             delete: { Task { await vm.deleteNotebookTask(task.id, notebookID: goal.id) } }
         )
+        // A card is the column's width and no wider: whatever it holds (an
+        // unbroken address in a title, a long link) wraps or is cut at the
+        // card's edge. A card that grew pushed the whole column under its
+        // neighbour and past the board's left edge, out of reach.
+        .frame(width: max(0, cardWidth), alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: 10))
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.coordinateSpaceName)) } action: { frame in
             frames[task.id] = frame
         }
@@ -457,6 +471,7 @@ struct NotebookTaskRow: View {
                     .zoomedSystemFont(size: 12, weight: .medium)
                     .lineLimit(1...6)
                     .fixedSize(horizontal: false, vertical: true)
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(isDone ? Color.secondary : Color.primary)
                     .strikethrough(isDone, color: .secondary)
                     .focused($titleFocused)
@@ -519,6 +534,8 @@ struct NotebookTaskRow: View {
                     }
                 }
             }
+            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+            .layoutPriority(1)
 
             // Take the card into a chat: a hover button that opens the linked
             // chat when there is one. Its width is always held, so the title
