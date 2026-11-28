@@ -512,6 +512,9 @@ struct BrowserPane: View {
             if addingPageKey == key { addingPageKey = nil }
             guard let sourceID = result.addedSourceID else { return }
             await offerRenderedPage(of: webView, for: sourceID, expectedURL: url)
+            // A paper whose publisher refused the app's own downloads gets
+            // its PDF from this tab, which is past the publisher's check.
+            await tab?.fetchPaperPDFFromPage()
         }
     }
 

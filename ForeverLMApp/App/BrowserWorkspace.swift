@@ -213,6 +213,11 @@ final class BrowserTab: Identifiable {
         self.controller = controller
     }
 
+    /// See `BrowserTabController.fetchPaperPDFFromPage`.
+    func fetchPaperPDFFromPage() async {
+        await controller?.fetchPaperPDFFromPage()
+    }
+
     fileprivate func detach() {
         controller?.stop()
         controller = nil
@@ -934,6 +939,9 @@ final class WebPageDownloads: NSObject {
         var file: URL?
         var sourceURL: URL?
         var suggestedFilename: String?
+        /// Set for a download this class started for the paper itself
+        /// (`startPaperPDF`): the paper reads as processing until it settles.
+        var marksPaperProcessing = false
     }
 
     /// The paper a download started in this web view belongs to, if any.
@@ -992,6 +1000,27 @@ final class WebPageDownloads: NSObject {
         }
     }
 
+    /// Downloads a paper's PDF in the web view's session, unasked: the page
+    /// is the paper's, and this session got past the publisher's check that
+    /// refused the app's own downloads (medRxiv's Cloudflare). Until the
+    /// download settles the paper counts as processing, so its Reader says
+    /// it is downloading rather than that it is not available.
+    func startPaperPDF(_ url: URL, for paperID: String, in webView: WKWebView) {
+        library()?.attachingPDFIds.insert(paperID)
+        webView.startDownload(using: URLRequest(url: url)) { [weak self] download in
+            guard let self else { return }
+            self.track(download, kind: .undecided, returnItem: nil)
+            self.pending[ObjectIdentifier(download)]?.paperID = paperID
+            self.pending[ObjectIdentifier(download)]?.marksPaperProcessing = true
+        }
+    }
+
+    /// Ends the processing mark `startPaperPDF` set, however the download ended.
+    private func settle(_ item: Pending?) {
+        guard let item, item.marksPaperProcessing, let paperID = item.paperID else { return }
+        library()?.attachingPDFIds.remove(paperID)
+    }
+
     private func track(_ download: WKDownload, kind: Kind, returnItem: WKBackForwardListItem?) {
         download.delegate = self
         let key = ObjectIdentifier(download)
@@ -1038,7 +1067,10 @@ final class WebPageDownloads: NSObject {
     }
 
     private func finish(_ item: Pending, file fileURL: URL) async {
-        defer { try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent()) }
+        defer {
+            try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent())
+            settle(item)
+        }
         let webView = item.download.webView
         let name = item.suggestedFilename
 
@@ -1134,6 +1166,7 @@ extension WebPageDownloads: WKDownloadDelegate {
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         let item = pending.removeValue(forKey: ObjectIdentifier(download))
+        settle(item)
         if let folder = item?.file?.deletingLastPathComponent() {
             try? FileManager.default.removeItem(at: folder)
         }
@@ -1145,8 +1178,11 @@ extension WebPageDownloads: WKDownloadDelegate {
     }
 
     func downloadDidFinish(_ download: WKDownload) {
-        guard let item = pending.removeValue(forKey: ObjectIdentifier(download)),
-              let file = item.file else { return }
+        guard let item = pending.removeValue(forKey: ObjectIdentifier(download)) else { return }
+        guard let file = item.file else {
+            settle(item)
+            return
+        }
         Task { @MainActor in
             await self.finish(item, file: file)
         }
@@ -1228,9 +1264,50 @@ final class BrowserTabController: NSObject {
     private func notify(_ message: String) {
         workspace?.notice = .init(message: message)
     }
+
+    /// Papers whose PDF a Browser tab has already fetched from their page
+    /// this run, so a reload or a second tab does not fetch it again.
+    private static var pagePDFFetches = Set<String>()
+
+    /// When the page on screen is a library paper still without its PDF,
+    /// downloads the PDF the page advertises, in this tab's session. The
+    /// app's own downloads run outside it, and a publisher check (medRxiv's
+    /// Cloudflare) refuses them while this tab, past the check, is reading
+    /// the paper; the learner added it here and should not be sent to click
+    /// Download PDF by hand. The finished file attaches as a clicked one does.
+    func fetchPaperPDFFromPage() async {
+        guard let library = WebPagePolicy.library,
+              let pageURL = tab?.webView?.url,
+              let candidateID = library.librarySourceID(forURL: pageURL.absoluteString),
+              let candidate = library.articlesById[candidateID],
+              candidate.sourceType == .paper, !candidate.cachedHasUsablePDF,
+              !Self.pagePDFFetches.contains(candidate.id) else { return }
+        // The app's own download may still be trying (just added, or the
+        // Reader's Open in Browser retrying); it may yet succeed, and the two
+        // must not race. Then only a paper still without its PDF, on a page
+        // still showing it, is fetched.
+        await library.waitForSourceWork(candidate.id, timeout: .seconds(300))
+        guard let webView = tab?.webView, webView.url == pageURL,
+              let paperID = WebPagePolicy.paperNeedingPDF(onPage: pageURL), paperID == candidate.id,
+              !Self.pagePDFFetches.contains(paperID),
+              let html = try? await webView.evaluateJavaScript("document.documentElement.outerHTML") as? String,
+              webView.url == pageURL,
+              let raw = PaperService.extractPDFURL(fromHTML: html, relativeTo: pageURL),
+              let pdfURL = URL(string: raw),
+              let scheme = pdfURL.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              Self.pagePDFFetches.insert(paperID).inserted else { return }
+        notify("Downloading the paper's PDF…")
+        downloads.startPaperPDF(pdfURL, for: paperID, in: webView)
+    }
 }
 
 extension BrowserTabController: WKNavigationDelegate {
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // A paper's page opened in Browser — from its Reader, or by the
+        // learner — hands over its PDF if the library is still without it.
+        Task { await fetchPaperPDFFromPage() }
+    }
+
     func webView(
         _ webView: WKWebView,
         decidePolicyFor navigationAction: WKNavigationAction,

@@ -1321,6 +1321,34 @@ extension StudioViewModel {
     /// fetch to answer before offering what it has, because a fetch that
     /// succeeds makes the offer unnecessary and one that fails makes it the
     /// only copy.
+    /// Suspends until nothing is working on this source any more — its fetch,
+    /// and for a paper every queued or running step of finding its PDF
+    /// (`hasActivePaperProcessingWork`) — or the timeout passes. Same
+    /// observation-driven wait as `waitForSourceFetch`, which counts only a
+    /// fetch already running and so returns at once for a paper still queued.
+    func waitForSourceWork(_ articleId: String, timeout: Duration) async {
+        let deadline = ContinuousClock.now + timeout
+        let (wakes, wake) = AsyncStream.makeStream(of: Void.self, bufferingPolicy: .bufferingNewest(1))
+        let deadlineTask = Task {
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            wake.yield()
+        }
+        defer {
+            deadlineTask.cancel()
+            wake.finish()
+        }
+        var iterator = wakes.makeAsyncIterator()
+        while true {
+            let stillWorking = withObservationTracking {
+                sourceFetchIsInFlight(articleId) || hasActivePaperProcessingWork(articleId)
+            } onChange: {
+                wake.yield()
+            }
+            if !stillWorking || Task.isCancelled || ContinuousClock.now >= deadline { return }
+            guard await iterator.next() != nil else { return }
+        }
+    }
+
     func sourceFetchIsInFlight(_ articleId: String) -> Bool {
         if contentFetchInFlight.contains(articleId) { return true }
         if resolvingPaperPDFIds.contains(articleId) { return true }
