@@ -1096,6 +1096,12 @@ class StudioViewModel {
     var notebookTaskListsByNotebookID: [String: [NotebookTaskList]] = [:]
     /// Each notebook's card links (`notebook_task_links`): the chats, Pages and sources a card spans.
     var notebookTaskLinksByNotebookID: [String: [NotebookTaskLink]] = [:]
+    /// Minutes the calendar's past sessions gave each Board card, by card id
+    /// (`loadBoardCardMinutes`), for the time a card shows.
+    var boardCardMinutes: [String: Int] = [:]
+    /// A card a `foreverlm://card/<id>` link asked to open; its row opens its
+    /// detail and clears it.
+    var pendingBoardCardID: String?
     /// What other members have assigned to this account, in every team
     /// (docs/family-design.md), for the Today panel's Assigned section.
     var assignedToMe: [AssignedTask] = []

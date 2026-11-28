@@ -425,6 +425,7 @@ extension MCPDataStore {
         if let url = event.url, !url.isEmpty { payload["url"] = url }
         if let link = event.joinLink { payload["join_link"] = link.url.absoluteString }
         if let notes = event.notes, !notes.isEmpty { payload["notes"] = notes }
+        if !event.cardIDs.isEmpty { payload["card_ids"] = event.cardIDs }
         if !event.attendeeNames.isEmpty { payload["attendees"] = event.attendeeNames }
         if event.isFree { payload["free"] = true }
         if event.isDeclined { payload["declined"] = true }

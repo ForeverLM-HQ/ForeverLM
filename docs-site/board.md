@@ -17,7 +17,13 @@ Find **Board** in the Space's sidebar, under Notebooks, or keep it on the icon s
 
 Type in **Add a card** at the foot of any column but Done and press Return; the field stays ready for the next one. **New Card** at the top of the Board puts the cursor in To do.
 
-Drag a card to another column, or to a different place in its column. The circle on a card moves it one column on (from one of your lists, that is Done), and Done wraps back to To do, so a card ticked by mistake reopens with one more click. Right-click a card to move it to any column or list, or to delete it.
+Drag a card to another column, or to a different place in its column. Right-click a card to move it to any column or list, or to delete it.
+
+Click a card to open it. There you edit its title and notes, move it to another list, give it a due date, see and add its links, and see the time it has had.
+
+## Time on a card
+
+A card's time lives on your Mac's Calendar. Open a card and click **Plan a Session** to put a block for it on the calendar; the block's notes link the card. Any calendar block whose notes hold the card's link (`foreverlm://card/…`) counts, so a chat planning your week or day can put sessions on a card too. The card shows the time its past sessions add up to as a small clock chip, and its detail lists every session, past and coming; click one to see it in Calendar. When the card names one of your quarter's objectives, the session's notes name that objective and link the quarter's plan, so it lands on that context's calendar and counts toward the quarter in **Plan**. Clicking the card link in a calendar event opens the card.
 
 ## Taking a card into a chat
 

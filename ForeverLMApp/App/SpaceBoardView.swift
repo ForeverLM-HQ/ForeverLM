@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import EventKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -97,7 +98,15 @@ struct SpaceBoardPage: View {
         .accessibilityIdentifier("space.board")
         // The Board's Notebook is made on first use, never at launch.
         .task(id: isOwnLibrary) {
-            if isOwnLibrary { await vm.loadBoard() }
+            if isOwnLibrary {
+                await vm.loadBoard()
+                await vm.loadBoardCardMinutes()
+            }
+        }
+        // A card's time is its calendar sessions: read again when they change.
+        .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in
+            guard isOwnLibrary else { return }
+            Task { await vm.loadBoardCardMinutes() }
         }
         // A chat taken from a card links itself to it on the first send; the
         // card then shows the chat's chip.

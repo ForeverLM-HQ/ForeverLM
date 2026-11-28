@@ -328,17 +328,29 @@ extension AppleCalendarEvent {
     /// An id may be the short prefix a chat cites a source by.
     var sourceIDs: [String] { CalendarEventLinks(text: linkText).sourceIDs }
 
+    /// The Board cards a block of work is a session of: every
+    /// `foreverlm://card/<id>` link in its URL field and notes, as a card's
+    /// Plan a Session… writes it. The Board's Time view sums them.
+    var cardIDs: [String] { CalendarEventLinks(text: linkText).cardIDs }
+
     private var linkText: String { [url, notes].compactMap { $0 }.joined(separator: "\n") }
 }
 
 /// The ForeverLM links in an event's text: `foreverlm://notebook/<id>` (the older
 /// `foreverlm://project/<id>` reads the same) and
-/// `foreverlm://source/<id>`, bare or as a Markdown link's target. The
+/// `foreverlm://source/<id>` and a Board card's `foreverlm://card/<id>`,
+/// bare or as a Markdown link's target. The
 /// product scheme is how links are stored; the running build's own scheme
 /// (`foreverlm-dev`) names the same things, as `StudioEntityLink` reads them.
 struct CalendarEventLinks: Equatable, Sendable {
     var notebookIDs: [String] = []
     var sourceIDs: [String] = []
+    var cardIDs: [String] = []
+
+    /// A Board card's address, as a session's notes carry it.
+    static func cardLink(_ id: String) -> String {
+        "\(StudioEntityLink.productScheme)://card/\(StudioEntityLink.encode(id))"
+    }
 
     /// A scheme, `://`, and everything up to a space, quote, bracket or
     /// parenthesis — the end of a Markdown link's target. The punctuation of
@@ -356,6 +368,11 @@ struct CalendarEventLinks: Equatable, Sendable {
                   let scheme = url.scheme?.lowercased(), schemes.contains(scheme) else { continue }
             if case .notebook(let id) = StudioEntityLink.parse(url) {
                 if !notebookIDs.contains(id) { notebookIDs.append(id) }
+            } else if url.host?.lowercased() == "card",
+                      let id = url.pathComponents.dropFirst().first?.removingPercentEncoding?
+                          .trimmingCharacters(in: .whitespacesAndNewlines),
+                      !id.isEmpty {
+                if !cardIDs.contains(id) { cardIDs.append(id) }
             } else if url.host?.lowercased() == "source",
                       let id = url.pathComponents.dropFirst().first?.removingPercentEncoding?
                           .trimmingCharacters(in: .whitespacesAndNewlines),

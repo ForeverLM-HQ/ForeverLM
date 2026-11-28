@@ -784,6 +784,7 @@
 		54562B5F7043B9B21B97D97B /* MobileSpaceSharing.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA3BC4DF401DDFCDF38E9F26 /* MobileSpaceSharing.swift */; };
 		5465435D5F45920336C4EB71 /* ExplainerScript.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E2D5EB8C09BBE10502D22F2 /* ExplainerScript.swift */; };
 		54840F541288F8866E86C175 /* StudioViewModel+SlideCitations.swift in Sources */ = {isa = PBXBuildFile; fileRef = 975F491FA218E74F0399BBA1 /* StudioViewModel+SlideCitations.swift */; };
+		54A68D10D6B4D9B3B6BC55F1 /* StudioViewModel+BoardSessions.swift in Sources */ = {isa = PBXBuildFile; fileRef = A00488482952B5050D8A9BC3 /* StudioViewModel+BoardSessions.swift */; };
 		54C5B133B28C0982F77FEE59 /* MemoryReviewExtractionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 042D5C9AD2F54A724859D6DD /* MemoryReviewExtractionTests.swift */; };
 		54C857579D6329A024F1AD77 /* ReaderHighlightPDFSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EDC526153CFFE01038DCBAD /* ReaderHighlightPDFSupport.swift */; };
 		54D22205DE0610D775B2FDBE /* PageSpaceViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = B58749AC3ADFE3022B7AD31E /* PageSpaceViews.swift */; };
@@ -1118,6 +1119,7 @@
 		736AF78D251EF1D54DA49EB4 /* Prefs+Families.swift in Sources */ = {isa = PBXBuildFile; fileRef = 171A0B2F16B0C20FCDA17D10 /* Prefs+Families.swift */; };
 		736E73C09DBB9C0E11888E27 /* MCPTools+AISettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = E18F3DC1308E88205AA6EC68 /* MCPTools+AISettings.swift */; };
 		737E7FA3EAB89AA8A2AD9423 /* AppleSignInSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A28ABE1A02F49BA0CB961BC /* AppleSignInSupport.swift */; };
+		738B68B955F0D02E2276384A /* BoardCardDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37E7B296F3E63A0D71FC41C1 /* BoardCardDetailView.swift */; };
 		738E4AD3277E9A5E7CDD2488 /* SyncNotebookChatContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99ED0A91F8F429A44030360D /* SyncNotebookChatContext.swift */; };
 		73904EBB7C4497C074DAEC41 /* OpenAIRealtimeNarrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D98EBB636CE3B93B8C53373 /* OpenAIRealtimeNarrationTests.swift */; };
 		73A7962A7FD04CB7CD5CB948 /* MobileVoiceAgentService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 379486A5AF7715FEB4510334 /* MobileVoiceAgentService.swift */; };
@@ -2955,6 +2957,7 @@
 		379486A5AF7715FEB4510334 /* MobileVoiceAgentService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileVoiceAgentService.swift; sourceTree = "<group>"; };
 		37B5FA3D3C8B5CA54B63DAE6 /* MCPTools+PaperReferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+PaperReferences.swift"; sourceTree = "<group>"; };
 		37C9F0550825E41A559B8DD3 /* LocalSiteTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalSiteTests.swift; sourceTree = "<group>"; };
+		37E7B296F3E63A0D71FC41C1 /* BoardCardDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BoardCardDetailView.swift; sourceTree = "<group>"; };
 		38084CC92DDB18D09814001A /* hotmart-player-embed.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = "hotmart-player-embed.html"; sourceTree = "<group>"; };
 		380E68B9248519DD63B2E3C7 /* CohortSessionPlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CohortSessionPlan.swift; sourceTree = "<group>"; };
 		38106F25656FEC9A027BA066 /* ChatSourceImage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSourceImage.swift; sourceTree = "<group>"; };
@@ -3839,6 +3842,7 @@
 		9F8A7C329D0853BBC22B7CD9 /* Prefs+Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Prefs+Models.swift"; sourceTree = "<group>"; };
 		9F9668C7F853A3CEAB5CD7F0 /* WalkthroughChatRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkthroughChatRow.swift; sourceTree = "<group>"; };
 		9FC12B15226EF7EC2AC91DBD /* MnemonicReadingPlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MnemonicReadingPlacement.swift; sourceTree = "<group>"; };
+		A00488482952B5050D8A9BC3 /* StudioViewModel+BoardSessions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+BoardSessions.swift"; sourceTree = "<group>"; };
 		A00A03C852695531368D332A /* LiteratureSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiteratureSearch.swift; sourceTree = "<group>"; };
 		A01A559760E5831E6BBC2756 /* SpaceRecents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceRecents.swift; sourceTree = "<group>"; };
 		A05E687B3BCF42536429D30D /* ZoomRecordingServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoomRecordingServiceTests.swift; sourceTree = "<group>"; };
@@ -6178,6 +6182,7 @@
 				1030F2B7F42AD8EE5676BEA4 /* BackgroundAIBulkJobRow.swift */,
 				2B203E7BF10708DA5E0922F1 /* BackgroundAISpendSettingsSection.swift */,
 				3D733DDC005684265B40585C /* BackgroundWorkIndicator.swift */,
+				37E7B296F3E63A0D71FC41C1 /* BoardCardDetailView.swift */,
 				5F5D2320FA75284E9111E161 /* BookAudiobookBadge.swift */,
 				6F7579A882F571BC28B8ADCC /* BookPDFAssembly.swift */,
 				25D8DC0955D2898B19054C7D /* BrowserPane.swift */,
@@ -6670,6 +6675,7 @@
 				FF6D3C9749498A9D3C9BB6A1 /* StudioViewModel+BackgroundAISpend.swift */,
 				84DBFB04D7F0C3E00E93C20F /* StudioViewModel+BatchSelection.swift */,
 				5C30E2053DF9184DA8650E7C /* StudioViewModel+Board.swift */,
+				A00488482952B5050D8A9BC3 /* StudioViewModel+BoardSessions.swift */,
 				7042D57BAFB13B240F5DE6F1 /* StudioViewModel+BookFileMerge.swift */,
 				C2003B98326CF30F7A820A4D /* StudioViewModel+CanvasAsk.swift */,
 				78A04C90EB6C3972DB860B07 /* StudioViewModel+CanvasChat.swift */,
@@ -8899,6 +8905,7 @@
 				452743D4D1B31756F4089F8C /* BackgroundAISpendSettingsSection.swift in Sources */,
 				44E24B99360CF0C5023475BB /* BackgroundWorkIndicator.swift in Sources */,
 				5FFCEE24BE78775C8CC15E0C /* BlobStore.swift in Sources */,
+				738B68B955F0D02E2276384A /* BoardCardDetailView.swift in Sources */,
 				E85AEE5E2FDAD8E7F5651D65 /* BookAudiobookBadge.swift in Sources */,
 				07D0CA4DD4C11E19699A18AA /* BookFileMerge.swift in Sources */,
 				35D046A9621C4C6034C5BAEA /* BookFolderAdoption.swift in Sources */,
@@ -9932,6 +9939,7 @@
 				0D9C0BCF55DD37080A20AC72 /* StudioViewModel+BackgroundAISpend.swift in Sources */,
 				27162479E46D3F855B22632D /* StudioViewModel+BatchSelection.swift in Sources */,
 				CB5B6E8FDB8C03E9F9EEE98C /* StudioViewModel+Board.swift in Sources */,
+				54A68D10D6B4D9B3B6BC55F1 /* StudioViewModel+BoardSessions.swift in Sources */,
 				F58729A77B5F9748ECACA11A /* StudioViewModel+BookFileMerge.swift in Sources */,
 				DF81B0EF2FE5F788C48520D9 /* StudioViewModel+CanvasAsk.swift in Sources */,
 				BF868CC7C2E9FB1E014C784D /* StudioViewModel+CanvasChat.swift in Sources */,

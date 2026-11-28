@@ -4,8 +4,8 @@ import SwiftUI
 
 /// A Notebook's task board: To do, In progress, the learner's own lists and
 /// Done as columns of cards, each card a task row. A card is dragged to
-/// another column, or to another place in its column; the circle on it still
-/// moves it one column on. A card is added at the foot of any column but
+/// another column, or to another place in its column, or moved from its
+/// menu. A card is added at the foot of any column but
 /// Done, and New list at the end of the row adds a list. Past three columns
 /// the board scrolls sideways. In a team Notebook the tasks can be handed to a
 /// member; a read-only team shows the board with every editing control
@@ -392,15 +392,10 @@ struct NotebookTaskRow: View {
     let save: (NotebookTaskRecord) -> Void
     let delete: () -> Void
 
-    @State private var title: String
-    @State private var notes: String
-    @State private var showsNotes: Bool
     @State private var showsDatePicker = false
     @State private var showsLinkPicker = false
-    @State private var editingNotes = false
+    @State private var showsDetail = false
     @State private var hovering = false
-    @FocusState private var titleFocused: Bool
-    @FocusState private var notesFocused: Bool
 
     init(
         task: NotebookTaskRecord,
@@ -420,21 +415,19 @@ struct NotebookTaskRow: View {
         self.isReadOnly = isReadOnly
         self.save = save
         self.delete = delete
-        _title = State(initialValue: task.title)
-        _notes = State(initialValue: task.notes)
-        _showsNotes = State(initialValue: !task.notes.isEmpty)
     }
 
     private var isDone: Bool { task.status == .done }
     private var column: NotebookTaskBoard.Column { NotebookTaskBoard.column(of: task, listIDs: Set(lists.map(\.id))) }
-    private var isInList: Bool { if case .list = column { return true } else { return false } }
-    private var nextStatus: NotebookTaskStatus { NotebookTaskBoard.next(for: task, inList: isInList) }
     private var isOverdue: Bool { NotebookTaskBoard.isOverdue(task, now: Date()) }
     /// The chats, Pages and sources the card points at, in the card's order.
     private var linkedTargets: [NotebookTaskLink.Target] { vm.linkedTargets(of: task) }
 
+    /// The time the card's past calendar sessions add up to (`loadBoardCardMinutes`).
+    private var spentMinutes: Int { vm.boardCardMinutes[task.id] ?? 0 }
+
     private var hasDetails: Bool {
-        task.dueAt != nil || !linkedTargets.isEmpty || (isTeamNotebook && task.assigneeRecordName != nil)
+        task.dueAt != nil || !linkedTargets.isEmpty || (isTeamNotebook && task.assigneeRecordName != nil) || spentMinutes > 0
     }
 
     /// The chat this card was taken into, when this Mac holds it.
@@ -443,47 +436,20 @@ struct NotebookTaskRow: View {
         return vm.reviewSessionLinks.first { $0.id == chatID }
     }
 
-    private var statusTint: Color {
-        switch task.status {
-        case .todo: return .secondary
-        case .doing: return .accentColor
-        case .done: return .green
-        }
-    }
-
     var body: some View {
+        // No status circle: the column a card sits in already says its
+        // status (product owner, 2026-11-28: "no need on the board for these
+        // circles"). A card moves by dragging or from its menu.
         HStack(alignment: .top, spacing: 10) {
-            Button {
-                save(NotebookTaskBoard.changing(task, to: nextStatus))
-            } label: {
-                Image(systemName: task.status.symbolName)
-                    .zoomedSystemFont(size: 15, weight: .medium)
-                    .foregroundStyle(statusTint)
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.hoverWash(cornerRadius: 6, inset: -2))
-            .disabled(isReadOnly)
-            .help(task.status == .done ? "Reopen" : "Move to \(nextStatus.title)")
-            .accessibilityLabel("Status: \(task.status.title)")
-
             VStack(alignment: .leading, spacing: 4) {
-                // A long title wraps onto more lines instead of being clipped
-                // at the card's edge; Return still commits it.
-                TextField("Task", text: $title, axis: .vertical)
-                    .textFieldStyle(.plain)
+                // The title reads as text; a click on the card opens it to
+                // edit (`BoardCardDetailView`), as a Trello card opens.
+                Text(task.title)
                     .zoomedSystemFont(size: 12, weight: .medium)
-                    .lineLimit(1...6)
+                    .lineLimit(6)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(isDone ? Color.secondary : Color.primary)
-                    .strikethrough(isDone, color: .secondary)
-                    .focused($titleFocused)
-                    .onSubmit(commitTitle)
-                    .onChange(of: titleFocused) { wasFocused, isFocused in
-                        if wasFocused, !isFocused { commitTitle() }
-                    }
-                    .disabled(isReadOnly)
 
                 // Only what is set shows here; an empty due date, assignee,
                 // link or note is added from the card's context menu, so a
@@ -493,6 +459,7 @@ struct NotebookTaskRow: View {
                     // can link any number of chats, Pages and sources.
                     FlowLayout(spacing: 4) {
                         if task.dueAt != nil { dueMenu }
+                        if spentMinutes > 0 { timeChip }
                         if isTeamNotebook, task.assigneeRecordName != nil { assigneeMenu }
                         ForEach(linkedTargets, id: \.self) { target in
                             linkChip(target)
@@ -501,44 +468,16 @@ struct NotebookTaskRow: View {
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 }
 
-                if showsNotes {
-                    // Notes read as text, a source link as its title; a click
-                    // beside a link edits them. Drawn as a field, the raw
-                    // `foreverlm://source/…` address showed and its unbroken
-                    // length widened the whole column past its neighbour.
-                    if editingNotes || notes.isEmpty {
-                        TextField("Notes", text: $notes, axis: .vertical)
-                            .textFieldStyle(.plain)
-                            .zoomedSystemFont(size: 11)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1...8)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                            .focused($notesFocused)
-                            .onChange(of: notesFocused) { wasFocused, isFocused in
-                                if wasFocused, !isFocused {
-                                    commitNotes()
-                                    editingNotes = false
-                                }
-                            }
-                            .disabled(isReadOnly)
-                            .padding(.top, 2)
-                    } else {
-                        Self.notesText(notes)
-                            .zoomedSystemFont(size: 11)
-                            .foregroundStyle(.secondary)
-                            .tint(Color.primary.opacity(0.75))
-                            .lineLimit(8)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .onTapGesture {
-                                guard !isReadOnly else { return }
-                                editingNotes = true
-                                notesFocused = true
-                            }
-                            .padding(.top, 2)
-                    }
+                if !task.notes.isEmpty {
+                    // A preview; the card's detail edits the notes.
+                    Self.notesText(task.notes)
+                        .zoomedSystemFont(size: 11)
+                        .foregroundStyle(.secondary)
+                        .tint(Color.primary.opacity(0.75))
+                        .lineLimit(4)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        .padding(.top, 2)
                 }
             }
             .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
@@ -569,22 +508,27 @@ struct NotebookTaskRow: View {
             Color.primary.opacity(hovering ? 0.045 : 0.025),
             in: RoundedRectangle(cornerRadius: 10)
         )
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .onTapGesture { showsDetail = true }
         .onHover { hovering = $0 }
+        .sheet(isPresented: $showsDetail) {
+            BoardCardDetailView(task: task, lists: lists, isReadOnly: isReadOnly)
+                .environment(vm)
+        }
+        // A `foreverlm://card/<id>` link (a calendar session's notes) opens this card.
+        .onChange(of: vm.pendingBoardCardID, initial: true) { _, id in
+            guard id == task.id else { return }
+            vm.pendingBoardCardID = nil
+            showsDetail = true
+        }
         .overlay(alignment: .bottomLeading) { datePickerPopover }
         .overlay(alignment: .bottomTrailing) {
             Color.clear.frame(width: 0, height: 0).popover(isPresented: $showsLinkPicker, arrowEdge: .bottom) {
                 NotebookTaskLinkPicker(task: task) { showsLinkPicker = false }
             }
         }
-        // A synced edit from another member arrives through the record, not
-        // the field; mirror it unless this row is being typed in right now.
-        .onChange(of: task.title) { _, newTitle in
-            if !titleFocused { title = newTitle }
-        }
-        .onChange(of: task.notes) { _, newNotes in
-            if !notesFocused { notes = newNotes }
-        }
         .contextMenu {
+            Button("Open Card", systemImage: "rectangle.portrait.and.arrow.forward") { showsDetail = true }
             Button(chatSession == nil ? "Chat About This" : "Open Chat", systemImage: "bubble.left") {
                 vm.requestBoardCardChat(task)
             }
@@ -604,13 +548,6 @@ struct NotebookTaskRow: View {
                     Menu("Assign", systemImage: "person.crop.circle.badge.plus") { assigneeChoices }
                 }
                 Button("Add Link…", systemImage: "link") { showsLinkPicker = true }
-                Button(showsNotes ? "Hide Notes" : "Notes", systemImage: "text.alignleft") {
-                    showsNotes.toggle()
-                    if showsNotes {
-                        editingNotes = true
-                        notesFocused = true
-                    }
-                }
                 Divider()
                 Button(role: .destructive, action: delete) {
                     Label("Delete Task", systemImage: "trash")
@@ -760,6 +697,27 @@ struct NotebookTaskRow: View {
         .help(task.assigneeDisplayName.map { "Assigned to \($0)" } ?? "Assign")
     }
 
+    /// The time spent on the card, from its calendar sessions; a click opens the card.
+    private var timeChip: some View {
+        Button {
+            showsDetail = true
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "clock")
+                    .zoomedSystemFont(size: 10, weight: .medium)
+                Text(PlanQuarterWeeks.hoursText(spentMinutes))
+                    .zoomedSystemFont(size: 10, weight: .medium)
+                    .monospacedDigit()
+            }
+            .foregroundStyle(Color.primary.opacity(0.75))
+            .padding(.horizontal, 5)
+            .frame(minHeight: 20)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
+        .help("Time spent, from your calendar")
+    }
+
     // MARK: Links
 
     /// One chip a linked chat, Page or source: a click opens it, its menu
@@ -807,32 +765,6 @@ struct NotebookTaskRow: View {
         case .page: return "doc.text"
         case .source: return "book"
         }
-    }
-
-    private func commitTitle() {
-        // A wrapping field can take a pasted line break; a title stays one line.
-        let trimmed = title
-            .components(separatedBy: .newlines)
-            .joined(separator: " ")
-            .trimmingCharacters(in: .whitespaces)
-        guard !trimmed.isEmpty else {
-            title = task.title
-            return
-        }
-        guard trimmed != task.title else { return }
-        var changed = task
-        changed.title = trimmed
-        changed.updatedAt = Date()
-        save(changed)
-    }
-
-    private func commitNotes() {
-        let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard trimmed != task.notes else { return }
-        var changed = task
-        changed.notes = trimmed
-        changed.updatedAt = Date()
-        save(changed)
     }
 
     private func saveDue(_ dueAt: Date?) {

@@ -243,6 +243,14 @@ struct ContentView: View {
             return
         }
 
+        // A Board card, as a calendar session's notes link it.
+        if url.host?.lowercased() == "card",
+           let id = url.pathComponents.dropFirst().first?.removingPercentEncoding, !id.isEmpty {
+            StudioWorkspaceWindowCoordinator.shared.bringActiveWindowForward()
+            vm.openBoardCard(id)
+            return
+        }
+
         // A doc or a Notebook, addressed the way a doc's own links address them.
         if let entity = StudioEntityLink.parse(url) {
             StudioWorkspaceWindowCoordinator.shared.bringActiveWindowForward()
