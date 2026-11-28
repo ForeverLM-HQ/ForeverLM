@@ -479,7 +479,14 @@ struct StudioNavigationRail: View {
         // menu keeps its rows for both.
         case .mcp: railMCPButton
         case .settings: railSettingsButton.appTourSpot(.settings)
-        case .account: accountMenuButton(compact: true)
+        // While the free days run, how many are left stands right above
+        // the avatar (product owner, 2026-11-28: "during the free trial; it
+        // should show up here").
+        case .account:
+            VStack(spacing: 2) {
+                if account.freeDaysLeft != nil { railFreeDaysButton }
+                accountMenuButton(compact: true)
+            }
         }
     }
 
@@ -1385,6 +1392,33 @@ struct StudioNavigationRail: View {
         .railTooltip("Settings")
         .accessibilityLabel("Settings")
         .accessibilityIdentifier(AccessibilityID.settingsButton)
+    }
+
+    /// The free days on the strip: a gift with the days left under it,
+    /// "6d", and "Last" on the last day. A click opens Billing, where the
+    /// deal is. Drawn only while the free days run (`freeDaysLeft`).
+    private var railFreeDaysButton: some View {
+        let daysLeft = account.freeDaysLeft ?? 0
+        let status = account.freeDaysStatus ?? ""
+        return Button {
+            onOpenSettings(.aiBilling)
+        } label: {
+            VStack(spacing: 1) {
+                Image(systemName: "gift")
+                    .font(.system(size: 13, weight: .medium))
+                Text(daysLeft > 0 ? "\(daysLeft)d" : "Last")
+                    .font(.system(size: 9, weight: .semibold))
+                    .monospacedDigit()
+            }
+            .foregroundStyle(Color.accentColor)
+            .frame(width: 36, height: 34)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .railTooltip("\(status) · Open Billing")
+        .accessibilityLabel(status)
+        .accessibilityHint("Opens Billing")
+        .accessibilityIdentifier("studio.navigation.freeDays")
     }
 
     // MARK: - Account

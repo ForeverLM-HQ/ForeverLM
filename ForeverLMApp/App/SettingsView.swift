@@ -1314,9 +1314,6 @@ private struct ReadOnlyPlainTextView: NSViewRepresentable {
     }
 }
 
-/// Settings → Billing: paying for ForeverLM, and nothing else
-/// (`AppPlanSettingsSection`), apart from all the AI usage, which is
-/// Settings › AI Usage (product owner, 2026-09-28).
 /// Settings › API Keys: the OpenRouter key, spending and the background
 /// limits, moved here from the rail's AI Usage popover.
 private struct APIKeysSettingsDetailView: View {
@@ -1333,6 +1330,9 @@ private struct APIKeysSettingsDetailView: View {
     }
 }
 
+/// Settings → Billing: paying for ForeverLM, and nothing else
+/// (`AppPlanSettingsSection`): the offer, or that the app is unlocked. The
+/// key and spending are Settings › API Keys.
 private struct BillingSettingsDetailView: View {
     @Environment(ManagedAIAccountModel.self) private var account
 
@@ -1345,8 +1345,7 @@ private struct BillingSettingsDetailView: View {
                     ManagedAISignInSection(title: "Plan", message: "Sign in to see your plan.")
                 }
 
-                // Checkout, the Stripe page and Keep My Plan report here;
-                // cancelling reports in its own sheet.
+                // Checkout and the Stripe page report here.
                 if let message = account.errorMessage {
                     Label(message, systemImage: "exclamationmark.circle.fill")
                         .font(.caption)
