@@ -177,7 +177,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         return [
             "readOnlyHint": readOnly,
             "destructiveHint": !readOnly && destructiveToolNames.contains(toolName),
-            "openWorldHint": !readOnly && openWorldToolNames.contains(toolName),
+            "openWorldHint": openWorldToolNames.contains(toolName),
         ]
     }
 

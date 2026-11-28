@@ -37,10 +37,38 @@ export type ToolDefinition = {
   };
 };
 
-/// Tools that reach beyond the library — they write a source built from
-/// material fetched elsewhere, so a client should treat their effects as
-/// touching the wider world rather than only local state.
+// These tools read live from the learner’s connected external accounts.
+const LIVE_CONNECTOR_READS = [
+  "list_slack_channels",
+  "read_slack_channel",
+  "read_slack_thread",
+  "search_slack_messages",
+  "get_linear_issue",
+  "search_linear_issues",
+  "list_linear_issues",
+  "list_linear_teams",
+  "list_linear_projects",
+  "get_linear_project",
+  "list_github_repositories",
+  "get_github_repository",
+  "list_github_files",
+  "read_github_file",
+  "search_github_code",
+  "list_github_issues",
+  "get_github_issue",
+  "list_github_pull_requests",
+  "get_github_pull_request",
+  "list_github_commits",
+  "search_notion",
+  "get_notion_page",
+  "list_notion_databases",
+  "get_notion_database",
+  "query_notion_database",
+];
+
+/// Tools that reach beyond the library, including reads from external services.
 const openWorld = new Set([
+  ...LIVE_CONNECTOR_READS,
   // Draws through the learner's image model on OpenRouter, billed to their own key.
   "generate_image",
   "generate_source_audio",
@@ -389,31 +417,7 @@ export const READ_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set(
 export const GATEWAY_EXECUTED_TOOL_NAMES: ReadonlySet<string> = new Set([
   "open_foreverlm",
   "import_epub",
-  "list_slack_channels",
-  "read_slack_channel",
-  "read_slack_thread",
-  "search_slack_messages",
-  "get_linear_issue",
-  "search_linear_issues",
-  "list_linear_issues",
-  "list_linear_teams",
-  "list_linear_projects",
-  "get_linear_project",
-  "list_github_repositories",
-  "get_github_repository",
-  "list_github_files",
-  "read_github_file",
-  "search_github_code",
-  "list_github_issues",
-  "get_github_issue",
-  "list_github_pull_requests",
-  "get_github_pull_request",
-  "list_github_commits",
-  "search_notion",
-  "get_notion_page",
-  "list_notion_databases",
-  "get_notion_database",
-  "query_notion_database",
+  ...LIVE_CONNECTOR_READS,
 ]);
 
 /// Tools only a reachable Mac can serve.
