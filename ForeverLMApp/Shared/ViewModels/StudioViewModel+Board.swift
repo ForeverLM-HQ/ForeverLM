@@ -93,3 +93,67 @@ extension StudioViewModel {
         }
     }
 }
+
+// MARK: - A card's links
+
+extension StudioViewModel {
+    /// A notebook's card links, as last loaded.
+    func taskLinks(for notebookID: String) -> [NotebookTaskLink] {
+        notebookTaskLinksByNotebookID[notebookID] ?? []
+    }
+
+    /// Everything one card points at, in the card's order (`NotebookTaskBoard.linkedTargets`).
+    func linkedTargets(of task: NotebookTaskRecord) -> [NotebookTaskLink.Target] {
+        NotebookTaskBoard.linkedTargets(of: task, links: taskLinks(for: task.notebookID))
+    }
+
+    /// The title a linked target shows, or nil when this Mac does not hold it (a chat or Page deleted,
+    /// a source not in this library).
+    func title(ofLinked target: NotebookTaskLink.Target) -> String? {
+        switch target {
+        case .chat(let id): return reviewSessionLinks.first { $0.id == id }?.title
+        case .page(let id): return artifacts.first { $0.id == id }?.title
+        case .source(let id): return articlesById[id]?.title
+        }
+    }
+
+    /// Opens a linked chat, Page or source where the learner is.
+    func openLinked(_ target: NotebookTaskLink.Target) {
+        switch target {
+        case .chat(let id): requestResumeReviewSession(id)
+        case .page(let id): revealArtifact(id)
+        case .source(let id): Task { await revealSourceInReader(id) }
+        }
+    }
+
+    /// Adds a link to a card. What the card already points at is left as it is.
+    func addLink(_ target: NotebookTaskLink.Target, to task: NotebookTaskRecord) async {
+        guard !linkedTargets(of: task).contains(target) else { return }
+        do {
+            try await storage.addNotebookTaskLink(taskID: task.id, target: target)
+            await loadNotebookTasks(notebookID: task.notebookID)
+        } catch {
+            logger.error("Linking task \(task.id) failed: \(error.localizedDescription)")
+            showToast("Could not add the link: \(error.localizedDescription)")
+        }
+    }
+
+    /// Takes a link off a card: the card's own chat or what it is about is cleared on the card, an added
+    /// link is removed.
+    func removeLink(_ target: NotebookTaskLink.Target, from task: NotebookTaskRecord) async {
+        do {
+            if NotebookTaskBoard.isHeldOnCard(target, task: task) {
+                if case .chat = target {
+                    try await storage.linkNotebookTask(id: task.id, toChat: nil)
+                } else {
+                    try await storage.saveNotebookTask(NotebookTaskBoard.linking(task, to: nil))
+                }
+            }
+            try await storage.removeNotebookTaskLink(taskID: task.id, target: target)
+            await loadNotebookTasks(notebookID: task.notebookID)
+        } catch {
+            logger.error("Unlinking task \(task.id) failed: \(error.localizedDescription)")
+            showToast("Could not remove the link: \(error.localizedDescription)")
+        }
+    }
+}

@@ -49,7 +49,11 @@ extension KnowledgeStore {
     // argument" and lets the learner "zoom in on the individual pieces and get quizzed on them").
     // `memory_card_links` (`Card.details`) comes from the shared CREATE TABLE IF NOT EXISTS above,
     // empty: DDL only.
-    static let schemaVersion: Int32 = 181
+    //
+    // 182: a Board card's links (product owner, 2026-11-28: link a card to "one or more chats …
+    // different pages, chats, etc", like a Jira issue's links). `notebook_task_links` (`Task.links`)
+    // comes from the shared CREATE TABLE IF NOT EXISTS (`tasksSyncTables`), empty: DDL only.
+    static let schemaVersion: Int32 = 182
     static let generation1RemovalSchemaVersion: Int32 = 175
     static let deadObjectsRemovalSchemaVersion: Int32 = 176
     static let boardListsSchemaVersion: Int32 = 177

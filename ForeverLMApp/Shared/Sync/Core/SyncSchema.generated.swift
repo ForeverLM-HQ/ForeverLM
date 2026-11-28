@@ -1166,6 +1166,7 @@ enum SyncTypeSpecs {
             SyncFieldSpec("orderKey", json: "orderKey", policy: .lastWriter),
             SyncFieldSpec("listID", json: "id", policy: .lastWriter),
             SyncFieldSpec("chatID", json: "id", policy: .lastWriter, refs: [.chat]),
+            SyncFieldSpec("links", json: "object", kind: .map, policy: .lastWriter),
             SyncFieldSpec("createdAt", json: "ms", policy: .serverFirst, requirement: .always),
             SyncFieldSpec("createdBy", json: "Person", policy: .serverFirst, requirement: .inSpace),
             SyncFieldSpec("resolvedAt", json: "ms", policy: .lastWriter),

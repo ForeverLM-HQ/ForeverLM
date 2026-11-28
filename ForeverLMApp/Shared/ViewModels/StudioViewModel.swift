@@ -1094,6 +1094,8 @@ class StudioViewModel {
     var notebookTasksByNotebookID: [String: [NotebookTaskRecord]] = [:]
     /// Each board's own lists, keyed by Notebook id, loaded with its tasks.
     var notebookTaskListsByNotebookID: [String: [NotebookTaskList]] = [:]
+    /// Each notebook's card links (`notebook_task_links`): the chats, Pages and sources a card spans.
+    var notebookTaskLinksByNotebookID: [String: [NotebookTaskLink]] = [:]
     /// What other members have assigned to this account, in every team
     /// (docs/family-design.md), for the Today panel's Assigned section.
     var assignedToMe: [AssignedTask] = []

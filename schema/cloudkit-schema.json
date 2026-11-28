@@ -972,6 +972,7 @@
         "orderKey": {"json": "orderKey", "kind": "scalar", "policy": "L", "required": false, "doc": "Board order."},
         "listID": {"json": "id", "kind": "scalar", "policy": "L", "required": false, "doc": "A to-do in one of its notebook's own Board lists (a key of Notebook.boardLists), open and not done; absent, it sits in its status's column. A key the notebook no longer holds reads as absent."},
         "chatID": {"json": "id", "ref": "Chat", "kind": "scalar", "policy": "L", "required": false, "doc": "The chat a to-do was taken into from the Board (Chat About This, or dropped into a chat); the card shows a chip that opens it. A chat this library does not hold reads as absent."},
+        "links": {"json": "object", "kind": "map", "policy": "L", "required": false, "keys": "the target's ItemRef", "doc": "Target ItemRef (cht:, art: or src:) → {target, addedAt}: the chats, Pages and sources a Board to-do's work spans, beside its chatID and about (2026-11-28, notebook_task_links); per-link merge. A target this library does not hold is not drawn."},
         "createdAt": {"json": "ms", "kind": "scalar", "policy": "S", "required": true, "doc": ""},
         "createdBy": {"json": "Person", "kind": "scalar", "policy": "S", "required": "space", "doc": ""},
         "resolvedAt": {"json": "ms", "kind": "scalar", "policy": "L", "required": false, "doc": ""},

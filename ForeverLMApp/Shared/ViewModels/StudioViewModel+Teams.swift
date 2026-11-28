@@ -158,6 +158,7 @@ extension StudioViewModel {
         selectedArticleId = nil
         notebookTasksByNotebookID = [:]
         notebookTaskListsByNotebookID = [:]
+        notebookTaskLinksByNotebookID = [:]
         invalidateFilteredSidebarCache()
         // Which teams' courses the Courses home lists follows the library.
         invalidateCourseDerivedState()
@@ -610,7 +611,9 @@ extension StudioViewModel {
         do {
             let tasks = try await storage.loadNotebookTasks(notebookID: notebookID)
             let lists = try await storage.loadNotebookTaskLists(notebookID: notebookID)
+            let links = try await storage.loadNotebookTaskLinks(notebookID: notebookID)
             notebookTasksByNotebookID[notebookID] = tasks
+            if notebookTaskLinksByNotebookID[notebookID] != links { notebookTaskLinksByNotebookID[notebookID] = links }
             if notebookTaskListsByNotebookID[notebookID] != lists { notebookTaskListsByNotebookID[notebookID] = lists }
         } catch {
             logger.error("Loading tasks for \(notebookID) failed: \(error.localizedDescription)")

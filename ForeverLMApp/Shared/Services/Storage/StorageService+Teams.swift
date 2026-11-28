@@ -799,6 +799,24 @@ extension StorageService {
         NotificationCenter.default.post(name: .cloudKitSyncStoreDidChange, object: nil)
     }
 
+    // MARK: - Card links
+
+    func loadNotebookTaskLinks(notebookID: String) throws -> [NotebookTaskLink] {
+        try notebookFilesKnowledgeStore().loadNotebookTaskLinks(notebookID: notebookID)
+    }
+
+    func addNotebookTaskLink(taskID: String, target: NotebookTaskLink.Target) throws {
+        try notebookFilesKnowledgeStore().addNotebookTaskLink(taskID: taskID, target: target)
+        scheduleImmediateCloudKitSyncForTeams()
+        NotificationCenter.default.post(name: .cloudKitSyncStoreDidChange, object: nil)
+    }
+
+    func removeNotebookTaskLink(taskID: String, target: NotebookTaskLink.Target) throws {
+        try notebookFilesKnowledgeStore().removeNotebookTaskLink(taskID: taskID, target: target)
+        scheduleImmediateCloudKitSyncForTeams()
+        NotificationCenter.default.post(name: .cloudKitSyncStoreDidChange, object: nil)
+    }
+
     // MARK: - Board lists
 
     func loadNotebookTaskLists(notebookID: String) throws -> [NotebookTaskList] {

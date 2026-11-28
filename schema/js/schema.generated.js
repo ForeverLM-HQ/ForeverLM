@@ -1053,6 +1053,7 @@ export const TYPES = deepFreeze({
       "orderKey": {"json":"orderKey","kind":"scalar","policy":"L","required":false},
       "listID": {"json":"id","kind":"scalar","policy":"L","required":false},
       "chatID": {"json":"id","kind":"scalar","policy":"L","required":false,"ref":["Chat"]},
+      "links": {"json":"object","kind":"map","policy":"L","required":false},
       "createdAt": {"json":"ms","kind":"scalar","policy":"S","required":true},
       "createdBy": {"json":"Person","kind":"scalar","policy":"S","required":"space"},
       "resolvedAt": {"json":"ms","kind":"scalar","policy":"L","required":false},

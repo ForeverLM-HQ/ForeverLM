@@ -23,6 +23,10 @@ Drag a card to another column, or to a different place in its column. The circle
 
 For an idea that needs an answer, hover a card and click the speech bubble, or right-click it and choose **Chat About This**. A fresh chat opens with the card's words ready under the composer; send it when you like. You can also drag a card onto an open chat, which adds its words after what you have typed. Once you send, the card shows a chip with the chat's name, and that chip (or **Open Chat** in the card's menu) brings the chat back. The link follows the card to your other devices.
 
+## Linking a card to chats, Pages and sources
+
+A card can gather everything its work spans, the way an issue in a tracker lists its links. Right-click a card and choose **Add Link…**, then search your chats, Pages and sources (or narrow the list with **Chats**, **Pages** or **Sources**); click each one to link it. The picker stays open, so you can gather a whole packet of work in one go. Each link shows on the card as a chip: click it to open that chat, Page or source, or use its menu to remove it. The chat a card was taken into and anything it was already about show among the same chips. Links follow the card to your other devices; one whose chat or Page you deleted reads **Missing** until you remove it.
+
 A card has a title, notes, an optional due date, and can point at a source or a Page. Moving a card into Done stamps when you finished it; moving it out clears the stamp.
 
 ## Planning the day

@@ -32,9 +32,17 @@ enum TaskRows: Equatable, Sendable {
         var listID: String? = nil
         /// The chat the card was taken into (a review session id).
         var chatID: String? = nil
+        /// The chats, Pages and sources linked to the card (`notebook_task_links`), oldest first.
+        var links: [Link] = []
         /// The kind the record already holds: `kind` is first-writer (S), so a later assignee never
         /// turns a to-do into an assignment.
         var heldKind: String?
+    }
+
+    /// One of a card's links: the target's ItemRef and when it was added (Cocoa seconds).
+    struct Link: Equatable, Sendable {
+        var ref: String
+        var addedAt: Double
     }
 
     struct ShareRequest: Equatable, Sendable {
@@ -87,6 +95,16 @@ struct TaskProjection: RecordProjection {
             .records("notebook_tasks", type: .task, syncedColumns: Self.boardColumns),
             .records("share_requests", type: .task, syncedColumns: Self.shareRequestColumns),
             .records("meeting_action_items", type: .task, syncedColumns: Self.actionItemColumns),
+            // A card's links (schema 182): one map element of the card's record per row, keyed by the
+            // target's ItemRef, as an Idea's links are. A link goes with its card.
+            ProjectedTable(
+                "notebook_task_links", localKey: ["task_id", "target_ref"], keyColumns: ["task_id"], syncedColumns: ["added_at"],
+                parents: [LocalParent("task_id", references: "notebook_tasks", type: .task, role: .container)],
+                elementColumn: "target_ref",
+                recordTypes: [.task],
+                record: { values in values["task_id"]?.textValue.map { RowRecord(type: .task, localID: $0, personalID: $0) } },
+                localIDSQL: { "\($0).task_id" }, personalIDSQL: { "\($0).task_id" }
+            ),
         ]
     }
 
@@ -114,6 +132,7 @@ struct TaskProjection: RecordProjection {
             "orderKey": Self.feed(board: ["order_key"], item: ["position"]),
             "listID": Self.feed(board: ["list_id"]),
             "chatID": Self.feed(board: ["chat_id"]),
+            "links": .elementRows(table: "notebook_task_links"),
             "createdAt": Self.feed(board: ["created_at"], request: ["created_at"], item: ["created_at"]),
             "createdBy": Self.feed(board: ["created_by_record_name", "created_by_display_name"], request: ["requested_by_record_name", "requested_by_display_name"]),
             "resolvedAt": Self.feed(board: ["completed_at"], request: ["resolved_at"], item: ["done_at"]),
@@ -141,6 +160,11 @@ struct TaskProjection: RecordProjection {
             ))
         }
         if case .board(var task)? = rows {
+            try connection.query(
+                "SELECT target_ref, added_at FROM notebook_task_links WHERE task_id = ? ORDER BY added_at, target_ref", [.text(id)]
+            ) { row in
+                if let ref = row.text(0) { task.links.append(TaskRows.Link(ref: ref, addedAt: row.real(1) ?? task.createdAt)) }
+            }
             task.heldKind = try ReplicaStore(connection: connection).record(zoneKey: record.zoneKey, recordType: SyncRecordType.task.rawValue, wireID: record.wireID)
                 .flatMap { try? SyncEnvelope(storedPayload: $0.payload) }?.fields["kind"]?.stringValue
             return .board(task)
@@ -189,6 +213,13 @@ struct TaskProjection: RecordProjection {
             if let key = task.orderKey { fields["orderKey"] = .string(key) }
             fields["listID"] = task.status == "done" ? .null : task.listID.map(SyncJSON.string) ?? .null
             fields["chatID"] = task.chatID.map(SyncJSON.string) ?? .null
+            // Always the field, an empty map too: a link whose row was removed here is sent as removed
+            // only while the field is encoded (`OutboxFeeder.diff`).
+            var links: [String: SyncJSON] = [:]
+            for link in task.links where links[link.ref] == nil {
+                links[link.ref] = .object(["target": .string(link.ref), "addedAt": milliseconds(link.addedAt)])
+            }
+            fields["links"] = .object(links)
             if let user = task.createdByUser, !user.isEmpty { fields["createdBy"] = person(user, task.createdByName) }
             return fields
 
@@ -321,8 +352,29 @@ struct TaskProjection: RecordProjection {
             .text(task.createdByName), .real(task.createdAt), .real(updated), .real(task.completedAt), .text(task.orderKey),
             .text(task.listID), .text(task.chatID),
         ])
+        try Self.applyLinks(fields["links"], taskID: id, connection: connection)
         // Generation 1's readers order the board by `sort_order`: each row's rank in key order.
         try TaskUpkeep.deriveSortOrder(notebookID: task.notebookID, connection: connection)
+    }
+
+    /// Each element of `links`: a live link is written with its own date, a removed one deleted. An
+    /// element the record no longer lists (a removal marker compacted away) leaves the row alone, as
+    /// every map fed by rows does. A key that names no ItemRef is skipped.
+    static func applyLinks(_ value: SyncJSON?, taskID: String, connection: SQLiteConnection) throws {
+        guard let elements = value?.objectValue else { return }
+        for (ref, element) in elements.sorted(by: { $0.key < $1.key }) where ItemRef(ref) != nil {
+            guard let object = element.objectValue else {
+                try connection.execute(
+                    "DELETE FROM notebook_task_links WHERE task_id = ? AND target_ref = ?", [.text(taskID), .text(ref)]
+                )
+                continue
+            }
+            let addedAt = seconds(object["addedAt"]) ?? Date().timeIntervalSinceReferenceDate
+            try connection.execute("""
+                INSERT INTO notebook_task_links (task_id, target_ref, added_at) VALUES (?, ?, ?)
+                ON CONFLICT(task_id, target_ref) DO UPDATE SET added_at = excluded.added_at
+            """, [.text(taskID), .text(ref), .real(addedAt)])
+        }
     }
 
     private func applyActionItem(_ fields: [String: SyncJSON], id: String, existing: TaskRows?, connection: SQLiteConnection) throws {
@@ -360,6 +412,8 @@ struct TaskProjection: RecordProjection {
 
     func applyDeletion(_ record: ProjectionRecordRef, connection: SQLiteConnection) throws {
         guard !record.zone.isSpace else { return }
+        // Links first, while their card is there, so no cascade lists the record as waiting on itself.
+        try connection.execute("DELETE FROM notebook_task_links WHERE task_id = ?", [.text(record.localID)])
         for table in ["notebook_tasks", "share_requests", "meeting_action_items"] {
             try connection.execute("DELETE FROM \(table) WHERE id = ?", [.text(record.localID)])
         }

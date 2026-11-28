@@ -26,9 +26,18 @@ extension KnowledgeStore {
         ], indexes: [
             "CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status)",
         ]),
+        // A Board card's links (`Task.links`, schema 182): the chats, Pages and sources one card's work
+        // spans, one row each, keyed by the target's ItemRef (`cht:<id>`, `art:<id>`, `src:<id>`). No
+        // foreign key to the target: a chat or Page that goes leaves the link, which is then not drawn.
+        // Rows feed the card's record, one map element each, as `idea_links` feed an Idea's.
+        ReplicaSchemaTable("notebook_task_links", [
+            ("task_id", "TEXT NOT NULL"),
+            ("target_ref", "TEXT NOT NULL"),
+            ("added_at", "REAL NOT NULL"),
+        ], constraints: ["PRIMARY KEY (task_id, target_ref)"]),
     ]
 
-    /// Creates schema 162's table where missing: empty, DDL only.
+    /// Creates schema 162's and 182's tables where missing: empty, DDL only.
     func createTasksSyncTables() throws {
         for table in Self.tasksSyncTables {
             try exec(table.createStatement)
