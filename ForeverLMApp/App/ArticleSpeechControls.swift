@@ -453,7 +453,7 @@ struct StudioListeningButton: View {
                     sourceID: sourceID,
                     afterOpeningSource: { isShowingPlayer = false }
                 )
-                .frame(width: 400)
+                .frame(width: 340)
                 .environment(vm)
             }
             .transition(.opacity)
@@ -585,6 +585,13 @@ struct StudioAudiobookPlayer: View {
     }
 }
 
+/// The popover's player, laid out as a Now Playing card: the title (which
+/// opens the source) with Settings and Stop beside it, a full-width scrubber,
+/// then one row of plain buttons — speed, transport, sleep timer. Nothing in
+/// it opens a menu (product owner, 2026-11-28, of the ⋯ menu holding a Sleep
+/// Timer submenu: "not with these nested buttons"; "the sleep timer can just
+/// be a regular button"). The Reader's toolbar keeps the sections list and
+/// Delete Cached Audio.
 private struct ArticleSpeechMiniPlayer: View {
     @ObservedObject var speech: ArticleSpeechService
     let sourceID: String
@@ -595,75 +602,186 @@ private struct ArticleSpeechMiniPlayer: View {
     let playNextChapter: () -> Void
 
     var body: some View {
-        VStack(spacing: 7) {
-            HStack(spacing: 12) {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 6) {
                 Button(action: openSource) {
                     nowPlayingTitle
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.hoverWash(cornerRadius: 6, inset: -2))
+                .buttonStyle(.hoverWash(cornerRadius: 6, inset: -4))
                 .help("Open the source")
 
-                Spacer(minLength: 0)
+                Spacer(minLength: 8)
 
-                // Chapter skips only where there are chapters: an article
-                // has none, and two disabled buttons only crowd the row.
-                if hasChapters {
-                    chapterButton(
-                        systemImage: "backward.end.fill",
-                        help: "Previous chapter",
-                        isEnabled: previousChapterID != nil,
-                        action: playPreviousChapter
-                    )
+                headerButton(systemImage: "gearshape", help: "Text to Speech Settings") {
+                    TextToSpeechSettingsNavigation.open()
                 }
-
-                ArticleSpeechTransportControls(speech: speech)
-                    .layoutPriority(1)
-
-                if hasChapters {
-                    chapterButton(
-                        systemImage: "forward.end.fill",
-                        help: "Next chapter",
-                        isEnabled: nextChapterID != nil,
-                        action: playNextChapter
-                    )
-                }
-
-                Menu {
-                    Button {
-                        TextToSpeechSettingsNavigation.open()
-                    } label: {
-                        Label("Text to Speech Settings", systemImage: "gearshape")
-                    }
-                    ArticleSpeechListeningOverflowItems(speech: speech, sourceID: sourceID)
-                } label: {
-                    Image(systemName: "ellipsis")
-                }
-                .menuStyle(.borderlessButton)
-                .fixedSize()
-                .help("Listening options")
-
-                Button {
+                headerButton(systemImage: "xmark", help: "Stop listening") {
                     speech.stop()
-                } label: {
-                    Image(systemName: "xmark")
                 }
-                .buttonStyle(.hoverWash(inset: -3))
-                .help("Stop listening")
-                .accessibilityLabel("Stop listening")
             }
 
-            ArticleSpeechToolbarProgress(speech: speech)
-                .frame(maxWidth: 520)
+            progress
+
+            ZStack {
+                transport
+                HStack {
+                    speedButton
+                    Spacer(minLength: 0)
+                    sleepTimerButton
+                }
+            }
 
             if let notice = speech.languageNotice, notice.sourceID == sourceID {
                 languageNotice(notice)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+        .padding(16)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("studio.audiobookPlayer")
+    }
+
+    @ViewBuilder
+    private var progress: some View {
+        if speech.canSeek && !speech.isGeneratingAudio {
+            ArticleSpeechPopoverScrubber(speech: speech)
+        } else if speech.isLoadingCachedPlayback || speech.isBufferingNextChunk {
+            HStack(spacing: 6) {
+                ProgressView()
+                    .controlSize(.small)
+                    .frame(width: 14, height: 14)
+                Text(speech.isLoadingCachedPlayback
+                    ? (speech.preparationStatus ?? "Loading audio…")
+                    : "Buffering…")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, minHeight: 34)
+        }
+    }
+
+    private var transport: some View {
+        HStack(spacing: 14) {
+            // Chapter skips only where there are chapters: an article has
+            // none, and two disabled buttons only crowd the row.
+            if hasChapters {
+                chapterButton(
+                    systemImage: "backward.end.fill",
+                    help: "Previous chapter",
+                    isEnabled: previousChapterID != nil,
+                    action: playPreviousChapter
+                )
+            }
+
+            transportButton(systemImage: "gobackward.15", help: "Back 15 seconds") {
+                speech.skipBackward()
+            }
+            .disabled(!speech.canSeek)
+
+            Button {
+                speech.pauseOrResume()
+            } label: {
+                ZStack {
+                    if speech.isWaitingForFirstChunk {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Image(systemName: speech.isPaused ? "play.fill" : "pause.fill")
+                            .font(.system(size: 22, weight: .regular))
+                    }
+                }
+                .frame(width: 40, height: 40)
+                .contentShape(Circle())
+            }
+            .buttonStyle(.hoverWash(in: Circle(), inset: 0))
+            .disabled(!speech.isPlaying || speech.isWaitingForFirstChunk)
+            .help(speech.isPaused ? "Play" : "Pause")
+            .accessibilityLabel(speech.isPaused ? "Play" : "Pause")
+
+            transportButton(systemImage: "goforward.15", help: "Forward 15 seconds") {
+                speech.skipForward()
+            }
+            .disabled(!speech.canSeek)
+
+            if hasChapters {
+                chapterButton(
+                    systemImage: "forward.end.fill",
+                    help: "Next chapter",
+                    isEnabled: nextChapterID != nil,
+                    action: playNextChapter
+                )
+            }
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    /// One click, the next speed (0.75× to 3×, then round again).
+    private var speedButton: some View {
+        Button {
+            speech.cycleSpeed()
+        } label: {
+            Text(MacArticleSpeechSpeed.label(for: speech.speed))
+                .font(.callout.monospacedDigit().weight(.medium))
+                .frame(minWidth: 38, minHeight: 28)
+        }
+        .buttonStyle(.hoverWash(in: Capsule(), inset: 0))
+        .help("Playback speed")
+        .accessibilityLabel("Playback speed \(MacArticleSpeechSpeed.label(for: speech.speed))")
+    }
+
+    /// One click, the next sleep timer: off, 5, 10, 15, 30, 45, 60 minutes,
+    /// then off again. Running, it shows the time left.
+    private var sleepTimerButton: some View {
+        let remaining = speech.sleepTimerRemaining
+        return Button {
+            if let next = MacArticleSpeechSleepTimer.nextOption(afterRemaining: remaining) {
+                speech.startSleepTimer(duration: next)
+            } else {
+                speech.cancelSleepTimer()
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: remaining == nil ? "moon.zzz" : "moon.zzz.fill")
+                if let remaining {
+                    Text(MacArticleSpeechSleepTimer.remainingLabel(for: remaining))
+                        .font(.caption.monospacedDigit())
+                }
+            }
+            .foregroundStyle(remaining == nil ? Color.primary : Color.accentColor)
+            .padding(.horizontal, 8)
+            .frame(minWidth: 38, minHeight: 28)
+        }
+        .buttonStyle(.hoverWash(in: Capsule(), inset: 0))
+        .help(remaining == nil
+            ? "Sleep timer"
+            : "Sleep timer: \(MacArticleSpeechSleepTimer.remainingLabel(for: remaining ?? 0)) left. Click for longer, or off.")
+        .accessibilityLabel("Sleep timer")
+    }
+
+    private func headerButton(systemImage: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(.secondary)
+                .frame(width: 24, height: 24)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.hoverWash(in: Circle(), inset: 0))
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
+    private func transportButton(systemImage: String, help: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 17))
+                .frame(width: 30, height: 30)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.hoverWash(in: Circle(), inset: 0))
+        .help(help)
+        .accessibilityLabel(help)
     }
 
     private var hasChapters: Bool {
@@ -673,17 +791,17 @@ private struct ArticleSpeechMiniPlayer: View {
     private var nowPlayingTitle: some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(speech.nowPlayingTitle ?? "Preparing audio…")
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
+                .font(.headline)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
             if let subtitle = speech.nowPlayingSubtitle {
                 Text(subtitle)
-                    .font(.caption2)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }
-        // No floor: in a narrow pane the title gives way to the transport.
-        .frame(minWidth: 0, maxWidth: 260, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Why this source is not being read by the voice in Settings. It reports
@@ -725,10 +843,52 @@ private struct ArticleSpeechMiniPlayer: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
+                .font(.system(size: 13))
+                .frame(width: 26, height: 30)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.hoverWash(inset: -3))
+        .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
         .disabled(!isEnabled)
         .help(help)
+        .accessibilityLabel(help)
+    }
+}
+
+/// The popover's scrubber: the whole width, with the time played under its
+/// left end and the time left under its right.
+private struct ArticleSpeechPopoverScrubber: View {
+    @ObservedObject var speech: ArticleSpeechService
+    @State private var isEditing = false
+    @State private var value = 0.0
+
+    var body: some View {
+        let fraction = isEditing ? value : speech.playbackFraction
+        let duration = speech.playbackDuration
+        let current = isEditing && duration.isFinite ? value * duration : speech.playbackCurrentTime
+        VStack(spacing: 2) {
+            Slider(
+                value: Binding(get: { fraction }, set: { value = $0 }),
+                in: 0...1,
+                onEditingChanged: { editing in
+                    if editing {
+                        value = speech.playbackFraction
+                    } else {
+                        speech.seek(toFraction: value)
+                    }
+                    isEditing = editing
+                }
+            )
+            .controlSize(.small)
+
+            HStack {
+                Text(ArticleSpeechToolbarText.time(current))
+                Spacer()
+                Text("-" + (speech.isPlaybackDurationEstimated ? "~" : "")
+                    + ArticleSpeechToolbarText.time(max(0, duration - current)))
+            }
+            .font(.caption2.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -1019,6 +1179,10 @@ enum ArticleSpeechToolbarText {
     ) -> String {
         let estimateMarker = durationIsEstimated ? "~" : ""
         return "\(formatPlaybackTime(current)) / \(estimateMarker)\(formatPlaybackTime(duration))"
+    }
+
+    static func time(_ seconds: TimeInterval) -> String {
+        formatPlaybackTime(seconds)
     }
 
     private static func formatPlaybackTime(_ seconds: TimeInterval) -> String {

@@ -152,6 +152,14 @@ enum MacArticleSpeechSleepTimer {
         return "\(minutes) min"
     }
 
+    /// What the player's sleep-timer button sets next: the first option when
+    /// none runs, then the next longer one past the time left, then nil (off).
+    /// The minute's grace keeps a just-started timer (14:58 of 15) moving on.
+    static func nextOption(afterRemaining remaining: TimeInterval?) -> TimeInterval? {
+        guard let remaining else { return options.first }
+        return options.first { $0 > remaining + 60 }
+    }
+
     static func remainingLabel(for seconds: TimeInterval) -> String {
         let total = max(0, Int(seconds.rounded(.up)))
         let minutes = total / 60
