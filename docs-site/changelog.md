@@ -33,6 +33,14 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.0.19 (build 337) — 2026-11-28
+
+**Highlights:**
+- **Review My Week.**
+
+- **Review My Week.** A new button under Start Review in **Memory** opens a Feynman review whose tutor has read your whole past week first: what you read, heard and watched and for how long, the passages you marked and your notes on them, what you asked and were corrected on in your chats, the Docs you wrote, the cards you answered, and what earlier reviews asked you and how it went. It picks the ideas that mattered and the places you were confused, asks you to explain them from memory (showing a figure when one carries the idea), says in a line or two what was right and what was missing, and records each explanation with the question and the date, so next week's review starts from what held and what didn't.
+- **The Listening popover is a Now Playing card.** Title and author on top, with Settings and Stop beside them; a full-width scrubber with time played and time left; then one row of plain buttons: speed, chapter skips, back and forward 15 seconds, play and pause, and the sleep timer, which steps through 5 to 60 minutes with each click. No more menus inside it.
+
 ## 1.0.18 (build 336) — 2026-11-27
 
 **Highlights:**
