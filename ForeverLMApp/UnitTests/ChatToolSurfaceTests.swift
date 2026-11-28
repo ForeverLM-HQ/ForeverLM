@@ -333,13 +333,70 @@ struct ReviewChatThinkingTests {
         let search = ReviewSessionManager.Message.ToolActivity(
             toolName: "search_sources_semantic", detail: "q", state: .succeeded, resultPreview: nil
         )
+        let read = ReviewSessionManager.Message.ToolActivity(
+            toolName: "read_slack_thread", state: .succeeded, resultPreview: nil
+        )
         let thinking = ReviewSessionManager.Message.ToolActivity(
             kind: .thinking, toolName: ReviewSessionManager.thinkingActivityName, state: .succeeded,
             resultPreview: nil, reasoning: "…", thinkingDuration: 8
         )
-        let segments = ReviewChatWorkFold.segments(of: [search, search, thinking, search])
+        let segments = ReviewChatWorkFold.segments(of: ReviewChatWorkFold.displayedSteps([search, read, thinking, search]))
         #expect(segments.map(\.isThinking) == [false, true, false])
         #expect(segments.map { $0.steps.map(\.index) } == [[0, 1], [2], [3]])
+    }
+
+    @Test @MainActor func repeatedSourceLookupsShareOneRowPerOperation() {
+        typealias Activity = ReviewSessionManager.Message.ToolActivity
+        let search = Activity(toolName: "search_sources_semantic", state: .succeeded, resultPreview: "One match")
+        let list = Activity(toolName: "filter_sources", state: .succeeded, resultPreview: "Two matches")
+        let pending = Activity(toolName: "search_sources_semantic", state: .running, resultPreview: nil)
+        let failed = Activity(toolName: "filter_sources", state: .failed, resultPreview: "Lookup failed")
+        let thinking = Activity(kind: .thinking, toolName: ReviewSessionManager.thinkingActivityName, state: .succeeded, resultPreview: nil)
+        let browser = Activity(toolName: "browser_screenshot", state: .succeeded, resultPreview: nil, previewImage: Data([0x89, 0x50, 0x4E, 0x47]))
+        let steps = [search, list, pending, failed, list, thinking, search, browser]
+        let work = ReviewChatWork(id: UUID(), steps: steps, pages: [], duration: nil, answerHasBegun: false)
+        let displayed = ReviewChatWorkFold.displayedSteps(steps)
+        #expect(displayed.map(\.index) == [0, 1, 3, 5, 6, 7])
+        let part = ChatTranscriptPage.workPart(work, isLive: true)
+        let rows = part.steps ?? []
+        #expect(rows.map(\.title) == [
+            "Searched sources", "Listed matching sources", "Couldn't list matching sources", nil, "Searched sources", "Took a screenshot",
+        ])
+        #expect(rows.map(\.summary) == ["2 calls", "2 calls", "failed", nil, "1 line of output", "done"])
+        #expect(rows.first?.state == "running")
+        #expect(part.previewStep == 5)
+    }
+
+    @Test @MainActor func repeatedSourceLoadsShareOneContextRow() {
+        typealias Activity = ReviewSessionManager.Message.ToolActivity
+        let read = Activity(toolName: "get_source_content", state: .succeeded, resultPreview: nil)
+        let retrieve = Activity(toolName: "retrieve_sources", state: .succeeded, resultPreview: nil)
+        let pending = Activity(toolName: "retrieve_sources", state: .running, resultPreview: nil)
+        let failed = Activity(toolName: "get_source_content", state: .failed, resultPreview: "Read failed")
+        let thinking = Activity(
+            kind: .thinking, toolName: ReviewSessionManager.thinkingActivityName,
+            state: .succeeded, resultPreview: nil, reasoning: "Check the next source."
+        )
+        var work = ReviewChatWork(
+            id: UUID(), steps: [read, read, retrieve, pending, failed, thinking, read],
+            pages: [], duration: nil, answerHasBegun: false
+        )
+        let liveRows = ChatTranscriptPage.workPart(work, isLive: true).steps ?? []
+        #expect(liveRows.map(\.title) == [
+            "Loading sources into context", "Source could not be loaded", nil, "Source in context",
+        ])
+        #expect(liveRows.first?.summary == "4 calls")
+        #expect(liveRows.first?.state == "running")
+        #expect(liveRows.dropFirst().first?.summary == "failed")
+
+        work = ReviewChatWork(
+            id: work.id, steps: [read, read, retrieve, retrieve, failed, thinking, read],
+            pages: [], duration: nil, answerHasBegun: true
+        )
+        let settledRows = ChatTranscriptPage.workPart(work, isLive: false).steps ?? []
+        #expect(settledRows.first?.title == "Sources in context")
+        #expect(settledRows.first?.summary == "4 calls")
+        #expect(settledRows.first?.state == "succeeded")
     }
 
     /// One reply, as a native-tools turn leaves it: the first step's message

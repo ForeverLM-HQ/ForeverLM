@@ -470,8 +470,8 @@ struct ReviewChatWork: Equatable {
 
 /// A reply's work as one quiet line, ChatGPT's "Worked for 2m 17s ›" — or
 /// "Thought for 8s ›" when the reply only thought — that opens onto every
-/// step in order: the reasoning as it was written and each tool call, with
-/// grey glyphs. While the turn works it reads "Working" and stays open, so
+/// step in order, with repeated source lookups and loads grouped into rows.
+/// While the turn works it reads "Working" and stays open, so
 /// the steps show as they happen and each step's thinking streams under the
 /// status line below (product owner, 2026-09-23: "you can show all the thinking …
 /// but then it gets collapsed when it's done and shows the final answer");
@@ -570,7 +570,7 @@ struct ReviewChatWorkFold: View {
 
             if isExpanded {
                 VStack(alignment: .leading, spacing: 8) {
-                    ForEach(Self.segments(of: work.steps)) { segment in
+                    ForEach(Self.segments(of: Self.displayedSteps(work.steps))) { segment in
                         if segment.isThinking, let step = segment.steps.first?.step {
                             ReviewChatReasoningText(reasoning: step.reasoning, textInset: 10)
                         } else {
@@ -581,7 +581,8 @@ struct ReviewChatWorkFold: View {
                                     ReviewChatToolRow(
                                         activity: entry.step,
                                         showsBrowserPreview: entry.index == latestBrowserPreviewIndex,
-                                        inCard: true
+                                        inCard: true,
+                                        callCount: entry.callCount
                                     )
                                 }
                             }
@@ -622,19 +623,54 @@ struct ReviewChatWorkFold: View {
     struct Segment: Identifiable {
         let id: Int
         let isThinking: Bool
-        let steps: [(index: Int, step: ReviewSessionManager.Message.ToolActivity)]
+        var steps: [DisplayedStep]
     }
 
-    static func segments(of steps: [ReviewSessionManager.Message.ToolActivity]) -> [Segment] {
-        var segments: [Segment] = []
+    struct DisplayedStep {
+        let index: Int
+        var step: ReviewSessionManager.Message.ToolActivity
+        var callCount = 1
+    }
+
+    /// A run of tool calls shows one row per source lookup or load. Keep
+    /// thinking and failed calls visible, and leave the underlying steps intact.
+    static func displayedSteps(_ steps: [ReviewSessionManager.Message.ToolActivity]) -> [DisplayedStep] {
+        var rows: [DisplayedStep] = []
+        var sourceRows: [String: Int] = [:]
         for (index, step) in steps.enumerated() {
-            let isThinking = step.kind == .thinking
-            if !isThinking, let last = segments.last, !last.isThinking {
-                segments[segments.count - 1] = Segment(
-                    id: last.id, isThinking: false, steps: last.steps + [(index, step)]
-                )
+            if step.kind == .thinking { sourceRows.removeAll(keepingCapacity: true) }
+            if step.kind == .tool, step.state != .failed, let operation = groupedSourceOperation(step.toolName) {
+                if let row = sourceRows[operation] {
+                    rows[row].callCount += 1
+                    if step.state == .running { rows[row].step.state = .running }
+                    continue
+                }
+                sourceRows[operation] = rows.count
+            }
+            rows.append(DisplayedStep(index: index, step: step))
+        }
+        return rows
+    }
+
+    private static func groupedSourceOperation(_ toolName: String) -> String? {
+        switch toolName {
+        case "search_sources_semantic", "search_sources_keyword", "filter_sources", "list_sources", "get_today_sources":
+            return toolName
+        case _ where ReviewChatToolRow.sourceContextTools.contains(toolName):
+            return "get_source_content"
+        default:
+            return nil
+        }
+    }
+
+    static func segments(of steps: [DisplayedStep]) -> [Segment] {
+        var segments: [Segment] = []
+        for entry in steps {
+            let isThinking = entry.step.kind == .thinking
+            if !isThinking, segments.last?.isThinking == false {
+                segments[segments.count - 1].steps.append(entry)
             } else {
-                segments.append(Segment(id: index, isThinking: isThinking, steps: [(index, step)]))
+                segments.append(Segment(id: entry.index, isThinking: isThinking, steps: [entry]))
             }
         }
         return segments
@@ -849,6 +885,8 @@ struct ReviewChatToolCard<Content: View>: View {
 /// (`ReviewChatToolCard`) the glyph is a check, and what the call returned is
 /// said in a few words at the right edge ("1 line of output").
 struct ReviewChatToolRow: View {
+    static let sourceContextTools: Set<String> = ["get_source_content", "retrieve_sources"]
+
     let activity: ReviewSessionManager.Message.ToolActivity
     /// Whether this row draws the picture of the Browser tab behind it. Only
     /// the latest browser step in a group does, so a run of ten page turns
@@ -856,15 +894,17 @@ struct ReviewChatToolRow: View {
     var showsBrowserPreview = true
     /// Drawn as a line of a `ReviewChatToolCard` rather than on its own.
     var inCard = false
+    var callCount = 1
     @State private var isExpanded = false
 
     /// What the call returned, in a few words. Counted from the preview the
     /// row keeps, so a result cut at the preview's length says "+".
-    private var resultSummary: String? { Self.resultSummary(for: activity) }
+    private var resultSummary: String? { Self.resultSummary(for: activity, callCount: callCount) }
 
     /// `resultSummary` for any step; the one-page transcript's step list reads
     /// the same words (`ChatTranscriptPage.workPart`).
-    static func resultSummary(for activity: ReviewSessionManager.Message.ToolActivity) -> String? {
+    static func resultSummary(for activity: ReviewSessionManager.Message.ToolActivity, callCount: Int = 1) -> String? {
+        if callCount > 1 { return "\(callCount) calls" }
         switch activity.state {
         case .running: return nil
         case .failed: return "failed"
@@ -921,12 +961,12 @@ struct ReviewChatToolRow: View {
     /// while the reply streamed and vanished once the fold closed, which read
     /// as a glitch.
     private var loadsSourceIntoContext: Bool {
-        ["get_source_content", "retrieve_sources", "get_today_sources"].contains(activity.toolName)
+        (Self.sourceContextTools.contains(activity.toolName) || activity.toolName == "get_today_sources")
             && activity.state == .succeeded
     }
 
     private var canExpand: Bool {
-        guard !loadsSourceIntoContext else { return false }
+        guard callCount == 1, !loadsSourceIntoContext else { return false }
         return presentsSourceCard || presentsRetrievedPassages || presentsListedSources || activity.resultPreview != nil
     }
 
@@ -966,20 +1006,21 @@ struct ReviewChatToolRow: View {
             : "\(activity.toolName) — click to show what it returned"
     }
 
-    private var title: String { Self.title(for: activity) }
+    private var title: String { Self.title(for: activity, callCount: callCount) }
 
     /// `title` for any step (`ChatTranscriptPage.workPart`).
-    static func title(for activity: ReviewSessionManager.Message.ToolActivity) -> String {
+    static func title(for activity: ReviewSessionManager.Message.ToolActivity, callCount: Int = 1) -> String {
         // A figure the step looked at names itself: "Looked at Figure 1d".
         if let figure = activity.lookedAtFigure, activity.state != .failed, !figure.label.isEmpty {
             return activity.state == .running ? "Looking at \(figure.label)" : "Looked at \(figure.label)"
         }
-        guard ["get_source_content", "retrieve_sources"].contains(activity.toolName) else {
+        guard sourceContextTools.contains(activity.toolName) else {
             return activity.title
         }
         switch activity.state {
-        case .running: return "Loading source into context"
-        case .succeeded: return activity.retrievedPassages.count > 1 ? "Sources in context" : "Source in context"
+        case .running: return callCount > 1 ? "Loading sources into context" : "Loading source into context"
+        case .succeeded:
+            return callCount > 1 || activity.retrievedPassages.count > 1 ? "Sources in context" : "Source in context"
         case .failed: return "Source could not be loaded"
         }
     }
@@ -1011,7 +1052,7 @@ struct ReviewChatToolRow: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
 
-            if let detail = activity.detail, !detail.isEmpty {
+            if callCount == 1, let detail = activity.detail, !detail.isEmpty {
                 Text(detail)
                     .zoomedSystemFont(size: ReviewChatReasoningText.fontSize)
                     .foregroundStyle(.tertiary)

@@ -329,17 +329,19 @@ struct ChatTranscriptPage: NSViewRepresentable {
     ) -> Part {
         let working = isLive && !work.answerHasBegun
         let failedCount = work.steps.filter { $0.state == .failed }.count
-        let previewIndex = work.steps.lastIndex { $0.isBrowserStep && $0.previewImage != nil }
         let setup = setupNeeds(work)
-        let steps: [Step] = work.steps.map { activity in
+        let displayed = ReviewChatWorkFold.displayedSteps(work.steps)
+        let previewIndex = displayed.lastIndex { $0.step.isBrowserStep && $0.step.previewImage != nil }
+        let steps: [Step] = displayed.map { entry in
+            let activity = entry.step
             if activity.kind == .thinking {
                 return Step(kind: "thinking", paragraphs: ReviewChatReasoningText.paragraphs(activity.reasoning))
             }
             return Step(
                 kind: "tool",
-                title: ReviewChatToolRow.title(for: activity),
+                title: ReviewChatToolRow.title(for: activity, callCount: entry.callCount),
                 state: stateName(activity.state),
-                summary: ReviewChatToolRow.resultSummary(for: activity),
+                summary: ReviewChatToolRow.resultSummary(for: activity, callCount: entry.callCount),
                 figure: activity.lookedAtFigure?.pictureLine
             )
         }
@@ -352,7 +354,7 @@ struct ChatTranscriptPage: NSViewRepresentable {
             settled: !working,
             opensWhileLive: working,
             steps: steps,
-            preview: previewIndex.flatMap { work.steps[$0].previewImage }.map(dataURL),
+            preview: previewIndex.flatMap { displayed[$0].step.previewImage }.map(dataURL),
             previewStep: previewIndex,
             setup: setup.isEmpty ? nil : setup.map { need in
                 Setup(title: need.title, body: need.body, action: need.actionTitle, help: need.actionHelp)
