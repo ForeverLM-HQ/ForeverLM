@@ -305,7 +305,7 @@ extension ReviewSessionManager {
     /// What the chat's window and the other windows have open, less what the
     /// learner left out of this chat. Nil for a chat outside a Studio window.
     /// While Settings › Learning › Chat sees what's open is off, only what the
-    /// learner brought in with Add What's Open (`onScreenBroughtIn`) is left.
+    /// learner picked from the composer's + menu (`onScreenBroughtIn`) is left.
     func openPanesForThisChat() -> ChatOpenPanes? {
         openPanesProvider.map { provider in
             var panes = provider()
@@ -334,15 +334,14 @@ extension ReviewSessionManager {
         onScreenBroughtIn.remove(sourceID)
     }
 
-    /// Add What's Open: the chat sees these open items from now on, for as
-    /// long as each stays open.
-    func bringInOpenItems(_ keys: [String]) {
-        onScreenBroughtIn.formUnion(keys)
-        onScreenSourcesLeftOut.subtract(keys)
+    /// The chat sees the selected item while it stays open.
+    func bringInOpenItem(_ key: String) {
+        onScreenBroughtIn.insert(key)
+        onScreenSourcesLeftOut.remove(key)
     }
 
     /// Forgets the left-out and brought-in items no longer on screen in the
-    /// chat's window, so the × and Add What's Open last as long as the learner
+    /// chat's window, so removing or adding an item lasts as long as the learner
     /// keeps that item open.
     func keepOnScreenSourcesLeftOut(within onScreenIDs: Set<String>) {
         let kept = onScreenSourcesLeftOut.intersection(onScreenIDs)

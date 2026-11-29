@@ -420,7 +420,7 @@ extension InternalReviewPanelContent {
         } label: {
             Label("Add Sources…", systemImage: "books.vertical")
         }
-        addOpenItemsMenuItem
+        addOpenItemMenuItems
         if offersDeepResearch {
             Divider()
             // A Toggle, so the item's own state column shows it is on.
@@ -575,44 +575,45 @@ extension InternalReviewPanelContent {
         return chatSeesWhatIsOpen || manager.onScreenBroughtIn.contains(key)
     }
 
-    /// What is open beside the chat that it is not told of: everything open
-    /// while Settings › Learning › Chat sees what's open is off, until Add What's
-    /// Open brings it in, and anything a chip's × left out. Less a source the
-    /// chat has read in already, or a Page attached by identity.
-    var openNotYetInContext: [(key: String, title: String)] {
+    /// Offer each open item the chat does not already see, including items
+    /// removed from its context while they are still open.
+    @ViewBuilder
+    private var addOpenItemMenuItems: some View {
         let loaded = manager.loadedSourceIDs
         let attachedDocs = Set(manager.contextDocs.map(\.id))
-        var items: [(key: String, title: String)] = []
-        for source in sourcesOnScreenBesideChat where !loaded.contains(source.id) && !seesOpenItem(source.id) {
-            items.append((source.id, source.title))
+        ForEach(sourcesOnScreenBesideChat.filter { !loaded.contains($0.id) && !seesOpenItem($0.id) }, id: \.id) { source in
+            addOpenItemMenuRow(
+                key: source.id,
+                title: source.title,
+                symbol: vm.articlesById[source.id]?.sourceType.symbolName ?? "doc"
+            )
         }
         if let card = cardOnScreenBesideChat, card.id != manager.pinnedCard?.id, !seesOpenItem(card.id) {
-            items.append((card.id, card.question))
+            addOpenItemMenuRow(key: card.id, title: card.question, symbol: "rectangle.on.rectangle")
         }
-        for item in openItemsBesideChat where !attachedDocs.contains(item.id ?? "") && !seesOpenItem(item.key) {
-            items.append((item.key, item.title.isEmpty ? (item.url ?? item.kind) : item.title))
+        ForEach(openItemsBesideChat.filter { !attachedDocs.contains($0.id ?? "") && !seesOpenItem($0.key) }, id: \.key) { item in
+            addOpenItemMenuRow(
+                key: item.key,
+                title: item.title.isEmpty ? (item.url ?? Self.openItemKindName(item.kind)) : item.title,
+                symbol: Self.openItemSymbol(item.kind)
+            )
         }
-        return items
     }
 
-    /// Add What's Open, in the "+" menu under Add Sources…: one click puts
-    /// what is open right now in the chat's context (product owner,
-    /// 2026-11-26: "then you can click a button by the chat to instantly put
-    /// stuff in context that is open rn"; and later that day: "add what's
-    /// open should just be under this plus").
-    @ViewBuilder
-    private var addOpenItemsMenuItem: some View {
-        let missing = openNotYetInContext
-        if !missing.isEmpty {
-            Button {
-                manager.bringInOpenItems(missing.map(\.key))
-            } label: {
-                Label(missing.count == 1 ? "Add What\u{2019}s Open" : "Add \(missing.count) Open Items", systemImage: "plus.circle")
-            }
-            .help("Put what is open in the chat\u{2019}s context: " + missing.map { "\u{201C}\($0.title)\u{201D}" }.joined(separator: ", "))
-            .accessibilityLabel("Add what's open to the chat's context")
-            .accessibilityIdentifier("chat.addOpenItems")
+    private func addOpenItemMenuRow(key: String, title: String, symbol: String) -> some View {
+        let singleLineTitle = title.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        let limit = 64
+        let label = singleLineTitle.count > limit
+            ? singleLineTitle.prefix(limit).trimmingCharacters(in: .whitespaces) + "…"
+            : singleLineTitle
+        return Button {
+            manager.bringInOpenItem(key)
+        } label: {
+            Label(label, systemImage: symbol)
         }
+        .help(singleLineTitle)
+        .accessibilityLabel("Add \(singleLineTitle)")
+        .accessibilityIdentifier("chat.addOpenItem")
     }
 
     /// The Pages, Sites, web pages and courses on screen in any
