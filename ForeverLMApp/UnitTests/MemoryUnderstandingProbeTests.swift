@@ -45,7 +45,7 @@ struct MemoryUnderstandingProbeTests {
         for kind in Probe.Kind.allCases {
             #expect(kind.operation.isUnderstanding)
             #expect(Probe.Kind(operation: kind.operation) == kind)
-            #expect(!kind.eyebrow.isEmpty && !kind.tutorDescription.isEmpty)
+            #expect(!kind.tutorDescription.isEmpty)
         }
         #expect(MemoryQuestionOperation.recallCases == [.recall, .explain, .contrast, .apply, .connect])
         #expect(MemoryQuestionOperation.recallCases.map(\.rawValue) == CohortMoveKind.allCases.map(\.rawValue),
@@ -332,49 +332,6 @@ struct MemoryUnderstandingProbeTests {
             forTopic: topics[0], among: topics, ideasByID: ideasByID, states: states, notebooksBySource: notebooks, titles: titles
         )
         #expect(partner == nil, "a topic not asked yet lends nothing, and the same notebook is no analogy")
-    }
-
-    // MARK: - The card review's calls
-
-    @Test("The card question writer is told the kinds in order and the partner only for an analogy, and its JSON is read strictly")
-    func cardQuestion() throws {
-        let partner = Probe.AnalogyPartner(sourceID: "far", sourceTitle: "Cities as organisms", notebookTitle: "Urbanism", statement: "Cities scale sublinearly.")
-        let request = Probe.CardQuestionRequest(
-            front: "What couples respiration to ATP synthesis?", back: "A proton gradient.", why: ["Mitchell's chemiosmosis."],
-            sourceTitle: "Mitochondria", kinds: Probe.rotation(after: .principle, includesAnalogy: true), partner: partner
-        )
-        let message = Probe.cardQuestionMessage(request)
-        #expect(message.contains("Front: What couples respiration to ATP synthesis?"))
-        #expect(message.contains("Why: Mitchell's chemiosmosis."))
-        #expect(message.contains("Source: Mitochondria"))
-        let order = ["- transfer:", "- falsify:", "- analogy:", "- principle:"].compactMap { message.range(of: $0)?.lowerBound }
-        #expect(order.count == 4 && order == order.sorted(), "the kinds in rotation order")
-        #expect(message.contains("Cities scale sublinearly."))
-        let withoutAnalogy = Probe.CardQuestionRequest(
-            front: "Q", back: "A", why: [], sourceTitle: nil, kinds: [.principle, .transfer, .falsify], partner: partner
-        )
-        #expect(!Probe.cardQuestionMessage(withoutAnalogy).contains("Cities"))
-
-        let kinds = request.kinds
-        #expect(try Probe.cardQuestion(from: #"{"kind": "none"}"#, offered: kinds) == nil)
-        #expect(try Probe.cardQuestion(from: "Here:\n```json\n{\"kind\": \"Falsify\", \"question\": \" What result would break it? \"}\n```", offered: kinds)
-            == Probe.CardQuestion(kind: .falsify, text: "What result would break it?"))
-        #expect(throws: Probe.ResponseError.unreadable) { try Probe.cardQuestion(from: #"{"kind": "analogy", "question": "Like?"}"#, offered: [.principle]) }
-        #expect(throws: Probe.ResponseError.unreadable) { try Probe.cardQuestion(from: #"{"kind": "principle", "question": "  "}"#, offered: kinds) }
-        #expect(throws: Probe.ResponseError.unreadable) { try Probe.cardQuestion(from: #"{"kind": "summary", "question": "Why?"}"#, offered: kinds) }
-        #expect(throws: Probe.ResponseError.unreadable) { try Probe.cardQuestion(from: "no JSON here", offered: kinds) }
-
-        let reply = Probe.CardReplyRequest(
-            front: "Q", back: "A", why: [], sourceTitle: nil,
-            question: Probe.CardQuestion(kind: .analogy, text: "How is a cell like a city?"),
-            answer: "Both pay to keep a gradient.", partner: partner
-        )
-        let replyMessage = Probe.cardReplyMessage(reply)
-        #expect(replyMessage.contains("THE QUESTION: How is a cell like a city?"))
-        #expect(replyMessage.hasSuffix("THE LEARNER'S ANSWER:\nBoth pay to keep a gradient."))
-        #expect(replyMessage.contains("Cities scale sublinearly."))
-        #expect(try Probe.cardReply(from: "  It got the gradient.  ") == "It got the gradient.")
-        #expect(throws: Probe.ResponseError.unreadable) { try Probe.cardReply(from: " \n ") }
     }
 }
 

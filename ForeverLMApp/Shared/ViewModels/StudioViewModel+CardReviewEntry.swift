@@ -296,7 +296,6 @@ extension StudioViewModel {
                     storage: self.storage,
                     // Practice deals the notebook whole and nothing after it.
                     followup: { MemoryCardSessionModel.Followup(cards: [], dayHasCardsLeft: true) },
-                    deeper: self.memoryCardDeeperSteps(),
                     answerCheck: self.memoryCardAnswerCheck(),
                     cardLinks: self.memoryCardLinksStep()
                 )
@@ -370,7 +369,6 @@ extension StudioViewModel {
             storage: storage,
             // The chosen cards are the whole deal: nothing follows them.
             followup: { MemoryCardSessionModel.Followup(cards: [], dayHasCardsLeft: true) },
-            deeper: memoryCardDeeperSteps(),
             answerCheck: memoryCardAnswerCheck(),
             cardLinks: memoryCardLinksStep()
         )
@@ -442,7 +440,6 @@ extension StudioViewModel {
                     firstDealAnswered: { dayHasCardsLeft in
                         StudioViewModel.cardReviewAnsweredFirstDeal(isCommitted: isCommitted, dayHasCardsLeft: dayHasCardsLeft)
                     },
-                    deeper: self.memoryCardDeeperSteps(),
                     answerCheck: self.memoryCardAnswerCheck(),
                     cardLinks: self.memoryCardLinksStep()
                 )
@@ -451,45 +448,6 @@ extension StudioViewModel {
                 self.errorMessage = "Today's cards could not be read. \(error.localizedDescription)"
             }
         }
-    }
-
-    /// Go Deeper's steps for a card review (docs/memory-design.md, "Go Deeper
-    /// on a card"): the analogy's partner from the source index, off the main
-    /// actor (`StorageService.understandingAnalogyPartner`), and the question
-    /// and the reply on the Go Deeper task's route, resolved at each press so
-    /// a model picked mid-review is the one asked. A partner that cannot be
-    /// read only leaves the analogy out; a model that is not set up, or that
-    /// fails, is said under the panel.
-    func memoryCardDeeperSteps() -> MemoryCardSessionModel.DeeperSteps {
-        let storage = storage
-        let ai = aiService
-        let logger = logger
-        func config() throws -> AITaskConfig {
-            KeychainService.seedGoDeeperRoute()
-            guard let config = KeychainService.resolveConfig(for: .cardGoDeeper, explicitlyAuthorizedBackgroundUsage: true) else {
-                throw GoDeeperUnavailable(
-                    message: KeychainService.backgroundAIUnavailableMessage(for: .cardGoDeeper)
-                        ?? "No model is set up for Go Deeper. Sign in and check Settings › AI Models."
-                )
-            }
-            return config
-        }
-        return MemoryCardSessionModel.DeeperSteps(
-            partner: { sourceID in
-                do {
-                    return try await storage.understandingAnalogyPartner(nearSourceIDs: [sourceID])
-                } catch {
-                    logger.error("Go Deeper's analogy partner could not be read: \(error.localizedDescription, privacy: .public)")
-                    return nil
-                }
-            },
-            question: { request, cardID in
-                try await ai.goDeeperQuestion(request, cardID: cardID, config: try config())
-            },
-            reply: { request, cardID in
-                try await ai.goDeeperReply(request, cardID: cardID, config: try config())
-            }
-        )
     }
 
     /// Check's step for a card review (docs/memory-design.md, "The answer is
@@ -553,13 +511,6 @@ extension StudioViewModel {
         }
         let everywhere = try await memoryCardReviewSnapshot(scope: .allNotebooks, includesListings: false, includesToCheck: false)
         return MemoryCardSessionModel.Followup(cards: cards, dayHasCardsLeft: !everywhere.today.entries.isEmpty)
-    }
-
-    /// Go Deeper with no model to ask: said under the panel in the words
-    /// Settings would use.
-    struct GoDeeperUnavailable: LocalizedError {
-        let message: String
-        var errorDescription: String? { message }
     }
 
     /// Today's review has answered its first deal through: nothing it

@@ -28,8 +28,7 @@ import SwiftUI
 /// one, ← or 1 is Forgot, → or 2 Remembered, C Chat, ⌫ Delete Card.
 /// They are off while the answer field is up, which takes the keys, while
 /// the Reader or the Chat is beside the review, which take keys of their own,
-/// while a draft is being edited, and while Go Deeper's panel is up, whose
-/// answer field takes the keys.
+/// and while a draft is being edited.
 ///
 /// **Chat** (C) opens the window's Chat beside the review, never on the card:
 /// a new chat with the card waiting under its composer, which asks nothing
@@ -37,16 +36,6 @@ import SwiftUI
 /// stays in front, unanswered (product owner, 2026-11-29: "instead of go
 /// deeper for a card let's do chat"; "it shouldn't just right off the bat give
 /// me more questions; and that chat shouldn't happen here on the card itself").
-///
-/// The Go Deeper panel below (docs/memory-design.md, "Go Deeper on a card")
-/// is no longer offered from the bar; it answered the
-/// card Remembered and puts a panel where the next card would be: the card it
-/// is about, "GO DEEPER · THE PRINCIPLE" (or WHERE ELSE, WHAT WOULD PROVE IT
-/// WRONG, WHAT IT'S LIKE), the question large in the card's serif, a field
-/// for the answer (Return sends, Shift-Return a new line), then a short reply
-/// under it, and Next Card, there from the start (→ or Return once the field
-/// is gone). A question or a reply that fails is said in one line under the
-/// panel, with Next Card still there.
 ///
 /// A notebook's Practice also deals its cards to check: on such a draft the
 /// bar is Forgot / Remembered / Skip (S) / Edit (E), and answering keeps it
@@ -70,8 +59,6 @@ struct MemoryCardSessionView: View {
     @State private var editingCard: MemoryCardListing?
     /// The draft whose editor is open (Edit, E).
     @State private var editingDraft: MemoryCardToCheck?
-    /// The height Go Deeper's answer field's text needs.
-    @State private var deeperFieldHeight: CGFloat = 0
     /// The side the card in front leaves to once it is answered: set before
     /// the answer, so the card goes the way its key points.
     @State private var exitEdge: HorizontalEdge = .trailing
@@ -79,12 +66,12 @@ struct MemoryCardSessionView: View {
     private var goalTracker: MemoryReviewEngagementTracker { MemoryReviewEngagementTracker.shared }
     private var sitting: MemoryCardSitting { session.sitting }
     private var keysEnabled: Bool {
-        !session.hasPaneBeside && editingDraft == nil && editingCard == nil && session.deeper == nil && !takesAttempt
+        !session.hasPaneBeside && editingDraft == nil && editingCard == nil && !takesAttempt
     }
     /// Whether the card on screen waits for the learner's answer: its field
     /// is up and takes the keys.
     private var takesAttempt: Bool {
-        session.deeper == nil && sitting.current != nil && !sitting.isAnswerShown
+        sitting.current != nil && !sitting.isAnswerShown
     }
 
     /// The review's column, never narrower than a card reads at.
@@ -169,11 +156,7 @@ struct MemoryCardSessionView: View {
     private func reviewColumn(height: CGFloat) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if let deeper = session.deeper {
-                    roundHeader
-                    deeperPanel(deeper)
-                    deeperFoot(deeper)
-                } else if sitting.isRoundOver {
+                if sitting.isRoundOver {
                     endCard
                 } else if let card = sitting.current {
                     roundHeader
@@ -239,9 +222,7 @@ struct MemoryCardSessionView: View {
                     .lineLimit(1)
             }
             .textSelection(.disabled)
-            if session.deeper == nil {
-                MemoryRoundStrip(marks: MemoryRoundStrip.marks(of: sitting))
-            }
+            MemoryRoundStrip(marks: MemoryRoundStrip.marks(of: sitting))
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("memory.cards.progress")
@@ -253,11 +234,9 @@ struct MemoryCardSessionView: View {
         session.currentSourceTitle ?? session.scopeTitle
     }
 
-    /// "3 of 18", with "Practice" or "Again" before it when the round is one;
-    /// nothing while Go Deeper's panel stands where the next card would be.
+    /// "3 of 18", with "Practice" or "Again" before it when the round is one.
     private var placeLine: String {
         let place = "\(sitting.cardNumber) of \(sitting.cardCount)"
-        if session.deeper != nil { return "" }
         if sitting.isRepeat { return "Again · " + place }
         if sitting.kind == .practice { return "Practice · " + place }
         return place
@@ -751,65 +730,7 @@ struct MemoryCardSessionView: View {
             .accessibilityHidden(true)
     }
 
-    // MARK: Go Deeper
-
-    /// Where the next card would be: the card Go Deeper answered, its
-    /// question, the learner's answer and the reply.
-    private func deeperPanel(_ deeper: MemoryCardSessionModel.Deeper) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // The card it is about: its front muted, its back.
-            VStack(alignment: .leading, spacing: 6) {
-                Text(CardVisualization.words(deeper.card.prompt).cardFaceText())
-                    .font(.system(size: 15, weight: .regular, design: .serif))
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(CardVisualization.words(deeper.card.back).cardFaceText())
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("memory.cards.deeper.card")
-            MemoryCardFold()
-                .padding(.vertical, 20)
-            VStack(alignment: .leading, spacing: 16) {
-                switch deeper.stage {
-                case .writingQuestion:
-                    deeperWorkingLine("Writing a question")
-                case .noQuestion:
-                    if deeper.failure == nil {
-                        Text("Nothing to go deeper on here: this card is a fact to keep.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .textSelection(.disabled)
-                            .accessibilityIdentifier("memory.cards.deeper.noQuestion")
-                    }
-                case .asking(let question):
-                    deeperQuestion(question)
-                    deeperAnswerField
-                case .replying(let question, let answer):
-                    deeperQuestion(question)
-                    deeperQuotedAnswer(answer)
-                    deeperWorkingLine("Reading your answer")
-                case .replied(let question, let answer, let reply):
-                    deeperQuestion(question)
-                    deeperQuotedAnswer(answer)
-                    Text(reply)
-                        .font(.system(size: 15))
-                        .lineSpacing(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("memory.cards.deeper.reply")
-                }
-            }
-        }
-        .padding(.horizontal, 34)
-        .padding(.vertical, 30)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .memoryCardSurface()
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("memory.cards.deeper")
-    }
+    // MARK: Chat
 
     /// Chat (C): the window's Chat beside the review, a new chat on the card on
     /// screen. Pressed again while it is open, it closes the Chat.
@@ -841,136 +762,6 @@ struct MemoryCardSessionView: View {
         ))
         withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
             session.isChatBeside = true
-        }
-    }
-
-    /// "GO DEEPER · THE PRINCIPLE", and the question large in the card's serif.
-    private func deeperQuestion(_ question: MemoryUnderstandingProbe.CardQuestion) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            MemoryCardTagLine(tags: ["Go Deeper", question.kind.eyebrow])
-                .accessibilityIdentifier("memory.cards.deeper.kind")
-            Text(question.text)
-                .font(MemoryCardMetrics.frontFont)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("memory.cards.deeper.question")
-        }
-    }
-
-    /// The answer field: Return sends, Shift-Return starts a new line (the
-    /// chat composer's text view, which keeps both), and it takes the keys
-    /// the review's own shortcuts would otherwise answer.
-    private var deeperAnswerField: some View {
-        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        let draft = Binding(get: { session.deeperDraft }, set: { session.deeperDraft = $0 })
-        let isEmpty = session.deeperDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        return VStack(alignment: .trailing, spacing: 10) {
-            ReviewChatComposerTextView(
-                text: draft,
-                onSubmit: { session.sendDeeperAnswer() },
-                autoFocus: true,
-                onHeightChange: { deeperFieldHeight = $0 }
-            )
-            .frame(height: min(max(deeperFieldHeight, 34), 160))
-            .overlay(alignment: .topLeading) {
-                if session.deeperDraft.isEmpty {
-                    Text("Your answer")
-                        .foregroundStyle(.tertiary)
-                        .padding(.leading, ReviewChatComposerTextView.overlayTextLeadingInset)
-                        .padding(.top, 7)
-                        .allowsHitTesting(false)
-                        .textSelection(.disabled)
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(shape.fill(Color.primary.opacity(0.035)))
-            .overlay(shape.strokeBorder(Color.primary.opacity(0.1)))
-            .accessibilityLabel("Your answer")
-            .accessibilityIdentifier("memory.cards.deeper.answer")
-            MemoryReviewButton(title: "Send", key: "↩", kind: .primary, minWidth: 90) {
-                session.sendDeeperAnswer()
-            }
-            .disabled(isEmpty)
-            .help("Send your answer (Return)")
-            .accessibilityIdentifier("memory.cards.deeper.send")
-        }
-    }
-
-    private func deeperQuotedAnswer(_ answer: String) -> some View {
-        HStack(alignment: .top, spacing: 10) {
-            Rectangle()
-                .fill(Color.primary.opacity(0.15))
-                .frame(width: 2)
-            Text(answer)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("memory.cards.deeper.yourAnswer")
-    }
-
-    private func deeperWorkingLine(_ text: String) -> some View {
-        HStack(spacing: 8) {
-            ProgressView().controlSize(.small)
-            Text(text)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .textSelection(.disabled)
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("memory.cards.deeper.working")
-    }
-
-    /// Under the panel: a failure in one line, and Next Card, there from the
-    /// start so the question is never a gate. Its keys (→, Return) wait for
-    /// the answer field to go.
-    @ViewBuilder
-    private func deeperFoot(_ deeper: MemoryCardSessionModel.Deeper) -> some View {
-        let keyed = !deeper.takesAnswer && session.besideSourceID == nil && editingDraft == nil
-        let settled: Bool = {
-            switch deeper.stage {
-            case .replied, .noQuestion: return true
-            case .writingQuestion, .asking, .replying: return false
-            }
-        }()
-        if let failure = deeper.failure {
-            Label(failure, systemImage: "exclamationmark.triangle.fill")
-                .font(.caption)
-                .foregroundStyle(.orange)
-                .textSelection(.disabled)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("memory.cards.deeper.failure")
-        }
-        HStack(spacing: 10) {
-            Spacer(minLength: 0)
-            MemoryReviewButton(
-                title: "Next Card",
-                key: keyed ? "→" : nil,
-                kind: settled ? .primary : .secondary,
-                minWidth: 170,
-                shortcut: keyed ? KeyboardShortcut(.rightArrow, modifiers: []) : nil
-            ) {
-                session.leaveDeeper()
-            }
-            .help(keyed ? "Next Card (→ or Return)" : "Next Card")
-            .accessibilityIdentifier("memory.cards.deeper.next")
-            // Return too, from behind the button so it takes no room
-            // and Next Card stays centred.
-            .background {
-                if keyed {
-                    Button("", action: session.leaveDeeper)
-                        .keyboardShortcut(.defaultAction)
-                        .buttonStyle(.hoverWash)
-                        .frame(width: 0, height: 0)
-                        .opacity(0)
-                        .accessibilityHidden(true)
-                }
-            }
-            Spacer(minLength: 0)
         }
     }
 

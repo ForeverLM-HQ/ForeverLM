@@ -62,8 +62,7 @@ extension AITask {
              .canvasAsk, .atlasWriting, .sourceLevels,
              // Spoken to the Canvas: each request the learner's own words.
              .canvasVoice,
-             // Go Deeper on a card in the review, and Check on one.
-             .cardGoDeeper,
+             // Check on a card in the review.
              .cardAnswerCheck:
             return false
         case .realtimeReviewPreparation,
@@ -178,7 +177,7 @@ extension AITask {
              .courseCurriculumPlan, .courseLessonWriting, .explainerWriting,
              .audioOverviewWriting, .reportWriting, .mnemonicReadingWriting, .walkthroughWriting,
              .walkthroughAnimation, .lectureQuizWriting, .courseQuizWriting,
-             .courseTextbookReadings, .canvasAsk, .canvasVoice, .atlasWriting, .sourceLevels, .cardGoDeeper,
+             .courseTextbookReadings, .canvasAsk, .canvasVoice, .atlasWriting, .sourceLevels,
              .cardAnswerCheck,
              // Asked for from a source's menu or an MCP tool.
              .paperFigureUnderstanding, .lecturePaperDiscovery, .meetingPaperDiscovery,

@@ -514,7 +514,7 @@ extension AITask {
              .cohortSessionPlan, .sourceIdeaExtraction,
              // Cards are drafted from every kind of source, and a mnemonic
              // reading reads a book's chapters or any text.
-             .cardDrafting, .cardGoDeeper, .mnemonicReadingWriting,
+             .cardDrafting, .mnemonicReadingWriting,
              // A card's answer is checked, and its wording, whatever kind of
              // source it stands on.
              .cardAnswerCheck, .cardWordingCheck,
@@ -609,7 +609,6 @@ extension AITask {
         case .citationResolution: return Prompts.citationResolution
         case .sourceIdeaExtraction: return Prompts.sourceIdeaExtraction
         case .cardDrafting: return Prompts.cardDrafter
-        case .cardGoDeeper: return Prompts.goDeeperQuestion
         case .cardAnswerCheck: return Prompts.cardAnswerCheck
         case .cardWordingCheck: return Prompts.cardWordingCheck
         case .mnemonicReadingWriting: return Prompts.mnemonicReadingWriter

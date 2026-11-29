@@ -29,14 +29,6 @@ enum MemoryReviewFocus {
 /// write that fails is said under the card; the review goes on, and the card
 /// stays due for another day.
 ///
-/// **Go Deeper** (D, beside Forgot and Remembered) answers the card
-/// Remembered and then, in place of the next card, asks one understanding
-/// probe past it (`MemoryUnderstandingProbe`, docs/memory-design.md "Go
-/// Deeper on a card"): a question, the learner's answer, a short reply, and
-/// Next Card, which is there from the start, so the probe is never a gate.
-/// The two model calls and the analogy's partner come in as `DeeperSteps`,
-/// so the states are tested without a model; nothing they produce is stored.
-///
 /// **Check** sends the learner's answer to the Card Answer Check task
 /// (`AnswerCheckStep`, docs/memory-design.md "The answer is checked") while
 /// the back opens: the verdict, kept in the sitting, suggests the grade,
@@ -51,18 +43,6 @@ final class MemoryCardSessionModel: Identifiable {
     struct Followup: Sendable {
         let cards: [MemoryCardSitting.Card]
         let dayHasCardsLeft: Bool
-    }
-
-    /// What Go Deeper needs from outside the review: the analogy's partner
-    /// for a card's source (off the main actor; nil when there is none, which
-    /// leaves the analogy out of the rotation), the question for a card (nil
-    /// when no kind fits it), and the reply to the learner's answer. Thrown
-    /// errors are said under the panel.
-    struct DeeperSteps {
-        let partner: @MainActor (_ sourceID: String) async -> MemoryUnderstandingProbe.AnalogyPartner?
-        let question: @MainActor (_ request: MemoryUnderstandingProbe.CardQuestionRequest, _ cardID: String) async throws
-            -> MemoryUnderstandingProbe.CardQuestion?
-        let reply: @MainActor (_ request: MemoryUnderstandingProbe.CardReplyRequest, _ cardID: String) async throws -> String
     }
 
     /// A card's links (docs/memory-design.md, "Cards that nest"): the details
@@ -88,47 +68,6 @@ final class MemoryCardSessionModel: Identifiable {
     /// card the request is about. Thrown errors are said on the card.
     typealias AnswerCheckStep = @MainActor (_ request: MemoryCardAnswerCheck.Request, _ cardID: String, _ sourceTitle: String?) async throws
         -> MemoryCardAnswerCheck.Result
-
-    /// The panel Go Deeper opens for the card it answered.
-    struct Deeper: Equatable, Identifiable {
-        enum Stage: Equatable {
-            /// The question is being written.
-            case writingQuestion
-            /// No question: no kind fits the card (`failure` nil), or the
-            /// question could not be written (`failure` says why).
-            case noQuestion
-            /// The question, waiting for the learner's answer.
-            case asking(MemoryUnderstandingProbe.CardQuestion)
-            /// The answer sent, the reply being written.
-            case replying(MemoryUnderstandingProbe.CardQuestion, answer: String)
-            case replied(MemoryUnderstandingProbe.CardQuestion, answer: String, reply: String)
-        }
-
-        let id: UUID
-        let card: MemoryCardSitting.Card
-        let sourceTitle: String?
-        var stage: Stage
-        /// The nearby idea the analogy was offered; nil when there was none.
-        var partner: MemoryUnderstandingProbe.AnalogyPartner? = nil
-        /// Why the question or the reply could not be written, said in one
-        /// line under the panel; nil otherwise.
-        var failure: String? = nil
-
-        var question: MemoryUnderstandingProbe.CardQuestion? {
-            switch stage {
-            case .asking(let question), .replying(let question, _), .replied(let question, _, _): return question
-            case .writingQuestion, .noQuestion: return nil
-            }
-        }
-
-        /// Whether the answer field is on screen: the question is asked and
-        /// no answer is on its way. Next Card's keys wait for it to go, so
-        /// Return and → stay the field's while the learner types.
-        var takesAnswer: Bool {
-            if case .asking = stage { return true }
-            return false
-        }
-    }
 
     /// The sitting's key (`MemoryCardSitting.key`).
     let id: String
@@ -164,13 +103,9 @@ final class MemoryCardSessionModel: Identifiable {
     }
     /// Whether something stands beside the review: the Reader or the Chat.
     var hasPaneBeside: Bool { besideSourceID != nil || isChatBeside }
-    /// Go Deeper's panel, in place of the next card; nil otherwise.
-    private(set) var deeper: Deeper?
     /// The links of the sitting's cards, by `MemoryCardSitting.Card.recordID`: read once a round is
     /// dealt, so a card's answer shows its points' details and a detail the overview it belongs to.
     private(set) var links: [String: CardLinks] = [:]
-    /// The learner's answer to the panel's question, as it is typed.
-    var deeperDraft = ""
     /// The learner's answer to the card on screen, as it is typed or
     /// dictated, before Check turns the card.
     var attemptDraft = ""
@@ -186,15 +121,10 @@ final class MemoryCardSessionModel: Identifiable {
     @ObservationIgnored private let firstDealAnswered: @MainActor (_ dayHasCardsLeft: Bool) -> Void
     @ObservationIgnored private var hasReportedFirstDeal = false
     @ObservationIgnored private var writes: Task<Void, Never>?
-    @ObservationIgnored private let deeperSteps: DeeperSteps?
     @ObservationIgnored private let answerCheckStep: AnswerCheckStep?
     @ObservationIgnored private let cardLinksStep: CardLinksStep?
     /// The check of the answer on screen, while it runs.
     @ObservationIgnored private var checkWork: Task<Void, Never>?
-    /// The model work of the panel showing: its question, then its reply.
-    @ObservationIgnored private var deeperWork: Task<Void, Never>?
-    /// The kind of the last probe asked in this sitting: the kinds rotate.
-    @ObservationIgnored private var lastDeeperKind: MemoryUnderstandingProbe.Kind?
     @ObservationIgnored private let logger = Logger(subsystem: "com.foreverlm", category: "MemoryCardReview")
 
     init(
@@ -207,7 +137,6 @@ final class MemoryCardSessionModel: Identifiable {
         stateDefaults: UserDefaults = .standard,
         followup: @escaping @MainActor () async throws -> Followup,
         firstDealAnswered: @escaping @MainActor (_ dayHasCardsLeft: Bool) -> Void = { _ in },
-        deeper: DeeperSteps? = nil,
         answerCheck: AnswerCheckStep? = nil,
         cardLinks: CardLinksStep? = nil
     ) {
@@ -221,7 +150,6 @@ final class MemoryCardSessionModel: Identifiable {
         self.stateDefaults = stateDefaults
         self.followup = followup
         self.firstDealAnswered = firstDealAnswered
-        self.deeperSteps = deeper
         self.answerCheckStep = answerCheck
         self.cardLinksStep = cardLinks
         readLinks(for: sitting.cards)
@@ -234,15 +162,10 @@ final class MemoryCardSessionModel: Identifiable {
         isCommitted && !sitting.firstDealAnswered
     }
 
-    /// The source of the card on screen, by name: Go Deeper's card while
-    /// its panel shows.
+    /// The source of the card on screen, by name.
     var currentSourceTitle: String? {
-        if let deeper { return deeper.sourceTitle }
-        return sitting.current?.sourceID.flatMap { sourceTitles[$0] }
+        sitting.current?.sourceID.flatMap { sourceTitles[$0] }
     }
-
-    /// Whether the review offers Go Deeper: a review made with its steps.
-    var offersGoDeeper: Bool { deeperSteps != nil }
 
     /// Check: the learner's answer turns the card to its back, the answer
     /// shown over it, and goes to the model to be checked. A blank answer
@@ -346,10 +269,10 @@ final class MemoryCardSessionModel: Identifiable {
     /// round at once, unanswered. Nothing is written here: the caller retires
     /// it once Undo's window closes (`StudioViewModel.deleteCardFromReview`),
     /// and Undo before then puts it back (`restore`). Nil for a draft (Skip
-    /// drops one), while a draft is being kept, and under Go Deeper's panel.
+    /// drops one), and while a draft is being kept.
     @discardableResult
     func deleteCurrent() -> MemoryCardSitting.Removed? {
-        guard !isKeepingDraft, deeper == nil, let removed = sitting.removeCurrent() else { return nil }
+        guard !isKeepingDraft, let removed = sitting.removeCurrent() else { return nil }
         checkWork?.cancel()
         checkWork = nil
         attemptDraft = ""
@@ -362,7 +285,7 @@ final class MemoryCardSessionModel: Identifiable {
     /// to answer. False when its round is over and another dealt.
     @discardableResult
     func restore(_ removed: MemoryCardSitting.Removed) -> Bool {
-        guard deeper == nil, sitting.zoom == nil, sitting.restore(removed) else { return false }
+        guard sitting.zoom == nil, sitting.restore(removed) else { return false }
         checkWork?.cancel()
         checkWork = nil
         attemptDraft = ""
@@ -510,7 +433,7 @@ final class MemoryCardSessionModel: Identifiable {
     /// once its answer shows. Its answer is written as any card's; the overview's answer shows again
     /// after it, still to grade.
     func zoomIn(to detail: Detail) {
-        guard deeper == nil, !isKeepingDraft, sitting.isAnswerShown,
+        guard !isKeepingDraft, sitting.isAnswerShown,
               let card = sitting.current, details(of: card).contains(detail) else { return }
         checkWork?.cancel()
         checkWork = nil
@@ -552,110 +475,6 @@ final class MemoryCardSessionModel: Identifiable {
     /// What follows the last round, once it has been read (a test's wait).
     func waitForFollowup() async {
         await followupRead?.value
-    }
-
-    // MARK: Go Deeper
-
-    /// Go Deeper (D) on the card on screen, once its back is shown: the card
-    /// is answered Remembered, exactly as Remembered answers it (a draft is
-    /// kept the same way), and the panel opens in place of the next card
-    /// while its question is written: the analogy's partner is looked up
-    /// first, and the kinds go to the writer in rotation order after the
-    /// last one asked in this sitting.
-    func goDeeper() {
-        guard let steps = deeperSteps, sitting.isAnswerShown, !isKeepingDraft, let card = sitting.current else { return }
-        answer(remembered: true)
-        deeperWork?.cancel()
-        let panel = Deeper(
-            id: UUID(),
-            card: card,
-            sourceTitle: card.sourceID.flatMap { sourceTitles[$0] },
-            stage: .writingQuestion
-        )
-        deeper = panel
-        deeperDraft = ""
-        let last = lastDeeperKind
-        deeperWork = Task { [weak self] in
-            let partner: MemoryUnderstandingProbe.AnalogyPartner?
-            if let sourceID = card.sourceID {
-                partner = await steps.partner(sourceID)
-            } else {
-                partner = nil
-            }
-            guard let self, self.deeper?.id == panel.id, !Task.isCancelled else { return }
-            self.deeper?.partner = partner
-            let request = MemoryUnderstandingProbe.CardQuestionRequest(
-                front: card.prompt,
-                back: card.back,
-                why: card.why,
-                sourceTitle: panel.sourceTitle,
-                kinds: MemoryUnderstandingProbe.rotation(after: last, includesAnalogy: partner != nil),
-                partner: partner
-            )
-            do {
-                let question = try await steps.question(request, card.itemID)
-                guard self.deeper?.id == panel.id, !Task.isCancelled else { return }
-                if let question {
-                    self.lastDeeperKind = question.kind
-                    self.deeper?.stage = .asking(question)
-                } else {
-                    self.deeper?.stage = .noQuestion
-                }
-            } catch {
-                guard self.deeper?.id == panel.id, !Task.isCancelled, !(error is CancellationError) else { return }
-                self.logger.error("Go Deeper's question was not written: \(error.localizedDescription, privacy: .public)")
-                self.deeper?.stage = .noQuestion
-                self.deeper?.failure = "The question could not be written. \(error.localizedDescription)"
-            }
-        }
-    }
-
-    /// Return in the panel's field: the answer goes to the reply writer. A
-    /// reply that fails is said under the panel, and the answer goes back
-    /// into the field to send again.
-    func sendDeeperAnswer() {
-        guard let steps = deeperSteps, let panel = deeper, case .asking(let question) = panel.stage else { return }
-        let answer = deeperDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !answer.isEmpty else { return }
-        deeperDraft = ""
-        deeper?.stage = .replying(question, answer: answer)
-        deeper?.failure = nil
-        let request = MemoryUnderstandingProbe.CardReplyRequest(
-            front: panel.card.prompt,
-            back: panel.card.back,
-            why: panel.card.why,
-            sourceTitle: panel.sourceTitle,
-            question: question,
-            answer: answer,
-            partner: panel.partner
-        )
-        deeperWork = Task { [weak self] in
-            do {
-                let reply = try await steps.reply(request, panel.card.itemID)
-                guard let self, self.deeper?.id == panel.id, !Task.isCancelled else { return }
-                self.deeper?.stage = .replied(question, answer: answer, reply: reply)
-            } catch {
-                guard let self, self.deeper?.id == panel.id, !Task.isCancelled, !(error is CancellationError) else { return }
-                self.logger.error("Go Deeper's reply was not written: \(error.localizedDescription, privacy: .public)")
-                self.deeper?.stage = .asking(question)
-                self.deeper?.failure = "The reply could not be written. \(error.localizedDescription)"
-                if self.deeperDraft.isEmpty { self.deeperDraft = answer }
-            }
-        }
-    }
-
-    /// Next Card: the panel goes, whatever it is waiting for, and the next
-    /// card (or the end of the round) is on screen.
-    func leaveDeeper() {
-        deeperWork?.cancel()
-        deeperWork = nil
-        deeper = nil
-        deeperDraft = ""
-    }
-
-    /// The panel's model work, for a test to wait on.
-    func waitForDeeper() async {
-        await deeperWork?.value
     }
 
     // MARK: Writing

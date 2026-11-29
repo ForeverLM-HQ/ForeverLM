@@ -75,11 +75,6 @@ enum AITask: String, CaseIterable, Codable, Identifiable, Sendable {
     /// highlights and ideas already made of it — for the learner to keep,
     /// edit or skip in Memory's To Check (docs/memory-design.md, "Drafting").
     case cardDrafting = "card_drafting"
-    /// Go Deeper in the card review: a question that goes past a card the
-    /// learner just remembered — the principle behind it, where else it
-    /// applies, what would prove it wrong, or what it is like — and a short
-    /// reply to their answer (docs/memory-design.md, "Go Deeper on a card").
-    case cardGoDeeper = "card_go_deeper"
     /// Check in the card review: the learner's typed or said answer judged
     /// against the card's back — right, partly or wrong, with one line on what
     /// was missing — which decides the grade the learner confirms or

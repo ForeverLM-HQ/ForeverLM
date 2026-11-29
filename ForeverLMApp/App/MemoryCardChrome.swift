@@ -30,7 +30,7 @@ struct MemoryKeycap: View {
 
 /// The review's buttons. `primary` is the Space's dark pill, for the one
 /// that moves on (Show Answer, Remembered, Done); `secondary` a pale pill
-/// beside it (Forgot, Review Forgotten); `quiet` no pill at all (Go Deeper,
+/// beside it (Forgot, Review Forgotten); `quiet` no pill at all (Chat,
 /// Skip, Practice). Each may draw the key that presses it. The pills paint
 /// their own hover, as the dark pill does: a wash behind a filled pill
 /// would not show.

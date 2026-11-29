@@ -12,11 +12,11 @@ import Foundation
 /// once nothing is left to recall, one at a time and rotating, and never as a
 /// gate: Go deeper and Next stay one press apart.
 ///
-/// Two places ask them. The review chat's Go deeper asks one when the topic
-/// (or source) has nothing missing or partial: the client works out which kind
-/// comes next, which idea, and for an analogy the partner, and tells the tutor
-/// beside the learner's words (`reviewNote`). The Mac's card review asks one
-/// after Go Deeper on a remembered card (`CardQuestionRequest`).
+/// The review chat's Go deeper asks one when the topic (or source) has nothing
+/// missing or partial: the client works out which kind comes next, which idea,
+/// and for an analogy the partner, and tells the tutor beside the learner's
+/// words (`reviewNote`). The card review asks none of its own: its Chat opens a
+/// chat on the card, which quizzes only when the learner asks.
 ///
 /// An answer to a probe is graded on the probed idea with the probe's kind as
 /// its operation (`MemoryQuestionOperation.principle` …), and that grade says
@@ -59,19 +59,8 @@ enum MemoryUnderstandingProbe {
             }
         }
 
-        /// The card review's eyebrow over the question, after "GO DEEPER · ".
-        var eyebrow: String {
-            switch self {
-            case .principle: return "THE PRINCIPLE"
-            case .transfer: return "WHERE ELSE"
-            case .falsify: return "WHAT WOULD PROVE IT WRONG"
-            case .analogy: return "WHAT IT'S LIKE"
-            }
-        }
-
         /// What the probe asks for, in the words every tutor that asks one
-        /// reads: the review chat's, MCP's conduct, and the card review's
-        /// question writer.
+        /// reads: the review chat's and MCP's conduct.
         var tutorDescription: String {
             switch self {
             case .principle:
@@ -100,9 +89,7 @@ enum MemoryUnderstandingProbe {
     /// The kinds in the order they come next: from the one after `last`
     /// round the cycle, `last` itself coming back only at the end, and the
     /// analogy left out when there is no partner to set the idea beside.
-    /// Never empty. The first one is the next probe; the card review hands
-    /// the whole list to its question writer, which takes the first that fits
-    /// the card.
+    /// Never empty. The first one is the next probe.
     static func rotation(after last: Kind?, includesAnalogy: Bool) -> [Kind] {
         let cycle = Kind.allCases
         let start = last.flatMap { cycle.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
@@ -305,116 +292,5 @@ enum MemoryUnderstandingProbe {
             + "it veils nothing and moves no schedule. Reply in two or three sentences: what their answer got, then what it missed or could add, "
             + "with no score and no flattery. Then stop: ask no new question and do not move on. "
             + "The learner chooses Go deeper, for a probe of another kind, or Next topic."
-    }
-
-    // MARK: - The card review
-
-    /// What the card review's question writer is given for one card.
-    struct CardQuestionRequest: Equatable, Sendable {
-        let front: String
-        let back: String
-        let why: [String]
-        let sourceTitle: String?
-        /// The kinds in rotation order; the writer takes the first that fits.
-        let kinds: [Kind]
-        /// The nearby idea an analogy would use; nil leaves the analogy out of
-        /// `kinds`.
-        let partner: AnalogyPartner?
-    }
-
-    /// The question the card review asks after Go Deeper.
-    struct CardQuestion: Equatable, Sendable {
-        let kind: Kind
-        let text: String
-    }
-
-    /// What the card review's reply writer is given: the card, the question,
-    /// and the learner's answer.
-    struct CardReplyRequest: Equatable, Sendable {
-        let front: String
-        let back: String
-        let why: [String]
-        let sourceTitle: String?
-        let question: CardQuestion
-        let answer: String
-        let partner: AnalogyPartner?
-    }
-
-    /// A writer's response that cannot be read as what was asked for.
-    enum ResponseError: Error, Equatable, LocalizedError {
-        case unreadable
-
-        var errorDescription: String? {
-            "The model's answer could not be read."
-        }
-    }
-
-    /// The question writer's user message (`Prompts.goDeeperQuestion` is its
-    /// system prompt).
-    static func cardQuestionMessage(_ request: CardQuestionRequest) -> String {
-        var lines = cardLines(front: request.front, back: request.back, why: request.why, sourceTitle: request.sourceTitle)
-        lines.append("")
-        lines.append("KINDS, in the order to try (take the first that fits this card):")
-        for kind in request.kinds {
-            lines.append("- \(kind.rawValue): \(kind.tutorDescription)")
-        }
-        if request.kinds.contains(.analogy), let partner = request.partner {
-            lines.append("")
-            lines.append("THE NEARBY IDEA, for analogy, from \(partner.sourceTitle) in the notebook \(partner.notebookTitle):")
-            lines.append(partner.statement)
-        }
-        return lines.joined(separator: "\n")
-    }
-
-    /// The question in a writer's JSON response: `{"kind": …, "question": …}`,
-    /// or nil for `{"kind": "none"}` (the card is a bare fact no kind fits).
-    /// A kind that was not offered, or an empty question, is unreadable.
-    static func cardQuestion(from response: String, offered kinds: [Kind]) throws -> CardQuestion? {
-        struct Payload: Decodable {
-            let kind: String
-            let question: String?
-        }
-        let payload: Payload
-        do {
-            payload = try MemoryReviewPlanning.decodeJSON(response)
-        } catch {
-            throw ResponseError.unreadable
-        }
-        let rawKind = payload.kind.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if rawKind == "none" { return nil }
-        guard let kind = Kind(rawValue: rawKind), kinds.contains(kind) else { throw ResponseError.unreadable }
-        let text = (payload.question ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { throw ResponseError.unreadable }
-        return CardQuestion(kind: kind, text: text)
-    }
-
-    /// The reply writer's user message (`Prompts.goDeeperReply`).
-    static func cardReplyMessage(_ request: CardReplyRequest) -> String {
-        var lines = cardLines(front: request.front, back: request.back, why: request.why, sourceTitle: request.sourceTitle)
-        lines.append("")
-        lines.append("THE PROBE: \(request.question.kind.rawValue), \(request.question.kind.tutorDescription)")
-        if request.question.kind == .analogy, let partner = request.partner {
-            lines.append("The nearby idea, from \(partner.sourceTitle) in the notebook \(partner.notebookTitle): \(partner.statement)")
-        }
-        lines.append("THE QUESTION: \(request.question.text)")
-        lines.append("")
-        lines.append("THE LEARNER'S ANSWER:")
-        lines.append(request.answer)
-        return lines.joined(separator: "\n")
-    }
-
-    /// The reply, trimmed; an empty one is unreadable.
-    static func cardReply(from response: String) throws -> String {
-        let text = response.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { throw ResponseError.unreadable }
-        return text
-    }
-
-    private static func cardLines(front: String, back: String, why: [String], sourceTitle: String?) -> [String] {
-        var lines = ["THE CARD", "Front: \(front)", "Back: \(back)"]
-        let reasons = why.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        if !reasons.isEmpty { lines.append("Why: \(reasons.joined(separator: " "))") }
-        if let sourceTitle, !sourceTitle.isEmpty { lines.append("Source: \(sourceTitle)") }
-        return lines
     }
 }

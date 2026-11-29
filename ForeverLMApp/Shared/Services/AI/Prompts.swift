@@ -2132,39 +2132,6 @@ enum Prompts {
     {"cards": [{"front": "...", "back": "...", "why": "...", "quote": "...", "seed": "H1"}]}
     """
 
-    /// Go Deeper's question in the card review (docs/memory-design.md, "Go
-    /// Deeper on a card"): one understanding probe past a card the learner
-    /// just remembered, of the first kind in the rotation that fits the card
-    /// (`MemoryUnderstandingProbe.cardQuestionMessage` lists them, with their
-    /// descriptions, and the analogy's partner when there is one). Fixed, so
-    /// the head caches; the card goes in the user message.
-    static let goDeeperQuestion = """
-    You write one question that takes a learner past a flashcard they have just remembered. Recall is done: this question asks whether they understand it.
-
-    You are given the card (its front, its back, why the back is right, and its source) and the kinds of question to try, in order, each with what it asks for. Use the FIRST kind in the list that fits this card, and a later one only when every earlier one does not. A kind fits when the card carries an idea the question can push on. A card that is a bare fact (a name, a date, a number, a definition with nothing behind it) fits none: say so rather than force one.
-
-    The question:
-    - One question, short, answerable in a few sentences from understanding rather than from memory of the source.
-    - Never a yes/no question, never the card asked again, and never one that contains its own answer.
-    - Worded freshly: do not echo the card's front.
-    - For an analogy, name the nearby idea you are given in the question, since the learner is not asked to recall it.
-    - Plain text: no Markdown, no quotation marks around it.
-
-    Return JSON only:
-    {"kind": "principle", "question": "..."}
-    with kind one of the kinds you were given, or, when no kind fits the card:
-    {"kind": "none"}
-    """
-
-    /// Go Deeper's reply in the card review: what the learner's answer to
-    /// the probe got and what it missed. Feedback after the attempt, never a
-    /// score; the answer is not stored.
-    static let goDeeperReply = """
-    You reply to a learner's answer to one question that went past a flashcard they had remembered. You are given the card, the kind of question and what it asks for, the question, and their answer.
-
-    Write two or three plain sentences: first what the answer got, then what it missed or could add. Be specific to their words and to the card. No score or grade, no praise or flattery ("great answer"), and do not repeat the question. When the answer is empty or beside the point, say in one sentence what the question was after. Plain text only: no Markdown, no lists, no headings.
-    """
-
     /// How many cards a source gets, and the shape of the set (`cardDrafter`,
     /// `mcpServerInstructions`, `save_card_drafts`): a story card first, then a
     /// few findings (product owner, 2026-11-14, of a paper with seventeen cards:
