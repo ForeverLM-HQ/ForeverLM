@@ -470,7 +470,7 @@ struct ReviewChatWork: Equatable {
 
 /// A reply's work as one quiet line, ChatGPT's "Worked for 2m 17s ›" — or
 /// "Thought for 8s ›" when the reply only thought — that opens onto every
-/// step in order, with repeated source lookups and loads grouped into rows.
+/// step in order, with repeated calls of one tool grouped into one row.
 /// While the turn works it reads "Working" and stays open, so
 /// the steps show as they happen and each step's thinking streams under the
 /// status line below (product owner, 2026-09-23: "you can show all the thinking …
@@ -632,35 +632,34 @@ struct ReviewChatWorkFold: View {
         var callCount = 1
     }
 
-    /// A run of tool calls shows one row per source lookup or load. Keep
-    /// thinking and failed calls visible, and leave the underlying steps intact.
+    /// A run of tool calls between two thinking steps shows one row per tool,
+    /// with "N calls" at the right edge: six "Sources you used" or three "Read
+    /// page" lines read as one. Loads of different sources share the "Sources in
+    /// context" row. Thinking, failed calls, browser steps (each has its own
+    /// picture) and figure looks (each names its figure) keep their own rows;
+    /// the underlying steps stay intact.
     static func displayedSteps(_ steps: [ReviewSessionManager.Message.ToolActivity]) -> [DisplayedStep] {
         var rows: [DisplayedStep] = []
-        var sourceRows: [String: Int] = [:]
+        var toolRows: [String: Int] = [:]
         for (index, step) in steps.enumerated() {
-            if step.kind == .thinking { sourceRows.removeAll(keepingCapacity: true) }
-            if step.kind == .tool, step.state != .failed, let operation = groupedSourceOperation(step.toolName) {
-                if let row = sourceRows[operation] {
+            if step.kind == .thinking { toolRows.removeAll(keepingCapacity: true) }
+            if step.kind == .tool, step.state != .failed, let operation = groupedOperation(step) {
+                if let row = toolRows[operation] {
                     rows[row].callCount += 1
                     if step.state == .running { rows[row].step.state = .running }
                     continue
                 }
-                sourceRows[operation] = rows.count
+                toolRows[operation] = rows.count
             }
             rows.append(DisplayedStep(index: index, step: step))
         }
         return rows
     }
 
-    private static func groupedSourceOperation(_ toolName: String) -> String? {
-        switch toolName {
-        case "search_sources_semantic", "search_sources_keyword", "filter_sources", "list_sources", "get_today_sources":
-            return toolName
-        case _ where ReviewChatToolRow.sourceContextTools.contains(toolName):
-            return "get_source_content"
-        default:
-            return nil
-        }
+    private static func groupedOperation(_ step: ReviewSessionManager.Message.ToolActivity) -> String? {
+        guard !step.isBrowserStep, step.lookedAtFigure == nil else { return nil }
+        if ReviewChatToolRow.sourceContextTools.contains(step.toolName) { return "get_source_content" }
+        return step.toolName
     }
 
     static func segments(of steps: [DisplayedStep]) -> [Segment] {

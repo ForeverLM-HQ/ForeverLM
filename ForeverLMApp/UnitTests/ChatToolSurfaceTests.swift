@@ -367,6 +367,17 @@ struct ReviewChatThinkingTests {
         #expect(part.previewStep == 5)
     }
 
+    @Test @MainActor func repeatedCallsOfAnyToolShareOneRow() {
+        typealias Activity = ReviewSessionManager.Message.ToolActivity
+        let readPage = Activity(toolName: "read_doc", state: .succeeded, resultPreview: "Line")
+        let today = Activity(toolName: "get_today_sources", state: .succeeded, resultPreview: nil)
+        let browser = Activity(toolName: "browser_screenshot", state: .succeeded, resultPreview: nil, previewImage: Data([0x89]))
+        let steps = [readPage, today, readPage, today, browser, browser, readPage, today]
+        let displayed = ReviewChatWorkFold.displayedSteps(steps)
+        #expect(displayed.map(\.index) == [0, 1, 4, 5])
+        #expect(displayed.map(\.callCount) == [3, 3, 1, 1])
+    }
+
     @Test @MainActor func repeatedSourceLoadsShareOneContextRow() {
         typealias Activity = ReviewSessionManager.Message.ToolActivity
         let read = Activity(toolName: "get_source_content", state: .succeeded, resultPreview: nil)
