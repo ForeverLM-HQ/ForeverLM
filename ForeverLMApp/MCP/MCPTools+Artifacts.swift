@@ -898,7 +898,9 @@ extension MCPDataStore {
                 [
                     "link_id": link.id,
                     "session_id": link.sessionID,
-                    "session_title": sessionsByID[link.sessionID]?.title.map { $0 as Any } ?? NSNull(),
+                    // title is a String, so `?.title.map` would map its characters into an
+                    // array JSONSerialization cannot write, and the throw aborts the app.
+                    "session_title": sessionsByID[link.sessionID].map { $0.title as Any } ?? NSNull(),
                     "quote": link.anchorQuote,
                     "section_title": link.sectionTitle,
                     "anchor_revision": link.anchorRevision,
