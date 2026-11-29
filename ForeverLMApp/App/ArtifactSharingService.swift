@@ -87,23 +87,24 @@ enum SpaceShareSheet {
 /// (product owner, 2026-10-17: "in codex there is always a small icon for it
 /// too"). macOS 27 hides an `NSMenuItem`'s image unless the item asks for it
 /// (`preferredImageVisibility`), and SwiftUI has no modifier for that, so each
-/// menu asks for its items as it opens. Submenus are filled by then. The menu
-/// bar keeps the system's look.
+/// menu asks for its items as it opens. Submenus are filled by then. The same
+/// moment gives every such menu its grey rows (`QuietMenuStyle`). The menu bar
+/// keeps the system's look.
 enum MenuItemIcons {
     static func start() {
-        guard #available(macOS 27, *) else { return }
         NotificationCenter.default.addObserver(forName: NSMenu.didBeginTrackingNotification, object: nil, queue: nil) { note in
             guard let menu = note.object as? NSMenu else { return }
             MainActor.assumeIsolated {
                 guard !isInMenuBar(menu) else { return }
                 show(in: menu)
+                QuietMenuStyle.apply(to: menu)
             }
         }
     }
 
-    @available(macOS 27, *)
     @MainActor
     private static func show(in menu: NSMenu) {
+        guard #available(macOS 27, *) else { return }
         for item in menu.items {
             if item.image != nil, item.preferredImageVisibility == .automatic {
                 item.preferredImageVisibility = .visible

@@ -416,21 +416,21 @@ struct MemoryCardSessionView: View {
     /// card leaves the deck, with Undo at the foot of the window
     /// (`StudioViewModel.deleteCardFromReview`).
     private func cardMenu(_ card: MemoryCardSitting.Card) -> some View {
-        // A grey menu, never the system's blue highlight (`QuietMenu`).
-        QuietMenuButton {
-            var items: [QuietMenu.Item] = []
+        Menu {
             if card.isVariant {
-                items.append(.init(title: "This Asks Something Else", systemImage: "arrow.uturn.backward") {
-                    session.reportAskedSomethingElse()
-                })
+                Button("This Asks Something Else") { session.reportAskedSomethingElse() }
+                    .help("Take this rewording out and ask the card in its own words")
             }
-            if card.alwaysAsk {
-                items.append(.init(title: "Let Its Wording Vary", systemImage: "shuffle") { session.setAlwaysAsk(false) })
-            } else if card.isVariant {
-                items.append(.init(title: "Always Ask in Its Own Words", systemImage: "text.quote") { session.setAlwaysAsk(true) })
+            if card.isVariant || card.alwaysAsk {
+                if card.alwaysAsk {
+                    Button("Let Its Wording Vary") { session.setAlwaysAsk(false) }
+                } else {
+                    Button("Always Ask in Its Own Words") { session.setAlwaysAsk(true) }
+                }
+                Divider()
             }
-            items.append(.init(title: "Delete Card", systemImage: "trash", separatorBefore: true) { deleteCard() })
-            return items
+            Button("Delete Card", systemImage: "trash", role: .destructive) { deleteCard() }
+                .accessibilityIdentifier("memory.cards.delete")
         } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 13, weight: .semibold))
@@ -438,7 +438,9 @@ struct MemoryCardSessionView: View {
                 .frame(width: 26, height: 22)
                 .contentShape(Rectangle())
         }
+        .menuStyle(.button)
         .buttonStyle(.plain)
+        .menuIndicator(.hidden)
         .fixedSize()
         .hoverHighlight(cornerRadius: 6, inset: 0)
         .help("Delete this card, or change how it is worded")

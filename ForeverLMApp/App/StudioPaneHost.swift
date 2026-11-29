@@ -258,8 +258,9 @@ final class StudioPaneSwapMenu: NSMenu {
 
 /// One row of a ChatGPT-style menu, set as its `NSMenuItem`'s view: icon,
 /// title, and the row's key or tick at the trailing edge, on a rounded grey
-/// wash while the menu highlights it. A view-backed item gets no click from
-/// the menu, so the row fires its item itself.
+/// wash while the menu highlights it. A view-backed item gets no
+/// click from the menu, so the row fires its item itself. Every menu but the
+/// menu bar draws its items this way (`QuietMenuStyle`).
 final class StudioMenuRowView: NSView {
     static let height: CGFloat = 30
     private static let outerInset: CGFloat = 5
@@ -275,16 +276,21 @@ final class StudioMenuRowView: NSView {
     private let shortcut: String?
     private let isTicked: Bool
 
-    init(title: String, systemImage: String?, shortcut: String?, isTicked: Bool, width: CGFloat) {
+    init(title: String, icon: NSImage?, shortcut: String?, isTicked: Bool, width: CGFloat) {
         self.title = title
-        self.icon = systemImage.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }?
-            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+        self.icon = icon
         self.shortcut = shortcut
         self.isTicked = isTicked
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: Self.height))
         setAccessibilityElement(true)
         setAccessibilityRole(.menuItem)
         setAccessibilityLabel(title)
+    }
+
+    convenience init(title: String, systemImage: String?, shortcut: String?, isTicked: Bool, width: CGFloat) {
+        let icon = systemImage.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }?
+            .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+        self.init(title: title, icon: icon, shortcut: shortcut, isTicked: isTicked, width: width)
     }
 
     required init?(coder: NSCoder) {
@@ -298,7 +304,8 @@ final class StudioMenuRowView: NSView {
         return max(200, ceil(2 * (outerInset + innerPadding) + iconSlot + iconGap + title + trailingGap + key))
     }
 
-    private var isHighlighted: Bool { enclosingMenuItem?.isHighlighted ?? false }
+    private var isEnabled: Bool { enclosingMenuItem?.isEnabled ?? true }
+    private var isHighlighted: Bool { isEnabled && (enclosingMenuItem?.isHighlighted ?? false) }
 
     override func draw(_ dirtyRect: NSRect) {
         let wash = bounds.insetBy(dx: Self.outerInset, dy: 1)
@@ -306,11 +313,16 @@ final class StudioMenuRowView: NSView {
             NSColor.labelColor.withAlphaComponent(0.08).setFill()
             NSBezierPath(roundedRect: wash, xRadius: 6, yRadius: 6).fill()
         }
+        let textColor = isEnabled ? NSColor.labelColor : NSColor.tertiaryLabelColor
         var x = wash.minX + Self.innerPadding
         if let icon {
-            let tinted = icon.tinted(NSColor.secondaryLabelColor)
-            let size = tinted.size
-            tinted.draw(in: NSRect(
+            let drawn = icon.isTemplate ? icon.tinted(isEnabled ? .secondaryLabelColor : .tertiaryLabelColor) : icon
+            var size = drawn.size
+            if size.width > Self.iconSlot || size.height > Self.iconSlot {
+                let scale = Self.iconSlot / max(size.width, size.height)
+                size = NSSize(width: size.width * scale, height: size.height * scale)
+            }
+            drawn.draw(in: NSRect(
                 x: x + (Self.iconSlot - size.width) / 2,
                 y: bounds.midY - size.height / 2,
                 width: size.width,
@@ -318,16 +330,16 @@ final class StudioMenuRowView: NSView {
             ))
         }
         x += Self.iconSlot + Self.iconGap
-        let titleAttributes: [NSAttributedString.Key: Any] = [.font: Self.titleFont, .foregroundColor: NSColor.labelColor]
+        let titleAttributes: [NSAttributedString.Key: Any] = [.font: Self.titleFont, .foregroundColor: textColor]
         let titleSize = (title as NSString).size(withAttributes: titleAttributes)
         (title as NSString).draw(at: NSPoint(x: x, y: bounds.midY - titleSize.height / 2), withAttributes: titleAttributes)
 
         let trailing = wash.maxX - Self.innerPadding
-        if isTicked, let check = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
+        if isTicked, let mark = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))?
-            .tinted(NSColor.labelColor) {
-            let size = check.size
-            check.draw(in: NSRect(x: trailing - size.width, y: bounds.midY - size.height / 2, width: size.width, height: size.height))
+            .tinted(textColor) {
+            let size = mark.size
+            mark.draw(in: NSRect(x: trailing - size.width, y: bounds.midY - size.height / 2, width: size.width, height: size.height))
         } else if let shortcut {
             let attributes: [NSAttributedString.Key: Any] = [.font: Self.shortcutFont, .foregroundColor: NSColor.tertiaryLabelColor]
             let size = (shortcut as NSString).size(withAttributes: attributes)
@@ -345,105 +357,95 @@ final class StudioMenuRowView: NSView {
     }
 
     private func fire() {
-        guard let item = enclosingMenuItem, let menu = item.menu else { return }
+        guard let item = enclosingMenuItem, item.isEnabled, let menu = item.menu else { return }
         let index = menu.index(of: item)
         menu.cancelTracking()
         menu.performActionForItem(at: index)
     }
 }
 
-/// A menu of actions drawn as `StudioMenuRowView` rows: grey wash under the
-/// pointer, muted icons, never the system's blue (product owner, 2026-11-29:
-/// "make all these buttons a different nicer style with greyscales; not
-/// blue"). Use it where a SwiftUI `Menu` would draw the system highlight. It
-/// is its own item target, since a menu item holds its target weakly.
-final class QuietMenu: NSMenu {
-    struct Item {
-        var title: String
-        var systemImage: String?
-        var isTicked = false
-        /// A hairline above this item.
-        var separatorBefore = false
-        var action: () -> Void
-    }
-
-    private let actions: [() -> Void]
-
-    init(items: [Item]) {
-        actions = items.map(\.action)
-        super.init(title: "")
-        autoenablesItems = false
-        let width = StudioMenuRowView.width(titles: items.map(\.title), shortcuts: items.map { _ in nil })
-        for (index, entry) in items.enumerated() {
-            if entry.separatorBefore, index > 0 { addItem(.separator()) }
-            let item = NSMenuItem(title: entry.title, action: #selector(pick(_:)), keyEquivalent: "")
-            item.target = self
-            item.tag = index
-            item.state = entry.isTicked ? .on : .off
+/// Draws every menu the app opens, but the menu bar's, in
+/// `StudioMenuRowView` rows: grey under the pointer, never the system's blue
+/// (product owner, 2026-11-29: "make all these buttons a different nicer style
+/// with greyscales; not blue", then "Yes, all menus"). SwiftUI's `Menu`,
+/// `.contextMenu` and `Picker` all open an `NSMenu`, so the rows go in as each
+/// menu begins tracking (`MenuItemIcons.start`), submenus with it. An item
+/// that already has a view keeps it. Two kinds keep the system's row: an item
+/// that opens a submenu (that a view-backed row still opens its submenu is
+/// unverified, and a lost submenu is worse than a blue row), and every item of
+/// a menu with Option-key alternates, since a view-backed item cannot swap
+/// for its alternate.
+@MainActor
+enum QuietMenuStyle {
+    static func apply(to menu: NSMenu) {
+        let items = menu.items.filter { !$0.isHidden }
+        if items.contains(where: \.isAlternate) { return }
+        let styled = items.filter { $0.view == nil && $0.submenu == nil && !$0.isSeparatorItem && !$0.isSectionHeader }
+        for item in items {
+            if let submenu = item.submenu { apply(to: submenu) }
+        }
+        guard !styled.isEmpty else { return }
+        let shortcuts = styled.map(shortcut(of:))
+        var width = StudioMenuRowView.width(titles: styled.map(\.title), shortcuts: shortcuts)
+        width = max(width, ceil(menu.minimumWidth))
+        for item in items {
+            if let view = item.view, !(view is StudioMenuRowView) { width = max(width, view.frame.width) }
+        }
+        for (index, item) in styled.enumerated() {
             item.view = StudioMenuRowView(
-                title: entry.title,
-                systemImage: entry.systemImage,
-                shortcut: nil,
-                isTicked: entry.isTicked,
+                title: item.title,
+                icon: item.image,
+                shortcut: shortcuts[index],
+                isTicked: item.state == .on,
                 width: width
             )
-            addItem(item)
         }
     }
 
-    required init(coder: NSCoder) {
-        fatalError("init(coder:) is not supported")
-    }
-
-    @objc private func pick(_ sender: NSMenuItem) {
-        guard actions.indices.contains(sender.tag) else { return }
-        actions[sender.tag]()
-    }
-}
-
-/// A SwiftUI button that opens a `QuietMenu` under itself. `items` is read
-/// at each press, so the menu shows the current state.
-struct QuietMenuButton<Label: View>: View {
-    let items: () -> [QuietMenu.Item]
-    @ViewBuilder var label: () -> Label
-    @State private var anchor = QuietMenuAnchor()
-
-    var body: some View {
-        Button {
-            guard let view = anchor.view else { return }
-            let menu = QuietMenu(items: items())
-            let point = NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY + 4 : -4)
-            menu.popUp(positioning: nil, at: point, in: view)
-        } label: {
-            label()
+    /// The item's key as the menu bar writes it: ⌃⌥⇧⌘ then the key.
+    static func shortcut(of item: NSMenuItem) -> String? {
+        let key = item.keyEquivalent
+        guard !key.isEmpty else { return nil }
+        var modifiers = item.keyEquivalentModifierMask
+        if key.count == 1, let scalar = key.unicodeScalars.first,
+           CharacterSet.uppercaseLetters.contains(scalar) {
+            modifiers.insert(.shift)
         }
-        .background(QuietMenuAnchorView(anchor: anchor))
-    }
-}
-
-/// Weak handle to the AppKit view a `QuietMenuButton` pops its menu from.
-final class QuietMenuAnchor {
-    weak var view: NSView?
-}
-
-private struct QuietMenuAnchorView: NSViewRepresentable {
-    let anchor: QuietMenuAnchor
-
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        anchor.view = view
-        return view
+        var text = ""
+        if modifiers.contains(.control) { text += "⌃" }
+        if modifiers.contains(.option) { text += "⌥" }
+        if modifiers.contains(.shift) { text += "⇧" }
+        if modifiers.contains(.command) { text += "⌘" }
+        return text + keyName(key)
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        anchor.view = nsView
+    private static func keyName(_ key: String) -> String {
+        switch key {
+        case "\u{8}", "\u{7F}": return "⌫"
+        case "\r", "\u{3}": return "↩"
+        case "\u{1B}": return "⎋"
+        case "\t": return "⇥"
+        case " ": return "Space"
+        case String(UnicodeScalar(NSDeleteFunctionKey)!): return "⌦"
+        case String(UnicodeScalar(NSUpArrowFunctionKey)!): return "↑"
+        case String(UnicodeScalar(NSDownArrowFunctionKey)!): return "↓"
+        case String(UnicodeScalar(NSLeftArrowFunctionKey)!): return "←"
+        case String(UnicodeScalar(NSRightArrowFunctionKey)!): return "→"
+        default: return key.uppercased()
+        }
     }
 }
 
 private extension NSImage {
-    /// A symbol drawn in `color`, for drawing outside a control.
+    /// A template image (a symbol or any other) drawn in `color`, for drawing
+    /// outside a control.
     func tinted(_ color: NSColor) -> NSImage {
-        withSymbolConfiguration(.init(paletteColors: [color])) ?? self
+        NSImage(size: size, flipped: false) { rect in
+            self.draw(in: rect)
+            color.set()
+            rect.fill(using: .sourceAtop)
+            return true
+        }
     }
 }
 
