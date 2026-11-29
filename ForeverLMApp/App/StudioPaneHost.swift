@@ -275,9 +275,9 @@ final class StudioMenuRowView: NSView {
     private let shortcut: String?
     private let isTicked: Bool
 
-    init(title: String, systemImage: String, shortcut: String?, isTicked: Bool, width: CGFloat) {
+    init(title: String, systemImage: String?, shortcut: String?, isTicked: Bool, width: CGFloat) {
         self.title = title
-        self.icon = NSImage(systemSymbolName: systemImage, accessibilityDescription: nil)?
+        self.icon = systemImage.flatMap { NSImage(systemSymbolName: $0, accessibilityDescription: nil) }?
             .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
         self.shortcut = shortcut
         self.isTicked = isTicked
@@ -349,6 +349,94 @@ final class StudioMenuRowView: NSView {
         let index = menu.index(of: item)
         menu.cancelTracking()
         menu.performActionForItem(at: index)
+    }
+}
+
+/// A menu of actions drawn as `StudioMenuRowView` rows: grey wash under the
+/// pointer, muted icons, never the system's blue (product owner, 2026-11-29:
+/// "make all these buttons a different nicer style with greyscales; not
+/// blue"). Use it where a SwiftUI `Menu` would draw the system highlight. It
+/// is its own item target, since a menu item holds its target weakly.
+final class QuietMenu: NSMenu {
+    struct Item {
+        var title: String
+        var systemImage: String?
+        var isTicked = false
+        /// A hairline above this item.
+        var separatorBefore = false
+        var action: () -> Void
+    }
+
+    private let actions: [() -> Void]
+
+    init(items: [Item]) {
+        actions = items.map(\.action)
+        super.init(title: "")
+        autoenablesItems = false
+        let width = StudioMenuRowView.width(titles: items.map(\.title), shortcuts: items.map { _ in nil })
+        for (index, entry) in items.enumerated() {
+            if entry.separatorBefore, index > 0 { addItem(.separator()) }
+            let item = NSMenuItem(title: entry.title, action: #selector(pick(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = index
+            item.state = entry.isTicked ? .on : .off
+            item.view = StudioMenuRowView(
+                title: entry.title,
+                systemImage: entry.systemImage,
+                shortcut: nil,
+                isTicked: entry.isTicked,
+                width: width
+            )
+            addItem(item)
+        }
+    }
+
+    required init(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    @objc private func pick(_ sender: NSMenuItem) {
+        guard actions.indices.contains(sender.tag) else { return }
+        actions[sender.tag]()
+    }
+}
+
+/// A SwiftUI button that opens a `QuietMenu` under itself. `items` is read
+/// at each press, so the menu shows the current state.
+struct QuietMenuButton<Label: View>: View {
+    let items: () -> [QuietMenu.Item]
+    @ViewBuilder var label: () -> Label
+    @State private var anchor = QuietMenuAnchor()
+
+    var body: some View {
+        Button {
+            guard let view = anchor.view else { return }
+            let menu = QuietMenu(items: items())
+            let point = NSPoint(x: 0, y: view.isFlipped ? view.bounds.maxY + 4 : -4)
+            menu.popUp(positioning: nil, at: point, in: view)
+        } label: {
+            label()
+        }
+        .background(QuietMenuAnchorView(anchor: anchor))
+    }
+}
+
+/// Weak handle to the AppKit view a `QuietMenuButton` pops its menu from.
+final class QuietMenuAnchor {
+    weak var view: NSView?
+}
+
+private struct QuietMenuAnchorView: NSViewRepresentable {
+    let anchor: QuietMenuAnchor
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        anchor.view = nsView
     }
 }
 
