@@ -7721,7 +7721,7 @@ const visualizationPlugin = $prose(() => new Plugin({
 
 // ─── The block menu ─────────────────────────────────────────────────────────
 // Right-click a bullet, a block's fold chevron, or the gutter left of a block:
-// Copy Block Reference, Copy Block Embed, Make Idea. Copying gives the block
+// Copy Block Reference, Copy Block Embed, Make Idea, Make Card. Copying gives the block
 // an id first when it has none, an ordinary edit of this doc.
 
 /// The text block a right-click is about, or null.
@@ -7801,6 +7801,71 @@ function blockStillAt(view, target) {
   return node && node.isTextblock && node.textContent === target.node.textContent ? { node, pos: target.pos } : null
 }
 
+/// Make Card's draft from a block (docs/notes-graph-design.md, "Make Card"):
+/// the block's words as the question, the words of the bullets nested under
+/// it as the answer, one line each, and the sources the bullet and its
+/// children name (chips, grounding, a highlight's address) first, then the
+/// rest of the page's. A card stands on a source's passage, so the host
+/// opens the first of these beside the card; the learner edits both faces.
+function blockCardDraft(view, target) {
+  const doc = view.state.doc
+  const $pos = doc.resolve(target.pos)
+  const item = $pos.depth > 0 && $pos.parent.type.name === 'list_item' && $pos.parent.firstChild === target.node
+    ? { node: $pos.parent, from: $pos.before(), to: $pos.after() }
+    : null
+  const backLines = []
+  if (item) {
+    item.node.forEach((child, offset, index) => {
+      if (index === 0) return
+      child.descendants((node) => {
+        if (!node.isTextblock) return true
+        const words = blockWords(node)
+        if (words) backLines.push(words)
+        return false
+      })
+    })
+  }
+  const linked = (from, to) => {
+    const found = []
+    const add = (id, highlightID) => {
+      if (!id) return
+      const existing = found.find((entry) => entry.sourceID === id)
+      if (existing) {
+        if (!existing.highlightID && highlightID) existing.highlightID = highlightID
+        return
+      }
+      found.push(highlightID ? { sourceID: id, highlightID } : { sourceID: id })
+    }
+    doc.nodesBetween(from, to, (node) => {
+      if (!node.isText) return
+      for (const mark of node.marks) {
+        if (mark.type.name !== 'link') continue
+        const href = mark.attrs?.href ?? ''
+        let highlightID = null
+        try { highlightID = new URL(href).searchParams.get('highlight') } catch {}
+        add(sourceID(href), highlightID || null)
+        for (const token of groundingSourceIDs(href)) add(token, null)
+      }
+    })
+    return found
+  }
+  const from = item ? item.from : target.pos
+  const to = item ? item.to : target.pos + target.node.nodeSize
+  const sources = linked(from, to)
+  for (const entry of linked(0, doc.content.size)) {
+    if (!sources.some((known) => known.sourceID === entry.sourceID)) sources.push({ sourceID: entry.sourceID })
+  }
+  return { front: blockWords(target.node), back: backLines.join('\n'), sources }
+}
+
+function makeCardFromBlock(target) {
+  const view = foldEditorView()
+  const current = view ? blockStillAt(view, target) : null
+  if (!current) return
+  const draft = blockCardDraft(view, current)
+  post('makeCardRequested', current.node.attrs.blockID ? { ...draft, blockID: current.node.attrs.blockID } : draft)
+}
+
 function copyBlockMarkup(target, form) {
   const view = foldEditorView()
   const current = view ? blockStillAt(view, target) : null
@@ -7826,6 +7891,7 @@ document.addEventListener('contextmenu', (event) => {
       disabled: !words,
       run: () => post('makeIdeaRequested', target.node.attrs.blockID ? { text: words, blockID: target.node.attrs.blockID } : { text: words }),
     },
+    { title: 'Make Card', disabled: !words, run: () => makeCardFromBlock(target) },
   ])
 }, true)
 

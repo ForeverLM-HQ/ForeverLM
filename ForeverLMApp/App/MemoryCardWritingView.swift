@@ -17,6 +17,8 @@ struct MemoryCardWritingView: View {
     @State private var problem: String?
     @State private var isSaving = false
     @State private var justSaved = false
+    /// The Make Card draft the card started from, so it is laid down once.
+    @State private var startedFrom: UUID?
 
     var body: some View {
         ScrollView {
@@ -106,6 +108,17 @@ struct MemoryCardWritingView: View {
             if problem != nil { problem = nil }
             if justSaved, !input.isEmpty { justSaved = false }
         }
+        .onAppear(perform: startFromDraft)
+        .onChange(of: session.draft?.id) { _, _ in startFromDraft() }
+    }
+
+    /// A Doc's Make Card: the bullet's words, laid down once per draft.
+    private func startFromDraft() {
+        guard let draft = session.draft, startedFrom != draft.id else { return }
+        startedFrom = draft.id
+        input = draft.input(on: session.sourceID)
+        justSaved = false
+        problem = nil
     }
 
     private var tags: [String] {

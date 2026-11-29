@@ -22,11 +22,14 @@ struct CardWritingSession: Equatable, Sendable {
     let sourceIDs: [String]
     /// The notebook the sources were chosen in, when there was one.
     let notebookID: String?
+    /// What the card opens with when it was made from the learner's own
+    /// notes (a Doc's Make Card); nil for a blank card.
+    let draft: CardWritingDraft?
     private(set) var index: Int = 0
     /// Cards saved in this sitting, by source id.
     private(set) var savedBySource: [String: Int] = [:]
 
-    init?(sourceIDs: [String], notebookID: String?) {
+    init?(sourceIDs: [String], notebookID: String?, draft: CardWritingDraft? = nil) {
         var seen = Set<String>()
         let ids = sourceIDs
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -34,6 +37,7 @@ struct CardWritingSession: Equatable, Sendable {
         guard !ids.isEmpty else { return nil }
         self.sourceIDs = ids
         self.notebookID = notebookID
+        self.draft = draft
     }
 
     var sourceID: String { sourceIDs[index] }
@@ -58,6 +62,32 @@ struct CardWritingSession: Equatable, Sendable {
         guard !isLast else { return false }
         index += 1
         return true
+    }
+}
+
+/// A card begun from a Doc's bullet (docs/notes-graph-design.md, "Make
+/// Card"): the bullet's words as the question, the bullets under it as the
+/// answer, and, when the bullet links a highlight, that highlight's passage
+/// on its source. The learner's own words, so nothing drafts or checks them;
+/// the card view starts from them once, by `id`, and the learner edits on.
+struct CardWritingDraft: Equatable, Sendable {
+    let id: UUID
+    let input: WrittenCardInput
+    /// The source `input.passage` was taken from; nil when it is empty.
+    let passageSourceID: String?
+
+    init(front: String, back: String, passage: String = "", passageSourceID: String? = nil, id: UUID = UUID()) {
+        self.id = id
+        self.input = WrittenCardInput(front: front, back: back, passage: passage)
+        self.passageSourceID = passage.isEmpty ? nil : passageSourceID
+    }
+
+    /// The card's starting words on `sourceID`: the passage only on the
+    /// source it came from.
+    func input(on sourceID: String) -> WrittenCardInput {
+        var start = input
+        if passageSourceID != sourceID { start.passage = "" }
+        return start
     }
 }
 

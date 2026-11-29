@@ -196,6 +196,10 @@ enum ArtifactNotesGraphMessage: Equatable {
     case openReferenceRequested(kind: String, id: String, blockID: String?, plainText: String?)
     case copyToPasteboardRequested(text: String)
     case makeIdeaRequested(text: String, blockID: String?)
+    /// Make Card on a block: the question and answer drafted from the
+    /// learner's own bullets, and the sources the bullet names first, then
+    /// the page's (docs/notes-graph-design.md, "Make Card").
+    case makeCardRequested(front: String, back: String, sources: [NotesGraphSourceLink])
     case dailyNoteRequested(dayKey: String)
     case dailyNotesMoreRequested(before: String)
     case blockReferencesRequested(blockID: String)
@@ -206,7 +210,7 @@ enum ArtifactNotesGraphMessage: Equatable {
     static let messageTypes: Set<String> = [
         "blocksRequested", "blockSearchRequested", "blockIDAssigned", "pageCreationRequested",
         "openTitleRequested", "openBlockRequested", "openReferenceRequested",
-        "copyToPasteboardRequested", "makeIdeaRequested", "dailyNoteRequested", "dailyNotesMoreRequested",
+        "copyToPasteboardRequested", "makeIdeaRequested", "makeCardRequested", "dailyNoteRequested", "dailyNotesMoreRequested",
         "blockReferencesRequested",
     ]
 
@@ -265,6 +269,17 @@ enum ArtifactNotesGraphMessage: Equatable {
         case "makeIdeaRequested":
             guard let value = text("text") else { return nil }
             return .makeIdeaRequested(text: value, blockID: blockID("blockID"))
+        case "makeCardRequested":
+            guard let front = text("front") else { return nil }
+            var seen = Set<String>()
+            let sources = ((payload["sources"] as? [Any]) ?? []).compactMap { entry -> NotesGraphSourceLink? in
+                guard let entry = entry as? [String: Any],
+                      let id = (entry["sourceID"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      !id.isEmpty, seen.insert(id).inserted else { return nil }
+                let highlight = (entry["highlightID"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                return NotesGraphSourceLink(sourceID: id, highlightID: highlight?.isEmpty == false ? highlight : nil)
+            }
+            return .makeCardRequested(front: front, back: text("back") ?? "", sources: sources)
         case "dailyNoteRequested":
             return dayKey("dayKey").map { .dailyNoteRequested(dayKey: $0) }
         case "dailyNotesMoreRequested":

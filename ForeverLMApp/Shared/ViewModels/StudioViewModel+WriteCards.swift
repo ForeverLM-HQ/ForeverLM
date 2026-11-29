@@ -45,6 +45,40 @@ extension StudioViewModel {
         requestWriteCards(notebookID: notebookID, sourceIDs: notebookStudioSourceIDs(notebookID))
     }
 
+    /// A Doc's Make Card on a bullet: the card opens with the bullet's words
+    /// on the first source it can stand on (the ones the bullet names come
+    /// first, then the page's), and a highlight's passage when the bullet
+    /// links one on that source. A card always stands on a passage of a
+    /// source, so a note that names none says so instead.
+    func requestDocWriteCard(front: String, back: String, sources: [NotesGraphSourceLink], in windowState: StudioWindowState?) async {
+        let window = windowState ?? activeWindowState
+        var links: [NotesGraphSourceLink] = []
+        for link in sources {
+            let id = canonicalSourceID(link.sourceID)
+            guard !links.contains(where: { $0.sourceID == id }),
+                  articlesById[id].map(CardsToolbarButton.canMakeCards(from:)) ?? false else { continue }
+            links.append(NotesGraphSourceLink(sourceID: id, highlightID: link.highlightID))
+        }
+        guard let first = links.first else {
+            showToast("Link the source this note is about first: a card stands on a passage of a source")
+            return
+        }
+        var passage = ""
+        if let highlightID = first.highlightID,
+           let highlights = await loggedRead("the source's highlights", { try await storage.sourceHighlights(sourceID: first.sourceID) }),
+           let quote = highlights.first(where: { $0.id == highlightID })?.quote {
+            passage = WrittenCardInput.passage(fromSelection: quote) ?? ""
+        }
+        let draft = CardWritingDraft(front: front, back: back, passage: passage, passageSourceID: first.sourceID)
+        let notebookID = window.notebook?.notebookID
+        let inNotebook = notebookID.map { notebookHolds($0, sourceID: first.sourceID) } ?? false
+        guard let session = CardWritingSession(
+            sourceIDs: links.map(\.sourceID), notebookID: inNotebook ? notebookID : nil, draft: draft
+        ) else { return }
+        window.cardWriting = session
+        await showWritingSource(in: window)
+    }
+
     // MARK: Moving through the sources
 
     /// The session's source in the window's Reader, and the card beside it.

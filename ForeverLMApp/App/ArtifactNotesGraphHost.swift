@@ -530,6 +530,9 @@ final class ArtifactNotesGraphHost {
                 }
             }
 
+        case .makeCardRequested(let front, let back, let sources):
+            Task { await vm.requestDocWriteCard(front: front, back: back, sources: sources, in: window) }
+
         case .dailyNoteRequested(let dayKey):
             Task { await vm.openDailyNote(dayKey: dayKey, in: window) }
 

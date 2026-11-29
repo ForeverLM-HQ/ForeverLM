@@ -61,6 +61,30 @@ struct NotesGraphHostTests {
         #expect(ArtifactNotesGraphMessage.parse(type: "somethingElse", payload: [:]) == nil)
     }
 
+    @Test("Make Card carries the bullet's faces and its sources, once each, highlights kept")
+    func makeCardRequest() {
+        let message = ArtifactNotesGraphMessage.parse(type: "makeCardRequested", payload: [
+            "front": " What does PINK1 mark? ",
+            "back": "Damaged mitochondria\nfor Parkin",
+            "sources": [
+                ["sourceID": "paper-1", "highlightID": "h1"],
+                ["sourceID": "paper-1"],
+                ["sourceID": " "],
+                ["sourceID": "talk-2", "highlightID": ""],
+                "not a source",
+            ],
+        ])
+        #expect(message == .makeCardRequested(
+            front: "What does PINK1 mark?",
+            back: "Damaged mitochondria\nfor Parkin",
+            sources: [
+                NotesGraphSourceLink(sourceID: "paper-1", highlightID: "h1"),
+                NotesGraphSourceLink(sourceID: "talk-2", highlightID: nil),
+            ]
+        ))
+        #expect(ArtifactNotesGraphMessage.parse(type: "makeCardRequested", payload: ["front": "  ", "back": "b"]) == nil)
+    }
+
     @Test("Every message type the protocol names is heard")
     func messageTypes() {
         let samples: [(String, [String: Any])] = [
@@ -73,6 +97,7 @@ struct NotesGraphHostTests {
             ("openReferenceRequested", ["kind": "doc", "id": "d"]),
             ("copyToPasteboardRequested", ["text": "((a1b2c3d4e))"]),
             ("makeIdeaRequested", ["text": "An idea"]),
+            ("makeCardRequested", ["front": "What does PINK1 mark?", "back": "", "sources": []]),
             ("dailyNoteRequested", ["dayKey": "2026-10-06"]),
             ("dailyNotesMoreRequested", ["before": "2026-10-01"]),
             ("blockReferencesRequested", ["blockID": "a1b2c3d4e"]),

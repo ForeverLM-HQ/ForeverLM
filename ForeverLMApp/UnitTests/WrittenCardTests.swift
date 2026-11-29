@@ -91,4 +91,17 @@ struct WrittenCardTests {
             _ = try await storage.validatedMemorySourceAnchor(sourceID: "talk", excerpt: "a sentence the talk never says")
         }
     }
+
+    @Test("A Make Card draft starts the card once, its passage only on its own source")
+    func draftFromANote() throws {
+        let draft = CardWritingDraft(front: "What does PINK1 mark?", back: "Damaged mitochondria", passage: "PINK1 builds up on damaged mitochondria", passageSourceID: "paper")
+        let session = try #require(CardWritingSession(sourceIDs: ["paper", "talk"], notebookID: nil, draft: draft))
+        #expect(session.draft == draft)
+        #expect(draft.input(on: "paper") == WrittenCardInput(front: "What does PINK1 mark?", back: "Damaged mitochondria", passage: "PINK1 builds up on damaged mitochondria"))
+        #expect(draft.input(on: "talk").passage.isEmpty, "a passage belongs to the source it was marked on")
+        #expect(draft.input(on: "talk").front == "What does PINK1 mark?")
+        #expect(CardWritingDraft(front: "Q", back: "", passageSourceID: "paper").passageSourceID == nil, "no passage, no source for it")
+        #expect(CardWritingSession(sourceIDs: ["paper"], notebookID: nil)?.draft == nil)
+    }
+
 }
