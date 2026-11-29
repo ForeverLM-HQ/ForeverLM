@@ -507,6 +507,11 @@ struct MemoryCardsToCheckView: View {
             }
             sourceMenu(card.sourceID)
             Divider()
+            // Delete Card, as Review's ⋯ menu has it (product owner,
+            // 2026-11-29: "also let me delete a card after review"): the
+            // draft goes for good, as Skip does, with Back to undo it.
+            Button("Delete Card", systemImage: "trash", role: .destructive) { decide(card, .skip) }
+                .accessibilityIdentifier("memory.pane.toCheck.delete")
             Button("Remove Source", role: .destructive) { removeSource(of: card) }
         } label: {
             Image(systemName: "ellipsis")
@@ -520,7 +525,7 @@ struct MemoryCardsToCheckView: View {
         .menuIndicator(.hidden)
         .fixedSize()
         .hoverHighlight(cornerRadius: 6, inset: 0)
-        .help("Keep or skip the rest of this source's cards, draw this card a picture, or copy its ID")
+        .help("Keep or skip the rest of this source's cards, draw this card a picture, copy its ID or delete it")
         .accessibilityLabel("More")
         .accessibilityIdentifier("memory.pane.toCheck.more")
     }
@@ -567,6 +572,7 @@ struct MemoryCardsToCheckView: View {
                 drawPictureButton(card)
                 sourceMenu(card.sourceID)
                 Divider()
+                Button("Delete Card", role: .destructive) { decide(card, .skip) }
                 Button("Remove Source", role: .destructive) { removeSource(of: card) }
             }
             .accessibilityAction(named: "Keep") { if opened(card) != nil { decide(card, .keep) } }
