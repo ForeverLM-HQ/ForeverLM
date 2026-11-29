@@ -265,7 +265,11 @@ struct StudioView: View {
                 // The card review, and nothing else: its chrome line carries
                 // the clock and the × that gives the workspace back, and a
                 // card's source opens the window's Reader beside it.
-                MemoryCardSessionView(session: cardSession) { AnyView(readerTabContent) }
+                MemoryCardSessionView(
+                    session: cardSession,
+                    reader: { AnyView(readerTabContent) },
+                    chat: { AnyView(cardReviewChatPanel(cardSession)) }
+                )
                     .transition(.opacity)
             } else if isMemoryReviewFocused {
                 // A day's review chat from before cards, and nothing else.
@@ -446,6 +450,17 @@ struct StudioView: View {
                 // or, while the chat plays a walk, end the walk on New chat.
                 vm.dismissCenterSurface(.chat, in: windowState)
             },
+            onPopOut: popOutStudioAssistant,
+            onOpenNewChatBeside: openNewChatBeside
+        )
+    }
+
+    /// The window's Chat beside a card review, opened from a card's Chat: its ×
+    /// closes it back to the review alone.
+    private func cardReviewChatPanel(_ cardSession: MemoryCardSessionModel) -> some View {
+        StudioDockedAssistantPanel(
+            sessionStore: studioAssistantSessions,
+            onDismiss: { cardSession.isChatBeside = false },
             onPopOut: popOutStudioAssistant,
             onOpenNewChatBeside: openNewChatBeside
         )

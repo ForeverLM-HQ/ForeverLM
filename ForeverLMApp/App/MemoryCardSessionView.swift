@@ -25,13 +25,21 @@ import SwiftUI
 ///
 /// Keys: Return in the answer field checks it (Shift-Return a new line),
 /// Command-Return is Show Answer; once the back shows, Return takes the verdict's grade when the check has
-/// one, ← or 1 is Forgot, → or 2 Remembered, D Go Deeper, ⌫ Delete Card.
+/// one, ← or 1 is Forgot, → or 2 Remembered, C Chat, ⌫ Delete Card.
 /// They are off while the answer field is up, which takes the keys, while
-/// the Reader is beside the review, which takes keys of its own, while a
-/// draft is being edited, and while Go Deeper's panel is up, whose answer
-/// field takes the keys.
+/// the Reader or the Chat is beside the review, which take keys of their own,
+/// while a draft is being edited, and while Go Deeper's panel is up, whose
+/// answer field takes the keys.
 ///
-/// **Go Deeper** (docs/memory-design.md, "Go Deeper on a card") answers the
+/// **Chat** (C) opens the window's Chat beside the review, never on the card:
+/// a new chat with the card waiting under its composer, which asks nothing
+/// until the learner types a question or presses its Quiz Me button. The card
+/// stays in front, unanswered (product owner, 2026-11-29: "instead of go
+/// deeper for a card let's do chat"; "it shouldn't just right off the bat give
+/// me more questions; and that chat shouldn't happen here on the card itself").
+///
+/// The Go Deeper panel below (docs/memory-design.md, "Go Deeper on a card")
+/// is no longer offered from the bar; it answered the
 /// card Remembered and puts a panel where the next card would be: the card it
 /// is about, "GO DEEPER · THE PRINCIPLE" (or WHERE ELSE, WHAT WOULD PROVE IT
 /// WRONG, WHAT IT'S LIKE), the question large in the card's serif, a field
@@ -53,9 +61,13 @@ struct MemoryCardSessionView: View {
     let session: MemoryCardSessionModel
     /// The window's Reader, shown beside the review once a source chip asks.
     let reader: () -> AnyView
+    /// The window's Chat, shown beside the review once a card's Chat asks.
+    let chat: () -> AnyView
 
     /// The engagement clock's handle on this view (`present(owner:...)`).
     @State private var presenterToken = UUID()
+    /// The kept card whose editor is open (its ⋯ menu's Edit Card…).
+    @State private var editingCard: MemoryCardListing?
     /// The draft whose editor is open (Edit, E).
     @State private var editingDraft: MemoryCardToCheck?
     /// The height Go Deeper's answer field's text needs.
@@ -67,7 +79,7 @@ struct MemoryCardSessionView: View {
     private var goalTracker: MemoryReviewEngagementTracker { MemoryReviewEngagementTracker.shared }
     private var sitting: MemoryCardSitting { session.sitting }
     private var keysEnabled: Bool {
-        session.besideSourceID == nil && editingDraft == nil && session.deeper == nil && !takesAttempt
+        !session.hasPaneBeside && editingDraft == nil && editingCard == nil && session.deeper == nil && !takesAttempt
     }
     /// Whether the card on screen waits for the learner's answer: its field
     /// is up and takes the keys.
@@ -84,13 +96,21 @@ struct MemoryCardSessionView: View {
 
     var body: some View {
         GeometryReader { geo in
-            let readerWidth = session.besideSourceID == nil
+            let readerWidth = !session.hasPaneBeside
                 ? 0
                 : max(0, min(geo.size.width * 0.55, geo.size.width - Self.reviewMinimumWidth - 1))
             HStack(spacing: 0) {
                 reviewColumn(height: geo.size.height)
                     .frame(width: geo.size.width - readerWidth - (readerWidth > 0 ? 1 : 0))
-                if readerWidth > 0 {
+                if readerWidth > 0, session.isChatBeside {
+                    StudioColumnHairline()
+                    StudioPaneHost(activeTab: .chat, width: readerWidth) {
+                        chat()
+                    }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel("Chat")
+                    .accessibilityIdentifier("memory.cards.chat")
+                } else if readerWidth > 0 {
                     StudioColumnHairline()
                     StudioPaneHost(activeTab: .reader, width: readerWidth) {
                         reader()
@@ -119,6 +139,17 @@ struct MemoryCardSessionView: View {
         }
         // Edit on a draft: kept in the learner's words, then answered as the
         // kept card it now is.
+        // Edit Card… on a kept card, at any point of its review: saved in
+        // place, and the card stays in front in its new words.
+        .sheet(item: $editingCard) { card in
+            MemoryCardEditorSheet(card: card, wording: MemoryCardEditWriter.wording(card)) { edit in
+                session.saveEdit(edit, to: card)
+                vm.memoryCardRevision &+= 1
+                editingCard = nil
+            } cancel: {
+                editingCard = nil
+            }
+        }
         .sheet(item: $editingDraft) { draft in
             MemoryCardToCheckEditorSheet(card: draft) { edit in
                 session.keepCurrentDraft(edited: edit)
@@ -186,7 +217,7 @@ struct MemoryCardSessionView: View {
         }
         .environment(
             \.studioChromeLineReservation,
-            session.besideSourceID == nil ? chromeReservation : StudioChromeLineReservation()
+            !session.hasPaneBeside ? chromeReservation : StudioChromeLineReservation()
         )
     }
 
@@ -406,7 +437,14 @@ struct MemoryCardSessionView: View {
         return tags
     }
 
-    /// The kept card's ⋯ menu. How it is worded, on a card asked in a
+    private func openEditor() {
+        Task { editingCard = await session.editableCurrentCard() }
+    }
+
+    /// The kept card's ⋯ menu. Edit Card… opens the card editor on it, at any
+    /// point of its review (product owner, 2026-11-29: "at all times need the
+    /// ability to edit a card myself as well; perhaps in the 3 dots popup").
+    /// How it is worded, on a card asked in a
     /// rewording or one the learner asked to keep in its own words: "This
     /// Asks Something Else" takes the rewording out of the card's rotation and
     /// asks the card in its own words; "Always Ask in Its Own Words" turns
@@ -429,6 +467,9 @@ struct MemoryCardSessionView: View {
                 }
                 Divider()
             }
+            Button("Edit Card…", systemImage: "pencil") { openEditor() }
+                .help("Change this card's question, answer or pictures in your own words")
+                .accessibilityIdentifier("memory.cards.edit")
             Button("Delete Card", systemImage: "trash", role: .destructive) { deleteCard() }
                 .accessibilityIdentifier("memory.cards.delete")
         } label: {
@@ -516,22 +557,10 @@ struct MemoryCardSessionView: View {
                         hiddenKey(.leftArrow) { answer(remembered: false) }
                     }
                 }
-                // Remembered, then a question past it, in place of the next
-                // card: quieter than the two answers, never in their way. Not
-                // offered on an answer the check found partly right or wrong.
-                if session.offersGoDeeper, sitting.verdictRemembers != false {
-                    MemoryReviewButton(
-                        title: "Go Deeper",
-                        key: keysEnabled ? "D" : nil,
-                        kind: .quiet,
-                        shortcut: keysEnabled ? KeyboardShortcut("d", modifiers: []) : nil
-                    ) {
-                        session.goDeeper()
-                    }
-                    .help(keysEnabled ? "Remembered — then a question that goes past it (D)" : "Remembered — then a question that goes past it")
-                    .disabled(session.isKeepingDraft)
-                    .accessibilityIdentifier("memory.cards.goDeeper")
-                }
+                // A chat about this card, beside the review: quieter than
+                // the two answers, never in their way, and it asks nothing
+                // until the learner does.
+                chatButton
                 // The number keys answer too, from the same row.
                 if keysEnabled, !session.isKeepingDraft {
                     hiddenShortcut("1") { answer(remembered: false) }
@@ -758,6 +787,39 @@ struct MemoryCardSessionView: View {
         .memoryCardSurface()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("memory.cards.deeper")
+    }
+
+    /// Chat (C): the window's Chat beside the review, a new chat on the card on
+    /// screen. Pressed again while it is open, it closes the Chat.
+    @ViewBuilder
+    private var chatButton: some View {
+        MemoryReviewButton(
+            title: session.isChatBeside ? "Close Chat" : "Chat",
+            key: keysEnabled ? "C" : nil,
+            kind: .quiet,
+            shortcut: keysEnabled ? KeyboardShortcut("c", modifiers: []) : nil
+        ) {
+            openChatOnCard()
+        }
+        .help(keysEnabled ? "Chat about this card beside the review (C)" : "Chat about this card beside the review")
+        .accessibilityIdentifier("memory.cards.chat.open")
+    }
+
+    private func openChatOnCard() {
+        if session.isChatBeside {
+            session.isChatBeside = false
+            return
+        }
+        guard let card = sitting.current else { return }
+        vm.requestChatAboutCard(MemoryCardChatContext(
+            front: card.prompt,
+            back: card.back,
+            sourceTitle: session.currentSourceTitle,
+            sourceIDs: card.sourceID.map { [$0] } ?? []
+        ))
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.22)) {
+            session.isChatBeside = true
+        }
     }
 
     /// "GO DEEPER · THE PRINCIPLE", and the question large in the card's serif.

@@ -153,7 +153,17 @@ final class MemoryCardSessionModel: Identifiable {
     private(set) var isKeepingDraft = false
     /// The source the Reader beside the review shows, opened from a card's
     /// chip. Nil while the review has the window to itself.
-    var besideSourceID: String?
+    var besideSourceID: String? {
+        didSet { if besideSourceID != nil { isChatBeside = false } }
+    }
+    /// The window's Chat beside the review, opened from a card's Chat (C)
+    /// on that card; false while the review has the window to itself.
+    /// The Reader and the Chat take the same place, one at a time.
+    var isChatBeside = false {
+        didSet { if isChatBeside { besideSourceID = nil } }
+    }
+    /// Whether something stands beside the review: the Reader or the Chat.
+    var hasPaneBeside: Bool { besideSourceID != nil || isChatBeside }
     /// Go Deeper's panel, in place of the next card; nil otherwise.
     private(set) var deeper: Deeper?
     /// The links of the sitting's cards, by `MemoryCardSitting.Card.recordID`: read once a round is
@@ -392,6 +402,37 @@ final class MemoryCardSessionModel: Identifiable {
         }
         writes = Task { _ = await keeping.value }
         return keeping
+    }
+
+    /// Edit Card… (the kept card's ⋯ menu), at any point of its review: the
+    /// card as it is stored now, its kept face with the learner's earlier
+    /// edits laid over it, for the editor to open on. Nil for a draft (whose
+    /// Edit keeps it) or a card the store no longer has.
+    func editableCurrentCard() async -> MemoryCardListing? {
+        guard let card = sitting.current, !card.isDraft else { return nil }
+        let storage = storage
+        let defaults = stateDefaults
+        do {
+            guard let item = try await storage.loadMemoryItem(card.itemID) else { return nil }
+            let attempts = try await storage.loadMemoryAttempts(memoryItemID: item.id)
+            guard let kept = MemoryCardListing(item: item, attempts: attempts) else { return nil }
+            return kept.applying(MemoryCardEditWriter.stateDeckID(kept).flatMap {
+                MemoryCardStateStore.state(cardID: kept.face.cardID, deckID: $0, defaults: defaults)
+            })
+        } catch {
+            saveError = "That card could not be opened to edit. \(error.localizedDescription)"
+            return nil
+        }
+    }
+
+    /// The editor's Save on the card on screen: written in place, its schedule
+    /// and answers kept (`MemoryCardEditWriter.edit`), and the card stays in
+    /// front in its new words.
+    func saveEdit(_ edit: MemoryCardEdit, to listing: MemoryCardListing) {
+        guard sitting.current?.itemID == listing.itemID else { return }
+        if MemoryCardEditWriter.edit(listing, to: edit, defaults: stateDefaults) {
+            sitting.reviseCurrent(with: edit)
+        }
     }
 
     /// The round's forgotten cards again. Nothing they answer is written.

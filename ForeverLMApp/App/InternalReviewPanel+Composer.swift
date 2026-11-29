@@ -1115,11 +1115,26 @@ extension InternalReviewPanelContent {
                 .buttonStyle(.hoverWash(opacity: 0.12))
                 .help(readerSelectionChipRemoveHelp(for: selection))
                 Spacer(minLength: 0)
+                if selection.memoryCard != nil {
+                    Button("Quiz Me") { quizMeOnCard(selection) }
+                        .buttonStyle(.bordered)
+                        .controlSize(.small)
+                        .help("Ask the chat to quiz you past this card")
+                        .accessibilityIdentifier("chat.card.quizMe")
+                }
             }
             .padding(.horizontal, 4)
             .accessibilityElement(children: .combine)
             .accessibilityLabel(readerSelectionChipKindLabel(for: selection) + readerSelectionPreview(for: selection))
         }
+    }
+
+    /// Quiz Me on a card handed from its review: sent in the learner's name with
+    /// the card as its context, the way a typed question would go.
+    private func quizMeOnCard(_ selection: ReaderSelectionExplanationRequest) {
+        let context = readerSelectionContextBlock(for: selection)
+        pendingReaderSelection = nil
+        Task { await sendReviewChatMessage(MemoryCardChatContext.quizMeMessage, contextualContent: context) }
     }
 
     /// A passage picked in the Reader shows as "1 annotation", not as its words;
@@ -1128,6 +1143,7 @@ extension InternalReviewPanelContent {
     private func readerSelectionIsPlainPassage(_ selection: ReaderSelectionExplanationRequest) -> Bool {
         selection.reviewHandoff == nil
             && selection.sideQuestionHandoff == nil
+            && selection.memoryCard == nil
             && !selection.isPictureOnly
             && !readerSelectionFullQuote(for: selection).isEmpty
     }
@@ -1141,6 +1157,7 @@ extension InternalReviewPanelContent {
     private func readerSelectionChipIcon(for selection: ReaderSelectionExplanationRequest) -> String {
         if selection.reviewHandoff != nil { return MemoryReviewSession.sidebarIcon }
         if selection.sideQuestionHandoff != nil { return "arrow.turn.down.right" }
+        if selection.memoryCard != nil { return "rectangle.on.rectangle" }
         if selection.isPictureOnly { return "photo" }
         return "text.quote"
     }
@@ -1148,6 +1165,7 @@ extension InternalReviewPanelContent {
     private func readerSelectionChipRemoveHelp(for selection: ReaderSelectionExplanationRequest) -> String {
         if selection.reviewHandoff != nil { return "Remove the review exchange from chat context" }
         if selection.sideQuestionHandoff != nil { return "Remove the side question from chat context" }
+        if selection.memoryCard != nil { return "Remove the card from chat context" }
         if selection.isPictureOnly { return "Remove the selected picture's note from chat context" }
         return "Remove selected passage from chat context"
     }
@@ -1155,6 +1173,7 @@ extension InternalReviewPanelContent {
     private func readerSelectionChipKindLabel(for selection: ReaderSelectionExplanationRequest) -> String {
         if selection.reviewHandoff != nil { return "From the memory review: " }
         if selection.sideQuestionHandoff != nil { return "From a side question: " }
+        if selection.memoryCard != nil { return "Card: " }
         if selection.isPictureOnly { return "Selected picture: " }
         return "Selected passage: "
     }

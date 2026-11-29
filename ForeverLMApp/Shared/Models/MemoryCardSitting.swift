@@ -844,6 +844,19 @@ struct MemoryCardSitting: Equatable, Sendable {
         cards[index] = kept
     }
 
+    /// Edit Card… on the kept card on screen: it stays where it is, asked in
+    /// the words the learner saved, its answer state untouched.
+    mutating func reviseCurrent(with edit: MemoryCardEdit) {
+        guard position < cards.count else { return }
+        let card = cards[position]
+        cards[position] = Card(
+            itemID: card.itemID, prompt: edit.front, front: edit.front, cardID: card.cardID, deckID: card.deckID,
+            back: edit.back, why: edit.why, frontImages: edit.frontImages, backImages: edit.backImages,
+            alwaysAsk: card.alwaysAsk, sourceID: card.sourceID, quote: card.quote, alsoFrom: card.alsoFrom,
+            isNew: card.isNew, draft: card.draft
+        )
+    }
+
     /// Zoom in (`Zoom`): `detail`, one of the overview on screen's details, is asked now, in front of
     /// it, its question to answer. A detail the round deals further on comes forward rather than being
     /// asked twice. False unless the overview's answer shows and no zoom is open.

@@ -870,6 +870,42 @@ struct DirectionTakeRequest: Identifiable, Equatable {
     let sourceIDs: [String]
 }
 
+/// A memory card handed from its review to a chat beside it (product owner,
+/// 2026-11-29: Chat on a card, in place of Go Deeper; in that chat "I should
+/// have the ability to ask a question; but i should also be able to ask quiz
+/// me"). The chat asks nothing until the learner types or presses Quiz Me.
+struct MemoryCardChatContext: Equatable, Sendable {
+    let front: String
+    let back: String
+    let sourceTitle: String?
+    let sourceIDs: [String]
+
+    /// What Quiz Me sends in the learner's name.
+    static let quizMeMessage = "Quiz me on this card."
+
+    var contextualContent: String {
+        var lines = [
+            "The learner opened this chat from a memory card in their review, which is still open beside it.",
+            "Answer what they ask about the card, explaining as deep as they like. Quiz them only when they ask to be quizzed: then ask one question at a time that goes past the card (the principle under it, where else it applies, what would prove it wrong), wait for their answer, and say what it got and missed before the next. Do not grade the card itself; the review does that.",
+            "",
+            "Card question:",
+            Self.quoted(front),
+            "",
+            "Card answer:",
+            Self.quoted(back),
+        ]
+        if let sourceTitle, !sourceTitle.isEmpty { lines += ["", "Source: \(sourceTitle)"] }
+        return lines.joined(separator: "\n")
+    }
+
+    private static func quoted(_ text: String) -> String {
+        text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: .newlines)
+            .map { "> \($0)" }
+            .joined(separator: "\n")
+    }
+}
+
 struct ReaderSelectionExplanationRequest: Identifiable, Equatable {
     let id = UUID()
     let sourceIDs: [String]
@@ -914,6 +950,10 @@ struct ReaderSelectionExplanationRequest: Identifiable, Equatable {
     /// New, a Deep Research chat sent at once rather than staged, about a
     /// Goal, Notebook or Idea instead of a passage.
     let directionSearch: DirectionSearchLaunch?
+    /// A memory card the learner opened a chat on from its review (Chat, C),
+    /// when that is what this request carries. The chip shows the card's
+    /// question and offers Quiz Me; nothing is sent until the learner asks.
+    var memoryCard: MemoryCardChatContext?
 
     /// Research sent in the learner's name the moment the chat can take it —
     /// What's New or Find directions — rather than a passage left under the
@@ -945,6 +985,13 @@ struct ReaderSelectionExplanationRequest: Identifiable, Equatable {
     /// chat on screen is not already working on that doc).
     var isReaderSelection: Bool {
         artifactID == nil && reviewHandoff == nil && sideQuestionHandoff == nil && directionSearch == nil
+            && memoryCard == nil
+    }
+
+    /// A chat on a memory card, with the card's source in context.
+    init(memoryCard: MemoryCardChatContext) {
+        self.init(sourceIDs: memoryCard.sourceIDs, selectedText: memoryCard.front, contextTitle: memoryCard.sourceTitle)
+        self.memoryCard = memoryCard
     }
 
     init(
@@ -1037,6 +1084,8 @@ struct ReaderSelectionExplanationRequest: Identifiable, Equatable {
         if let reviewHandoff { return reviewHandoff.contextualContent }
         // Nor is a side question: the aside and its replies are the context.
         if let sideQuestionHandoff { return sideQuestionHandoff.contextualContent }
+        // Nor is a memory card: its two faces are the context.
+        if let memoryCard { return memoryCard.contextualContent }
         // Nor is a direction search: the home is named, and the brief is the
         // chat's first tool call.
         if let directionSearch {

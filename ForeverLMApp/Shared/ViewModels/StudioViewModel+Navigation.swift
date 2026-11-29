@@ -1210,6 +1210,21 @@ extension StudioViewModel {
         showToast(Self.addedToChatMessage("Exchange", elsewhere: chatRequestElsewhereNotice))
     }
 
+    /// A chat on a memory card, from its review's Chat (C): the window's Chat
+    /// starts a new conversation with the card waiting under the composer and
+    /// its source in context. The card review shows that Chat beside itself
+    /// (`MemoryCardSessionModel.isChatBeside`); nothing is sent until the
+    /// learner asks or presses Quiz Me.
+    func requestChatAboutCard(_ card: MemoryCardChatContext) {
+        let request = ReaderSelectionExplanationRequest(memoryCard: card)
+        setContextSources(request.sourceIDs)
+        pendingReviewChatNotebookID = nil
+        pendingReviewChatDraft = nil
+        reviewChatResetRequestID = UUID()
+        reviewChatFocusRequestID = UUID()
+        readerSelectionExplanationRequest = request
+    }
+
     /// The same route for a side question lifted out of a quiz, with one
     /// difference: the new chat is filed under the quiz's Notebook, so the
     /// detour stays beside the review it came from.
