@@ -33,6 +33,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.0.23 (build 341) — 2026-11-28
+
+**Highlights:**
+- **Closing a chat tab is instant.**
+- **Repeated calls of any tool fold into one row in Chat.**
+
+- **Closing a chat tab is instant.** The chat that comes forward appears as you left it, scrolled where you were, instead of its page loading and drawing every message again. Switching between chat tabs is instant too, and a close no longer reloads your notebooks and Schedule behind it.
+- **Repeated calls of any tool fold into one row in Chat.** Six “Sources you used” or three “Read page” lines read as one, with the number of calls at the right; browser steps, figure looks, failed calls and thinking keep their own rows.
+- **Fixed: ForeverLM quit when an assistant listed the chats linked to a Doc** over MCP and one of those chats had a title.
+
 ## 1.0.22 (build 340) — 2026-11-28
 
 **Highlights:**
