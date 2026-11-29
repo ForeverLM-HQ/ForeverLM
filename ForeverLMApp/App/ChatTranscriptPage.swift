@@ -294,6 +294,10 @@ struct ChatTranscriptPage: NSViewRepresentable {
     let scrollRequest: ScrollRequest?
     let resolvers: Resolvers
     let onAction: (Action) -> Void
+    /// The chat this page draws, whose page is kept when the panel lets it
+    /// go and handed back when the panel shows that chat again
+    /// (`ChatTranscriptPageKeeper`). Nil builds a page each time.
+    var keepAliveOwner: AnyObject? = nil
 
     // MARK: Building blocks
 
@@ -485,10 +489,22 @@ struct ChatTranscriptPage: NSViewRepresentable {
     ]
 
     func makeCoordinator() -> Coordinator {
-        Coordinator()
+        if let owner = keepAliveOwner, let kept = ChatTranscriptPageKeeper.shared.take(for: owner) {
+            return kept
+        }
+        let coordinator = Coordinator()
+        coordinator.keepAliveOwner = keepAliveOwner
+        return coordinator
     }
 
     func makeNSView(context: Context) -> WKWebView {
+        // A chat's kept page comes back as it was left: rendered, scrolled
+        // where the learner was, and sent only what changed since.
+        if let kept = context.coordinator.unpark() {
+            context.coordinator.parent = self
+            context.coordinator.flush()
+            return kept
+        }
         let configuration = WKWebViewConfiguration()
         let contentController = WKUserContentController()
         let handler = WeakScriptMessageHandler(context.coordinator)
@@ -524,9 +540,12 @@ struct ChatTranscriptPage: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
-        for name in messageNames {
-            webView.configuration.userContentController.removeScriptMessageHandler(forName: name)
+        if let owner = coordinator.keepAliveOwner {
+            coordinator.park(webView)
+            ChatTranscriptPageKeeper.shared.keep(coordinator, for: owner)
+            return
         }
+        coordinator.discard(webView)
     }
 
     // MARK: Coordinator
@@ -535,6 +554,11 @@ struct ChatTranscriptPage: NSViewRepresentable {
     final class Coordinator: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
         var parent: ChatTranscriptPage?
         weak var webView: WKWebView?
+        /// The chat whose page this is, held weakly: a chat let go takes its
+        /// kept page with it.
+        weak var keepAliveOwner: AnyObject?
+        /// The page while no panel shows it, so it outlives its view host.
+        private var parkedWebView: WKWebView?
         private var isReady = false
         /// What the page holds, so only what changed is sent.
         private var sentBlocks: [String: Block] = [:]
@@ -548,6 +572,36 @@ struct ChatTranscriptPage: NSViewRepresentable {
         private var handledScrollToken: Int?
         /// A chat opened from history lands at its end, once.
         private var hasLanded = false
+
+        /// Holds the page while no panel shows it. The panel that let it go
+        /// is dropped: its closures stay out of the kept page.
+        func park(_ webView: WKWebView) {
+            parkedWebView = webView
+            parent = nil
+        }
+
+        /// The kept page, for the panel showing its chat again. A new panel
+        /// counts its scroll requests from the start.
+        func unpark() -> WKWebView? {
+            guard let webView = parkedWebView else { return nil }
+            parkedWebView = nil
+            handledScrollToken = nil
+            if webView.superview != nil { webView.removeFromSuperview() }
+            return webView
+        }
+
+        /// Whether the page is kept and no panel shows it.
+        var isParked: Bool { parkedWebView != nil }
+
+        /// Lets the page go for good.
+        func discard(_ webView: WKWebView? = nil) {
+            guard let webView = webView ?? parkedWebView ?? self.webView else { return }
+            parkedWebView = nil
+            parent = nil
+            for name in ChatTranscriptPage.messageNames {
+                webView.configuration.userContentController.removeScriptMessageHandler(forName: name)
+            }
+        }
 
         func flush() {
             guard isReady, let parent, let webView else { return }
@@ -932,4 +986,76 @@ struct ChatTranscriptPage: NSViewRepresentable {
             evaluateJavaScript("window.requestSelectionAction && window.requestSelectionAction('\(raw)'); undefined;")
         }
     }
+}
+
+/// Each chat's transcript page while its chat is still held, so showing that
+/// chat again is a swap of a page already drawn instead of a new web view
+/// loading the template and rendering every message (product owner,
+/// 2026-11-28: closing a tab must be "basically instant"). The chat pane is
+/// keyed on the chat it shows, so every swap — a tab's ×, a tab click, a
+/// sidebar click — used to build the page from nothing.
+///
+/// A page goes when its chat does: the store lets a chat go
+/// (`release(owner:)`), the chat is freed (its owner reference clears), or
+/// more than `limit` pages are kept, oldest first.
+@MainActor
+final class ChatTranscriptPageKeeper {
+    static let shared = ChatTranscriptPageKeeper()
+
+    private struct Entry {
+        weak var owner: AnyObject?
+        let coordinator: ChatTranscriptPage.Coordinator
+    }
+
+    private var entries: [Entry] = []
+    /// Chats the store let go. Their panel lets the page go after the store
+    /// does, so a page coming back for one of them is not kept.
+    private let released = NSHashTable<AnyObject>.weakObjects()
+    static let limit = 8
+
+    /// The kept page for `owner`'s chat, taken out of the keeper.
+    func take(for owner: AnyObject) -> ChatTranscriptPage.Coordinator? {
+        dropFreed()
+        guard let index = entries.firstIndex(where: { $0.owner === owner }) else { return nil }
+        let coordinator = entries.remove(at: index).coordinator
+        return coordinator.isParked ? coordinator : nil
+    }
+
+    func keep(_ coordinator: ChatTranscriptPage.Coordinator, for owner: AnyObject) {
+        dropFreed()
+        guard !released.contains(owner) else {
+            coordinator.discard()
+            return
+        }
+        if let index = entries.firstIndex(where: { $0.owner === owner }) {
+            let replaced = entries.remove(at: index).coordinator
+            if replaced !== coordinator { replaced.discard() }
+        }
+        entries.append(Entry(owner: owner, coordinator: coordinator))
+        while entries.count > Self.limit {
+            entries.removeFirst().coordinator.discard()
+        }
+    }
+
+    /// `owner`'s chat was let go: its page goes too.
+    func release(owner: AnyObject) {
+        released.add(owner)
+        entries.removeAll { entry in
+            guard entry.owner === owner else { return false }
+            entry.coordinator.discard()
+            return true
+        }
+    }
+
+    private func dropFreed() {
+        entries.removeAll { entry in
+            guard entry.owner == nil else { return false }
+            entry.coordinator.discard()
+            return true
+        }
+    }
+
+#if DEBUG
+    var keptCountForTesting: Int { entries.count }
+#endif
 }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import ForeverLM
 
 @Suite("Studio chat background generation")
@@ -1204,5 +1205,52 @@ struct StudioSideChatSplitTests {
         store.deleteSession("chat-c")
         #expect(store.chatTabs.count == 2)
         #expect(!store.chatTabs.contains { $0.sessionID == "chat-c" })
+    }
+}
+
+@Suite("A chat's transcript page is kept while its chat is")
+@MainActor
+struct ChatTranscriptPageKeeperTests {
+    private func parkedCoordinator(for owner: AnyObject) -> ChatTranscriptPage.Coordinator {
+        let coordinator = ChatTranscriptPage.Coordinator()
+        coordinator.keepAliveOwner = owner
+        coordinator.park(WKWebView(frame: .zero))
+        return coordinator
+    }
+
+    @Test("a kept page comes back for its chat, with its web view, once")
+    func keptPageComesBack() {
+        let keeper = ChatTranscriptPageKeeper()
+        let owner = ReviewSessionManager()
+        let coordinator = parkedCoordinator(for: owner)
+        keeper.keep(coordinator, for: owner)
+
+        #expect(keeper.take(for: ReviewSessionManager()) == nil)
+        let taken = keeper.take(for: owner)
+        #expect(taken === coordinator)
+        #expect(taken?.unpark() != nil)
+        #expect(keeper.take(for: owner) == nil)
+    }
+
+    @Test("a chat the store let go keeps no page, even one its panel hands in afterwards")
+    func releasedChatKeepsNoPage() {
+        let keeper = ChatTranscriptPageKeeper()
+        let owner = ReviewSessionManager()
+        keeper.keep(parkedCoordinator(for: owner), for: owner)
+        keeper.release(owner: owner)
+        #expect(keeper.take(for: owner) == nil)
+
+        keeper.keep(parkedCoordinator(for: owner), for: owner)
+        #expect(keeper.keptCountForTesting == 0)
+    }
+
+    @Test("no more than the limit are kept, oldest going first")
+    func keepsAtMostTheLimit() {
+        let keeper = ChatTranscriptPageKeeper()
+        let owners = (0...ChatTranscriptPageKeeper.limit).map { _ in ReviewSessionManager() }
+        for owner in owners { keeper.keep(parkedCoordinator(for: owner), for: owner) }
+        #expect(keeper.keptCountForTesting == ChatTranscriptPageKeeper.limit)
+        #expect(keeper.take(for: owners[0]) == nil)
+        #expect(keeper.take(for: owners[owners.count - 1]) != nil)
     }
 }

@@ -274,7 +274,10 @@ struct ReviewChatTranscriptPageHost: View {
                 state: state,
                 scrollRequest: scrollRequest,
                 resolvers: resolvers,
-                onAction: onAction
+                onAction: onAction,
+                // The chat's page is kept while the chat is, so coming back
+                // to it (a tab closed or clicked) shows it at once.
+                keepAliveOwner: manager
             )
             // The side chat about words selected in a reply hangs off the
             // words, as it does over a native reply.

@@ -53,6 +53,8 @@ struct InternalReviewPanel: View {
     /// (docs/pages-side-chat-design.md).
     var presentation: ChatPanelPresentation = .pane
 
+    @Environment(StudioViewModel.self) private var vm
+
     var body: some View {
         InternalReviewPanelContent(
             sessionStore: sessionStore,
@@ -71,6 +73,14 @@ struct InternalReviewPanel: View {
             presentation: presentation
         )
         .id(ObjectIdentifier(sessionStore.activeManager))
+        // Once for the pane, outside the chat it shows: the content above is
+        // built afresh for every chat, and reading the notebooks, the
+        // Schedule and the memory queue back and publishing them on each
+        // tab closed or clicked re-drew the sidebar and rail every time.
+        .task {
+            await vm.loadLearningGoals()
+            await vm.refreshMemoryCompanionPlan(surfaceErrors: true)
+        }
     }
 }
 
@@ -802,11 +812,8 @@ struct InternalReviewPanelContent: View {
         )) {
             await reloadSessionDocLinks()
         }
-        .task {
-            await vm.loadLearningGoals()
-            await vm.refreshMemoryCompanionPlan(surfaceErrors: true)
-            await syncSynthesisToolContext()
-        }
+        // The pane loads the notebooks, Schedule and memory queue once
+        // (`InternalReviewPanel.body`); `onAppear` syncs the tool context.
         .task(id: manager.pendingSynthesisToolCall?.id) {
             guard let call = manager.pendingSynthesisToolCall else { return }
             await executeSynthesisToolCall(call)

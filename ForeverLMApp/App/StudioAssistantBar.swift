@@ -652,12 +652,12 @@ final class StudioAssistantSessionStore {
         ChatReadMarks.shared.forget(sessionID)
         drafts.set("", for: .session(sessionID))
         if activeManager.currentSessionID == sessionID {
-            activeManager.endSession()
+            letGo(activeManager)
             activeManager = managerFactory()
         }
         backgroundManagers.removeAll { manager in
             guard manager.currentSessionID == sessionID else { return false }
-            manager.endSession()
+            letGo(manager)
             return true
         }
         if pendingResumeSessionID == sessionID {
@@ -682,9 +682,16 @@ final class StudioAssistantSessionStore {
         return chatTabs.contains { $0.sessionID == sessionID }
     }
 
+    /// Ends `manager`'s chat, which stays saved, and lets its kept
+    /// transcript page go (`ChatTranscriptPageKeeper`).
+    private func letGo(_ manager: ReviewSessionManager) {
+        manager.endSession()
+        ChatTranscriptPageKeeper.shared.release(owner: manager)
+    }
+
     private func parkActiveManagerIfNeeded() {
         guard outlivesNavigation(activeManager) else {
-            activeManager.endSession()
+            letGo(activeManager)
             return
         }
         guard !backgroundManagers.contains(where: { $0 === activeManager }) else { return }
@@ -701,7 +708,7 @@ final class StudioAssistantSessionStore {
     private func pruneFinishedBackgroundManagers() {
         backgroundManagers.removeAll { manager in
             guard !outlivesNavigation(manager) else { return false }
-            manager.endSession()
+            letGo(manager)
             return true
         }
     }
