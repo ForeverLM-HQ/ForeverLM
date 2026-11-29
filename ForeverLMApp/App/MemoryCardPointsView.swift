@@ -107,3 +107,81 @@ struct MemoryCardPartOfLine: View {
             .accessibilityIdentifier("memory.cards.partOf")
     }
 }
+
+// MARK: - A story card's answer, beat by beat
+
+/// A story card's back (`MemoryCardStory`): the first beat open, the ones after it as their labels
+/// alone, each the cue to recall that part of the story before Space (or a click) opens it. Once
+/// every beat is open the rest of the answer (pictures, why, sources) follows.
+struct MemoryCardStoryView<Rest: View>: View {
+    let beats: [MemoryCardStory.Beat]
+    let keysEnabled: Bool
+    @ViewBuilder let rest: () -> Rest
+
+    @State private var opened = 1
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: 16) {
+                ForEach(Array(beats.enumerated()), id: \.offset) { index, beat in
+                    beatRow(beat, index: index)
+                }
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("memory.cards.story")
+            if opened >= beats.count {
+                rest()
+                    .transition(.opacity)
+            } else if keysEnabled {
+                Button("Next Beat") { openNext() }
+                    .keyboardShortcut(.space, modifiers: [])
+                    .opacity(0)
+                    .frame(width: 0, height: 0)
+                    .accessibilityHidden(true)
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: opened)
+    }
+
+    @ViewBuilder
+    private func beatRow(_ beat: MemoryCardStory.Beat, index: Int) -> some View {
+        let isOpen = index < opened
+        VStack(alignment: .leading, spacing: 4) {
+            Text(beat.label.uppercased())
+                .font(.system(size: 11, weight: .semibold))
+                .tracking(0.6)
+                .foregroundStyle(isOpen ? Color.secondary : Color.accentColor)
+            if isOpen {
+                Text(beat.text.cardFaceText())
+                    .font(MemoryCardMetrics.backFont)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .transition(.opacity)
+            } else if index == opened {
+                Button(action: openNext) {
+                    HStack(spacing: 6) {
+                        Text("Recall it, then show")
+                        if keysEnabled {
+                            Text("Space")
+                                .font(.system(size: 11, weight: .medium))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1)
+                                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(.tertiary))
+                        }
+                    }
+                    .font(.system(size: 14))
+                    .foregroundStyle(.tertiary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .textSelection(.disabled)
+                .accessibilityIdentifier("memory.cards.story.next")
+            }
+        }
+        .opacity(isOpen || index == opened ? 1 : 0.45)
+    }
+
+    private func openNext() {
+        opened = min(beats.count, opened + 1)
+    }
+}

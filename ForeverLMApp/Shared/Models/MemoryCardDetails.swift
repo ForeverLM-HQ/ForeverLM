@@ -134,3 +134,46 @@ enum MemoryCardPoints {
         return words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: ".;:,"))
     }
 }
+
+/// A story card's back as beats (product owner, 2026-11-29, of a paper's story card written as one
+/// paragraph: "much better if it could sort of walk through a 'story' of the problem and how they
+/// tried to solve it; not just boom wall of text"). The back is three to six lines, each a short
+/// label, a colon and one sentence ("The problem: …", "What they did: …", "What they found: …",
+/// "What it means: …"; `Prompts.sourceCardSetRule`), and the review opens them one at a time, the
+/// next one's label already showing as the cue to recall it. Any other back is nil and drawn whole.
+enum MemoryCardStory {
+    struct Beat: Equatable, Sendable {
+        let label: String
+        let text: String
+    }
+
+    static func beats(of back: String) -> [Beat]? {
+        let lines = back.components(separatedBy: .newlines)
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+        guard (3...6).contains(lines.count) else { return nil }
+        var beats: [Beat] = []
+        for line in lines {
+            guard let beat = beat(line) else { return nil }
+            beats.append(beat)
+        }
+        return beats
+    }
+
+    /// "The problem: …", "- **What they did:** …": a label of one to five words, then the sentence.
+    private static func beat(_ line: String) -> Beat? {
+        var rest = line
+        if let marker = rest.range(of: #"^(?:[-*•–]|\d{1,2}[.)])\s+"#, options: .regularExpression) {
+            rest.removeSubrange(marker)
+        }
+        guard let colon = rest.firstIndex(of: ":") else { return nil }
+        let label = rest[..<colon].replacingOccurrences(of: "**", with: "").trimmingCharacters(in: .whitespaces)
+        var text = String(rest[rest.index(after: colon)...])
+        if text.hasPrefix("**") { text.removeFirst(2) }
+        text = text.trimmingCharacters(in: .whitespaces)
+        let words = label.split(separator: " ")
+        guard (1...5).contains(words.count), label.count <= 32, label.first?.isLetter == true,
+              !label.contains(where: { $0.isNumber }), !text.isEmpty else { return nil }
+        return Beat(label: label, text: text)
+    }
+}

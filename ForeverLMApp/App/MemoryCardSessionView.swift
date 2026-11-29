@@ -385,21 +385,43 @@ struct MemoryCardSessionView: View {
                 MemoryCardVerdictLine(check: check)
                     .padding(.bottom, 16)
             }
-            let back = CardVisualization.split(card.back)
-            // A card whose points have cards of their own: each such point asks its card now.
-            let details = sitting.zoom == nil ? session.details(of: card) : []
-            Group {
-                if details.isEmpty {
-                    CardFaceText(back.words)
-                } else {
-                    MemoryCardPointsView(back: back.words, details: details) { session.zoomIn(to: $0) }
-                }
+            revealedBack(card)
+        }
+    }
+
+    @ViewBuilder
+    private func revealedBack(_ card: MemoryCardSitting.Card) -> some View {
+        let back = CardVisualization.split(card.back)
+        // A card whose points have cards of their own: each such point asks its card now.
+        let details = sitting.zoom == nil ? session.details(of: card) : []
+        // A story card opens beat by beat, and the rest follows its last beat.
+        if details.isEmpty, let beats = MemoryCardStory.beats(of: back.words) {
+            MemoryCardStoryView(beats: beats, keysEnabled: keysEnabled) {
+                restOfBack(card, html: back.html)
             }
-            .font(MemoryCardMetrics.backFont)
-            .lineSpacing(2)
-            .fixedSize(horizontal: false, vertical: true)
-            .accessibilityIdentifier("memory.cards.back")
-            if let html = back.html {
+            .id(card.itemID)
+        } else {
+            VStack(alignment: .leading, spacing: 0) {
+                Group {
+                    if details.isEmpty {
+                        CardFaceText(back.words)
+                    } else {
+                        MemoryCardPointsView(back: back.words, details: details) { session.zoomIn(to: $0) }
+                    }
+                }
+                .font(MemoryCardMetrics.backFont)
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("memory.cards.back")
+                restOfBack(card, html: back.html)
+            }
+        }
+    }
+
+    /// Under the answer's words: its visualization, pictures, why, what it is part of, and sources.
+    private func restOfBack(_ card: MemoryCardSitting.Card, html: String?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if let html {
                 MemoryCardVisualizationView(html: html)
                     .padding(.top, 16)
             }
