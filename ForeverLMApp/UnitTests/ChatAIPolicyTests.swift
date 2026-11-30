@@ -318,12 +318,6 @@ struct OpenRouterSpeedTierTests {
         #expect(OpenRouterSpeedTier.isServiceTier("openai/ultrafast"))
         #expect(OpenRouterSpeedTier.tier(for: .ultrafast, slug: "openai/gpt-5.6-sol", in: Self.solTiers) == nil)
         #expect(AISpeed.allCases == [.flex, .standard, .fast, .ultrafast])
-        let speeds = [
-            OpenRouterEndpointSpeed(tag: "openai", medianTokensPerSecond: 90, requestCount: 50),
-            OpenRouterEndpointSpeed(tag: "openai/ultrafast", medianTokensPerSecond: 400, requestCount: 50),
-        ]
-        #expect(OpenRouterModelSpeed.tokensPerSecond(for: .ultrafast, slug: slug, in: speeds) == 400)
-        #expect(OpenRouterModelSpeed.tokensPerSecond(for: .standard, slug: slug, in: speeds) == 90)
     }
 
     @Test("Promotion labels name whole percents only")
@@ -566,45 +560,16 @@ struct OpenRouterSpeedTierTests {
         #expect(!names.contains("supported_parameters"))
     }
 
-    @Test("Output speed comes from OpenRouter's measured medians, per tier, and follows the price in the Speed submenu only")
-    func composerOutputSpeedCopy() throws {
-        // The shape /api/frontend/v1/stats/endpoint returned for GPT-5.6 Sol on
-        // 2026-09-22, trimmed to the fields read. azure/us had no traffic.
-        let body = """
-        {"data":[
-          {"provider_slug":"openai/flex","stats":{"p50_throughput":48,"throughput_request_count":1316}},
-          {"provider_slug":"openai","stats":{"p50_throughput":49,"throughput_request_count":54399}},
-          {"provider_slug":"openai/fast","stats":{"p50_throughput":84,"throughput_request_count":641}},
-          {"provider_slug":"amazon-bedrock/us-east-1","stats":{"p50_throughput":81,"throughput_request_count":1083}},
-          {"provider_slug":"azure","stats":{"p50_throughput":52,"throughput_request_count":30311}},
-          {"provider_slug":"lone-host","stats":{"p50_throughput":400,"throughput_request_count":1}},
-          {"provider_slug":"azure/us","stats":null}
-        ]}
-        """
-        let speeds = OpenRouterModelSpeed.parseStats(Data(body.utf8))
-        #expect(speeds.count == 6)
+    @Test("The picker quotes price alone, never a measured output speed")
+    func composerQuotesNoOutputSpeed() throws {
         let slug = "openai/gpt-5.6-sol"
-        // Fast and Flex are their tier endpoint; Standard is the fastest
-        // standard host with enough traffic — never the one-request outlier.
-        #expect(OpenRouterModelSpeed.tokensPerSecond(for: .fast, slug: slug, in: speeds) == 84)
-        #expect(OpenRouterModelSpeed.tokensPerSecond(for: .flex, slug: slug, in: speeds) == 48)
-        #expect(OpenRouterModelSpeed.tokensPerSecond(for: .standard, slug: slug, in: speeds) == 81)
-        #expect(OpenRouterModelSpeed.tokensPerSecond(for: .standard, slug: slug, in: []) == nil)
-        #expect(OpenRouterModelSpeed.parseStats(Data("{\"data\":{}}".utf8)).isEmpty)
-        #expect(OpenRouterModelSpeed.label(tokensPerSecond: 60.6) == "61 tok/s")
-
         let fast = try #require(InlineModelPicker.speedRates(
-            for: .fast, slug: slug, tiers: Self.solTiers, standardFallback: nil, speeds: speeds))
-        #expect(fast.subtitle == "\(Self.struck("$8/$40")) $4/$20 · 50% off · 84 tok/s")
-        // The model rows quote the price alone (product owner, 2026-09-23), even
-        // for the selected model whose speed quote carries a figure.
+            for: .fast, slug: slug, tiers: Self.solTiers, standardFallback: nil))
         #expect(fast.priceLine == "\(Self.struck("$8/$40")) $4/$20 · 50% off")
         #expect(InlineModelPicker.modelRowSubtitle(
             rates: (input: 2, output: 10), promotion: nil, currentSpeedQuote: fast)
             == "\(Self.struck("$8/$40")) $4/$20 · 50% off")
         #expect(!InlineModelPicker.priceUnitHeader.contains("speed"))
-        #expect(InlineModelPicker.speedPriceUnitHeader
-            == "Price per million tokens, input/output · output speed")
 
         #expect(OpenRouterModelPage.url(slug: "anthropic/claude-sonnet-5")?.absoluteString
             == "https://openrouter.ai/anthropic/claude-sonnet-5")
@@ -621,17 +586,17 @@ struct OpenRouterSpeedTierTests {
             for: .fast, slug: slug, tiers: tiers, standardFallback: (input: 5, output: 30)))
         #expect(fast.input == 4)
         #expect(fast.output == 20)
-        #expect(fast.subtitle == "\(Self.struck("$8/$40")) $4/$20 · 50% off")
+        #expect(fast.priceLine == "\(Self.struck("$8/$40")) $4/$20 · 50% off")
         let standard = try #require(InlineModelPicker.speedRates(
             for: .standard, slug: slug, tiers: tiers, standardFallback: (input: 5, output: 30)))
         #expect(standard.input == 2)
         #expect(standard.output == 10)
-        #expect(standard.subtitle == "\(Self.struck("$4/$20")) $2/$10 · 50% off")
+        #expect(standard.priceLine == "\(Self.struck("$4/$20")) $2/$10 · 50% off")
         let flex = try #require(InlineModelPicker.speedRates(
             for: .flex, slug: slug, tiers: tiers, standardFallback: (input: 5, output: 30)))
         #expect(flex.input == 1)
         #expect(flex.output == 5)
-        #expect(flex.subtitle == "\(Self.struck("$2/$10")) $1/$5 · 50% off")
+        #expect(flex.priceLine == "\(Self.struck("$2/$10")) $1/$5 · 50% off")
         // No endpoint list yet: Standard falls back to the list price with the
         // route's own promotion label; Flex and Fast have nothing to quote.
         let fallback = try #require(InlineModelPicker.speedRates(
@@ -639,7 +604,7 @@ struct OpenRouterSpeedTierTests {
             standardFallbackPromotion: Self.halfOff))
         #expect(fallback.input == 2)
         #expect(fallback.output == 10)
-        #expect(fallback.subtitle == "\(Self.struck("$4/$20")) $2/$10 · 50% off")
+        #expect(fallback.priceLine == "\(Self.struck("$4/$20")) $2/$10 · 50% off")
         #expect(InlineModelPicker.speedRates(
             for: .fast, slug: slug, tiers: [], standardFallback: (input: 5, output: 30)) == nil)
         #expect(InlineModelPicker.speedRates(

@@ -1309,7 +1309,6 @@ struct ModelHostPanel: View {
     var onHostChange: () -> Void = {}
 
     @State private var hosts: [OpenRouterEndpointTier]?
-    @State private var tokensPerSecond: [String: Double] = [:]
     @State private var loadFailed = false
     @State private var preference: OpenRouterHostPreference?
     @State private var showsAllHosts = false
@@ -1525,7 +1524,6 @@ struct ModelHostPanel: View {
         HStack(spacing: 8) {
             Text("Provider").frame(maxWidth: .infinity, alignment: .leading)
             Text("In / out").frame(width: 110, alignment: .leading)
-            Text("Speed").frame(width: 64, alignment: .leading)
             Text("Precision").frame(width: 62, alignment: .leading)
             Text("Uptime").frame(width: 56, alignment: .trailing)
         }
@@ -1572,9 +1570,6 @@ struct ModelHostPanel: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 Text(AIModelListPrice.pairLabel(input: host.inputUSDPerMTokens, output: host.outputUSDPerMTokens))
                     .frame(width: 110, alignment: .leading)
-                Text(tokensPerSecond[host.tag.lowercased()].map { OpenRouterModelSpeed.label(tokensPerSecond: $0) } ?? "–")
-                    .foregroundStyle(.secondary)
-                    .frame(width: 64, alignment: .leading)
                 Text(host.quantization ?? "–")
                     .foregroundStyle(.secondary)
                     .frame(width: 62, alignment: .leading)
@@ -1663,14 +1658,6 @@ struct ModelHostPanel: View {
             loadFailed = true
         }
         providerLocations = await locations
-        if let speeds = try? await OpenRouterModelSpeedCatalog.shared.speeds(for: slug) {
-            tokensPerSecond = Dictionary(
-                speeds
-                    .filter { $0.requestCount >= OpenRouterModelSpeed.minimumRequests }
-                    .map { ($0.tag.lowercased(), $0.medianTokensPerSecond) },
-                uniquingKeysWith: { first, _ in first }
-            )
-        }
     }
 }
 

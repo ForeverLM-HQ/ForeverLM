@@ -1467,7 +1467,7 @@ extension ModelBrowserFilter {
 // MARK: - A model's row
 
 /// One model as a banner across the pane: the maker's logo, the model's
-/// name and badges, its price, speed and context window, and a check when
+/// name and badges, its price and context window, and a check when
 /// the chat's picker offers it, or, in Settings › Background, when the work
 /// runs on it. The whole row is the switch; its provider button chooses
 /// which of the model's OpenRouter providers runs it, and its context menu
@@ -1528,7 +1528,6 @@ struct ChatModelRow: View {
         let moveDown: (() -> Void)?
     }
 
-    @State private var tokensPerSecond: Double?
     @State private var showsHost = false
     @State private var isHovered = false
     /// Room kept at the trailing edge for the controls laid over the row, as
@@ -1614,11 +1613,6 @@ struct ChatModelRow: View {
         }
         .opacity(isConfigured && !isPending ? 1 : 0.55)
         .onHover { isHovered = $0 }
-        // A suggestion that waited for the directory loads its speed once
-        // it resolves.
-        .task(id: isPending ? "" : slug) {
-            await loadSpeed()
-        }
         .contextMenu { rowMenu }
     }
 
@@ -1801,7 +1795,7 @@ struct ChatModelRow: View {
         tokens >= 1_000_000 ? "\(tokens / 1_000_000)M" : "\(tokens / 1_000)k"
     }
 
-    /// "Anthropic · $4/$20 · 78 tok/s · 1M". No monospaced digits: tabular
+    /// "Anthropic · $4/$20 · 1M". No monospaced digits: tabular
     /// figures pad a narrow "1", which reads as a stray space in "$0.1".
     private var subtitle: Text {
         var parts: [Text] = [Text(maker.name)]
@@ -1817,9 +1811,6 @@ struct ChatModelRow: View {
         } else {
             parts.append(Text("No published list price"))
         }
-        if let tokensPerSecond {
-            parts.append(Text(verbatim: OpenRouterModelSpeed.label(tokensPerSecond: tokensPerSecond)))
-        }
         parts.append(Text(contextLabel ?? "Context window not published"))
         return parts.enumerated().reduce(Text(verbatim: "")) { text, part in
             part.offset == 0 ? part.element : text + Text(verbatim: " · ") + part.element
@@ -1830,35 +1821,7 @@ struct ChatModelRow: View {
         let context = contextLabel.map { "\($0) token context window" } ?? "context window not published"
         guard let price = priceLabel else { return "\(slug) · \(context)" }
         let was = listPriceLabel.map { ", down from \($0)" } ?? ""
-        let speed = tokensPerSecond.map {
-            " · \(OpenRouterModelSpeed.label(tokensPerSecond: $0)). \(OpenRouterModelSpeed.explanation)"
-        } ?? ""
-        return "\(price) input/output per 1M tokens\(was) · \(context)\(speed)"
-    }
-
-    @MainActor
-    private func loadSpeed() async {
-        guard !isPending else { return }
-        await Self.loadSpeed(of: entry) { tokensPerSecond = $0 }
-    }
-
-    /// The speed the chat's picker quotes for the model: the cached figure
-    /// at once, then OpenRouter's statistics once they arrive. Rows load it
-    /// as they scroll into view.
-    @MainActor
-    static func loadSpeed(of entry: AIModelCatalogEntry, update: (Double?) -> Void) async {
-        let speedSlug = Self.speedSlug(of: entry)
-        update(OpenRouterModelSpeedCatalog.cachedTokensPerSecond(slug: speedSlug, speed: .standard))
-        guard let speeds = try? await OpenRouterModelSpeedCatalog.shared.speeds(for: speedSlug),
-              !Task.isCancelled else { return }
-        update(OpenRouterModelSpeed.tokensPerSecond(for: .standard, slug: speedSlug, in: speeds))
-    }
-
-    /// The slug OpenRouter files the model's speed statistics under.
-    static func speedSlug(of entry: AIModelCatalogEntry) -> String {
-        AIRequestOptionSupport.openRouterSpeedSlug(
-            provider: entry.provider, model: entry.modelID, routingMode: .openRouter
-        ) ?? OpenRouterModelID.slug(provider: entry.provider, model: entry.modelID)
+        return "\(price) input/output per 1M tokens\(was) · \(context)"
     }
 }
 

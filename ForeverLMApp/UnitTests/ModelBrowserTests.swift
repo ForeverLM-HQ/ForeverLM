@@ -254,9 +254,9 @@ struct ModelBrowserTests {
         let cheap = ModelTableRow(Self.directoryModel("b/cheap", input: 0.2, output: 0.8, context: 1_000_000), in: .empty)
         let dear = ModelTableRow(Self.directoryModel("c/dear", input: 15, output: 75, context: 200_000), in: .empty)
         let unpriced = ModelTableRow(Self.directoryModel("d/unpriced", input: nil, output: nil), in: .empty)
-        func admitted(_ filters: ModelTableFilters, speed: Double? = nil, chosen: Bool = false) -> [String] {
+        func admitted(_ filters: ModelTableFilters, chosen: Bool = false) -> [String] {
             [free, cheap, dear, unpriced]
-                .filter { filters.admits($0, isNew: $0.id == "b/cheap", speed: speed, hasChosenProvider: chosen) }
+                .filter { filters.admits($0, isNew: $0.id == "b/cheap", hasChosenProvider: chosen) }
                 .map(\.id)
         }
 
@@ -283,12 +283,6 @@ struct ModelBrowserTests {
 
         #expect(admitted(ModelTableFilters(onlyNew: true)) == ["b/cheap"])
 
-        // No speed read passes no Speed filter.
-        let fast = ModelTableFilters(minimumSpeed: 50)
-        #expect(admitted(fast).isEmpty)
-        #expect(admitted(fast, speed: 49.6).isEmpty)
-        #expect(admitted(fast, speed: 50).count == 4)
-
         #expect(admitted(ModelTableFilters(provider: .chosen)).isEmpty)
         #expect(admitted(ModelTableFilters(provider: .automatic)).count == 4)
         #expect(admitted(ModelTableFilters(provider: .chosen), chosen: true).count == 4)
@@ -306,7 +300,7 @@ struct ModelBrowserTests {
         #expect(ModelTableSort.sorted(rows, by: .price, ascending: false).map(\.id).first == "b/b")
         #expect(ModelTableSort.sorted(rows, by: .model, ascending: false).map(\.id) == ["d/d", "c/c", "b/b", "a/a"])
         // A column that does not sort keeps the pane's order.
-        #expect(ModelTableSort.sorted(rows, by: .speed, ascending: true).map(\.id) == rows.map(\.id))
+        #expect(ModelTableSort.sorted(rows, by: .provider, ascending: true).map(\.id) == rows.map(\.id))
     }
 
     @Test("A Refresh names what OpenRouter lists that the read before did not, and New covers a week")

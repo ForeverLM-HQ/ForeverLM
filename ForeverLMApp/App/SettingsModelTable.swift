@@ -81,7 +81,6 @@ enum ModelTableColumn: String, CaseIterable {
     case maker
     case price
     case context
-    case speed
     case provider
 
     var title: String {
@@ -91,7 +90,6 @@ enum ModelTableColumn: String, CaseIterable {
         case .maker: "Maker"
         case .price: "Price"
         case .context: "Context"
-        case .speed: "Speed"
         case .provider: "Provider"
         }
     }
@@ -99,12 +97,12 @@ enum ModelTableColumn: String, CaseIterable {
     /// Every column but the check narrows the table from its header.
     var isFilterable: Bool { self != .check }
 
-    /// The columns a click on the header sorts. Speeds arrive line by line
-    /// and a provider is a choice, so neither sorts.
+    /// The columns a click on the header sorts. A provider is a choice, so
+    /// it does not sort.
     var sorts: Bool {
         switch self {
         case .model, .maker, .price, .context: true
-        case .check, .speed, .provider: false
+        case .check, .provider: false
         }
     }
 }
@@ -119,7 +117,7 @@ enum ModelTableSort {
         case .maker: return rows.sorted(using: KeyPathComparator(\ModelTableRow.makerName, order: order))
         case .price: return rows.sorted(using: KeyPathComparator(\ModelTableRow.cost, order: order))
         case .context: return rows.sorted(using: KeyPathComparator(\ModelTableRow.context, order: order))
-        case .check, .speed, .provider: return rows
+        case .check, .provider: return rows
         }
     }
 }
@@ -222,13 +220,10 @@ struct ModelTableFilters: Equatable {
     var prices: Set<ModelTablePriceBand> = []
     /// Context: the smallest window listed, in tokens.
     var minimumContext: Int?
-    /// Speed: the slowest output listed, in tokens per second.
-    var minimumSpeed: Int?
     /// Provider: Automatic or a chosen provider; nil for either.
     var provider: ModelTableProviderChoice?
 
     static let contextFloors = [32_000, 128_000, 256_000, 1_000_000]
-    static let speedFloors = [25, 50, 100, 200]
 
     var isEmpty: Bool { self == ModelTableFilters() }
 
@@ -239,7 +234,6 @@ struct ModelTableFilters: Equatable {
         case .maker: !makers.isEmpty
         case .price: !prices.isEmpty
         case .context: minimumContext != nil
-        case .speed: minimumSpeed != nil
         case .provider: provider != nil
         }
     }
@@ -254,24 +248,19 @@ struct ModelTableFilters: Equatable {
         case .maker: makers = []
         case .price: prices = []
         case .context: minimumContext = nil
-        case .speed: minimumSpeed = nil
         case .provider: provider = nil
         }
     }
 
     /// Whether a row passes every column's filter. The rest is what the
-    /// table knows of the row beyond the directory: `speed` is nil until
-    /// read, and a row with no speed read does not pass a Speed filter.
-    func admits(_ row: ModelTableRow, isNew: Bool, speed: Double?, hasChosenProvider: Bool) -> Bool {
+    /// table knows of the row beyond the directory.
+    func admits(_ row: ModelTableRow, isNew: Bool, hasChosenProvider: Bool) -> Bool {
         if onlyOn, !row.isOn { return false }
         if onlyNew, !isNew { return false }
         if !features.allSatisfy({ $0.matches(row.model) }) { return false }
         if !makers.isEmpty, !makers.contains(row.makerName) { return false }
         if !prices.isEmpty, !prices.contains(.of(row.model)) { return false }
         if let minimumContext, row.context < minimumContext { return false }
-        if let minimumSpeed {
-            guard let speed, speed >= Double(minimumSpeed) else { return false }
-        }
         if let provider, (provider == .chosen) != hasChosenProvider { return false }
         return true
     }
@@ -392,82 +381,6 @@ private final class ModelTableMenuTarget: NSObject {
     }
 }
 
-// MARK: Speeds
-
-/// The table's output speeds, read from OpenRouter line by line: as a line
-/// scrolls into view, or for every line while the Speed column filters. A
-/// few reads run at once, the latest asked first, so the lines on screen
-/// fill before the rest.
-@MainActor
-@Observable
-final class ModelTableSpeeds {
-    /// Bumped as each read lands. Only a body that filters on speed reads
-    /// it, so a landing redraws nothing else.
-    private(set) var revision = 0
-
-    @ObservationIgnored private var figures: [String: Double] = [:]
-    @ObservationIgnored private var finished: Set<String> = []
-    @ObservationIgnored private var asked: Set<String> = []
-    @ObservationIgnored private var waiting: [(id: String, slug: String)] = []
-    @ObservationIgnored private var running = 0
-    /// Told the row id of each read that lands, so its cell redraws.
-    @ObservationIgnored var onRead: ((String) -> Void)?
-
-    private static let concurrentReads = 6
-
-    /// Tokens per second; nil until read, and for a model OpenRouter has
-    /// too little traffic on to say.
-    func figure(for id: String) -> Double? { figures[id] }
-
-    func hasRead(_ id: String) -> Bool { finished.contains(id) }
-
-    func request(_ row: ModelTableRow) {
-        guard !asked.contains(row.id) else { return }
-        asked.insert(row.id)
-        waiting.append((row.id, ChatModelRow.speedSlug(of: row.entry)))
-        pump()
-    }
-
-    func requestAll(_ rows: [ModelTableRow]) {
-        // Last asked, first read: the top of the list goes in last.
-        for row in rows.reversed() { request(row) }
-    }
-
-    /// Forgets every figure, so a refreshed directory reads them again.
-    func reset() {
-        figures = [:]
-        finished = []
-        asked = []
-        waiting = []
-        revision += 1
-    }
-
-    private func pump() {
-        while running < Self.concurrentReads, let next = waiting.popLast() {
-            running += 1
-            Task { [weak self] in
-                let figure = await Self.read(slug: next.slug)
-                self?.land(next.id, figure)
-            }
-        }
-    }
-
-    private static func read(slug: String) async -> Double? {
-        let cached = OpenRouterModelSpeedCatalog.cachedTokensPerSecond(slug: slug, speed: .standard)
-        guard let speeds = try? await OpenRouterModelSpeedCatalog.shared.speeds(for: slug) else { return cached }
-        return OpenRouterModelSpeed.tokensPerSecond(for: .standard, slug: slug, in: speeds)
-    }
-
-    private func land(_ id: String, _ figure: Double?) {
-        running -= 1
-        figures[id] = figure
-        finished.insert(id)
-        revision += 1
-        onRead?(id)
-        pump()
-    }
-}
-
 // MARK: - The table
 
 /// "All models on OpenRouter" in Settings › Chat and Background, as a table
@@ -508,7 +421,6 @@ struct OpenRouterModelTable<Accessory: View>: View {
     @State private var isExpanded = false
     @State private var query = ""
     @State private var filters = ModelTableFilters()
-    @State private var speeds = ModelTableSpeeds()
     /// Bumped when a provider is chosen, so a Provider filter reads again.
     @State private var providerRevision = 0
 
@@ -551,16 +463,6 @@ struct OpenRouterModelTable<Accessory: View>: View {
             if isExpanded {
                 content(shown, newIDs: newModelIDs)
             }
-        }
-        .onChange(of: filters.minimumSpeed) { _, floor in
-            if floor != nil { speeds.requestAll(rows) }
-        }
-        .onChange(of: rows.count) { _, _ in
-            if filters.minimumSpeed != nil { speeds.requestAll(rows) }
-        }
-        .onChange(of: lastRefresh) { _, _ in
-            speeds.reset()
-            if filters.minimumSpeed != nil { speeds.requestAll(rows) }
         }
     }
 
@@ -609,21 +511,9 @@ struct OpenRouterModelTable<Accessory: View>: View {
         }
     }
 
-    /// The Speed filter's reading, and what the last Refresh found.
+    /// What the last Refresh found.
     @ViewBuilder
     private var notes: some View {
-        if filters.minimumSpeed != nil {
-            let read = rows.reduce(0) { $0 + (speeds.hasRead($1.id) ? 1 : 0) }
-            if read < rows.count {
-                HStack(spacing: 6) {
-                    ProgressView()
-                        .controlSize(.mini)
-                    Text("Reading speeds, \(read) of \(rows.count)")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
         if let lastRefresh {
             let found = rows.filter { lastRefresh.newIDs.contains($0.id) }
             HStack(spacing: 6) {
@@ -647,7 +537,6 @@ struct OpenRouterModelTable<Accessory: View>: View {
             purpose: purpose,
             newIDs: newIDs,
             activeFilters: Set(ModelTableColumn.allCases.filter(filters.isActive)),
-            speeds: speeds,
             zoom: uiZoomScale,
             dynamicTypeSize: dynamicTypeSize,
             filterMenu: filterMenu,
@@ -687,16 +576,11 @@ struct OpenRouterModelTable<Accessory: View>: View {
     /// pane's order; the table sorts them.
     private func shownRows(newIDs: Set<String>) -> [ModelTableRow] {
         let terms = ModelSearch.terms(query)
-        if filters.minimumSpeed != nil {
-            // Redrawn as speeds land, only while the filter needs them.
-            _ = speeds.revision
-        }
         let chosen = filters.provider == nil ? [] : rowsWithChosenProvider()
         return rows.filter { row in
             filters.admits(
                 row,
                 isNew: newIDs.contains(row.id),
-                speed: speeds.figure(for: row.id),
                 hasChosenProvider: chosen.contains(row.id)
             ) && ModelSearch.matches(terms: terms, fields: [row.name, row.id, row.makerName])
         }
@@ -783,12 +667,6 @@ struct OpenRouterModelTable<Accessory: View>: View {
                     filters.minimumContext = floor
                 }
             }
-        case .speed:
-            return [clear("Any Speed"), .divider] + ModelTableFilters.speedFloors.map { floor -> ModelTableMenuItem in
-                .button("At least \(floor) tok/s", isOn: filters.minimumSpeed == floor) {
-                    filters.minimumSpeed = floor
-                }
-            }
         case .provider:
             return [clear("Any Provider"), .divider] + ModelTableProviderChoice.allCases.map { choice -> ModelTableMenuItem in
                 .button(choice.title, isOn: filters.provider == choice) {
@@ -814,7 +692,6 @@ struct ModelDirectoryTableView: NSViewRepresentable {
     let purpose: ChatModelRow.Purpose
     let newIDs: Set<String>
     let activeFilters: Set<ModelTableColumn>
-    let speeds: ModelTableSpeeds
     let zoom: CGFloat
     let dynamicTypeSize: DynamicTypeSize
     let filterMenu: (ModelTableColumn) -> [ModelTableMenuItem]
@@ -866,7 +743,6 @@ struct ModelDirectoryTableView: NSViewRepresentable {
             .maker: (76, 92),
             .price: (72, 82),
             .context: (66, 78),
-            .speed: (56, 64),
             .provider: (72, 80),
         ]
 
@@ -912,7 +788,6 @@ struct ModelDirectoryTableView: NSViewRepresentable {
             scrollView.autohidesScrollers = true
             scrollView.borderType = .noBorder
 
-            view.speeds.onRead = { [weak self] id in self?.speedRead(id) }
             remoteObserver = NotificationCenter.default.addObserver(
                 forName: PreferenceStore.didChangeRemotely,
                 object: nil,
@@ -954,7 +829,6 @@ struct ModelDirectoryTableView: NSViewRepresentable {
         func update(_ view: ModelDirectoryTableView) {
             let previous = self.view
             self.view = view
-            view.speeds.onRead = { [weak self] id in self?.speedRead(id) }
             guard let tableView else { return }
             if view.zoom != zoom {
                 zoom = view.zoom
@@ -1018,13 +892,11 @@ struct ModelDirectoryTableView: NSViewRepresentable {
         }
 
         /// Redraws one column on the lines on screen.
-        private func redraw(_ column: ModelTableColumn, rows: IndexSet? = nil) {
+        private func redraw(_ column: ModelTableColumn) {
             guard let tableView, let index = columnIndex(column) else { return }
             let visible = tableView.rows(in: tableView.visibleRect)
             guard visible.length > 0 else { return }
-            var indexes = IndexSet(integersIn: visible.location..<(visible.location + visible.length))
-            if let rows { indexes.formIntersection(rows) }
-            guard !indexes.isEmpty else { return }
+            let indexes = IndexSet(integersIn: visible.location..<(visible.location + visible.length))
             tableView.reloadData(forRowIndexes: indexes, columnIndexes: [index])
         }
 
@@ -1079,15 +951,6 @@ struct ModelDirectoryTableView: NSViewRepresentable {
                     cell.configure(label, color: .secondaryLabelColor, zoom: zoom, help: "\(label) token context window")
                 } else {
                     cell.configure("—", color: .tertiaryLabelColor, zoom: zoom, help: "Context window not published")
-                }
-                return cell
-            case .speed:
-                let cell = reusable(tableView, "text") { ModelTableTextCell() }
-                if let figure = view.speeds.figure(for: row.id) {
-                    cell.configure(OpenRouterModelSpeed.label(tokensPerSecond: figure), color: .secondaryLabelColor, zoom: zoom, help: OpenRouterModelSpeed.explanation)
-                } else {
-                    cell.configure("—", color: .tertiaryLabelColor, zoom: zoom, help: OpenRouterModelSpeed.explanation)
-                    view.speeds.request(row)
                 }
                 return cell
             case .provider:
@@ -1214,11 +1077,6 @@ struct ModelDirectoryTableView: NSViewRepresentable {
         private func providersChanged() {
             redraw(.provider)
             view.providerDidChange()
-        }
-
-        private func speedRead(_ id: String) {
-            guard let index = lineIndex[id] else { return }
-            redraw(.speed, rows: IndexSet(integer: index))
         }
 
         // MARK: Logos
@@ -1685,7 +1543,7 @@ private final class ModelTableMakerCell: NSTableCellView {
     }
 }
 
-/// One line of text: a price, a context window, a speed.
+/// One line of text: a price, a context window.
 private final class ModelTableTextCell: NSTableCellView {
     private let label = NSTextField(labelWithString: "")
 

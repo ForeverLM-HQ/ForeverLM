@@ -192,14 +192,6 @@ extension ChatRobustnessTests {
         #expect(AIService.openRouterTrainingSlugs(rows: []) == nil)
     }
 
-    @Test("A :free model's speed is read from its own variant, not the paid hosts'")
-    func speedVariantFollowsTheSlug() {
-        #expect(OpenRouterModelSpeed.variant(ofSlug: "nvidia/nemotron-3-ultra-550b-a55b:free") == "free")
-        #expect(OpenRouterModelSpeed.variant(ofSlug: " Z-AI/GLM-5.3-Flash ") == "standard")
-        #expect(OpenRouterModelSpeed.variant(ofSlug: "openrouter/free") == "standard")
-        #expect(OpenRouterModelSpeed.variant(ofSlug: "lab/model:") == "standard")
-    }
-
     private static func directoryModel(
         _ id: String,
         maker: String? = nil,

@@ -134,9 +134,6 @@ struct InlineModelPicker: View {
     /// two can never disagree — and this copy exists so the body re-renders
     /// when the fetch lands, and as the fallback when the cache was cleared.
     @State private var speedTiers: [OpenRouterEndpointTier] = []
-    /// OpenRouter's measured endpoint speeds for the selected model, keyed by
-    /// lowercased slug. Read through `endpointSpeeds(slug:)`, cache first.
-    @State private var speedsBySlug: [String: [OpenRouterEndpointSpeed]] = [:]
     /// The models and efforts last chosen for chats, newest first, for the
     /// menu's Recent models (`ChatRecentModels`). Read off-main with the rest
     /// of the selection.
@@ -334,14 +331,10 @@ struct InlineModelPicker: View {
         return "\(pricePart) · \(promotion.label)"
     }
 
-    /// Header over the model rows, naming the unit of the bare "$2/$10"
-    /// pairs under it. The rows carry no speed (product owner, 2026-09-23): the
-    /// Speed submenu is where a speed decides the pick.
+    /// Header over the model rows and the Speed submenu's rows, naming the
+    /// unit of the bare "$2/$10" pairs under it. No measured output speed
+    /// anywhere in the picker (product owner, 2026-11-30).
     static let priceUnitHeader = "Price per million tokens, input/output"
-
-    /// Header over the Speed submenu's rows, which also name what the
-    /// "61 tok/s" after each price measures.
-    static let speedPriceUnitHeader = "\(priceUnitHeader) · output speed"
 
     /// "$4" → "$̶4̶": the string with a combining long stroke overlay after
     /// every character, the only strikethrough a macOS menu subtitle keeps.
@@ -369,25 +362,12 @@ struct InlineModelPicker: View {
         let input: Double
         let output: Double
         let promotion: RouterModelPromotion?
-        /// OpenRouter's measured output speed for this tier; nil until the
-        /// statistics have arrived or when the tier has too little traffic.
-        var tokensPerSecond: Double? = nil
 
-        /// The price and promotion alone, as the model row quotes it.
+        /// The price and promotion, as both the Speed submenu and the model
+        /// row quote it.
         var priceLine: String {
             InlineModelPicker.menuSubtitle(rates: (input, output), promotion: promotion)
         }
-
-        /// The Speed submenu's line: the price with the measured speed after it.
-        var subtitle: String {
-            InlineModelPicker.appendingSpeed(tokensPerSecond, to: priceLine)
-        }
-    }
-
-    /// "$2/$10 · 61 tok/s": the price line with the measured speed after it.
-    static func appendingSpeed(_ tokensPerSecond: Double?, to line: String) -> String {
-        guard let tokensPerSecond else { return line }
-        return "\(line) · \(OpenRouterModelSpeed.label(tokensPerSecond: tokensPerSecond))"
     }
 
     /// The price quoted beside a speed: the lab's endpoint row for that tier
@@ -399,24 +379,20 @@ struct InlineModelPicker: View {
         slug: String,
         tiers: [OpenRouterEndpointTier],
         standardFallback: (input: Double, output: Double)?,
-        standardFallbackPromotion: RouterModelPromotion? = nil,
-        speeds: [OpenRouterEndpointSpeed] = []
+        standardFallbackPromotion: RouterModelPromotion? = nil
     ) -> SpeedQuote? {
-        let tokensPerSecond = OpenRouterModelSpeed.tokensPerSecond(for: speed, slug: slug, in: speeds)
         if let tier = OpenRouterSpeedTier.tier(for: speed, slug: slug, in: tiers) {
             return SpeedQuote(
                 input: tier.inputUSDPerMTokens,
                 output: tier.outputUSDPerMTokens,
-                promotion: OpenRouterSpeedTier.promotion(discount: tier.discount),
-                tokensPerSecond: tokensPerSecond
+                promotion: OpenRouterSpeedTier.promotion(discount: tier.discount)
             )
         }
         guard speed == .standard, let standardFallback else { return nil }
         return SpeedQuote(
             input: standardFallback.input,
             output: standardFallback.output,
-            promotion: standardFallbackPromotion,
-            tokensPerSecond: tokensPerSecond
+            promotion: standardFallbackPromotion
         )
     }
 
@@ -461,27 +437,8 @@ struct InlineModelPicker: View {
             for: currentSpeed, slug: slug, tiers: tiers,
             standardFallback: displayedRates(for: entry),
             standardFallbackPromotion: Self.promotion(
-                for: entry, routingMode: routingMode, directory: openRouterDirectory),
-            speeds: endpointSpeeds(slug: slug)
+                for: entry, routingMode: routingMode, directory: openRouterDirectory)
         )
-    }
-
-    /// The shared cache first, the view's copy as the fallback — the same
-    /// arrangement as `speedTiers`, and the copy is what re-renders the menu.
-    private func endpointSpeeds(slug: String) -> [OpenRouterEndpointSpeed] {
-        OpenRouterModelSpeedCatalog.cachedSpeeds(slug: slug) ?? speedsBySlug[slug.lowercased()] ?? []
-    }
-
-    /// The selected model's speeds, for the Speed submenu — the only place
-    /// the picker quotes one.
-    @MainActor
-    private func loadEndpointSpeeds() async {
-        guard let slug = speedSlug?.lowercased() else { return }
-        // A failed fetch keeps whatever the submenu showed before rather
-        // than blanking it.
-        guard let speeds = try? await OpenRouterModelSpeedCatalog.shared.speeds(for: slug),
-              !Task.isCancelled else { return }
-        speedsBySlug[slug] = speeds
     }
 
     /// Slug whose endpoint list drives the Speed submenu for the current pick.
@@ -580,9 +537,6 @@ struct InlineModelPicker: View {
         .task(id: "\(routingMode.rawValue)|\(selectedProvider.rawValue)|\(selectedModel)") {
             await loadSpeedTiers()
         }
-        .task(id: "\(routingMode.rawValue)|\(speedSlug ?? "")") {
-            await loadEndpointSpeeds()
-        }
         .onReceive(
             NotificationCenter.default.publisher(for: .aiProviderDidChange)
                 .receive(on: RunLoop.main)
@@ -598,7 +552,6 @@ struct InlineModelPicker: View {
             // Promotions may begin while the app is in the background. The
             // shared five-minute caches keep this event-driven refresh cheap.
             AIModelPriceRefresher.refreshIfStale()
-            Task { await loadEndpointSpeeds() }
         }
     }
 
@@ -765,7 +718,7 @@ struct InlineModelPicker: View {
                     // the same model, so they share a group.
                     if efforts.isEmpty { Divider() }
                     Menu {
-                        Section(Self.speedPriceUnitHeader) {
+                        Section(Self.priceUnitHeader) {
                             ForEach(speeds) { speed in
                                 Button {
                                     selectSpeed(speed)
@@ -776,10 +729,9 @@ struct InlineModelPicker: View {
                                     if let quote = Self.speedRates(
                                         for: speed, slug: slug, tiers: tiers,
                                         standardFallback: standardRates,
-                                        standardFallbackPromotion: standardPromotion,
-                                        speeds: endpointSpeeds(slug: slug)
+                                        standardFallbackPromotion: standardPromotion
                                     ) {
-                                        Text(quote.subtitle)
+                                        Text(quote.priceLine)
                                     }
                                     if speed == currentSpeed {
                                         Image(systemName: "checkmark")
