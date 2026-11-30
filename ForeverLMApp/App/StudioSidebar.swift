@@ -44,6 +44,7 @@ struct StudioSidebar: View, Equatable {
     @ObservedObject var walkthroughCoordinator = WalkthroughGenerationCoordinator.shared
     @Environment(\.openWindow) var openWindow
     @Environment(\.studioTitlebarBandHeight) var titlebarBandHeight
+    @Environment(\.studioPaneTabIsShown) var paneTabIsShown
     /// The Library's layout (`LibraryPane`): a narrow pane draws the compact
     /// list, a wide one wider rows and a bar for a multi-selection.
     @Environment(\.sourcesListLayout) var sourcesListLayout
@@ -419,7 +420,17 @@ struct StudioSidebar: View, Equatable {
             }
         }
         .onDeleteCommand {
+            // Delete reaches only the Library on screen, never one kept
+            // behind another tab (`StudioKeptPaneTabs`).
+            guard paneTabIsShown else { return }
             requestSourceRemoval(windowState.sidebarSelectedSourceIDs)
+        }
+        // Gone behind another tab, it lets go of the keyboard, so arrows and
+        // Delete typed for the tab in front never move or remove its rows.
+        .onChange(of: paneTabIsShown) { _, isShown in
+            guard !isShown else { return }
+            isSourceSearchFocused = false
+            isLazySourceListFocused = false
         }
         .confirmationDialog(
             sourceRemovalDialogTitle,

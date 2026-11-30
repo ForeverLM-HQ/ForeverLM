@@ -78,6 +78,7 @@ struct SourceReaderPanel: View {
     private var readerPanels: ReaderSidePanels { ReaderSidePanels.of(windowState) }
     @Environment(\.openWindow) private var openWindow
     @Environment(\.studioTitlebarBandHeight) private var titlebarBandHeight
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @Environment(\.studioCenterPaneHeaderLeadingInset) private var headerLeadingInset
     @Environment(\.studioCenterTabStripVisible) private var centerTabStripVisible
     @Environment(\.studioChromeLineReservation) private var chromeReservation
@@ -345,6 +346,16 @@ struct SourceReaderPanel: View {
                     .onDisappear {
                         vm.clearActiveReaderSelection(forSourceID: article.id)
                     }
+                    // A selection behind another tab quotes nothing into chat.
+                    .onChange(of: paneTabIsShown) { _, isShown in
+                        if isShown {
+                            if !isDisplayingExternalPage, !selectedText.isEmpty {
+                                vm.updateActiveReaderSelection(sourceID: article.id, text: selectedText)
+                            }
+                        } else {
+                            vm.clearActiveReaderSelection(forSourceID: article.id)
+                        }
+                    }
                 }
                 .studioBandOverlay {
                         // No row-wide drag blocker: mounted behind this row it
@@ -430,8 +441,11 @@ struct SourceReaderPanel: View {
                           vm.readerBestSearchMatch(for: article.id)?.presentationKey == bestMatch.presentationKey else { return }
                     jumpToBestMatch(bestMatch, showFindBar: false)
                 }
-                .task(id: article.id) {
-                    guard !isDisplayingExternalPage else { return }
+                // Kept behind another tab (`StudioKeptPaneTabs`), the reader
+                // logs no reading time; shown again, it starts over as a
+                // reader just opened does.
+                .task(id: ShownKeyed(paneTabIsShown, article.id)) {
+                    guard paneTabIsShown, !isDisplayingExternalPage else { return }
                     ReaderRecentsStore.shared.record(article.id)
                     await vm.loadReaderHighlightsIfNeeded(for: article.id)
                     // Last, because it waits out the engagement dwell: nothing
@@ -500,7 +514,8 @@ struct SourceReaderPanel: View {
     /// content, so it counts as nothing here even though a saved source stands
     /// behind it.
     private var readerSourceIDOnScreen: String? {
-        guard !isDisplayingExternalPage else { return nil }
+        // A reader kept behind another tab is not on screen.
+        guard paneTabIsShown, !isDisplayingExternalPage else { return nil }
         return displayedArticle?.id
     }
 

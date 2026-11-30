@@ -76,6 +76,7 @@ struct LibraryPane: View {
     private static let wideLayoutMinimumWidth: CGFloat = 560
 
     @Environment(StudioViewModel.self) private var vm
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @State private var isNarrow = false
     @WindowStorage(Prefs.Studio.zoomStep, default: UIZoom.defaultStep) private var uiZoomStep
     /// The Library's own zoom, an offset from the app-wide step like a chat's
@@ -107,7 +108,11 @@ struct LibraryPane: View {
         // The rows' flags read the open marks, read from storage each time
         // the Library opens for what arrived by sync since; the Reader keeps
         // them in step while it is open (`applyLocally`).
-        .task { await vm.reloadFollowUpMarks() }
+        // Kept behind another tab, it reads them again each time it is shown.
+        .task(id: paneTabIsShown) {
+            guard paneTabIsShown else { return }
+            await vm.reloadFollowUpMarks()
+        }
         .onGeometryChange(for: Bool.self, of: { $0.size.width < Self.wideLayoutMinimumWidth }) { isNarrow = $0 }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))

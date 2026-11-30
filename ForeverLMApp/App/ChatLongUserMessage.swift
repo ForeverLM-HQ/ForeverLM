@@ -169,6 +169,8 @@ struct ReviewChatPlainTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: TextView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view)
         view.apply(text: text, font: font)
     }
 

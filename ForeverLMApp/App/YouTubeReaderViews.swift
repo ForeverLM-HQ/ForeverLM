@@ -99,6 +99,7 @@ struct YouTubeVideoReaderView: View {
     /// Where this video's commands go for the Reader's ⋯ › Video; nil in a
     /// host with no ⋯ to list them.
     @Environment(ReaderMenuCommands.self) private var menuCommands: ReaderMenuCommands?
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @State private var playbackTime: Double?
     /// The same position, handed to the transcript as an object so its rows are
     /// not rebuilt by the tick. This reader still reads `playbackTime` in its
@@ -461,12 +462,27 @@ struct YouTubeVideoReaderView: View {
         .onAppear {
             applyChatTimeTarget()
         }
-        .onDisappear {
-            withdrawVideoCommands()
-            flushWatchProgress(sourceID: article.id)
-            windowState.videoPlayheadsOnScreen.removeValue(forKey: article.id)
-            windowState.isDockedReaderImmersive = false
+        .onDisappear { leaveScreen() }
+        // Kept behind another tab (`StudioKeptPaneTabs`), the video pauses
+        // and leaves the screen as a closed one does; shown again, its
+        // commands, playhead and theater layout come back.
+        .onChange(of: paneTabIsShown) { _, isShown in
+            if isShown {
+                publishVideoCommands()
+                registerPlayheadOnScreen()
+                updateDockedReaderImmersiveState()
+            } else {
+                if isPlayerPaused != true { pauseRequest = YouTubePauseRequest() }
+                leaveScreen()
+            }
         }
+    }
+
+    private func leaveScreen() {
+        withdrawVideoCommands()
+        flushWatchProgress(sourceID: article.id)
+        windowState.videoPlayheadsOnScreen.removeValue(forKey: article.id)
+        windowState.isDockedReaderImmersive = false
     }
 
     // MARK: Theater mode
@@ -476,7 +492,7 @@ struct YouTubeVideoReaderView: View {
     /// never alter the layout of the main window.
     private func updateDockedReaderImmersiveState() {
         windowState.isDockedReaderImmersive =
-            !vm.readerPoppedOut && (isTranscriptHidden || isTheaterMode)
+            paneTabIsShown && !vm.readerPoppedOut && (isTranscriptHidden || isTheaterMode)
     }
 
     private func enterTheaterMode() {
@@ -537,7 +553,7 @@ struct YouTubeVideoReaderView: View {
     /// plays pauses it (docs/chat-design.md). Only a moment of this video is
     /// registered; while the page shows another, the entry goes.
     private func registerPlayheadOnScreen() {
-        guard let time = playbackTime, time.isFinite, time >= 0, playbackDescribesThisArticle else {
+        guard paneTabIsShown, let time = playbackTime, time.isFinite, time >= 0, playbackDescribesThisArticle else {
             windowState.videoPlayheadsOnScreen.removeValue(forKey: article.id)
             return
         }
@@ -912,7 +928,7 @@ struct YouTubeVideoReaderView: View {
 
     private func publishVideoCommands() {
         guard let menuCommands else { return }
-        guard offersVideoCommands else {
+        guard paneTabIsShown, offersVideoCommands else {
             withdrawVideoCommands()
             return
         }
@@ -1219,6 +1235,8 @@ struct YouTubeWatchPageView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: webView)
         context.coordinator.parent = self
         ArticleReaderZoom.apply(zoomScale, to: webView)
         context.coordinator.loadWatchPage(in: webView)

@@ -405,6 +405,8 @@ struct ReaderNavigationNativeButton: NSViewRepresentable {
     }
 
     func updateNSView(_ button: ReaderTitlebarActionButton, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: button)
         context.coordinator.action = action
         button.configure(
             systemImage: systemImage,

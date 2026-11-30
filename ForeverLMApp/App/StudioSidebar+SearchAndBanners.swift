@@ -358,6 +358,7 @@ extension StudioSidebar {
             .focused($isLazySourceListFocused)
             .focusEffectDisabled()
             .onKeyPress(keys: [.upArrow, .downArrow]) { press in
+                guard paneTabIsShown else { return .ignored }
                 moveLazySelection(
                     down: press.key == .downArrow,
                     extending: press.modifiers.contains(.shift),
@@ -367,7 +368,7 @@ extension StudioSidebar {
             }
             .onKeyPress(keys: [.delete, .deleteForward]) { _ in
                 let selection = windowState.sidebarSelectedSourceIDs
-                guard !selection.isEmpty else { return .ignored }
+                guard paneTabIsShown, !selection.isEmpty else { return .ignored }
                 requestSourceRemoval(selection)
                 return .handled
             }

@@ -1091,9 +1091,13 @@ struct MeetingRecordingPlayerView: NSViewRepresentable {
     }
 
     func updateNSView(_ view: AVPlayerView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view)
         context.coordinator.parent = self
         context.coordinator.attachPlayerIfNeeded(to: view)
         context.coordinator.seekIfNeeded()
+        // Kept behind another tab, the recording stops playing.
+        if !context.environment.studioPaneTabIsShown { view.player?.pause() }
     }
 
     static func dismantleNSView(_ view: AVPlayerView, coordinator: Coordinator) {

@@ -547,21 +547,48 @@ private struct StudioPaneIsLeadingKey: EnvironmentKey {
 /// seen, and every AppKit view it hosts hiding itself and giving up the key
 /// focus (`StudioKeptPaneTabs.apply`).
 enum StudioKeptPaneTabs {
-    static let places: Set<StudioCenterTab> = [.notepad]
+    static let places: Set<StudioCenterTab> = [.notepad, .chat, .reader, .artifacts, .library]
 
     /// Hides an AppKit view of a kept tab while its tab is behind another,
     /// and takes the keyboard from it: an invisible web view holding the
     /// first responder would take the typing meant for the tab in front.
+    ///
+    /// A hidden AppKit view draws nothing, takes no clicks or drops, and is
+    /// skipped by the shortcut routers (`ReaderShortcutRouter` and its
+    /// siblings ask `isHiddenOrHasHiddenAncestor`). Only a view this hid is
+    /// shown again, so a view that hides itself for its own reasons stays so.
     @MainActor
     static func apply(isShown: Bool, to view: NSView) {
-        let hidden = !isShown
-        guard view.isHidden != hidden else { return }
-        if hidden, let window = view.window,
+        if isShown {
+            guard hiddenHere.contains(view) else { return }
+            hiddenHere.remove(view)
+            view.isHidden = false
+            return
+        }
+        guard !view.isHidden else { return }
+        if let window = view.window,
            let responder = window.firstResponder as? NSView,
            responder === view || responder.isDescendant(of: view) {
             window.makeFirstResponder(nil)
         }
-        view.isHidden = hidden
+        hiddenHere.add(view)
+        view.isHidden = true
+    }
+
+    /// The views `apply` hid, held weakly.
+    @MainActor private static let hiddenHere = NSHashTable<NSView>.weakObjects()
+}
+
+/// A `.task` id that also changes when its pane tab comes forward or goes
+/// behind (`StudioKeptPaneTabs`): work a surface did when it was built runs
+/// again when it is shown, as it did when every switch rebuilt it.
+struct ShownKeyed<Value: Equatable>: Equatable {
+    let isShown: Bool
+    let value: Value
+
+    init(_ isShown: Bool, _ value: Value) {
+        self.isShown = isShown
+        self.value = value
     }
 }
 

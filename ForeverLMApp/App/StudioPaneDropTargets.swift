@@ -186,6 +186,8 @@ struct StudioDropCatcher: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: StudioDropCatcherView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: nsView)
         update(nsView)
     }
 

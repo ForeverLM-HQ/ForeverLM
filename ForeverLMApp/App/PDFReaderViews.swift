@@ -1471,6 +1471,8 @@ struct PDFKitInlineView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: PDFView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: nsView)
         context.coordinator.parent = self
         context.coordinator.readerWindowID = windowState?.id
         configureReferencePreview(context.coordinator.referencePreview)

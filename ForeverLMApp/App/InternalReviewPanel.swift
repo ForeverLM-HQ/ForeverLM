@@ -115,6 +115,7 @@ struct InternalReviewPanelContent: View {
     @Environment(StudioWindowState.self) var windowState: StudioWindowState?
     @Environment(\.openWindow) var openWindow
     @Environment(\.studioTitlebarBandHeight) var titlebarBandHeight
+    @Environment(\.studioPaneTabIsShown) var paneTabIsShown
     @WindowStorage(Prefs.Studio.zoomStep, default: UIZoom.defaultStep) var uiZoomStep
     let dragVisibility = StudioDragVisibility.shared
     /// The daily time budget, which is also the day's goal; the idle screen's
@@ -417,8 +418,12 @@ struct InternalReviewPanelContent: View {
 
     /// Whether this panel acts on the app-wide chat requests right now: it must
     /// be a primary panel, and the pending request must be for its window.
+    /// A chat kept behind another tab (`StudioKeptPaneTabs`) takes no
+    /// request meant for the chat on screen; it takes it when shown, as an
+    /// unmounted chat did when it was built.
     var acceptsGlobalRequests: Bool {
-        acceptsGlobalNavigationRequests
+        paneTabIsShown
+            && acceptsGlobalNavigationRequests
             && vm.chatPaneAcceptsGlobalRequests(ownerWindowID: ownerWindowID)
     }
 
@@ -654,10 +659,10 @@ struct InternalReviewPanelContent: View {
                 Task { await addSourceTokensToChatContext(tokens) }
             }
         }
-        .task(id: requestedResumeSessionID) {
+        .task(id: ShownKeyed(paneTabIsShown, requestedResumeSessionID)) {
             await resumeRequestedSessionIfNeeded()
         }
-        .task(id: vm.reviewChatResetRequestID) {
+        .task(id: ShownKeyed(paneTabIsShown, vm.reviewChatResetRequestID)) {
             guard acceptsGlobalRequests else { return }
             resetRequestedChatIfNeeded()
         }
@@ -667,25 +672,25 @@ struct InternalReviewPanelContent: View {
         .onChange(of: showsIdleWelcome) { _, isShown in
             if !isShown, !manager.isSearching, !canvasSuggestedQuestions.isEmpty { canvasSuggestedQuestions = [] }
         }
-        .task(id: vm.reviewChatAutoStartRequestID) {
+        .task(id: ShownKeyed(paneTabIsShown, vm.reviewChatAutoStartRequestID)) {
             guard acceptsGlobalRequests else { return }
             guard vm.reviewChatAutoStartRequestID != nil else { return }
             await startRequestedReviewChat()
             vm.reviewChatAutoStartRequestID = nil
         }
-        .task(id: vm.reviewSessionsRevealRequestID) {
+        .task(id: ShownKeyed(paneTabIsShown, vm.reviewSessionsRevealRequestID)) {
             guard acceptsGlobalRequests else { return }
             guard vm.reviewSessionsRevealRequestID != nil else { return }
             isSessionBrowserPresented = true
             vm.reviewSessionsRevealRequestID = nil
         }
-        .task(id: vm.readerSelectionExplanationRequest?.id) {
+        .task(id: ShownKeyed(paneTabIsShown, vm.readerSelectionExplanationRequest?.id)) {
             guard acceptsGlobalRequests else { return }
             await handleReaderSelectionExplanationRequest()
         }
         // Walk Through on a source: the chat beside the Reader plays its
         // walkthrough (walkthrough-design.md, "the panel becomes a chat").
-        .task(id: vm.readerWalkthroughPlayRequest?.revision) {
+        .task(id: ShownKeyed(paneTabIsShown, vm.readerWalkthroughPlayRequest?.revision)) {
             guard acceptsGlobalRequests else { return }
             await handleWalkthroughPlayRequest()
         }
@@ -787,7 +792,7 @@ struct InternalReviewPanelContent: View {
         .background {
             PageSelectionQuoteMirror { mirrorPageSelection($0) }
         }
-        .task(id: vm.pendingChatDocAttachment?.id) {
+        .task(id: ShownKeyed(paneTabIsShown, vm.pendingChatDocAttachment?.id)) {
             guard acceptsGlobalRequests else { return }
             guard let doc = vm.pendingChatDocAttachment else { return }
             manager.addContextDoc(doc)
@@ -796,7 +801,7 @@ struct InternalReviewPanelContent: View {
         // Cards of the canvas this chat sits beside (Add to Chat) join the
         // conversation it shows. A fresh chat asked for with them takes them
         // as it starts (`resetRequestedChatIfNeeded`), after it has cleared.
-        .task(id: vm.pendingChatCanvasCards?.id) {
+        .task(id: ShownKeyed(paneTabIsShown, vm.pendingChatCanvasCards?.id)) {
             guard acceptsGlobalRequests, vm.reviewChatResetRequestID == nil,
                   let handOff = vm.pendingChatCanvasCards,
                   windowState == nil || windowState?.id == handOff.windowID else { return }
@@ -914,10 +919,10 @@ struct InternalReviewPanelContent: View {
         // The day's goal clock runs while a memory chat is on screen here and
         // stops when it leaves, whether by closing, by switching chats, or by
         // the pane showing something else.
-        .onAppear { updateMemoryGoalPresence(sessionID: manager.currentSessionID) }
+        .onAppear { if paneTabIsShown { updateMemoryGoalPresence(sessionID: manager.currentSessionID) } }
         .onDisappear { MemoryReviewEngagementTracker.shared.dismiss(panel: memoryGoalPanelToken) }
         .onChange(of: manager.currentSessionID) { previousSessionID, sessionID in
-            updateMemoryGoalPresence(sessionID: sessionID)
+            if paneTabIsShown { updateMemoryGoalPresence(sessionID: sessionID) }
             leaveMemoryReviewFocusIfMovedOff(from: previousSessionID, to: sessionID)
             // The token outlives a send now, so it must not follow the learner
             // into another chat, nor may the reply it was about.
@@ -939,18 +944,31 @@ struct InternalReviewPanelContent: View {
                 .accessibilityIdentifier("mac.chatMemoryGoalCelebration")
             }
         }
-        .onDisappear {
-            dropTargetResetTask?.cancel()
-            manualDictationTranscriptionTask?.cancel()
-            manualDictationTranscriptionTask = nil
-            dictation.cancelRecording()
-            speech.stop()
+        .onDisappear { stopMediaAndDrops() }
+        // Kept behind another tab, the chat stops what a closed one stops:
+        // the microphone, reading aloud and the day's goal clock; shown
+        // again, the clock resumes as it did when the chat was built.
+        .onChange(of: paneTabIsShown) { _, isShown in
+            if isShown {
+                updateMemoryGoalPresence(sessionID: manager.currentSessionID)
+            } else {
+                stopMediaAndDrops()
+                MemoryReviewEngagementTracker.shared.dismiss(panel: memoryGoalPanelToken)
+            }
         }
         .onChange(of: dragVisibility.isDragging) { _, isDragging in
             guard !isDragging else { return }
             dropTargetResetTask?.cancel()
             isDropTargeted = false
         }
+    }
+
+    private func stopMediaAndDrops() {
+        dropTargetResetTask?.cancel()
+        manualDictationTranscriptionTask?.cancel()
+        manualDictationTranscriptionTask = nil
+        dictation.cancelRecording()
+        speech.stop()
     }
 
     /// Gutter the chat header keeps outside its reading column.

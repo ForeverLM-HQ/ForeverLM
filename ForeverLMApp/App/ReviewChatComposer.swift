@@ -140,7 +140,10 @@ struct ReviewChatComposerTextView: NSViewRepresentable {
 
         scrollView.documentView = textView
 
-        if autoFocus || focusRequestID != nil {
+        // A composer built behind another tab (`StudioKeptPaneTabs`) waits
+        // to be shown before it takes the keyboard.
+        context.coordinator.wasShown = context.environment.studioPaneTabIsShown
+        if (autoFocus || focusRequestID != nil), context.environment.studioPaneTabIsShown {
             DispatchQueue.main.async { [weak textView] in
                 textView?.window?.makeFirstResponder(textView)
             }
@@ -150,6 +153,8 @@ struct ReviewChatComposerTextView: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: scrollView)
         context.coordinator.text = $text
         context.coordinator.onSubmit = onSubmit
         context.coordinator.onCaretChange = onCaretChange
@@ -172,12 +177,21 @@ struct ReviewChatComposerTextView: NSViewRepresentable {
         textView.onPasteCardID = onPasteCardID
         textView.onRecallPrevious = onRecallPrevious
         textView.mentionPlugins = mentionPlugins
+        let isShown = context.environment.studioPaneTabIsShown
+        let cameForward = isShown && !context.coordinator.wasShown
+        context.coordinator.wasShown = isShown
         if context.coordinator.focusRequestID != focusRequestID {
             context.coordinator.focusRequestID = focusRequestID
-            if focusRequestID != nil {
+            if focusRequestID != nil, isShown {
                 DispatchQueue.main.async { [weak textView] in
                     textView?.window?.makeFirstResponder(textView)
                 }
+            }
+        } else if cameForward, autoFocus || focusRequestID != nil {
+            // Shown again from behind another tab: the keyboard comes back
+            // to it, as it did when the chat was built afresh.
+            DispatchQueue.main.async { [weak textView] in
+                textView?.window?.makeFirstResponder(textView)
             }
         }
         if textView.string != text {
@@ -215,6 +229,8 @@ struct ReviewChatComposerTextView: NSViewRepresentable {
         var text: Binding<String>
         var onSubmit: () -> Void
         var focusRequestID: UUID?
+        /// Whether its pane tab was in front at the last update.
+        var wasShown = true
         var onCaretChange: ((Int) -> Void)?
 
         init(

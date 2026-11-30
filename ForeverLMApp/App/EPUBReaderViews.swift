@@ -378,6 +378,8 @@ struct InlineTextReaderView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSScrollView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: nsView)
         guard var textView = nsView.documentView as? FindableTextView else { return }
         if (textView is ProseTextView) != (prose != nil) {
             context.coordinator.tearDownNoteHandling()
@@ -1565,6 +1567,8 @@ struct InlineEPUBReaderView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: webView)
         context.coordinator.parent = self
         context.coordinator.passageTracker.readerWindowID = windowState?.id
         chromeState?.bindNavigation(to: webView)

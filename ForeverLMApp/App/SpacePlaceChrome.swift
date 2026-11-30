@@ -114,6 +114,7 @@ struct SpaceSearchField: View {
     var focusRequest = 0
     var identifier = "space.search"
     @FocusState private var isFocused: Bool
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
 
     var body: some View {
         HStack(spacing: 6) {
@@ -144,6 +145,10 @@ struct SpaceSearchField: View {
             Capsule().strokeBorder(Color.primary.opacity(isFocused ? 0.22 : 0.12), lineWidth: 1)
         }
         .onChange(of: focusRequest) { _, _ in isFocused = true }
+        // Behind another tab (`StudioKeptPaneTabs`) it keeps no keyboard.
+        .onChange(of: paneTabIsShown) { _, isShown in
+            if !isShown { isFocused = false }
+        }
     }
 }
 
@@ -301,6 +306,8 @@ private struct SpaceMenuAnchorView: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: NSView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: nsView)
         anchor.view = nsView
     }
 }

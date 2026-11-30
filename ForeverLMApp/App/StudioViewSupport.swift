@@ -489,7 +489,10 @@ struct StudioWindowChrome: NSViewRepresentable {
 /// menus above it still work.
 struct WindowDragBlocker: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { WindowDragBlockerView() }
-    func updateNSView(_ nsView: NSView, context: Context) {}
+    func updateNSView(_ nsView: NSView, context: Context) {
+        // A Library kept behind another tab blocks no window drag.
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: nsView)
+    }
 }
 
 private final class WindowDragBlockerView: NSView {
@@ -770,6 +773,10 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
     /// Tabs whose × was clicked and whose pane has not swapped yet
     /// (`closeAfterStripDraws`).
     @State private var closingTabs = StudioClosingTabs()
+    /// Tabs just closed, by pane, kept mounted and hidden until the frame
+    /// showing their neighbour is on screen: taking a surface down (its web
+    /// views, its transcript) is not done in the frame the close answers in.
+    @State private var lingeringTabs: [UUID: Set<StudioCenterTab>] = [:]
     private let dragVisibility = StudioDragVisibility.shared
 
     private let dividerWidth = StudioCenterTabGroupSizing.dividerWidth
@@ -974,6 +981,20 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                 .onChange(of: group.openTabs) { _, open in
                     keptPaneTabs[group.id]?.formIntersection(open)
                 }
+                // The kept places in the strip that have not been shown yet
+                // (restored at launch, or the pane just made) are built
+                // behind the tab in front, one at a time once the pane has
+                // settled, so the first switch or close onto them is as
+                // instant as every later one.
+                .task(id: group.openTabs) {
+                    try? await Task.sleep(for: .seconds(1.5))
+                    for tab in group.openTabs where StudioKeptPaneTabs.places.contains(tab) {
+                        guard !Task.isCancelled else { return }
+                        guard keptPaneTabs[group.id]?.contains(tab) != true else { continue }
+                        keptPaneTabs[group.id, default: []].insert(tab)
+                        try? await Task.sleep(for: .milliseconds(400))
+                    }
+                }
             }
         } corner: { corner in
             StudioPaneSwapControl(
@@ -1037,11 +1058,17 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
     }
 
     /// What `group` mounts, in strip order: the tab in front, and each kept
-    /// place it has shown in this run that is still in its strip. A kept place
-    /// restored into the strip at launch waits until it is first shown.
+    /// place still in its strip (built behind the front tab once the pane
+    /// settles), then any tab just closed that has not been let go yet
+    /// (`closeAfterStripDraws`).
     private func mountedTabs(of group: StudioCenterTabGroups.Group) -> [StudioCenterTab] {
-        let kept = keptPaneTabs[group.id] ?? []
-        return group.openTabs.filter { $0 == group.activeTab || kept.contains($0) }
+        var kept = keptPaneTabs[group.id] ?? []
+        // The chat popped out into its own window draws there, on the same
+        // conversation; a second copy kept here would share its microphone.
+        if windowState.isChatPoppedOut { kept.remove(.chat) }
+        let mounted = group.openTabs.filter { $0 == group.activeTab || kept.contains($0) }
+        let lingering = (lingeringTabs[group.id] ?? []).filter { !mounted.contains($0) }
+        return mounted + StudioCenterTab.allCases.filter { lingering.contains($0) }
     }
 
     private func isEdge(_ target: StudioCenterTabDropTarget?) -> Bool {
@@ -1248,7 +1275,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                             // A close is never animated: the pane swaps at
                             // once, with no fade relaying out both surfaces.
                             onClose: {
-                                closeAfterStripDraws(Self.closingKey(chatTab: chatTab.id)) {
+                                closeAfterStripDraws(Self.closingKey(chatTab: chatTab.id), lingering: tab, in: group.id) {
                                     if !store.closeChatTab(chatTab.id) {
                                         vm.closeCenterTab(tab, fromGroup: group.id, in: windowState)
                                     }
@@ -1275,7 +1302,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                             vm.activateCenterTab(tab, in: windowState)
                         },
                         onClose: {
-                            closeAfterStripDraws(Self.closingKey(tab, in: group.id)) {
+                            closeAfterStripDraws(Self.closingKey(tab, in: group.id), lingering: tab, in: group.id) {
                                 vm.closeCenterTab(tab, fromGroup: group.id, in: windowState)
                             }
                         }
@@ -1364,22 +1391,43 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
     /// the whole surface coming forward (a Reader's document, a chat's
     /// transcript, the Space), runs only after that frame is on screen.
     ///
-    /// Two main-queue hops: the run loop services the main queue straight
-    /// after an event without drawing, but never twice in a row without
-    /// passing through its before-waiting observers, where SwiftUI and Core
-    /// Animation commit the strip.
-    private func closeAfterStripDraws(_ key: String, _ close: @escaping @MainActor () -> Void) {
+    /// `place` in `groupID` is the surface the close may take down: it stays
+    /// mounted, hidden, for as many hops again, so the frame that shows its
+    /// neighbour does not also pay for dismantling it.
+    private func closeAfterStripDraws(
+        _ key: String,
+        lingering place: StudioCenterTab,
+        in groupID: UUID,
+        _ close: @escaping @MainActor () -> Void
+    ) {
         guard !closingTabs.keys.contains(key) else { return }
         closingTabs.keys.insert(key)
         let closingTabs = closingTabs
+        let lingeringTabs = $lingeringTabs
+        Self.afterNextFrame {
+            lingeringTabs.wrappedValue[groupID, default: []].insert(place)
+            close()
+            // A close that changed nothing (the pane's last place where
+            // there is nowhere to go) shows its tab again.
+            closingTabs.keys.remove(key)
+            Self.afterNextFrame {
+                lingeringTabs.wrappedValue[groupID]?.remove(place)
+                if lingeringTabs.wrappedValue[groupID]?.isEmpty == true {
+                    lingeringTabs.wrappedValue[groupID] = nil
+                }
+            }
+        }
+    }
+
+    /// Runs `work` once the run loop has committed the current frame: two
+    /// main-queue hops, since it services the main queue straight after an
+    /// event without drawing, but never twice in a row without passing
+    /// through the before-waiting observers where SwiftUI and Core Animation
+    /// commit.
+    private static func afterNextFrame(_ work: @escaping @MainActor () -> Void) {
         DispatchQueue.main.async {
             DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    close()
-                    // A close that changed nothing (the pane's last place
-                    // where there is nowhere to go) shows its tab again.
-                    closingTabs.keys.remove(key)
-                }
+                MainActor.assumeIsolated { work() }
             }
         }
     }

@@ -436,6 +436,8 @@ struct TitlebarBandHitSurface: NSViewRepresentable {
     }
 
     func updateNSView(_ view: TitlebarBandHitSurfaceView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view)
         view.action = action
         view.menuProvider = menu
         view.dragDestination = dragDestination

@@ -1287,7 +1287,7 @@ final class ReaderShortcutRouter {
     /// reader registered later in the same window.
     func handlers(for window: NSWindow?) -> Handlers? {
         guard let window else { return nil }
-        return entries.first { $0.window === window && $0.anchor != nil && $0.isPrimaryCandidate }?.handlers()
+        return entries.first { $0.window === window && $0.anchor?.isHiddenOrHasHiddenAncestor == false && $0.isPrimaryCandidate }?.handlers()
     }
 
     /// Cmd+F goes to the surface that has keyboard focus when one does — a Doc
@@ -1338,7 +1338,7 @@ final class ReaderShortcutRouter {
             return nil
         }
         guard let entry = entries.first(where: { $0.id == claim.entryID && $0.window === window }),
-              let anchor = entry.anchor, anchor.window === window else { return nil }
+              let anchor = entry.anchor, anchor.window === window, !anchor.isHiddenOrHasHiddenAncestor else { return nil }
         return entry.handlers()
     }
 
@@ -1376,7 +1376,7 @@ final class ReaderShortcutRouter {
     private func entry(at windowPoint: CGPoint, in window: NSWindow?) -> Entry? {
         guard let window else { return nil }
         for entry in entries where entry.window === window {
-            guard let anchor = entry.anchor, anchor.window === window else { continue }
+            guard let anchor = entry.anchor, anchor.window === window, !anchor.isHiddenOrHasHiddenAncestor else { continue }
             let anchorRect = anchor.convert(anchor.bounds, to: nil)
             if !anchorRect.isEmpty, anchorRect.contains(windowPoint) {
                 return entry
@@ -1444,6 +1444,8 @@ struct ReaderShortcutTarget: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: AnchorView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: nsView)
         context.coordinator.handlers = currentHandlers
     }
 
@@ -1498,7 +1500,7 @@ final class SourceSearchShortcutRouter {
         // to the window that actually hosts a registered sidebar.
         var window = NSApp.keyWindow
         while let current = window,
-              !entries.contains(where: { $0.window === current && $0.anchor != nil }),
+              !entries.contains(where: { $0.window === current && $0.anchor?.isHiddenOrHasHiddenAncestor == false }),
               let parent = current.parent {
             window = parent
         }
@@ -1514,7 +1516,7 @@ final class SourceSearchShortcutRouter {
     func noteMouseDown(at windowPoint: CGPoint, in window: NSWindow?) {
         guard let window, claimedWindow === window else { return }
         let insideSources = entries.contains { entry in
-            guard entry.window === window, let anchor = entry.anchor, anchor.window === window else { return false }
+            guard entry.window === window, let anchor = entry.anchor, anchor.window === window, !anchor.isHiddenOrHasHiddenAncestor else { return false }
             let anchorRect = anchor.convert(anchor.bounds, to: nil)
             return !anchorRect.isEmpty && windowPoint.x >= anchorRect.minX && windowPoint.x <= anchorRect.maxX
         }
@@ -1542,7 +1544,7 @@ final class SourceSearchShortcutRouter {
     /// The sidebar registered in `window`, regardless of focus (Shift+Cmd+F).
     func handler(for window: NSWindow?) -> (() -> Void)? {
         guard let window else { return nil }
-        return entries.first { $0.window === window && $0.anchor != nil }?.reveal
+        return entries.first { $0.window === window && $0.anchor?.isHiddenOrHasHiddenAncestor == false }?.reveal
     }
 
     /// The sidebar registered in `window`, only when the window's first
@@ -1552,7 +1554,7 @@ final class SourceSearchShortcutRouter {
     func focusedHandler(for window: NSWindow?) -> (() -> Void)? {
         guard let window else { return nil }
         for entry in entries where entry.window === window {
-            guard let anchor = entry.anchor, anchor.window === window else { continue }
+            guard let anchor = entry.anchor, anchor.window === window, !anchor.isHiddenOrHasHiddenAncestor else { continue }
             if firstResponderIsInside(anchor: anchor, window: window) {
                 return entry.reveal
             }
@@ -1609,6 +1611,8 @@ struct SourceSearchShortcutTarget: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: ReaderShortcutTarget.AnchorView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: nsView)
         context.coordinator.reveal = reveal
     }
 
@@ -1693,7 +1697,7 @@ final class ChatZoomShortcutRouter {
     func clickedKeyboardHandlers(for window: NSWindow?) -> Handlers? {
         guard let window, lastClickWindow === window else { return nil }
         for entry in entries where entry.window === window && entry.capturesKeyboard {
-            guard let anchor = entry.anchor, anchor.window === window else { continue }
+            guard let anchor = entry.anchor, anchor.window === window, !anchor.isHiddenOrHasHiddenAncestor else { continue }
             let rect = anchor.convert(anchor.bounds, to: nil)
             if !rect.isEmpty, rect.contains(lastClickPoint) { return entry.handlers() }
         }
@@ -1714,7 +1718,7 @@ final class ChatZoomShortcutRouter {
     func handlers(at windowPoint: CGPoint, in window: NSWindow?) -> Handlers? {
         guard let window else { return nil }
         for entry in entries where entry.window === window {
-            guard let anchor = entry.anchor, anchor.window === window else { continue }
+            guard let anchor = entry.anchor, anchor.window === window, !anchor.isHiddenOrHasHiddenAncestor else { continue }
             let anchorRect = anchor.convert(anchor.bounds, to: nil)
             if !anchorRect.isEmpty, anchorRect.contains(windowPoint) {
                 return entry.handlers()
@@ -1728,7 +1732,7 @@ final class ChatZoomShortcutRouter {
     func resetAll(in window: NSWindow?) {
         guard let window else { return }
         for entry in entries where entry.window === window {
-            guard let anchor = entry.anchor, anchor.window === window else { continue }
+            guard let anchor = entry.anchor, anchor.window === window, !anchor.isHiddenOrHasHiddenAncestor else { continue }
             entry.handlers().reset()
         }
     }
@@ -1770,6 +1774,8 @@ struct ChatZoomShortcutTarget: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: ReaderShortcutTarget.AnchorView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: nsView)
         context.coordinator.handlers = currentHandlers
     }
 
