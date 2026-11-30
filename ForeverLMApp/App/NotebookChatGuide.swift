@@ -23,7 +23,7 @@ struct NotebookChatGuideHeading: View {
             }
                 .accessibilityHidden(true)
             Text(title)
-                .font(.system(size: 24, weight: .medium, design: .serif))
+                .font(.system(size: 24, weight: .medium))
                 .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let summary {

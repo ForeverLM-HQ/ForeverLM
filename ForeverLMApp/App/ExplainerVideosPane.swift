@@ -375,7 +375,7 @@ struct ExplainerVideoDetailView: View {
                 .foregroundStyle(.secondary)
                 .kerning(0.8)
             Text(video.title)
-                .font(.system(size: 22, weight: .semibold, design: .serif))
+                .font(.system(size: 22, weight: .semibold))
                 .textSelection(.enabled)
             if let manifest = located?.manifest {
                 Text(detailLine(manifest))
@@ -418,7 +418,7 @@ struct ExplainerVideoDetailView: View {
                             .frame(width: 20, alignment: .trailing)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(scene.narration)
-                                .font(.system(size: 15, design: .serif))
+                                .font(.system(size: 15))
                                 .textSelection(.enabled)
                             Text(scene.visual)
                                 .font(.system(size: 12))
@@ -431,7 +431,7 @@ struct ExplainerVideoDetailView: View {
             .frame(maxWidth: 720, alignment: .leading)
         } else if let script = video.content, !script.isEmpty {
             Text(script)
-                .font(.system(size: 15, design: .serif))
+                .font(.system(size: 15))
                 .textSelection(.enabled)
                 .frame(maxWidth: 720, alignment: .leading)
         }

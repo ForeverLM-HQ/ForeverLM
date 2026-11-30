@@ -143,7 +143,7 @@ struct WelcomeStory: View {
             Text("How much of it do you actually remember?")
                 .opacity(beat == .question ? 1 : 0)
         }
-        .font(.system(size: 26, weight: .semibold, design: .rounded))
+        .font(.system(size: 26, weight: .semibold))
         .multilineTextAlignment(.center)
         .position(x: Self.stageSize.width / 2, y: 22)
     }
@@ -154,7 +154,7 @@ struct WelcomeStory: View {
         let isDay = beat == .day
         return ZStack(alignment: .topLeading) {
             Text(isDay ? Self.clockText(clock) : "A week later")
-                .font(.system(size: 15, weight: .medium, design: .rounded))
+                .font(.system(size: 15, weight: .medium))
                 .monospacedDigit()
                 .foregroundStyle(.secondary)
                 .contentTransition(.numericText())
@@ -273,7 +273,7 @@ struct WelcomeStory: View {
         VStack(spacing: 14) {
             ForeverLMMark(width: 150, motion: .drifting)
             Text("Learn frictionlessly.")
-                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .font(.system(size: 30, weight: .bold))
             Text("Everything you read, hear and watch, right at your fingertips.")
                 .font(.title3)
                 .foregroundStyle(.secondary)
@@ -337,7 +337,7 @@ struct WelcomeStory: View {
     private var howItWorks: some View {
         VStack(alignment: .leading, spacing: 26) {
             Text("Here’s how it works.")
-                .font(.system(size: 30, weight: .bold, design: .rounded))
+                .font(.system(size: 30, weight: .bold))
                 .frame(maxWidth: .infinity)
             promise(
                 icon: Self.rememberIcon,
@@ -358,7 +358,7 @@ struct WelcomeStory: View {
             // 2026-10-10): free, MCP included; a price only
             // while the account server sells one.
             Text(EarlyUserDealOffer.welcomeLine(access: ManagedAI.appAccess))
-                .font(.system(size: 17, weight: .semibold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold))
                 .frame(maxWidth: .infinity)
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("welcome.price")
@@ -383,7 +383,7 @@ struct WelcomeStory: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
+                    .font(.system(size: 17, weight: .semibold))
                 Text(text)
                     .font(.body)
                     .foregroundStyle(.secondary)

@@ -433,7 +433,7 @@ extension InternalReviewPanelContent {
             // The greeting alone, with no subtitle: the day's plan is the first
             // suggestion under the composer.
             Text(idleGreetingTitle)
-                .font(.system(size: 24, weight: .medium, design: .serif))
+                .font(.system(size: 24, weight: .medium))
                 // Notebook titles run longer than "Good afternoon".
                 .multilineTextAlignment(.center)
                 .lineLimit(2)

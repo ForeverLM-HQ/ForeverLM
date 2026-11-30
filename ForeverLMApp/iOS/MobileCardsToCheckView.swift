@@ -344,7 +344,7 @@ struct MobileCardsToCheckList<Header: View>: View {
         let shown = isOpen(card)
         return VStack(alignment: .leading, spacing: 0) {
             Text(card.face.front.cardFaceText())
-                .font(.system(size: frontSize, weight: .regular, design: .serif))
+                .font(.system(size: frontSize, weight: .regular))
                 .foregroundStyle(shown ? Color.secondary : Color.primary)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)

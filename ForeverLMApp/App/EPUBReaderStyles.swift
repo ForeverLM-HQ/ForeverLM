@@ -18,7 +18,7 @@ enum EPUBReaderStyles {
         -webkit-text-size-adjust: 100%;
     }
     body {
-        font-family: Georgia, 'Times New Roman', serif;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
         font-size: 18px;
         line-height: 1.66;
         box-sizing: border-box !important;
@@ -135,7 +135,7 @@ enum EPUBReaderStyles {
         line-height: 0.82 !important;
         margin: 0.08em 0.1em 0 0 !important;
         padding: 0 !important;
-        font-family: Georgia, 'Times New Roman', serif !important;
+        font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif !important;
     }
     .small { font-variant: small-caps; letter-spacing: 0.02em; }
     blockquote {

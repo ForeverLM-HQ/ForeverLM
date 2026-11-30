@@ -773,7 +773,7 @@ actor MCPOAuthProvider {
               box-shadow: 0 1px 4px rgba(0,0,0,0.15);
             }
             h1 {
-              font-family: "Iowan Old Style", "Palatino", Georgia, "Times New Roman", serif;
+              font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
               font-size: 1.75rem;
               font-weight: 600;
               margin: 0 0 0.6rem;

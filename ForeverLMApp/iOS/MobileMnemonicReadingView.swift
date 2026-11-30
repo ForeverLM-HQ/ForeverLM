@@ -362,9 +362,9 @@ struct MobileMnemonicReadingView: View {
     /// A question Next asked for whose source was still being read.
     @State private var pendingScrollTarget: String?
 
-    /// The Reader's body, Georgia at 18 points, and its spacing, scaled
+    /// The Reader's body, the system font at 18 points, and its spacing, scaled
     /// with Dynamic Type.
-    private static let bodyFont = Font.custom("Georgia", size: 18, relativeTo: .body)
+    private static let bodyFont = Font.system(size: 18)
     @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 8
     @ScaledMetric(relativeTo: .body) private var paragraphGap: CGFloat = 14
 
@@ -435,7 +435,7 @@ struct MobileMnemonicReadingView: View {
                 .textCase(.uppercase)
                 .foregroundStyle(MobileMnemonicReadingHue.glyph)
             Text(model.reading?.title ?? artifact.title)
-                .font(.system(.title, design: .serif).weight(.medium))
+                .font(.system(.title).weight(.medium))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             ViewThatFits(in: .horizontal) {
@@ -553,7 +553,7 @@ struct MobileMnemonicReadingView: View {
     private func sourceHeading(sourceID: String, title: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: MobileDesign.Spacing.small) {
             Text(title)
-                .font(.system(.title2, design: .serif).weight(.semibold))
+                .font(.system(.title2).weight(.semibold))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
@@ -598,7 +598,7 @@ struct MobileMnemonicReadingView: View {
             .padding(.bottom, paragraphGap / 2)
         case .figure:
             Text(block.text)
-                .font(.custom("Georgia", size: 16, relativeTo: .body).italic())
+                .font(.system(size: 16).italic())
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, paragraphGap)
@@ -612,7 +612,7 @@ struct MobileMnemonicReadingView: View {
         }
     }
 
-    /// A paragraph in the Reader's face: Georgia, its inline Markdown drawn.
+    /// A paragraph in the Reader's face, the system font: its inline Markdown drawn.
     private func prose(_ text: String) -> some View {
         Text(Self.inline(text))
             .font(Self.bodyFont)

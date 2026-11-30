@@ -327,7 +327,7 @@ struct MemoryPane: View {
                 Color.clear.frame(height: 1)
             } else if today > 0 {
                 Text("\(today)")
-                    .font(.system(size: 56, weight: .regular, design: .serif))
+                    .font(.system(size: 56, weight: .regular))
                     .monospacedDigit()
                 Text(today == 1 ? "card today" : "cards today")
                     .font(.callout.weight(.medium))
@@ -345,11 +345,11 @@ struct MemoryPane: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text("Today's review is done")
-                    .font(.system(size: 19, weight: .regular, design: .serif))
+                    .font(.system(size: 19, weight: .regular))
                     .padding(.top, 4)
             } else {
                 Text("Nothing due today")
-                    .font(.system(size: 19, weight: .regular, design: .serif))
+                    .font(.system(size: 19, weight: .regular))
                     .foregroundStyle(.secondary)
             }
         }
@@ -639,7 +639,7 @@ struct MemoryPane: View {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(wording(of: card))
-                        .font(.system(size: 14.5, design: .serif))
+                        .font(.system(size: 14.5))
                         .foregroundStyle(.primary)
                         .lineLimit(3)
                         .multilineTextAlignment(.leading)

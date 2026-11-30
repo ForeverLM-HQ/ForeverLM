@@ -1031,7 +1031,7 @@ struct MobileCardReviewScreen: View {
         return VStack(alignment: .leading, spacing: 0) {
             let front = CardVisualization.split(card.prompt)
             Text(front.words.cardFaceText())
-                .font(.system(size: frontSize, weight: .regular, design: .serif))
+                .font(.system(size: frontSize, weight: .regular))
                 .foregroundStyle(shown ? Color.secondary : Color.primary)
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
@@ -1351,7 +1351,7 @@ struct MobileCardReviewScreen: View {
     private func endCard(_ sitting: MemoryCardSitting) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(sitting.isRepeat ? "Forgotten cards, again" : "That's the round")
-                .font(.system(.title, design: .serif))
+                .font(.system(.title))
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
             Text(MobileCardReviewCopy.roundSummary(
@@ -1438,7 +1438,7 @@ struct MobileCardReviewScreen: View {
                 VStack(spacing: MobileDesign.Spacing.xLarge) {
                     VStack(spacing: MobileDesign.Spacing.small) {
                         Text(emptyTitle)
-                            .font(.system(.title2, design: .serif))
+                            .font(.system(.title2))
                             .accessibilityAddTraits(.isHeader)
                         Text(emptyDescription)
                             .font(.callout)

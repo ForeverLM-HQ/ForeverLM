@@ -18,7 +18,7 @@ enum MemoryCardMetrics {
     /// The answer's size.
     static let backSize: CGFloat = 18
     /// The question, large, in the review's serif.
-    static let frontFont = Font.system(size: frontSize, weight: .regular, design: .serif)
+    static let frontFont = Font.system(size: frontSize, weight: .regular)
     static let backFont = Font.system(size: backSize)
     /// A card in the review is never shorter than this, so a short question
     /// sits in the middle of a card rather than on a strip of one.

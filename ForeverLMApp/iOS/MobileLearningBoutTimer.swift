@@ -189,7 +189,7 @@ struct MobileLearningBoutCard: View {
                 .foregroundStyle(tint(phase))
             if let endsAt = clock(bout, phase: phase), endsAt > Date() {
                 Text(timerInterval: Date()...endsAt, countsDown: true)
-                    .font(.system(size: 34, weight: .semibold, design: .rounded))
+                    .font(.system(size: 34, weight: .semibold))
                     .monospacedDigit()
             }
             Text(bout.title)

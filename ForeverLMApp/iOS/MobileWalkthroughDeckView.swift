@@ -297,7 +297,7 @@ struct MobileWalkthroughDeckView: View {
                     .foregroundStyle(.secondary)
 
                 Text(deck.title.isEmpty ? source.title : deck.title)
-                    .font(.system(.title, design: .serif).weight(.semibold))
+                    .font(.system(.title).weight(.semibold))
                     .fixedSize(horizontal: false, vertical: true)
 
                 if !deck.title.isEmpty, deck.title != source.title {
@@ -357,7 +357,7 @@ struct MobileWalkthroughDeckView: View {
                     .accessibilityHidden(true)
 
                 Text(source.title)
-                    .font(.system(.title3, design: .serif).weight(.semibold))
+                    .font(.system(.title3).weight(.semibold))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -771,7 +771,7 @@ private struct MobileWalkthroughRecapCard: View {
                     .foregroundStyle(.secondary)
                     .textSelection(.disabled)
                 Text(claim)
-                    .font(.system(.title2, design: .serif).weight(.medium))
+                    .font(.system(.title2).weight(.medium))
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)

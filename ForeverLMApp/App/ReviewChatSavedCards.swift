@@ -259,7 +259,7 @@ struct ReviewChatSavedCardsView: View {
             .frame(minHeight: 16)
             .padding(.bottom, 8)
             Text(card.face.front.cardFaceText())
-                .font(.system(size: 15, design: .serif))
+                .font(.system(size: 15))
                 .foregroundStyle(.primary)
                 .fixedSize(horizontal: false, vertical: true)
             if !card.face.frontImages.isEmpty {

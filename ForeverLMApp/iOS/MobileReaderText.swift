@@ -314,7 +314,7 @@ enum MobileReaderText {
             -webkit-text-size-adjust: none;
         }
         body {
-            font-family: Georgia, 'Times New Roman', serif;
+            font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Helvetica Neue', sans-serif;
             font-size: var(--flm-body-size);
             line-height: 1.6;
             color: var(--flm-text);

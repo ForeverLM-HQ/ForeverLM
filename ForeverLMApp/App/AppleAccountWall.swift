@@ -49,7 +49,7 @@ struct AppleAccountWall: View {
                 // The title and Apple's button say everything the wall needs to;
                 // the product owner cut the explanatory sentence under it as too wordy.
                 Text("Sign in to \(ForeverLMRuntimeIdentity.displayName)")
-                    .font(.system(size: 26, weight: .bold, design: .rounded))
+                    .font(.system(size: 26, weight: .bold))
             }
 
             VStack(spacing: 10) {
@@ -189,7 +189,7 @@ struct AppLockWall: View {
                 ForeverLMMark(width: 96, motion: .still)
                     .frame(height: 62)
                 Text(Self.title)
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.system(size: 24, weight: .bold))
                     .multilineTextAlignment(.center)
                 Text(Self.message)
                     .font(.callout)

@@ -411,7 +411,7 @@ private struct MCPAuthorizationApprovalSheet: View {
 
             VStack(spacing: 2) {
                 Text(request.matchCode)
-                    .font(.system(size: 42, weight: .bold, design: .rounded))
+                    .font(.system(size: 42, weight: .bold))
                     .monospacedDigit()
 
                 Text("Your browser shows this same code.")

@@ -269,7 +269,7 @@ private struct KnowledgeMapReviewCard: View {
                 if sitting.isRepeat { tag("AGAIN", tint: .secondary, help: "Asked again; the first answer stands") }
             }
             Text(card.prompt.cardFaceText())
-                .font(.system(size: 17, design: .serif))
+                .font(.system(size: 17))
                 .foregroundStyle(sitting.isAnswerShown ? Color.secondary : Color.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityIdentifier("knowledgeMap.review.prompt")
@@ -388,7 +388,7 @@ private struct KnowledgeMapReviewCard: View {
         let count = sitting.cardCount
         return VStack(alignment: .leading, spacing: 12) {
             Text(sitting.isRepeat ? "Forgotten cards, again" : "That\u{2019}s the round")
-                .font(.system(size: 17, design: .serif))
+                .font(.system(size: 17))
                 .textSelection(.disabled)
             Text("\(count) reviewed \u{00B7} \(forgotten) forgotten")
                 .font(.callout)

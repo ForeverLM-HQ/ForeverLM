@@ -1337,7 +1337,7 @@ private struct MobileBookChapterThumbnail: View {
         VStack(spacing: 4) {
             if let chapterNumber {
                 Text(chapterNumber.formatted())
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
+                    .font(.system(size: 15, weight: .semibold))
                     .monospacedDigit()
             } else {
                 Image(systemName: "text.alignleft")
@@ -1403,7 +1403,7 @@ private struct MobilePaperThumbnail: View {
                 .font(.system(size: 13, weight: .medium))
 
             Text(yearLabel)
-                .font(.system(size: 8, weight: .semibold, design: .rounded))
+                .font(.system(size: 8, weight: .semibold))
                 .monospacedDigit()
                 .lineLimit(1)
         }

@@ -543,7 +543,7 @@ struct MobileMemoryReviewMessageRow: View {
                     Text(message.content)
                 }
             }
-            .font(isOpening ? .system(.title3, design: .serif) : .body)
+            .font(isOpening ? .system(.title3) : .body)
             .textSelection(.enabled)
             .padding(message.role == .learner ? MobileDesign.Spacing.medium : 0)
             .background(

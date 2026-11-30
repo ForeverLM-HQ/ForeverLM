@@ -2332,7 +2332,7 @@ struct ReaderIdleHero: View {
                 .foregroundStyle(.tertiary)
             VStack(spacing: 4) {
                 Text(title)
-                    .font(.system(size: 19, weight: .medium, design: .serif))
+                    .font(.system(size: 19, weight: .medium))
                 Text(subtitle)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)

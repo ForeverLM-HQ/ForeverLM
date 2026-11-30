@@ -1527,7 +1527,7 @@ struct PaperReadingViewPane: View {
 
     private func paragraph(_ row: Row) -> some View {
         Text(row.text)
-            .font(.system(size: row.isHeading ? bodySize * 1.15 : bodySize, weight: row.isHeading ? .semibold : .regular, design: .serif))
+            .font(.system(size: row.isHeading ? bodySize * 1.15 : bodySize, weight: row.isHeading ? .semibold : .regular))
             .lineSpacing(bodySize * 0.35)
             .textSelection(.enabled)
             .fixedSize(horizontal: false, vertical: true)

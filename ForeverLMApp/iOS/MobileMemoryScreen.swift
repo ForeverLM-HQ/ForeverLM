@@ -263,7 +263,7 @@ struct MobileMemoryScreen: View {
                 Color.clear.frame(height: 1)
             } else if today > 0 {
                 Text("\(today)")
-                    .font(.system(size: deckCountSize, weight: .regular, design: .serif))
+                    .font(.system(size: deckCountSize, weight: .regular))
                     .monospacedDigit()
                 Text(MobileMemoryScreenCopy.deckCaption(today: today))
                     .font(.callout.weight(.medium))
@@ -281,11 +281,11 @@ struct MobileMemoryScreen: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(MobileMemoryScreenCopy.emptyDeckTitle(state: state))
-                    .font(.system(.title3, design: .serif))
+                    .font(.system(.title3))
                     .padding(.top, 4)
             } else {
                 Text(MobileMemoryScreenCopy.emptyDeckTitle(state: state))
-                    .font(.system(.title3, design: .serif))
+                    .font(.system(.title3))
                     .foregroundStyle(.secondary)
             }
         }

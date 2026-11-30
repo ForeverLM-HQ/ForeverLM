@@ -18,7 +18,7 @@ struct MemoryKeycap: View {
 
     var body: some View {
         Text(key)
-            .font(.system(size: 10, weight: .semibold, design: .rounded))
+            .font(.system(size: 10, weight: .semibold))
             .foregroundStyle(.secondary)
             .padding(.horizontal, 4)
             .frame(minWidth: 18, minHeight: 18)

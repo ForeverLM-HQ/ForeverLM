@@ -1515,7 +1515,7 @@ struct SpaceTeamMark: View {
 
     var body: some View {
         Text(String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)).uppercased())
-            .font(.system(size: 9, weight: .bold, design: .rounded))
+            .font(.system(size: 9, weight: .bold))
             .foregroundStyle(.secondary)
             .frame(width: 15, height: 15)
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4, style: .continuous))

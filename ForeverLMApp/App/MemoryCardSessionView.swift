@@ -774,7 +774,7 @@ struct MemoryCardSessionView: View {
         let waiting = session.waitingCards.count
         return VStack(alignment: .leading, spacing: 0) {
             Text(endTitle)
-                .font(.system(size: 28, weight: .regular, design: .serif))
+                .font(.system(size: 28, weight: .regular))
             Text(endSummary)
                 .font(.callout)
                 .foregroundStyle(.secondary)

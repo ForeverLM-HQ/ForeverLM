@@ -784,7 +784,7 @@ struct MemoryReviewTopicQuestion<Faces: View>: View {
             }
             if !question.isEmpty {
                 Self.markdown(question)
-                    .zoomedSystemFont(size: isLarge ? 20 : 13, weight: .medium, design: .serif)
+                    .zoomedSystemFont(size: isLarge ? 20 : 13, weight: .medium)
                     .lineSpacing(isLarge ? 4 : 2)
                     .foregroundStyle(isLarge ? Color.primary : Color.secondary)
                     .fixedSize(horizontal: false, vertical: true)

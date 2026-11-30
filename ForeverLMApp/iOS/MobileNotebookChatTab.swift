@@ -491,7 +491,7 @@ private struct MobileNotebookGuide: View {
                 .accessibilityHidden(true)
                 .padding(.bottom, MobileDesign.Spacing.xSmall)
                 Text(NotebookTitle(notebook.title).text)
-                    .font(.system(.title2, design: .serif, weight: .medium))
+                    .font(.system(.title2, weight: .medium))
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
