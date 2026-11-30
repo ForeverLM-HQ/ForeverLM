@@ -14,6 +14,9 @@ extension InternalReviewPanelContent {
         // "Searching your library" line flashing under a conversation the learner
         // just opened describes work nobody asked for.
         guard !manager.isResumingSession else { return false }
+        // Attaching a source borrows it too, and is no turn either: the chip
+        // arriving is the feedback (`isChangingContextSources`).
+        guard !manager.isChangingContextSources else { return false }
         return manager.isPreparingGeneration || manager.isSearching || manager.isGenerating
     }
 

@@ -11,6 +11,12 @@ final class ReviewSessionManager {
 
     var sessionActive = false
     var isSearching = false
+    /// Sources are being attached to or detached from this chat (a `/source`
+    /// pick, a drop, an Undo). It rides along with `isSearching` so every busy
+    /// guard holds, and exists separately so the chat does not dress it as a
+    /// turn: an empty chat keeps its welcome screen and no "Searching" line
+    /// flashes, since the source chip arriving is its own feedback.
+    var isChangingContextSources = false
     /// Today's memory review is being prepared live — ideas extracted and the
     /// planner called — because nobody prepared it ahead of time. It rides
     /// along with `isSearching` so every busy guard holds, and exists

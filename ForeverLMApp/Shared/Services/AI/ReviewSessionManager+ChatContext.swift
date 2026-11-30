@@ -18,6 +18,8 @@ extension ReviewSessionManager {
         }
 
         isSearching = true
+        isChangingContextSources = true
+        defer { isChangingContextSources = false }
         await refreshSourceContextBudgetFromSelectedModel()
         let requestedContext = await loadSourceContext(from: articlesToLoad)
 
@@ -342,6 +344,8 @@ extension ReviewSessionManager {
         activeArticles = remainingArticles
 
         isSearching = true
+        isChangingContextSources = true
+        defer { isChangingContextSources = false }
         let context = await loadSourceContext(from: remainingArticles)
         foundSources = context.sources
         sourceManifest = context.manifest

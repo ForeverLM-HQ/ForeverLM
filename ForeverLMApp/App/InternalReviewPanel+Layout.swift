@@ -49,7 +49,10 @@ extension InternalReviewPanelContent {
         // `ReviewChatTranscriptStack`.
         manager.chatMessageCount > 0
             || manager.isPreparingGeneration
-            || manager.isSearching
+            // Attaching a source to a new chat is not a turn: the welcome
+            // screen stays and the chip appears, rather than the page
+            // swapping to an empty transcript and back.
+            || (manager.isSearching && !manager.isChangingContextSources)
             || manager.isGenerating
             // Walk Through pressed in an empty chat: the wait for the first
             // step belongs under a working line, not behind the New chat
