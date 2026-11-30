@@ -33,6 +33,25 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.0.24 (build 342) — 2026-11-30
+
+**Highlights:**
+- **Tabs stay loaded behind each other.**
+- **Chat on a card.**
+- **One font everywhere.**
+
+- **Tabs stay loaded behind each other.** Closing or switching a tab now just brings the next one forward: a Reader, a chat, the Space, the Library and every other place appear as you left them instead of loading again. A tab's × answers at once, and whatever plays in a hidden tab pauses until you come back (the Browser keeps playing, as a browser does).
+- **Drag the tab in front to one half of the window to split it there.** Only the blue box for where it will land shows while you drag.
+- **Chat on a card.** Once a card's answer shows, **Chat** (C) opens a chat beside the review with the card waiting under the composer; press **Quiz Me** or ask your own question. It replaces Go Deeper. **Edit Card…** is in the card's ⋯ menu at every point of its review.
+- **A paper's story card opens beat by beat:** the problem, what they did, what they found, what it means, one at a time with Space or a click.
+- **Make Card on a bullet in a Doc or Daily Note** starts a card from your own note, the bullet as the question and the bullets under it as the answer.
+- **Delete Card in Cards to Check,** in the card's ⋯ and right-click menus; Back undoes it.
+- **The chat's + menu names each open item** instead of “Add 2 Open Items”, so you can add just the one you want.
+- **One font everywhere.** The serif and rounded faces on cards, Memory, the Welcome story and the EPUB reader are now the same system font as the rest of the app.
+- **Every ⋯, right-click and pop-up menu draws grey rows,** not the system's blue.
+- **The AI model lists no longer show tokens per second.**
+- **Fixed: adding a source to a new chat flashed a working transcript** before the chip appeared.
+
 ## 1.0.23 (build 341) — 2026-11-28
 
 **Highlights:**
