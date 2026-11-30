@@ -6911,6 +6911,9 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## 1.0.25 (build 343) — 2026-11-30
 
+**Highlights:**
+- **`code` in your own chat message shows as code.**
+
 - **`code` in your own chat message shows as code.** Words between backticks are drawn in the code face, as replies draw them, and a ```-fenced run as a small code block.
 
 ## 1.0.24 (build 342) — 2026-11-30
