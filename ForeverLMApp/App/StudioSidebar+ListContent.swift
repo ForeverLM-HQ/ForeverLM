@@ -134,23 +134,30 @@ extension StudioSidebar {
                 }
             }
 
-            if sidebar.sidebarTab == .papers {
+            if sidebar.sidebarTab == .papers || sidebar.sidebarTab == .articles {
                 Section {
                     Button {
+                        let asArticles = sidebar.sidebarTab == .articles
                         Task {
                             let urls = await FilePanel.open { panel in
                                 panel.allowedContentTypes = [.pdf]
                                 panel.allowsMultipleSelection = true
-                                panel.message = "Select one or more paper PDFs to import"
+                                panel.message = asArticles
+                                    ? "Select one or more PDFs to import as articles"
+                                    : "Select one or more paper PDFs to import"
                             }
                             guard !urls.isEmpty else { return }
                             var failures: [String] = []
                             for url in urls {
                                 do {
-                                    try await vm.importPDF(
-                                        from: url.path,
-                                        selectInReader: false
-                                    )
+                                    if asArticles {
+                                        try await vm.importPDFAsArticle(from: url.path)
+                                    } else {
+                                        try await vm.importPDF(
+                                            from: url.path,
+                                            selectInReader: false
+                                        )
+                                    }
                                 } catch {
                                     failures.append("\(url.lastPathComponent): \(error.localizedDescription)")
                                 }
@@ -171,7 +178,7 @@ extension StudioSidebar {
                     .overlay {
                         StudioDropZoneOverlay(
                             isActive: isUploadPapersButtonDropTargeted,
-                            title: "Import as new paper",
+                            title: sidebar.sidebarTab == .articles ? "Import as new article" : "Import as new paper",
                             systemImage: "doc.badge.plus",
                             cornerRadius: 6,
                             inset: 0

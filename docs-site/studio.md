@@ -962,7 +962,7 @@ Sources flow into Studio from multiple directions:
 
 - **Browser reading lists** — Safari, Chrome, and Brave reading lists are scanned automatically
 - **Apple Podcasts** — episodes you've listened to appear after you view the transcript once in Podcasts.app. Apple Podcasts is the only supported player; others like Spotify don't make transcripts accessible to other apps.
-- **Files** — drop a paper's PDF on the Library's **Papers** tab (or use its **Upload PDFs…**), a book (PDF, EPUB or DRM-free Kindle) on its **Books** tab (**Add Book…**), or PDFs on a notebook's Sources column
+- **Files** — drop a paper's PDF on the Library's **Papers** tab (or use its **Upload PDFs…**), an article saved as a PDF (a letter, essay or report) on its **Articles** tab (or its own **Upload PDFs…**), a book (PDF, EPUB or DRM-free Kindle) on its **Books** tab (**Add Book…**), or PDFs on a notebook's Sources column
 - **Links** — paste a link or DOI into a notebook's **Add sources**, or save the page you are reading in the Browser with **Add to Library**
 - **Gemini Notebook** — paste a notebook's link to bring in its sources, chats and notes as a notebook ([Importing a Gemini Notebook](#importing-a-gemini-notebook))
 - **AI assistants** — Your AI assistant can add sources via the [MCP connection](/setup-mcp)

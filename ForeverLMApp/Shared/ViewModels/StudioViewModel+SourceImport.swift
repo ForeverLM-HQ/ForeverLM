@@ -2736,6 +2736,102 @@ extension StudioViewModel {
         retitleAddedText(article.id, provisionalTitle: originalTitle, url: sourcePath)
     }
 
+    /// Import a PDF as an article: a letter, an essay or a report saved as a
+    /// PDF, which is no paper and no book. The file is copied into the
+    /// content root's Articles folder and stays the source (the Reader shows
+    /// it as a PDF, as it does any source with one); its text is stored as
+    /// the article's content. It reads at once under the PDF's own title, or
+    /// its file name, and Article Metadata names it and its author after.
+    /// Returns the article's id; a PDF already in the library answers with
+    /// the source that holds it.
+    @discardableResult
+    func importPDFAsArticle(from sourcePath: String) async throws -> String {
+        let articlesDir = (knowledgeBasePath as NSString).appendingPathComponent("Articles")
+        let preferredPath = (articlesDir as NSString).appendingPathComponent((sourcePath as NSString).lastPathComponent)
+        let loaded = try await Task.detached(priority: .userInitiated) { () -> (destPath: String, title: String?, text: String) in
+            let fm = FileManager.default
+            guard fm.fileExists(atPath: sourcePath) else { throw SourceError.fileNotFound }
+            guard SourceService.canOpenPDF(at: sourcePath) else { throw SourceError.pdfReadFailed }
+            try fm.createDirectory(atPath: articlesDir, withIntermediateDirectories: true)
+            // Only a byte-identical file is the same PDF; anything else gets a
+            // numbered sibling, as a paper's copy does.
+            let destPath = Self.paperDestinationPath(preferred: preferredPath, source: sourcePath, fileManager: fm)
+            if sourcePath != destPath && !fm.fileExists(atPath: destPath) {
+                try fm.copyItem(atPath: sourcePath, toPath: destPath)
+            }
+            StudioArticle.invalidateResolvedPathCache(forRawPaths: [destPath])
+            _ = StudioArticle.warmResolvedLocalPathCache(forRawPaths: [destPath])
+            let text = try SourceService.shared.extractTextFromPDF(at: destPath)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            return (destPath, Self.extractPDFTitle(from: destPath), text)
+        }.value
+
+        if let held = articles.first(where: {
+            $0.url == loaded.destPath || $0.localFilePath == loaded.destPath
+                || $0.url == sourcePath || $0.localFilePath == sourcePath
+        }) {
+            return held.id
+        }
+        guard !loaded.text.isEmpty else {
+            throw SourceError.insufficientContent
+        }
+
+        let fileTitle = ((loaded.destPath as NSString).lastPathComponent as NSString).deletingPathExtension
+            .replacingOccurrences(of: "_", with: " ")
+        let provisionalTitle = loaded.title ?? fileTitle
+        var article = StudioArticle(
+            url: loaded.destPath,
+            title: provisionalTitle,
+            sourceType: .article,
+            discoveryOrigin: .manual,
+            localFilePath: loaded.destPath
+        )
+        article.domain = "Local PDF"
+        article.state = .ready
+        article.isPaywalled = false
+        article.content = loaded.text
+        article.wordCount = loaded.text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).count
+
+        guard try await storage.insertSourceIfNew(&article) else {
+            throw SourceError.fetchFailed
+        }
+        articles.insert(article, at: 0)
+        await importPDFMarksReportingFailure(into: article.id, pdfPath: loaded.destPath)
+        nameAddedPDFArticle(article.id, provisionalTitle: provisionalTitle)
+        return article.id
+    }
+
+    /// Article Metadata reads a PDF article's title, author and year from its
+    /// text, once it is in the library. A title the learner gave it in the
+    /// meantime stays; an author or year it already has stays too.
+    private func nameAddedPDFArticle(_ sourceID: String, provisionalTitle: String) {
+        guard let config = KeychainService.resolveConfig(for: .articleMetadata),
+              let article = articles.first(where: { $0.id == sourceID }) else { return }
+        Task { [weak self] in
+            guard let self,
+                  let result = await self.aiService.fixArticleTitle(
+                      source: AIUsageSource(source: article),
+                      currentTitle: provisionalTitle,
+                      url: article.url,
+                      content: article.content,
+                      config: config
+                  ),
+                  let index = self.articles.firstIndex(where: { $0.id == sourceID })
+            else { return }
+            var updated = self.articles[index]
+            func clean(_ value: String?) -> String? {
+                let trimmed = value?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return trimmed.isEmpty ? nil : trimmed
+            }
+            if let title = clean(result.title), updated.title == provisionalTitle { updated.title = title }
+            if updated.author == nil, let author = clean(result.author) { updated.author = author }
+            if updated.publishedYear == nil, let year = clean(result.year) { updated.publishedYear = year }
+            guard updated != self.articles[index] else { return }
+            self.articles[index] = updated
+            _ = await self.persistSource(updated, context: "Name imported PDF article")
+        }
+    }
+
     /// Titles text the learner just added from its words, once it is already
     /// in the library and readable under the name it came with. A title the
     /// learner gave it in the meantime stays.

@@ -214,12 +214,18 @@ extension StudioSidebar {
     /// button import each dropped PDF as a new paper source — a "dropbox" for
     /// freshly downloaded papers. Drops onto an existing paper row are handled
     /// by ArticleRow's own onDrop (attach to that paywalled paper) and never
-    /// reach here.
+    /// reach here. In the Articles tab the same drop makes each PDF an
+    /// article: a letter, essay or report saved as a PDF.
     func handlePaperFileDrop(_ providers: [NSItemProvider]) -> Bool {
-        guard sidebar.sidebarTab == .papers else { return false }
+        let asArticles = sidebar.sidebarTab == .articles
+        guard asArticles || sidebar.sidebarTab == .papers else { return false }
         return PaperFileDrop.load(
             providers,
             deliver: { url, displayName, staged in
+                if asArticles {
+                    importDroppedArticlePDF(at: url, displayName: displayName, stagedFile: staged)
+                    return
+                }
                 PaperIngestionDiagnostics.recordDropAccepted(filename: displayName)
                 importDroppedPaperPDF(at: url, displayName: displayName, stagedFile: staged)
             },
@@ -256,6 +262,28 @@ extension StudioSidebar {
                 vm.showToast("Imported \(importedTitle?.isEmpty == false ? importedTitle! : displayName)")
             } catch {
                 presentPaperDropError(filename: displayName, error: error)
+            }
+        }
+    }
+
+    private func importDroppedArticlePDF(
+        at url: URL,
+        displayName: String,
+        stagedFile: PaperDropStager.StagedFile? = nil
+    ) {
+        Task { @MainActor in
+            defer {
+                if let stagedFile {
+                    PaperDropStager.cleanup(stagedFile)
+                }
+            }
+            do {
+                let sourceID = try await vm.importPDFAsArticle(from: url.path)
+                let importedTitle = vm.articles.first(where: { $0.id == sourceID })?.title
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                vm.showToast("Imported \(importedTitle?.isEmpty == false ? importedTitle! : displayName)")
+            } catch {
+                vm.showToast("Couldn’t import \(displayName): \(error.localizedDescription)")
             }
         }
     }

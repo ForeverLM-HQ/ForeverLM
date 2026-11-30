@@ -370,7 +370,7 @@ extension MCPDataStore {
 
     /// What `import_local_file` makes of a file.
     enum LocalFileImportKind: String {
-        case paper, book, text
+        case paper, book, text, article
     }
 
     /// A PDF this long is taken for a book when the caller leaves `kind` to the
@@ -394,12 +394,12 @@ extension MCPDataStore {
         } else if let kind = LocalFileImportKind(rawValue: requestedWord) {
             requested = kind
         } else {
-            throw MCPError.invalidInput("kind must be auto, paper, book or text, not \(rawRequested ?? "").")
+            throw MCPError.invalidInput("kind must be auto, paper, article, book or text, not \(rawRequested ?? "").")
         }
 
         if ext == "pdf" {
             if requested == .text {
-                throw MCPError.invalidInput("A PDF imports as a paper or a book, not as text.")
+                throw MCPError.invalidInput("A PDF imports as a paper, an article or a book, not as text.")
             }
             return requested ?? ((pdfPageCount ?? 0) >= localPDFBookPageThreshold ? .book : .paper)
         }
@@ -470,7 +470,30 @@ extension MCPDataStore {
             )
         case .text:
             return try await Self.importLocalTextFile(fileURL: fileURL)
+        case .article:
+            return try await Self.importLocalPDFAsArticle(fileURL: fileURL, title: title)
         }
+    }
+
+    /// A PDF as an article (a letter, an essay, a report), as dropping it on
+    /// the Articles tab does: the PDF is kept and shown, its text stored, and
+    /// Article Metadata names it and its author in the background.
+    @MainActor
+    private static func importLocalPDFAsArticle(fileURL: URL, title: String?) async throws -> String {
+        let studio = try AppModelBridge.requireStudio()
+        let known = Set(studio.articles.map(\.id))
+        let id = try await studio.importPDFAsArticle(from: fileURL.path)
+        guard let made = studio.articles.first(where: { $0.id == id }) else {
+            throw MCPError.notFound("The article imported from \(fileURL.lastPathComponent) is not in the library.")
+        }
+        if known.contains(id) {
+            return "Already in the library: '\(made.title)' (id: \(id), \(made.sourceType.rawValue))."
+        }
+        if let title = nilIfBlank(title ?? ""), title != made.title {
+            await studio.renameArticle(id: id, newTitle: title)
+        }
+        let named = studio.articles.first(where: { $0.id == id })?.title ?? made.title
+        return "Imported '\(named)' as an article with its PDF (id: \(id), \(made.wordCount ?? 0) words). Article Metadata reads its title, author and year in the background."
     }
 
     /// Puts a book in Add Book's line and answers at once. The import runs as

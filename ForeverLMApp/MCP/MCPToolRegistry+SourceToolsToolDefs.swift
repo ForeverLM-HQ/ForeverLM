@@ -159,17 +159,17 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "import_local_file",
-                description: "Import a file on this Mac into the library the way the app's own import of it does, whatever it is: a PDF as a paper (as import_local_pdf_as_paper does) or as a book, an EPUB or DRM-free Kindle file (azw, azw3, mobi, prc) as a book, a plain text or Markdown file (txt, md, markdown) as a text source. A paper is saved at once with its PDF and read by the models in the background, as import_local_pdf_as_paper does. A book goes through Add Book's importer: its title and author are read, it is split into chapters by the book chapter splitting model, and each chapter is filed under the book, with its cover. A paper or a book runs in the background, a few minutes for a long book, so the answer comes at once with a work_id (list_running_ai_work shows it, cancel_ai_work stops it); afterwards a paper carries its metadata, and for a book list_sources with source_type book, or search_sources_keyword for its title, lists the chapters. kind auto (the default) takes a PDF of 100 pages or more for a book and a shorter one for a paper; pass kind paper or book to choose. The file must be in the ForeverLM library or the Desktop, Documents or Downloads folder. A scanned PDF needs a text layer for its chapters to be found. title applies to a paper only: a book takes its title from the file, and a text source from its text.",
+                description: "Import a file on this Mac into the library the way the app's own import of it does, whatever it is: a PDF as a paper (as import_local_pdf_as_paper does), as an article (a letter, essay or report kept as its PDF, as dropping it on the Articles tab does) or as a book, an EPUB or DRM-free Kindle file (azw, azw3, mobi, prc) as a book, a plain text or Markdown file (txt, md, markdown) as a text source. A paper is saved at once with its PDF and read by the models in the background, as import_local_pdf_as_paper does. A book goes through Add Book's importer: its title and author are read, it is split into chapters by the book chapter splitting model, and each chapter is filed under the book, with its cover. A paper or a book runs in the background, a few minutes for a long book, so the answer comes at once with a work_id (list_running_ai_work shows it, cancel_ai_work stops it); afterwards a paper carries its metadata, and for a book list_sources with source_type book, or search_sources_keyword for its title, lists the chapters. kind auto (the default) takes a PDF of 100 pages or more for a book and a shorter one for a paper; pass kind paper, article or book to choose. The file must be in the ForeverLM library or the Desktop, Documents or Downloads folder. A scanned PDF needs a text layer for its chapters to be found. title applies to a paper or an article: a book takes its title from the file, and a text source from its text.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
                         "file_path": ["type": "string", "description": "Absolute local path to the file (a PDF, EPUB, Kindle, text or Markdown file)"],
                         "kind": [
                             "type": "string",
-                            "enum": ["auto", "paper", "book", "text"],
-                            "description": "What to make of the file. auto (the default) chooses from the file: a PDF of 100 pages or more is a book, a shorter one a paper; an EPUB or Kindle file is a book; a text or Markdown file is text.",
+                            "enum": ["auto", "paper", "article", "book", "text"],
+                            "description": "What to make of the file. auto (the default) chooses from the file: a PDF of 100 pages or more is a book, a shorter one a paper (pass article for a letter, essay or report in PDF); an EPUB or Kindle file is a book; a text or Markdown file is text.",
                         ],
-                        "title": ["type": "string", "description": "Optional title override for a paper"],
+                        "title": ["type": "string", "description": "Optional title override for a paper or an article"],
                     ],
                     "required": ["file_path"],
                 ]

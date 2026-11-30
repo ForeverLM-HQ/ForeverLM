@@ -510,7 +510,14 @@ struct MCPLocalFileImportRouteTests {
     func pdfAsAsked() throws {
         #expect(try kind("pdf", pages: 400, "paper") == .paper)
         #expect(try kind("pdf", pages: 8, "book") == .book)
+        #expect(try kind("pdf", pages: 167, "article") == .article)
         #expect(throws: MCPError.self) { try kind("pdf", pages: 8, "text") }
+    }
+
+    @Test("Only a PDF imports as an article")
+    func articleIsPDFOnly() {
+        #expect(throws: MCPError.self) { try kind("epub", "article") }
+        #expect(throws: MCPError.self) { try kind("md", "article") }
     }
 
     @Test("EPUB and Kindle files are books, text and Markdown files text")

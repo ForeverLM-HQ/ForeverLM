@@ -291,7 +291,7 @@ extension StudioSidebar {
         .overlay {
             if isBooksDropTargeted && !isAddBookButtonDropTargeted && sidebar.sidebarTab == .books {
                 booksDropOverlay
-            } else if isPapersDropTargeted && sidebar.sidebarTab == .papers {
+            } else if isPapersDropTargeted && (sidebar.sidebarTab == .papers || sidebar.sidebarTab == .articles) {
                 papersDropOverlay
             }
         }

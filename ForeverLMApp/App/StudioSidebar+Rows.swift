@@ -34,11 +34,16 @@ extension StudioSidebar {
                 VStack(spacing: 12) {
                     Image(systemName: "doc.badge.plus")
                         .zoomedSystemFont(size: 40, weight: .light)
-                    Text("Drop PDFs to import as papers")
-                        .font(.headline)
-                    Text("Drop onto a paywalled paper to attach its PDF instead")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    if sidebar.sidebarTab == .articles {
+                        Text("Drop PDFs to import as articles")
+                            .font(.headline)
+                    } else {
+                        Text("Drop PDFs to import as papers")
+                            .font(.headline)
+                        Text("Drop onto a paywalled paper to attach its PDF instead")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .foregroundStyle(Color.accentColor)
             }
