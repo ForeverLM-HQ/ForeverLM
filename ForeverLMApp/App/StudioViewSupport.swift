@@ -1000,17 +1000,32 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         }
         // A destination dragged from the sidebar onto this pane shows here,
         // in place of what the pane showed. The edge zones above sit over the
-        // pane's outer gutters, so a drop there still opens beside.
+        // pane's outer gutters, so a drop there still opens beside. A tab
+        // dragged from this window's own strip goes beside instead, to the
+        // side of the pane the pointer is on, and only that side's blue box
+        // shows (product owner, 2026-11-30: "there should only be one ... so
+        // get rid of the dotted one").
         .overlay {
             StudioPaneReplaceDropTarget(
-                onTargeted: { targeted in
-                    if targeted {
+                onTargeted: { fraction in
+                    if let tab = draggingTab {
+                        let target = fraction.flatMap { ownTabDropTarget(tab, onPaneAt: index, at: $0) }
+                        if let target {
+                            dropTarget = target
+                        } else if dropTarget == .stripEnd(group: index) || isEdge(dropTarget) {
+                            dropTarget = nil
+                        }
+                        return
+                    }
+                    if fraction != nil {
                         replaceTarget = index
                     } else if replaceTarget == index {
                         replaceTarget = nil
                     }
                 },
-                onDrop: { replacePane(at: index, with: $0) }
+                onDrop: { destination, fraction in
+                    replacePane(at: index, with: destination, at: fraction)
+                }
             )
         }
         .overlay {
@@ -1029,8 +1044,47 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         return group.openTabs.filter { $0 == group.activeTab || kept.contains($0) }
     }
 
-    private func replacePane(at index: Int, with destination: StudioPaneDropDestination) {
+    private func isEdge(_ target: StudioCenterTabDropTarget?) -> Bool {
+        if case .edge = target { return true }
+        return false
+    }
+
+    /// Where a tab dragged from this window's strip lands when let go over
+    /// the pane at `index`, `fraction` of the way across it: the window's
+    /// leading or trailing edge from the outer half of the first or last
+    /// pane (with one pane, its left or right half), else the end of that
+    /// pane's strip. Nil over the pane it is already the only tab of.
+    private func ownTabDropTarget(_ tab: StudioCenterTab, onPaneAt index: Int, at fraction: CGFloat) -> StudioCenterTabDropTarget? {
+        let groups = windowState.centerTabGroups.groups
+        guard groups.indices.contains(index) else { return nil }
+        if index == 0, fraction < 0.5 { return .edge(leading: true) }
+        if index == groups.count - 1, fraction >= 0.5 { return .edge(leading: false) }
+        if groups[index].openTabs == [tab] { return nil }
+        return .stripEnd(group: index)
+    }
+
+    private func replacePane(at index: Int, with destination: StudioPaneDropDestination, at fraction: CGFloat) {
         replaceTarget = nil
+        // A tab from this window's own strip: beside, on the pointer's side
+        // (`ownTabDropTarget`), never in place of the pane it was dropped on.
+        // Taking the pane over left a dragged Chat filling the window.
+        if case .tab(let payload) = destination, let tab = draggingTab, payload.tab == tab {
+            let fromGroup = draggingFromGroupID
+            draggingTab = nil
+            draggingFromGroupID = nil
+            dropTarget = nil
+            StudioCenterTabWindowDrag.endNow()
+            StudioDragVisibility.shared.endNow()
+            switch ownTabDropTarget(tab, onPaneAt: index, at: fraction) {
+            case .edge(let leading):
+                vm.placeCenterTabAtEdge(tab, fromGroup: fromGroup, leading: leading, in: windowState)
+            case .stripEnd(let group):
+                vm.moveCenterTab(tab, fromGroup: fromGroup, toGroup: group, at: .max, in: windowState)
+            default:
+                break
+            }
+            return
+        }
         // A tab from another window's strip joins this pane's tabs, at the
         // end, rather than taking the pane over.
         if case .tab(let payload) = destination,
@@ -1624,12 +1678,11 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         }
     }
 
+    /// Only the side a drop would land on shows its box: one box, where the
+    /// pane will go (product owner, 2026-11-30: "it should be clear for the
+    /// user where they drop something ... there should only be one").
     private func shouldShowEdgeSplitPreview(leading: Bool) -> Bool {
         dropTarget == .edge(leading: leading)
-            || (!leading && draggingTab != nil)
-            || dragVisibility.draggedSessionID != nil
-            || !dragVisibility.draggedArticleIds.isEmpty
-            || dragVisibility.draggedCenterTab != nil
     }
 
     /// A grouped tab creates one equal-width pane. A tab that already owns a

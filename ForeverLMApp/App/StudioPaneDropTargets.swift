@@ -398,8 +398,10 @@ extension StudioViewModel {
 /// carries content is read off the pasteboard, so the answer does not depend
 /// on the drag's visibility state still being alive.
 struct StudioPaneReplaceDropTarget: NSViewRepresentable {
-    let onTargeted: (Bool) -> Void
-    let onDrop: (StudioPaneDropDestination) -> Void
+    /// The pointer's place across the pane, 0 at its leading edge and 1 at
+    /// its trailing one; nil when the drag leaves or is not one it takes.
+    let onTargeted: (CGFloat?) -> Void
+    let onDrop: (StudioPaneDropDestination, CGFloat) -> Void
 
     func makeNSView(context: Context) -> StudioPaneReplaceDropView {
         let view = StudioPaneReplaceDropView()
@@ -418,9 +420,9 @@ struct StudioPaneReplaceDropTarget: NSViewRepresentable {
 }
 
 final class StudioPaneReplaceDropView: NSView {
-    var onTargeted: (Bool) -> Void = { _ in }
-    var onDrop: (StudioPaneDropDestination) -> Void = { _ in }
-    private var isTargeted = false
+    var onTargeted: (CGFloat?) -> Void = { _ in }
+    var onDrop: (StudioPaneDropDestination, CGFloat) -> Void = { _, _ in }
+    private var targetedAt: CGFloat?
 
     private static let shortcutType = NSPasteboard.PasteboardType(UTType.studioRailShortcut.identifier)
     /// Types whose presence means the drag carries content for a pane to take.
@@ -451,33 +453,44 @@ final class StudioPaneReplaceDropView: NSView {
     }
 
     override func draggingExited(_ sender: NSDraggingInfo?) {
-        setTargeted(false)
+        setTargeted(nil)
     }
 
     override func draggingEnded(_ sender: NSDraggingInfo) {
-        setTargeted(false)
+        setTargeted(nil)
     }
 
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        defer { setTargeted(false) }
+        defer { setTargeted(nil) }
         guard let destination = Self.destination(on: sender.draggingPasteboard) else { return false }
-        onDrop(destination)
+        onDrop(destination, fraction(of: sender))
         return true
     }
 
     private func update(for sender: NSDraggingInfo) -> NSDragOperation {
         guard Self.destination(on: sender.draggingPasteboard) != nil else {
-            setTargeted(false)
+            setTargeted(nil)
             return []
         }
-        setTargeted(true)
+        setTargeted(fraction(of: sender))
         return .move
     }
 
-    private func setTargeted(_ targeted: Bool) {
-        guard targeted != isTargeted else { return }
-        isTargeted = targeted
-        onTargeted(targeted)
+    /// Where the pointer is across the pane, 0 leading to 1 trailing.
+    private func fraction(of sender: NSDraggingInfo) -> CGFloat {
+        guard bounds.width > 0 else { return 0.5 }
+        let x = convert(sender.draggingLocation, from: nil).x
+        let fraction = min(max(x / bounds.width, 0), 1)
+        return userInterfaceLayoutDirection == .rightToLeft ? 1 - fraction : fraction
+    }
+
+    /// Reported only when the side the pointer is on changes, so a drag
+    /// across the pane does not redraw it on every mouse move.
+    private func setTargeted(_ fraction: CGFloat?) {
+        let side = fraction.map { $0 < 0.5 }
+        guard side != targetedAt.map({ $0 < 0.5 }) || (fraction == nil) != (targetedAt == nil) else { return }
+        targetedAt = fraction
+        onTargeted(fraction)
     }
 
     /// The destination a bare pane drag names; nil for a drag that carries
