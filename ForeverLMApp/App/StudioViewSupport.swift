@@ -712,6 +712,15 @@ enum StudioCenterTabStripFit {
     }
 }
 
+/// The tabs whose × was clicked and whose close has not run yet, by
+/// `StudioCenterTabGroupsView.closingKey`. Observed only by the strips, so
+/// taking a tab out of one redraws the strip and nothing under it.
+@MainActor
+@Observable
+final class StudioClosingTabs {
+    var keys: Set<String> = []
+}
+
 /// The center area's side-by-side panes. A pane with two tabs or more draws
 /// them as a strip in the titlebar band, its own header dropping below it; a
 /// pane with one tab shows it alone, its header in the band. A tab dragged
@@ -758,6 +767,9 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
     @State private var keptPaneTabs: [UUID: Set<StudioCenterTab>] = [:]
     /// The pane a sidebar destination is being dragged over, by slot.
     @State private var replaceTarget: Int?
+    /// Tabs whose × was clicked and whose pane has not swapped yet
+    /// (`closeAfterStripDraws`).
+    @State private var closingTabs = StudioClosingTabs()
     private let dragVisibility = StudioDragVisibility.shared
 
     private let dividerWidth = StudioCenterTabGroupSizing.dividerWidth
@@ -1142,10 +1154,16 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         let leadingPadding = isLeading
             ? max(StudioTopBar.centerTabStripHorizontalPadding, headerLeadingInset)
             : StudioTopBar.centerTabStripHorizontalPadding
-        let tabCount = group.openTabs.reduce(0) { count, tab in
-            count + (chatStore(tab, group.id)?.shownChatTabs.count ?? 1)
-        }
         return GeometryReader { geo in
+        // Read here, inside the strip's own closure, so a tab leaving the
+        // strip redraws the strip alone and not the panes under it.
+        let closing = closingTabs.keys
+        let tabCount = group.openTabs.reduce(0) { count, tab in
+            if let store = chatStore(tab, group.id) {
+                return count + store.shownChatTabs.filter { !closing.contains(Self.closingKey(chatTab: $0.id)) }.count
+            }
+            return count + (closing.contains(Self.closingKey(tab, in: group.id)) ? 0 : 1)
+        }
         let tabWidth = StudioCenterTabStripFit.tabWidth(
             count: tabCount,
             available: geo.size.width - StudioCenterTabStripFit.fixedWidth(leadingPadding: leadingPadding)
@@ -1160,7 +1178,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                 if let store = chatStore(tab, group.id) {
                     // A chat place is a tab per chat it keeps (`ChatTab`),
                     // each named after its chat and renamed in place.
-                    ForEach(store.shownChatTabs) { chatTab in
+                    ForEach(store.shownChatTabs.filter { !closing.contains(Self.closingKey(chatTab: $0.id)) }) { chatTab in
                         tabButton(
                             tab, in: group, at: groupIndex, tabIndex: tabIndex,
                             chat: (store, chatTab),
@@ -1176,8 +1194,10 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                             // A close is never animated: the pane swaps at
                             // once, with no fade relaying out both surfaces.
                             onClose: {
-                                if !store.closeChatTab(chatTab.id) {
-                                    vm.closeCenterTab(tab, fromGroup: group.id, in: windowState)
+                                closeAfterStripDraws(Self.closingKey(chatTab: chatTab.id)) {
+                                    if !store.closeChatTab(chatTab.id) {
+                                        vm.closeCenterTab(tab, fromGroup: group.id, in: windowState)
+                                    }
                                 }
                             },
                             onRename: chatTab.sessionID.map { sessionID -> () -> Void in
@@ -1188,7 +1208,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                             }
                         )
                     }
-                } else {
+                } else if !closing.contains(Self.closingKey(tab, in: group.id)) {
                     tabButton(
                         tab, in: group, at: groupIndex, tabIndex: tabIndex,
                         title: title,
@@ -1201,7 +1221,9 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                             vm.activateCenterTab(tab, in: windowState)
                         },
                         onClose: {
-                            vm.closeCenterTab(tab, fromGroup: group.id, in: windowState)
+                            closeAfterStripDraws(Self.closingKey(tab, in: group.id)) {
+                                vm.closeCenterTab(tab, fromGroup: group.id, in: windowState)
+                            }
                         }
                     )
                 }
@@ -1278,6 +1300,42 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         // never back under the controls at the leading one.
         .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
         }
+    }
+
+    // MARK: Closing a tab
+
+    /// A tab's × answers within one frame, whatever the close costs (product
+    /// owner, 2026-11-30: "closing tabs by clicking X needs to be INSTANT").
+    /// The tab leaves the strip at once; the close itself, which can build
+    /// the whole surface coming forward (a Reader's document, a chat's
+    /// transcript, the Space), runs only after that frame is on screen.
+    ///
+    /// Two main-queue hops: the run loop services the main queue straight
+    /// after an event without drawing, but never twice in a row without
+    /// passing through its before-waiting observers, where SwiftUI and Core
+    /// Animation commit the strip.
+    private func closeAfterStripDraws(_ key: String, _ close: @escaping @MainActor () -> Void) {
+        guard !closingTabs.keys.contains(key) else { return }
+        closingTabs.keys.insert(key)
+        let closingTabs = closingTabs
+        DispatchQueue.main.async {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    close()
+                    // A close that changed nothing (the pane's last place
+                    // where there is nowhere to go) shows its tab again.
+                    closingTabs.keys.remove(key)
+                }
+            }
+        }
+    }
+
+    static func closingKey(_ tab: StudioCenterTab, in groupID: UUID) -> String {
+        "\(groupID.uuidString)/\(tab.rawValue)"
+    }
+
+    static func closingKey(chatTab id: UUID) -> String {
+        "chat/\(id.uuidString)"
     }
 
     /// One tab of a pane's strip: the chip, its drag, its menu and its drop.
