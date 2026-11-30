@@ -279,6 +279,31 @@ const icons = {
 };
 jumpButton.innerHTML = icons.arrowDown;
 
+/// The learner's own words, as typed, with Markdown's code spans drawn as
+/// code: `bla` in an inline code face and a ```-fenced run as a code block.
+/// Everything else stays plain text (no other Markdown is read here).
+function userText(text) {
+  const node = element("div", "user-text");
+  const fenced = /```[^\n`]*\n([\s\S]*?)\n?```/g;
+  let last = 0;
+  for (const match of text.matchAll(fenced)) {
+    appendInlineCode(node, text.slice(last, match.index));
+    const pre = element("pre", "user-code-block");
+    pre.append(element("code", null, match[1]));
+    node.append(pre);
+    last = match.index + match[0].length;
+  }
+  appendInlineCode(node, text.slice(last));
+  return node;
+}
+
+function appendInlineCode(node, text) {
+  text.split(/`([^`\n]+)`/).forEach((part, index) => {
+    if (!part) return;
+    node.append(index % 2 === 1 ? element("code", "user-code", part) : document.createTextNode(part));
+  });
+}
+
 function element(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -482,7 +507,7 @@ function drawUser(block, entry) {
   if (block.text) {
     const bubble = element("div", "user-bubble");
     bubble.dataset.messageId = block.messageID;
-    const text = element("div", "user-text", block.text);
+    const text = userText(block.text);
     bubble.append(text);
     if (block.collapses) {
       bubble.classList.add("collapsed");
