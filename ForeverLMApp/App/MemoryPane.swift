@@ -33,6 +33,7 @@ import SwiftUI
 struct MemoryPane: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
 
     @State private var snapshot = MemoryCardReviewSnapshot.empty
     /// Each kept card's wording as asked, by item id.
@@ -63,6 +64,9 @@ struct MemoryPane: View {
             .studioCenterTabCloseChrome(for: .memory)
             .onAppear { goalTracker.configure(storage: vm.storage) }
             .task(id: loadKey) { await load() }
+            // Kept behind another tab (`StudioKeptPaneTabs`), it loads again
+            // when shown, catching a new day or cards written since.
+            .studioReloadsWhenShown { await load() }
             .onChange(of: vm.recordingScopeRevision) { _, _ in snapshot = .empty }
             .sheet(item: $editing) { card in
                 MemoryCardEditorSheet(card: card, wording: wording(of: card)) { edit in

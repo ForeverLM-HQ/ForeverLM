@@ -26,6 +26,8 @@ struct WalkthroughAnimationWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: webView)
         load(html, into: webView, coordinator: context.coordinator)
     }
 
@@ -93,6 +95,8 @@ struct WalkthroughHostedAnimationWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: webView)
         load(url, into: webView, coordinator: context.coordinator)
     }
 

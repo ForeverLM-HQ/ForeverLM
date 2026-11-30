@@ -248,6 +248,7 @@ struct KnowledgeMapAnnotationField: View {
                 if !focused, vm.knowledgeMap(in: windowState).mapID == canvasID { text = words }
             }
             .onDisappear(perform: commit)
+            .modifier(StudioRunsWhenHidden { commit() })
             .help("Why this card is on this canvas: written under it, for this canvas only")
             .accessibilityIdentifier("knowledgeMap.selection.annotation")
     }
@@ -406,6 +407,7 @@ struct KnowledgeMapEdgeLabelField: View {
                 if !focused, vm.knowledgeMap(in: windowState).mapID == canvasID { text = words }
             }
             .onDisappear(perform: commit)
+            .modifier(StudioRunsWhenHidden { commit() })
             .accessibilityIdentifier("knowledgeMap.edge.label")
     }
 

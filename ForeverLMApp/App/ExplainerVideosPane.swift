@@ -28,6 +28,7 @@ struct ExplainerVideoComposeRequest: Equatable {
 struct ExplainerVideosPane: View {
     @Environment(StudioViewModel.self) private var vm
     @ObservedObject private var coordinator = ExplainerVideoGenerationCoordinator.shared
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @State private var selectedVideoID: String?
 
     private var videos: [StudioArticle] {
@@ -51,7 +52,9 @@ struct ExplainerVideosPane: View {
                     .background(WindowDragBlocker())
             }
             .studioCenterTabCloseChrome(for: .videos)
-            .sheet(item: $coordinator.composeDraft) { draft in
+            // Only the pane on screen presents the shared draft: one kept
+            // behind another tab (`StudioKeptPaneTabs`) opens no sheet.
+            .sheet(item: paneTabIsShown ? $coordinator.composeDraft : .constant(nil)) { draft in
                 ExplainerVideoComposeSheet(draft: draft) { request in
                     Task { await coordinator.generate(request, in: vm) }
                 }
@@ -61,8 +64,8 @@ struct ExplainerVideosPane: View {
                 selectedVideoID = request.sourceID
                 vm.explainerVideoRevealRequest = nil
             }
-            .onChange(of: vm.explainerVideoComposeRequest, initial: true) { _, request in
-                guard let request else { return }
+            .onChange(of: ShownKeyed(paneTabIsShown, vm.explainerVideoComposeRequest), initial: true) { _, keyed in
+                guard keyed.isShown, let request = keyed.value else { return }
                 coordinator.compose(concept: request.concept, sourceID: request.sourceID)
                 vm.explainerVideoComposeRequest = nil
             }

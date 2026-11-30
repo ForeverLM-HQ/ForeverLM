@@ -16,6 +16,7 @@ struct AtlasPane: View {
 
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @FocusState private var keysFocused: Bool
     @FocusState private var topicFieldFocused: Bool
     @Namespace private var namespace
@@ -48,6 +49,10 @@ struct AtlasPane: View {
         .studioPaneNameHeader("Atlas")
         .studioCenterTabCloseChrome(for: .atlas)
         .task {
+            await vm.refreshAtlasListings()
+            await vm.refreshAtlasMemory(for: windowState.atlas)
+        }
+        .studioReloadsWhenShown {
             await vm.refreshAtlasListings()
             await vm.refreshAtlasMemory(for: windowState.atlas)
         }
@@ -373,7 +378,10 @@ struct AtlasPane: View {
             .frame(maxWidth: 560, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .onAppear { topicFieldFocused = true }
+        .onAppear { if paneTabIsShown { topicFieldFocused = true } }
+        // Kept behind another tab (`StudioKeptPaneTabs`) it lets go of the
+        // keyboard, and takes it back when shown.
+        .onChange(of: paneTabIsShown) { _, isShown in topicFieldFocused = isShown }
     }
 
     private func buildDraft() {
@@ -406,7 +414,8 @@ struct AtlasPane: View {
             model.descend()
             return .handled
         }
-        .onAppear { keysFocused = true }
+        .onAppear { if paneTabIsShown { keysFocused = true } }
+        .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
         .simultaneousGesture(TapGesture().onEnded { keysFocused = true })
     }
 

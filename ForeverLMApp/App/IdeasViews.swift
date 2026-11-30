@@ -19,6 +19,7 @@ struct IdeasPane: View {
     @Environment(StudioViewModel.self) private var vm
     /// The Studio window the pane is in: only its own requests are answered.
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     /// The Idea a followed link asked for, open in its editor.
     @State private var revealedIdea: IdeaRecord?
 
@@ -28,8 +29,11 @@ struct IdeasPane: View {
             .background(Color(nsColor: .windowBackgroundColor))
             .studioCenterTabCloseChrome(for: .ideas)
             // `initial`: the link that opened the pane asked before it existed.
-            .onChange(of: vm.ideaRevealRequest, initial: true) { _, request in
-                answer(request)
+            // Kept behind another tab (`StudioKeptPaneTabs`), it answers
+            // when shown, so no sheet opens over the tab in front.
+            .onChange(of: ShownKeyed(paneTabIsShown, vm.ideaRevealRequest), initial: true) { _, keyed in
+                guard keyed.isShown else { return }
+                answer(keyed.value)
             }
             .sheet(item: $revealedIdea) { idea in
                 IdeaEditorSheet(idea: idea) { title, notes in

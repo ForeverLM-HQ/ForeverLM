@@ -1,6 +1,7 @@
 // The window chrome view, chrome line dividers and the pane environment keys.
 
 import SwiftUI
+import WebKit
 import AppKit
 
 /// Applies the chrome as soon as the view lands in a window, keeps the traffic
@@ -542,12 +543,17 @@ private struct StudioPaneIsLeadingKey: EnvironmentKey {
 /// so coming back to one is instant. Pages first (product owner, 2026-11-08:
 /// "if i go from pages to space and then back to pages; pages has to reload
 /// for quite a bit"): rebuilt, it re-read the library, re-asked the published
-/// statuses, re-read the page from disk and sent it to a fresh editor. A
-/// place joins once it is safe hidden: no work that must stop when it is not
-/// seen, and every AppKit view it hosts hiding itself and giving up the key
-/// focus (`StudioKeptPaneTabs.apply`).
+/// statuses, re-read the page from disk and sent it to a fresh editor. Every
+/// place now (product owner, 2026-11-30: "closing tabs by clicking X needs to
+/// be INSTANT", then "do the same for the other tabs too"). A place is kept
+/// only while it is safe hidden: what must stop when it is not seen stops on
+/// `studioPaneTabIsShown` (media, microphones, reviews, reading time, focus,
+/// requests meant for the tab on screen), and every AppKit view it hosts
+/// hides itself and gives up the key focus (`StudioKeptPaneTabs.apply`). A new
+/// surface reads `studioPaneTabIsShown` wherever it starts or registers
+/// something on appear.
 enum StudioKeptPaneTabs {
-    static let places: Set<StudioCenterTab> = [.notepad, .chat, .reader, .artifacts, .library]
+    static let places: Set<StudioCenterTab> = Set(StudioCenterTab.allCases)
 
     /// Hides an AppKit view of a kept tab while its tab is behind another,
     /// and takes the keyboard from it: an invisible web view holding the
@@ -557,12 +563,18 @@ enum StudioKeptPaneTabs {
     /// skipped by the shortcut routers (`ReaderShortcutRouter` and its
     /// siblings ask `isHiddenOrHasHiddenAncestor`). Only a view this hid is
     /// shown again, so a view that hides itself for its own reasons stays so.
+    ///
+    /// A web view's sound and video are suspended while it is hidden and
+    /// resume where they were when it is shown (`suspendsMedia`); a hidden
+    /// web view already stops its animation frames. The Browser passes false:
+    /// a page playing in a tab behind keeps playing, as in a browser.
     @MainActor
-    static func apply(isShown: Bool, to view: NSView) {
+    static func apply(isShown: Bool, to view: NSView, suspendsMedia: Bool = true) {
         if isShown {
             guard hiddenHere.contains(view) else { return }
             hiddenHere.remove(view)
             view.isHidden = false
+            if suspendsMedia { setMediaSuspended(false, in: view) }
             return
         }
         guard !view.isHidden else { return }
@@ -573,6 +585,16 @@ enum StudioKeptPaneTabs {
         }
         hiddenHere.add(view)
         view.isHidden = true
+        if suspendsMedia { setMediaSuspended(true, in: view) }
+    }
+
+    @MainActor
+    private static func setMediaSuspended(_ suspended: Bool, in view: NSView) {
+        if let webView = view as? WKWebView {
+            webView.setAllMediaPlaybackSuspended(suspended)
+        } else {
+            for subview in view.subviews { setMediaSuspended(suspended, in: subview) }
+        }
     }
 
     /// The views `apply` hid, held weakly.
@@ -589,6 +611,47 @@ struct ShownKeyed<Value: Equatable>: Equatable {
     init(_ isShown: Bool, _ value: Value) {
         self.isShown = isShown
         self.value = value
+    }
+}
+
+extension View {
+    /// Runs `reload` each time the pane tab this view is drawn in comes
+    /// forward from behind another (`StudioKeptPaneTabs`): what a surface
+    /// read when it was built, it reads again when shown, as it did when
+    /// every switch rebuilt it. Built hidden, it has already loaded once.
+    func studioReloadsWhenShown(_ reload: @escaping @MainActor () async -> Void) -> some View {
+        modifier(StudioReloadsWhenShown(reload: reload))
+    }
+}
+
+private struct StudioReloadsWhenShown: ViewModifier {
+    let reload: @MainActor () async -> Void
+    @Environment(\.studioPaneTabIsShown) private var isShown
+
+    func body(content: Content) -> some View {
+        content.task(id: isShown) {
+            // The first run is the build, which loaded already.
+            let isBuild = !hasRun
+            hasRun = true
+            guard isShown, !isBuild else { return }
+            await reload()
+        }
+    }
+
+    @State private var hasRun = false
+}
+
+/// Runs `action` each time the pane tab this view is drawn in goes behind
+/// another (`StudioKeptPaneTabs`): what a surface did as it closed, it does
+/// as it is hidden.
+struct StudioRunsWhenHidden: ViewModifier {
+    let action: @MainActor () -> Void
+    @Environment(\.studioPaneTabIsShown) private var isShown
+
+    func body(content: Content) -> some View {
+        content.onChange(of: isShown) { _, isShown in
+            if !isShown { action() }
+        }
     }
 }
 

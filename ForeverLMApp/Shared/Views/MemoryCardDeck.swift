@@ -507,6 +507,8 @@ struct MemoryCardVisualizationWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: webView)
         context.coordinator.height = $height
         context.coordinator.load(html, into: webView)
     }

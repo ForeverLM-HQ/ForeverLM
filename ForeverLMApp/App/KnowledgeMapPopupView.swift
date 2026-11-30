@@ -388,6 +388,7 @@ struct KnowledgeMapIdeaEditor: View {
             if old != nil, new != old { commit() }
         }
         .onDisappear { commit() }
+        .modifier(StudioRunsWhenHidden { commit() })
     }
 
     /// Writes what was typed. An emptied title is not an Idea: it is put back

@@ -222,6 +222,10 @@ struct GoalsHomeView: View {
         .onReceive(NotificationCenter.default.publisher(for: .researchDirectionsDidChange)) { _ in
             Task { await vm.loadResearchDirections() }
         }
+        .studioReloadsWhenShown {
+            await vm.loadLearningGoals()
+            await vm.loadResearchDirections()
+        }
         .sheet(isPresented: $isSettingGoal) {
             SetGoalSheet { title, deadline, notebookID, artifactID in
                 Task {

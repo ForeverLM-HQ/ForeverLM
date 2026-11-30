@@ -333,6 +333,8 @@ struct SourceReaderTitleDragHandle: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: SourceReaderTitleDragHandleView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: nsView)
         update(nsView)
     }
 
@@ -890,6 +892,8 @@ struct ReaderAddPageNativeButton: NSViewRepresentable {
     }
 
     func updateNSView(_ button: ReaderTitlebarActionButton, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: button)
         context.coordinator.action = action
         button.configure(state: state, showsTitle: showsTitle)
     }
@@ -1263,6 +1267,8 @@ struct ReaderTitleLineHoverTracker: NSViewRepresentable {
     }
 
     func updateNSView(_ nsView: ReaderTitleLineHoverTrackingView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: nsView)
         nsView.onHoverChange = onHoverChange
     }
 }

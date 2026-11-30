@@ -569,6 +569,8 @@ private struct KnowledgeMapReviewKeys: NSViewRepresentable {
     }
 
     func updateNSView(_ view: KeyView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view)
         view.handle = handle
         if view.focusToken != focusToken {
             view.focusToken = focusToken
@@ -620,7 +622,9 @@ private struct KnowledgeMapReviewKeys: NSViewRepresentable {
         /// Takes the keyboard from the page, never from a field being typed in.
         func takeKeyboardSoon() {
             DispatchQueue.main.async { [weak self] in
-                guard let self, let window = self.window, !Self.isTyping(in: window),
+                // A map kept behind another tab takes no keyboard.
+                guard let self, !self.isHiddenOrHasHiddenAncestor,
+                      let window = self.window, !Self.isTyping(in: window),
                       window.firstResponder !== self else { return }
                 if Self.isCanvas(window.firstResponder) { self.canvasResponder = window.firstResponder }
                 window.makeFirstResponder(self)
@@ -641,7 +645,9 @@ private struct KnowledgeMapReviewKeys: NSViewRepresentable {
         override func keyDown(with event: NSEvent) {}
 
         private func consume(_ event: NSEvent) -> Bool {
-            guard let window, event.window === window, window.attachedSheet == nil,
+            // Behind another tab the review's keys are that tab's.
+            guard !isHiddenOrHasHiddenAncestor,
+                  let window, event.window === window, window.attachedSheet == nil,
                   event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
                   !Self.isTyping(in: window),
                   let key = KnowledgeMapReviewKey(event) else { return false }
@@ -773,6 +779,17 @@ private struct KnowledgeMapMemoryLifecycle: ViewModifier {
             .onAppear {
                 vm.inWindow(windowState) { vm.endKnowledgeMapReviewIfStranded() }
             }
+            // Gone behind another tab (`StudioKeptPaneTabs`), a review in
+            // place ends as it does when the canvas closes, and the voice
+            // stops listening.
+            .modifier(StudioRunsWhenHidden {
+                // The voice is one for the app: only the window being worked
+                // in, whose canvas just went behind, stops it.
+                if StudioWindowRegistry.shared.activeState === windowState {
+                    KnowledgeMapVoice.shared.stop()
+                }
+                vm.inWindow(windowState) { vm.endKnowledgeMapReviewIfStranded() }
+            })
             .onDisappear {
                 guard memory.review != nil else { return }
                 Task { @MainActor in

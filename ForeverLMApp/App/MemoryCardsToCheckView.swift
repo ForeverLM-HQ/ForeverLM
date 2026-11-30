@@ -41,6 +41,7 @@ struct MemoryCardsToCheckView: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
 
     /// The pane's read of the scope's cards to check, in their order.
     let cards: [MemoryCardToCheck]
@@ -214,11 +215,22 @@ struct MemoryCardsToCheckView: View {
         }
         // The card in front is what a chat beside the pane is asked about:
         // every message from it carries the card (`ChatContextAdditions.cardFraming`).
-        .onChange(of: onScreenCard, initial: true) { _, card in
+        // Kept behind another tab (`StudioKeptPaneTabs`), no card is on
+        // screen to be asked about, held decisions are written, and the
+        // keyboard goes; shown again, the card in front is published again.
+        .onChange(of: paneTabIsShown ? onScreenCard : nil, initial: true) { _, card in
             windowState?.memoryCardOnScreen = card
         }
-        .onChange(of: Set(visible.map(\.cardID)), initial: true) { _, waiting in
+        .onChange(of: paneTabIsShown ? Set(visible.map(\.cardID)) : [], initial: true) { _, waiting in
             windowState?.memoryCardsWaitingIDs = waiting
+        }
+        .onChange(of: paneTabIsShown) { _, isShown in
+            if isShown {
+                takeFocusCard()
+            } else {
+                flushHeld()
+                focused = false
+            }
         }
         .onDisappear {
             flushHeld()
@@ -972,7 +984,7 @@ struct MemoryCardsToCheckView: View {
     /// K, E and S (and Return, which keeps) on the card in front, once its
     /// back shows: before that the keys are the answer's.
     private func handleKey(_ key: String) -> Bool {
-        guard editing == nil, let card = current, opened(card) != nil else { return false }
+        guard paneTabIsShown, editing == nil, let card = current, opened(card) != nil else { return false }
         switch key {
         case "k":
             decide(card, .keep)

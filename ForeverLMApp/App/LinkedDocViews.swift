@@ -32,6 +32,7 @@ struct LinkedDocView: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     let artifact: ArtifactRecord
     let bridge: LinkedDocBridge
 
@@ -245,7 +246,15 @@ struct LinkedDocView: View {
                     walkFocus: vm.animationWalkFocus?.artifactID == artifact.id ? vm.animationWalkFocus : nil
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .onAppear { windowState.linkedArtifactIDsOnScreen.insert(artifact.id) }
+                // On screen only while its pane tab is in front: one kept
+                // behind another (`StudioKeptPaneTabs`) is not.
+                .onChange(of: paneTabIsShown, initial: true) { _, isShown in
+                    if isShown {
+                        windowState.linkedArtifactIDsOnScreen.insert(artifact.id)
+                    } else {
+                        windowState.linkedArtifactIDsOnScreen.remove(artifact.id)
+                    }
+                }
                 .onDisappear { windowState.linkedArtifactIDsOnScreen.remove(artifact.id) }
                 // A profile change is a different jar: the web view is
                 // rebuilt on it, and the page asks that jar for its sign-in.
@@ -1521,6 +1530,8 @@ struct LinkedDocWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: ForeverLMWebView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: webView)
         context.coordinator.parent = self
         context.coordinator.sourceCardForToken = sourceCardForToken
         context.coordinator.sourceCardsForWebAddresses = sourceCardsForWebAddresses

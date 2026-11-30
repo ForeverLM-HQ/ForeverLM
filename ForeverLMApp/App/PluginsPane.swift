@@ -489,6 +489,7 @@ private struct PluginDirectoryView: View {
         .onAppear {
             refreshPluginStates()
         }
+        .studioReloadsWhenShown { refreshPluginStates() }
         .onReceive(NotificationCenter.default.publisher(for: .pluginConnectionChanged)) { _ in
             refreshPluginStates()
         }

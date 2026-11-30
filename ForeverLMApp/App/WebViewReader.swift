@@ -470,6 +470,8 @@ struct WebViewReader: NSViewRepresentable {
     }
 
     func updateNSView(_ host: ReaderWebViewHost, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: host)
         // Don't reload on SwiftUI updates — the WebView manages its own navigation
         guard let webView = host.webView else { return }
         chromeState?.bindNavigation(to: webView)

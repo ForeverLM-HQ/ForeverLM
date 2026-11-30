@@ -46,6 +46,10 @@ struct ScheduledTasksReaderPane: View {
                 await runner.refresh()
                 await vm.loadBoard()
             }
+            .studioReloadsWhenShown {
+                await runner.refresh()
+                await vm.loadBoard()
+            }
     }
 
     /// Quiet chrome (docs/ui-design.md): **+** (a new task, in

@@ -731,6 +731,8 @@ struct BrowserWebViewHostView: NSViewRepresentable {
     }
 
     func updateNSView(_ host: BrowserWebViewHost, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: host, suspendsMedia: false)
         host.install(workspace.webView(for: tab), findState: findState)
     }
 }

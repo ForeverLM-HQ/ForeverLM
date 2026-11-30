@@ -96,6 +96,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: webView)
         context.coordinator.onOpen = onOpen
         context.coordinator.onNoteRequested = onNoteRequested
         context.coordinator.onLinkEvidence = onLinkEvidence

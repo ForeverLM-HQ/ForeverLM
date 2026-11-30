@@ -105,6 +105,7 @@ struct KnowledgeMapClipInspector: View {
                 note = clip.note
             }
             .onDisappear(perform: commit)
+            .modifier(StudioRunsWhenHidden { commit() })
             .task(id: clipID) {
                 citations = slide == nil ? [] : await vm.withWindow(windowState) { await vm.knowledgeMapSlideCitations(clipID: clipID) }
             }

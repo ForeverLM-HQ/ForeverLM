@@ -848,6 +848,7 @@ struct MemoryCardSessionView: View {
 /// the field and leaves the check to the learner. The model chip is the
 /// `card_answer_check` route, the same one Settings → AI Models sets.
 struct MemoryCardAttemptBox: View {
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @Binding var text: String
     let onSubmit: () -> Void
     var autoFocus = true
@@ -876,6 +877,10 @@ struct MemoryCardAttemptBox: View {
         .accessibilityLabel("Your answer")
         .accessibilityIdentifier(identifier)
         .onDisappear { dictation.cancelRecording() }
+        // Behind another tab (`StudioKeptPaneTabs`) the microphone stops.
+        .onChange(of: paneTabIsShown) { _, isShown in
+            if !isShown { dictation.cancelRecording() }
+        }
     }
 
     private var field: some View {

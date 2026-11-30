@@ -22,6 +22,7 @@ struct KnowledgeMapPane: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState
     @Environment(\.studioCenterPaneHeaderLeadingInset) private var headerLeadingInset
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
 
     @State private var findQuery = ""
     @State private var findHighlight = 0
@@ -255,9 +256,12 @@ struct KnowledgeMapPane: View {
     var body: some View {
         paneLayout
             .canvasRenameAlert($renamingCanvas)
-            // Opening a canvas is a Recents entry, as opening a page is.
-            .onChange(of: map.mapID, initial: true) { _, id in
-                SpaceRecents.shared.note(.canvas, id: id)
+            // Opening a canvas is a Recents entry, as opening a page is;
+            // built behind another tab (`StudioKeptPaneTabs`), it is opened
+            // when it is first shown.
+            .onChange(of: ShownKeyed(paneTabIsShown, map.mapID), initial: true) { _, keyed in
+                guard keyed.isShown else { return }
+                SpaceRecents.shared.note(.canvas, id: keyed.value)
             }
             // A blank canvas opens with the Library beside it, so there is
             // something to drag on; closing it keeps it closed.
@@ -293,14 +297,18 @@ struct KnowledgeMapPane: View {
             // This window's canvas reads its own cards when its own signature
             // moves, and writes its own summaries, faces and caption: each
             // runs as this window (`withWindow`), key or not.
-            .task(id: "\(map.mapID)|\(vm.knowledgeMapContentSignature(for: map))") {
+            // Only while shown: a canvas kept behind another tab writes
+            // nothing with the model until it comes forward.
+            .task(id: ShownKeyed(paneTabIsShown, "\(map.mapID)|\(vm.knowledgeMapContentSignature(for: map))")) {
+                guard paneTabIsShown else { return }
                 await vm.withWindow(windowState) {
                     await vm.refreshKnowledgeMapContent(for: map)
                     vm.task(in: windowState) { await vm.refreshKnowledgeMapFaces() } // Faces (WP-B1)
                     await vm.refreshKnowledgeMapSummaries()
                 }
             }
-            .task(id: "\(map.describesView)-\(map.viewport.captionKey)") {
+            .task(id: ShownKeyed(paneTabIsShown, "\(map.describesView)-\(map.viewport.captionKey)")) {
+                guard paneTabIsShown else { return }
                 await vm.withWindow(windowState) { await vm.refreshKnowledgeMapViewCaption() }
             }
             .onChange(of: map.layoutRevision) {
@@ -330,10 +338,18 @@ struct KnowledgeMapPane: View {
             }
             // View ▸ Extend Map to Other Display, in the window it was chosen in.
             .onReceive(NotificationCenter.default.publisher(for: .extendKnowledgeMapToOtherDisplay)) { note in
+                guard paneTabIsShown else { return }
                 let isThisWindow = (note.object as? UUID).map { $0 == windowState.id }
                     ?? (StudioWindowRegistry.shared.activeState === windowState)
                 guard isThisWindow else { return }
                 toggleDisplayExtension()
+            }
+            // Behind another tab the canvas's fields let go of the keyboard.
+            .onChange(of: paneTabIsShown) { _, isShown in
+                guard !isShown else { return }
+                findFocused = false
+                noteFocused = false
+                regionNameFocused = false
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Canvas")

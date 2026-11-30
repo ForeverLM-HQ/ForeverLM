@@ -49,8 +49,10 @@ struct DayActivityReaderPane: View {
                 .background(WindowDragBlocker())
             }
             .studioCenterTabCloseChrome(for: .activity)
-            // Opens on the actual today.
+            // Opens on the actual today, and comes back to it when shown
+            // from behind another tab (`StudioKeptPaneTabs`).
             .task { model.paneDidAppear() }
+            .studioReloadsWhenShown { model.paneDidAppear() }
     }
 
     @ViewBuilder
@@ -209,8 +211,10 @@ struct ActivityLogPane: View {
             } message: {
                 Text(actionErrorMessage ?? "")
             }
-            // Opens on the actual today.
+            // Opens on the actual today, and comes back to it when shown
+            // from behind another tab (`StudioKeptPaneTabs`).
             .task { model.paneDidAppear() }
+            .studioReloadsWhenShown { model.paneDidAppear() }
     }
 
     // MARK: Toolbar
@@ -421,6 +425,8 @@ private struct AppLogListView: View {
             }
             .accessibilityIdentifier("studio.activity.appLog")
             .onDisappear { vm.markNoticesRead() }
+            // Gone behind another tab, what was shown has been read.
+            .modifier(StudioRunsWhenHidden { vm.markNoticesRead() })
         }
     }
 }

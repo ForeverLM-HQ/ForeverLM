@@ -37,6 +37,7 @@ private struct LiveMeetingPaneContent: View {
     @State private var draftTitle = ""
     @State private var slidePicker = LiveMeetingSlidePicker()
     @FocusState private var titleFocused: Bool
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
 
     var body: some View {
         VStack(spacing: 0) {
@@ -143,7 +144,10 @@ private struct LiveMeetingPaneContent: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { titleFocused = true }
+        .onAppear { if paneTabIsShown { titleFocused = true } }
+        // Kept behind another tab (`StudioKeptPaneTabs`) it lets go of the
+        // keyboard, and takes it back when shown.
+        .onChange(of: paneTabIsShown) { _, isShown in titleFocused = isShown }
     }
 
     private func start() {

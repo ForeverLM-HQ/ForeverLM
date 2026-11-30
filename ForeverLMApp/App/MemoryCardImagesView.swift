@@ -43,6 +43,7 @@ struct MemoryCardImageGrid: View {
 /// played (at once, unless the grid asked for a poster) and torn down when the
 /// tile leaves the screen. Enlarge plays it in a sheet.
 private struct MemoryCardAnimationTile: View {
+    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     let image: MemoryCardImage
     let startsAtOnce: Bool
 
@@ -87,8 +88,12 @@ private struct MemoryCardAnimationTile: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(image.alt)
         .accessibilityIdentifier("memory.cards.animation")
-        .onAppear { if startsAtOnce { isPlaying = true } }
+        .onAppear { if startsAtOnce, paneTabIsShown { isPlaying = true } }
         .onDisappear { isPlaying = false }
+        // Behind another tab (`StudioKeptPaneTabs`) it stops, as when it goes.
+        .onChange(of: paneTabIsShown) { _, isShown in
+            isPlaying = isShown && startsAtOnce
+        }
         .sheet(isPresented: $isEnlarged) {
             if let url = image.animationURL {
                 WalkthroughAnimationSheet(title: image.alt, content: .hosted(url: url), restrictsNetwork: true)
