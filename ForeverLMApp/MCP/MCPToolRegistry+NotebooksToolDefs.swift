@@ -247,6 +247,7 @@ extension MCPToolRegistry {
                     "type": "object",
                     "properties": [
                         "notebook_id": ["type": "string", "description": "Optional Notebook ID from list_notebooks. Leave it out for the learner's Board."],
+                        "list_id": ["type": "string", "description": "Filter by one of this Board’s list ids."],
                         "status": ["type": "string", "enum": ["todo", "doing", "done"], "description": "Only tasks in this status."],
                         "assignee": ["type": "string", "description": "Only tasks assigned to this member: a user_record_name from the team roster, or \"me\" for this account. Team Notebooks only."],
                     ],
@@ -262,6 +263,7 @@ extension MCPToolRegistry {
                         "notebook_id": ["type": "string", "description": "Optional Notebook ID from list_notebooks. Leave it out for the learner's Board."],
                         "title": ["type": "string", "description": "What is to be done."],
                         "notes": ["type": "string", "description": "Optional detail."],
+                        "list_id": ["type": "string", "description": "Destination list id from list_notebook_tasks, such as the learner’s To review column. Omit status when choosing a list. Include a named link to the agent chat in notes when handing off work."],
                         "status": ["type": "string", "enum": ["todo", "doing", "done"], "description": "Defaults to todo."],
                         "assignee_record_name": ["type": "string", "description": "Team Notebooks only: a member's user_record_name from list_teams or list_notebook_tasks, or \"me\" for this account."],
                         "due_date": ["type": "string", "description": "Optional due date, YYYY-MM-DD."],
@@ -280,6 +282,7 @@ extension MCPToolRegistry {
                         "task_id": ["type": "string", "description": "Task ID from list_notebook_tasks."],
                         "title": ["type": "string", "description": "New title."],
                         "notes": ["type": "string", "description": "New notes; pass \"\" to clear."],
+                        "list_id": ["type": "string", "description": "Destination list id from list_notebook_tasks, such as the learner’s To review column. Omit status when choosing a list. Include a named link to the agent chat in notes when handing off work."],
                         "status": ["type": "string", "enum": ["todo", "doing", "done"]],
                         "assignee_record_name": ["type": "string", "description": "A member's user_record_name, \"me\", or \"\" to unassign. Team Notebooks only."],
                         "due_date": ["type": "string", "description": "YYYY-MM-DD, or \"\" to clear."],

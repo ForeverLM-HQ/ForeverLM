@@ -579,7 +579,7 @@ extension MCPDataStore {
 
     // MARK: Notebook tasks
 
-    func listNotebookTasks(notebookID: String?, status rawStatus: String?, assignee rawAssignee: String?) async throws -> String {
+    func listNotebookTasks(notebookID: String?, status rawStatus: String?, assignee rawAssignee: String?, listID: String? = nil) async throws -> String {
         let store = try knowledgeStore()
         // No Notebook named means the learner's own Board, as for
         // create_notebook_task (product owner, 2026-11-26: a chat asked to add
@@ -603,9 +603,14 @@ extension MCPDataStore {
         } else {
             notebook = try resolveMCPNotebookGoal(notebookID: namedNotebook, store: store)
         }
+        let lists = try store.loadNotebookTaskLists(notebookID: notebook.id)
+        if let listID, !lists.contains(where: { $0.id == listID }) {
+            throw MCPError.invalidInput("Unknown list_id for this Board. Use list_notebook_tasks to see its lists.")
+        }
         let statusFilter = try rawStatus.map { try parseTaskStatus($0) }
         let team = try await teamContext(for: notebook)
         var tasks = try await notebookFileStorage.loadNotebookTasks(notebookID: notebook.id)
+        if let listID { tasks = tasks.filter { $0.listID == listID } }
         if let statusFilter {
             tasks = tasks.filter { $0.status == statusFilter }
         }
@@ -625,7 +630,7 @@ extension MCPDataStore {
             "count": tasks.count,
             "tasks": tasks.map(notebookTaskPayload),
             // The board's own lists, between In progress and Done; an open task with a list_id is in it.
-            "lists": try store.loadNotebookTaskLists(notebookID: notebook.id).map { ["id": $0.id, "title": $0.title] },
+            "lists": lists.map { ["id": $0.id, "title": $0.title] },
         ]
         if let team {
             payload["team"] = teamPayload(team.team, members: team.members)
@@ -645,7 +650,8 @@ extension MCPDataStore {
         assigneeRecordName: String?,
         dueDate: String?,
         sourceID: String?,
-        docID: String?
+        docID: String?,
+        listID: String? = nil
     ) async throws -> String {
         let store = try knowledgeStore()
         let trimmedTitle = (title ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -670,20 +676,20 @@ extension MCPDataStore {
         let dueAt = try parseDueDate(dueDate)
         let resolvedSourceID = try validatedTaskSourceID(sourceID, store: store)
         let resolvedDocID = try validatedTaskDocID(docID, store: store)
-        let status = try rawStatus.map { try parseTaskStatus($0) } ?? .todo
+        let column = try taskColumn(status: rawStatus, listID: listID, notebookID: notebook.id, store: store)
 
-        let task = NotebookTaskRecord(
+        var task = NotebookTaskRecord(
             notebookID: notebook.id,
             teamID: notebook.teamID,
             title: trimmedTitle,
             notes: notes?.trimmingCharacters(in: .whitespacesAndNewlines) ?? "",
-            status: status,
             assigneeRecordName: assignee?.recordName,
             assigneeDisplayName: assignee?.displayName,
             dueAt: dueAt,
             sourceID: resolvedSourceID,
             artifactID: resolvedDocID
         )
+        if let column { task = NotebookTaskBoard.placing(task, in: column) }
         let saved: NotebookTaskRecord
         do {
             saved = try await notebookFileStorage.saveNotebookTask(task)
@@ -704,7 +710,8 @@ extension MCPDataStore {
         assigneeRecordName: String?,
         dueDate: String?,
         sourceID: String?,
-        docID: String?
+        docID: String?,
+        listID: String? = nil
     ) async throws -> String {
         let store = try knowledgeStore()
         var task = try await requireNotebookTask(taskID)
@@ -726,7 +733,9 @@ extension MCPDataStore {
             task.title = trimmed
         }
         if let notes { task.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines) }
-        if let rawStatus { task.status = try parseTaskStatus(rawStatus) }
+        if let column = try taskColumn(status: rawStatus, listID: listID, notebookID: notebook.id, store: store) {
+            task = NotebookTaskBoard.placing(task, in: column)
+        }
         if let assigneeRecordName {
             if assigneeRecordName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 task.assigneeRecordName = nil
@@ -834,6 +843,17 @@ extension MCPDataStore {
             throw MCPError.notFound("No task with id \(taskID). Use list_notebook_tasks.")
         }
         return task
+    }
+
+    private func taskColumn(status: String?, listID: String?, notebookID: String, store: KnowledgeStore) throws -> NotebookTaskBoard.Column? {
+        guard let listID else { return try status.map { .status(try parseTaskStatus($0)) } }
+        guard status == nil else {
+            throw MCPError.invalidInput("Choose either status or list_id as the destination column.")
+        }
+        guard try store.loadNotebookTaskLists(notebookID: notebookID).contains(where: { $0.id == listID }) else {
+            throw MCPError.invalidInput("Unknown list_id for this Board. Use list_notebook_tasks to see its lists.")
+        }
+        return .list(listID)
     }
 
     private func parseTaskStatus(_ raw: String) throws -> NotebookTaskStatus {

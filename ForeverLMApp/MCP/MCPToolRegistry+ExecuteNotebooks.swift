@@ -199,7 +199,8 @@ extension MCPToolRegistry {
             return try await store.listNotebookTasks(
                 notebookID: arguments["notebook_id"] as? String,
                 status: arguments["status"] as? String,
-                assignee: arguments["assignee"] as? String
+                assignee: arguments["assignee"] as? String,
+                listID: arguments["list_id"] as? String
             )
         case "create_notebook_task":
             return try await store.createNotebookTask(
@@ -210,7 +211,8 @@ extension MCPToolRegistry {
                 assigneeRecordName: arguments["assignee_record_name"] as? String,
                 dueDate: arguments["due_date"] as? String,
                 sourceID: arguments["source_id"] as? String,
-                docID: arguments["doc_id"] as? String
+                docID: arguments["doc_id"] as? String,
+                listID: arguments["list_id"] as? String
             )
         case "update_notebook_task":
             return try await store.updateNotebookTask(
@@ -221,7 +223,8 @@ extension MCPToolRegistry {
                 assigneeRecordName: arguments["assignee_record_name"] as? String,
                 dueDate: arguments["due_date"] as? String,
                 sourceID: arguments["source_id"] as? String,
-                docID: arguments["doc_id"] as? String
+                docID: arguments["doc_id"] as? String,
+                listID: arguments["list_id"] as? String
             )
         case "delete_notebook_task":
             return try await store.deleteNotebookTask(taskID: arguments["task_id"] as? String)

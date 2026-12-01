@@ -108,6 +108,36 @@ struct MCPTeamsToolsTests {
         #expect(status?["enum"] as? [String] == NotebookTaskStatus.allCases.map(\.rawValue))
     }
 
+    @Test("An agent handoff can cycle through a custom Board list and keep its chat link")
+    func reviewHandoff() async throws {
+        let (store, path) = try TestStores.mcp()
+        defer { cleanup(path) }
+        let notebook = try makeNotebook(store, title: "Field notes", sourceIDs: [])
+        let list = try store.knowledgeStore().addNotebookTaskList(notebookID: notebook.id, title: "To review")
+        let notes = "[Agent discussion](codex://threads/40a094c8-c772-4b4c-91e4-1e053a626ab2)"
+        let response = try await store.createNotebookTask(
+            notebookID: notebook.id, title: "Review the draft", notes: notes, status: nil,
+            assigneeRecordName: nil, dueDate: nil, sourceID: nil, docID: nil, listID: list.id
+        )
+        let created = try #require(try parseJSON(response)["task"] as? [String: Any])
+        let id = try #require(created["id"] as? String)
+        func move(status: String? = nil, listID: String? = nil) async throws {
+            _ = try await store.updateNotebookTask(
+                taskID: id, title: nil, notes: nil, status: status, assigneeRecordName: nil,
+                dueDate: nil, sourceID: nil, docID: nil, listID: listID
+            )
+        }
+        try await move(status: "doing")
+        #expect(try store.knowledgeStore().loadNotebookTask(id)?.listID == nil)
+        try await move(listID: list.id)
+        await #expect(throws: MCPError.self) { try await move(listID: "missing") }
+        let listing = try await store.listNotebookTasks(notebookID: notebook.id, status: nil, assignee: nil, listID: list.id)
+        let tasks = try #require(try parseJSON(listing)["tasks"] as? [[String: Any]])
+        #expect(tasks.count == 1)
+        #expect(tasks.first?["notes"] as? String == notes)
+        #expect(tasks.first?["list_id"] as? String == list.id)
+    }
+
     // MARK: - Share… on a notebook (docs/teams-design.md, decision 22)
 
     /// The test's own defaults for the learner's rights row, so nothing here

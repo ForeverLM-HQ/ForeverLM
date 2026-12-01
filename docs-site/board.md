@@ -33,6 +33,10 @@ For an idea that needs an answer, hover a card and click the speech bubble, or r
 
 Your scheduled tasks write a chat each time they run. **Tasks › Results** lists those chats newest first, grouped by day, with the first lines of what each found, the task that ran and the notebook it is filed under. Click one to read it, or right-click it and choose **Add to Board** to turn it into a card linked to that chat.
 
+For work that goes back and forth, add a list named **To review**. The agent can leave a named link to its conversation in the card’s notes and move the card there after each pass. Open the link to review the work. Move the card to **In progress** to request another pass, or **Done** when you accept it.
+
+An MCP client can find the list’s id with `list_notebook_tasks` and pass it as `list_id` to `update_notebook_task` for each handoff. Moving the card keeps its existing notes and links.
+
 ## Linking a card to chats, Pages and sources
 
 A card can gather everything its work spans, the way an issue in a tracker lists its links. Right-click a card and choose **Add Link…**, then search your chats, Pages and sources (or narrow the list with **Chats**, **Pages** or **Sources**); click each one to link it. The picker stays open, so you can gather a whole packet of work in one go. Each link shows on the card as a chip: click it to open that chat, Page or source, or use its menu to remove it. The chat a card was taken into and anything it was already about show among the same chips. Links follow the card to your other devices; one whose chat or Page you deleted reads **Missing** until you remove it.
