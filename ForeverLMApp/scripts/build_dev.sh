@@ -123,6 +123,11 @@ else
     info "no App Store Connect key in the environment or .env — relying on Xcode's own account"
 fi
 
+# Swift's dependency scanner needs this source to exist when it plans the
+# first build of a clean checkout. The build phase refreshes it thereafter.
+if [ ! -f "${PROJECT_DIR}/Shared/Utilities/Secrets.generated.swift" ]; then
+    "${PROJECT_DIR}/scripts/generate_secrets.sh"
+fi
 "${PROJECT_DIR}/scripts/sync_project.sh"
 
 BUILD_ARGS=(
