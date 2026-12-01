@@ -259,7 +259,7 @@ test("Keep an exact PDF passage and reopen its page from the comparison", async 
   await press(page, "View source");
   await page
     .locator("#pdf-text mark")
-    .getByText("The measured level rose.")
+    .filter({ hasText: "The measured level rose." })
     .waitFor();
-  await press(page, "Close");
+  await press(page, "Close library");
 });

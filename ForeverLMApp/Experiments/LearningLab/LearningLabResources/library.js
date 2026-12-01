@@ -23,7 +23,7 @@ function searchForm() {
   $("#library-title").textContent =
     s.purpose === "figure" ? "Choose a figure" : "Choose a source";
   $("#picker").innerHTML =
-    `<label class="field">Search your library<input id="search" type="search" placeholder="Source title" value="${esc(s.query)}"></label><label class="field">Notebook<select id="notebook"><option value="">Whole library</option></select></label><label><input type="checkbox" id="only-figures" ${s.figures ? "checked" : ""}> With indexed figures</label><p class="minor" id="picker-status" aria-live="polite"></p><div class="results" id="results"></div><div class="buttons" id="pages"></div>`;
+    `<label class="field">Search your library<input id="search" type="search" placeholder="Source title" value="${esc(s.query)}"></label><label class="field">Notebook<select id="notebook" aria-label="Notebook"><option value="">Whole library</option></select></label><label><input type="checkbox" id="only-figures" ${s.figures ? "checked" : ""}> With indexed figures</label><p class="minor" id="picker-status" aria-live="polite"></p><div class="results" id="results"></div><div class="buttons" id="pages"></div>`;
   const scope = $("#notebook");
   native("notebooks")
     .then((notebooks) => {
