@@ -63,6 +63,14 @@ You can also use [in-app Chat](/in-app-chat) when you want to stay inside Foreve
 - **Semantic search**: find sources by concept across your entire library
 - **iCloud sync**: all data stored in your private iCloud container, with sync status in Settings
 
+## Learning Lab in the experimental Dev build
+
+Open **View → Learning Lab…** in the Mac Dev build from the Learning Lab branch. Pick **Predict a figure**, **Rebuild a mechanism**, **Compare evidence**, **Transfer an idea**, or **Change a model**. Each opens with a worked example you can try immediately. The source buttons also search the current Mac production library, including archived sources. Filter by notebook or by sources with indexed figures. Select a passage, an indexed figure, or a page of an available local PDF.
+
+Draw a prediction and reveal the figure, build and label a causal diagram, or compare two passages and keep a revised judgment. In a transfer exercise, apply the shared rule to a third case and revisit it a week later. In the model exercise, change the thermostat and run both traces together. You can add a source's measured temperatures for comparison.
+
+The lab opens the production library read-only. Progress stays in the lab’s own SQLite file on this Mac and resumes when you reopen the window. The experiments run locally. To build this branch on a configured development Mac, run `ForeverLMApp/scripts/build_dev.sh --launch` from the checkout.
+
 ## Live Meetings
 
 **Chat → Live Meeting**, or **Live Meeting** in the Library's Meetings, opens a pane for a call happening now: Google Meet in a browser, Zoom, Teams, any app. It is named after the meeting on your calendar; change the name if you like and press **Start**.

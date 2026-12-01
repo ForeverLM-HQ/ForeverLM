@@ -907,6 +907,10 @@ struct ForeverLMApp: App {
                 }
                 .shellShortcut(.openChat)
 
+                #if FOREVERLM_DEVELOPMENT && !FOREVERLM_FIRST_RUN
+                OpenLearningLabButton()
+                #endif
+
                 Button(ShellAction.openReader.title) {
                     postToActiveStudioWindow(.openStudioReader)
                 }
@@ -1285,6 +1289,11 @@ struct ForeverLMApp: App {
         // presentation, not a creatable document, so it must not contribute a
         // "New Source Reader Window" item to File > New.
         .commandsRemoved()
+
+        #if FOREVERLM_DEVELOPMENT && !FOREVERLM_FIRST_RUN
+        Window("Learning Lab", id: "learning-lab") { LearningLabView() }
+            .defaultSize(width: 1120, height: 780)
+        #endif
 
         Window("Third-Party Licenses", id: "third-party-licenses") {
             ThirdPartyLicensesWindowView()
