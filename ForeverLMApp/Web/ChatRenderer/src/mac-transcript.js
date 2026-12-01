@@ -15,6 +15,7 @@
 // visualizations draw exactly as they did.
 
 import { createChatRenderer } from "./chat-render.js";
+import { createProseStream } from "./chat-streaming.js";
 import { installSelectionActions } from "./mac-selection-actions.js";
 import { installPictureMenu } from "./mac-picture-menu.js";
 
@@ -786,7 +787,10 @@ function drawCardPart(part, previous) {
   return { kind: part.kind, element: node, json };
 }
 
-function drawProse(part, previous) {
+/// Prose that is still arriving (its reply is live) comes in word by word and
+/// line by line the way Codex's does (`chat-streaming.js`), and keeps doing so
+/// until the words it held back are shown, after the reply stops streaming.
+function drawProse(part, previous, live) {
   const wrapper = previous?.element ?? element("div", "prose");
   let body = wrapper.querySelector(":scope > .chat-rendered");
   if (!body) {
@@ -796,10 +800,27 @@ function drawProse(part, previous) {
   body.dataset.messageId = part.id;
   const citations = part.citations ?? null;
   const citationKey = JSON.stringify(citations);
+  const drawnPart = { kind: "prose", element: wrapper, markdown: part.markdown, citationKey, citations, stream: null };
+  let stream = previous?.stream && !previous.stream.finished ? previous.stream : null;
+  if (!stream && live && (!previous || previous.markdown !== part.markdown)) {
+    stream = createProseStream(body, {
+      startAt: previous?.markdown.length ?? 0,
+      paint: (text) => renderer.render(body, text, { citations: drawnPart.stream?.citations ?? citations }),
+    });
+  }
+  if (stream) {
+    drawnPart.stream = stream;
+    stream.citations = citations;
+    if (previous?.stream === stream && previous.citationKey !== citationKey) stream.repaint();
+    if (!previous || previous.markdown !== part.markdown || previous.live !== live) stream.update(part.markdown, live);
+    drawnPart.live = live;
+    return drawnPart;
+  }
+  previous?.stream?.stop();
   if (!previous || previous.markdown !== part.markdown || previous.citationKey !== citationKey) {
     renderer.render(body, part.markdown, { citations });
   }
-  return { kind: "prose", element: wrapper, markdown: part.markdown, citationKey };
+  return drawnPart;
 }
 
 function drawAnswer(block, entry) {
@@ -815,7 +836,7 @@ function drawAnswer(block, entry) {
       const json = JSON.stringify(part);
       drawnPart = previous?.kind === "work" && previous.json === json ? previous : drawWork(part, previous?.kind === "work" ? previous : null);
     } else if (part.kind === "prose") {
-      drawnPart = drawProse(part, previous?.kind === "prose" ? previous : null);
+      drawnPart = drawProse(part, previous?.kind === "prose" ? previous : null, Boolean(block.isLive));
     } else {
       drawnPart = drawCardPart(part, previous?.kind === part.kind ? previous : null);
     }
@@ -824,6 +845,7 @@ function drawAnswer(block, entry) {
   }
   for (const [id, old] of previousParts) {
     if (!parts.has(id)) {
+      old.stream?.stop();
       const body = old.element.querySelector(":scope > .chat-rendered");
       if (body) renderer.forgetContainer(body);
     }
@@ -966,6 +988,7 @@ function applyLaneFolds() {
 
 function forgetEntry(entry) {
   for (const part of entry.parts?.values() ?? []) {
+    part.stream?.stop();
     const body = part.element.querySelector(":scope > .chat-rendered");
     if (body) renderer.forgetContainer(body);
   }
