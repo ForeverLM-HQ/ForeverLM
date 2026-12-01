@@ -235,6 +235,7 @@ extension MobileAudioReviewViewModel {
     /// resumable in the mini-player until the learner explicitly closes it.
     func dismissPlayback() {
         guard canDismissPlayback, let dismissedItem = currentItem else { return }
+        bookPlayRequestID = nil
         player.pause()
         isPlaying = false
         if duration - currentTime > 1 {
@@ -292,9 +293,7 @@ extension MobileAudioReviewViewModel {
               source.sourceType == "book",
               let parentGroup = source.parentGroup,
               !parentGroup.isEmpty else { return nil }
-        let chapters = allSources
-            .filter { $0.sourceType == "book" && $0.parentGroup == parentGroup }
-            .sorted(by: MobileSourceGrouping.memberOrder)
+        let chapters = bookChapters(bookID: parentGroup)
         guard let index = chapters.firstIndex(where: { $0.id == sourceID }),
               chapters.indices.contains(index + 1) else { return nil }
         return chapters[index + 1]
@@ -365,6 +364,10 @@ extension MobileAudioReviewViewModel {
     /// the first ready opening claims playback while every requested source
     /// continues generating in the background.
     func toggleTextToSpeech(sourceID: String) async {
+        if currentItem?.id != sourceID || wholeBookPlaybackID == nil {
+            bookPlayRequestID = nil
+            wholeBookPlaybackID = nil
+        }
         errorMessage = nil
         // The narration is still coming down and its opening is already the
         // player: a tap means pause or resume, not a second download of the
@@ -443,6 +446,8 @@ extension MobileAudioReviewViewModel {
         switch request {
         case .listen(let sourceID):
             await toggleTextToSpeech(sourceID: sourceID)
+        case .playBook(let bookID):
+            await playBook(bookID)
         case .audiobook(let bookID):
             await requestAudiobook(bookID: bookID)
         }
@@ -478,7 +483,7 @@ extension MobileAudioReviewViewModel {
 
     private func handleCompletedBookChapter(sourceID: String) async {
         guard let nextChapter = nextBookChapter(after: sourceID) else { return }
-        if MobileBookPlaybackPreferences.automaticallyContinues {
+        if shouldContinueBook(after: sourceID) {
             await automaticallyContinueBook(from: sourceID, to: nextChapter.id)
         } else if !MobileBookPlaybackPreferences.hasAskedToAutomaticallyContinue {
             bookContinuationOffer = MobileBookContinuationOffer(
@@ -489,16 +494,26 @@ extension MobileAudioReviewViewModel {
         }
     }
 
+    private func shouldContinueBook(after sourceID: String) -> Bool {
+        if let wholeBookPlaybackID, source(for: sourceID)?.parentGroup == wholeBookPlaybackID { return true }
+        return MobileBookPlaybackPreferences.automaticallyContinues
+    }
+
     func automaticallyContinueBook(
         from completedSourceID: String,
         to nextSourceID: String
     ) async {
-        guard MobileBookPlaybackPreferences.automaticallyContinues,
+        guard shouldContinueBook(after: completedSourceID),
               currentItem?.id == completedSourceID,
               !isPlaying,
               duration > 0,
               currentTime >= duration - 1 else { return }
 
+        if let wholeBookPlaybackID, source(for: completedSourceID)?.parentGroup == wholeBookPlaybackID,
+           !isPreparingAudio(sourceID: nextSourceID) {
+            await readSourceAloud(sourceID: nextSourceID)
+            return
+        }
         if !hasSyncedTextToSpeechAudio(sourceID: nextSourceID),
            !isPreparingAudio(sourceID: nextSourceID) {
             do {
@@ -518,7 +533,7 @@ extension MobileAudioReviewViewModel {
         // other source while generation ran cancels the delayed handoff. Turning
         // the setting off while generation runs leaves the audio prepared but
         // does not start it.
-        guard MobileBookPlaybackPreferences.automaticallyContinues,
+        guard shouldContinueBook(after: completedSourceID),
               currentItem?.id == completedSourceID,
               !isPlaying,
               duration > 0,

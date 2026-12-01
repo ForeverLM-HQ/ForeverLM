@@ -804,24 +804,42 @@ extension MobileAudioReviewViewModel {
         audiobookGenerationTask = nil
     }
 
-    /// The chapter of a book the listener was last in: the one whose saved
-    /// position is newest. A finished chapter keeps no position, so this is
-    /// nil for a book never started and for one stopped exactly at a
-    /// chapter's end.
-    func lastListenedChapter(bookID: String) async -> MobileCloudSource? {
-        let chapters = bookChapters(bookID: bookID).filter { hasSyncedTextToSpeechAudio(sourceID: $0.id) }
-        let ids = chapters.map(\.id)
-        let newestID = await Task.detached(priority: .userInitiated) { () -> String? in
-            var newest: (id: String, updatedAt: Date)?
-            for id in ids {
-                guard let position = SyncedArticleAudioStore.loadLocalPlaybackPosition(sourceID: id),
-                      position.globalTime > 0 else { continue }
-                if newest.map({ position.updatedAt > $0.updatedAt }) ?? true {
-                    newest = (id, position.updatedAt)
+    func playBook(_ bookID: String) async {
+        let chapters = bookChapters(bookID: bookID)
+        guard let first = chapters.first else { return }
+        if let current = currentItem, chapters.contains(where: { $0.id == current.id }) {
+            if wholeBookPlaybackID != bookID || bookPlayRequestID == nil { bookPlayRequestID = UUID() }
+            wholeBookPlaybackID = bookID
+            if let completedPlayerItemIdentity, let item = player.currentItem,
+               completedPlayerItemIdentity == ObjectIdentifier(item) {
+                await readSourceAloud(sourceID: nextBookChapter(after: current.id)?.id ?? first.id)
+            } else {
+                togglePlayback()
+            }
+            return
+        }
+
+        let requestID = UUID()
+        bookPlayRequestID = requestID
+        let finished = Set(scheduledSources.filter { placement in
+            placement.activityDays.contains { $0.completedKinds.contains(.listening) }
+        }.map(\.sourceID))
+        let chapterID = await Task.detached(priority: .userInitiated) {
+            var positions: [String: Date] = [:]
+            for chapter in chapters {
+                positions[chapter.id] = chapter.listeningPositionUpdatedAt
+                if let saved = SyncedArticleAudioStore.loadLocalPlaybackPosition(sourceID: chapter.id, downloadIfNeeded: false),
+                   saved.hasProgress, positions[chapter.id].map({ saved.updatedAt > $0 }) ?? true {
+                    positions[chapter.id] = saved.updatedAt
                 }
             }
-            return newest?.id
+            return ListeningPositionSync.bookStart(chapters: chapters.map(\.id), positions: positions, finished: finished)
         }.value
-        return chapters.first { $0.id == newestID }
+        guard bookPlayRequestID == requestID, let chapterID else { return }
+        if itemForSourceID(chapterID) == nil,
+           await offersVoiceChoice(before: .playBook(bookID: bookID)) { return }
+        guard bookPlayRequestID == requestID else { return }
+        wholeBookPlaybackID = bookID
+        await readSourceAloud(sourceID: chapterID)
     }
 }

@@ -73,6 +73,7 @@ struct MobileCloudSource: Identifiable, Equatable, Sendable {
     /// Explicit cross-device consumption signal. Reader positions remain resume
     /// state and do not qualify a source for first-review intake.
     var readAt: Date? = nil
+    var listeningPositionUpdatedAt: Date? = nil
     /// The Mac's resume locator (`sources.reading_position_locator`). For a
     /// video it is its `VideoWatchProgress`, which is how the phone knows a
     /// course lecture has been watched.

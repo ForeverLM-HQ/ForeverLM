@@ -76,10 +76,12 @@ enum MobileAudioPlaybackSpeed {
 enum MobileVoiceChoiceRequest: Identifiable, Equatable {
     case listen(sourceID: String)
     case audiobook(bookID: String)
+    case playBook(bookID: String)
 
     var id: String {
         switch self {
         case .listen(let sourceID): return "listen-\(sourceID)"
+        case .playBook(let bookID): return "play-book-\(bookID)"
         case .audiobook(let bookID): return "audiobook-\(bookID)"
         }
     }

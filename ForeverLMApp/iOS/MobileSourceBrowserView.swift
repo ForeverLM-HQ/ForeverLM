@@ -1605,16 +1605,23 @@ struct MobileSourceTypeScreen: View {
                         .listRowBackground(Color.clear)
                 }
                 ForEach(shown.groups) { group in
-                    NavigationLink {
-                        // A course opens its page: the path with its checks,
-                        // quizzes and gate, as on the Mac.
-                        if selection.sourceType == "course" {
-                            MobileCoursePageScreen(courseID: group.id)
-                        } else {
-                            MobileSourceGroupScreen(group: group)
+                    HStack {
+                        NavigationLink {
+                            // A course opens its page: the path with its checks,
+                            // quizzes and gate, as on the Mac.
+                            if selection.sourceType == "course" {
+                                MobileCoursePageScreen(courseID: group.id)
+                            } else {
+                                MobileSourceGroupScreen(group: group)
+                            }
+                        } label: {
+                            MobileSourceGroupRow(sourceType: selection.sourceType, group: group)
                         }
-                    } label: {
-                        MobileSourceGroupRow(sourceType: selection.sourceType, group: group)
+                        if selection.sourceType == "book" {
+                            MobileBookPlayButton(bookID: group.id)
+                                .labelStyle(.iconOnly)
+                                .buttonStyle(.borderless)
+                        }
                     }
                 }
                 if !shown.members.isEmpty {
@@ -1776,8 +1783,6 @@ struct MobileSourceGroupScreen: View {
     let group: MobileSourceGroup
 
     @State private var query = ""
-    @State private var resumeChapter: MobileCloudSource?
-    @EnvironmentObject private var vm: MobileAudioReviewViewModel
 
     /// A book's chapters are led by the book's own audio: carry on listening,
     /// and make every chapter's audio in one go.
@@ -1792,7 +1797,7 @@ struct MobileSourceGroupScreen: View {
     var body: some View {
         List {
             if isBook, !isSearching {
-                MobileAudiobookSection(bookID: group.id, resumeChapter: resumeChapter)
+                MobileAudiobookSection(bookID: group.id)
             }
             if group.sections.isEmpty {
                 let shown = MobileSourceListSearch.filter(group.sources, query: query)
@@ -1831,56 +1836,42 @@ struct MobileSourceGroupScreen: View {
         .navigationTitle(group.title)
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search \(group.title)")
-        // Read again when playback moves on or stops, which is when the
-        // chapter to carry on from changes.
-        .task(id: vm.currentItem?.id) {
-            guard isBook else { return }
-            resumeChapter = await vm.lastListenedChapter(bookID: group.id)
-        }
     }
 }
 
-/// The head of a book's chapter list: Continue Listening, at the chapter the
-/// listener was last in, and Generate Audiobook, which makes every chapter's
-/// audio in one go after one price question (product owner, 2026-11-13: "make
-/// an audiobook out of a book ... have it all just be generated"). While the
-/// book generates, the row is its progress and its Stop. A book with all its
-/// audio and no place to go back to shows nothing here.
+private struct MobileBookPlayButton: View {
+    let bookID: String
+    @EnvironmentObject private var vm: MobileAudioReviewViewModel
+    @State private var starting = false
+
+    var body: some View {
+        let current = vm.nowPlayingBookID == bookID
+        let playing = current && vm.isPlaying
+        Button {
+            Task {
+                starting = true
+                await vm.playBook(bookID)
+                starting = false
+            }
+        } label: {
+            Label(playing ? "Pause Book" : "Listen to Book", systemImage: playing ? "pause.fill" : "play.fill")
+        }
+        .disabled(starting && !current)
+        .accessibilityIdentifier("book.play")
+    }
+}
+
 struct MobileAudiobookSection: View {
     let bookID: String
-
-    /// The chapter the listener was last in (`lastListenedChapter`), read by
-    /// the screen: this section draws nothing for a finished book that has
-    /// no such chapter, and a view that draws nothing runs no task.
-    let resumeChapter: MobileCloudSource?
-
     @EnvironmentObject private var vm: MobileAudioReviewViewModel
     @State private var isAsking = false
 
     var body: some View {
         let coverage = vm.audiobookCoverage(bookID: bookID)
         let run = vm.audiobookGeneration.flatMap { $0.bookID == bookID ? $0 : nil }
-        let showsResume = resumeChapter != nil && vm.currentItem?.id != resumeChapter?.id
-        if showsResume || run != nil || coverage.ready < coverage.total {
+        if coverage.total > 0 {
             Section {
-                if showsResume, let resumeChapter {
-                    Button {
-                        Task { await vm.toggleTextToSpeech(sourceID: resumeChapter.id) }
-                    } label: {
-                        Label {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("Continue Listening")
-                                Text(resumeChapter.title)
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                            }
-                        } icon: {
-                            Image(systemName: "play.fill")
-                        }
-                    }
-                    .accessibilityIdentifier("book.continueListening")
-                }
+                MobileBookPlayButton(bookID: bookID)
                 if let run {
                     MobileAudiobookProgressLine(run: run, showsBookTitle: false)
                 } else if coverage.ready < coverage.total {

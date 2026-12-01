@@ -129,9 +129,18 @@ enum MobileReadModels {
 
     static func sources(in connection: SQLiteConnection, structure: MobileProjection.LibraryStructure, marks: Marks) throws -> [MobileCloudSource] {
         var readAt: [String: Int64] = [:]
+        var listeningPositions: [String: Date] = [:]
         try connection.query("""
-            SELECT target_id, read_at FROM m_reading_states WHERE zone_key = ? AND target_kind = 'source' AND read_at IS NOT NULL
-        """, [.text(libraryKey)]) { readAt[$0.text(0) ?? ""] = $0.integer(1) }
+            SELECT target_id, read_at,
+                   CASE WHEN json_extract(listen_json, '$.globalTime') > 0 OR json_extract(listen_json, '$.appleCharacterOffset') > 0
+                        THEN json_extract(listen_json, '$.at') END
+            FROM m_reading_states WHERE zone_key = ? AND target_kind = 'source'
+                AND (read_at IS NOT NULL OR listen_json IS NOT NULL)
+        """, [.text(libraryKey)]) { row in
+            guard let id = row.text(0) else { return }
+            readAt[id] = row.integer(1)
+            listeningPositions[id] = date(row.integer(2))
+        }
 
         let keys = [catalogKey] + structure.spaces.map(\.zoneKey)
         var seen = Set<String>()
@@ -164,6 +173,7 @@ enum MobileReadModels {
             source.doi = row.text(13)
             if type == "book" {
                 // A chapter kept as a run of its book's pages (`meta.pageStart`, `meta.pageCount`).
+                source.listeningPositionUpdatedAt = listeningPositions[id]
                 source.pageStart = row.integer(16).flatMap { Int(exactly: $0) }
                 source.pageCount = row.integer(17).flatMap { Int(exactly: $0) }
             }

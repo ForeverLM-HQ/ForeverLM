@@ -7,6 +7,30 @@ import SwiftUI
 extension ArticleSpeechService {
     // MARK: - Whole book
 
+    func bookPlaybackStart(chapters: [String], finished: Set<String>) async -> String? {
+        let request = UUID()
+        bookPlayRequestID = request
+        let preparation = preparationRequestID
+        do {
+            let start = try await Task.detached(priority: .userInitiated) { [activityStorage] in
+                var positions: [String: Date] = [:]
+                for id in chapters {
+                    let account = try await activityStorage.loadListenPosition(sourceID: id)
+                    let local = SyncedArticleAudioStore.loadLocalPlaybackPosition(sourceID: id, downloadIfNeeded: false)
+                    if let saved = ListeningPositionSync.newest(account, local), saved.hasProgress {
+                        positions[id] = saved.updatedAt
+                    }
+                }
+                return ListeningPositionSync.bookStart(chapters: chapters, positions: positions, finished: finished)
+            }.value
+            guard preparationRequestID == preparation, bookPlayRequestID == request else { return nil }
+            return start
+        } catch {
+            if bookPlayRequestID == request { errorMessage = error.localizedDescription }
+            return nil
+        }
+    }
+
     /// What generating the rest of a book would take: the chapters that still
     /// need audio, in reading order, and one price for all of them.
     ///

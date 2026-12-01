@@ -328,6 +328,8 @@ struct SyncedArticleAudioDownloadProgress: Hashable, Sendable {
 struct ArticleSpeechPlaybackPosition: Codable, Equatable {
     static let fileName = "playback-position.json"
 
+    var hasProgress: Bool { globalTime > 0 || (appleCharacterOffset ?? 0) > 0 }
+
     var globalTime: TimeInterval
     var appleCharacterOffset: Int?
     var contentSignature: String?
@@ -385,6 +387,17 @@ enum ListeningPositionSync {
             return nil
         }
         return position
+    }
+
+    /// Resolve a whole-book play request against chapters in reading order. A
+    /// partial chapter wins even on a second listen through a finished book.
+    static func bookStart(
+        chapters: [String], positions: [String: Date], finished: Set<String>
+    ) -> String? {
+        let saved = chapters.compactMap { id in positions[id].map { (id: id, date: $0) } }
+        return saved.max { $0.date < $1.date }?.id
+            ?? chapters.first { !finished.contains($0) }
+            ?? chapters.first
     }
 
     /// The more recently saved of two copies of the same source's position.
@@ -620,9 +633,13 @@ enum SyncedArticleAudioStore {
         #endif
     }
 
-    static func loadLocalPlaybackPosition(sourceID: String) -> ArticleSpeechPlaybackPosition? {
+    static func loadLocalPlaybackPosition(sourceID: String, downloadIfNeeded: Bool = true) -> ArticleSpeechPlaybackPosition? {
         let url = playbackPositionURL(sourceID: sourceID)
-        triggerDownloadIfNeeded(url)
+        if downloadIfNeeded {
+            triggerDownloadIfNeeded(url)
+        } else if !isMaterializedChunk(url) {
+            return nil
+        }
         guard let data = try? Data(contentsOf: url) else { return nil }
 
         let decoder = JSONDecoder()

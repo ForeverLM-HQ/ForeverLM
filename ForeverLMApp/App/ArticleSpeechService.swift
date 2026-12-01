@@ -290,6 +290,7 @@ final class ArticleSpeechService: NSObject, ObservableObject {
     var audioGenerationID = UUID()
     /// Invalidates source/preflight work when Stop or another Listen request
     /// takes ownership before that asynchronous work returns.
+    var bookPlayRequestID: UUID?
     var preparationRequestID = UUID()
     /// Chunks the generation the listener is playing still has to produce.
     /// While this is nonzero, detached generations park their next request so

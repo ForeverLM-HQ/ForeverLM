@@ -52,6 +52,18 @@ struct PreferenceSyncTests {
         #expect(ListeningPositionSync.decode("not a position") == nil)
     }
 
+    @Test("Playing a book resumes its newest listening position or the first unfinished chapter")
+    func wholeBookPlaybackStart() {
+        let ids = ["one", "two", "three"]
+        let finished = Set(ids)
+        #expect(ListeningPositionSync.bookStart(chapters: ids, positions: [:], finished: []) == "one")
+        #expect(ListeningPositionSync.bookStart(chapters: ids, positions: [:], finished: ["one"]) == "two")
+        #expect(ListeningPositionSync.bookStart(chapters: ids, positions: [:], finished: finished) == "one")
+        #expect(ListeningPositionSync.bookStart(chapters: [], positions: [:], finished: []) == nil)
+        let saved: [String: Date] = ["one": .distantPast, "three": .now, "another-book": .distantFuture]
+        #expect(ListeningPositionSync.bookStart(chapters: ids, positions: saved, finished: finished) == "three")
+    }
+
     @Test("The newer of the file and the account copy wins")
     func newestListeningPositionWins() {
         let older = ArticleSpeechPlaybackPosition(

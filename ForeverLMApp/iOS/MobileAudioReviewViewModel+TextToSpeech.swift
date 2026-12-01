@@ -689,6 +689,11 @@ extension MobileAudioReviewViewModel {
         for source: MobileCloudSource,
         autoplay: Bool
     ) async throws {
+        let bookRequest = wholeBookPlaybackID != nil && source.parentGroup == wholeBookPlaybackID ? bookPlayRequestID : nil
+        let stillRequested: @MainActor @Sendable () -> Bool = { [weak self] in
+            guard let bookRequest else { return true }
+            return self?.bookPlayRequestID == bookRequest && self?.wholeBookPlaybackID == source.parentGroup
+        }
         var generationSucceeded = false
         if autoplay { isLoading = true }
         acquireTextToSpeechGenerationLease()
@@ -741,7 +746,7 @@ extension MobileAudioReviewViewModel {
             self?.textToSpeechPreparationDetail = detail
         }) {
             generationSucceeded = true
-            guard autoplay, !MobileRealtimeVoice.controller.isActive else { return }
+            guard autoplay, stillRequested(), !MobileRealtimeVoice.controller.isActive else { return }
             await play(published)
             return
         }
@@ -815,15 +820,18 @@ extension MobileAudioReviewViewModel {
                 language?.message ?? "The selected voice does not read this source's language."
             )
         }
+        let playingBook = wholeBookPlaybackID != nil && source.parentGroup == wholeBookPlaybackID
+        let bookAlreadyApproved = playingBook && approvedBookSpeechModel == resolvedSelection.model
         let asksToConfirmCost = autoplay
             && !approvedByVoice
             && !narrationPricing.hasCachedAudio
-            && (confirmsSelectedModelCost || unnarratableLanguage)
+            && ((confirmsSelectedModelCost && !bookAlreadyApproved) || unnarratableLanguage)
         // A repaired pick is said once: in the price question when there is
         // one, else in the bar's message row.
         if let repairNotice, !asksToConfirmCost {
             errorMessage = repairNotice
         }
+        guard stillRequested() else { return }
         if asksToConfirmCost {
             textToSpeechPreparationDetail = "Waiting for cost confirmation…"
             let notice = [repairNotice, language?.message].compactMap { $0 }.joined(separator: " ")
@@ -832,7 +840,11 @@ extension MobileAudioReviewViewModel {
                 characterCount: narrationPricing.characterCount,
                 modelID: resolvedSelection.model,
                 languageNotice: notice.isEmpty ? nil : notice
-            ) else { return }
+            ), stillRequested() else { return }
+            if playingBook, wholeBookPlaybackID == source.parentGroup,
+               textToSpeechBookScope(for: source, narrationCharacters: narrationPricing.characterCount) != nil {
+                approvedBookSpeechModel = resolvedSelection.model
+            }
         }
 
         textToSpeechPreparationDetail = "Generating first audio chunk…"
@@ -869,7 +881,7 @@ extension MobileAudioReviewViewModel {
         let onMoreAudioReady: (@Sendable (SyncedArticleAudioManifest) async -> Void)?
         if autoplay {
             onOpeningReady = { [weak self] opening in
-                guard let self else { return }
+                guard let self, await stillRequested() else { return }
                 await MainActor.run {
                     self.textToSpeechPreparationDetail = "First chunk ready · starting playback…"
                 }
@@ -921,7 +933,7 @@ extension MobileAudioReviewViewModel {
         let generatedItem = publishGeneratedTextToSpeechManifest(manifest, sourceID: source.id)
         generationSucceeded = true
 
-        guard autoplay, !MobileRealtimeVoice.controller.isActive else { return }
+        guard autoplay, stillRequested(), !MobileRealtimeVoice.controller.isActive else { return }
 
         // Hand the listener over from the opening to the whole source without
         // moving them: same second, and still paused if they paused it.

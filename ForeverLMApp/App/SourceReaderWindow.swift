@@ -354,8 +354,8 @@ struct SourceReaderWindow: View {
         .onChange(of: speech.finishedListeningArticleID) { _, finishedID in
             guard let finishedID,
                   let finished = vm.articles.first(where: { $0.id == finishedID }),
-                  let group = finished.parentGroup,
-                  article.id == finishedID || article.parentGroup == group,
+                  finished.parentGroup != nil,
+                  (bookNavigationBridge.navigation?.currentItem.flatMap(readerChapterSource(for:))?.id ?? displayedArticle.id) == finishedID,
                   speech.consumeFinishedListening(articleID: finishedID) else { return }
             autoAdvanceListening(after: finished)
         }
@@ -515,7 +515,9 @@ struct SourceReaderWindow: View {
     }
 
     private func advanceReaderToChapter(after finished: StudioArticle) -> StudioArticle? {
-        if let nextItem = bookNavigationBridge.navigation?.nextItem,
+        if let navigation = bookNavigationBridge.navigation,
+           let current = navigation.currentItem, readerChapterSource(for: current)?.id == finished.id,
+           let nextItem = navigation.nextItem,
            let next = readerChapterSource(for: nextItem) {
             bookNavigationBridge.navigate(to: nextItem)
             navigatedChapterID = next.id

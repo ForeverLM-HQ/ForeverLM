@@ -18,7 +18,20 @@ final class MobileAudioReviewViewModel: NSObject, ObservableObject {
     // library before `load()` has had a chance to run.
     @Published var isLoading = true
     @Published var items: [MobileAudioItem] = []
-    @Published var currentItem: MobileAudioItem?
+    var bookPlayRequestID: UUID?
+    var wholeBookPlaybackID: String? {
+        didSet { if oldValue != wholeBookPlaybackID { approvedBookSpeechModel = nil } }
+    }
+    var approvedBookSpeechModel: String?
+    private(set) var nowPlayingBookID: String?
+    @Published var currentItem: MobileAudioItem? {
+        didSet {
+            guard oldValue?.id != currentItem?.id else { return }
+            let current = source(for: currentItem?.id)
+            nowPlayingBookID = current?.sourceType == "book" ? current?.parentGroup : nil
+            if wholeBookPlaybackID != nowPlayingBookID { wholeBookPlaybackID = nil }
+        }
+    }
     /// Now Playing artwork for `currentItem`, and the source it belongs to.
     var nowPlayingArtwork: MPMediaItemArtwork?
     var nowPlayingArtworkSourceID: String?
