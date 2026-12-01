@@ -171,13 +171,15 @@ You can also use [in-app Chat](/in-app-chat) when you want to stay inside Foreve
 - **Semantic search**: find sources by concept across your entire library
 - **iCloud sync**: all data stored in your private iCloud container, with sync status in Settings
 
-## Learning Lab in the experimental Dev build
+## Learning Lab
 
-Open **View → Learning Lab…** in the Mac Dev build from the Learning Lab branch. Pick **Predict a figure**, **Rebuild a mechanism**, **Compare evidence**, **Transfer an idea**, or **Change a model**. Each opens with a worked example you can try immediately. The source buttons also search the current Mac production library, including archived sources. Filter by notebook or by sources with indexed figures. Select a passage, an indexed figure, or a page of an available local PDF.
+Open **View → Learning Lab…** in a Mac workspace. In a notebook, choose **Learning Lab** in Studio to work with its sources. In a saved source’s Reader, open **⋯ → Learning Lab** and choose an exercise. A text selection carries into the exercise, and a PDF opens on the current page. The source picker also lets you choose another passage, figure or PDF page.
 
-Draw a prediction and reveal the figure, build and label a causal diagram, or compare two passages and keep a revised judgment. In a transfer exercise, apply the shared rule to a third case and revisit it a week later. In the model exercise, change the thermostat and run both traces together. You can add a source's measured temperatures for comparison.
+Predict a figure before revealing it, rebuild a mechanism with labeled arrows, compare two findings and revise your judgment, or apply a shared rule to a third case. In **Change a model**, alter the thermostat’s delay, run it beside the original, and compare the traces with measurements.
 
-The lab opens the production library read-only. Progress stays in the lab’s own SQLite file on this Mac and resumes when you reopen the window. The experiments run locally. To build this branch on a configured development Mac, run `ForeverLMApp/scripts/build_dev.sh --launch` from the checkout.
+Your working draft resumes for that source or notebook on this Mac. **Open in Reader** returns to the cited passage or PDF page. **Save as Page** opens an editable ForeverLM Page containing your work, source links and, for visual exercises, the diagram. A notebook exercise files the Page in that notebook.
+
+To test the branch with your library on a configured development Mac, run `ForeverLMApp/scripts/build_dev.sh --library-preview --launch`. The first build takes a local snapshot of your database and copies the library’s files. Later builds reopen the same preview, including the Pages you make there. The preview runs in DevLM and keeps its library separate from your daily app and your ordinary Dev library.
 
 ## Live Meetings
 

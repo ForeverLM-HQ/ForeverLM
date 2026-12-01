@@ -66,12 +66,20 @@ const evidence = {
     }
   },
   attach(s, slot, ref) {
-    const pair = { left: s.left, right: s.right, [slot]: ref };
+    const pair = {
+      left: s.example ? null : s.left,
+      right: s.example ? null : s.right,
+      [slot]: ref,
+    };
     Object.keys(s).forEach((k) => delete s[k]);
     Object.assign(s, this.initial(), pair, { example: "" });
   },
   act(act) {
     const s = data();
+    if (act === "align" && (!s.left || !s.right)) {
+      notify("Choose both sources first.");
+      return;
+    }
     if (act === "align" && !s.first.trim()) {
       notify("Write your provisional answer before aligning the studies.");
       return;

@@ -14,6 +14,7 @@
     <div id="shell">
       <aside>
         <h1>Learning Lab</h1>
+        <p id="scope" class="minor" hidden></p>
         <nav aria-label="Exercises" id="nav"></nav>
         <div class="library-status" id="status" aria-live="polite">
           Opening library…
@@ -22,7 +23,11 @@
       <main>
         <header>
           <h2 id="title"></h2>
-          <button id="save">Save progress</button>
+          <div class="buttons">
+            <button id="save">Save progress</button
+            ><button id="page">Save as Page</button
+            ><button id="done">Done</button>
+          </div>
         </header>
         <div id="notice" role="status"></div>
         <article id="exercise"></article>
@@ -40,6 +45,7 @@
     <script src="evidence.js"></script>
     <script src="transfer.js"></script>
     <script src="model.js"></script>
+    <script src="page.js"></script>
     <script src="lab.js"></script>
     <script src="library.js"></script>
   </body>

@@ -1,4 +1,4 @@
-#if os(macOS) && FOREVERLM_DEVELOPMENT && !FOREVERLM_FIRST_RUN
+#if os(macOS)
   import Foundation
   import PDFKit
   import SQLite3
@@ -21,7 +21,7 @@
       let text: String
       let length: Int64
       let figures: [Figure]
-      let hasPDF: Bool
+      let hasPDF, archived: Bool
     }
     struct Picture: Codable {
       let image: String
@@ -40,15 +40,20 @@
     }
 
     private var draftConnection: SQLiteHandle?
-    private let support: URL
+    private let root: URL
+    private let teamID: String?
+    private let draftScope: String
     init(
-      support: URL = ForeverLMRuntimeIdentity.applicationSupportDirectoryURL
+      root: URL = ForeverLMRuntimeIdentity.applicationSupportRootURL,
+      teamID: String? = nil, draftScope: String = ""
     ) {
-      self.support = support
+      self.root = root
+      self.teamID = teamID
+      self.draftScope = draftScope
     }
 
     private func withLibrary<T>(_ body: (OpaquePointer) throws -> T) throws -> T {
-      let file = support.appendingPathComponent("ForeverLM/.appdata/knowledge.db")
+      let file = root.appendingPathComponent(".appdata/knowledge.db")
       var handle: OpaquePointer?
       guard
         sqlite3_open_v2(file.path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil)
@@ -69,8 +74,8 @@
         var result: [[String: String]] = []
         try SQLiteStatements.run(
           db,
-          "SELECT id,title FROM learning_goals WHERE entity_kind=? ORDER BY title COLLATE NOCASE,id",
-          [.text(LearningGoalEntityKind.notebook)]
+          "SELECT id,title FROM learning_goals WHERE entity_kind=? AND team_id IS ? ORDER BY title COLLATE NOCASE,id",
+          [.text(LearningGoalEntityKind.notebook), teamID.map(SQLiteValue.text) ?? .null]
         ) { row in
           if let id = row.text(0), let title = row.text(1) {
             result.append(["id": id, "title": title])
@@ -88,12 +93,12 @@
       return try withLibrary { db in
         let predicate = """
           FROM source_projection p
-          WHERE (? = '' OR instr(lower(coalesce(nullif(p.title,''),p.url,'')),lower(?)) > 0)
+          WHERE p.team_id IS ? AND (? = '' OR instr(lower(coalesce(nullif(p.title,''),p.url,'')),lower(?)) > 0)
           \(notebook.isEmpty ? "" : "AND p.id IN (SELECT source_id FROM learning_goal_items WHERE goal_id=?)")
           \(withFigures ? "AND EXISTS (SELECT 1 FROM paper_figures f WHERE f.source_id=p.id)" : "")
           """
         let args: [SQLiteValue] =
-          [.text(needle), .text(needle)] + (notebook.isEmpty ? [] : [.text(notebook)])
+          [teamID.map(SQLiteValue.text) ?? .null, .text(needle), .text(needle)] + (notebook.isEmpty ? [] : [.text(notebook)])
         var count: Int64 = 0
         try SQLiteStatements.run(db, "SELECT count(*) " + predicate, args) {
           count = $0.integer(0) ?? 0
@@ -122,14 +127,16 @@
         var text: String?
         var length: Int64?
         var pdf = false
+        var archived = false
         try SQLiteStatements.run(
           db,
           """
-          SELECT substr(c.content,?,8000), length(c.content), coalesce(i.pdf_path,p.local_file_path,p.url)
+          SELECT substr(c.content,?,8000), length(c.content), coalesce(i.pdf_path,p.local_file_path,p.url), p.status
           FROM source_projection p LEFT JOIN source_content c ON c.source_id=p.id
-          LEFT JOIN paper_figure_index_state i ON i.source_id=p.id WHERE p.id=?
-          """, [.integer(Int64(max(0, offset)) + 1), .text(source)]
+          LEFT JOIN paper_figure_index_state i ON i.source_id=p.id WHERE p.id=? AND p.team_id IS ?
+          """, [.integer(Int64(max(0, offset)) + 1), .text(source), teamID.map(SQLiteValue.text) ?? .null]
         ) { row in
+          archived = row.text(3) == "archived"
           text = row.text(0) ?? ""
           length = row.integer(1) ?? 0
           pdf = row.text(2).map { ($0 as NSString).pathExtension.lowercased() == "pdf" } ?? false
@@ -149,7 +156,7 @@
           figures.append(Figure(id: id, label: label, caption: caption, page: page))
         }
         return Passage(
-          text: text, length: length, figures: figures, hasPDF: pdf || !figures.isEmpty)
+          text: text, length: length, figures: figures, hasPDF: pdf || !figures.isEmpty, archived: archived)
       }
     }
 
@@ -162,8 +169,8 @@
           db,
           """
           SELECT i.pdf_path,p.local_file_path,p.url FROM source_projection p
-          LEFT JOIN paper_figure_index_state i ON i.source_id=p.id WHERE p.id=?
-          """, [.text(source)]
+          LEFT JOIN paper_figure_index_state i ON i.source_id=p.id WHERE p.id=? AND p.team_id IS ?
+          """, [.text(source), teamID.map(SQLiteValue.text) ?? .null]
         ) { row in paths = [row.text(0), row.text(1), row.text(2)].compactMap { $0 } }
         if !figureID.isEmpty {
           var found = false
@@ -182,24 +189,18 @@
           guard found else { throw Failure.figure }
         }
       }
-      let production = ForeverLMRuntimeIdentity.profile(isDevelopment: false).productFolderName
-      let content = support.appendingPathComponent(production).appendingPathComponent("Content")
-      let legacy = support.deletingLastPathComponent().appendingPathComponent("Mobile Documents")
-        .appendingPathComponent(ForeverLMRuntimeIdentity.iCloudDocumentsFolderName)
-        .appendingPathComponent("Documents").appendingPathComponent(production)
+      let content = root.appendingPathComponent("Content")
+      let legacy = URL(fileURLWithPath: StorageService.ubiquityContentRootPath)
       for rawPath in paths where !rawPath.isEmpty {
         if let scheme = URL(string: rawPath)?.scheme, scheme != "file" { continue }
         let rawFile = URL(string: rawPath)?.isFileURL == true ? URL(string: rawPath)?.path : rawPath
         guard let rawFile, (rawFile as NSString).pathExtension.lowercased() == "pdf" else {
           continue
         }
-        // The selected record belongs to production. Dev's older seeded copy may
-        // have the same relative name and different bytes.
         let relative = StorageService.relativeSourcePath(rawFile)
-        var candidates = rawFile.hasPrefix("/") ? [URL(fileURLWithPath: rawFile)] : []
-        if !relative.hasPrefix("/") {
-          candidates.append(contentsOf: [content, legacy].map { $0.appendingPathComponent(relative) })
-        }
+        let candidates = relative.hasPrefix("/")
+          ? [URL(fileURLWithPath: relative)]
+          : [content, legacy].map { $0.appendingPathComponent(relative) }
         guard let document = candidates.lazy.compactMap({ PDFDocument(url: $0) }).first else { continue }
         guard (0..<document.pageCount).contains(index), let page = document.page(at: index),
           let rendered = SourceImageCatalog.renderPage(page, crop: crop, maxPixelSize: 1250)
@@ -211,10 +212,10 @@
       throw Failure.pdf
     }
 
-    // A demo attempt has its own SQLite file. It cannot become a Memory grade or a synced library record.
+    // Working drafts are private to this profile. Save as Page publishes only on request.
     private func drafts() throws -> SQLiteHandle {
       if let draftConnection { return draftConnection }
-      let directory = support.appendingPathComponent("ForeverLM Learning Lab")
+      let directory = root.appendingPathComponent("Learning Lab")
       try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
       let db = try SQLiteHandle(path: directory.appendingPathComponent("attempts.sqlite").path)
       try db.execute(
@@ -241,15 +242,16 @@
         guard ["predict", "rebuild", "compare", "transfer", "model"].contains(id) else {
           throw Failure.request
         }
+        let key = draftScope.isEmpty ? id : draftScope + "/" + id
         let db = try drafts()
         if operation == "load" {
-          return try db.scalarText("SELECT body FROM attempts WHERE exercise=?", [.text(id)])
+          return try db.scalarText("SELECT body FROM attempts WHERE exercise=?", [.text(key)])
             ?? "null"
         }
         guard value.utf8.count <= 1_000_000 else { throw Failure.request }
         try db.execute(
           "INSERT INTO attempts(exercise,body) VALUES(?,?) ON CONFLICT(exercise) DO UPDATE SET body=excluded.body",
-          [.text(id), .text(value)])
+          [.text(key), .text(value)])
         return "true"
       default: throw Failure.request
       }

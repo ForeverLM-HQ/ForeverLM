@@ -521,3 +521,11 @@ summary {
 #board:active [data-node] {
   cursor: grabbing;
 }
+
+#scope {
+  padding: 0 10px 12px;
+  overflow-wrap: anywhere;
+}
+header .buttons {
+  margin: 0;
+}

@@ -3,6 +3,7 @@ import Foundation
 enum MCPRuntimeCoordinator {
     @discardableResult
     static func startPreferredRuntime() async -> Bool {
+        guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return false }
         // The server, the relay and the writers behind them start only after the library's generation-2
         // activation has finished (docs/cloudkit-schema-design.md §13.3 step 3); open under generation 1.
         await GenerationActivationGate.shared.waitUntilOpen()

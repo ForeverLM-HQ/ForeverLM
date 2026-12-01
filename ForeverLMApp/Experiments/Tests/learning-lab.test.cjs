@@ -36,7 +36,7 @@ after(async () => {
   server?.close();
 });
 
-async function fixture(t) {
+async function fixture(t, context = {}, requests = []) {
   const page = await browser.newPage({
     viewport: { width: 1070, height: 800 },
   });
@@ -52,8 +52,16 @@ async function fixture(t) {
     status: "archived",
     figures: 1,
   };
-  await page.exposeFunction("bridge", ({ op, id, value }) => {
+  await page.exposeFunction("bridge", (message) => {
+    const { op, id, value } = message;
+    requests.push(message);
     switch (op) {
+      case "context":
+        return JSON.stringify(context);
+      case "openReader":
+      case "createPage":
+      case "done":
+        return "true";
       case "notebooks":
         return JSON.stringify([
           { id: "book-a", title: "Coastal observations" },
@@ -99,7 +107,7 @@ async function fixture(t) {
     };
   });
   await page.goto(base);
-  await page.getByText("Your library · 1 source", { exact: true }).waitFor();
+  await page.locator("#status").filter({ hasText: "1 source" }).waitFor();
   return page;
 }
 const press = (page, name) =>
@@ -262,4 +270,98 @@ test("Keep an exact PDF passage and reopen its page from the comparison", async 
     .filter({ hasText: "The measured level rose." })
     .waitFor();
   await press(page, "Close library");
+});
+
+test("Start with the Reader selection and save a source-linked Page", async (t) => {
+  const requests = [];
+  const context = {
+    exercise: "rebuild",
+    notebookID: "book-a",
+    notebookTitle: "Coast",
+    source: {
+      id: "source-a",
+      title: "The coastal water study",
+      quote: "The inlet opens when the pressure drops.",
+      page: 2,
+    },
+  };
+  const page = await fixture(t, context, requests);
+  await page.getByLabel("Focus question").fill("Why does the inlet open?");
+  await page.getByLabel("Parts, one per line (2–8)").fill("Pressure\nInlet");
+  await press(page, "Start reconstruction");
+  await page.getByLabel("Relationship").fill("opens");
+  await press(page, "Add arrow");
+  await press(page, "Save as Page");
+  await page.waitForFunction(() => !document.querySelector("#shell").inert);
+  const write = requests.find((m) => m.op === "createPage");
+  assert.deepEqual(write.sourceIDs, ["source-a"]);
+  assert.match(write.value, /foreverlm:\/\/source\/source-a\?page=3/);
+  assert.match(write.value, /Pressure → opens → Inlet/);
+  assert.ok(
+    Buffer.from(write.illustration, "base64")
+      .subarray(1, 4)
+      .equals(Buffer.from("PNG")),
+  );
+  assert.ok(requests.some((m) => m.op === "search" && m.id === "book-a"));
+});
+
+test("Open the Reader at the cited PDF page and save the prediction sketch", async (t) => {
+  const requests = [];
+  const page = await fixture(t, {}, requests);
+  await pick(page, "Choose a library figure", 0, true);
+  await page.getByLabel("Your prediction in words").fill("The water will rise");
+  await press(page, "Reveal and compare");
+  await press(page, "Save as Page");
+  await page.waitForFunction(() => !document.querySelector("#shell").inert);
+  const write = requests.find((m) => m.op === "createPage");
+  assert.ok(write?.illustration?.startsWith("iVBOR"));
+  assert.match(write.value, /The water will rise/);
+  await navigate(page, "Compare evidence");
+  await page
+    .getByRole("button", { name: "Choose passage", exact: true })
+    .first()
+    .click();
+  await page.getByRole("button", { name: /The coastal water study/ }).click();
+  await press(page, "Read PDF page");
+  await press(page, "Use passage from this page");
+  await press(page, "View source");
+  await press(page, "Open in Reader");
+  const opened = requests.find((m) => m.op === "openReader");
+  assert.equal(opened.id, "source-a");
+  assert.equal(opened.page, 1);
+  assert.equal(opened.quote, "The measured level rose.");
+});
+
+test("Evidence, transfer, and model Pages carry the learner's reasoning", async (t) => {
+  const requests = [];
+  const page = await fixture(t, {}, requests);
+  for (const [name, label, thought, id] of [
+    [
+      "Compare evidence",
+      "Your initial judgment",
+      "Their starting conditions differ.",
+      "compare",
+    ],
+    [
+      "Transfer an idea",
+      "What rule carries from one to the other?",
+      "Compare rates of flow.",
+      "transfer",
+    ],
+    [
+      "Change a model",
+      "How will this trace differ from an immediate thermostat?",
+      "A delayed signal should overshoot.",
+      "model",
+    ],
+  ]) {
+    await navigate(page, name);
+    await page.getByLabel(label).fill(thought);
+    if (id === "model") await press(page, "Run comparison");
+    await press(page, "Save as Page");
+    await page.waitForFunction(() => !document.querySelector("#shell").inert);
+    const saved = requests.find((m) => m.op === "createPage" && m.id === id);
+    assert.ok(saved?.value.includes(thought));
+    assert.equal(Boolean(saved.illustration), id === "model");
+  }
 });

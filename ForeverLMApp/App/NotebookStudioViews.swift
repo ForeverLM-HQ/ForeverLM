@@ -214,6 +214,14 @@ struct NotebookStudioColumn: View {
             ForEach(NotebookStudioTile.gridTiles.filter { $0 != .canvas || vm.listsCanvases }) { tile in
                 NotebookStudioTileControl(tile: tile, goal: goal, cardCounts: cardCounts, style: .chip)
             }
+            Button {
+                windowState.learningLab = LearningLabContext(vm: vm, window: windowState, notebook: goal)
+            } label: {
+                Label("Learning Lab", systemImage: "point.3.connected.trianglepath.dotted")
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+            }
+            .buttonStyle(.hoverWash)
+            .accessibilityIdentifier("notebook.studio.learningLab")
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Make")
@@ -1319,6 +1327,9 @@ struct NotebookMakeMenuItems: View {
 
     var body: some View {
         let takes = vm.notebookTakesMadeThings(notebookID)
+        Button("Learning Lab…") {
+            windowState.learningLab = LearningLabContext(vm: vm, window: windowState, notebook: vm.notebook(id: notebookID))
+        }
         Button("Audio Overview…") {
             NotebookStudioActions.requestAudioOverview(in: windowState)
         }

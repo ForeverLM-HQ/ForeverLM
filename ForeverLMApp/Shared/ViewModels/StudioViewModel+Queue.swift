@@ -285,6 +285,7 @@ extension StudioViewModel {
         guard didLoadSources else { return }
         await loadTeams()
         hasCompletedInitialQueueLoad = true
+        guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
         // Before sync starts, with the library already on screen: a source
         // another Mac has repaired would otherwise arrive as new text here, and
         // the Listen text, review guide and ideas this Mac made from the old

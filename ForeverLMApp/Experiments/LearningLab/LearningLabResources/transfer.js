@@ -37,7 +37,7 @@ const transfer = {
   }),
   view() {
     const s = data(),
-      isBuiltIn = (key) => !s[key].id;
+      isBuiltIn = (key) => s[key] && !s[key].id;
     const side = (key, label) =>
       `<div class="card"><div class="row"><h3>${label}</h3>${libraryButton("Choose case", key)}</div>${isBuiltIn(key) ? casePicture(key === "left") : ""}${citation(s[key])}</div>`;
     if (s.stage === 0)
@@ -48,6 +48,8 @@ const transfer = {
             ${s.previous && s.stage === 2 ? `<details><summary>Previous explanation</summary><p>${esc(s.previous)}</p></details>` : ""}<div class="buttons">${btn("Back to the comparison", "back")}</div>`;
   },
   attach(s, slot, ref) {
+    if (s.example && slot !== "third")
+      s[slot === "left" ? "right" : "left"] = null;
     Object.assign(s, {
       [slot]: ref,
       example: false,
@@ -64,6 +66,10 @@ const transfer = {
   },
   act(act) {
     const s = data();
+    if (act === "challenge" && (!s.left || !s.right)) {
+      notify("Choose two cases to compare first.");
+      return;
+    }
     if (act === "challenge" && !s.third && !s.customQuestion.trim()) {
       notify("Choose a third source or describe a new case first.");
       return;

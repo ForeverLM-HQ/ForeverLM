@@ -101,7 +101,7 @@ async function list() {
     if (isCurrent(g, req)) displayPickerError(e);
   }
 }
-function openLibrary(slot, purpose) {
+function openLibrary(slot, purpose, source = null) {
   clearTimeout(searchTimer);
   ++pickerGeneration;
   pickerState = {
@@ -111,11 +111,12 @@ function openLibrary(slot, purpose) {
     notebook: lastNotebook,
     offset: 0,
     figures: purpose === "figure",
-    source: null,
+    source,
     textOffset: 0,
   };
   dialog.showModal();
-  searchForm();
+  if (source) void detail();
+  else searchForm();
 }
 function inspectSource(reference) {
   const { id, title, offset = 0 } = reference;
@@ -196,9 +197,44 @@ async function detail() {
           takePassage(text, selection || selectedPassage(text), s.textOffset);
       }
     }
+    if (canSelect && !figureRequired && source.quote) {
+      const useSelection = document.createElement("button");
+      useSelection.textContent = "Use selected passage";
+      useSelection.onclick = () => choose(source);
+      $("#picker").prepend(useSelection);
+    }
+    const reader = document.createElement("button");
+    reader.textContent = result.archived
+      ? "Unarchive and open in Reader"
+      : "Open in Reader";
+    reader.onclick = async () => {
+      reader.disabled = true;
+      try {
+        await Promise.all(saveQueues.values());
+        const ref = s.reference || source;
+        await native("openReader", {
+          id: source.id,
+          unarchive: result.archived === true,
+          quote: ref.quote,
+          page: ref.page == null ? null : ref.page + 1,
+        });
+      } catch (error) {
+        displayPickerError(error);
+      } finally {
+        reader.disabled = false;
+      }
+    };
+    $("#picker").append(reader);
     if (!result.hasPDF) return;
     const figure = $("#pick-figure"),
       page = $("#pick-page");
+    if (source.page != null && s.purpose !== "inspect") {
+      page.value = source.page + 1;
+      if (figure) {
+        const match = result.figures.findIndex((f) => f.page === source.page);
+        figure.value = match < 0 ? "" : String(match);
+      }
+    }
     if (figure)
       figure.onchange = () => {
         const f = result.figures[figure.value];

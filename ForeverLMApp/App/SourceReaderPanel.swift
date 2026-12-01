@@ -957,6 +957,7 @@ struct SourceReaderPanel: View {
                 WalkthroughMenuItems(article: article, knownHasWalkthrough: readerHasWalkthrough)
                 CardsMenuItems(article: article, windowState: windowState)
                 ReaderLevelsMenuItem(article: article, state: readerPanels.levels)
+                learningLabMenu(for: article)
             }
 
             if bookNavigationBridge.navigation != nil {
@@ -1261,9 +1262,21 @@ struct SourceReaderPanel: View {
             || article.content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
     }
 
+    private func learningLabMenu(for article: StudioArticle) -> some View {
+        Menu("Learning Lab") {
+            ForEach(LearningLabExercise.allCases) { exercise in
+                Button(exercise.title) {
+                    windowState.learningLab = LearningLabContext(vm: vm, window: windowState, article: article,
+                                                                selection: selectedText, exercise: exercise)
+                }
+            }
+        }
+    }
+
     @ViewBuilder
     private func readerContextMenu(for article: StudioArticle) -> some View {
         if !isDisplayingExternalPage && hasSelectedReaderText {
+            learningLabMenu(for: article)
             Button {
                 explainSelectedText(for: article)
             } label: {

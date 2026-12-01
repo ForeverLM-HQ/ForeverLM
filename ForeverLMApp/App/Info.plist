@@ -18,6 +18,8 @@
 	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 	<key>ForeverLMAppIdentifierPrefix</key>
 	<string>$(AppIdentifierPrefix)</string>
+	<key>ForeverLMLibraryPreview</key>
+	<string>$(FOREVERLM_LIBRARY_PREVIEW)</string>
 	<key>ForeverLMLibraryContainer</key>
 	<string>$(FOREVERLM_CLOUDKIT_CONTAINER)</string>
 	<key>CFBundleInfoDictionaryVersion</key>

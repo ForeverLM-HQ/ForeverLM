@@ -23,6 +23,7 @@ extension StudioViewModel {
     nonisolated static let browserAccessPromptDismissedKey = Prefs.Discovery.browserAccessPromptDismissed.name
 
     func startProtectedSourceAutoSyncIfReady() {
+        guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
         guard hasCompletedInitialQueueLoad else { return }
         startReadingListAutoSync()
         startPodcastAutoSync()
@@ -310,6 +311,7 @@ extension StudioViewModel {
     /// event syncs only the plugins whose cooldown has lapsed — however
     /// often the learner switches windows or scrolls to the top.
     func syncTabPluginsOnEvent(_ tab: StudioSidebarTab?) {
+        guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
         // Never at startup: the activation event fires at launch too, and app
         // startup must stay read-only and fast.
         guard hasCompletedInitialQueueLoad, !isLoadingQueue else { return }

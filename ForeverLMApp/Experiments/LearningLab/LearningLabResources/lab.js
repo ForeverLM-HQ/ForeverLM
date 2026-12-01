@@ -23,6 +23,8 @@ const tasks = {
 const attempts = {};
 let active = "predict";
 let ready = false;
+let context = {};
+const offered = new Set();
 const saveQueues = new Map();
 const $ = (selector) => document.querySelector(selector);
 const esc = (value) =>
@@ -78,6 +80,26 @@ function citation(ref) {
     ? `<div class="attached-figure" data-ref="${esc(JSON.stringify({ id: ref.id, figure: ref.figure, page: ref.page, label: ref.label }))}"></div>`
     : "";
   return `<div class="row"><span class="source-title">${label}</span>${anchor}</div>${figure}${ref.quote ? `<blockquote>${esc(ref.quote)}</blockquote>` : ""}`;
+}
+function offerContext() {
+  if ((!context.source && !context.notebookID) || offered.has(active)) return;
+  offered.add(active);
+  const slot = {
+    predict: "figure",
+    rebuild: "mechanism",
+    compare: "left",
+    transfer: "left",
+    model: "evidence",
+  }[active];
+  if (active !== "predict" && context.source?.quote) {
+    handleLibraryChoice(slot, context.source);
+  } else {
+    openLibrary(
+      slot,
+      active === "predict" ? "figure" : "passage",
+      context.source,
+    );
+  }
 }
 function show() {
   if (!ready) return;
@@ -151,10 +173,14 @@ document.addEventListener("click", (event) => {
     }
     notify("");
     show();
+    offerContext();
     return;
   }
   if (target.dataset.pick) {
-    openLibrary(target.dataset.pick, target.dataset.purpose);
+    const nextSource = ["right", "third"].includes(target.dataset.pick)
+      ? null
+      : context.source;
+    openLibrary(target.dataset.pick, target.dataset.purpose, nextSource);
     return;
   }
   if (target.dataset.inspect) {
@@ -169,18 +195,54 @@ $("#save").onclick = async () => {
     notify("Progress saved on this Mac.");
   } catch {}
 };
+async function leave(action) {
+  const controls = ["#done", "#page", "#save"].map($);
+  if (controls[0].disabled) return;
+  controls.forEach((button) => {
+    button.disabled = true;
+  });
+  document.getElementById("shell").inert = true;
+  try {
+    await Promise.all(saveQueues.values());
+    await action();
+  } catch (err) {
+    notify(err.message || String(err), true);
+  } finally {
+    document.getElementById("shell").inert = false;
+    controls.forEach((button) => {
+      button.disabled = false;
+    });
+  }
+}
+$("#done").onclick = () => leave(() => native("done"));
+$("#page").onclick = () =>
+  leave(async () => {
+    const report = exercisePage(active, data());
+    const illustration = await exerciseIllustration(active);
+    await native("createPage", { id: active, ...report, illustration });
+  });
 async function initialize() {
   $("#save").disabled = true;
   try {
-    for (const id of Object.keys(tasks))
-      attempts[id] = {
-        ...tasks[id].initial(),
-        ...(await native("load", { id })),
-      };
+    context = await native("context");
+    active = context.exercise || "predict";
+    lastNotebook = context.notebookID || "";
+    const scope = context.source?.title || context.notebookTitle;
+    if (scope) {
+      $("#scope").hidden = false;
+      $("#scope").textContent = scope;
+    }
+    for (const id of Object.keys(tasks)) {
+      const draft = await native("load", { id });
+      attempts[id] = { ...tasks[id].initial(), ...draft };
+      if (draft) offered.add(id);
+    }
     ready = true;
     $("#save").disabled = false;
     show();
+    offerContext();
   } catch (error) {
+    $("#page").disabled = true;
     notify(
       `Couldn’t open your practice drafts. ${error.message || error}`,
       true,
@@ -188,9 +250,13 @@ async function initialize() {
     return;
   }
   try {
-    const { count } = await native("search", { query: "", offset: 0 });
+    const { count } = await native("search", {
+      query: "",
+      id: context.notebookID || "",
+      offset: 0,
+    });
     $("#status").textContent =
-      `Your library · ${count.toLocaleString()} ${count === 1 ? "source" : "sources"}`;
+      `${context.notebookTitle ? "This notebook" : "Your library"} · ${count.toLocaleString()} ${count === 1 ? "source" : "sources"}`;
   } catch (error) {
     $("#status").textContent =
       `Library unavailable · ${error.message || error}`;
