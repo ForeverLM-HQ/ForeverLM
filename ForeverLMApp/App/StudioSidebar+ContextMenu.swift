@@ -358,7 +358,8 @@ enum StudioWindowDestination: Equatable {
             case .video(let sourceID):
                 vm.openVideosInReader()
                 vm.explainerVideoRevealRequest = ExplainerVideoRevealRequest(sourceID: sourceID)
-            case .artifacts: vm.openArtifactsInReader()
+            // The Space's landing page, as the rail's Spaces row opens it.
+            case .artifacts: vm.showSpaceAll(in: target)
             case .goals: vm.openGoalsInReader()
             case .courses: vm.openCoursesInReader()
             case .course(let id): Task { await vm.openCourseInItsLibrary(id, in: target) }

@@ -988,7 +988,11 @@ struct StudioNavigationRail: View {
     /// and every notebook and course in its All list. Lit while the Space is
     /// on one of this window's panes — its lists, the Courses list, or the
     /// global Pages and Sites. Today's daily note is a page in it (⇧⌘D opens it
-    /// from the View menu). A click shows the place the window last showed.
+    /// from the View menu). A click always lands on the Space's landing page,
+    /// All, never on the place the window last showed (product owner,
+    /// 2026-12-01: "spaces is really a landing page from where we can open
+    /// many different things ... when i click that i always want to open that
+    /// landing page"; it had reopened the Board).
     /// `yieldsTo`: a shortcut kept on the strip is lit for the place on
     /// screen, and the Space's row gives the light to it.
     private func spaceButton(compact: Bool = false, yieldsTo shortcutIsLit: Bool = false) -> some View {
@@ -999,6 +1003,9 @@ struct StudioNavigationRail: View {
             isSelected: windowState.showsSpace && !shortcutIsLit && !windowState.isVoiceWorkspacePresented,
             openBeside: {
                 vm.inWindow(windowState) {
+                    if windowState.spaceDestinationKey != SpaceDestination.all.key {
+                        windowState.spaceDestinationKey = SpaceDestination.all.key
+                    }
                     vm.openCenterTabBeside(.artifacts)
                     vm.openArtifactsInReader()
                 }
@@ -1008,7 +1015,7 @@ struct StudioNavigationRail: View {
             identifier: "studio.navigation.space",
             isCompact: compact
         ) {
-            vm.inWindow(windowState) { vm.openArtifactsInReader() }
+            vm.inWindow(windowState) { vm.showSpaceAll(in: windowState) }
         }
         .onDrag {
             StudioDragVisibility.shared.begin(centerTab: .artifacts, stripEntry: .row(.space))
