@@ -116,7 +116,12 @@ struct RailButtonRow: View {
     private var fullBody: some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                if let systemImage {
+                if let assetImage {
+                    Image(assetImage)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: 16, height: 16)
+                } else if let systemImage {
                     Image(systemName: systemImage)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(iconStyle)

@@ -75,6 +75,13 @@ extension ReviewSessionManager {
             if let id = sessionID, let briefing = teachBackBriefings[id] {
                 stable += "\n\n" + briefing
             }
+        case .prof:
+            // The day's briefing rides with the instructions: worked out by
+            // query when the learner opened Prof (`postProfBriefing`).
+            stable = Prof.sessionInstructions
+            if let id = sessionID, let briefing = teachBackBriefings[id] {
+                stable += "\n\n" + briefing
+            }
         case .study:
             stable = Prompts.studyChat
         case .summarize:
@@ -131,6 +138,13 @@ extension ReviewSessionManager {
             stable += "\n\n" + courseQuiz.questionList
         }
         stable += memoryCompanionStableInstruction()
+        // A learner can explicitly start /tutor even in an assistant or research chat.
+        if let quizStyle = QuizStyle.promptBlock() {
+            let isQuizMode = sessionPromptKind != .agent && sessionPromptKind != .deepResearch
+            if isQuizMode || lastRequestedChatSkill?.name == "tutor" {
+                stable += quizStyle
+            }
+        }
         // Kept word for word with `MemoryReviewTutoring.systemPrompt`, so a
         // memory review turn on the phone reads like one on the Mac.
         stable += """
@@ -956,6 +970,7 @@ extension ReviewSessionManager {
         case .deepRead: return "The current deep-reading target is"
         case .deepResearch: return "The current research question is"
         case .agent: return "The current chat context is"
+        case .prof: return "This conversation is"
         }
     }
 

@@ -44,6 +44,73 @@ struct ReviewSlashCommandTests {
         #expect(parsed.argument == "quantum field theory")
     }
 
+    @Test("/tutor accepts a topic or the attached source and keeps its skill on the saved turn")
+    func socraticTutorCommand() throws {
+        let parsed = try #require(ReviewSlashCommandParser.parse("/tutor mitochondrial assays"))
+        #expect(parsed.command.kind == .tutor)
+        #expect(parsed.argument == "mitochondrial assays")
+        #expect(ReviewSlashCommandParser.parse("/tutor")?.command.kind == .tutor)
+        #expect(ReviewSlashCommandParser.suggestions(for: "/tut").first?.completionText == "/tutor ")
+        let skill = ReviewSlashCommandParser.tutorSkill
+        let context = ChatSkillRequest.contextContent(for: skill, referenceContext: "Figure 1")
+        let saved = ChatSkillRequest.parse(contextContent: context)
+        #expect(saved.skill == skill)
+        #expect(saved.remainder == "Figure 1")
+    }
+
+    @MainActor
+    @Test("Skill settings persist separately and Prof uses the selected tutor only for teaching")
+    func configurableSkills() throws {
+        let name = "ReviewSlashCommandTests." + UUID().uuidString
+        let storage = try #require(UserDefaults(suiteName: name))
+        defer { storage.removePersistentDomain(forName: name) }
+        Preferences.withStorage(storage) {
+            for skill in LearningChatSkill.allCases {
+                #expect(skill.configured == skill.defaults)
+                skill.save("Custom instructions for " + skill.rawValue)
+            }
+            let snapshot = LearningChatSkill.tutor.context(reference: "Figure 2")
+            let saved = ChatSkillRequest.parse(contextContent: snapshot)
+            #expect(saved.skill?.instructions == "Custom instructions for tutor")
+            #expect(saved.remainder == "Figure 2")
+            #expect(Prof.sessionInstructions.contains("Feynman Technique"))
+            Preferences.set(true, for: Prefs.Memory.profSocraticTutor)
+            #expect(Prof.sessionInstructions.contains("Custom instructions for tutor"))
+            #expect(Prof.sessionInstructions.contains("never act unasked"))
+            #expect(ChatSkillRequest.parse(contextContent: ReviewSlashCommandParser.planDayContextContent).skill?.instructions == "Custom instructions for plan")
+            #expect(QuizStyle.set("Ask about published figures."))
+            let chat = ReviewSessionManager()
+            chat.sessionPromptKind = .agent
+            chat.chatMessages = [.init(role: .user, content: "Start a Socratic lesson.", contextualContent: snapshot)]
+            let prompt = chat.systemPromptForGeneration(allowSourceRetrieval: false).stable
+            #expect(prompt.contains("Ask about published figures."))
+            LearningChatSkill.tutor.save(LearningChatSkill.tutor.defaults.instructions)
+            #expect(LearningChatSkill.tutor.configured == LearningChatSkill.tutor.defaults)
+            #expect(Prof.sessionInstructions.contains("ImageGen"))
+            #expect(ChatSkillRequest.parse(contextContent: snapshot) == saved)
+            #expect(LearningChatSkill.course.configured.instructions == "Custom instructions for course")
+        }
+    }
+
+    @MainActor
+    @Test("The saved tutoring instructions survive a long lesson and yield to a newer skill")
+    func compactedTutorLesson() {
+        let manager = ReviewSessionManager()
+        let skill = ReviewSlashCommandParser.tutorSkill
+        let opener = ChatSkillRequest.contextContent(for: skill)
+        manager.chatMessages = [.init(role: .user, content: "Tutor me on respiration.", contextualContent: opener)]
+        for i in 0...manager.recentMessageLimit {
+            manager.chatMessages.append(.init(role: i.isMultiple(of: 2) ? .assistant : .user, content: "Turn \(i)"))
+        }
+        func lessonInHistory() -> Bool {
+            let payload = manager.chatPayload(isFirst: false, systemPrompt: .init(stable: "", volatile: ""))
+            return payload.messages.contains { $0.role == "user" && $0.content.contains(skill.instructions) }
+        }
+        #expect(lessonInHistory())
+        manager.chatMessages.append(.init(role: .user, content: "Plan the day.", contextualContent: ReviewSlashCommandParser.planDayContextContent))
+        #expect(!lessonInHistory())
+    }
+
     @Test("Command prefix excludes the free-form argument")
     func commandPrefixExcludesArgument() throws {
         let text = "/goal mitochondrial transplantation"

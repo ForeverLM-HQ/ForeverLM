@@ -758,8 +758,10 @@ extension StudioViewModel {
         for goal in learningGoals where goal.isGoal {
             if let parent = goal.parentNotebookID, !parent.isEmpty { notebookByGoalID[goal.id] = parent }
         }
+        // Prof's thread has its own row (`Prof`), not a place in the lists.
         let sessions = filteredReviewSessionLinks(matching: search).filter {
-            isReviewSessionInActiveLibrary($0, visibleNotebookIDs: visibleNotebookIDs)
+            !Prof.isSessionID($0.id)
+                && isReviewSessionInActiveLibrary($0, visibleNotebookIDs: visibleNotebookIDs)
         }
         var memory: [ReviewSessionRecord] = []
         var byNotebookID: [String: [ReviewSessionRecord]] = [:]
@@ -818,6 +820,7 @@ extension StudioViewModel {
         return reviewSessionLinks
             .filter {
                 !MemoryReviewSession.isMemorySession($0.id)
+                    && !Prof.isSessionID($0.id)
                     && isVisibleInRecordingMode($0)
                     && isReviewSessionInActiveLibrary($0, visibleNotebookIDs: visibleNotebookIDs)
             }

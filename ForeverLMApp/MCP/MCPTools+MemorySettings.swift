@@ -27,6 +27,7 @@ extension MCPDataStore {
             "auto_draft_cards": MemoryCardSettings.autoDraftsCards(),
             "draft_nudges": MemoryCardSettings.showsDraftNudges(),
             "morning_explanation": MemoryCardSettings.startsMorningWithExplanation(),
+            "quiz_style": QuizStyle.current,
             "prepare_daily": DailyReviewPreparation.isEnabled,
             "ready_by_hour": DailyReviewPreparation.hour,
             "scope": [
@@ -35,6 +36,7 @@ extension MCPDataStore {
                 "auto_draft_cards": "your account",
                 "draft_nudges": "your account",
                 "morning_explanation": "your account",
+                "quiz_style": "your account",
                 "prepare_daily": "your account",
                 "ready_by_hour": "this Mac",
             ],
@@ -97,13 +99,17 @@ extension MCPDataStore {
         newCardsPerDay: Int? = nil,
         autoDraftCards: Bool? = nil,
         draftNudges: Bool? = nil,
-        morningExplanation: Bool? = nil
+        morningExplanation: Bool? = nil,
+        quizStyle: String? = nil
     ) async throws -> String {
         let given: [Any?] = [
-            budgetMinutes, prepareDaily, readyByHour, newCardsPerDay, autoDraftCards, draftNudges, morningExplanation,
+            budgetMinutes, prepareDaily, readyByHour, newCardsPerDay, autoDraftCards, draftNudges, morningExplanation, quizStyle,
         ]
         guard given.contains(where: { $0 != nil }) else {
-            throw MCPError.invalidInput("Pass budget_minutes, new_cards_per_day, auto_draft_cards, draft_nudges, morning_explanation, prepare_daily, ready_by_hour, or several; nothing to change.")
+            throw MCPError.invalidInput("Pass budget_minutes, new_cards_per_day, auto_draft_cards, draft_nudges, morning_explanation, quiz_style, prepare_daily, ready_by_hour, or several; nothing to change.")
+        }
+        if let quizStyle, quizStyle.trimmingCharacters(in: .whitespacesAndNewlines).count > QuizStyle.maximumLength {
+            throw MCPError.invalidInput("quiz_style must be at most \(QuizStyle.maximumLength) characters.")
         }
         if let budgetMinutes, MemoryReviewBudget.clamp(budgetMinutes) != budgetMinutes {
             throw MCPError.invalidInput("budget_minutes must be between \(MemoryReviewBudget.minimumMinutes) and \(MemoryReviewBudget.maximumMinutes).")
@@ -141,6 +147,10 @@ extension MCPDataStore {
                 MemoryCardSettings.setStartsMorningWithExplanation(morningExplanation)
                 Task { await MemoryReviewPreparationRunner.shared.refreshReminder() }
                 changed.append("morning_explanation")
+            }
+            if let quizStyle, quizStyle.trimmingCharacters(in: .whitespacesAndNewlines) != QuizStyle.current {
+                QuizStyle.set(quizStyle)
+                changed.append("quiz_style")
             }
             if let prepareDaily, prepareDaily != DailyReviewPreparation.isEnabled {
                 // The switch's side effects, exactly as the pane's toggle has

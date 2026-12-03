@@ -758,6 +758,8 @@ extension KnowledgeStore {
             try? exec("ROLLBACK")
             throw error
         }
+        // Removed from the library: what was still running for it stops.
+        stopWorkForRemovedSources([sourceId])
     }
 
     /// Clear derived text and embeddings for a source without archiving or deleting it.

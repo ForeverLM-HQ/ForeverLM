@@ -83,6 +83,8 @@ extension KnowledgeStore {
             try? exec("ROLLBACK")
             throw error
         }
+        // A quiz still being written or illustrated stops spending.
+        stopWorkForDeletedItems([id])
     }
 
     /// Replaces a course's quizzes with the ones its Course record carries,
@@ -105,9 +107,17 @@ extension KnowledgeStore {
 
     /// Part of `deleteCourseGroup`'s transaction: a course's quizzes go with it.
     func deleteCourseQuizzesInCurrentTransaction(courseID: String) throws {
+        var quizIDs: [String] = []
+        try queryBind("SELECT id FROM course_quizzes WHERE course_id = ?", bind: { stmt in
+            self.bind(stmt, 1, courseID)
+        }) { stmt in
+            if let id = self.string(stmt, 0) { quizIDs.append(id) }
+        }
         try execBind("DELETE FROM course_quizzes WHERE course_id = ?") { stmt in
             self.bind(stmt, 1, courseID)
         }
+        // A quiz still being written or illustrated stops spending.
+        stopWorkForDeletedItems(quizIDs)
     }
 
     private func writeCourseQuizRow(_ quiz: CourseQuiz) throws {

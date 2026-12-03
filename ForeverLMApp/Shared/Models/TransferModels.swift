@@ -50,6 +50,10 @@ extension UTType {
     /// Custom UTType for a Board card dragged to another column or another
     /// place in its column (`SpaceBoardDropDelegate`): the task's id.
     static let boardCard = UTType(exportedAs: "com.foreverlm.board-card")
+    /// Custom UTType for a Board column dragged by its header to another
+    /// place in the row (`NotebookBoardColumnDropDelegate`): its
+    /// `NotebookTaskBoard.Column.id`.
+    static let boardColumn = UTType(exportedAs: "com.foreverlm.board-column")
     /// Finder-style web location files for dragging URL-only sources to external apps.
     static let webInternetLocation = UTType(filenameExtension: "webloc")
         ?? UTType(importedAs: "com.apple.web-internet-location")

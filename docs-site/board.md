@@ -11,7 +11,7 @@ Find **Board** in the Space's sidebar, under Notebooks, or keep it on the icon s
 
 ## Lists
 
-**New list** at the end of the columns adds a list of your own; it sits between In progress and Done. Its **⋯** menu renames it, moves it left or right among your lists, or deletes it. Deleting a list that still holds cards asks first, and its cards go with it. Once there are more columns than fit, the Board scrolls sideways. A notebook's Tasks board has the same lists, and a team notebook's lists are the whole team's.
+**New list** at the end of the columns adds a list of your own; it sits between In progress and Done until you rearrange the columns. To rearrange them, drag any column, To do, In progress and Done included, by its name to another place in the row: a line shows where it will land. The order is saved with the Board, so it is the same on your other devices. A list's **⋯** menu renames it, moves it one column left or right, or deletes it. Deleting a list that still holds cards asks first, and its cards go with it. Once there are more columns than fit, the Board scrolls sideways. A notebook's Tasks board has the same lists, and a team notebook's lists are the whole team's.
 
 ## Cards
 

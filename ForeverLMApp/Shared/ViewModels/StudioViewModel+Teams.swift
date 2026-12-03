@@ -602,8 +602,14 @@ extension StudioViewModel {
         notebookTasksByNotebookID[notebookID] ?? []
     }
 
-    /// The board's own lists, in Board order.
+    /// The board's own lists, in key order (the built-in columns' places left out).
     func taskLists(for notebookID: String) -> [NotebookTaskList] {
+        (notebookTaskListsByNotebookID[notebookID] ?? []).filter { !$0.isColumnPlace }
+    }
+
+    /// Every `boardLists` entry, the built-in columns' places included: what
+    /// `NotebookTaskBoard.columnOrder` lays the row out from.
+    func boardColumnEntries(for notebookID: String) -> [NotebookTaskList] {
         notebookTaskListsByNotebookID[notebookID] ?? []
     }
 
@@ -673,6 +679,17 @@ extension StudioViewModel {
         } catch {
             logger.error("Moving list \(listID) failed: \(error.localizedDescription)")
             showToast("Could not move the list: \(error.localizedDescription)")
+        }
+    }
+
+    /// Moves a column, dragged by its header, in front of `target` (nil: to the end of the row).
+    func moveNotebookBoardColumn(_ column: NotebookTaskBoard.Column, before target: NotebookTaskBoard.Column?, notebookID: String) async {
+        do {
+            try await storage.moveNotebookBoardColumn(column.id, before: target?.id, notebookID: notebookID)
+            await loadNotebookTasks(notebookID: notebookID)
+        } catch {
+            logger.error("Moving column \(column.id) failed: \(error.localizedDescription)")
+            showToast("Could not move the column: \(error.localizedDescription)")
         }
     }
 

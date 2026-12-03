@@ -636,9 +636,9 @@ extension InternalReviewPanelContent {
         // The day-planning chat carries its rules the same way, so the chat
         // shows one line and the model reads the rest.
         let messageContext = plansCourse
-            ? ChatSkillRequest.contextContent(for: CoursePlanningChat.skill, referenceContext: pluginContext)
+            ? LearningChatSkill.course.context(reference: pluginContext)
             : plansDay
-                ? ChatSkillRequest.contextContent(for: ReviewSlashCommandParser.planDaySkill, referenceContext: pluginContext)
+                ? LearningChatSkill.plan.context(reference: pluginContext)
                 : pluginContext
         // The pictures leave with the text, as image lines the bubble draws
         // and the turn sends as image parts; the tray empties here.

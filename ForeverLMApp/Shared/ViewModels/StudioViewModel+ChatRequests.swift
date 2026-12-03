@@ -416,48 +416,18 @@ extension StudioViewModel {
         return MorningPickRule.queue(inputs)
     }
 
-    /// Whether Memory should open this morning's explanation rather than the
-    /// cards: the switch is on, nothing has been explained today, the learner
-    /// has not gone on to the cards today, and there is something to pick.
-    func morningExplanationWaits(now: Date = Date()) async -> Bool {
-        guard MemoryCardSettings.startsMorningWithExplanation(),
-              morningHandedToCardsDay != MorningRoutine.dayKey(now) else { return false }
-        let explained = (try? await storage.explainedSourceDates()) ?? [:]
-        guard !MorningPickRule.explainedToday(explained, now: now) else { return false }
-        return await !morningPickQueue(now: now).isEmpty
-    }
-
-    /// Today's morning chat, when one was started and is still in the list.
-    func todaysMorningChatID(now: Date = Date()) -> String? {
-        let start = Calendar.current.startOfDay(for: now)
-        return reviewSessionLinks
-            .filter { TeachBack.isMorningSessionID($0.id) && $0.createdAt >= start }
-            .max { $0.createdAt < $1.createdAt }?
-            .id
-    }
-
-    /// The Memory row (and the morning reminder): this morning's explanation
-    /// while it waits, today's morning chat again if one is open, else the
-    /// cards, as before.
+    /// The Memory row and the morning reminder: the Memory pane, always.
+    /// Neither starts a chat: the learner never asked for one by opening
+    /// Memory (product owner, 2026-12-03: "I don't want just like random
+    /// chats appearing that I didn't make myself"). The morning's
+    /// explanation waits in the pane as Explain One From Memory.
     func openMorningOrMemory(in window: StudioWindowState) {
-        Task { [weak self] in
-            guard let self else { return }
-            guard await morningExplanationWaits() else {
-                inWindow(window) { openMemoryPane() }
-                return
-            }
-            inWindow(window) {
-                if let chatID = todaysMorningChatID() {
-                    requestResumeReviewSession(chatID)
-                } else {
-                    requestMorningExplanation(in: window)
-                }
-            }
-        }
+        inWindow(window) { openMemoryPane() }
     }
 
-    /// A new morning chat on the first pick not passed over. With nothing to
-    /// pick, the cards.
+    /// A new morning chat on the first pick not passed over, asked for by
+    /// the learner (Memory's Explain One From Memory, or Pick something
+    /// else in a morning chat). With nothing to pick, the cards.
     func requestMorningExplanation(in window: StudioWindowState? = nil) {
         let window = window ?? chatRequestOriginWindow ?? activeWindowState
         closeNotebook(in: window)

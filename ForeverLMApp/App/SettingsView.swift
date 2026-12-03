@@ -245,6 +245,15 @@ enum SettingsSearchCatalog {
                 tint: .blue
             ),
             SettingsSearchItem(
+                id: "chat-skills",
+                title: "Chat skills",
+                subtitle: "Learning",
+                keywords: ["tutor", "Prof", "Socratic", "Jane Street", "Feynman", "quiz style", "skill instructions", "course planning"],
+                destination: .learning,
+                icon: "graduationcap",
+                tint: .indigo
+            ),
+            SettingsSearchItem(
                 id: "think-first",
                 title: "Think first",
                 subtitle: "Learning",

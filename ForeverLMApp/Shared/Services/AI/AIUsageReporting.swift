@@ -1852,6 +1852,8 @@ final class AIInFlightCalls: @unchecked Sendable {
         var model: String?
         /// The learner stopped this call's step while it ran.
         var wasStopped = false
+        /// What the call was about was deleted while it ran.
+        var subjectWasDeleted = false
 
         /// The step a stop applies to: the task label, or "" for a call
         /// that names none.
@@ -1869,6 +1871,9 @@ final class AIInFlightCalls: @unchecked Sendable {
     private let lock = AppLock()
     private var entries: [UUID: Entry] = [:]
     private var cancels: [UUID: @Sendable () -> Void] = [:]
+    /// Items deleted while work for them may still be under way, each with how
+    /// to tell it is still gone (`stopWork(forDeleted:stillGone:)`).
+    private var deletedSubjects: [String: @Sendable (String) -> Bool] = [:]
 
     init(stops: StoppedStepsStore) {
         self.stops = stops
@@ -1900,6 +1905,13 @@ final class AIInFlightCalls: @unchecked Sendable {
         if !learnerAsked, isStopped(step) {
             throw AIStepStoppedError(step: Self.stepName(taskLabel), staysStopped: true)
         }
+        // Nothing is spent on an item that is gone, whoever asks: a queue that
+        // held it moves on. Asked of the store each time, so an item that comes
+        // back (an undone removal, a rolled-back delete) runs again.
+        if let subjectID, let stillGone = lock.withLock({ deletedSubjects[subjectID] }) {
+            if stillGone(subjectID) { throw CancellationError() }
+            lock.withLock { _ = deletedSubjects.removeValue(forKey: subjectID) }
+        }
         let entry = Entry(
             id: UUID(),
             taskLabel: taskLabel,
@@ -1918,7 +1930,7 @@ final class AIInFlightCalls: @unchecked Sendable {
         guard let id else { return }
         let cancelNow: Bool = lock.withLock {
             guard let entry = entries[id] else { return false }
-            if entry.wasStopped { return true }
+            if entry.wasStopped || entry.subjectWasDeleted { return true }
             cancels[id] = cancel
             return false
         }
@@ -1937,19 +1949,26 @@ final class AIInFlightCalls: @unchecked Sendable {
     /// caller can say so rather than report a bare cancellation.
     @discardableResult
     func end(_ id: UUID?) -> Bool {
-        guard let id else { return false }
-        return lock.withLock {
-            cancels.removeValue(forKey: id)
-            return entries.removeValue(forKey: id)?.wasStopped ?? false
-        }
+        remove(id)?.wasStopped ?? false
     }
 
     /// Ends a request that failed, and gives the error to throw: the stop,
-    /// when the learner's stop is why it ended.
+    /// when the learner's stop is why it ended, or a plain cancellation when
+    /// what it was about was deleted.
     func end(_ id: UUID?, failure error: Error, step: String?) -> Error {
-        guard end(id), AITransientErrorClassifier.isCancellation(error) else { return error }
+        guard let ended = remove(id), AITransientErrorClassifier.isCancellation(error) else { return error }
+        if ended.subjectWasDeleted { return CancellationError() }
+        guard ended.wasStopped else { return error }
         let step = step ?? ""
         return AIStepStoppedError(step: Self.stepName(step), staysStopped: Self.staysStopped(step))
+    }
+
+    private func remove(_ id: UUID?) -> Entry? {
+        guard let id else { return nil }
+        return lock.withLock {
+            cancels.removeValue(forKey: id)
+            return entries.removeValue(forKey: id)
+        }
     }
 
     /// Runs one paid request as a task of its own, listed while it runs, so a
@@ -2017,6 +2036,30 @@ final class AIInFlightCalls: @unchecked Sendable {
         stops.read().map { StoppedStep(step: $0) }
     }
 
+    /// Stops the work for items that were deleted (or removed from the library)
+    /// while it ran: their requests in flight are cancelled, and new requests
+    /// about them are refused for as long as `stillGone` says they are gone, so
+    /// a queue that held one moves on instead of spending on it (product owner,
+    /// 2026-12-03: "anytime anything gets deleted, if there's an associated
+    /// background process, then that should be stopped"). Unlike a stop, this
+    /// reaches work the learner asked for too, and leaves no step stopped.
+    /// Returns how many requests were cancelled.
+    @discardableResult
+    func stopWork(
+        forDeleted subjectIDs: some Sequence<String>,
+        stillGone: @escaping @Sendable (String) -> Bool
+    ) -> Int {
+        let ids = Set(subjectIDs.filter { !$0.isEmpty })
+        guard !ids.isEmpty else { return 0 }
+        lock.withLock {
+            for id in ids { deletedSubjects[id] = stillGone }
+        }
+        return cancelInFlight(
+            where: { entry in entry.subjectID.map { ids.contains($0) } ?? false },
+            mark: { $0.subjectWasDeleted = true }
+        )
+    }
+
     /// Cancels the requests in flight of every stopped step, as a stop made on
     /// another Mac arrives: what it refuses next is refused at `begin`, but
     /// what was already running here goes on until this.
@@ -2027,11 +2070,14 @@ final class AIInFlightCalls: @unchecked Sendable {
     }
 
     @discardableResult
-    private func cancelInFlight(where matches: (Entry) -> Bool) -> Int {
+    private func cancelInFlight(
+        where matches: (Entry) -> Bool,
+        mark: (inout Entry) -> Void = { $0.wasStopped = true }
+    ) -> Int {
         let toCancel: [@Sendable () -> Void] = lock.withLock {
             var handles: [@Sendable () -> Void] = []
             for (id, entry) in entries where matches(entry) {
-                entries[id]?.wasStopped = true
+                mark(&entries[id]!)
                 if let cancel = cancels[id] { handles.append(cancel) }
             }
             return handles

@@ -609,7 +609,9 @@ struct StudioNavigationRail: View {
                 VStack(spacing: 2) {
                     ForEach(topItems) { item in
                         switch item {
-                        case .newChat: newChatButton()
+                        case .newChat:
+                            newChatButton()
+                            profButton()
                         case .browser: browserButton()
                         case .home, .space, .memory, .library, .plugins: EmptyView()
                         }
@@ -866,6 +868,24 @@ struct StudioNavigationRail: View {
         .onDrag {
             StudioDragVisibility.shared.begin(centerTab: .chat)
             return studioCenterTabDragProvider(for: .chat, startsBlankChat: true)
+        }
+    }
+
+    /// Prof, under New chat as Codex keeps Dot (docs/prof-design.md): the
+    /// learner's one standing conversation with a learning assistant, its
+    /// day's briefing posted when the learner opens it. Lit while the thread
+    /// is the chat on screen.
+    private func profButton() -> some View {
+        RailButtonRow(
+            title: Prof.title,
+            assetImage: "BrandMark",
+            isSelected: sessionStore.activeSessionID == Prof.sessionID
+                && Self.isChatVisible(in: windowState),
+            help: "Prof: your learning assistant, with what is worth your attention today",
+            identifier: "studio.navigation.prof",
+            isCompact: false
+        ) {
+            vm.inWindow(windowState) { vm.requestProf(in: windowState) }
         }
     }
 

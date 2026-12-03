@@ -64,6 +64,7 @@ extension KnowledgeStore {
         try execBind("DELETE FROM sources WHERE id = ?") { stmt in
             bind(stmt, 1, sourceId)
         }
+        stopWorkForRemovedSources([sourceId])
     }
 
     /// Archive one paper identity duplicate after moving every user-authored
@@ -155,6 +156,7 @@ extension KnowledgeStore {
             try dropSourceSearchRows(sourceID: duplicateID)
 
             noteStoreChanged()
+            stopWorkForRemovedSources([duplicateID])
         }
     }
 
@@ -547,4 +549,54 @@ extension KnowledgeStore {
         }
     }
 
+}
+
+// MARK: - Work for what is gone
+
+extension Notification.Name {
+    /// Sources or other items left the library (deleted, removed, or folded into a duplicate):
+    /// `userInfo["ids"]` names them. The work the app runs for one source — a narration, a
+    /// video, a mnemonic reading — stops on it (`BackgroundWorkMonitor`).
+    static let libraryItemsRemoved = Notification.Name("ForeverLM.libraryItemsRemoved")
+}
+
+extension KnowledgeStore {
+    /// Stops what is still running for sources that just left the library — deleted, removed
+    /// (archived), or folded into a duplicate, here or on another Mac — so nothing more is spent
+    /// on them (product owner, 2026-12-03: a duplicate paper he had deleted was still having its
+    /// references read). Their AI requests in flight are cancelled and new ones refused while
+    /// the source stays gone; a source that comes back (an undone removal, a rolled-back
+    /// delete, an unarchive) runs again, since the store is asked each time. Called inside the
+    /// caller's transaction: nothing here waits on the store.
+    func stopWorkForRemovedSources(_ sourceIDs: [String]) {
+        guard !sourceIDs.isEmpty else { return }
+        #if os(macOS)
+        AIInFlightCalls.current.stopWork(forDeleted: sourceIDs) { [weak self] id in
+            guard let self else { return true }
+            return (try? self.sourceIsActive(id)) != true
+        }
+        #endif
+        NotificationCenter.default.post(name: .libraryItemsRemoved, object: nil, userInfo: ["ids": sourceIDs])
+    }
+
+    /// The same for items whose id never comes back once deleted: a course quiz, a Notebook,
+    /// a Goal.
+    func stopWorkForDeletedItems(_ ids: [String]) {
+        guard !ids.isEmpty else { return }
+        #if os(macOS)
+        AIInFlightCalls.current.stopWork(forDeleted: ids) { _ in true }
+        #endif
+        NotificationCenter.default.post(name: .libraryItemsRemoved, object: nil, userInfo: ["ids": ids])
+    }
+
+    /// Whether the source is in the library: there, and not archived.
+    func sourceIsActive(_ sourceID: String) throws -> Bool {
+        var found = false
+        try queryBind("SELECT 1 FROM sources WHERE id = ? AND status = 'active' LIMIT 1", bind: { stmt in
+            bind(stmt, 1, sourceID)
+        }) { _ in
+            found = true
+        }
+        return found
+    }
 }

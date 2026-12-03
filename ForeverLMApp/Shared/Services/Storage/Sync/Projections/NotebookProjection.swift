@@ -330,7 +330,10 @@ struct NotebookProjection: RecordProjection {
         fields["relatedNotebookIDs"] = .object(Dictionary(rows.relatedNotebookIDs.map { ($0, SyncJSON.bool(true)) }, uniquingKeysWith: { first, _ in first }))
         var lists: [String: SyncJSON] = [:]
         for list in rows.boardLists {
-            var value: [String: SyncJSON] = ["title": .string(list.title), "orderKey": .string(list.orderKey)]
+            // A built-in column's place (`todo`, `doing`, `done`) carries no title, so a reader that
+            // knows only lists passes it by.
+            var value: [String: SyncJSON] = ["orderKey": .string(list.orderKey)]
+            if NotebookTaskStatus(rawValue: list.id) == nil { value["title"] = .string(list.title) }
             if let created = list.createdAt { value["createdAt"] = SyncJSON(SyncTime.milliseconds(cocoaSeconds: created)) }
             lists[list.id] = .object(value)
         }
@@ -465,11 +468,15 @@ struct NotebookProjection: RecordProjection {
     }
 
     /// Each list the record holds lands on its row; a removed one (null) goes. Its cards stay: one a
-    /// member moved into it meanwhile reads as To do until it moves again.
+    /// member moved into it meanwhile reads as To do until it moves again. A built-in column's place
+    /// (`todo`, `doing`, `done`, no title) lands on a row with an empty title.
     private func applyBoardLists(_ value: SyncJSON?, notebookID: String, connection: SQLiteConnection) throws {
         guard let elements = value?.objectValue else { return }
         for (listID, element) in elements.sorted(by: { $0.key < $1.key }) {
-            guard let object = element.objectValue, let title = object["title"]?.stringValue else {
+            let isColumnPlace = NotebookTaskStatus(rawValue: listID) != nil
+            guard let object = element.objectValue,
+                  let title = isColumnPlace ? "" : object["title"]?.stringValue,
+                  !isColumnPlace || object["orderKey"]?.stringValue != nil else {
                 try connection.execute("DELETE FROM notebook_task_lists WHERE notebook_id = ? AND id = ?", [.text(notebookID), .text(listID)])
                 continue
             }

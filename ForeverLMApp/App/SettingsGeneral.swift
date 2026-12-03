@@ -34,6 +34,7 @@ struct LearningSettingsDetailView: View {
             VStack(alignment: .leading, spacing: 24) {
                 SettingsDaySection()
                 SettingsThinkFirstSection()
+                LearningChatSkillsSection()
                 QuickAssistantSettingsSection()
             }
             .padding(24)
@@ -42,6 +43,71 @@ struct LearningSettingsDetailView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .settingsFocusHost(pane: .learning)
         .navigationTitle("Learning")
+    }
+}
+
+private struct LearningChatSkillsSection: View {
+    @PreferenceStorage(Prefs.Memory.profSocraticTutor) private var profUsesSocraticTutor
+    @State private var editing: LearningChatSkill?
+
+    var body: some View {
+        SettingsSection(title: "Chat skills") {
+            SettingsCard {
+                SettingsRow("Prof’s tutoring method") {
+                    Picker("Prof’s tutoring method", selection: $profUsesSocraticTutor) {
+                        Text("Feynman teach-back").tag(false)
+                        Text("Jane Street Socratic tutor").tag(true)
+                    }
+                    .labelsHidden()
+                    .accessibilityIdentifier("settings.skills.profMethod")
+                }
+                SettingsLayout.rowDivider
+                SettingsQuizStyleRow()
+                ForEach(LearningChatSkill.allCases) { skill in
+                    SettingsLayout.rowDivider
+                    SettingsRow(skill.title, detail: "/" + skill.rawValue) {
+                        Button("Edit instructions…") { editing = skill }
+                            .accessibilityLabel("Edit instructions for " + skill.title)
+                    }
+                }
+            }
+        }
+        .sheet(item: $editing) { skill in LearningChatSkillEditor(skill: skill) }
+    }
+}
+
+private struct LearningChatSkillEditor: View {
+    let skill: LearningChatSkill
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: String
+
+    init(skill: LearningChatSkill) {
+        self.skill = skill
+        _draft = State(initialValue: skill.configured.instructions)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(skill.title).font(.title2.weight(.semibold))
+            TextEditor(text: $draft)
+                .font(.body)
+                .accessibilityLabel("Skill instructions")
+                .border(Color.secondary.opacity(0.25))
+            HStack {
+                Button("Restore default") { draft = skill.defaults.instructions }
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    skill.save(draft)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 520, idealWidth: 620, minHeight: 380, idealHeight: 480)
     }
 }
 
@@ -390,12 +456,16 @@ struct SettingsMemoryReviewSection: View {
 
                 SettingsLayout.rowDivider
 
-                SettingsRow("Start the morning with an explanation", detail: "Memory opens one thing to explain from memory, then today's cards.") {
+                SettingsRow("Start the morning with an explanation", detail: "The morning reminder names one thing to explain from memory, and Memory offers it. No chat starts until you ask.") {
                     Toggle("Start the morning with an explanation", isOn: $startsMorningWithExplanation)
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .accessibilityIdentifier("settings.memory.morningExplanation")
                 }
+
+                SettingsLayout.rowDivider
+
+                SettingsQuizStyleRow()
 
                 SettingsLayout.rowDivider
 
@@ -560,6 +630,44 @@ struct SettingsMemoryReviewSection: View {
 /// One setting in a card: the name (and a quiet line under it) on the left,
 /// its control on the right edge. Every such row draws this way, so a
 /// switch, a picker and a field all sit in the same column.
+/// How the learner likes to be quizzed (`QuizStyle`): typed here or said to
+/// Prof in a chat. Edited as a draft and saved on Return or when the field
+/// loses focus, so typing is not a sync per key.
+struct SettingsQuizStyleRow: View {
+    @PreferenceStorage(Prefs.Memory.quizStyle, default: "")
+    private var savedQuizStyle: String
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        SettingsRow("How you like to be quizzed", detail: "Every quiz follows it. You can also tell Prof in a chat.") {
+            TextField("Quiz style", text: $draft, prompt: Text("Mostly visual: show me a figure, then ask about it"), axis: .vertical)
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(1...4)
+                .frame(width: 280)
+                .focused($focused)
+                .onSubmit(commit)
+                .accessibilityIdentifier("settings.memory.quizStyle")
+        }
+        .onAppear { draft = savedQuizStyle }
+        .onChange(of: savedQuizStyle) { _, saved in
+            // Said to Prof in a chat: it lands here unless the learner is typing.
+            guard !focused else { return }
+            draft = saved
+        }
+        .onChange(of: focused) { _, isFocused in
+            if !isFocused { commit() }
+        }
+        .onDisappear(perform: commit)
+    }
+
+    private func commit() {
+        guard draft.trimmingCharacters(in: .whitespacesAndNewlines) != QuizStyle.current else { return }
+        if !QuizStyle.set(draft) { draft = QuizStyle.current }
+    }
+}
+
 struct SettingsRow<Control: View>: View {
     let title: String
     let detail: String?

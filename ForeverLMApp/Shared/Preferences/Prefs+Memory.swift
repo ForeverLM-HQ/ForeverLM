@@ -17,6 +17,13 @@ extension Prefs {
         /// before the cards (docs/morning-routine-design.md). A statement
         /// about the learner's mornings, so it follows the account.
         static let morningExplanation = AccountKey<Bool>("memory.morning_explanation", default: true)
+        /// How the learner likes to be quizzed, in their own words (`QuizStyle`).
+        /// About the learner, so it follows the account.
+        static let socraticTutorInstructions = AccountKey<String?>("learning.skill.tutor")
+        static let courseSkillInstructions = AccountKey<String?>("learning.skill.course")
+        static let planSkillInstructions = AccountKey<String?>("learning.skill.plan")
+        static let profSocraticTutor = AccountKey<Bool>("learning.prof.socraticTutor", default: false)
+        static let quizStyle = AccountKey<String?>("memory.quiz_style")
         /// How many minutes a day the memory review gets. It sizes the review
         /// wherever it is planned and is a statement about the learner's day,
         /// not the device it was said on, so it follows the account; the phone
@@ -66,6 +73,11 @@ extension Prefs {
             autoDraftCards.erased,
             draftNudges.erased,
             morningExplanation.erased,
+            quizStyle.erased,
+            socraticTutorInstructions.erased,
+            courseSkillInstructions.erased,
+            planSkillInstructions.erased,
+            profSocraticTutor.erased,
             budgetMinutes.erased,
             dailyPreparationEnabled.erased,
             workingNotesEnabled.erased,

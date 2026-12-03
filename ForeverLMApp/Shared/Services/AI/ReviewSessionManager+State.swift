@@ -123,7 +123,7 @@ extension ReviewSessionManager {
         case .shallowRead: return .shallowRead
         case .deepRead: return .deepRead
         case .deepResearch: return .deepResearch
-        case .agent: return .assistant
+        case .agent, .prof: return .assistant
         case .review, .study, .teachBack: return .review
         }
     }

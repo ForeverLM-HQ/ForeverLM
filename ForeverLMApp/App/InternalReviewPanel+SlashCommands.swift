@@ -389,11 +389,19 @@ extension InternalReviewPanelContent {
                 sourceID: source?.id
             )
 
+        case .tutor:
+            let topic = argument?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let request = topic.isEmpty ? "Start a Socratic lesson." : "Tutor me on \(topic)."
+            await sendReviewChatMessage(
+                request,
+                contextualContent: LearningChatSkill.tutor.context()
+            )
+
         case .course:
             // The planning chat Generate opens, started from here: the
             // learner's topic goes as "I want to make a course about …" with
             // the course-planning instructions beside it.
-            guard let context = ChatSkillRequest.contextContent(for: CoursePlanningChat.skill) else { return }
+            guard let context = LearningChatSkill.course.context() else { return }
             await sendReviewChatMessage(
                 CoursePlanningChat.request(topic: argument ?? ""),
                 contextualContent: context
