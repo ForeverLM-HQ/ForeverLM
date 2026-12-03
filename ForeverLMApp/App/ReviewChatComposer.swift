@@ -278,6 +278,53 @@ struct ReviewChatComposerTextView: NSViewRepresentable {
 
         private var lastReportedHeight: CGFloat = 0
         private var isMeasuring = false
+        private var clickElsewhereMonitor: Any?
+
+        // SwiftUI's selectable text (a card's question, words on a card's
+        // back) shows a selection when dragged across but never takes the
+        // keyboard from this field. ⌘C then went to the field, which copied
+        // its own empty selection and left the clipboard empty. While the
+        // field holds the keyboard, a click on a view that takes the keyboard
+        // and can copy hands it over before the click lands, as clicking any
+        // other text on the Mac does. Buttons answer neither, so they leave
+        // the field focused.
+        override func becomeFirstResponder() -> Bool {
+            let became = super.becomeFirstResponder()
+            if became, clickElsewhereMonitor == nil {
+                clickElsewhereMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                    self?.handKeyboardToClickedText(event)
+                    return event
+                }
+            }
+            return became
+        }
+
+        override func resignFirstResponder() -> Bool {
+            let resigned = super.resignFirstResponder()
+            if resigned { stopWatchingClicksElsewhere() }
+            return resigned
+        }
+
+        override func viewWillMove(toWindow newWindow: NSWindow?) {
+            if newWindow == nil { stopWatchingClicksElsewhere() }
+            super.viewWillMove(toWindow: newWindow)
+        }
+
+        private func stopWatchingClicksElsewhere() {
+            if let clickElsewhereMonitor { NSEvent.removeMonitor(clickElsewhereMonitor) }
+            clickElsewhereMonitor = nil
+        }
+
+        private func handKeyboardToClickedText(_ event: NSEvent) {
+            guard let window, event.window === window, window.firstResponder === self,
+                  let frameView = window.contentView?.superview,
+                  let hit = frameView.hitTest(frameView.convert(event.locationInWindow, from: nil)),
+                  !hit.isDescendant(of: self),
+                  hit.acceptsFirstResponder,
+                  hit.responds(to: #selector(NSText.copy(_:)))
+            else { return }
+            window.makeFirstResponder(hit)
+        }
 
         /// A paste that carries a picture attaches it to the message rather
         /// than dropping an attachment cell, or nothing, into the draft.
