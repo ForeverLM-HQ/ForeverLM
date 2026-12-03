@@ -33,6 +33,21 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.0.26 (build 344) — 2026-12-03
+
+**Highlights:**
+- **A PDF can come in as an article.**
+- **A reply comes in the way Codex's does.**
+- **Listen to a book from its row in the Library.**
+
+- **A PDF can come in as an article.** A letter, essay or report saved as a PDF is no paper and no book. The Library's **Articles** tab takes it now: its own **Upload PDFs…** button, or a drop from Finder on the tab, keeps the PDF as what the Reader shows, stores its text as the article's own, brings in the PDF's highlights, and names the title, author and year in the background.
+- **A reply comes in the way Codex's does.** Words arrive on a steady clock instead of in bursts, each new line uncovering left to right behind a soft edge, and no raw `**` or `##` flashes before the text settles. Reduce Motion keeps the pacing and drops the wipe.
+- **Listen to a book from its row in the Library.** Play starts where you left off, or at the book's first chapter when nothing has been played yet, with the voice, the sleep timer and the player you already use.
+- **Spaces always opens its landing page.** Clicking **Spaces** in the rail — and Open Beside, ⌘P and Open in Other Window — lands on **All** every time, instead of whatever that window last showed there, the Board say.
+- **A paper imported from a link is checked against the library by its title.** An import that half fails gives up a page title but never a DOI, so the same paper could land a second time. The title is compared before anything is downloaded, and the import says which paper it matched instead; a DOI saying the two are different papers always wins.
+- **A pane's tabs fit the band they hang in, and keep their names.** The strip's fill ran over the Reader's first row and the Library's kinds began with no clearance under it, while the narrowest tabs had nothing left for a title and read "Pa". A tab now takes its height from the band, leaves the hang below it clear, and drops its title rather than cut it to a letter or two — the icon, the × and the tooltip still say which tab it is.
+- **Agents can hand a Board card back for review.** A card moves back a column over MCP the way it does in the app, keeping its notes and its chat links.
+
 ## 1.0.25 (build 343) — 2026-11-30
 
 **Highlights:**
