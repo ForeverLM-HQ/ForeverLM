@@ -14,6 +14,15 @@ extension ReviewSessionManager {
         return SourceImageReference.removingPictures(from: content) { _ in true }
     }
 
+    private func requestedSkill(on message: Message) -> ChatSkillRequest.Skill? {
+        guard message.role == .user, !message.isFromFailedAttempt else { return nil }
+        return ChatSkillRequest.parse(contextContent: message.contextualContent).skill
+    }
+
+    var lastRequestedChatSkill: ChatSkillRequest.Skill? {
+        chatMessages.reversed().lazy.compactMap { self.requestedSkill(on: $0) }.first
+    }
+
     func chatPayload(
         isFirst: Bool,
         systemPrompt: GenerationSystemPrompt
@@ -32,7 +41,16 @@ extension ReviewSessionManager {
         }
 
         let olderMessages = Array(chatMessages.dropLast(recentMessageLimit))
-        let recentMessages = providerMessages(from: Array(chatMessages.suffix(recentMessageLimit)))
+        var recentTurns = Array(chatMessages.suffix(recentMessageLimit))
+        // The digest summarizes visible prose. Keep the lesson opener on the
+        // learner side of the transcript when its hidden instructions age out.
+        if !recentTurns.contains(where: { requestedSkill(on: $0) != nil }),
+           var opener = olderMessages.last(where: { requestedSkill(on: $0) != nil }),
+           requestedSkill(on: opener)?.name == "tutor" {
+            opener.content = "Earlier lesson request (already answered; respect later changes in the transcript):\n" + opener.content
+            recentTurns.insert(opener, at: 0)
+        }
+        let recentMessages = providerMessages(from: recentTurns)
 
         // Turns already folded into the rolling summary are carried by it; the
         // deterministic transcript compact only covers the not-yet-folded rest.

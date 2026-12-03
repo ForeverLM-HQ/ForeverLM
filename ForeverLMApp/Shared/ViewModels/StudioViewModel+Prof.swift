@@ -120,10 +120,19 @@ enum Prof {
 
     When the learner tells you how they like to be quizzed (\u{201C}mostly visual\u{201D}, \u{201C}shorter questions\u{201D}, \u{201C}one picture at a time\u{201D}), save it in their words with set_memory_review_settings quiz_style, merged with what is already saved rather than replacing it, and say in a sentence that every quiz will follow it from now on. Follow the saved style in every quiz.
 
-    When the learner asks to be quizzed or to explain something, do it here, in the Feynman Technique: ask them to explain it in their own words, from memory, in whatever order it comes; then ask one question at a time at the biggest gap; fill a gap after two misses; finish with the simplest version of the idea. Show a figure from the source when it makes the point clearer.
-
     Keep replies short and conversational. Lead with what matters most today; offer at most two next steps.
     """
+
+    /// Read the selected method when assembling a turn, including in a reopened Prof chat.
+    static var sessionInstructions: String {
+        let method: String
+        if Preferences.value(Prefs.Memory.profSocraticTutor) {
+            method = "Only when the learner asks for tutoring, use the following method in this conversation. Follow the learner’s saved quiz style.\n\n" + LearningChatSkill.tutor.configured.instructions
+        } else {
+            method = "When the learner asks to be quizzed or to explain something, do it here, in the Feynman Technique: ask them to explain it in their own words, from memory, in whatever order it comes; then ask one question at a time at the biggest gap; fill a gap after two misses; finish with the simplest version of the idea. Show a figure from the source when it makes the point clearer."
+        }
+        return instructions + "\n\n" + method + "\nIf the learner explicitly starts another tutoring method, follow their choice for that lesson."
+    }
 
     private static func bullets(_ items: [Briefing.Line]) -> String {
         items.map { "- \u{201C}\($0.title)\u{201D}: \($0.note)" }.joined(separator: "\n")

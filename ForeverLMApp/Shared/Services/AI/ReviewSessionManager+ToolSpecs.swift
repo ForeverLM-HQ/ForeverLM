@@ -275,7 +275,7 @@ extension ReviewSessionManager {
         let tools = appToolDefinitions()
         let promptTools: [AppToolDefinition]
         switch sessionPromptKind {
-        case .agent:
+        case .agent, .prof:
             promptTools = tools.filter { !Self.chatExcludedToolNames.contains($0.name) }
         case .review, .study, .summarize, .shallowRead, .deepRead, .teachBack:
             promptTools = tools.filter { Self.studySurfaceToolNames.contains($0.name) }

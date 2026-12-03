@@ -773,6 +773,30 @@
       "synced": false
     },
     {
+      "name": "learning.prof.socraticTutor",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "learning.skill.course",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "learning.skill.plan",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "learning.skill.tutor",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
       "name": "library.showsRecent.v1",
       "reason": "how this Mac's Library lists its sources",
       "scope": "device",

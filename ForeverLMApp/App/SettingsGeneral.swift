@@ -34,6 +34,7 @@ struct LearningSettingsDetailView: View {
             VStack(alignment: .leading, spacing: 24) {
                 SettingsDaySection()
                 SettingsThinkFirstSection()
+                LearningChatSkillsSection()
                 QuickAssistantSettingsSection()
             }
             .padding(24)
@@ -42,6 +43,71 @@ struct LearningSettingsDetailView: View {
         .background(Color(nsColor: .windowBackgroundColor))
         .settingsFocusHost(pane: .learning)
         .navigationTitle("Learning")
+    }
+}
+
+private struct LearningChatSkillsSection: View {
+    @PreferenceStorage(Prefs.Memory.profSocraticTutor) private var profUsesSocraticTutor
+    @State private var editing: LearningChatSkill?
+
+    var body: some View {
+        SettingsSection(title: "Chat skills") {
+            SettingsCard {
+                SettingsRow("Prof’s tutoring method") {
+                    Picker("Prof’s tutoring method", selection: $profUsesSocraticTutor) {
+                        Text("Feynman teach-back").tag(false)
+                        Text("Jane Street Socratic tutor").tag(true)
+                    }
+                    .labelsHidden()
+                    .accessibilityIdentifier("settings.skills.profMethod")
+                }
+                SettingsLayout.rowDivider
+                SettingsQuizStyleRow()
+                ForEach(LearningChatSkill.allCases) { skill in
+                    SettingsLayout.rowDivider
+                    SettingsRow(skill.title, detail: "/" + skill.rawValue) {
+                        Button("Edit instructions…") { editing = skill }
+                            .accessibilityLabel("Edit instructions for " + skill.title)
+                    }
+                }
+            }
+        }
+        .sheet(item: $editing) { skill in LearningChatSkillEditor(skill: skill) }
+    }
+}
+
+private struct LearningChatSkillEditor: View {
+    let skill: LearningChatSkill
+    @Environment(\.dismiss) private var dismiss
+    @State private var draft: String
+
+    init(skill: LearningChatSkill) {
+        self.skill = skill
+        _draft = State(initialValue: skill.configured.instructions)
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(skill.title).font(.title2.weight(.semibold))
+            TextEditor(text: $draft)
+                .font(.body)
+                .accessibilityLabel("Skill instructions")
+                .border(Color.secondary.opacity(0.25))
+            HStack {
+                Button("Restore default") { draft = skill.defaults.instructions }
+                Spacer()
+                Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+                Button("Save") {
+                    skill.save(draft)
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction)
+                .disabled(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(24)
+        .frame(minWidth: 520, idealWidth: 620, minHeight: 380, idealHeight: 480)
     }
 }
 

@@ -519,7 +519,7 @@ private extension ReviewSlashCommand.Kind {
         case .video: return .systemPurple
         case .today: return .systemOrange
         case .plan, .course: return .systemIndigo
-        case .review: return .systemGreen
+        case .review, .tutor: return .systemGreen
         case .notebook: return .systemTeal
         case .new: return .systemMint
         case .model: return .systemPink

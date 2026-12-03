@@ -78,7 +78,7 @@ extension ReviewSessionManager {
         case .prof:
             // The day's briefing rides with the instructions: worked out by
             // query when the learner opened Prof (`postProfBriefing`).
-            stable = Prof.instructions
+            stable = Prof.sessionInstructions
             if let id = sessionID, let briefing = teachBackBriefings[id] {
                 stable += "\n\n" + briefing
             }
@@ -138,11 +138,12 @@ extension ReviewSessionManager {
             stable += "\n\n" + courseQuiz.questionList
         }
         stable += memoryCompanionStableInstruction()
-        // How the learner likes to be quizzed (`QuizStyle`), wherever a
-        // question may be asked: the research run and the app assistant ask none.
-        if sessionPromptKind != .agent, sessionPromptKind != .deepResearch,
-           let quizStyle = QuizStyle.promptBlock() {
-            stable += quizStyle
+        // A learner can explicitly start /tutor even in an assistant or research chat.
+        if let quizStyle = QuizStyle.promptBlock() {
+            let isQuizMode = sessionPromptKind != .agent && sessionPromptKind != .deepResearch
+            if isQuizMode || lastRequestedChatSkill?.name == "tutor" {
+                stable += quizStyle
+            }
         }
         // Kept word for word with `MemoryReviewTutoring.systemPrompt`, so a
         // memory review turn on the phone reads like one on the Mac.
