@@ -294,6 +294,79 @@ struct NotebookTasksBoardTests {
                 "dropped where it is")
     }
 
+    // MARK: Reordering the columns
+
+    /// The row after the places `placesAfterMoving` returns are saved.
+    private static func applying(_ places: [NotebookTaskBoard.ColumnPlace], to lists: [NotebookTaskList]) -> [NotebookTaskList] {
+        var byID = Dictionary(uniqueKeysWithValues: lists.map { ($0.id, $0) })
+        for place in places {
+            if var list = byID[place.id] {
+                list.orderKey = place.orderKey
+                byID[place.id] = list
+            } else {
+                byID[place.id] = NotebookTaskList(id: place.id, notebookID: "proj", title: "", orderKey: place.orderKey)
+            }
+        }
+        return Array(byID.values)
+    }
+
+    @Test("Dragging Done to the front gives the three built-in columns places and saves the whole row")
+    func firstColumnDragSavesTheRow() throws {
+        let places = try NotebookTaskBoard.placesAfterMoving(.status(.done), before: .status(.todo), lists: Self.lists)
+        #expect(Set(["todo", "doing", "done"]).isSubset(of: Set(places.map(\.id))), "the first drag writes all three places")
+        let after = Self.applying(places, to: Self.lists)
+        #expect(after.filter(\.isColumnPlace).count == 3)
+        #expect(NotebookTaskBoard.columnOrder(lists: after) == [.status(.done), .status(.todo), .status(.doing), .list("bl_a"), .list("bl_b")])
+        #expect(NotebookTaskBoard.sections([], lists: after).map(\.title) == ["Done", "To do", "In progress", "Reading", "Waiting"])
+    }
+
+    @Test("Once placed, a drag rekeys only the dragged column, to either end or between two")
+    func laterColumnDragsRekeyOne() throws {
+        let placed = Self.applying(try NotebookTaskBoard.placesAfterMoving(.status(.done), before: .status(.todo), lists: Self.lists), to: Self.lists)
+
+        let toEnd = try NotebookTaskBoard.placesAfterMoving(.status(.todo), before: nil, lists: placed)
+        #expect(toEnd.map(\.id) == ["todo"])
+        let row = Self.applying(toEnd, to: placed)
+        #expect(NotebookTaskBoard.columnOrder(lists: row) == [.status(.done), .status(.doing), .list("bl_a"), .list("bl_b"), .status(.todo)])
+
+        let between = try NotebookTaskBoard.placesAfterMoving(.list("bl_b"), before: .status(.doing), lists: row)
+        #expect(between.map(\.id) == ["bl_b"])
+        #expect(NotebookTaskBoard.columnOrder(lists: Self.applying(between, to: row))
+                == [.status(.done), .list("bl_b"), .status(.doing), .list("bl_a"), .status(.todo)])
+    }
+
+    @Test("A column dropped where it already is, or on itself, changes nothing")
+    func columnDroppedInPlace() throws {
+        #expect(try NotebookTaskBoard.placesAfterMoving(.status(.todo), before: .status(.doing), lists: Self.lists).isEmpty)
+        #expect(try NotebookTaskBoard.placesAfterMoving(.status(.done), before: nil, lists: Self.lists).isEmpty)
+        #expect(try NotebookTaskBoard.placesAfterMoving(.list("bl_a"), before: .list("bl_a"), lists: Self.lists).isEmpty)
+        #expect(try NotebookTaskBoard.placesAfterMoving(.list("bl_gone"), before: nil, lists: Self.lists).isEmpty, "a list that is not there")
+    }
+
+    @Test("Places count only when all three are there; a list never reads as a place")
+    func partialPlacesKeepTheDefaultRow() {
+        let partial = Self.lists + [NotebookTaskList(id: "done", notebookID: "proj", title: "", orderKey: "Zz")]
+        #expect(NotebookTaskBoard.columnOrder(lists: partial) == [.status(.todo), .status(.doing), .list("bl_a"), .list("bl_b"), .status(.done)])
+        #expect(!Self.lists[0].isColumnPlace && partial.last?.isColumnPlace == true)
+        #expect(NotebookTaskBoard.Column(id: "doing") == .status(.doing) && NotebookTaskBoard.Column(id: "bl_a") == .list("bl_a"))
+        #expect(NotebookTaskBoard.Column.list("bl_a").id == "bl_a" && NotebookTaskBoard.Column.status(.done).id == "done")
+    }
+
+    @Test("Columns sharing a key are given fresh keys in the new order")
+    func tiedColumnKeysRekeyTheRow() throws {
+        let tied = [
+            NotebookTaskList(id: "todo", notebookID: "proj", title: "", orderKey: "a0"),
+            NotebookTaskList(id: "doing", notebookID: "proj", title: "", orderKey: "a1"),
+            NotebookTaskList(id: "bl_a", notebookID: "proj", title: "Reading", orderKey: "a2"),
+            NotebookTaskList(id: "bl_b", notebookID: "proj", title: "Waiting", orderKey: "a2"),
+            NotebookTaskList(id: "done", notebookID: "proj", title: "", orderKey: "a3"),
+        ]
+        let places = try NotebookTaskBoard.placesAfterMoving(.status(.todo), before: .list("bl_b"), lists: tied)
+        #expect(places.count > 1)
+        #expect(NotebookTaskBoard.columnOrder(lists: Self.applying(places, to: tied))
+                == [.status(.doing), .list("bl_a"), .status(.todo), .list("bl_b"), .status(.done)])
+    }
+
     @Test("A card taken into a chat reads as its title, its notes and a request")
     func boardCardChatDraftReadsAsTheCard() {
         let bare = Self.task("  Why do bats not get cancer?  ")

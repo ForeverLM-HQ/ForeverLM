@@ -248,6 +248,45 @@ struct TaskProjectionTests {
         #expect(NotebookTaskBoard.sections([orphan], lists: []).first?.tasks.map(\.id) == ["task-web"], "a card whose list went reads as To do")
     }
 
+    @Test("A dragged column saves the built-in places on the record with no title; a list moves along the whole row")
+    func boardColumnPlacesOutbound() throws {
+        let (root, store) = try Self.store("columns-out")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let reading = try store.addNotebookTaskList(notebookID: "nb-1", title: "Reading")
+        try F.sendAll(store)
+        try store.moveNotebookBoardColumn("done", before: "todo", notebookID: "nb-1")
+        let rows = try store.loadNotebookTaskLists(notebookID: "nb-1")
+        #expect(NotebookTaskBoard.columnOrder(lists: rows) == [.status(.done), .status(.todo), .status(.doing), .list(reading.id)])
+        let lists = try #require(F.savedFields(try F.pending(store)["Notebook:nb-1"])?["boardLists"]?.objectValue)
+        #expect(lists["done"]?["orderKey"]?.stringValue != nil && lists["done"]?["title"] == nil, "a place has no title")
+        #expect(lists["todo"] != nil && lists["doing"] != nil)
+        #expect(lists[reading.id]?["title"] == .string("Reading"))
+
+        try store.moveNotebookTaskList(reading.id, notebookID: "nb-1", by: -1)
+        try store.moveNotebookTaskList(reading.id, notebookID: "nb-1", by: -1)
+        #expect(NotebookTaskBoard.columnOrder(lists: try store.loadNotebookTaskLists(notebookID: "nb-1"))
+                == [.status(.done), .list(reading.id), .status(.todo), .status(.doing)], "Move Left passes the built-in columns")
+        #expect(throws: KnowledgeStoreError.self) { try store.deleteNotebookTaskList("todo", notebookID: "nb-1") }
+    }
+
+    @Test("Built-in places from another device land with an empty title and order the row")
+    func boardColumnPlacesInbound() throws {
+        let (root, store) = try Self.store("columns-in")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try F.apply(store, [
+            try F.record(.notebook, "nb-1", ["boardLists": .object([
+                "bl_web": .object(["title": .string("Blocked"), "orderKey": .string("a1")]),
+                "todo": .object(["orderKey": .string("a2")]),
+                "doing": .object(["orderKey": .string("a3")]),
+                "done": .object(["orderKey": .string("a0")]),
+            ])]),
+        ])
+        let rows = try store.loadNotebookTaskLists(notebookID: "nb-1")
+        #expect(rows.filter(\.isColumnPlace).map(\.title) == ["", "", ""])
+        #expect(NotebookTaskBoard.columnOrder(lists: rows) == [.status(.done), .list("bl_web"), .status(.todo), .status(.doing)])
+        #expect(try F.pending(store).isEmpty, "an applied record sends nothing back")
+    }
+
     // MARK: A card's links (schema 182)
 
     @Test("A card's links ride on its record as a map keyed by ItemRef; removing one leaves a removal")

@@ -191,7 +191,7 @@ Id: Some existing ids are uppercase UUIDs; ids compare exactly.
 | `topic` | string | scalar | L |  |  |
 | `researchQuestions` | object | map | L |  | qid → {text, status: open\|answered\|dropped, orderKey, createdAt}; per-question merge (was a JSON array). Keys: question id. |
 | `openQuestions` | object | map | L |  | gid → {text, status: open\|resolved, createdAt, sourceIDs?} (was learning_goal_gaps). Keys: gap id. |
-| `boardLists` | object | map | L |  | lid → {title, orderKey, createdAt}: the lists a learner added to the notebook's task Board, drawn between In progress and Done in orderKey order; per-list merge. A Task names one in listID. Keys: list id. |
+| `boardLists` | object | map | L |  | lid → {title, orderKey, createdAt}: the lists a learner added to the notebook's task Board; per-list merge. A Task names one in listID. The keys todo, doing and done are the built-in columns' places, {orderKey, createdAt} with no title, written together on the first column drag (2026-12-03); with all three present every column sorts by orderKey, otherwise the lists are drawn between In progress and Done in orderKey order. A reader that draws only lists skips an entry with no title. Keys: list id. |
 | `discovery` | object | scalar | L |  | {enabled, query?, lastRunAt?}. |
 | `relatedNotebookIDs` | id → Notebook | set | L |  | The notebooks this one may draw on in its chats ("Uses context from"; shared). Being listed feeds no context: each member ticks listed notebooks into their own chats' context in NotebookState.contextNotebooks, and the Studio never reads them (D52, §5.6). |
 | `repository` | object | scalar | L |  | {url, branch?}. |
