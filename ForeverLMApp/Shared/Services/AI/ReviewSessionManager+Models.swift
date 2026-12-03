@@ -552,6 +552,10 @@ extension ReviewSessionManager {
         /// a review, tutor turn by learner turn, and named by the chat's id,
         /// so a learner's message never turns it into study.
         case teachBack
+        /// Prof (`Prof`): the learner's standing conversation with a
+        /// learning assistant, its day's briefing posted by the app. Named by
+        /// the chat's id, so a learner's message never turns it into study.
+        case prof
     }
 
     static func displayableMessageContent(role: Message.Role, content: String) -> String? {

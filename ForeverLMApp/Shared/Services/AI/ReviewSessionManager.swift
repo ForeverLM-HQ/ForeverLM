@@ -722,6 +722,7 @@ final class ReviewSessionManager {
     /// so the chat keeps it when reopened (`promptKind(sessionID:from:)`).
     static func startingPromptKind(fixedSessionID: String?, mode: InitialPromptMode) -> SessionPromptKind {
         if let fixedSessionID, TeachBack.isSessionID(fixedSessionID) { return .teachBack }
+        if Prof.isSessionID(fixedSessionID) { return .prof }
         return mode.sessionPromptKindForAutomaticStart
     }
 

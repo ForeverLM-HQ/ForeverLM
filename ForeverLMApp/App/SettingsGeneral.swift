@@ -399,6 +399,10 @@ struct SettingsMemoryReviewSection: View {
 
                 SettingsLayout.rowDivider
 
+                SettingsQuizStyleRow()
+
+                SettingsLayout.rowDivider
+
                 SettingsRow("Have today's review ready") {
                     Toggle("Have today's review ready", isOn: $prepareDaily)
                         .labelsHidden()
@@ -560,6 +564,44 @@ struct SettingsMemoryReviewSection: View {
 /// One setting in a card: the name (and a quiet line under it) on the left,
 /// its control on the right edge. Every such row draws this way, so a
 /// switch, a picker and a field all sit in the same column.
+/// How the learner likes to be quizzed (`QuizStyle`): typed here or said to
+/// Prof in a chat. Edited as a draft and saved on Return or when the field
+/// loses focus, so typing is not a sync per key.
+struct SettingsQuizStyleRow: View {
+    @PreferenceStorage(Prefs.Memory.quizStyle, default: "")
+    private var savedQuizStyle: String
+    @State private var draft = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        SettingsRow("How you like to be quizzed", detail: "Every quiz follows it. You can also tell Prof in a chat.") {
+            TextField("Quiz style", text: $draft, prompt: Text("Mostly visual: show me a figure, then ask about it"), axis: .vertical)
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .lineLimit(1...4)
+                .frame(width: 280)
+                .focused($focused)
+                .onSubmit(commit)
+                .accessibilityIdentifier("settings.memory.quizStyle")
+        }
+        .onAppear { draft = savedQuizStyle }
+        .onChange(of: savedQuizStyle) { _, saved in
+            // Said to Prof in a chat: it lands here unless the learner is typing.
+            guard !focused else { return }
+            draft = saved
+        }
+        .onChange(of: focused) { _, isFocused in
+            if !isFocused { commit() }
+        }
+        .onDisappear(perform: commit)
+    }
+
+    private func commit() {
+        guard draft.trimmingCharacters(in: .whitespacesAndNewlines) != QuizStyle.current else { return }
+        if !QuizStyle.set(draft) { draft = QuizStyle.current }
+    }
+}
+
 struct SettingsRow<Control: View>: View {
     let title: String
     let detail: String?

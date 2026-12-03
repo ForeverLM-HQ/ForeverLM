@@ -973,6 +973,12 @@
       "traits": []
     },
     {
+      "name": "memory.quiz_style",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
       "name": "memoryReview.activity.deviceID.v1",
       "reason": "identifies this device's memory_review_activity rows",
       "scope": "device",

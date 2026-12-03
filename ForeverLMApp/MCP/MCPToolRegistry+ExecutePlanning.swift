@@ -204,7 +204,8 @@ extension MCPToolRegistry {
                 newCardsPerDay: arguments["new_cards_per_day"] as? Int,
                 autoDraftCards: arguments["auto_draft_cards"] as? Bool,
                 draftNudges: arguments["draft_nudges"] as? Bool,
-                morningExplanation: arguments["morning_explanation"] as? Bool
+                morningExplanation: arguments["morning_explanation"] as? Bool,
+                quizStyle: arguments["quiz_style"] as? String
             )
         default:
             return nil

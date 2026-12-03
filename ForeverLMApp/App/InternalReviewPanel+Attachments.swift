@@ -371,6 +371,28 @@ extension InternalReviewPanelContent {
             return
         }
 
+        // Prof's first opening (docs/prof-design.md): the one thread,
+        // starting with today's briefing. Afterwards the row reopens it.
+        if let briefing = vm.pendingProf {
+            vm.pendingProf = nil
+            guard !manager.isSearching, !manager.isGenerating else {
+                vm.showToast("Open \(Prof.title) once this answer finishes")
+                return
+            }
+            if manager.sessionActive || !manager.chatMessages.isEmpty {
+                manager.endSession()
+            }
+            linkedResearchNotebookID = nil
+            readsNotebookTicksLive = false
+            vm.setContextSources([])
+            clearComposer()
+            pendingReaderSelection = nil
+            guard await syncSynthesisToolContext() else { return }
+            await manager.startProf(briefing: briefing)
+            await vm.loadReviewSessionLinks()
+            return
+        }
+
         // This morning's explanation (docs/morning-routine-design.md): a new
         // library chat on the morning's pick, opening with the ask made.
         if let pick = vm.pendingMorningTeachBack {
@@ -550,6 +572,11 @@ extension InternalReviewPanelContent {
             showAlreadyLoadedSession(session)
         } else {
             await openSessionFromHistory(session)
+        }
+        // Prof's row reopened the thread: today's briefing, once a day.
+        if Prof.isSessionID(sessionID), let briefing = vm.pendingProf {
+            vm.pendingProf = nil
+            await manager.postProfBriefing(briefing)
         }
         // Walk Through opened the walk's own chat: the walk plays on over it.
         if let sourceID = sessionStore.takeWalkthroughAfterOpen(sessionID: sessionID) {

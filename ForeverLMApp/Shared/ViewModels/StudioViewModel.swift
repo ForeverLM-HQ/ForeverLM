@@ -1291,6 +1291,9 @@ class StudioViewModel {
     /// the pick, consumed by the Chat panel's auto-start
     /// (`requestMorningExplanation`).
     @ObservationIgnored var pendingMorningTeachBack: MorningPick?
+    /// Prof's row asked for the thread: today's briefing, consumed by the
+    /// Chat panel's auto-start or after it reopens the thread (`requestProf`).
+    @ObservationIgnored var pendingProf: Prof.Briefing?
     /// Memory's Review My Week: the week read for the tutor, consumed by the
     /// Chat panel's auto-start (`requestWeekReview`).
     @ObservationIgnored var pendingWeekReview: WeekReviewRequest?

@@ -315,6 +315,7 @@ extension ReviewSessionManager {
     /// review.
     static func promptKind(sessionID: String, from exchanges: [ReviewExchangeRecord]) -> SessionPromptKind {
         if TeachBack.isSessionID(sessionID) { return .teachBack }
+        if Prof.isSessionID(sessionID) { return .prof }
         guard let firstExchange = exchanges.sorted(by: { $0.sequenceNumber < $1.sequenceNumber }).first else {
             return .review
         }
@@ -376,6 +377,10 @@ extension ReviewSessionManager {
             // A teach-back opens with its written first message; this asks
             // for one only if that message is missing.
             return "Ask me what I know about this notebook in my own words, from memory."
+        case .prof:
+            // Prof opens with the day's briefing; this asks for one only if
+            // that message is missing.
+            return "What is worth my attention in my learning today?"
         }
     }
 }
