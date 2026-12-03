@@ -28,6 +28,11 @@ struct StudioCenterTabButton: View {
     /// The tab's width: `width`, or less where the pane's strip would not fit
     /// otherwise (`StudioCenterTabStripFit`).
     var tabWidth: CGFloat = StudioCenterTabButton.width
+    /// The tab's height: `height`, or less where the band the strip hangs in
+    /// is shorter than that (`StudioCenterTabStripFit.tabHeight`). A fixed
+    /// height drew the fill over the pane's first row in a window whose
+    /// titlebar is the bare 28pt one rather than the toolbar's ~52pt.
+    var tabHeight: CGFloat = StudioCenterTabButton.height
 
     @State private var hovering = false
     /// The pointer is over the tab's × slot, which its own click surface reports
@@ -50,6 +55,17 @@ struct StudioCenterTabButton: View {
     static let iconSpacing: CGFloat = 8
     static let cornerRadius: CGFloat = 10
 
+    /// What a tab spends before a single letter of its title: its two edges,
+    /// the icon, the gaps around the title and the × slot. No tab is ever
+    /// narrower than this, or its own icon and × are squeezed
+    /// (`StudioCenterTabStripFit.minimumTabWidth`).
+    static let chromeWidth: CGFloat =
+        2 * horizontalPadding + textSize + 2 * iconSpacing + closeSize
+    /// The least room a title is drawn in. Below it the tab is its icon and ×
+    /// alone: a couple of letters and a fade ("N", "Pa") read as a glitch
+    /// rather than as a name cut short.
+    static let minimumTitleRoom: CGFloat = 28
+
     /// The × stands at the trailing edge, in one place on every tab (product
     /// owner, 2026-11-21: "It doesn't make sense to me the way sometimes the X
     /// to close the tab is on the left and sometimes it's on the right"). The
@@ -62,6 +78,10 @@ struct StudioCenterTabButton: View {
     private var titleRoom: CGFloat {
         max(0, tabWidth - 2 * Self.horizontalPadding - tabTextSize - 2 * Self.iconSpacing - Self.closeSize)
     }
+
+    /// A crowded strip narrows every tab alike, and below `minimumTitleRoom`
+    /// the title is dropped rather than cut to a letter or two.
+    private var showsTitle: Bool { titleRoom >= Self.minimumTitleRoom }
 
     private var fullTextWidth: CGFloat {
         let font = NSFont.systemFont(ofSize: tabTextSize, weight: .regular)
@@ -100,7 +120,7 @@ struct StudioCenterTabButton: View {
                 onRename: onRename,
                 onCloseHoverChange: { closeHovering = $0 }
             )
-            .frame(width: tabWidth, height: Self.height)
+            .frame(width: tabWidth, height: tabHeight)
 
             HStack(spacing: Self.iconSpacing) {
                 // Light strokes beside a regular title, as ChatGPT draws its
@@ -109,29 +129,31 @@ struct StudioCenterTabButton: View {
                     .font(.system(size: max(10, tabTextSize - 1), weight: .light))
                     .foregroundStyle(tint)
                     .frame(width: tabTextSize)
-                Text(title)
-                    .font(.system(size: tabTextSize, weight: .regular))
-                    .foregroundStyle(tint)
-                    .lineLimit(1)
-                    // The title is laid out whole and cut at the room it has,
-                    // with a soft fade instead of an ellipsis.
-                    .fixedSize(horizontal: true, vertical: false)
-                    .frame(width: min(fullTextWidth, titleRoom), alignment: .leading)
-                    .clipped()
-                    .mask(alignment: .leading) {
-                        if fullTextWidth > titleRoom {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .black, location: 0.85),
-                                    .init(color: .clear, location: 1)
-                                ],
-                                startPoint: .leading,
-                                endPoint: .trailing
-                            )
-                        } else {
-                            Color.black
+                if showsTitle {
+                    Text(title)
+                        .font(.system(size: tabTextSize, weight: .regular))
+                        .foregroundStyle(tint)
+                        .lineLimit(1)
+                        // The title is laid out whole and cut at the room it has,
+                        // with a soft fade instead of an ellipsis.
+                        .fixedSize(horizontal: true, vertical: false)
+                        .frame(width: min(fullTextWidth, titleRoom), alignment: .leading)
+                        .clipped()
+                        .mask(alignment: .leading) {
+                            if fullTextWidth > titleRoom {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: .black, location: 0.85),
+                                        .init(color: .clear, location: 1)
+                                    ],
+                                    startPoint: .leading,
+                                    endPoint: .trailing
+                                )
+                            } else {
+                                Color.black
+                            }
                         }
-                    }
+                }
                 Spacer(minLength: 0)
                 // Only drawn here. The tab's own click surface owns the press,
                 // × slot included: a second surface for the × let the band's
@@ -150,7 +172,7 @@ struct StudioCenterTabButton: View {
                     .opacity(showsClose ? 1 : 0)
             }
                 .padding(.horizontal, Self.horizontalPadding)
-                .frame(width: tabWidth, height: Self.height, alignment: .leading)
+                .frame(width: tabWidth, height: tabHeight, alignment: .leading)
                 .background(
                     RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
                         .fill(Self.fill(isActive: isActive, isHovered: hovering))
@@ -158,7 +180,7 @@ struct StudioCenterTabButton: View {
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
         }
-        .frame(width: tabWidth, height: Self.height)
+        .frame(width: tabWidth, height: tabHeight)
         .contentShape(RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous))
         .onHover { hovering = $0 }
         .help(isActive ? title : "Show \(title); drag to the side to view side by side")

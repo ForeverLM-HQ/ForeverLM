@@ -689,10 +689,38 @@ struct StudioChromeLineHeader<Header: View>: ViewModifier {
 /// narrows them all alike, and what still does not fit runs off the trailing
 /// edge, never the leading one.
 enum StudioCenterTabStripFit {
-    /// The narrowest a crowded strip makes a tab.
-    static let minimumTabWidth: CGFloat = 72
+    /// The narrowest a crowded strip makes a tab: its own chrome, so its icon
+    /// and × always fit. A flat 72 was under the 74 the chrome needs, which
+    /// squeezed the × and left the title `max(0, -2)` points — four tabs in a
+    /// 216pt pane drew as four unnamed stubs (product owner, 2026-12-03: the
+    /// left pane's labels cut to "N", "Pa", "Pa", "Li").
+    static let minimumTabWidth: CGFloat = StudioCenterTabButton.chromeWidth
     /// The space between two tabs: filled tabs need a visible gap.
     static let spacing: CGFloat = 4
+    /// The air a tab keeps above and below it inside the band, so its fill
+    /// stops short of the pane's first row.
+    static let tabAir: CGFloat = 4
+    /// The shortest a tab is drawn, whatever the band.
+    static let minimumTabHeight: CGFloat = 24
+
+    /// How tall a tab is in a strip of `stripHeight` that hangs `hang` points
+    /// past the pane's top edge (`StudioTopBar.extraBandHeight` in the band,
+    /// zero for the in-flow row full screen draws).
+    ///
+    /// The tab was a fixed `StudioCenterTabButton.height`, which assumed the
+    /// ~52pt titlebar the empty unified toolbar gives. A window whose titlebar
+    /// is the bare one has a band of about 34pt, and a 38pt tab centred in a
+    /// row that already hangs 6pt into the pane drew its fill ~7pt over the
+    /// pane's own first row — the Library's kinds and the Reader's title read
+    /// as colliding with the tabs above them (product owner, 2026-12-03).
+    /// The tab takes `height` where the band affords it, less where it does
+    /// not, and never more than the band itself: a short band gives a short
+    /// tab, not one drawn past the band's bottom edge.
+    static func tabHeight(stripHeight: CGFloat, hang: CGFloat) -> CGFloat {
+        let box = max(0, stripHeight - hang)
+        let room = box - 2 * tabAir
+        return min(box, max(minimumTabHeight, min(StudioCenterTabButton.height, room)))
+    }
 
     /// What the strip spends besides its tabs: its two edges, + and the split
     /// button, and the spacing around them.
@@ -956,7 +984,9 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         ) {
             VStack(spacing: 0) {
                 if titlebarBandHeight == nil && showsStrip {
-                    strip(for: group, at: index, isLeading: isLeading)
+                    // In flow, with no band: the row sits wholly above the
+                    // pane, so nothing hangs into it.
+                    strip(for: group, at: index, isLeading: isLeading, hang: 0)
                         .frame(height: StudioPanelChrome.headerHeight)
                 }
                 // The tab in front, and behind it each kept place this pane
@@ -1014,7 +1044,10 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         } band: {
             if let band = titlebarBandHeight, showsStrip {
                 StudioBandRow(band: band, backsBelowBand: false) {
-                    strip(for: group, at: index, isLeading: isLeading)
+                    strip(
+                        for: group, at: index, isLeading: isLeading,
+                        hang: StudioTopBar.extraBandHeight
+                    )
                         .frame(height: band)
                 }
             }
@@ -1221,10 +1254,17 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
 
     // MARK: Tab strip
 
+    /// - Parameter hang: How far the strip's row reaches past the pane's top
+    ///   edge. `StudioBandRow` hangs a band row `StudioTopBar.extraBandHeight`
+    ///   below it; the in-flow row full screen draws hangs not at all. The
+    ///   tabs centre on the band above that hang, not on the whole row, so
+    ///   they land on the traffic lights' line and their fills never reach the
+    ///   pane's first row.
     private func strip(
         for group: StudioCenterTabGroups.Group,
         at groupIndex: Int,
-        isLeading: Bool
+        isLeading: Bool,
+        hang: CGFloat
     ) -> some View {
         let readerShowsVideo = vm.readerShowsVideo(in: windowState)
         let spaceTitle = vm.spaceTabTitle(in: windowState)
@@ -1249,10 +1289,13 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             count: tabCount,
             available: geo.size.width - StudioCenterTabStripFit.fixedWidth(leadingPadding: leadingPadding)
         )
+        // One height for every tab in every pane's strip: they all read the
+        // same band, so the groups share a baseline as well as a height.
+        let tabHeight = StudioCenterTabStripFit.tabHeight(stripHeight: geo.size.height, hang: hang)
         HStack(spacing: StudioCenterTabStripFit.spacing) {
             ForEach(Array(group.openTabs.enumerated()), id: \.element) { tabIndex, tab in
                 if dropTarget == .tab(group: groupIndex, index: tabIndex) {
-                    dropIndicatorCapsule
+                    dropIndicatorCapsule(height: tabHeight)
                 }
                 let title = tab.stripTitle(readerShowsVideo: readerShowsVideo, spaceTitle: spaceTitle)
                 let systemImage = tab.stripSystemImage(readerShowsVideo: readerShowsVideo)
@@ -1265,6 +1308,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                             chat: (store, chatTab),
                             title: chatTabTitle(chatTab),
                             tabWidth: tabWidth,
+                            tabHeight: tabHeight,
                             systemImage: systemImage,
                             isActive: group.activeTab == tab && store.isActiveChatTab(chatTab),
                             action: {
@@ -1294,6 +1338,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                         tab, in: group, at: groupIndex, tabIndex: tabIndex,
                         title: title,
                         tabWidth: tabWidth,
+                        tabHeight: tabHeight,
                         systemImage: systemImage,
                         isActive: group.activeTab == tab,
                         action: {
@@ -1310,7 +1355,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                 }
             }
             if dropTarget == .stripEnd(group: groupIndex) {
-                dropIndicatorCapsule
+                dropIndicatorCapsule(height: tabHeight)
             }
             // + adds a tab: what the pane shows now stays one of its tabs
             // (`replaceCenterPane`), so the pane takes the new place in front.
@@ -1377,6 +1422,10 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         }
         .padding(.leading, leadingPadding)
         .padding(.trailing, StudioTopBar.centerTabStripHorizontalPadding)
+        // The row hangs `hang` points past the pane's top edge; keeping that
+        // much free below the tabs centres them on the band itself, which is
+        // the traffic lights' own line, instead of `hang / 2` below it.
+        .padding(.bottom, hang)
         // Leading: a strip that still overflows runs off the trailing edge,
         // never back under the controls at the leading one.
         .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)
@@ -1449,6 +1498,7 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         chat: (store: StudioAssistantSessionStore, tab: StudioAssistantSessionStore.ChatTab)? = nil,
         title: String,
         tabWidth: CGFloat,
+        tabHeight: CGFloat,
         systemImage: String,
         isActive: Bool,
         action: @escaping () -> Void,
@@ -1489,7 +1539,8 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
             onSplitRight: { vm.splitCenterTab(tab, fromGroup: group.id, towardRight: true, in: windowState) },
             onClose: onClose,
             onRename: onRename,
-            tabWidth: tabWidth
+            tabWidth: tabWidth,
+            tabHeight: tabHeight
         )
         .onDrop(of: StudioCenterTabDragPayload.dropTypes, delegate: StudioCenterTabDropDelegate(
             target: .tab(group: groupIndex, index: tabIndex),
@@ -1577,10 +1628,10 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
         }
     }
 
-    private var dropIndicatorCapsule: some View {
+    private func dropIndicatorCapsule(height: CGFloat) -> some View {
         Capsule()
             .fill(Color.accentColor)
-            .frame(width: 3, height: StudioCenterTabButton.height - 4)
+            .frame(width: 3, height: max(8, height - 4))
             .shadow(color: Color.accentColor.opacity(0.35), radius: 3, x: 0, y: 0)
     }
 

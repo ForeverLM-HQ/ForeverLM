@@ -552,4 +552,38 @@ struct StudioCenterTabStripFitTests {
         let width = StudioCenterTabStripFit.tabWidth(count: 10, available: 100)
         #expect(width == StudioCenterTabStripFit.minimumTabWidth)
     }
+
+    /// The floor was 72 against a 74pt chrome, so the narrowest tabs squeezed
+    /// their own × and had `max(0, -2)` points left for the title.
+    @Test("the narrowest tab still holds its icon and its ×")
+    func floorHoldsTheChrome() {
+        #expect(StudioCenterTabStripFit.minimumTabWidth >= StudioCenterTabButton.chromeWidth)
+    }
+
+    /// A tab is drawn in a row that hangs `extraBandHeight` past the pane's
+    /// top edge, so its height comes from the band above that hang: a fixed
+    /// 38pt drew the fill over the pane's first row in a window whose titlebar
+    /// is the bare one.
+    @Test("a tab's fill stops above the pane's first row, in any band")
+    func tabFillClearsThePane() {
+        let hang = StudioTopBar.extraBandHeight
+        for band in stride(from: 26.0, through: 64.0, by: 2.0) {
+            let height = StudioCenterTabStripFit.tabHeight(stripHeight: band, hang: hang)
+            #expect(height <= StudioCenterTabButton.height)
+            // The row's content box is `band - hang` tall and centred in the
+            // row, whose bottom edge is `hang` past the pane's top. The tab's
+            // own bottom therefore sits this far above the pane's first row.
+            let clearance = (band - hang - height) / 2
+            #expect(clearance >= 0)
+        }
+    }
+
+    @Test("a roomy band leaves the tab its full height")
+    func roomyBandKeepsFullHeight() {
+        let height = StudioCenterTabStripFit.tabHeight(
+            stripHeight: 58,
+            hang: StudioTopBar.extraBandHeight
+        )
+        #expect(height == StudioCenterTabButton.height)
+    }
 }
