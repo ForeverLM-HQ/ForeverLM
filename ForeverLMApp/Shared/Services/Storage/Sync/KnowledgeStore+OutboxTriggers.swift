@@ -362,10 +362,15 @@ struct ProjectionApply {
         }
         let envelope = try SyncEnvelope(storedPayload: record.payload)
         let reference = try reference(zoneKey: record.zoneKey, type: type, wireID: record.wireID)
+        let wasActive = try (type == .source && store.sourceIsActive(reference.localID))
         let outcome = try projection.apply(envelope, to: reference, connection: store)
         switch outcome {
         case .projected:
             if announces { store.appliedRemoteChanges.note(type, localID: reference.localID) }
+            // Removed from the library on another Mac: what this Mac was still running for it stops.
+            if wasActive, try !store.sourceIsActive(reference.localID) {
+                store.stopWorkForRemovedSources([reference.localID])
+            }
             try clearWaits(zoneKey: record.zoneKey, recordName: record.recordName)
             // A record of a type the readiness triggers cannot name by local id (a space copy whose
             // identity was recorded after its row) still frees what waits on it.
@@ -394,6 +399,12 @@ struct ProjectionApply {
         let reference = try reference(zoneKey: zoneKey, type: type, wireID: wireID)
         try projection.applyDeletion(reference, connection: store)
         store.appliedRemoteChanges.note(type, localID: reference.localID)
+        // Deleted on another Mac: what this Mac was still running for it stops.
+        switch type {
+        case .source: store.stopWorkForRemovedSources([reference.localID])
+        case .notebook, .goal, .quiz: store.stopWorkForDeletedItems([reference.localID])
+        default: break
+        }
     }
 
     /// Notebooks again, under the guard, the records whose parents have arrived; at most `limit`.

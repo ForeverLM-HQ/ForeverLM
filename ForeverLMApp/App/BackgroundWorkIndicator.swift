@@ -95,6 +95,7 @@ final class BackgroundWorkMonitor: ObservableObject {
     @Published private(set) var stopped: [AIInFlightCalls.StoppedStep] = []
 
     private var timer: Timer?
+    private var removalObserver: NSObjectProtocol?
     /// When each narration was first seen running, for how long it has taken
     /// and how long is left: the speech service records no start of its own
     /// for a run the learner began with Listen.
@@ -107,6 +108,12 @@ final class BackgroundWorkMonitor: ObservableObject {
     /// it publishes only when the list changed.
     func start() {
         guard timer == nil else { return }
+        removalObserver = NotificationCenter.default.addObserver(
+            forName: .libraryItemsRemoved, object: nil, queue: .main
+        ) { note in
+            let ids = Set(note.userInfo?["ids"] as? [String] ?? [])
+            Task { @MainActor in BackgroundWorkMonitor.shared.stopWork(forRemoved: ids) }
+        }
         refresh()
         let timer = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
@@ -188,6 +195,31 @@ final class BackgroundWorkMonitor: ObservableObject {
             AIInFlightCalls.shared.stop(step: step)
         case .automaticAudio:
             AutomaticSourceAudioGenerationService.shared.stopFromBackgroundWork()
+        }
+        refresh()
+    }
+
+    /// The work the app runs for one source stops when the source leaves the
+    /// library (`KnowledgeStore.stopWorkForRemovedSources`, which cancels its
+    /// AI requests): its narration, a video made about it, and a mnemonic
+    /// reading that reads nothing else. Nothing is left stopped to resume.
+    func stopWork(forRemoved ids: Set<String>) {
+        guard !ids.isEmpty else { return }
+        let speech = ArticleSpeechService.shared
+        for id in ids where speech.isMakingNarration(id) {
+            speech.stopMakingNarration(sourceID: id)
+        }
+        let queued = ids.intersection(SourceAudioGenerationQueue.shared.activeSourceIDs)
+        if !queued.isEmpty {
+            _ = SourceAudioGenerationQueue.shared.cancel(sourceIDs: queued)
+        }
+        let videos = ExplainerVideoGenerationCoordinator.shared
+        for job in videos.jobs where job.sourceID.map({ ids.contains($0) }) == true {
+            videos.cancel(job.id)
+        }
+        let readings = MnemonicReadingCoordinator.shared
+        for run in readings.runs where !run.sourceIDs.isEmpty && run.sourceIDs.allSatisfy({ ids.contains($0) }) {
+            readings.cancel(run.id)
         }
         refresh()
     }

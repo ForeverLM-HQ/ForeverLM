@@ -163,6 +163,58 @@ struct BackgroundWorkStopTests {
         #expect(!askedCancelled.isSet)
     }
 
+    @Test("Deleting an item cancels its requests in flight, refuses new ones while it stays gone, and stops no step")
+    func deletingAnItemStopsItsWork() throws {
+        let registry = AIInFlightCalls(stops: .memory())
+        let step = AITask.paperReferenceExtraction.rawValue
+        let deleted = try registry.begin(taskLabel: step, sourceTitle: "Duplicate paper", subjectID: "paper-dup")
+        let deletedCancelled = Flag()
+        registry.attach(deleted) { deletedCancelled.set() }
+        // The same step for another paper, and work the learner asked for about the deleted one.
+        let other = try registry.begin(taskLabel: step, sourceTitle: "Kept paper", subjectID: "paper-kept")
+        let otherCancelled = Flag()
+        registry.attach(other) { otherCancelled.set() }
+        let asked = try AIUsageAttribution.$learnerAsked.withValue(true) {
+            try registry.begin(taskLabel: "report_writing", sourceTitle: "Duplicate paper", subjectID: "paper-dup")
+        }
+        let askedCancelled = Flag()
+        registry.attach(asked) { askedCancelled.set() }
+
+        let gone = Flag()
+        gone.set()
+        #expect(registry.stopWork(forDeleted: ["paper-dup"]) { _ in gone.isSet } == 2)
+        #expect(deletedCancelled.isSet && askedCancelled.isSet)
+        #expect(!otherCancelled.isSet)
+        // It ends as a plain cancellation, never as "You stopped …", and no step is left stopped.
+        let failure = registry.end(deleted, failure: CancellationError(), step: step)
+        #expect(failure is CancellationError)
+        #expect(registry.stoppedSteps.isEmpty)
+        #expect(!registry.isStopped(step))
+
+        // A queue asking about it again is refused before any request is made.
+        #expect(throws: CancellationError.self) {
+            try registry.begin(taskLabel: step, sourceTitle: nil, subjectID: "paper-dup")
+        }
+        // The other paper's reading goes on.
+        #expect(!registry.end(other))
+    }
+
+    @Test("A deleted item that comes back runs again")
+    func restoredItemRunsAgain() throws {
+        let registry = AIInFlightCalls(stops: .memory())
+        let gone = Flag()
+        gone.set()
+        let stillGone: @Sendable (String) -> Bool = { _ in gone.isSet }
+        registry.stopWork(forDeleted: ["source-1"], stillGone: stillGone)
+        #expect(throws: CancellationError.self) {
+            try registry.begin(taskLabel: "meeting_icon", sourceTitle: nil, subjectID: "source-1")
+        }
+        gone.clear()
+        let id = try registry.begin(taskLabel: "meeting_icon", sourceTitle: nil, subjectID: "source-1")
+        #expect(id != nil)
+        #expect(!registry.end(id))
+    }
+
     @Test("A stopped step reads as a cancellation, typed or flattened into a message, and ends the backup chain")
     func stoppedReadsAsCancellation() {
         let error = AIStepStoppedError(step: "Text-to-Speech Preparation", staysStopped: true)
@@ -194,6 +246,7 @@ private final class Flag: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
     func set() { lock.withLock { value = true } }
+    func clear() { lock.withLock { value = false } }
     var isSet: Bool { lock.withLock { value } }
 }
 

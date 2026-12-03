@@ -120,6 +120,8 @@ extension KnowledgeStore {
                 try detachScheduledTasksFromNotebook(deletedGoalID)
             }
         }
+        // A cover still being drawn for it stops spending.
+        stopWorkForDeletedItems(deletedGoalIDs)
     }
 
     private func removeIncomingRelatedNotebookLinks(
