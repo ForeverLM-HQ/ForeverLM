@@ -4668,7 +4668,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "Settings › Background › Memory review as JSON: budget_minutes (the daily review's length, your account), new_cards_per_day (how many new cards a day's review introduces, which also sets how many sources ForeverLM drafts cards from in the background each day, your account), auto_draft_cards (whether ForeverLM drafts cards into To Check as the learner finishes sources, within the daily background AI limit, your account), draft_nudges (whether the Cards to check corner card and the next morning's banner say drafted cards wait, your account), morning_explanation (whether the morning starts with one explanation of a source ForeverLM picks, in the Feynman Technique, before the cards, your account), prepare_daily (\"Have today's review ready\": the reminder on mornings that hold cards, your account), ready_by_hour (when this Mac selects the morning's cards and the reminder fires), automatic_drafting (sources_a_day, this Mac's last_run with what it left waiting, and the sources that failed today), and what this Mac last did about the morning (last_preparation).",
+    "description" : "Settings › Background › Memory review as JSON: budget_minutes (the daily review's length, your account), new_cards_per_day (how many new cards a day's review introduces, which also sets how many sources ForeverLM drafts cards from in the background each day, your account), auto_draft_cards (whether ForeverLM drafts cards into To Check as the learner finishes sources, within the daily background AI limit, your account), draft_nudges (whether the Cards to check corner card and the next morning's banner say drafted cards wait, your account), morning_explanation (whether the morning reminder names one source ForeverLM picks to explain in the Feynman Technique, and Memory offers it; no chat starts unasked, your account), prepare_daily (\"Have today's review ready\": the reminder on mornings that hold cards, your account), ready_by_hour (when this Mac selects the morning's cards and the reminder fires), automatic_drafting (sources_a_day, this Mac's last_run with what it left waiting, and the sources that failed today), and what this Mac last did about the morning (last_preparation).",
     "inputSchema" : {
       "properties" : {
 
@@ -10588,7 +10588,7 @@
           "type" : "boolean"
         },
         "morning_explanation" : {
-          "description" : "Start the morning with an explanation: Memory and the morning reminder open one source ForeverLM picks (yesterday's reading, or a kept source whose cards are fading) to explain from memory, the Feynman Technique, before today's cards. On by default. Follows your account.",
+          "description" : "Start the morning with an explanation: the morning reminder names one source ForeverLM picks (yesterday's reading, or a kept source whose cards are fading) to explain from memory, the Feynman Technique, and Memory offers it as Explain One From Memory. No chat starts until the learner asks. On by default. Follows your account.",
           "type" : "boolean"
         },
         "new_cards_per_day" : {

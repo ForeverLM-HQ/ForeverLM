@@ -34,6 +34,8 @@ struct MemoryPane: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
+    @PreferenceStorage(Prefs.Memory.morningExplanation)
+    private var offersMorningExplanation: Bool
 
     @State private var snapshot = MemoryCardReviewSnapshot.empty
     /// Each kept card's wording as asked, by item id.
@@ -286,6 +288,15 @@ struct MemoryPane: View {
                         }
                         .help("A Feynman review of everything you read, discussed and wrote this past week")
                         .accessibilityIdentifier("memory.pane.weekReview")
+                        // The morning's pick, on the learner's click only:
+                        // nothing opens it for them (2026-12-03).
+                        if offersMorningExplanation {
+                            MemoryReviewButton(title: "Explain One From Memory", kind: .quiet) {
+                                vm.inWindow(windowState) { vm.requestMorningExplanation(in: windowState) }
+                            }
+                            .help("A Feynman chat on one source ForeverLM picks: yesterday's reading, or a kept source whose cards are fading")
+                            .accessibilityIdentifier("memory.pane.morningExplanation")
+                        }
                     }
                     .padding(.top, 20)
 

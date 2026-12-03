@@ -390,7 +390,7 @@ struct SettingsMemoryReviewSection: View {
 
                 SettingsLayout.rowDivider
 
-                SettingsRow("Start the morning with an explanation", detail: "Memory opens one thing to explain from memory, then today's cards.") {
+                SettingsRow("Start the morning with an explanation", detail: "The morning reminder names one thing to explain from memory, and Memory offers it. No chat starts until you ask.") {
                     Toggle("Start the morning with an explanation", isOn: $startsMorningWithExplanation)
                         .labelsHidden()
                         .toggleStyle(.switch)
