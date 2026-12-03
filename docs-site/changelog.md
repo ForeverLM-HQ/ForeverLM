@@ -36,6 +36,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 ## 1.0.26 (build 344) — 2026-12-03
 
 **Highlights:**
+- **Learn a paper one question at a time.** Type `/tutor` in chat to practice with the Jane Street Socratic tutor. It asks you to interpret figures from your library and explain your reasoning. In Settings → Learning → Chat skills, you can edit its instructions or choose it as Prof’s tutoring method.
+- **Choose when to ask Prof for help.** Open Prof from New chat and set how you like to be quizzed.
 - **A PDF can come in as an article.**
 - **A reply comes in the way Codex's does.**
 - **Listen to a book from its row in the Library.**
