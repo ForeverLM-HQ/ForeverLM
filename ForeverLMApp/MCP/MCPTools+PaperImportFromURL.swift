@@ -300,6 +300,86 @@ extension MCPDataStore {
         }
     }
 
+    /// A paper the library already holds under one of `candidateTitles`, when no pair of
+    /// DOIs says the two are different works.
+    ///
+    /// A URL import only has `existingPaperByDOI` to go on, and a DOI is exactly what a
+    /// half-failed import lacks: the publisher page gave a title but no DOI, so there is
+    /// no key to dedup on and a second row is created for a paper the library already has.
+    /// The title is the one identifier such an import does have, so it is compared here —
+    /// before anything is downloaded or written.
+    ///
+    /// Matching is the version comparison (`paperVersionTitleKey`, else
+    /// `paperTitlesNearlyMatch` over the titles' words), not the exact
+    /// `normalizedPaperTitle` key, because the title in hand is often a page title
+    /// carrying the publisher's suffix — "… in human disease - Metabolism" against the
+    /// library's "… in human disease". Folding punctuation to word boundaries makes that
+    /// suffix one extra word, which stays inside the overlap threshold.
+    ///
+    /// Deliberately looser than `isSameWorkByTitle`, which also demands a shared first
+    /// author: the import being deduped frequently has no authors yet. That is sound here
+    /// and would not be there, because this only ever *declines to create* a row and names
+    /// the paper it matched, where the version pass links two stored rows. A false match
+    /// costs the learner one re-import under a different title; a false merge would cost a
+    /// paper. Nothing here merges, and a contradicting DOI always wins.
+    func existingPaperByNearTitle(
+        _ candidateTitles: [String?],
+        doi: String?
+    ) throws -> (id: String, title: String, status: SourceStatus)? {
+        /// The title as given, and the part before its first separator when that part is a
+        /// title in its own right.
+        ///
+        /// One trailing word stays inside the overlap threshold ("… in human disease -
+        /// Metabolism" against "… in human disease" is 10 words of 11), but a longer tail
+        /// does not: "Mitochondria as signaling organelles | BMC Biology | Springer Nature
+        /// Link" shares only 0.44 of its words with the bare title and would be imported
+        /// again. Comparing the stem as well catches the whole family.
+        ///
+        /// Four words is the floor, the same one `paperTitlesNearlyMatch` applies, so a stem
+        /// too short to identify a paper is never searched for: "Attention - A Review" asks
+        /// the library about itself only, never about everything titled "Attention".
+        func titleAndItsStem(_ title: String) -> [String] {
+            guard let cut = [" | ", " - ", " — "].compactMap({ title.range(of: $0)?.lowerBound }).min() else {
+                return [title]
+            }
+            let stem = String(title[title.startIndex..<cut])
+            guard StudioViewModel.paperVersionTitleWords(stem).count >= 4 else { return [title] }
+            return [title, stem]
+        }
+
+        let candidates: [(key: String, words: Set<String>)] = candidateTitles
+            .compactMap { cleanedOptional($0) }
+            .flatMap(titleAndItsStem)
+            .map { (key: StudioViewModel.paperVersionTitleKey($0), words: Set(StudioViewModel.paperVersionTitleWords($0))) }
+            .filter { !$0.key.isEmpty }
+        guard !candidates.isEmpty else { return nil }
+        return try withDB { db in
+            let rows = try query(
+                db,
+                "SELECT id, title, doi, status FROM source_projection WHERE source_type = ?",
+                params: [StudioSourceType.paper.rawValue]
+            )
+            for row in rows {
+                guard let id = row["id"] as? String,
+                      let title = row["title"] as? String,
+                      !title.isEmpty
+                else { continue }
+                if StudioViewModel.paperDOIsContradict(doi, row["doi"] as? String) { continue }
+                let heldKey = StudioViewModel.paperVersionTitleKey(title)
+                guard !heldKey.isEmpty else { continue }
+                let heldWords = Set(StudioViewModel.paperVersionTitleWords(title))
+                let matches = candidates.contains { candidate in
+                    candidate.key == heldKey
+                        || StudioViewModel.paperTitlesNearlyMatch(candidate.words, heldWords)
+                }
+                guard matches else { continue }
+                let status = (row["status"] as? String).flatMap { SourceStatus(rawValue: $0) } ?? .active
+                return (id: id, title: title, status: status)
+            }
+            return nil
+        }
+    }
+
     func uniquePaperDestination(in papersDir: URL, doi: String?, url: String) -> URL {
         let filename = Self.preferredPaperFilename(doi: doi, url: url)
         var candidate = papersDir.appendingPathComponent(filename)
@@ -551,6 +631,29 @@ extension MCPDataStore {
         var doi = (PaperService.extractDOI(from: sourceURL) ?? pageMetadata?.doi).map(Self.normalizeDOI)
         if let settled = try await existingPaperAnswer(doi: doi) {
             return .settled(settled)
+        }
+
+        // The page has given up its title by now and nothing has been written yet, so this
+        // is the last point at which a duplicate can be refused rather than cleaned up
+        // later. It catches what the DOI check cannot: an import whose DOI never resolved,
+        // which lands with no identifier to dedup on and quietly becomes a second row for a
+        // paper the library already holds.
+        if let held = try await withStoreGate(.shared, {
+            try existingPaperByNearTitle(
+                [titleOverride, usablePageTitle(pageMetadata?.title, sourceURL: sourceURL)],
+                doi: doi
+            )
+        }) {
+            return .settled(PaperImportOutcome(
+                message: """
+                    Paper already exists under the title '\(held.title)' \
+                    (id: \(held.id), status: \(held.status.rawValue)). \
+                    Nothing was imported: the titles matched and no DOI said they are \
+                    different papers. If it really is a different paper, say so and it can \
+                    be imported anyway.
+                    """,
+                sourceID: held.id
+            ))
         }
 
         let papersDir = sourceContentRoot.appendingPathComponent("Papers", isDirectory: true)
