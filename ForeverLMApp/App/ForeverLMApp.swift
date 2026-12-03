@@ -588,6 +588,7 @@ struct ForeverLMApp: App {
                     // Under generation 2 a store's one-time activation runs first, before the MCP server,
                     // the relay and the background writers (docs/cloudkit-schema-design.md §13.3 step 3).
                     // Once per process; nothing under generation 1.
+                    guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
                     await GenerationActivationLauncher.runAtLaunch(storage: studioViewModel.storage)
                 }
                 .task {
@@ -602,6 +603,7 @@ struct ForeverLMApp: App {
                     _ = KnowledgeMapVoice.shared
                     #endif
                     #endif
+                    guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
                     StorageService.scheduleArticleArchiveWarmAfterLaunch()
                     // Same shape, one level down: book folders that still carry a
                     // download site's tag in their name are renamed, and the rows
@@ -648,9 +650,11 @@ struct ForeverLMApp: App {
                     // This has to happen at launch rather than when a picker
                     // opens: background work records most of the ledger, and
                     // an unloaded table stamps those rows with no cost at all.
+                    guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
                     AIModelPriceRefresher.refreshIfStale()
                 }
                 .task {
+                    guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
                     // A model is put to work only once it passed a test run of
                     // that work (AIModelQualification). Ask again about the
                     // few models the settings use when their verdict is due,
@@ -663,6 +667,7 @@ struct ForeverLMApp: App {
                     }.value
                 }
                 .task {
+                    guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
                     // Remove credentials from retired client-side AI routes
                     // and former direct-Meta trial flags. Keychain I/O stays
                     // off-main.
@@ -680,6 +685,7 @@ struct ForeverLMApp: App {
                     }.value
                 }
                 .task {
+                    guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
                     // One-time retirement cleanup for reminders registered by
                     // older builds. The helper no-ops after its first run.
                     NotificationRetirement.cancelAll()
@@ -690,6 +696,7 @@ struct ForeverLMApp: App {
                     LearningBoutAlarms.shared.start()
                 }
                 .task {
+                    guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
                     // Donate sources to Spotlight's semantic index so the new Siri
                     // can resolve them by meaning. Runs off-main after launch.
                     if #available(macOS 15.0, *) {
@@ -697,6 +704,7 @@ struct ForeverLMApp: App {
                     }
                 }
                 .onChange(of: scenePhase) { _, phase in
+                    guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
                     if phase == .active {
                         // App activation is the primary recovery event for an MCP
                         // launch that previously reached a terminal auth or
@@ -906,6 +914,20 @@ struct ForeverLMApp: App {
                     postToActiveStudioWindow(.toggleStudioAssistant)
                 }
                 .shellShortcut(.openChat)
+
+                Button("Learning Lab…") {
+                    guard let state = activeWindowState else { return }
+                    let groups = state.centerTabGroups.groups
+                    let focused = groups.first { $0.id == state.focusedGroupID } ?? groups.first
+                    let source = focused?.activeTab == .reader && state.externalReaderPage == nil
+                        ? state.readerSourceID(fallingBackTo: studioViewModel.selectedArticleId).flatMap { studioViewModel.articlesById[$0] }
+                        : nil
+                    let selection = studioViewModel.activeReaderSelection
+                    let text = source != nil && selection?.sourceID == source?.id ? selection?.text ?? "" : ""
+                    state.learningLab = LearningLabContext(vm: studioViewModel, window: state, article: source,
+                                                          selection: text, exercise: text.isEmpty ? .predict : .rebuild)
+                }
+                .disabled(activeWindowState == nil)
 
                 Button(ShellAction.openReader.title) {
                     postToActiveStudioWindow(.openStudioReader)

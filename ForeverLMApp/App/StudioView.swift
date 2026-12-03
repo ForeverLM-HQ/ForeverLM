@@ -598,6 +598,7 @@ struct StudioView: View {
             .reportOptionsSheet()
             .directionTakeSheet()
             .mnemonicReadingSheet()
+            .modifier(LearningLabSheetHost())
             .alert("PDF Download Debug Log", isPresented: Bindable(vm).showDebugAlert) {
                 Button("Copy to Clipboard") {
                     NSPasteboard.general.clearContents()
@@ -872,6 +873,7 @@ struct StudioView: View {
             )
         }
         await vm.ensureInitialQueueLoaded()
+        guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
         let needsInitialSetup = !UITestConfiguration.isUITesting
             && vm.libraryLoadErrorMessage == nil
             && !gettingStartedCompleted
@@ -1161,6 +1163,7 @@ struct StudioView: View {
     private var studioAccountEventContent: some View {
         studioWindowContent
             .onReceive(NotificationCenter.default.publisher(for: .managedAICreditsEmpty)) { _ in
+                guard !ForeverLMRuntimeIdentity.isLibraryPreview else { return }
                 // A burst of background jobs can all discover the empty balance at once,
                 // and more work may fail after the first sheet is dismissed. Prompt once
                 // for the whole empty-balance episode. Settings is itself the resolution

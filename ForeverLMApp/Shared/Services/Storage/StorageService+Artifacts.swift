@@ -107,6 +107,27 @@ extension StorageService {
         )
     }
 
+    /// Keep the finished exercise and its diagram together before publishing the new Page.
+    func createLearningLabPage(title: String, markdown: String, illustration: String?, sourceIDs: [String],
+                               notebookID: String?, teamID: String?) throws -> ArtifactMarkdownSnapshot {
+        let id = UUID().uuidString.lowercased()
+        var body = markdown
+        let directory = try artifactDirectoryURL(artifactID: id, createIfNeeded: false)
+        do {
+            if let illustration {
+                guard illustration.utf8.count <= 16_000_000, let png = Data(base64Encoded: illustration),
+                      png.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]) else { throw ArtifactError.unsupportedAttachment }
+                let token = try storeArtifactImage(png, fileExtension: "png", artifactID: id)
+                body += "\n\n![Exercise diagram](foreverlm://attachment/\(token))"
+            }
+            return try createArtifact(title: title, homeNotebookID: notebookID, linkedNotebookIDs: [],
+                                      markdown: body, teamID: teamID, artifactID: id, sourceIDs: sourceIDs)
+        } catch {
+            if FileManager.default.fileExists(atPath: directory.path) { try? FileManager.default.removeItem(at: directory) }
+            throw error
+        }
+    }
+
     /// Put a linked page — a Google Doc, a Claude artifact, a Codex site — in
     /// the Docs pane. The record carries the canonical URL; the body starts
     /// empty and is filled by the text copy, so the same body asset, sync path

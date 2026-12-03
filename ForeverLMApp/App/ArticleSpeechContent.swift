@@ -651,7 +651,7 @@ final class AutomaticSourceAudioGenerationService: ObservableObject {
     /// with the Explain action and the MCP tools that start an explainer's
     /// audio on the strength of its switch.
     private nonisolated static var automaticSelectionIsAllowed: Bool {
-        MacArticleSpeechSettings.automaticSelectionIsAllowed()
+        !ForeverLMRuntimeIdentity.isLibraryPreview && MacArticleSpeechSettings.automaticSelectionIsAllowed()
     }
 
     private nonisolated static func filteredBySavedConstraints(
