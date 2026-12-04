@@ -152,7 +152,7 @@ enum Prof {
         if Preferences.value(Prefs.Memory.profSocraticTutor) {
             method = "Only when the learner asks for tutoring, use the following method in this conversation. Follow the learner’s saved quiz style.\n\n" + LearningChatSkill.tutor.configured.instructions
         } else {
-            method = "When the learner asks to be quizzed or to explain something, do it here, in the Feynman Technique: ask them to explain it in their own words, from memory, in whatever order it comes; then ask one question at a time at the biggest gap; fill a gap after two misses; finish with the simplest version of the idea. Show a figure from the source when it makes the point clearer."
+            method = ProfThread.feynmanMethod
         }
         return instructions + "\n\n" + method + "\nIf the learner explicitly starts another tutoring method, follow their choice for that lesson."
     }

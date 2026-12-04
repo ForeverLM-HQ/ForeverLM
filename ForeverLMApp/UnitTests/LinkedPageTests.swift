@@ -226,10 +226,6 @@ struct LinkedPageTests {
         #expect(LinkedPage.isSignInTitle("Log in - Claude", kind: .claudeArtifact))
         #expect(!LinkedPage.isSignInTitle("Protein Folding Explorer – Compare Structures & Energies", kind: .claudeArtifact))
         #expect(LinkedPage.isSignInTitle("Sign in required", kind: .codexSite))
-        // ChatGPT's "Continue with Google" passes through Google's sign-in.
-        #expect(LinkedPage.isSignInTitle("Sign in - Google Accounts", kind: .codexSite))
-        #expect(LinkedPage.isSignInURL(URL(string: "https://accounts.google.com/v3/signin/identifier"), kind: .codexSite))
-        #expect(LinkedPage.title(fromPageTitle: "Sign in - Google Accounts", kind: .codexSite) == nil)
         #expect(!LinkedPage.isSignInTitle("TechBio Companies", kind: .codexSite))
         #expect(LinkedPage.isSignInTitle("Sign in - Google Accounts", kind: .googleDoc))
         #expect(!LinkedPage.isSignInTitle("Plan - Google Docs", kind: .googleDoc))

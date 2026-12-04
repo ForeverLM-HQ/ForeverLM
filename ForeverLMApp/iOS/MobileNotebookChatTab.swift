@@ -1283,6 +1283,14 @@ struct MobileNotebookSavedChatScreen: View {
     }
 
     var body: some View {
+        if sessionID == ProfThread.sessionID {
+            MobileProfScreen()
+        } else {
+            savedChat
+        }
+    }
+
+    private var savedChat: some View {
         Group {
             if let transcript {
                 MobileVoiceTranscriptView(transcript: transcript)
@@ -1299,19 +1307,11 @@ struct MobileNotebookSavedChatScreen: View {
                         }
                     }
             } else if isMissing {
-                if sessionID == ProfThread.sessionID {
-                    ContentUnavailableView(
-                        "Prof Starts on the Mac",
-                        systemImage: "graduationcap",
-                        description: Text("Open Prof once on your Mac. Its daily briefing and nightly note then show here.")
-                    )
-                } else {
-                    ContentUnavailableView(
-                        "Chat Not Here",
-                        systemImage: "text.bubble",
-                        description: Text("This chat is no longer on this iPhone.")
-                    )
-                }
+                ContentUnavailableView(
+                    "Chat Not Here",
+                    systemImage: "text.bubble",
+                    description: Text("This chat is no longer on this iPhone.")
+                )
             } else {
                 ProgressView()
             }

@@ -331,29 +331,12 @@ enum LinkedPage {
             return (host == "claude.ai" || host == "www.claude.ai")
                 && (url.path.lowercased().hasPrefix("/login") || url.path.lowercased().hasPrefix("/magic-link"))
         case .codexSite:
-            // ChatGPT's sign-in hands on to Google, Apple or Microsoft for
-            // "Continue with …"; those pages are the sign-in too, never the site.
             return host == "auth.openai.com" || host.hasSuffix(".auth.openai.com")
                 || host == "chatgpt.com" || host.hasSuffix(".chatgpt.com")
-                || isIdentityProviderHost(host)
         case .foreverlmSite:
             // A ForeverLM site is served from the library; nothing to sign in to.
             return false
         }
-    }
-
-    /// The account hosts a product's "Continue with …" sign-in passes through.
-    static func isIdentityProviderHost(_ host: String) -> Bool {
-        let hosts = ["accounts.google.com", "appleid.apple.com", "login.microsoftonline.com", "login.live.com"]
-        return hosts.contains { host == $0 || host.hasSuffix(".\($0)") }
-    }
-
-    /// Whether a page title is an account provider's sign-in ("Sign in -
-    /// Google Accounts", "Sign in to Apple Account").
-    static func isIdentityProviderTitle(_ title: String) -> Bool {
-        let title = title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return title.hasSuffix("google accounts") || title.hasPrefix("sign in to apple")
-            || title.hasPrefix("sign in to your microsoft") || title.hasPrefix("sign in to your account")
     }
 
     /// Whether an HTTP status the page answered with means "sign in first".
@@ -385,7 +368,7 @@ enum LinkedPage {
         case .codexSite:
             let name = pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
             let generic: Set<String> = ["", "sign in required", "not found", "404", "chatgpt", "sign in", "log in", "login"]
-            guard !generic.contains(name.lowercased()), !isIdentityProviderTitle(name) else { return nil }
+            guard !generic.contains(name.lowercased()) else { return nil }
             return String(name.prefix(500))
         case .foreverlmSite:
             let name = pageTitle.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -432,7 +415,7 @@ enum LinkedPage {
         case .claudeArtifact:
             return title.hasPrefix("sign in") || title.hasPrefix("log in")
         case .codexSite:
-            return title == "sign in required" || isIdentityProviderTitle(title)
+            return title == "sign in required"
         case .foreverlmSite:
             return false
         }

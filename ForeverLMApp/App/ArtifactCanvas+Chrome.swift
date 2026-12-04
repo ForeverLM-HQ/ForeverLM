@@ -239,13 +239,14 @@ extension ArtifactCanvas {
             artifactRenameDraft = artifact.title
             artifactToRename = artifact
         } label: {
-            // No mark of its own: the page menu beside it already carries
-            // the product's (product owner, 2026-12-04: "2 open ai logos").
-            Text(displayedLinkedTitle(for: artifact))
-                .zoomedSystemFont(size: 13)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
+            HStack(spacing: 6) {
+                artifactKindIcon(for: artifact, height: 11)
+                Text(artifact.title)
+                    .zoomedSystemFont(size: 13)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
@@ -265,14 +266,6 @@ extension ArtifactCanvas {
             StudioDragVisibility.shared.begin(centerTab: section.centerTab, artifactID: artifact.id)
             return studioArtifactDragProvider(for: artifact)
         }
-    }
-
-    /// The name the header shows: a stored title that is a sign-in page's
-    /// own reads as the kind's placeholder until the page names itself.
-    private func displayedLinkedTitle(for artifact: ArtifactRecord) -> String {
-        guard let kind = artifact.linkedKind,
-              LinkedPage.title(fromPageTitle: artifact.title, kind: kind) == nil else { return artifact.title }
-        return kind.placeholderTitle
     }
 
     /// The linked doc's actions, in the pane header where the Markdown editor

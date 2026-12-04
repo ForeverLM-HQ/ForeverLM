@@ -765,3 +765,252 @@ struct MobileChatBubble: View, Equatable {
         }
     }
 }
+
+// MARK: - Prof
+
+/// Prof's thread on the iPhone (`ProfThread`): the Mac's daily briefing and
+/// overnight note, and the learner's answers to them. A reply streams on the
+/// chat model with `ProfThread.phoneInstructions` (no tools here) and is
+/// appended to the synced thread as the Mac's chat exchanges are, so the Mac's
+/// Prof carries on from it.
+@MainActor
+final class MobileProfChat: ObservableObject {
+    enum State: Equatable { case loading, missing, ready }
+
+    @Published private(set) var state: State = .loading
+    @Published private(set) var messages: [MobileChatMessage] = []
+    @Published var draft = ""
+    @Published private(set) var isReplying = false
+    @Published var errorMessage: String?
+
+    /// How much of the thread a reply reads: the newest messages, enough for
+    /// this week's briefings and what was said about them.
+    static let historyMessages = 30
+    private static let publishInterval: TimeInterval = 0.075
+
+    /// This screen's sitting: its turns keep their ids from one save to the next.
+    private let sitting = UUID().uuidString
+    private var added: [MobileNotebookChatContinuation.AddedExchange] = []
+    private var saveTask: Task<Void, Never>?
+    private var replyTask: Task<Void, Never>?
+
+    var canSend: Bool {
+        state == .ready && !isReplying && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    func load(using vm: MobileAudioReviewViewModel) async {
+        guard let transcript = await vm.chatTranscript(sessionID: ProfThread.sessionID) else {
+            state = .missing
+            return
+        }
+        messages = transcript.messages
+        state = .ready
+    }
+
+    func send() {
+        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard canSend else { return }
+        draft = ""
+        errorMessage = nil
+        let history = Self.history(messages + [MobileChatMessage(id: UUID(), role: .user, content: text, isStreaming: false)])
+        messages.append(MobileChatMessage(id: UUID(), role: .user, content: text, isStreaming: false))
+        let replyID = UUID()
+        messages.append(MobileChatMessage(id: replyID, role: .assistant, content: "", isStreaming: true))
+        isReplying = true
+        replyTask = Task { await reply(to: text, history: history, replyID: replyID) }
+    }
+
+    func cancel() {
+        replyTask?.cancel()
+    }
+
+    /// The thread as the model reads it: the newest messages, each run of one
+    /// speaker joined (the Mac posts its briefing and its note as two
+    /// assistant turns), beginning with the learner.
+    static func history(_ messages: [MobileChatMessage]) -> [(role: String, content: String)] {
+        var turns: [(role: String, content: String)] = []
+        for message in messages.suffix(historyMessages) {
+            let role = message.role == .user ? "user" : "assistant"
+            let content = message.role == .assistant ? MobileChatTranscriptTurns.modelLine(message.content) : message.content
+            let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { continue }
+            if let last = turns.last, last.role == role {
+                turns[turns.count - 1].content = last.content + "\n\n" + trimmed
+            } else {
+                turns.append((role, trimmed))
+            }
+        }
+        if turns.first?.role == "assistant" {
+            turns.insert(("user", "(The thread so far, posted by the app and Prof.)"), at: 0)
+        }
+        return turns
+    }
+
+    private func reply(to text: String, history: [(role: String, content: String)], replyID: UUID) async {
+        let batcher = MobileChatStreamBatcher(interval: Self.publishInterval) { [weak self] streamed in
+            await self?.show(streamed, in: replyID)
+        }
+        do {
+            let system = ProfThread.phoneInstructions + "\n\n" + ProfThread.feynmanMethod + (await MobileQuizStyle.promptBlock())
+            let result = try await MobileStreamingChat.stream(system: system, messages: history) { delta in
+                await batcher.consume(delta)
+            }
+            try MobileOpenRouterChat.requireSelectedModel(report: result.report ?? .empty, route: result.route)
+            let rendered = await Self.render(result.text)
+            if let index = messages.firstIndex(where: { $0.id == replyID }) {
+                messages[index].content = result.text
+                messages[index].rendered = rendered
+                messages[index].isStreaming = false
+            }
+            isReplying = false
+            added.append(MobileNotebookChatContinuation.AddedExchange(
+                id: MobileNotebookChatContinuation.exchangeID(
+                    sessionID: ProfThread.sessionID, sitting: sitting, index: added.count + 1
+                ),
+                userAnswer: text,
+                evaluation: result.text,
+                answeredAt: Date()
+            ))
+            save(model: result.route.model)
+        } catch {
+            isReplying = false
+            messages.removeAll { $0.id == replyID }
+            if let last = messages.last, last.role == .user, last.content == text { messages.removeLast() }
+            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { draft = text }
+            guard !Task.isCancelled else { return }
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    private func show(_ streamed: String, in replyID: UUID) {
+        guard let index = messages.firstIndex(where: { $0.id == replyID }) else { return }
+        messages[index].content = streamed
+    }
+
+    /// Every turn of this sitting, appended to the synced thread in order
+    /// (`MobileReviewSessionRecorder.appendChatExchanges`); a later save
+    /// replaces an earlier one's turns under the same ids.
+    private func save(model: String) {
+        let append = MobileReviewChatAppend(
+            sessionID: ProfThread.sessionID,
+            exchanges: added,
+            knowledgeNote: "Recorded from Prof on iOS.",
+            modelProvider: MobileChatViewModel.usageProvider,
+            modelID: model,
+            endedAt: Date()
+        )
+        let previous = saveTask
+        saveTask = Task { [weak self] in
+            await previous?.value
+            do {
+                try await MobileReviewSessionRecorder.shared.appendChatExchanges(append)
+            } catch {
+                self?.errorMessage = "This answer could not be saved to Prof's thread yet: \(error.localizedDescription)"
+            }
+        }
+    }
+
+    private nonisolated static func render(_ markdown: String) async -> AttributedString {
+        await Task.detached(priority: .userInitiated) {
+            let options = AttributedString.MarkdownParsingOptions(
+                interpretedSyntax: .inlineOnlyPreservingWhitespace,
+                failurePolicy: .returnPartiallyParsedIfPossible
+            )
+            return (try? AttributedString(markdown: markdown, options: options)) ?? AttributedString(markdown)
+        }.value
+    }
+}
+
+/// Prof's thread, opened from Home's drawer: read it, and answer it.
+struct MobileProfScreen: View {
+    @EnvironmentObject private var vm: MobileAudioReviewViewModel
+    @StateObject private var chat = MobileProfChat()
+    @FocusState private var isComposerFocused: Bool
+
+    var body: some View {
+        Group {
+            switch chat.state {
+            case .loading:
+                ProgressView()
+            case .missing:
+                ContentUnavailableView(
+                    "Prof Starts on the Mac",
+                    systemImage: "graduationcap",
+                    description: Text("Open Prof once on your Mac. Its daily briefing and nightly note then show here, and you can answer it.")
+                )
+            case .ready:
+                thread
+                    .safeAreaInset(edge: .bottom, spacing: 0) { composer }
+            }
+        }
+        .navigationTitle(ProfThread.title)
+        .navigationBarTitleDisplayMode(.inline)
+        .task { await chat.load(using: vm) }
+        .onDisappear { chat.cancel() }
+        .accessibilityIdentifier("prof.screen")
+    }
+
+    private var thread: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 14) {
+                    ForEach(chat.messages) { message in
+                        MobileChatBubble(message: message)
+                            .equatable()
+                            .id(message.id)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, MobileDesign.Spacing.large)
+                .padding(.vertical, MobileDesign.Spacing.large)
+                .mobileReadableWidth()
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .onAppear { scrollToEnd(proxy) }
+            .onChange(of: chat.messages.last?.content) { scrollToEnd(proxy) }
+            .onChange(of: chat.messages.count) { scrollToEnd(proxy) }
+        }
+    }
+
+    private func scrollToEnd(_ proxy: ScrollViewProxy) {
+        guard let id = chat.messages.last?.id else { return }
+        proxy.scrollTo(id, anchor: .bottom)
+    }
+
+    private var composer: some View {
+        VStack(spacing: MobileDesign.Spacing.small) {
+            if let error = chat.errorMessage {
+                Text(error)
+                    .font(.footnote)
+                    .foregroundStyle(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("prof.error")
+            }
+            MobileComposerSurface {
+                HStack(alignment: .bottom, spacing: MobileDesign.Spacing.small) {
+                    TextField("Answer Prof", text: $chat.draft, axis: .vertical)
+                        .lineLimit(1...6)
+                        .textFieldStyle(.plain)
+                        .focused($isComposerFocused)
+                        .submitLabel(.send)
+                        .onSubmit { chat.send() }
+                        .padding(.vertical, 7)
+                        .accessibilityIdentifier("prof.composer")
+                    Button {
+                        chat.send()
+                    } label: {
+                        MobileComposerDiscLabel(systemImage: "arrow.up")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!chat.canSend)
+                    .accessibilityLabel("Send")
+                    .accessibilityIdentifier("prof.send")
+                }
+            }
+        }
+        .padding(.horizontal, MobileDesign.Spacing.medium)
+        .padding(.vertical, MobileDesign.Spacing.small)
+        .mobileReadableWidth()
+        .background(.ultraThinMaterial)
+    }
+}
