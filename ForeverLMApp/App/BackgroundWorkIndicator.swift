@@ -135,6 +135,40 @@ final class BackgroundWorkMonitor: ObservableObject {
         if held != stopped { stopped = held }
     }
 
+    /// Holds a step that runs on its own, whether or not it is running now
+    /// (product owner, 2026-12-03: "also need the ability to stop stuff when
+    /// needed"): a step only lists while a request is in flight, so between
+    /// requests its row and its Stop are not there to press.
+    func stop(step: String) {
+        if step == AutomaticAudioStep.step {
+            AutomaticSourceAudioGenerationService.shared.stopFromBackgroundWork()
+        } else {
+            AIInFlightCalls.shared.stop(step: step)
+        }
+        refresh()
+    }
+
+    /// Steps that run on their own and are not held now, by name, for the Stop menu.
+    var stoppableSteps: [AIInFlightCalls.StoppedStep] {
+        let held = Set(stopped.map(\.step))
+        return AIInFlightCalls.backgroundSteps
+            .filter { !held.contains($0) }
+            .map { AIInFlightCalls.StoppedStep(step: $0) }
+            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    }
+
+    /// Stops everything running now and holds every step that runs on its own,
+    /// until the learner resumes them.
+    func stopEverything() {
+        for item in items { stop(item) }
+        for step in stoppableSteps { stop(step: step.step) }
+        refresh()
+    }
+
+    func resumeAll() {
+        for step in stopped { resume(step) }
+    }
+
     func resume(_ step: AIInFlightCalls.StoppedStep) {
         if step.step == AutomaticAudioStep.step {
             AutomaticSourceAudioGenerationService.shared.resumeAfterStop()
@@ -586,14 +620,52 @@ struct BackgroundWorkList: View {
             }
             if !monitor.stopped.isEmpty {
                 Divider()
-                Text("Stopped")
-                    .font(.system(size: 12.5, weight: .semibold))
+                HStack {
+                    Text("Stopped")
+                        .font(.system(size: 12.5, weight: .semibold))
+                    Spacer(minLength: 0)
+                    if monitor.stopped.count > 1 {
+                        Button { monitor.resumeAll() } label: {
+                            Text("Resume All")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .padding(.horizontal, 6)
+                                .frame(height: 20)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.hoverWash(cornerRadius: 5, inset: 0))
+                        .help("Let every stopped task run again")
+                        .accessibilityIdentifier("rail.backgroundWork.resumeAll")
+                    }
+                }
                 ForEach(monitor.stopped) { step in
                     stoppedRow(step)
                 }
             }
+            Divider()
+            stopMenu
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// Stop for any task that runs on its own, running or not, and for all of
+    /// it at once. A stopped task waits under Stopped until it is resumed.
+    private var stopMenu: some View {
+        Menu {
+            Button("Stop Everything") { monitor.stopEverything() }
+                .help("Stop what is running and hold every background task until you resume it")
+            Divider()
+            ForEach(monitor.stoppableSteps) { step in
+                Button(step.name) { monitor.stop(step: step.step) }
+            }
+        } label: {
+            Text("Stop a Background Task")
+                .font(.system(size: 11.5, weight: .medium))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.visible)
+        .fixedSize()
+        .help("Hold a task that runs on its own, whether or not it is running now")
+        .accessibilityIdentifier("rail.backgroundWork.stopMenu")
     }
 
     /// What Stop does, where it does more than stop the row.

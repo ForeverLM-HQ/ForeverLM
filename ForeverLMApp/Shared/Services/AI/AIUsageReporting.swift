@@ -1895,6 +1895,14 @@ final class AIInFlightCalls: @unchecked Sendable {
         return AIUsageTaskNeed.of(taskKey: step) != .requested
     }
 
+    /// Every step that runs on its own, which Stop can hold before it starts:
+    /// the background-work list's Stop menu offers them all.
+    static var backgroundSteps: [String] {
+        let tasks = AITask.allCases.map(\.rawValue).filter(staysStopped)
+        let others = AIUsageTaskNeed.otherTaskKeys.keys.filter(staysStopped)
+        return tasks + others.sorted() + [AutomaticAudioStep.step]
+    }
+
     /// Lists a request about to start; nil for a chat the learner is typing
     /// in, which is not listed. Throws `AIStepStoppedError` when the learner
     /// stopped its step, unless they asked for this work themselves.

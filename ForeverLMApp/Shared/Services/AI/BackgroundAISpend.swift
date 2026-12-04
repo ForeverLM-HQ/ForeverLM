@@ -153,17 +153,17 @@ enum AIUsageTaskNeed: Sendable, Equatable {
     /// pictures and recordings the ledger also holds) are listed here.
     static func of(taskKey: String) -> AIUsageTaskNeed {
         if let task = AITask(rawValue: taskKey) { return task.usageNeed }
-        switch taskKey {
-        case "notebook_cover", "course_quiz_picture", "course_quiz_icon", "meeting_icon",
-             "meeting_transcription":
-            return .optional
-        case "author_normalization", "content_cleanup",
-             "podcast_transcription", "course_video_transcription":
-            return .needed
-        default:
-            return .requested
-        }
+        return otherTaskKeys[taskKey] ?? .requested
     }
+
+    /// The ledger keys that are no `AITask` yet run on their own. Any other
+    /// such key is work the learner asked for.
+    static let otherTaskKeys: [String: AIUsageTaskNeed] = [
+        "notebook_cover": .optional, "course_quiz_picture": .optional, "course_quiz_icon": .optional,
+        "meeting_icon": .optional, "meeting_transcription": .optional,
+        "author_normalization": .needed, "content_cleanup": .needed,
+        "podcast_transcription": .needed, "course_video_transcription": .needed,
+    ]
 }
 
 extension AITask {

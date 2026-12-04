@@ -229,6 +229,19 @@ struct BackgroundWorkStopTests {
         #expect(AIStepStoppedError(step: "Write Report", staysStopped: false).localizedDescription == "You stopped Write Report.")
     }
 
+    @Test("The Stop menu offers every step that runs on its own, once, and none the learner asks for")
+    func stopMenuOffersBackgroundSteps() {
+        let steps = AIInFlightCalls.backgroundSteps
+        #expect(Set(steps).count == steps.count)
+        #expect(steps.allSatisfy(AIInFlightCalls.staysStopped))
+        #expect(steps.contains(AITask.paperReferenceExtraction.rawValue))
+        #expect(steps.contains("notebook_cover"))
+        #expect(steps.contains("podcast_transcription"))
+        #expect(steps.contains(AutomaticAudioStep.step))
+        #expect(!steps.contains(AITask.reportWriting.rawValue))
+        #expect(!steps.contains(AITask.chat.rawValue))
+    }
+
     @Test("Background steps stay stopped and requested ones do not, as AI Usage classifies them")
     func whatStaysStopped() {
         #expect(AIInFlightCalls.staysStopped(AITask.paperTextToSpeechPreparation.rawValue))
