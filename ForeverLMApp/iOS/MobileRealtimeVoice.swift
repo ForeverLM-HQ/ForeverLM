@@ -18,7 +18,8 @@ enum MobileRealtimeVoice {
     static let controller: RealtimeVoiceController = {
         let controller = RealtimeVoiceController(
             platformAudio: MobileRealtimeVoicePlatformAudio(),
-            readVoice: { await MobileRealtimeVoicePick.read() }
+            readVoice: { await MobileRealtimeVoicePick.read() },
+            readQuizStyle: { await MobileQuizStyle.read() }
         )
         controller.onFinished = { finished in
             save(finished)
@@ -351,6 +352,57 @@ enum MobileRealtimeVoicePick {
                 if claim() { continuation.resume(returning: lastSeen) }
             }
         }
+    }
+}
+
+/// How the learner likes to be quizzed (`Prefs.Memory.quizStyle`), for the
+/// phone's tutors: the memory review, the reading chat, the hands-free review
+/// and voice mode. Read like the voice pick: a tutor never waits on iCloud to
+/// start, so after a short wait the copy this phone last saw is used.
+enum MobileQuizStyle {
+    private static let key = Prefs.Memory.quizStyle
+    private static let wait: Duration = .milliseconds(1500)
+
+    static var lastSeen: String? {
+        UserDefaults.standard.string(forKey: key.name)
+    }
+
+    private static func remember(_ style: String?) {
+        if let style {
+            UserDefaults.standard.set(style, forKey: key.name)
+        } else {
+            UserDefaults.standard.removeObject(forKey: key.name)
+        }
+    }
+
+    static func read() async -> String? {
+        let once = OSAllocatedUnfairLock(initialState: false)
+        let claim: @Sendable () -> Bool = {
+            once.withLock { claimed in
+                defer { claimed = true }
+                return !claimed
+            }
+        }
+        return await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
+            Task.detached {
+                do {
+                    let style = try await MobileModelPreferenceStore.shared.valueOrDefault(for: key)
+                    remember(style)
+                    if claim() { continuation.resume(returning: style) }
+                } catch {
+                    if claim() { continuation.resume(returning: lastSeen) }
+                }
+            }
+            Task.detached {
+                try? await Task.sleep(for: wait)
+                if claim() { continuation.resume(returning: lastSeen) }
+            }
+        }
+    }
+
+    /// The tutor's instruction, with its leading blank lines, or "".
+    static func promptBlock() async -> String {
+        QuizStylePrompt.block(await read()) ?? ""
     }
 }
 

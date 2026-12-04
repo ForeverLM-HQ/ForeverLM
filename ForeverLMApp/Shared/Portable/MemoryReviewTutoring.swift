@@ -84,6 +84,22 @@ struct CohortSourceBrief: Equatable, Sendable {
     }
 }
 
+/// How the learner likes to be quizzed (`memory.quiz_style`, the Mac's
+/// `QuizStyle`), as every tutor is told it: the Mac's chats, the phone's
+/// memory review and both devices' voice mode use this one wording.
+enum QuizStylePrompt {
+    static func block(_ style: String?) -> String? {
+        let style = style?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        guard !style.isEmpty else { return nil }
+        return """
+
+
+        How the learner likes to be quizzed, in their own words. Whenever you quiz the learner or ask them to explain something, follow it, over any default above about the shape of a question; when it asks for pictures, show the source's figures with the picture tools you have and ask about what they show:
+        \(style)
+        """
+    }
+}
+
 /// The memory review's tutor, in one place for every client.
 ///
 /// A review is the same conversation whether it runs in the Mac's chat, on the
@@ -770,7 +786,8 @@ enum MemoryReviewTutoring {
     /// phone reads exactly like a turn on the Mac. The clock is the volatile tail.
     static func systemPrompt(
         briefing: String,
-        localClockDescription: String
+        localClockDescription: String,
+        quizStyle: String? = nil
     ) -> String {
         var stable = Prompts.reviewTutor
         stable += Prompts.responseLanguage
@@ -780,6 +797,9 @@ enum MemoryReviewTutoring {
         Daily review focus for this session:
         \(briefing)
         """
+        if let block = QuizStylePrompt.block(quizStyle) {
+            stable += block
+        }
         stable += """
 
         Response budget: finish every visible chat answer in a single bounded response. Prefer short paragraphs and compact sections over exhaustive dumps. If the learner asks for a very large artifact, produce the useful edited artifact as compact Markdown rather than streaming raw notes or repeated source text.

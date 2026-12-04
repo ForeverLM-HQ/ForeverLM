@@ -198,7 +198,7 @@ struct ForeverLMCoreTests {
         let expectedIDs = [
             "chat", "review_grading",
             "realtime_review_preparation", "mobile_review", "mobile_voice_agent",
-            "deep_research", "source_discovery", "chat_title", "chat_history_compaction", "transcript_formatting",
+            "deep_research", "source_discovery", "chat_title", "chat_history_compaction", "prof_nightly", "transcript_formatting",
             "podcast_speaker_identification", "podcast_youtube_matching", "slide_frame_classification",
             "slide_citation_extraction", "paper_figure_understanding",
             "lecture_paper_discovery", "meeting_paper_discovery", "paper_reference_extraction", "article_link_discovery",
@@ -220,7 +220,7 @@ struct ForeverLMCoreTests {
         ]
         let tasks = AITaskSettingsCatalog.tasks
 
-        #expect(AITaskSettingsCatalog.version == 44)
+        #expect(AITaskSettingsCatalog.version == 45)
         #expect(AITaskSettingsCatalog.descriptor(forRawID: "video_quiz_grading") == nil)
         #expect(tasks.map(\.id) == expectedIDs)
         #expect(Set(tasks.map(\.id)).count == tasks.count)

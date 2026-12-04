@@ -24,8 +24,16 @@ enum Prof {
     static let sessionID = "foreverlm-prof"
     /// How far back "new in your library" looks.
     static let addedWindowDays = 7
+    /// How far back a chat left open is worth a reminder, and how many of
+    /// the newest chats are read for it.
+    static let followUpWindowDays = 14
+    static let followUpChatsRead = 20
     /// At most this many lines under each heading: a briefing, not a list.
     static let linesPerSection = 3
+    /// What is worth explaining gets a little more room: it is the day's
+    /// learning, and a chapter heard last night must not fall off the end
+    /// behind two longer reads (2026-12-04).
+    static let explainLines = 5
 
     static func isSessionID(_ sessionID: String?) -> Bool {
         sessionID == Self.sessionID
@@ -34,7 +42,8 @@ enum Prof {
     /// What the briefing says, worked out by query (`StudioViewModel.profBriefing`).
     struct Briefing: Equatable, Sendable {
         struct Line: Equatable, Sendable {
-            let sourceID: String
+            /// A source's, a chat's or a Board card's id, by section.
+            let id: String
             let title: String
             /// Why it is listed, in a few words ("you spent time with it yesterday").
             let note: String
@@ -43,13 +52,19 @@ enum Prof {
         var day: Date
         /// The morning pick's queue: worth explaining from memory.
         var explain: [Line] = []
+        /// Chats of the last `followUpWindowDays` the learner left on a
+        /// question they never answered.
+        var openChats: [Line] = []
+        /// Open Board cards due, overdue, or handed back from an agent's chat.
+        var board: [Line] = []
         /// Sources added to the library in the last `addedWindowDays`.
         var added: [Line] = []
         var cardsToday = 0
         var toCheck = 0
 
         var isEmpty: Bool {
-            explain.isEmpty && added.isEmpty && cardsToday == 0 && toCheck == 0
+            explain.isEmpty && openChats.isEmpty && board.isEmpty && added.isEmpty
+                && cardsToday == 0 && toCheck == 0
         }
     }
 
@@ -74,11 +89,17 @@ enum Prof {
     static func message(_ briefing: Briefing, calendar: Calendar = .current) -> String {
         var parts = [heading(for: briefing.day, calendar: calendar)]
         guard !briefing.isEmpty else {
-            parts.append("Nothing new to point at today: nothing taken in since yesterday, nothing fading, no cards waiting. Ask me about anything in your library, or to quiz you on something you read a while ago.")
+            parts.append("Nothing to point at today: nothing new in the library, no chat left waiting on you, nothing due on the Board, no cards waiting. Ask me about anything in your library, or to quiz you on something you read a while ago.")
             return parts.joined(separator: "\n\n")
         }
         if !briefing.explain.isEmpty {
             parts.append("**Worth explaining from memory**\n" + bullets(briefing.explain))
+        }
+        if !briefing.openChats.isEmpty {
+            parts.append("**Chats you left open**\n" + bullets(briefing.openChats))
+        }
+        if !briefing.board.isEmpty {
+            parts.append("**On your Board**\n" + bullets(briefing.board))
         }
         if !briefing.added.isEmpty {
             parts.append("**New in your library this week**\n" + bullets(briefing.added))
@@ -100,21 +121,23 @@ enum Prof {
     /// The same briefing for the model, with the source ids its tools take
     /// (`Prompts.hiddenIDs` keeps them out of what it writes back).
     static func modelBriefing(_ briefing: Briefing, calendar: Calendar = .current) -> String {
-        func lines(_ items: [Briefing.Line]) -> String {
-            items.map { "- \($0.title) (source id \($0.sourceID)): \($0.note)" }.joined(separator: "\n")
+        func lines(_ items: [Briefing.Line], _ kind: String) -> String {
+            items.map { "- \($0.title) (\(kind) id \($0.id)): \($0.note)" }.joined(separator: "\n")
         }
         var text = "Today's briefing, posted in the thread as \(heading(for: briefing.day, calendar: calendar)) (worked out by the app from its records, not written by you):"
-        if !briefing.explain.isEmpty { text += "\nWorth explaining from memory:\n" + lines(briefing.explain) }
-        if !briefing.added.isEmpty { text += "\nNew in the library this week:\n" + lines(briefing.added) }
+        if !briefing.explain.isEmpty { text += "\nWorth explaining from memory:\n" + lines(briefing.explain, "source") }
+        if !briefing.openChats.isEmpty { text += "\nChats the learner left open (read one with get_review_session_transcript before you talk about it):\n" + lines(briefing.openChats, "chat") }
+        if !briefing.board.isEmpty { text += "\nOn the Board (list_notebook_tasks for the rest):\n" + lines(briefing.board, "Board card") }
+        if !briefing.added.isEmpty { text += "\nNew in the library this week:\n" + lines(briefing.added, "source") }
         text += "\nCards due today: \(briefing.cardsToday). Cards waiting in To Check: \(briefing.toCheck)."
         return text
     }
 
     /// What the thread's assistant is told, ahead of the shared rules.
     static let instructions = """
-    You are Prof, ForeverLM's learning assistant for this learner, in one standing conversation that lasts across days. Each day the app posts a short briefing into this conversation: what is worth explaining from memory, what came into the library, and the cards waiting. You did not write it, and you never post one yourself.
+    You are Prof, this learner's own assistant inside ForeverLM, in one standing conversation that lasts across days. Each day the app posts a short briefing into this conversation: what is worth explaining from memory, the chats they left on a question they never answered, what is due or handed back on their Board, what came into the library, and the cards waiting. You did not write it, and you never post one yourself.
 
-    Your job is to think about the learner's learning as a whole and help them act on it: notice what they have taken in and not yet made their own, connect new material to what they already know, and point at what is fading. Use the library tools to look before you answer: what a source says, which chats and cards exist about it, what is on the Schedule. Ground every claim about a source in its text, read with the tools; a title is not its content.
+    Your job is to be generally helpful and keep the learner's threads from going loose: read what was added to the library, the chats they started and did not follow up on, and their Board, and remind them, \u{201C}want to follow up on this?\u{201D}. Think about their learning as a whole too: what they have taken in and not yet made their own, how new material connects to what they already know, what is fading. Use the app's tools to look before you answer: what a source says, what a chat said (get_review_session_transcript), what is on the Board (list_notebook_tasks), what is on the Schedule. Ground every claim about a source in its text, read with the tools; a title is not its content.
 
     Propose; never act unasked. Do not start review sessions, draft cards, schedule sources, or change anything in the library unless the learner asks for exactly that in this conversation. The learner writes their own cards: when an explanation shows a gap worth keeping, suggest a card in a sentence and let them write it.
 
@@ -139,6 +162,9 @@ enum Prof {
     }
 
     private static func closingLine(_ briefing: Briefing) -> String {
+        if !briefing.openChats.isEmpty || !briefing.board.isEmpty {
+            return "Want to follow up on any of these? Say which, and I'll pick it up with you. Or say \u{201C}quiz me\u{201D}."
+        }
         if let first = briefing.explain.first {
             return "Say \u{201C}quiz me\u{201D} and I'll ask you to explain \u{201C}\(first.title)\u{201D} from memory, or ask me anything about what you've taken in."
         }
@@ -176,19 +202,29 @@ enum QuizStyle {
         return true
     }
 
-    /// The tutor's instruction, or nil with nothing saved.
+    /// The tutor's instruction, or nil with nothing saved
+    /// (`QuizStylePrompt`, the one wording every device uses).
     static func promptBlock(_ style: String = current) -> String? {
-        guard !style.isEmpty else { return nil }
-        return """
-
-
-        How the learner likes to be quizzed, in their own words. Follow it in every question you ask, over any default above about the shape of a question; when it asks for pictures, show the source's figures with the picture tools and ask about what they show:
-        \(style)
-        """
+        QuizStylePrompt.block(style)
     }
 }
 
 extension Prof {
+    /// The last question a reply ends on, shortened for a briefing line; nil
+    /// when the reply's close asks nothing.
+    static func lastQuestion(in reply: String, limit: Int = 90) -> String? {
+        let tail = String(reply.trimmingCharacters(in: .whitespacesAndNewlines).suffix(600))
+        guard let mark = tail.lastIndex(of: "?") else { return nil }
+        // Only a question near the end: a reply that asked and then went on
+        // to answer itself is not waiting on the learner.
+        guard tail.distance(from: mark, to: tail.endIndex) <= 80 else { return nil }
+        let start = tail[..<mark].lastIndex(where: { ".!?\n".contains($0) }).map { tail.index(after: $0) } ?? tail.startIndex
+        var question = tail[start...mark].trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "**", with: "")
+        if question.count > limit { question = String(question.prefix(limit - 1)) + "\u{2026}" }
+        return question.isEmpty ? nil : question
+    }
+
     /// Why a pick is listed, in the briefing's words.
     static func note(for reason: MorningPick.Reason) -> String {
         switch reason {
@@ -220,11 +256,11 @@ extension StudioViewModel {
     func profBriefing(now: Date = Date()) async -> Prof.Briefing {
         var briefing = Prof.Briefing(day: now)
         let picks = await morningPickQueue(now: now)
-        briefing.explain = picks.prefix(Prof.linesPerSection).compactMap { pick in
+        briefing.explain = picks.prefix(Prof.explainLines).compactMap { pick in
             let titles = pick.sourceIDs.compactMap { articlesById[$0].map(displayTitle(for:)) }
             guard let first = pick.sourceIDs.first, titles.count == pick.sourceIDs.count else { return nil }
             return Prof.Briefing.Line(
-                sourceID: first,
+                id: first,
                 title: titles.joined(separator: "\u{201D} and \u{201C}"),
                 note: Prof.note(for: pick.reason)
             )
@@ -235,11 +271,62 @@ extension StudioViewModel {
             .filter { $0.dateAdded >= since && !listed.contains($0.id) && !$0.isHidden && $0.archivedAt == nil && isSourceIncludedInKnowledge($0) }
             .sorted { $0.dateAdded > $1.dateAdded }
             .prefix(Prof.linesPerSection)
-            .map { Prof.Briefing.Line(sourceID: $0.id, title: displayTitle(for: $0), note: Prof.addedNote($0.dateAdded, now: now)) }
+            .map { Prof.Briefing.Line(id: $0.id, title: displayTitle(for: $0), note: Prof.addedNote($0.dateAdded, now: now)) }
+        briefing.openChats = await profOpenChats(now: now)
+        briefing.board = await profBoardLines(now: now)
         await refreshMemoryCardCounts()
         briefing.cardsToday = memoryCardCounts.today
         briefing.toCheck = memoryCardCounts.toCheck
         return briefing
+    }
+
+    /// Chats of the last two weeks whose last word was the assistant's and
+    /// asked the learner something they never answered, newest first.
+    func profOpenChats(now: Date) async -> [Prof.Briefing.Line] {
+        let since = Calendar.current.date(byAdding: .day, value: -Prof.followUpWindowDays, to: now) ?? now
+        let candidates = reviewSessionLinks
+            .filter {
+                $0.createdAt >= since && !$0.isHidden && !$0.isTeamSnapshot
+                    && !Prof.isSessionID($0.id) && !MemoryReviewSession.isMemorySession($0.id)
+            }
+            .sorted { $0.createdAt > $1.createdAt }
+            .prefix(Prof.followUpChatsRead)
+        var lines: [Prof.Briefing.Line] = []
+        for session in candidates {
+            guard lines.count < Prof.linesPerSection,
+                  let exchanges = try? await storage.loadReviewSessionExchanges(sessionID: session.id),
+                  let last = exchanges.max(by: { $0.sequenceNumber < $1.sequenceNumber }),
+                  last.userAnswer?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true,
+                  let asked = Prof.lastQuestion(in: last.question)
+            else { continue }
+            lines.append(Prof.Briefing.Line(id: session.id, title: session.title, note: "it asked you \u{201C}\(asked)\u{201D}"))
+        }
+        return lines
+    }
+
+    /// Open Board cards across the notebooks: overdue or due today first,
+    /// then cards an agent's chat handed back to To do in the last two days.
+    func profBoardLines(now: Date) async -> [Prof.Briefing.Line] {
+        let calendar = Calendar.current
+        let endOfToday = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)) ?? now
+        let recently = calendar.date(byAdding: .day, value: -2, to: now) ?? now
+        var due: [(NotebookTaskRecord, String)] = []
+        var handedBack: [(NotebookTaskRecord, String)] = []
+        for notebook in notebooks {
+            guard let tasks = try? await storage.loadNotebookTasks(notebookID: notebook.id) else { continue }
+            for task in tasks where task.status != .done {
+                if let dueAt = task.dueAt, dueAt < endOfToday {
+                    due.append((task, dueAt < calendar.startOfDay(for: now) ? "overdue, in \u{201C}\(notebook.title)\u{201D}" : "due today, in \u{201C}\(notebook.title)\u{201D}"))
+                } else if task.status == .todo, task.chatID != nil, task.updatedAt >= recently {
+                    handedBack.append((task, "back from its chat for you to look at, in \u{201C}\(notebook.title)\u{201D}"))
+                }
+            }
+        }
+        due.sort { ($0.0.dueAt ?? now) < ($1.0.dueAt ?? now) }
+        handedBack.sort { $0.0.updatedAt > $1.0.updatedAt }
+        return (due + handedBack).prefix(Prof.linesPerSection).map {
+            Prof.Briefing.Line(id: $0.0.id, title: $0.0.title, note: $0.1)
+        }
     }
 
     /// Prof's row: the one thread, reopened when it exists, started on the
@@ -283,9 +370,121 @@ extension ReviewSessionManager {
     func postProfBriefing(_ briefing: Prof.Briefing) async {
         guard sessionID == Prof.sessionID else { return }
         teachBackBriefings[Prof.sessionID] = Prof.modelBriefing(briefing)
+        // The stored thread too: the night's run posts there, and a Prof left
+        // open since yesterday has not reloaded it.
         let posted = chatMessages.filter { $0.role == .assistant }.map(\.content)
+            + ((try? await storage.loadReviewSessionExchanges(sessionID: Prof.sessionID).map(\.question)) ?? [])
         guard !Prof.hasBriefing(for: briefing.day, inAssistantMessages: posted),
               !isSearching, !isGenerating else { return }
         await openWithScriptedMessage(Prof.message(briefing))
+    }
+}
+
+// MARK: - The nightly run
+
+/// Prof's run in the night (product owner, 2026-12-04: "the dot should
+/// basically run every day in the middle of the night; like 3 am"). At 3:00,
+/// or on this Mac's first wake after it, the day's briefing is posted into
+/// the thread, and Prof writes a short note under it on what it would follow
+/// up on, so both are waiting in the morning.
+///
+/// The note is the one model call Prof makes unasked, the exception the
+/// owner made to the no-background-passes rule (2026-10-15) for Prof alone.
+/// It runs on the Background model (`AITask.profNightly`, its own row in
+/// Settings › Background), counts against the daily background cap, waits
+/// while Stop Everything holds background work, and is off with
+/// Settings › Learning's "Prof's nightly note". The briefing itself costs
+/// nothing and is posted either way. Nothing runs before the learner has
+/// opened Prof once: the thread is theirs to start.
+extension Prof {
+    static let nightlyHour = 3
+    /// Characters of each source's opening the note is shown, so it can
+    /// connect what the titles alone cannot.
+    static let nightlyExcerptCharacters = 1_200
+
+    /// The note's first line. Bold, with the day, so a thread read later
+    /// shows which morning it was for, and a second run finds it.
+    static func noteHeading(for day: Date, calendar: Calendar = .current) -> String {
+        "**Overnight: " + heading(for: day, calendar: calendar).replacingOccurrences(of: "**", with: "") + "**"
+    }
+
+    static func hasNote(for day: Date, inAssistantMessages messages: [String], calendar: Calendar = .current) -> Bool {
+        let heading = noteHeading(for: day, calendar: calendar)
+        return messages.contains { $0.hasPrefix(heading) }
+    }
+
+    /// The instruction for the night's note: the briefing with its ids, the
+    /// opening of each source in it, and what to write.
+    static func nightlyRequest(_ briefing: Briefing, excerpts: [String: String], calendar: Calendar = .current) -> String {
+        var parts = [modelBriefing(briefing, calendar: calendar)]
+        let titled = (briefing.explain + briefing.added).compactMap { line -> String? in
+            guard let text = excerpts[line.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            return "\u{201C}\(line.title)\u{201D} (source id \(line.id)), its opening:\n\(text.prefix(nightlyExcerptCharacters))"
+        }
+        if !titled.isEmpty {
+            parts.append("The sources above, as they begin:\n\n" + titled.joined(separator: "\n\n"))
+        }
+        parts.append("""
+        It is the middle of the night; the learner is asleep and will read this in the morning, under the briefing. Write your note for them: at most three things worth following up today, most important first, each in one or two sentences that say what it is and why now. Prefer threads they left loose (a chat left on a question, a Board card due or handed back) and links between what they took in and what they already have. Propose; do not start anything. No heading, no preamble, no sign-off; plain sentences or a short list.
+        """)
+        return parts.joined(separator: "\n\n")
+    }
+
+    static func noteMessage(_ note: String, day: Date, calendar: Calendar = .current) -> String {
+        noteHeading(for: day, calendar: calendar) + "\n\n" + note.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
+
+extension StudioViewModel {
+    /// What a night's run did, for the runner's log.
+    enum ProfNightlyOutcome: String {
+        case notStarted = "Prof has not been opened yet"
+        case alreadyDone = "today's note is already in the thread"
+        case briefingOnly = "posted the briefing; the note was not written"
+        case done = "posted the briefing and the note"
+        case failed = "the thread could not be read or written"
+    }
+
+    /// The night's run: the briefing when today's is not in the thread yet,
+    /// then the note. Reads and writes the stored thread, so it runs with
+    /// no window open on Prof; an open Prof shows both when next opened.
+    func runProfNightly(now: Date = Date()) async -> ProfNightlyOutcome {
+        if reviewSessionLinks.isEmpty { await loadReviewSessionLinks() }
+        guard reviewSessionLinks.contains(where: { Prof.isSessionID($0.id) }) else { return .notStarted }
+        let posted: [String]
+        do {
+            posted = try await storage.loadReviewSessionExchanges(sessionID: Prof.sessionID).map(\.question)
+        } catch {
+            return .failed
+        }
+        guard !Prof.hasNote(for: now, inAssistantMessages: posted) else { return .alreadyDone }
+
+        let briefing = await profBriefing(now: now)
+        do {
+            if !Prof.hasBriefing(for: now, inAssistantMessages: posted) {
+                _ = try await storage.addReviewPrompt(sessionID: Prof.sessionID, question: Prof.message(briefing), sourceRefs: [])
+            }
+        } catch {
+            return .failed
+        }
+
+        guard Preferences.value(Prefs.Memory.profNightly),
+              await backgroundAIBudget.check(now: now).allowsBackgroundSpend,
+              let config = KeychainService.resolveConfig(for: .profNightly) else { return .briefingOnly }
+        let ids = Array(Set((briefing.explain + briefing.added).map(\.id)))
+        let excerpts = await storage.loadSourceContents(for: ids)
+        let request = Prof.nightlyRequest(briefing, excerpts: excerpts)
+        let system = Prof.sessionInstructions + (QuizStyle.promptBlock() ?? "")
+        do {
+            let note = try await AIUsageAttribution.$sessionID.withValue(Prof.sessionID) {
+                try await aiService.call(config: config, system: system, user: request, maxTokens: 900, allowsResponseCache: false)
+            }
+            let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return .briefingOnly }
+            _ = try await storage.addReviewPrompt(sessionID: Prof.sessionID, question: Prof.noteMessage(trimmed, day: now), sourceRefs: ids)
+            return .done
+        } catch {
+            return .briefingOnly
+        }
     }
 }

@@ -167,6 +167,22 @@ extension MobileAudioReviewViewModel {
         return clamped - (recordedSourceDepths[sourceID] ?? 0) >= Self.depthReportingStep
     }
 
+    /// Time with the source: a tick within `maxEngagedTickGap` of the last one
+    /// adds the gap to the ledger's engaged seconds, written with the next
+    /// depth step. Called on every playback save (about every 5 s) and every
+    /// reader event, not only when a new 5% is reached: at 5% steps a long
+    /// chapter's ticks were minutes apart, every gap was dropped, and a
+    /// chapter heard on the phone synced with no time at all (2026-12-04).
+    func noteEngagedTick(sourceID: String, at occurredAt: Date = Date()) {
+        if let last = depthTickAt[sourceID] {
+            let gap = occurredAt.timeIntervalSince(last)
+            if gap > 0, gap <= Self.maxEngagedTickGap {
+                pendingEngagedSeconds[sourceID, default: 0] += gap
+            }
+        }
+        depthTickAt[sourceID] = occurredAt
+    }
+
     func recordSourceDepth(
         sourceID: String,
         kind: SourceActivityKind,
@@ -175,16 +191,8 @@ extension MobileAudioReviewViewModel {
         guard fraction.isFinite else { return }
         let clamped = SourceActivityDay.clampFraction(fraction)
         guard clamped > 0 else { return }
-        // Every tick is time with the source: count it toward the ledger's
-        // engaged seconds, to be written with the next depth step.
         let occurredAt = Date()
-        if let last = depthTickAt[sourceID] {
-            let gap = occurredAt.timeIntervalSince(last)
-            if gap > 0, gap <= Self.maxEngagedTickGap {
-                pendingEngagedSeconds[sourceID, default: 0] += gap
-            }
-        }
-        depthTickAt[sourceID] = occurredAt
+        noteEngagedTick(sourceID: sourceID, at: occurredAt)
         // A write per clock tick would be one CloudKit round trip per second for
         // no added evidence. Only a materially deeper point is worth publishing.
         guard clamped - (recordedSourceDepths[sourceID] ?? 0) >= Self.depthReportingStep else {

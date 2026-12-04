@@ -23,6 +23,9 @@ extension Prefs {
         static let courseSkillInstructions = AccountKey<String?>("learning.skill.course")
         static let planSkillInstructions = AccountKey<String?>("learning.skill.plan")
         static let profSocraticTutor = AccountKey<Bool>("learning.prof.socraticTutor", default: false)
+        /// Whether Prof writes its note at 3:00 (`Prof.nightlyHour`), on the
+        /// Background model. The briefing is posted either way.
+        static let profNightly = AccountKey<Bool>("learning.prof.nightly", default: true)
         static let quizStyle = AccountKey<String?>("memory.quiz_style")
         /// How many minutes a day the memory review gets. It sizes the review
         /// wherever it is planned and is a statement about the learner's day,
@@ -78,6 +81,7 @@ extension Prefs {
             courseSkillInstructions.erased,
             planSkillInstructions.erased,
             profSocraticTutor.erased,
+            profNightly.erased,
             budgetMinutes.erased,
             dailyPreparationEnabled.erased,
             workingNotesEnabled.erased,

@@ -1086,6 +1086,7 @@ extension MobileAudioReviewViewModel {
         // rather than the whole source's, so its inflated fraction must never
         // reach the MAX merge that can only ever move forward.
         let fraction = elapsed / duration
+        noteEngagedTick(sourceID: sourceID, at: now)
         if openingPlaybackSourceID == nil,
            !isAwaitingRemainingNarration,
            shouldRecordDepth(sourceID: sourceID, fraction: fraction) {

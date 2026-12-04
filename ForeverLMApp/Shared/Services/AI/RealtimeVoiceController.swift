@@ -88,6 +88,10 @@ final class RealtimeVoiceController: ObservableObject {
 
     private let platformAudio: RealtimeVoicePlatformAudio
     private let readVoice: @Sendable () async -> String?
+    /// How the learner likes to be quizzed (`memory.quiz_style`), read at
+    /// each start like the voice, so every call follows the latest.
+    private let readQuizStyle: @Sendable () async -> String?
+    private var quizStyleBlock = ""
     /// Fixed for a whole conversation, reconnects included.
     private var voice = RealtimeVoiceDefaults.voice
     private var session: RealtimeVoiceSession?
@@ -136,10 +140,12 @@ final class RealtimeVoiceController: ObservableObject {
     /// change in Settings applies to the next conversation.
     init(
         platformAudio: RealtimeVoicePlatformAudio,
-        readVoice: @escaping @Sendable () async -> String?
+        readVoice: @escaping @Sendable () async -> String?,
+        readQuizStyle: @escaping @Sendable () async -> String?
     ) {
         self.platformAudio = platformAudio
         self.readVoice = readVoice
+        self.readQuizStyle = readQuizStyle
     }
 
     // MARK: - Starting and ending
@@ -201,8 +207,10 @@ final class RealtimeVoiceController: ObservableObject {
             return
         }
         let chosenVoice = RealtimeVoiceDefaults.resolvedVoice(await readVoice())
+        let quizStyle = await readQuizStyle()
         guard lifecycle == id else { return }
         voice = chosenVoice
+        quizStyleBlock = QuizStylePrompt.block(quizStyle) ?? ""
         brief = loaded
         loaded.toolbox.setNoticeHandler { [weak self] notice in
             Task { @MainActor in self?.post(notice, lifecycle: id) }
@@ -350,7 +358,7 @@ final class RealtimeVoiceController: ObservableObject {
     private func connect(isResume: Bool, lifecycleID: UUID) async throws {
         guard let brief else { return }
         let configuration = OpenAIRealtimeWire.sessionConfiguration(
-            instructions: brief.instructions,
+            instructions: brief.instructions + quizStyleBlock,
             tools: brief.toolbox.toolDefinitions + [RealtimeVoiceTutor.endTool]
                 + (opening == .gym ? [RealtimeVoiceTutor.finishWalkthroughTool] : []),
             voice: voice,

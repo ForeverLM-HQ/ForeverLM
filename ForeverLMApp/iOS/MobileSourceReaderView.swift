@@ -252,6 +252,7 @@ struct MobileSourceReaderView: View {
                     find: find,
                     chrome: chrome,
                     onScrollFractionChange: { fraction in
+                        audio.noteEngagedTick(sourceID: source.id)
                         if viewModel.recordScrollFraction(fraction) {
                             Task { await audio.recordSourceConsumption(sourceID: source.id, kind: .reading) }
                         } else if audio.shouldRecordDepth(sourceID: source.id, fraction: fraction) {
@@ -298,6 +299,9 @@ struct MobileSourceReaderView: View {
             let outcome = viewModel.recordBookReading(report)
             for chapterID in outcome.reachedEnd {
                 Task { await audio.recordSourceConsumption(sourceID: chapterID, kind: .reading) }
+            }
+            if let depth = outcome.depth {
+                audio.noteEngagedTick(sourceID: depth.chapterID)
             }
             if let depth = outcome.depth,
                audio.shouldRecordDepth(sourceID: depth.chapterID, fraction: depth.fraction) {

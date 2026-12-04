@@ -100,6 +100,13 @@ struct SourceConsumptionSignals: Equatable {
     /// Highlights and notes on the source. Nobody marks up what they did not
     /// read, so an annotation lifts the level by one.
     var annotationCount: Int = 0
+    /// The latest day the source was finished (an activity day with a
+    /// completed kind). Hearing a book chapter again, or reading an article to
+    /// its end a second time, is taking it in again: it re-dates the source as
+    /// a chat about it does, where `read_at` keeps the first finish (product
+    /// owner, 2026-12-04: a chapter heard again on the phone was missing from
+    /// Prof's "since yesterday").
+    var lastFinishedAt: Date? = nil
 }
 
 /// How good the evidence is that a source was actually consumed. Ordered, so
@@ -253,7 +260,7 @@ enum SourceConsumption {
         minimumConfidence: SourceConsumptionConfidence = .complete
     ) -> Date? {
         guard confidence(signals) >= minimumConfidence else { return nil }
-        return [signals.readAt ?? signals.deepestActivityAt, signals.chatDiscussedAt]
+        return [signals.readAt ?? signals.deepestActivityAt, signals.chatDiscussedAt, signals.lastFinishedAt]
             .compactMap { $0 }
             .max()
     }

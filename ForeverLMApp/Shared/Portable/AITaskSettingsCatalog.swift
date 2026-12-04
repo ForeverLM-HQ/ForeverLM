@@ -36,7 +36,7 @@ public struct AITaskSettingsDescriptor: Codable, Equatable, Sendable {
 /// IDs are durable `AITask` raw values. The array order is presentation order,
 /// so clients should filter this list rather than sorting their own copies.
 public enum AITaskSettingsCatalog {
-    public static let version = 44
+    public static let version = 45
 
     public static let tasks: [AITaskSettingsDescriptor] = [
         task(
@@ -101,6 +101,13 @@ public enum AITaskSettingsCatalog {
             "chat_history_compaction",
             "Chat History Compaction",
             "Summarize a long chat's earlier turns so it stays within the chat model's window"
+        ),
+        // Written at 3:00 with nobody waiting on it (product owner,
+        // 2026-12-04: Prof should "run every day in the middle of the night").
+        task(
+            "prof_nightly",
+            "Prof's Nightly Note",
+            "Write Prof's note at 3:00 on what is worth following up today"
         ),
         task(
             "transcript_formatting",

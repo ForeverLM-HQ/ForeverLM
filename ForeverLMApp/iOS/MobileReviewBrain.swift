@@ -143,6 +143,7 @@ actor MobileReviewBrain: MobileReviewEngine {
     private var sourceTitle = ""
     private var sourceText = ""
     private var topic = ""
+    private var quizStyle: String?
     private var messages: [(role: String, content: String)] = []
     private var route: ResolvedAITextRoute?
 
@@ -160,6 +161,7 @@ actor MobileReviewBrain: MobileReviewEngine {
         self.sourceTitle = sourceTitle
         self.sourceText = String(trimmedText.prefix(60_000))
         self.topic = topic.isEmpty ? sourceTitle : topic
+        quizStyle = await MobileQuizStyle.read()
         route = try await MobileModelPreferenceStore.shared.resolve(.mobileReview)
         messages = [(role: "user", content: "Begin the review now. Ask your first question.")]
         return try await runTurn()
@@ -191,6 +193,7 @@ actor MobileReviewBrain: MobileReviewEngine {
         sourceTitle = ""
         sourceText = ""
         topic = ""
+        quizStyle = nil
         messages = []
         route = nil
     }
@@ -208,7 +211,8 @@ actor MobileReviewBrain: MobileReviewEngine {
         MobileVoiceReviewPromptContract.instructions(
             sourceTitle: sourceTitle,
             topic: topic,
-            sourceText: sourceText
+            sourceText: sourceText,
+            quizStyle: quizStyle
         )
     }
 

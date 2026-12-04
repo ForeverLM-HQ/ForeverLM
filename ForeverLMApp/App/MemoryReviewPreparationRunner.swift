@@ -141,6 +141,7 @@ final class MemoryReviewPreparationRunner {
         hasStarted = true
         installObservers()
         scheduleRefresh()
+        ProfNightlyRunner.shared.start()
     }
 
     private func installObservers() {
@@ -311,5 +312,86 @@ final class MemoryReviewPreparationRunner {
     private static func loadLastAttempt() -> Attempt? {
         guard let data = Preferences.value(Prefs.Memory.dailyPreparationLastAttempt) else { return nil }
         return try? JSONDecoder().decode(Attempt.self, from: data)
+    }
+}
+
+/// Runs Prof's night (`StudioViewModel.runProfNightly`) at `Prof.nightlyHour`,
+/// timed the way the runner above is: one timer for the next 3:00, re-armed
+/// on waking, activation and a clock change. A Mac asleep at 3:00 runs on its
+/// first wake after it, the same day. Once a day: the thread says whether
+/// today's note is in it, so a second Mac that wakes later finds it there.
+@MainActor
+final class ProfNightlyRunner {
+    static let shared = ProfNightlyRunner()
+
+    private let logger = Logger(subsystem: "ForeverLM", category: "ProfNightly")
+    private var timer: Timer?
+    private var observers: [NSObjectProtocol] = []
+    private var hasStarted = false
+    private var isRunning = false
+    /// The day this launch last ran, so each activation does not read the
+    /// thread again.
+    private var ranDay: String?
+
+    private init() {}
+
+    func start() {
+        guard !hasStarted else { return }
+        hasStarted = true
+        let center = NotificationCenter.default
+        let workspace = NSWorkspace.shared.notificationCenter
+        for (notificationCenter, name) in [
+            (workspace, NSWorkspace.didWakeNotification),
+            (center, NSApplication.didBecomeActiveNotification),
+            (center, NSNotification.Name.NSSystemClockDidChange),
+            (center, NSNotification.Name.NSSystemTimeZoneDidChange),
+        ] {
+            observers.append(notificationCenter.addObserver(forName: name, object: nil, queue: .main) { _ in
+                Task { @MainActor in ProfNightlyRunner.shared.refresh() }
+            })
+        }
+        refresh()
+    }
+
+    func refresh() {
+        Task {
+            await runIfDue()
+            armTimer()
+        }
+    }
+
+    /// The next `hour`:00 after `now`.
+    static func nextInstant(after now: Date, hour: Int = Prof.nightlyHour, calendar: Calendar = .current) -> Date {
+        guard let today = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: now) else {
+            return now.addingTimeInterval(24 * 3600)
+        }
+        return today > now ? today : (calendar.date(byAdding: .day, value: 1, to: today) ?? today.addingTimeInterval(24 * 3600))
+    }
+
+    /// Past today's hour and not yet run today.
+    static func isDue(now: Date, ranDay: String?, hour: Int = Prof.nightlyHour, calendar: Calendar = .current) -> Bool {
+        guard let today = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: now), now >= today else { return false }
+        return ranDay != DailyReviewPreparation.dayKey(for: now)
+    }
+
+    private func armTimer() {
+        timer?.invalidate()
+        let interval = max(Self.nextInstant(after: Date()).timeIntervalSinceNow, 1)
+        let scheduled = Timer.scheduledTimer(withTimeInterval: interval, repeats: false) { _ in
+            Task { @MainActor in ProfNightlyRunner.shared.refresh() }
+        }
+        RunLoop.main.add(scheduled, forMode: .common)
+        scheduled.tolerance = 60
+        timer = scheduled
+    }
+
+    private func runIfDue(now: Date = Date()) async {
+        guard !isRunning, Self.isDue(now: now, ranDay: ranDay),
+              ManagedAI.isSignedIn, let studio = AppModelBridge.studio else { return }
+        isRunning = true
+        defer { isRunning = false }
+        let outcome = await studio.runProfNightly(now: now)
+        if outcome != .failed { ranDay = DailyReviewPreparation.dayKey(for: now) }
+        logger.notice("Prof's night: \(outcome.rawValue, privacy: .public)")
     }
 }

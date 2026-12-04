@@ -71,6 +71,8 @@ extension AITask {
              // no drain runs them.
              .chatTitle,
              .chatHistoryCompaction,
+             // Prof's note at 3:00: nobody asked for this one.
+             .profNightly,
              .transcriptFormatting,
              .podcastSpeakerIdentification,
              .podcastYouTubeMatching,
@@ -201,6 +203,8 @@ extension AITask {
         // is likely to be about; nothing else writes them, and a review
         // without them still runs.
         case .realtimeReviewPreparation,
+             // Prof's note: the briefing it sits under is posted without it.
+             .profNightly,
              .transcriptFormatting, .podcastSpeakerIdentification, .podcastYouTubeMatching,
              .journalArticleMatching, .paperNarrationPreparation, .paperTextToSpeechPreparation,
              .automaticAudioFiltering, .meetingActionItems, .sourceIdeaExtraction, .cardDrafting,

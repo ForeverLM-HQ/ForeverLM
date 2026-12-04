@@ -773,6 +773,12 @@
       "synced": false
     },
     {
+      "name": "learning.prof.nightly",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
       "name": "learning.prof.socraticTutor",
       "scope": "account",
       "synced": true,

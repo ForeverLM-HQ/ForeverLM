@@ -20,7 +20,8 @@ enum MacRealtimeVoice {
         // The synced row is hydrated into UserDefaults on the Mac.
         let controller = RealtimeVoiceController(
             platformAudio: MacRealtimeVoicePlatformAudio(),
-            readVoice: { Preferences.value(Prefs.ReadAloud.voiceModeVoice) }
+            readVoice: { Preferences.value(Prefs.ReadAloud.voiceModeVoice) },
+            readQuizStyle: { QuizStyle.current }
         )
         controller.onFinished = { finished in
             save(finished)

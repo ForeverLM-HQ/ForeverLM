@@ -24,6 +24,10 @@ enum AITask: String, CaseIterable, Codable, Identifiable, Sendable {
     /// so the chat stays inside its model's window. The raw value is the
     /// ledger label it always had.
     case chatHistoryCompaction = "chat_history_compaction"
+    /// Prof's note in the night on what is worth following up today
+    /// (`StudioViewModel.runProfNightly`), written at 3:00 with nobody
+    /// waiting on it.
+    case profNightly = "prof_nightly"
     case transcriptFormatting = "transcript_formatting"
     case podcastSpeakerIdentification = "podcast_speaker_identification"
     case podcastYouTubeMatching = "podcast_youtube_matching"

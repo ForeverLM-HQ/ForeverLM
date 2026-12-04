@@ -39,7 +39,7 @@ extension KnowledgeStore {
                    COALESCE(depth.fraction, 0), depth.reached_at,
                    COALESCE(hist.review_count, 0), hist.last_discussed,
                    COALESCE(depth.engaged, 0), sp.word_count,
-                   COALESCE(marks.annotation_count, 0)
+                   COALESCE(marks.annotation_count, 0), finished.finished_at
             FROM source_projection sp
             JOIN source_content sc ON sc.source_id = sp.id
             LEFT JOIN (
@@ -50,6 +50,14 @@ extension KnowledgeStore {
                 FROM source_activity_days
                 GROUP BY source_id
             ) depth ON depth.source_id = sp.id
+            -- Its own subquery: a second MAX beside depth's would change which
+            -- row depth's bare reached_at is read from.
+            LEFT JOIN (
+                SELECT source_id, MAX(last_activity_at) AS finished_at
+                FROM source_activity_days
+                WHERE completed_kinds != 0
+                GROUP BY source_id
+            ) finished ON finished.source_id = sp.id
             LEFT JOIN (
                 SELECT fss.source_id,
                        COUNT(DISTINCT fs.id) AS review_count,
@@ -94,7 +102,10 @@ extension KnowledgeStore {
                     wordCount: sqlite3_column_type(stmt, 12) == SQLITE_NULL ? nil : Int(sqlite3_column_int64(stmt, 12))
                 ),
                 chatDiscussedAt: chatDiscussed[id],
-                annotationCount: Int(sqlite3_column_int64(stmt, 13))
+                annotationCount: Int(sqlite3_column_int64(stmt, 13)),
+                lastFinishedAt: sqlite3_column_type(stmt, 14) == SQLITE_NULL
+                    ? nil
+                    : Date(timeIntervalSinceReferenceDate: sqlite3_column_double(stmt, 14))
             )
             guard let consumedAt = SourceConsumption.consumedAt(
                 signals,

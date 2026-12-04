@@ -48,6 +48,7 @@ struct LearningSettingsDetailView: View {
 
 private struct LearningChatSkillsSection: View {
     @PreferenceStorage(Prefs.Memory.profSocraticTutor) private var profUsesSocraticTutor
+    @PreferenceStorage(Prefs.Memory.profNightly) private var profWritesNightly
     @State private var editing: LearningChatSkill?
 
     var body: some View {
@@ -63,6 +64,13 @@ private struct LearningChatSkillsSection: View {
                 }
                 SettingsLayout.rowDivider
                 SettingsQuizStyleRow()
+                SettingsLayout.rowDivider
+                SettingsRow("Prof\u{2019}s nightly note", detail: "At 3:00 Prof writes what is worth following up today, on the Background model.") {
+                    Toggle("Prof\u{2019}s nightly note", isOn: $profWritesNightly)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("settings.skills.profNightly")
+                }
                 ForEach(LearningChatSkill.allCases) { skill in
                     SettingsLayout.rowDivider
                     SettingsRow(skill.title, detail: "/" + skill.rawValue) {

@@ -67,7 +67,8 @@ enum RealtimeVoiceMemoryCheck {
             parts.append("\(header)\n<cards>\n\(RealtimeVoiceCardReview.cardList(cards))\n</cards>")
         }
         parts.append("PART TWO, TODAY'S MEMORY REVIEW. Everything below is the typed review's tutor brief; the voice rules above win wherever it speaks of a screen, chips, typing or turn lines.")
-        parts.append(MemoryReviewTutoring.systemPrompt(briefing: review.briefing, localClockDescription: localClockDescription))
+        // nil: the voice controller adds the quiz style to every call.
+        parts.append(MemoryReviewTutoring.systemPrompt(briefing: review.briefing, localClockDescription: localClockDescription, quizStyle: nil))
         if review.history.contains(where: { $0.role == "user" }) {
             parts.append("""
             THE REVIEW SO FAR (earlier today, typed or spoken). Carry on from its last tutor line: do not open \

@@ -103,7 +103,7 @@ actor MobileReviewFoundationBrain: MobileReviewEngine {
             // The on-device context window is far smaller than Claude's, so trim
             // the source harder than the 60k the Claude brain allows.
             sourceText: String(trimmedText.prefix(12_000))
-        )
+        ) + (QuizStylePrompt.block(await MobileQuizStyle.read()) ?? "")
         session = LanguageModelSession(instructions: instructionText)
         return try await respond(to: "Begin the review now. Ask your first question.")
     }

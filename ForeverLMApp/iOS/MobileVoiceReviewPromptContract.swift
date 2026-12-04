@@ -8,7 +8,11 @@ import Foundation
 /// so the macOS unit-test target can verify the exact strings the iOS-only
 /// engine sends.
 enum MobileVoiceReviewPromptContract {
-    static func instructions(sourceTitle: String, topic: String, sourceText: String) -> String {
+    static func instructions(sourceTitle: String, topic: String, sourceText: String, quizStyle: String? = nil) -> String {
+        base(sourceTitle: sourceTitle, topic: topic, sourceText: sourceText) + (QuizStylePrompt.block(quizStyle) ?? "")
+    }
+
+    private static func base(sourceTitle: String, topic: String, sourceText: String) -> String {
         """
         You are ForeverLM's hands-free review tutor. The learner is driving, so keep every spoken line short, plain, and easy to say out loud.
 

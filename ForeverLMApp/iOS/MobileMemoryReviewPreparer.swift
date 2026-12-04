@@ -246,7 +246,8 @@ actor MobileMemoryReviewPreparer {
             task: .chat,
             system: MemoryReviewTutoring.systemPrompt(
                 briefing: briefing,
-                localClockDescription: MobileMemoryReviewViewModel.localClockDescription()
+                localClockDescription: MobileMemoryReviewViewModel.localClockDescription(),
+                quizStyle: await MobileQuizStyle.read()
             ),
             messages: [(role: "user", content: MemoryReviewTutoring.openingRequest(forBriefing: briefing))],
             maxTokens: MobileStreamingChat.responseTokenBudget,

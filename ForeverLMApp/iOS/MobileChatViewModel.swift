@@ -1054,7 +1054,7 @@ final class MobileChatViewModel: ObservableObject {
                 )
             }
             return Self.systemPrompt(source: source, sourceText: sourceText)
-        }.value
+        }.value + (await MobileQuizStyle.promptBlock())
         cachedSystemPrompt = prompt
         return prompt
     }

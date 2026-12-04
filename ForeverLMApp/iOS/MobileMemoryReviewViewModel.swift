@@ -425,10 +425,11 @@ final class MobileMemoryReviewViewModel: ObservableObject {
         grading = await MobileMemoryReviewGrading.load(for: review, catalog: catalog)
     }
 
-    private func systemPrompt(for review: MobileMemoryReviewRecord) -> String {
+    private func systemPrompt(for review: MobileMemoryReviewRecord) async -> String {
         MemoryReviewTutoring.systemPrompt(
             briefing: review.briefing ?? "",
-            localClockDescription: Self.localClockDescription()
+            localClockDescription: Self.localClockDescription(),
+            quizStyle: await MobileQuizStyle.read()
         )
     }
 

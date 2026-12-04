@@ -504,6 +504,8 @@ extension AITask {
              // A chat's title and its history summary, and review questions,
              // are written for every kind of source.
              .chatTitle, .chatHistoryCompaction, .realtimeReviewPreparation,
+             // Prof's night looks across the whole library.
+             .profNightly,
              .embedding, .sourceClassification,
              .paperNarrationPreparation, .paperTextToSpeechPreparation,
              .automaticAudioFiltering, .notebookNotesMerge,
@@ -594,7 +596,7 @@ extension AITask {
         case .courseLectureNaming: return Prompts.courseLectureNaming
         case .reviewGrading, .notebookNotesMerge, .mobileReview, .mobileVoiceAgent: return nil
         // Their prompts live beside the chat that asks for them.
-        case .chatTitle, .chatHistoryCompaction: return nil
+        case .chatTitle, .chatHistoryCompaction, .profNightly: return nil
         case .transcriptFormatting: return Prompts.readableYouTubeTranscriptFormatting
         case .podcastSpeakerIdentification: return Prompts.podcastSpeakerIdentification
         case .podcastYouTubeMatching: return Prompts.podcastYouTubeMatching

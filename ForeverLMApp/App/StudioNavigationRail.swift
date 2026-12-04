@@ -437,6 +437,7 @@ struct StudioNavigationRail: View {
         case .row(.library): libraryButton(compact: true)
         case .row(.plugins): pluginsButton(compact: true)
         case .row(.home): homeButton().appTourSpot(.home)
+        case .row(.prof): profButton(compact: true)
         case .row(.newChat), .row(.browser), .footer: EmptyView()
         case .shortcut(let shortcut): shortcutButton(shortcut, isSelected: shortcut == litShortcut)
         }
@@ -609,9 +610,8 @@ struct StudioNavigationRail: View {
                 VStack(spacing: 2) {
                     ForEach(topItems) { item in
                         switch item {
-                        case .newChat:
-                            newChatButton()
-                            profButton()
+                        case .newChat: newChatButton()
+                        case .prof: profButton(compact: false)
                         case .browser: browserButton()
                         case .home, .space, .memory, .library, .plugins: EmptyView()
                         }
@@ -875,15 +875,16 @@ struct StudioNavigationRail: View {
     /// learner's one standing conversation with a learning assistant, its
     /// day's briefing posted when the learner opens it. Lit while the thread
     /// is the chat on screen.
-    private func profButton() -> some View {
+    private func profButton(compact: Bool) -> some View {
         RailButtonRow(
             title: Prof.title,
-            assetImage: "BrandMark",
+            assetImage: StudioRailItem.prof.assetImage,
+            railItem: .prof,
             isSelected: sessionStore.activeSessionID == Prof.sessionID
                 && Self.isChatVisible(in: windowState),
-            help: "Prof: your learning assistant, with what is worth your attention today",
-            identifier: "studio.navigation.prof",
-            isCompact: false
+            help: "Prof: your assistant, with what is worth following up today",
+            identifier: compact ? "studio.navigation.prof.strip" : "studio.navigation.prof",
+            isCompact: compact
         ) {
             vm.inWindow(windowState) { vm.requestProf(in: windowState) }
         }
