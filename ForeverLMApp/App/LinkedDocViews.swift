@@ -128,10 +128,11 @@ struct LinkedDocView: View {
                 // browser's sign-ins never touch — so a doc converted a moment
                 // ago, or a site open in Brave, still asks here, once. Say so,
                 // or the second sign-in reads as the first one not having taken.
-                notice(Self.signInNotice(for: kind, profile: profile), systemImage: "person.crop.circle.badge.exclamationmark") {
+                notice(Self.signInNotice(for: kind, profile: profile), systemImage: "person.crop.circle") {
                     signInInBrowserButton
                     useAnotherAccountButton(kind: kind)
                 }
+                .help(Self.signInNoticeDetail(for: kind, profile: profile))
             } else if let loadNotice, let kind {
                 // A page that is late, or one WebKit gave up on. Left to itself
                 // the pane is white for the whole of WebKit's 60-second timeout
@@ -419,7 +420,7 @@ struct LinkedDocView: View {
             guard let url else { return }
             vm.openInBrowser(url, profileID: profile.id)
         } label: {
-            Text("Sign in in ForeverLM Browser")
+            Text("Sign In…")
                 .zoomedSystemFont(size: 11, weight: .medium)
                 .lineLimit(1)
         }
@@ -515,19 +516,32 @@ struct LinkedDocView: View {
         vm.openInBrowser(url, profileID: fresh.id)
     }
 
+    /// The notice's line: short enough to sit beside its two buttons in a
+    /// half-width pane. Which sign-in it uses is the hover's
+    /// (`signInNoticeDetail`); the full sentence on the bar was cut off
+    /// mid-word with its button (product owner, 2026-12-04: "looks bad").
     static func signInNotice(for kind: LinkedPageKind, profile: BrowserProfile) -> String {
+        switch kind {
+        case .googleDoc: return "Sign in to Google to see this doc"
+        case .claudeArtifact: return "Sign in to Claude to see this artifact"
+        case .codexSite: return "Sign in to ChatGPT to see this site"
+        case .foreverlmSite: return "This site's files have not reached this Mac yet"
+        }
+    }
+
+    static func signInNoticeDetail(for kind: LinkedPageKind, profile: BrowserProfile) -> String {
         let jar = profile.isLibrary
             ? "the Library profile's sign-in, shared with the Browser pane and separate from Brave's"
             : "the \(profile.name) profile's sign-in, separate from Brave's"
         switch kind {
         case .googleDoc:
-            return "Sign in to Google to open this Google Doc — it uses \(jar), not the Drive permission"
+            return "This page uses \(jar), not the Drive permission."
         case .claudeArtifact:
-            return "Sign in to Claude to open this artifact — it uses \(jar)"
+            return "This page uses \(jar)."
         case .codexSite:
-            return "Sign in to ChatGPT to open this site — it uses \(jar); another account is another profile, in the header's ⋯ menu"
+            return "This page uses \(jar). Another account is another profile."
         case .foreverlmSite:
-            return "This site is kept in your library; if it does not open, its files have not reached this Mac yet"
+            return "This site is kept in your library; it opens once its files reach this Mac."
         }
     }
 
@@ -557,8 +571,10 @@ struct LinkedDocView: View {
             Text(text)
                 .zoomedSystemFont(size: 11)
                 .lineLimit(1)
-            Spacer(minLength: 0)
-            trailing()
+                .truncationMode(.tail)
+            Spacer(minLength: 8)
+            HStack(spacing: 12) { trailing() }
+                .fixedSize()
         }
         .foregroundStyle(.secondary)
         .padding(.horizontal, 16)
