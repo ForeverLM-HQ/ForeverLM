@@ -416,11 +416,14 @@ extension StudioViewModel {
     /// Rename a linked doc from a title its web view reported. A Google Doc
     /// always follows Google's own name, so a rename made there shows here;
     /// any other kind only while the stored title is still the placeholder —
-    /// a name the writer chose wins.
+    /// a name the writer chose wins. A stored title that is itself a sign-in
+    /// page's ("Sign in - Google Accounts", taken before that page was known
+    /// as one) is no one's choice and gives way to the page's real name.
     func adoptLinkedDocTitle(_ artifactID: String, title: String) async {
         guard let artifact = artifacts.first(where: { $0.id == artifactID }),
               let kind = artifact.linkedKind,
-              artifact.namesItself || artifact.title == kind.placeholderTitle,
+              artifact.namesItself || artifact.title == kind.placeholderTitle
+                || LinkedPage.title(fromPageTitle: artifact.title, kind: kind) == nil,
               title != artifact.title else { return }
         await updateArtifact(artifactID: artifactID, title: title)
     }
