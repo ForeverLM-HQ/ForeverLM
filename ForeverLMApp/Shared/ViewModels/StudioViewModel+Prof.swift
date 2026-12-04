@@ -18,10 +18,10 @@ import Foundation
 enum Prof {
     /// The row's name (product owner, 2026-12-03: "let's call it Prof");
     /// its glyph is the ForeverLM mark ("just give it the foreverlm logo").
-    static let title = "Prof"
+    static let title = ProfThread.title
     /// The one thread. Fixed, so every Mac and every reopening lands on the
     /// same conversation instead of starting another.
-    static let sessionID = "foreverlm-prof"
+    static let sessionID = ProfThread.sessionID
     /// How far back "new in your library" looks.
     static let addedWindowDays = 7
     /// How far back a chat left open is worth a reminder, and how many of

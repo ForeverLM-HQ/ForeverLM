@@ -1299,11 +1299,19 @@ struct MobileNotebookSavedChatScreen: View {
                         }
                     }
             } else if isMissing {
-                ContentUnavailableView(
-                    "Chat Not Here",
-                    systemImage: "text.bubble",
-                    description: Text("This chat is no longer on this iPhone.")
-                )
+                if sessionID == ProfThread.sessionID {
+                    ContentUnavailableView(
+                        "Prof Starts on the Mac",
+                        systemImage: "graduationcap",
+                        description: Text("Open Prof once on your Mac. Its daily briefing and nightly note then show here.")
+                    )
+                } else {
+                    ContentUnavailableView(
+                        "Chat Not Here",
+                        systemImage: "text.bubble",
+                        description: Text("This chat is no longer on this iPhone.")
+                    )
+                }
             } else {
                 ProgressView()
             }

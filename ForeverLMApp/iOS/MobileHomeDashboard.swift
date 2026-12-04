@@ -375,6 +375,8 @@ struct MobileHomeDrawer: View {
     private struct Place: Identifiable {
         let title: String
         let symbol: String
+        /// An image from the asset catalog drawn in place of `symbol`.
+        var asset: String? = nil
         let route: MobileShellRoute
         let identifier: String
         var id: String { identifier }
@@ -382,6 +384,15 @@ struct MobileHomeDrawer: View {
 
     private var places: [Place] {
         var places = [
+            // Prof's thread as the Mac posts it, the day's briefing and the
+            // overnight note: read here, answered on the Mac.
+            Place(
+                title: ProfThread.title,
+                symbol: "graduationcap",
+                asset: "BrandMark",
+                route: .savedChat(sessionID: ProfThread.sessionID, title: ProfThread.title),
+                identifier: "home.drawer.prof"
+            ),
             Place(title: "Notebooks", symbol: MobileNotebookGlyph.symbolName, route: .notebooks(.all), identifier: "home.drawer.notebooks"),
             Place(title: "Library", symbol: "books.vertical", route: .library, identifier: "home.drawer.library"),
             Place(title: "To Read", symbol: "bookmark", route: .toRead, identifier: "home.drawer.toRead"),
@@ -417,9 +428,18 @@ struct MobileHomeDrawer: View {
                     ForEach(places) { place in
                         Button { open(place.route) } label: {
                             HStack(spacing: 18) {
-                                Image(systemName: place.symbol)
-                                    .font(.system(size: placeGlyphSize))
-                                    .frame(width: placeGlyphSize * 1.45)
+                                Group {
+                                    if let asset = place.asset {
+                                        Image(asset)
+                                            .resizable()
+                                            .scaledToFit()
+                                            .frame(width: placeGlyphSize, height: placeGlyphSize)
+                                    } else {
+                                        Image(systemName: place.symbol)
+                                            .font(.system(size: placeGlyphSize))
+                                    }
+                                }
+                                .frame(width: placeGlyphSize * 1.45)
                                 Text(place.title)
                                     .font(.system(size: placeSize, weight: .medium))
                                     .lineLimit(1)

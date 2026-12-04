@@ -84,6 +84,13 @@ struct CohortSourceBrief: Equatable, Sendable {
     }
 }
 
+/// Prof's one thread (the Mac's `Prof`): its id and name, the same on every
+/// device, so the iPhone opens the thread the Mac posts into.
+enum ProfThread {
+    static let sessionID = "foreverlm-prof"
+    static let title = "Prof"
+}
+
 /// How the learner likes to be quizzed (`memory.quiz_style`, the Mac's
 /// `QuizStyle`), as every tutor is told it: the Mac's chats, the phone's
 /// memory review and both devices' voice mode use this one wording.
