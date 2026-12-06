@@ -35,7 +35,7 @@ extension ReviewSessionManager {
         }
         // The row reads "In progress" from the first question, and Take Quiz
         // comes back to this chat.
-        request.recorded(sessionID, state.progress(sessionID: sessionID))
+        request.recorded(sessionID, (courseQuiz ?? state).progress(sessionID: sessionID))
     }
 
     /// Picks a quiz back up in a reopened chat: the grader attaches again

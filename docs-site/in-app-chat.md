@@ -7,6 +7,10 @@ title: In-App Chat
 
 The Chat panel lets you review sources inside ForeverLM instead of opening Claude, ChatGPT, Gemini, Grok, or Edison Scientific. It uses the chat model you choose in **Settings → Chat**, run through OpenRouter, so you can keep the whole learning loop in one app while still choosing which model processes your data.
 
+## Prof
+
+Prof is your standing conversation on Mac and iPhone. Opening it again keeps the same messages and review progress. Its overnight briefing stays available even before you have replied.
+
 ## What Chat does
 
 Use in-app Chat when you want to:

@@ -514,7 +514,7 @@ extension StudioViewModel {
             guard let self else { return }
             let briefing = await profBriefing()
             pendingProf = briefing
-            if reviewSessionLinks.isEmpty { await loadReviewSessionLinks() }
+            await loadReviewSessionLinks()
             if reviewSessionLinks.contains(where: { Prof.isSessionID($0.id) }) {
                 inWindow(window) { self.requestResumeReviewSession(Prof.sessionID) }
             } else {

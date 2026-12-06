@@ -118,17 +118,20 @@ extension KnowledgeStore {
         return ReviewSessionRecord(id: id, title: trimmedTitle, url: trimmedURL, createdAt: createdAt, status: "external_link", sourceIDs: sourceIDs)
     }
 
-    func loadReviewSessionLinks() throws -> [ReviewSessionRecord] {
+    func loadReviewSessionLinks(sessionID: String? = nil) throws -> [ReviewSessionRecord] {
         var links: [ReviewSessionRecord] = []
-        let sourceIDsBySessionID = try reviewSessionSourceIDsBySessionID()
-        try query("""
+        let sourceIDsBySessionID = try reviewSessionSourceIDsBySessionID(sessionID: sessionID)
+        try queryBind("""
             SELECT fs.id, fs.topic, fs.summary, fs.started_at, fs.status, fs.source_ids,
                    fs.overall_score, fs.exchange_count, fs.model_provider, fs.model_id, fs.goal_id, fs.team_id,
                    h.hidden_at
             FROM review_sessions fs
             LEFT JOIN hidden_review_sessions h ON h.session_id = fs.id
+            \(sessionID == nil ? "" : "WHERE fs.id = ?")
             ORDER BY fs.started_at DESC
-        """) { stmt in
+        """, bind: { stmt in
+            if let sessionID { bind(stmt, 1, sessionID) }
+        }) { stmt in
             guard let id = self.string(stmt, 0),
                   let title = self.string(stmt, 1),
                   let status = self.string(stmt, 4) else { return }
@@ -547,6 +550,9 @@ extension KnowledgeStore {
     /// (walkthrough-design.md, "the panel becomes a chat").
     @discardableResult
     func deleteReviewSessionIfNoRecordedConversation(_ sessionID: String) throws -> Bool {
+        // Prof is a persistent thread. Its dated briefing is useful before
+        // the learner has answered, including the row created overnight.
+        guard sessionID != ProfThread.sessionID else { return false }
         try exec("BEGIN IMMEDIATE")
         do {
             var shouldDelete = false

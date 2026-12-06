@@ -622,6 +622,15 @@ final class ReviewSessionManager {
             errorMessage = "Add a source before starting Chat."
             return
         }
+        if let fixedSessionID {
+            do {
+                if try await resumeExistingFixedSession(id: fixedSessionID, articles: articles,
+                    notebookScopeID: notebookScopeID, scriptedOpening: scriptedOpening) { return }
+            } catch {
+                errorMessage = "This conversation could not be opened. \(error.localizedDescription)"
+                return
+            }
+        }
         guard let config = await resolvedGenerationConfigOrShowError(for: mode) else { return }
         beginSendPreparationTraceIfNeeded()
         markSendPreparation("model")
@@ -682,7 +691,7 @@ final class ReviewSessionManager {
         // on another device converges on it instead of creating a twin.
         let id = fixedSessionID ?? UUID().uuidString
         do {
-            try await storage.createReviewSession(
+            let created = try await storage.createReviewSession(
                 id: id,
                 topic: trimmedTopic,
                 sourceIDs: persistedSessionSourceIDs,
@@ -699,6 +708,13 @@ final class ReviewSessionManager {
                 briefing: persistedBriefing,
                 chatKind: Self.createdChatKind(fixedSessionID: fixedSessionID, mode: mode)
             )
+            if !created {
+                guard try await resumeExistingFixedSession(id: id, articles: articles,
+                    notebookScopeID: notebookScopeID, scriptedOpening: scriptedOpening) else {
+                    throw KnowledgeStoreError.invalidData("This conversation changed while it was opening. Try again.")
+                }
+                return
+            }
             sessionID = id
             sessionActive = true
             beginSessionCostTracking()
@@ -715,6 +731,18 @@ final class ReviewSessionManager {
         } else {
             await generateQuestion(isFirst: true)
         }
+    }
+
+    /// The stored row is authoritative; a sidebar snapshot can lag a sync
+    /// or the nightly writer. Reuse it without creating another opening.
+    func resumeExistingFixedSession(id: String, articles: [StudioArticle], notebookScopeID: String?, scriptedOpening: String?) async throws -> Bool {
+        guard let existing = try await storage.loadReviewSession(id: id) else { return false }
+        let quizRequest = courseQuiz?.request
+        await resumeSession(existing, articles: articles, notebookScopeID: notebookScopeID, courseQuiz: quizRequest)
+        if sessionID == id, errorMessage == nil, chatMessages.isEmpty, let scriptedOpening {
+            await openWithScriptedMessage(scriptedOpening)
+        }
+        return true
     }
 
     /// The tutor a new chat starts with: its mode's, unless its id names a
@@ -1039,6 +1067,8 @@ final class ReviewSessionManager {
             )
             if persistedMemoryTargetIDs.isEmpty,
                !MemoryReviewSession.isMemorySession(session.id),
+               session.id != ProfThread.sessionID,
+               quizRequest == nil,
                try await storage.deleteReviewSessionIfNoRecordedConversation(session.id) {
                 endSession()
                 logger.info("Removed abandoned review session \(session.id, privacy: .public) with no recorded conversation.")
@@ -1072,7 +1102,9 @@ final class ReviewSessionManager {
             guard hasRecordedConversation
                 || !persistedMemoryTargetIDs.isEmpty
                 || playsWalkthrough
-                || MemoryReviewSession.isMemorySession(session.id) else {
+                || MemoryReviewSession.isMemorySession(session.id)
+                || session.id == ProfThread.sessionID
+                || quizRequest != nil else {
                 let deleted = try await storage.deleteReviewSessionIfNoRecordedConversation(session.id)
                 endSession()
                 if deleted {

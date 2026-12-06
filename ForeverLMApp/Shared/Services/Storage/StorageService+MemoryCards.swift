@@ -423,6 +423,7 @@ extension StorageService {
         try knowledgeStore().sourceIdsWithLinkedChatSession()
     }
 
+    @discardableResult
     func createReviewSession(
         id: String,
         topic: String,
@@ -439,8 +440,8 @@ extension StorageService {
         kind: ReviewSessionKind? = nil,
         briefing: String? = nil,
         chatKind: ChatKind? = nil
-    ) throws {
-        try knowledgeStore().createReviewSession(
+    ) throws -> Bool {
+        let created = try knowledgeStore().createReviewSession(
             id: id,
             topic: topic,
             sourceIDs: sourceIDs,
@@ -457,7 +458,8 @@ extension StorageService {
             briefing: briefing,
             chatKind: chatKind
         )
-        scheduleCloudKitSync(.soon)
+        if created { scheduleCloudKitSync(.soon) }
+        return created
     }
 
 }

@@ -422,6 +422,10 @@ extension StorageService {
         return outcome
     }
 
+    func loadReviewSession(id: String) throws -> ReviewSessionRecord? {
+        try knowledgeStore().loadReviewSessionLinks(sessionID: id).first
+    }
+
     func loadReviewSessionLinks() throws -> [ReviewSessionRecord] {
         try knowledgeStore().loadReviewSessionLinks()
     }

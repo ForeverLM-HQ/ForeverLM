@@ -195,6 +195,9 @@ struct ReviewSessionModelRoute: Equatable, Sendable {
 extension KnowledgeStore {
     // MARK: - Review Sessions
 
+    /// Returns false when this identity already exists. A replay never rewrites
+    /// its transcript, relationships, completion, or model metadata.
+    @discardableResult
     func createReviewSession(
         id: String,
         topic: String,
@@ -211,7 +214,7 @@ extension KnowledgeStore {
         kind: ReviewSessionKind? = nil,
         briefing: String? = nil,
         chatKind: ChatKind? = nil
-    ) throws {
+    ) throws -> Bool {
         let sourceIDsJSON = jsonString(from: sourceIDs)
         let cardIDsJSON = jsonString(from: cardIDs)
         // A memory review is a memory review by its id alone, so the column
@@ -222,6 +225,7 @@ extension KnowledgeStore {
             try execBind("""
                 INSERT INTO review_sessions (id, topic, started_at, status, overall_score, exchange_count, source_ids, card_ids, model_provider, model_id, model_effort, model_speed, goal_id, kind, briefing)
                 VALUES (?, ?, ?, 'active', NULL, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO NOTHING
             """) { stmt in
                 bind(stmt, 1, id)
                 bind(stmt, 2, topic)
@@ -235,6 +239,10 @@ extension KnowledgeStore {
                 bind(stmt, 10, goalID)
                 bind(stmt, 11, resolvedKind?.rawValue)
                 bind(stmt, 12, briefing)
+            }
+            guard sqlite3_changes(db) > 0 else {
+                try exec("COMMIT")
+                return false
             }
             try replaceReviewSessionSources(sessionID: id, sourceIDs: sourceIDs)
             try keepChatShapeForGeneration2(sessionID: id, kind: chatKind ?? (resolvedKind == .memory ? .memory : nil))
@@ -256,6 +264,7 @@ extension KnowledgeStore {
             }
             noteStoreChanged()
             try exec("COMMIT")
+            return true
         } catch {
             try? exec("ROLLBACK")
             throw error

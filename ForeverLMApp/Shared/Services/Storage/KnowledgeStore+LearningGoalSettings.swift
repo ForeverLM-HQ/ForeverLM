@@ -502,13 +502,16 @@ extension KnowledgeStore {
         }
     }
 
-    func reviewSessionSourceIDsBySessionID() throws -> [String: [String]] {
+    func reviewSessionSourceIDsBySessionID(sessionID: String? = nil) throws -> [String: [String]] {
         var result: [String: [String]] = [:]
-        try query("""
+        try queryBind("""
             SELECT session_id, source_id
             FROM review_session_sources
+            \(sessionID == nil ? "" : "WHERE session_id = ?")
             ORDER BY session_id, source_id
-        """) { stmt in
+        """, bind: { stmt in
+            if let sessionID { bind(stmt, 1, sessionID) }
+        }) { stmt in
             guard let sessionID = self.string(stmt, 0),
                   let sourceID = self.string(stmt, 1) else { return }
             result[sessionID, default: []].append(sourceID)

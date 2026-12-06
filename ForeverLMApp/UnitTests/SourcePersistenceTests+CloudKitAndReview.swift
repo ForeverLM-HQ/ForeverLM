@@ -1186,3 +1186,52 @@ extension SourcePersistenceTests {
         #expect(audioRoot.hasSuffix("/Audio"))
     }
 }
+
+
+extension SourcePersistenceTests {
+    @Test("Repeated session creation keeps the transcript, completion and relationships")
+    func repeatedSessionCreationKeepsExistingConversation() throws {
+        let store = try KnowledgeStore(inMemory: true)
+        let id = "stable-review"
+        #expect(try store.createReviewSession(id: id, topic: "Original", sourceIDs: [],
+            startedAt: Date(timeIntervalSinceReferenceDate: 100), modelProvider: "openrouter", modelID: "example-model"))
+        try store.addReviewExchange(sessionID: id, question: "Explain the mechanism", answer: "Existing answer",
+            evaluation: "Existing feedback", score: 0.8, knowledgeNote: nil, sourceRefs: [],
+            answeredAt: Date(timeIntervalSinceReferenceDate: 110))
+        try store.completeReviewSession(sessionID: id, overallScore: 0.8, summary: "Original summary",
+            endedAt: Date(timeIntervalSinceReferenceDate: 120))
+        _ = try store.setReviewSessionHidden(id, hidden: true)
+        let before = try #require(try store.loadReviewSessionForSync(id))
+        #expect(try !store.createReviewSession(id: id, topic: "Replacement", sourceIDs: ["new-source"],
+            cardIDs: ["new-card"], startedAt: Date(timeIntervalSinceReferenceDate: 200),
+            modelProvider: "other", modelID: "other-model", goalID: "other-goal", briefing: "Replacement briefing"))
+        let after = try #require(try store.loadReviewSessionForSync(id))
+        #expect(after.topic == before.topic)
+        #expect(after.status == before.status)
+        #expect(after.startedAt == before.startedAt)
+        #expect(after.endedAt == before.endedAt)
+        #expect(after.summary == before.summary)
+        #expect(after.sourceIDs == before.sourceIDs)
+        #expect(after.cardIDs == before.cardIDs)
+        #expect(after.goalID == before.goalID)
+        #expect(after.briefing == before.briefing)
+        #expect(after.modelID == before.modelID)
+        #expect(after.exchanges.count == 1)
+        #expect(after.exchanges.first?.userAnswer == "Existing answer")
+        #expect(try store.reviewSessionHiddenAt(sessionID: id) != nil)
+        #expect(try store.loadReviewSessionLinks(sessionID: id).count == 1)
+        #expect(try store.loadReviewSessionLinks(sessionID: "missing").isEmpty)
+    }
+
+    @Test("Prof's saved briefing survives before the learner's first answer")
+    func profBriefingIsNotAnAbandonedReview() throws {
+        let store = try KnowledgeStore(inMemory: true)
+        try store.createReviewSession(id: ProfThread.sessionID, topic: ProfThread.title, sourceIDs: [])
+        #expect(try !store.deleteReviewSessionIfNoRecordedConversation(ProfThread.sessionID))
+        try store.addReviewExchange(sessionID: ProfThread.sessionID, question: "Today's briefing", answer: "",
+            evaluation: "", score: nil, knowledgeNote: nil, sourceRefs: [], answeredAt: Date())
+        #expect(try !store.deleteReviewSessionIfNoRecordedConversation(ProfThread.sessionID))
+        #expect(try store.loadReviewSessionExchanges(sessionID: ProfThread.sessionID).count == 1)
+        #expect(try !store.createReviewSession(id: ProfThread.sessionID, topic: ProfThread.title, sourceIDs: []))
+    }
+}
