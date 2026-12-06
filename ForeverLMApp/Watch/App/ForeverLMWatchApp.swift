@@ -1,7 +1,7 @@
 import SwiftUI
 
 // ForeverLM on the Apple Watch: today's cards, Listen on the phone, and the
-// bout's clock. Everything comes from the iPhone app (`MobileWatchBridge`).
+// bout's clock and the quarter's plan. Everything comes from the iPhone app (`MobileWatchBridge`).
 
 @main
 struct ForeverLMWatchApp: App {
@@ -27,12 +27,14 @@ struct ForeverLMWatchApp: App {
 enum WatchRoute: Hashable {
     case cards
     case listen
+    case plan
 
     init?(url: URL) {
         guard url.scheme == "foreverlm-watch" else { return nil }
         switch url.host {
         case "cards": self = .cards
         case "listen": self = .listen
+        case "plan": self = .plan
         default: return nil
         }
     }
@@ -62,12 +64,16 @@ struct WatchHomeView: View {
                         detail: store.day.nowPlaying?.title ?? listenDetail
                     )
                 }
+                NavigationLink(value: WatchRoute.plan) {
+                    WatchHomeRow(symbol: "calendar", title: "Plan", detail: store.day.plan?.quarterTitle ?? "Open ForeverLM on your iPhone")
+                }
             }
             .navigationTitle("ForeverLM")
             .navigationDestination(for: WatchRoute.self) { route in
                 switch route {
                 case .cards: WatchCardsView()
                 case .listen: WatchListenView()
+                case .plan: WatchPlanView()
                 }
             }
         }

@@ -3,7 +3,7 @@ import Foundation
 
 // A sample day for screenshots and the Simulator, which has no iPhone to pair
 // with: `-foreverlm-watch-sample` loads it instead of talking to the phone.
-// `-foreverlm-watch-route cards|listen` opens a screen, and
+// `-foreverlm-watch-route cards|listen|plan` opens a screen, and
 // `-foreverlm-watch-reveal` shows the first card's back. The sources are real
 // public ones, as every product shot uses (never a learner's own library).
 
@@ -16,6 +16,7 @@ enum WatchSample {
         switch arguments[index + 1] {
         case "cards": return .cards
         case "listen": return .listen
+        case "plan": return .plan
         default: return nil
         }
     }
@@ -74,8 +75,37 @@ enum WatchSample {
                 WatchListenItem(sourceID: "sample-body", title: "The Body Electric", subtitle: "Robert O. Becker · Book", isToday: false),
             ],
             nowPlaying: WatchNowPlaying(sourceID: "sample-cell", title: cell, isPlaying: true, elapsed: 11 * 60 + 42, duration: 38 * 60 + 10, readAt: now),
-            updatedAt: now
+            updatedAt: now,
+            plan: plan(now: now)
         )
     }
+    private static func plan(now: Date) -> WatchPlan {
+        var calendar = Calendar(identifier: .iso8601)
+        calendar.timeZone = .current
+        let monday = calendar.dateInterval(of: .weekOfYear, for: now)!.start
+        return WatchPlan(quarterID: "plan-2026-q4", quarterTitle: "Q4 2026", exists: true,
+            objectives: ["Understand how cells communicate"],
+            weeks: [WatchPlanWeek(monday: monday, quarterID: "plan-2026-q4", label: "This week",
+                heading: "Week of November 30", deliverables: [
+                    WatchDeliverable(source: "Explain membrane voltage", text: "Explain membrane voltage", due: "Thu", isDone: false),
+                    WatchDeliverable(source: "Read the chapter", text: "Read the chapter", due: nil, isDone: true)
+                ])])
+    }
+
+    static func applying(_ command: WatchCommand, to day: WatchDay) -> WatchDay {
+        guard case .setDeliverable(let quarterID, let monday, let source, let done) = command,
+              let plan = day.plan else { return day }
+        var result = day
+        result.plan = WatchPlan(quarterID: plan.quarterID, quarterTitle: plan.quarterTitle, exists: plan.exists,
+            objectives: plan.objectives, weeks: plan.weeks.map { week in
+                WatchPlanWeek(monday: week.monday, quarterID: week.quarterID, label: week.label, heading: week.heading,
+                    deliverables: week.deliverables.map { item in
+                        WatchDeliverable(source: item.source, text: item.text, due: item.due,
+                            isDone: week.quarterID == quarterID && week.monday == monday && item.source == source ? done : item.isDone)
+                    })
+            })
+        return result
+    }
+
 }
 #endif

@@ -764,6 +764,7 @@ targets:
       - iOS/MobileLearningBoutTimer.swift
       # The Apple Watch app's link (Watch/): today's cards, Listen, the bout's clock.
       - iOS/MobileWatchBridge.swift
+      - iOS/MobileWatchPlan.swift
       - Watch/Shared/WatchBridgeMessages.swift
       # Shared thumbnail support used by the iPhone source browser.
       - Shared/Services/Storage/ImageCache.swift

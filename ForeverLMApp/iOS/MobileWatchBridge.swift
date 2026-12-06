@@ -17,6 +17,7 @@ import WatchConnectivity
 //   Siri queues (`MobileSiriCommand`), handled by the same code.
 // - The bout: the widget's snapshot (`MobileTodayWidgetSnapshotStore`), which
 //   `MobileLearningBoutTimer` writes; End Break is the timer's own.
+// - Plan: the quarter's Page, read and saved through `MobileSpaceStore`.
 
 @MainActor
 final class MobileWatchBridge: NSObject {
@@ -56,7 +57,8 @@ final class MobileWatchBridge: NSObject {
             vm.$isPlaying.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             vm.$currentItem.map { $0?.id }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             vm.$items.map(\.count).removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
-            vm.$scheduleItems.map { _ in () }.eraseToAnyPublisher()
+            vm.$scheduleItems.map { _ in () }.eraseToAnyPublisher(),
+            NotificationCenter.default.publisher(for: .mobileReplicaDidChange).map { _ in () }.eraseToAnyPublisher()
         )
         .sink { [weak self] in self?.scheduleRefresh() }
         .store(in: &cancellables)
@@ -142,6 +144,15 @@ final class MobileWatchBridge: NSObject {
             )
         }
 
+        let plan: WatchPlan?
+        let planError: String?
+        do {
+            plan = try await makePlan(now: now)
+            planError = nil
+        } catch {
+            plan = nil
+            planError = error.localizedDescription
+        }
         return WatchDay(
             dayKey: dayKey,
             sittingKey: sittingKey,
@@ -149,8 +160,35 @@ final class MobileWatchBridge: NSObject {
             bout: bout,
             listen: Array(listen),
             nowPlaying: nowPlaying,
-            updatedAt: now
+            updatedAt: now,
+            plan: plan,
+            planError: planError
         )
+    }
+
+    /// Ticks a deliverable as the phone's Plan place does: over the revision
+    /// read, read again once if sync moved the Page meanwhile.
+    private func setDeliverable(quarterID: String, monday: Date, source: String, done: Bool) async throws {
+        guard let quarter = PlanQuarter(id: quarterID) else { throw MobileSpaceError.notFound }
+        let store = MobileSpaceStore.shared
+        let calendar = PlanQuarterWeeks.weekCalendar()
+        let line = PlanDeliverable(source: source, text: source, objective: nil, due: nil, isDone: !done)
+        for attempt in 0..<2 {
+            let body = try await store.body(of: quarter.id)
+            let next = await Task.detached(priority: .utility) {
+                PlanWeekDeliverables.setting(line, done: done, weekOf: monday, in: body.markdown,
+                                             quarter: quarter, calendar: calendar)
+            }.value
+            guard let next else {
+                throw MobileSpaceError.refused("This deliverable has changed in the plan.")
+            }
+            do {
+                try await store.saveBody(next, of: quarter.id, expectedRevision: body.revision)
+                return
+            } catch MobileSpaceError.conflict where attempt == 0 {
+                continue
+            }
+        }
     }
 
     // MARK: Grades
@@ -193,11 +231,18 @@ final class MobileWatchBridge: NSObject {
 
     // MARK: Commands
 
-    private func perform(_ command: WatchCommand) async {
+    private func perform(_ command: WatchCommand) async -> String? {
         let vm = MobileAudioReviewViewModel.shared
         switch command {
         case .refresh:
-            return
+            return nil
+        case .setDeliverable(let quarterID, let monday, let source, let done):
+            do {
+                try await setDeliverable(quarterID: quarterID, monday: monday, source: source, done: done)
+                return nil
+            } catch {
+                return error.localizedDescription
+            }
         case .play(let sourceID, let title):
             MobileSiriCommandCenter.shared.enqueue(.playSource(title, sourceID: sourceID))
         case .pause:
@@ -208,12 +253,13 @@ final class MobileWatchBridge: NSObject {
             MobileSiriCommandCenter.shared.enqueue(MobileSiriCommand(action: .stopPlayback))
         case .endBreak:
             await MobileLearningBoutTimer.shared.endBreak()
-            return
+            return nil
         }
         // The app's window takes a queued command too; whichever comes first
         // takes it, and the other finds nothing waiting. Woken in the
         // background there may be no window, so the bridge does not wait.
         await vm.handlePendingSiriCommandIfNeeded()
+        return nil
     }
 }
 
@@ -247,13 +293,15 @@ extension MobileWatchBridge: WCSessionDelegate {
             return
         }
         Task { @MainActor in
-            await self.perform(command)
+            let failure = await self.perform(command)
             // Let a play or pause land before the day is read back.
             if command != .refresh {
                 try? await Task.sleep(for: .milliseconds(400))
             }
             let day = await self.makeDay()
-            replyHandler(WatchBridge.encode(day).map { [WatchBridge.dayKey: $0] } ?? [:])
+            var reply: [String: Any] = WatchBridge.encode(day).map { [WatchBridge.dayKey: $0] } ?? [:]
+            if let failure { reply[WatchBridge.errorKey] = failure }
+            replyHandler(reply)
         }
     }
 }

@@ -112,7 +112,16 @@ final class WatchStore: NSObject, ObservableObject {
     }
 
     func send(_ command: WatchCommand) {
-        guard let session, session.activationState == .activated else { return }
+        #if DEBUG
+        if WatchSample.isOn {
+            day = WatchSample.applying(command, to: day)
+            return
+        }
+        #endif
+        guard let session, session.activationState == .activated else {
+            if command != .refresh { commandError = "Your iPhone is not connected yet." }
+            return
+        }
         guard session.isReachable else {
             if command != .refresh {
                 commandError = "Your iPhone is out of reach."
@@ -123,10 +132,13 @@ final class WatchStore: NSObject, ObservableObject {
         isSending = true
         session.sendMessage([WatchBridge.commandKey: data]) { reply in
             let day = WatchBridge.decode(WatchDay.self, from: reply[WatchBridge.dayKey])
+            let failure = (reply[WatchBridge.errorKey] as? String)
+                ?? (day == nil ? "Your iPhone returned an unreadable update. Update ForeverLM on your iPhone." : nil)
             Task { @MainActor in
                 self.isSending = false
-                self.commandError = nil
+                self.commandError = failure
                 if let day { self.apply(day) }
+                if command != .refresh { WKInterfaceDevice.current().play(failure == nil ? .click : .failure) }
             }
         } errorHandler: { error in
             Task { @MainActor in

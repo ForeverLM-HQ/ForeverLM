@@ -2059,6 +2059,12 @@ An assistant reads the quarter's plan with `get_plan` (`create: true` makes it f
 
 **Plan** is in the Space's list, under All: the year's quarters, with arrows in the list's header to step through years, and a tap on a quarter to open its plan, made from the same template the first time. A plan you write on the iPhone is the same Page as on your Mac. Planning with the chat is on the Mac.
 
+## On Apple Watch
+
+Open **Plan** in ForeverLM on your watch to see this week's and next week's deliverables, followed by the quarter's objectives. At the weekend, next week comes first. Tap a deliverable to check or uncheck it in the same quarter Page on your iPhone and Mac. Your iPhone must be reachable to save a checkmark; a failed save shows its error on the watch.
+
+The last plan stays readable without the phone nearby. Calendar time blocks are in the watch's Calendar app.
+
 ## On the web
 
 The [Web Library](/web-library) has no Plan place: quarter plans you have made are among your Pages, where you can read and edit them.

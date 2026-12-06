@@ -23,6 +23,8 @@ struct WatchDay: Codable, Equatable, Sendable {
     let listen: [WatchListenItem]
     let nowPlaying: WatchNowPlaying?
     let updatedAt: Date
+    var plan: WatchPlan? = nil
+    var planError: String? = nil
 
     static let empty = WatchDay(dayKey: "", sittingKey: "", cards: [], bout: nil, listen: [], nowPlaying: nil, updatedAt: .distantPast)
 }
@@ -73,6 +75,50 @@ struct WatchNowPlaying: Codable, Equatable, Sendable {
     let readAt: Date
 }
 
+// MARK: The plan
+
+/// The quarter's plan Page (`PlanQuarter`) as the wrist reads it: the
+/// quarter's objectives, and what this week and the next are to
+/// deliver (`PlanWeekDeliverables`, the task lines under the Page's Weeks).
+struct WatchPlan: Codable, Equatable, Sendable {
+    /// `plan-2026-q4`.
+    let quarterID: String
+    /// "Q4 2026".
+    let quarterTitle: String
+    /// The quarter's plan Page has been made.
+    let exists: Bool
+    let objectives: [String]
+    /// The week to look at first, then the other: this week, or next week once
+    /// the weekend has come.
+    let weeks: [WatchPlanWeek]
+}
+
+struct WatchPlanWeek: Codable, Equatable, Identifiable, Sendable {
+    /// The week's Monday, as the plan's weeks are read (`PlanQuarterWeeks.weekCalendar`).
+    let monday: Date
+    /// The quarter whose Page holds the week, which its Thursday decides.
+    let quarterID: String
+    /// "This week" or "Next week".
+    let label: String
+    /// "Week of December 7".
+    let heading: String
+    let deliverables: [WatchDeliverable]
+
+    var id: Date { monday }
+}
+
+struct WatchDeliverable: Codable, Equatable, Identifiable, Sendable {
+    /// The line's own text after its task box, which is how a tick finds it.
+    let source: String
+    /// Plain words.
+    let text: String
+    /// "Thu", when the line names a day.
+    let due: String?
+    let isDone: Bool
+
+    var id: String { source }
+}
+
 /// Forgot or Remembered on the watch. Sent with `transferUserInfo`, which the
 /// system keeps until the phone takes it, so a card answered with the phone
 /// out of reach is still written.
@@ -93,12 +139,14 @@ enum WatchCommand: Codable, Equatable, Sendable {
     case resume
     case stop
     case endBreak
+    case setDeliverable(quarterID: String, monday: Date, source: String, done: Bool)
 }
 
 enum WatchBridge {
     static let dayKey = "day"
     static let gradeKey = "grade"
     static let commandKey = "command"
+    static let errorKey = "error"
 
     static func encode<T: Encodable>(_ value: T) -> Data? {
         try? PropertyListEncoder().encode(value)
