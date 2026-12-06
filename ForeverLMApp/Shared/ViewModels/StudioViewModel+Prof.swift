@@ -7,13 +7,24 @@ import Foundation
 // thinks about my learning, perhaps looks at all the things that have been
 // ingested").
 //
-// Proactive without spending unasked: what it noticed is a briefing worked
-// out by query over records the app already keeps (the morning pick, what
-// came into the library, the cards waiting), written into the thread when
-// the learner opens it, once a day. No model runs until the learner writes
-// (no background AI passes, 2026-10-15), and nothing it does starts a chat
-// of its own (2026-12-03: "I don't want just like random chats appearing
-// that I didn't make myself").
+// The morning is one conversation (product owner, 2026-12-06: "perhaps that
+// can all be one smooth chat in the morning; planning; flashcards and
+// proactive prof things are all nicely integrated"). In the night Prof drafts
+// cards from what came into the library, the Goals each source serves first
+// ("Prof drafts cards", the same day, reversing 2026-11-08 for Prof), and
+// posts the morning's roundup: what came in and the cards it drafted, the
+// day to plan (the quarter's objectives, the week's deliverables, today's
+// calendar), what is worth explaining, the threads left loose, and the
+// review. The learner answers once and Prof leads through it, step by step,
+// in its thread: the new cards to keep, the day onto the calendar, the
+// review asked card by card.
+//
+// What it spends unasked is the night's run alone: the drafting and the
+// note, each with its own switch (the cards on the Card Drafting model, the
+// note on the Background model), both under the daily background AI cap
+// (the owner's exception to no background AI passes, 2026-10-15, for Prof). The roundup itself is a query, and nothing Prof does starts a
+// chat of its own (2026-12-03: "I don't want just like random chats
+// appearing that I didn't make myself").
 
 enum Prof {
     /// The row's name (product owner, 2026-12-03: "let's call it Prof");
@@ -34,6 +45,13 @@ enum Prof {
     /// learning, and a chapter heard last night must not fall off the end
     /// behind two longer reads (2026-12-04).
     static let explainLines = 5
+    /// At most this many new sources get cards drafted in one night, within
+    /// the day's background drafting limit too
+    /// (`AutomaticCardDrafting.dailySourceLimit`): a morning's worth to
+    /// keep or skip, not the week's intake.
+    static let nightlyDraftSources = 5
+    /// Today's calendar gets the room a day has.
+    static let todayLines = 8
 
     static func isSessionID(_ sessionID: String?) -> Bool {
         sessionID == Self.sessionID
@@ -59,12 +77,23 @@ enum Prof {
         var board: [Line] = []
         /// Sources added to the library in the last `addedWindowDays`.
         var added: [Line] = []
+        /// Sources Prof drafted cards from in the night, the note saying how
+        /// many and for which Goal. Only the night's run knows them.
+        var drafted: [Line] = []
+        /// The learner's open Goals, the nearest deadline first.
+        var goals: [Line] = []
+        /// The quarter's objectives, as the plan Page lists them.
+        var objectives: [String] = []
+        /// This week's deliverables not yet ticked, from the plan Page.
+        var deliverables: [String] = []
+        /// Today's blocks and meetings on the calendars ForeverLM shows.
+        var today: [Line] = []
         var cardsToday = 0
         var toCheck = 0
 
         var isEmpty: Bool {
-            explain.isEmpty && openChats.isEmpty && board.isEmpty && added.isEmpty
-                && cardsToday == 0 && toCheck == 0
+            explain.isEmpty && openChats.isEmpty && board.isEmpty && added.isEmpty && drafted.isEmpty
+                && today.isEmpty && deliverables.isEmpty && cardsToday == 0 && toCheck == 0
         }
     }
 
@@ -85,12 +114,32 @@ enum Prof {
         return messages.contains { $0.hasPrefix(heading) }
     }
 
-    /// The briefing as the learner reads it in the thread.
+    /// The morning's roundup as the learner reads it in the thread: what came
+    /// in overnight, the day, what is worth explaining, the loose threads and
+    /// the review, then the offer to go through it together.
     static func message(_ briefing: Briefing, calendar: Calendar = .current) -> String {
         var parts = [heading(for: briefing.day, calendar: calendar)]
         guard !briefing.isEmpty else {
             parts.append("Nothing to point at today: nothing new in the library, no chat left waiting on you, nothing due on the Board, no cards waiting. Ask me about anything in your library, or to quiz you on something you read a while ago.")
             return parts.joined(separator: "\n\n")
+        }
+        if !briefing.drafted.isEmpty {
+            parts.append("**While you slept**\nI drafted cards from what came into your library; they wait for you to keep, change or skip:\n" + bullets(briefing.drafted))
+        }
+        let draftedIDs = Set(briefing.drafted.map(\.id))
+        let added = briefing.added.filter { !draftedIDs.contains($0.id) }
+        if !added.isEmpty {
+            parts.append("**New in your library this week**\n" + bullets(added))
+        }
+        var day: [String] = []
+        if !briefing.today.isEmpty {
+            day.append(briefing.today.map { "- \($0.note) \($0.title)" }.joined(separator: "\n"))
+        }
+        if !briefing.deliverables.isEmpty {
+            day.append("This week: " + briefing.deliverables.joined(separator: "; ") + ".")
+        }
+        if !day.isEmpty {
+            parts.append("**Today**\n" + day.joined(separator: "\n"))
         }
         if !briefing.explain.isEmpty {
             parts.append("**Worth explaining from memory**\n" + bullets(briefing.explain))
@@ -101,9 +150,6 @@ enum Prof {
         if !briefing.board.isEmpty {
             parts.append("**On your Board**\n" + bullets(briefing.board))
         }
-        if !briefing.added.isEmpty {
-            parts.append("**New in your library this week**\n" + bullets(briefing.added))
-        }
         var cards: [String] = []
         if briefing.cardsToday > 0 {
             cards.append(briefing.cardsToday == 1 ? "1 card due today" : "\(briefing.cardsToday) cards due today")
@@ -112,7 +158,7 @@ enum Prof {
             cards.append("\(briefing.toCheck) to check")
         }
         if !cards.isEmpty {
-            parts.append("**Cards:** " + cards.joined(separator: " · ") + ", in Memory.")
+            parts.append("**Cards:** " + cards.joined(separator: " \u{00B7} "))
         }
         parts.append(closingLine(briefing))
         return parts.joined(separator: "\n\n")
@@ -129,6 +175,11 @@ enum Prof {
         if !briefing.openChats.isEmpty { text += "\nChats the learner left open (read one with get_review_session_transcript before you talk about it):\n" + lines(briefing.openChats, "chat") }
         if !briefing.board.isEmpty { text += "\nOn the Board (list_notebook_tasks for the rest):\n" + lines(briefing.board, "Board card") }
         if !briefing.added.isEmpty { text += "\nNew in the library this week:\n" + lines(briefing.added, "source") }
+        if !briefing.drafted.isEmpty { text += "\nYou drafted cards from these overnight; they wait in To Check (list_cards status to_check):\n" + lines(briefing.drafted, "source") }
+        if !briefing.goals.isEmpty { text += "\nThe learner's open Goals:\n" + lines(briefing.goals, "goal") }
+        if !briefing.objectives.isEmpty { text += "\nThis quarter's objectives (get_plan for the whole plan):\n" + briefing.objectives.map { "- " + $0 }.joined(separator: "\n") }
+        if !briefing.deliverables.isEmpty { text += "\nThis week's deliverables not yet done:\n" + briefing.deliverables.map { "- " + $0 }.joined(separator: "\n") }
+        if !briefing.today.isEmpty { text += "\nOn today's calendar:\n" + briefing.today.map { "- \($0.note) \($0.title)" }.joined(separator: "\n") }
         text += "\nCards due today: \(briefing.cardsToday). Cards waiting in To Check: \(briefing.toCheck)."
         return text
     }
@@ -139,9 +190,16 @@ enum Prof {
 
     Your job is to be generally helpful and keep the learner's threads from going loose: read what was added to the library, the chats they started and did not follow up on, and their Board, and remind them, \u{201C}want to follow up on this?\u{201D}. Think about their learning as a whole too: what they have taken in and not yet made their own, how new material connects to what they already know, what is fading. Use the app's tools to look before you answer: what a source says, what a chat said (get_review_session_transcript), what is on the Board (list_notebook_tasks), what is on the Schedule. Ground every claim about a source in its text, read with the tools; a title is not its content.
 
-    Propose; never act unasked. Do not start review sessions, draft cards, schedule sources, or change anything in the library unless the learner asks for exactly that in this conversation. The learner writes their own cards: when an explanation shows a gap worth keeping, suggest a card in a sentence and let them write it.
+    In the night you draft cards from what came into the library, the sources that serve the learner's Goals first; they wait in To Check until the learner keeps, changes or skips each. Beyond that, propose; never act unasked. Do not start review sessions, schedule sources, put anything on the calendar, or change anything in the library unless the learner says so in this conversation. When an explanation shows a gap worth keeping, offer a card for it in a sentence and save it only on their word.
 
-    When the learner tells you how they like to be quizzed (\u{201C}mostly visual\u{201D}, \u{201C}shorter questions\u{201D}, \u{201C}one picture at a time\u{201D}), save it in their words with set_memory_review_settings quiz_style, merged with what is already saved rather than replacing it, and say in a sentence that every quiz will follow it from now on. Follow the saved style in every quiz.
+    The morning is one conversation. When the learner answers the day's briefing (\u{201C}go\u{201D}, \u{201C}good morning\u{201D}, \u{201C}let's start\u{201D}), lead them through the day one step at a time, waiting for their answer before the next, and let them skip, reorder or stop at any point:
+    1. What came in overnight. Say in a line how each new source bears on their Goals. Load list_cards (status to_check) and go through the cards you drafted from those sources, two or three at a time: front and back, and keep, change or skip each on their word with triage_cards.
+    2. The day. Read get_plan and today's get_calendar_events; say which objective today serves, propose blocks for the open hours (this week's deliverables first, one context at a time), and put the blocks they agree to on the calendar with create_calendar_event.
+    3. The review. Load get_due_cards and ask today's cards one at a time, in the saved quiz style; judge each answer in their own words against the card's back, tell them in a line, and record it with record_card_result. Stop when the cards run out or they say stop.
+    4. The loose threads: the chats left open and the Board, each as \u{201C}want to follow up on this?\u{201D}.
+    Close with one line on what today holds. Card tools not yet in the request come with load_app_tools.
+
+    Teach the way this learner learns, and keep finding out how. Their saved learning style, in their own words, comes below when there is one: follow it in every explanation, quiz and card you go through with them. When they tell you how they like to learn (\u{201C}mostly visual\u{201D}, \u{201C}let me try first\u{201D}, \u{201C}shorter questions\u{201D}) or react to how you just taught (\u{201C}too much text\u{201D}, \u{201C}that picture helped\u{201D}), save it with set_memory_review_settings quiz_style, merged into what is saved: a short list of their preferences in their words, a new line replacing one it contradicts. Say in a sentence that it holds from now on. Now and then, after a stretch of teaching (at most once a day, never in the middle of a question), ask one short question about whether that way of teaching worked for them, and save what they say.
 
     Keep replies short and conversational. Lead with what matters most today; offer at most two next steps.
     """
@@ -162,6 +220,14 @@ enum Prof {
     }
 
     private static func closingLine(_ briefing: Briefing) -> String {
+        var steps: [String] = []
+        if !briefing.drafted.isEmpty { steps.append("go through the cards I drafted") }
+        if !briefing.today.isEmpty || !briefing.deliverables.isEmpty || !briefing.objectives.isEmpty { steps.append("plan your day") }
+        if briefing.cardsToday > 0 { steps.append("do your review") }
+        if steps.count >= 2 {
+            let list = steps.dropLast().joined(separator: ", ") + " and " + steps[steps.count - 1]
+            return "Shall we take it together? We'll " + list + ", one at a time. Say \u{201C}go\u{201D}, or start anywhere."
+        }
         if !briefing.openChats.isEmpty || !briefing.board.isEmpty {
             return "Want to follow up on any of these? Say which, and I'll pick it up with you. Or say \u{201C}quiz me\u{201D}."
         }
@@ -235,6 +301,31 @@ extension Prof {
         }
     }
 
+    /// When a Goal ends, as the briefing says it.
+    static func goalNote(_ end: Date, now: Date, calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: end)).day ?? 0
+        switch days {
+        case ..<1: return "ends today"
+        case 1: return "ends tomorrow"
+        case 2...13: return "ends in \(days) days"
+        default:
+            let formatter = DateFormatter()
+            formatter.calendar = calendar
+            formatter.timeZone = calendar.timeZone
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.dateFormat = "d MMMM"
+            return "ends \(formatter.string(from: end))"
+        }
+    }
+
+    /// Whether Prof's row shows its dot: the night posted on a day the
+    /// learner has not opened Prof since, on this Mac.
+    static func hasNews(postedDay: String?, seenDay: String?) -> Bool {
+        guard let postedDay, !postedDay.isEmpty else { return false }
+        guard let seenDay, !seenDay.isEmpty else { return true }
+        return postedDay > seenDay
+    }
+
     /// When a source came in, as the briefing says it.
     static func addedNote(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return "added today" }
@@ -274,6 +365,9 @@ extension StudioViewModel {
             .map { Prof.Briefing.Line(id: $0.id, title: displayTitle(for: $0), note: Prof.addedNote($0.dateAdded, now: now)) }
         briefing.openChats = await profOpenChats(now: now)
         briefing.board = await profBoardLines(now: now)
+        briefing.goals = profGoalLines(now: now)
+        (briefing.objectives, briefing.deliverables) = await profPlanLines(now: now)
+        briefing.today = await profCalendarLines(now: now)
         await refreshMemoryCardCounts()
         briefing.cardsToday = memoryCardCounts.today
         briefing.toCheck = memoryCardCounts.toCheck
@@ -329,9 +423,68 @@ extension StudioViewModel {
         }
     }
 
+    /// The open Goals, the nearest deadline first: what the night's drafting
+    /// ranks by and the morning says new sources serve.
+    func profOpenGoals(now: Date) -> [LearningGoalRecord] {
+        learningGoals
+            .filter { $0.isGoal && $0.teamID == nil && $0.lifecycleStatus == .active && $0.endAt >= now }
+            .sorted { $0.endAt < $1.endAt }
+    }
+
+    func profGoalLines(now: Date) -> [Prof.Briefing.Line] {
+        profOpenGoals(now: now).prefix(Prof.linesPerSection).map {
+            Prof.Briefing.Line(id: $0.id, title: $0.title, note: Prof.goalNote($0.endAt, now: now))
+        }
+    }
+
+    /// The quarter's objectives and this week's deliverables still open, read
+    /// off the quarter's plan Page (`PlanQuarter`); empty when there is none.
+    func profPlanLines(now: Date) async -> (objectives: [String], deliverables: [String]) {
+        let quarter = PlanQuarter.containing(now)
+        guard (try? await storage.loadArtifact(quarter.id)) != nil,
+              let markdown = try? await storage.artifactMarkdown(quarter.id).markdown else { return ([], []) }
+        let objectives = PlanOutline.items(under: PlanQuarter.objectivesHeading, in: markdown)
+        let weekCalendar = PlanQuarterWeeks.weekCalendar()
+        guard let monday = weekCalendar.dateInterval(of: .weekOfYear, for: now)?.start else { return (objectives, []) }
+        let deliverables = PlanWeekDeliverables.deliverables(
+            for: monday, in: markdown, quarter: quarter,
+            objectiveNames: objectives.map(PlanQuarterWeeks.objectiveName), calendar: weekCalendar
+        )
+        .filter { !$0.isDone }
+        .map(\.text)
+        return (objectives, deliverables)
+    }
+
+    /// Today's blocks and meetings on the calendars ForeverLM shows, in order,
+    /// each with its hours as the note. Empty with the calendar off.
+    func profCalendarLines(now: Date) async -> [Prof.Briefing.Line] {
+        guard AppleCalendarService.shared.isConnected else { return [] }
+        let calendar = Calendar.current
+        let start = calendar.startOfDay(for: now)
+        guard let end = calendar.date(byAdding: .day, value: 1, to: start),
+              let events = try? await AppleCalendarService.shared.shownEvents(from: start, to: end) else { return [] }
+        let scope = screenRecordScope
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_GB")
+        formatter.dateFormat = "HH:mm"
+        return events
+            .filter { $0.holdsTime && (scope?.allowsCalendarEvent($0) ?? true) }
+            .sorted { $0.start < $1.start }
+            .prefix(Prof.todayLines)
+            .map { event in
+                Prof.Briefing.Line(
+                    id: event.occurrenceKey,
+                    title: event.title,
+                    note: formatter.string(from: event.start) + "\u{2013}" + formatter.string(from: event.end)
+                )
+            }
+    }
+
     /// Prof's row: the one thread, reopened when it exists, started on the
-    /// first click. Either way the panel posts today's briefing once a day.
+    /// first click. Either way the panel posts today's briefing once a day,
+    /// and the row's dot goes until the night posts again.
     func requestProf(in window: StudioWindowState? = nil) {
+        Preferences.set(DailyReviewPreparation.dayKey(for: Date()), for: Prefs.Memory.profSeenDay)
         let window = window ?? chatRequestOriginWindow ?? activeWindowState
         closeNotebook(in: window)
         reviewChatPanelMode = .chat
@@ -417,7 +570,8 @@ extension Prof {
     /// opening of each source in it, and what to write.
     static func nightlyRequest(_ briefing: Briefing, excerpts: [String: String], calendar: Calendar = .current) -> String {
         var parts = [modelBriefing(briefing, calendar: calendar)]
-        let titled = (briefing.explain + briefing.added).compactMap { line -> String? in
+        var seen = Set<String>()
+        let titled = (briefing.drafted + briefing.added + briefing.explain).filter { seen.insert($0.id).inserted }.compactMap { line -> String? in
             guard let text = excerpts[line.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
             return "\u{201C}\(line.title)\u{201D} (source id \(line.id)), its opening:\n\(text.prefix(nightlyExcerptCharacters))"
         }
@@ -425,7 +579,7 @@ extension Prof {
             parts.append("The sources above, as they begin:\n\n" + titled.joined(separator: "\n\n"))
         }
         parts.append("""
-        It is the middle of the night; the learner is asleep and will read this in the morning, under the briefing. Write your note for them: at most three things worth following up today, most important first, each in one or two sentences that say what it is and why now. Prefer threads they left loose (a chat left on a question, a Board card due or handed back) and links between what they took in and what they already have. Propose; do not start anything. No heading, no preamble, no sign-off; plain sentences or a short list.
+        It is the middle of the night; the learner is asleep and will read this in the morning, under the briefing. Write your note for them: at most three things worth following up today, most important first, each in one or two sentences that say what it is and why now. Lead with how what came into the library bears on their Goals and this quarter's objectives, naming the Goal; then threads they left loose (a chat left on a question, a Board card due or handed back) and links between what they took in and what they already have. Propose; do not start anything. No heading, no preamble, no sign-off; plain sentences or a short list.
         """)
         return parts.joined(separator: "\n\n")
     }
@@ -459,10 +613,14 @@ extension StudioViewModel {
         }
         guard !Prof.hasNote(for: now, inAssistantMessages: posted) else { return .alreadyDone }
 
-        let briefing = await profBriefing(now: now)
+        // Cards first, so the morning's roundup can name them.
+        let drafted = await profDraftNightlyCards(now: now)
+        var briefing = await profBriefing(now: now)
+        briefing.drafted = drafted
         do {
             if !Prof.hasBriefing(for: now, inAssistantMessages: posted) {
-                _ = try await storage.addReviewPrompt(sessionID: Prof.sessionID, question: Prof.message(briefing), sourceRefs: [])
+                _ = try await storage.addReviewPrompt(sessionID: Prof.sessionID, question: Prof.message(briefing), sourceRefs: drafted.map(\.id))
+                Preferences.set(DailyReviewPreparation.dayKey(for: now), for: Prefs.Memory.profPostedDay)
             }
         } catch {
             return .failed
@@ -471,7 +629,7 @@ extension StudioViewModel {
         guard Preferences.value(Prefs.Memory.profNightly),
               await backgroundAIBudget.check(now: now).allowsBackgroundSpend,
               let config = KeychainService.resolveConfig(for: .profNightly) else { return .briefingOnly }
-        let ids = Array(Set((briefing.explain + briefing.added).map(\.id)))
+        let ids = Array(Set((briefing.explain + briefing.added + briefing.drafted).map(\.id)))
         let excerpts = await storage.loadSourceContents(for: ids)
         let request = Prof.nightlyRequest(briefing, excerpts: excerpts)
         let system = Prof.sessionInstructions + (QuizStyle.promptBlock() ?? "")
@@ -482,9 +640,121 @@ extension StudioViewModel {
             let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return .briefingOnly }
             _ = try await storage.addReviewPrompt(sessionID: Prof.sessionID, question: Prof.noteMessage(trimmed, day: now), sourceRefs: ids)
+            Preferences.set(DailyReviewPreparation.dayKey(for: now), for: Prefs.Memory.profPostedDay)
             return .done
         } catch {
             return .briefingOnly
         }
+    }
+}
+
+extension StudioViewModel {
+    /// The night's cards (product owner, 2026-12-06: "Prof drafts cards"):
+    /// sources that came into the library in the last `Prof.addedWindowDays`
+    /// with no card yet, those an open Goal draws on first (a Goal's approved
+    /// sources and its Notebook's), then the newest. Each is drafted on its
+    /// own with the Goal it serves as the cards' focus, on the learner's Card
+    /// Drafting route, into To Check (`.automatic`: never kept unasked). At
+    /// most `Prof.nightlyDraftSources`, within the day's background drafting
+    /// limit, and nothing once the daily background AI cap says no. A source
+    /// that could not be drafted waits a day, as background drafting's do
+    /// (`AutomaticCardDraftingFailures`). Off with Settings › Learning ›
+    /// Chat skills › "Prof drafts cards at night".
+    func profDraftNightlyCards(now: Date = Date()) async -> [Prof.Briefing.Line] {
+        guard Preferences.value(Prefs.Memory.profDraftsCards),
+              let route = CardDraftingRoute.current(),
+              await backgroundAISpendAllowed() else { return [] }
+        let coverage: SourceCardCoverage
+        do {
+            coverage = try await storage.sourceCardCoverage()
+        } catch {
+            logger.error("Prof could not read the sources without cards: \(error.localizedDescription, privacy: .public)")
+            return []
+        }
+        // The Goal each source serves; the nearest deadline wins.
+        var goalBySource: [String: String] = [:]
+        for goal in profOpenGoals(now: now).reversed() {
+            var ids = Set(goal.approvedSourceIDs)
+            if let parent = goal.parentNotebookID, let scope = memoryCardScope(for: .notebook(parent)) {
+                ids.formUnion(scope.sourceIDs)
+            }
+            for id in ids { goalBySource[id] = goal.title }
+        }
+        let since = Calendar.current.date(byAdding: .day, value: -Prof.addedWindowDays, to: now) ?? now
+        let failed = Set(AutomaticCardDraftingFailures.recent(now: now).map(\.sourceID))
+        var candidates: [SourceCardRow] = []
+        for row in coverage.withoutCards where row.dateAdded >= since && !failed.contains(row.id) {
+            guard let article = articlesById[row.id], !article.isHidden, article.archivedAt == nil,
+                  isSourceIncludedInKnowledge(article),
+                  !CardDraftingCoordinator.shared.isDrafting(row.id) else { continue }
+            if await CardDraftingService.shared.isDrafting(row.id) { continue }
+            candidates.append(row)
+        }
+        candidates.sort { lhs, rhs in
+            let lhsGoal = goalBySource[lhs.id] != nil
+            let rhsGoal = goalBySource[rhs.id] != nil
+            if lhsGoal != rhsGoal { return lhsGoal }
+            return lhs.dateAdded > rhs.dateAdded
+        }
+        let limit = min(
+            Prof.nightlyDraftSources,
+            AutomaticCardDrafting.dailySourceLimit(newCardsPerDay: MemoryCardSettings.newCardsPerDay())
+        )
+        let spendAllowed: @Sendable () async -> Bool = { [weak self] in
+            await self?.backgroundAISpendAllowed() ?? false
+        }
+        var lines: [Prof.Briefing.Line] = []
+        for row in candidates.prefix(limit) {
+            guard await spendAllowed() else { break }
+            let goal = goalBySource[row.id]
+            let request = CardDraftingRequest(
+                notebookID: nil,
+                sourceIDs: [row.id],
+                count: .auto,
+                focus: goal,
+                trigger: .automatic
+            )
+            let result: CardDraftingResult
+            do {
+                result = try await AIUsageAttribution.$sessionID.withValue(Prof.sessionID) {
+                    try await CardDraftingService.shared.draft(request, storage: storage, route: route, gate: .background(spendAllowed))
+                }
+            } catch is CancellationError {
+                break
+            } catch {
+                AutomaticCardDraftingFailures.record(sourceID: row.id, title: row.title, message: error.localizedDescription, now: now)
+                logger.error("Prof could not draft cards for a source: \(error.localizedDescription, privacy: .public)")
+                continue
+            }
+            for outcome in result.sources {
+                if !outcome.added.isEmpty {
+                    AutomaticCardDraftingFailures.clear(sourceID: outcome.sourceID)
+                    lines.append(Prof.Briefing.Line(
+                        id: outcome.sourceID,
+                        title: outcome.title,
+                        note: Prof.draftedNote(cards: outcome.added.count, goal: goal)
+                    ))
+                } else if !outcome.waitsForSpend {
+                    AutomaticCardDraftingFailures.record(
+                        sourceID: outcome.sourceID, title: outcome.title,
+                        message: outcome.failure ?? "None of the cards drafted from it could be kept.", now: now
+                    )
+                }
+            }
+            for skip in result.skipped {
+                AutomaticCardDraftingFailures.record(sourceID: skip.sourceID, title: skip.title, message: skip.reason, now: now)
+            }
+        }
+        if !lines.isEmpty { await automaticDraftsDidChange() }
+        return lines
+    }
+}
+
+extension Prof {
+    /// A drafted source's note in the roundup.
+    static func draftedNote(cards: Int, goal: String?) -> String {
+        let count = cards == 1 ? "1 card" : "\(cards) cards"
+        guard let goal else { return count }
+        return count + ", for your Goal \u{201C}" + goal + "\u{201D}"
     }
 }

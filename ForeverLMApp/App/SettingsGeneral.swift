@@ -49,6 +49,7 @@ struct LearningSettingsDetailView: View {
 private struct LearningChatSkillsSection: View {
     @PreferenceStorage(Prefs.Memory.profSocraticTutor) private var profUsesSocraticTutor
     @PreferenceStorage(Prefs.Memory.profNightly) private var profWritesNightly
+    @PreferenceStorage(Prefs.Memory.profDraftsCards) private var profDraftsCards
     @State private var editing: LearningChatSkill?
 
     var body: some View {
@@ -56,7 +57,7 @@ private struct LearningChatSkillsSection: View {
             SettingsCard {
                 SettingsRow("Prof’s tutoring method") {
                     Picker("Prof’s tutoring method", selection: $profUsesSocraticTutor) {
-                        Text("Feynman teach-back").tag(false)
+                        Text("Explain first, then Socratic questions").tag(false)
                         Text("Jane Street Socratic tutor").tag(true)
                     }
                     .labelsHidden()
@@ -70,6 +71,13 @@ private struct LearningChatSkillsSection: View {
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .accessibilityIdentifier("settings.skills.profNightly")
+                }
+                SettingsLayout.rowDivider
+                SettingsRow("Prof drafts cards at night", detail: "From what came into your library, the sources your Goals draw on first, on your Card Drafting model. They wait in To Check for the morning.") {
+                    Toggle("Prof drafts cards at night", isOn: $profDraftsCards)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("settings.skills.profDraftsCards")
                 }
                 ForEach(LearningChatSkill.allCases) { skill in
                     SettingsLayout.rowDivider
@@ -648,7 +656,7 @@ struct SettingsQuizStyleRow: View {
     @FocusState private var focused: Bool
 
     var body: some View {
-        SettingsRow("How you like to be quizzed", detail: "Every quiz follows it. You can also tell Prof in a chat.") {
+        SettingsRow("How you like to learn", detail: "Prof and every quiz follow it. Tell Prof in its chat and it keeps this up to date.") {
             TextField("Quiz style", text: $draft, prompt: Text("Mostly visual: show me a figure, then ask about it"), axis: .vertical)
                 .labelsHidden()
                 .textFieldStyle(.roundedBorder)

@@ -206,7 +206,8 @@ extension MCPToolRegistry {
                 draftNudges: arguments["draft_nudges"] as? Bool,
                 morningExplanation: arguments["morning_explanation"] as? Bool,
                 quizStyle: arguments["quiz_style"] as? String,
-                profNightly: arguments["prof_nightly"] as? Bool
+                profNightly: arguments["prof_nightly"] as? Bool,
+                profDraftsCards: arguments["prof_drafts_cards"] as? Bool
             )
         default:
             return nil

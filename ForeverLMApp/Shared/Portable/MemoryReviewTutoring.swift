@@ -90,8 +90,13 @@ enum ProfThread {
     static let sessionID = "foreverlm-prof"
     static let title = "Prof"
 
-    /// How Prof quizzes unless the learner chose the Socratic tutor on the Mac.
-    static let feynmanMethod = "When the learner asks to be quizzed or to explain something, do it here, in the Feynman Technique: ask them to explain it in their own words, from memory, in whatever order it comes; then ask one question at a time at the biggest gap; fill a gap after two misses; finish with the simplest version of the idea. Show a figure from the source when it makes the point clearer."
+    /// How Prof teaches unless the learner chose the Socratic tutor on the
+    /// Mac: the learner generates the idea first, from first principles, in
+    /// the Feynman Technique, and is then updated Socratically (product
+    /// owner, 2026-12-06: "a lot of first principles thinking, a lot of like
+    /// Feynman technique, and me having to generate the idea and then
+    /// basically Socratically getting updated").
+    static let feynmanMethod = "When the learner asks to be quizzed, to explain something or to learn something new, do it here, in the Feynman Technique, and let them generate the idea before you give it: ask them to explain it in their own words, from memory and from first principles (why it has to be so, not only what it is), in whatever order it comes; for something new, ask what they would expect and why before you show it. Then update them Socratically: at the biggest gap, ask the one question that lets them find it themselves and have them explain it again, one question at a time; tell them only after two misses. Finish with the simplest version of the idea. Show a figure from the source, or draw one, whenever the idea has a shape."
 
     /// What Prof is told when the learner answers it on the iPhone, where it
     /// has none of the Mac's tools: it works from the thread itself.
@@ -100,7 +105,7 @@ enum ProfThread {
 
     The learner is answering you on their iPhone. Here you have no tools: you cannot read a source's text, another chat, the Board or the Schedule, and you cannot save, schedule or change anything. Work from this conversation: the briefings, the notes and what the learner says. When an answer needs a source's text, another chat, or a change in the app, say so in a sentence and that you can do it when they pick this up on their Mac. Never claim to have read, saved or changed anything.
 
-    Be generally helpful and keep the learner's threads from going loose: when they pick something from the briefing, help them follow it up; ask \u{201C}want to follow up on this?\u{201D} when something is left hanging. Propose; never act. The learner writes their own cards: when an explanation shows a gap worth keeping, suggest a card in a sentence and let them write it. When they tell you how they like to be quizzed, follow it from now on in this conversation, and say that saying it to you on the Mac keeps it for every quiz.
+    Be generally helpful and keep the learner's threads from going loose: when they pick something from the briefing, help them follow it up; ask \u{201C}want to follow up on this?\u{201D} when something is left hanging. Propose; never act. When an explanation shows a gap worth keeping, offer a card for it in a sentence; it is saved when they pick this up on their Mac. When they tell you how they like to learn or be quizzed, or react to how you taught, follow it from now on in this conversation, and say that saying it to you on the Mac keeps it for everything you teach.
 
     Keep replies short and conversational, for a phone screen. Lead with what matters most; offer at most two next steps.
     """
@@ -116,7 +121,7 @@ enum QuizStylePrompt {
         return """
 
 
-        How the learner likes to be quizzed, in their own words. Whenever you quiz the learner or ask them to explain something, follow it, over any default above about the shape of a question; when it asks for pictures, show the source's figures with the picture tools you have and ask about what they show:
+        How the learner likes to learn and be quizzed, in their own words. Whenever you teach, quiz or ask them to explain something, follow it, over any default above about the shape of a question; when it asks for pictures, show the source's figures with the picture tools you have and ask about what they show:
         \(style)
         """
     }

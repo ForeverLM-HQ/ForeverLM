@@ -29,6 +29,7 @@ extension MCPDataStore {
             "morning_explanation": MemoryCardSettings.startsMorningWithExplanation(),
             "quiz_style": QuizStyle.current,
             "prof_nightly": Preferences.value(Prefs.Memory.profNightly),
+            "prof_drafts_cards": Preferences.value(Prefs.Memory.profDraftsCards),
             "prepare_daily": DailyReviewPreparation.isEnabled,
             "ready_by_hour": DailyReviewPreparation.hour,
             "scope": [
@@ -39,6 +40,7 @@ extension MCPDataStore {
                 "morning_explanation": "your account",
                 "quiz_style": "your account",
                 "prof_nightly": "your account",
+                "prof_drafts_cards": "your account",
                 "prepare_daily": "your account",
                 "ready_by_hour": "this Mac",
             ],
@@ -103,14 +105,15 @@ extension MCPDataStore {
         draftNudges: Bool? = nil,
         morningExplanation: Bool? = nil,
         quizStyle: String? = nil,
-        profNightly: Bool? = nil
+        profNightly: Bool? = nil,
+        profDraftsCards: Bool? = nil
     ) async throws -> String {
         let given: [Any?] = [
             budgetMinutes, prepareDaily, readyByHour, newCardsPerDay, autoDraftCards, draftNudges, morningExplanation, quizStyle,
-            profNightly,
+            profNightly, profDraftsCards,
         ]
         guard given.contains(where: { $0 != nil }) else {
-            throw MCPError.invalidInput("Pass budget_minutes, new_cards_per_day, auto_draft_cards, draft_nudges, morning_explanation, quiz_style, prof_nightly, prepare_daily, ready_by_hour, or several; nothing to change.")
+            throw MCPError.invalidInput("Pass budget_minutes, new_cards_per_day, auto_draft_cards, draft_nudges, morning_explanation, quiz_style, prof_nightly, prof_drafts_cards, prepare_daily, ready_by_hour, or several; nothing to change.")
         }
         if let quizStyle, quizStyle.trimmingCharacters(in: .whitespacesAndNewlines).count > QuizStyle.maximumLength {
             throw MCPError.invalidInput("quiz_style must be at most \(QuizStyle.maximumLength) characters.")
@@ -159,6 +162,10 @@ extension MCPDataStore {
             if let profNightly, profNightly != Preferences.value(Prefs.Memory.profNightly) {
                 Preferences.set(profNightly, for: Prefs.Memory.profNightly)
                 changed.append("prof_nightly")
+            }
+            if let profDraftsCards, profDraftsCards != Preferences.value(Prefs.Memory.profDraftsCards) {
+                Preferences.set(profDraftsCards, for: Prefs.Memory.profDraftsCards)
+                changed.append("prof_drafts_cards")
             }
             if let prepareDaily, prepareDaily != DailyReviewPreparation.isEnabled {
                 // The switch's side effects, exactly as the pane's toggle has
