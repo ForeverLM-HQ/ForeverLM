@@ -318,18 +318,37 @@ enum MobileRealtimeVoicePick {
 
     /// The pick this phone last saw, kept beside the account row.
     static var lastSeen: String? {
-        UserDefaults.standard.string(forKey: key.name)
+        MobileAccountStringCopy.lastSeen(key)
     }
 
     static func remember(_ voice: String?) {
-        if let voice {
-            UserDefaults.standard.set(voice, forKey: key.name)
+        MobileAccountStringCopy.remember(voice, for: key)
+    }
+
+    static func read() async -> String? {
+        await MobileAccountStringCopy.read(key, wait: wait)
+    }
+}
+
+/// A text account row read on the phone without waiting on iCloud: the row
+/// is asked with a short wait, and when it does not answer in time the copy
+/// this phone last saw is used; a late answer still lands in that copy for
+/// next time. The copy sits under the row's own name in this phone's
+/// defaults, the one place here that reaches them by name.
+enum MobileAccountStringCopy {
+    static func lastSeen(_ key: AccountKey<String?>) -> String? {
+        UserDefaults.standard.string(forKey: key.name)
+    }
+
+    static func remember(_ value: String?, for key: AccountKey<String?>) {
+        if let value {
+            UserDefaults.standard.set(value, forKey: key.name)
         } else {
             UserDefaults.standard.removeObject(forKey: key.name)
         }
     }
 
-    static func read() async -> String? {
+    static func read(_ key: AccountKey<String?>, wait: Duration) async -> String? {
         let once = OSAllocatedUnfairLock(initialState: false)
         let claim: @Sendable () -> Bool = {
             once.withLock { claimed in
@@ -340,16 +359,16 @@ enum MobileRealtimeVoicePick {
         return await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
             Task.detached {
                 do {
-                    let voice = try await MobileModelPreferenceStore.shared.valueOrDefault(for: key)
-                    remember(voice)
-                    if claim() { continuation.resume(returning: voice) }
+                    let value = try await MobileModelPreferenceStore.shared.valueOrDefault(for: key)
+                    remember(value, for: key)
+                    if claim() { continuation.resume(returning: value) }
                 } catch {
-                    if claim() { continuation.resume(returning: lastSeen) }
+                    if claim() { continuation.resume(returning: lastSeen(key)) }
                 }
             }
             Task.detached {
                 try? await Task.sleep(for: wait)
-                if claim() { continuation.resume(returning: lastSeen) }
+                if claim() { continuation.resume(returning: lastSeen(key)) }
             }
         }
     }
@@ -363,41 +382,8 @@ enum MobileQuizStyle {
     private static let key = Prefs.Memory.quizStyle
     private static let wait: Duration = .milliseconds(1500)
 
-    static var lastSeen: String? {
-        UserDefaults.standard.string(forKey: key.name)
-    }
-
-    private static func remember(_ style: String?) {
-        if let style {
-            UserDefaults.standard.set(style, forKey: key.name)
-        } else {
-            UserDefaults.standard.removeObject(forKey: key.name)
-        }
-    }
-
     static func read() async -> String? {
-        let once = OSAllocatedUnfairLock(initialState: false)
-        let claim: @Sendable () -> Bool = {
-            once.withLock { claimed in
-                defer { claimed = true }
-                return !claimed
-            }
-        }
-        return await withCheckedContinuation { (continuation: CheckedContinuation<String?, Never>) in
-            Task.detached {
-                do {
-                    let style = try await MobileModelPreferenceStore.shared.valueOrDefault(for: key)
-                    remember(style)
-                    if claim() { continuation.resume(returning: style) }
-                } catch {
-                    if claim() { continuation.resume(returning: lastSeen) }
-                }
-            }
-            Task.detached {
-                try? await Task.sleep(for: wait)
-                if claim() { continuation.resume(returning: lastSeen) }
-            }
-        }
+        await MobileAccountStringCopy.read(key, wait: wait)
     }
 
     /// The tutor's instruction, with its leading blank lines, or "".
