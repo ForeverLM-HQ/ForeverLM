@@ -245,19 +245,11 @@ struct MobileAccountWall: View {
                     }
                     .frame(height: 44)
                 } else {
+                    // Nothing under the button: the wall is the mark, the
+                    // tagline, the title and Continue with Apple (product
+                    // owner, 2026-12-06, removing the "needs the Mac" line).
                     MobileSignInGate(onSignedIn: onSignedIn)
                         .frame(maxWidth: 320)
-
-                    // One line, said before anything else: the phone alone has
-                    // no library (product owner, 2026-11-13: "Please just say
-                    // that it needs the Mac"; 2026-12-06: less text under the
-                    // button).
-                    Text("Works with ForeverLM on your Mac.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 320)
-                        .accessibilityIdentifier("account.wall.needsMac")
                 }
             }
         }
