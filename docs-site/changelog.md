@@ -33,6 +33,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.0.29 (build 347) — 2026-12-06
+
+**Highlights:**
+
+- **Prof reopens the same conversation.** Opening Prof again, including a briefing prepared overnight, keeps the saved messages and progress instead of failing with a duplicate-session error.
+- **Reviews and course quizzes keep their place.** Starting an existing review resumes its saved conversation and quiz progress.
+
 ## 1.0.28 (build 346) — 2026-12-06
 
 **Highlights:**

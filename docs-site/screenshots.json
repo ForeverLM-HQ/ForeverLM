@@ -2,7 +2,7 @@
   "schema_version": 1,
   "capture_standard": {
     "theme": "dark",
-    "macos_window_pixels": "2880x1800",
+    "macos_window_pixels": "2604x1800",
     "notes": "Capture the app window only, with stable seeded content and no personal data."
   },
   "assets": [
@@ -11,9 +11,9 @@
       "source": "ForeverLMApp/Screenshots/macOS/01_studio.png",
       "view": "macOS Studio Notebooks home",
       "pages": ["/index", "/macos-app", "/studio"],
-      "captured_at_version": "1.0.28",
+      "captured_at_version": "1.0.29",
       "theme": "dark",
-      "pixels": "2880x1800"
+      "pixels": "2604x1800"
     }
   ],
   "coverage_targets": [
