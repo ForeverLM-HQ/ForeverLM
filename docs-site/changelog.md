@@ -36,7 +36,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 ## 1.0.29 (build 347) — 2026-12-06
 
 **Highlights:**
-
 - **Prof reopens the same conversation.** Opening Prof again, including a briefing prepared overnight, keeps the saved messages and progress instead of failing with a duplicate-session error.
 - **Reviews and course quizzes keep their place.** Starting an existing review resumes its saved conversation and quiz progress.
 
