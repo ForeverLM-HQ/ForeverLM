@@ -6,7 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **The morning's explanation is Prof's.** The morning reminder now opens Prof, and Memory's button is **Explain One With Prof**: the pick to explain from memory waits in Prof's thread, and no "This morning: …" chat of its own is made in your chats any more.
 - **The iPhone says it works with the Mac app.** The sign-in screen, the empty library (with a link to get ForeverLM for Mac), the Add Sources sheet and a source that has no text yet now say plainly that ForeverLM on your Mac adds your sources and prepares their text, and that they reach the phone through iCloud.
 - **The iPhone opens straight to Home on a first launch.** The full-screen "Get started while iCloud syncs" page is gone: the library arrives in the background, and the sync line above the player on every screen says how far it is.
 - **The iPhone asks which voice ForeverLM should speak in, once.** Before your first voice conversation, when no voice has been picked on any device, you choose one of the ten and tap **Start Talking**. It never asks in the car.
@@ -33,6 +32,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.0.30 (build 348) — 2026-12-06
+
+**Highlights:**
+- **The morning's explanation is Prof's.**
+
+- **The morning's explanation is Prof's.** The morning reminder now opens Prof, and Memory's button is **Explain One With Prof**: the pick to explain from memory waits in Prof's thread, and no "This morning: …" chat of its own is made in your chats any more.
 
 ## 1.0.29 (build 347) — 2026-12-06
 
