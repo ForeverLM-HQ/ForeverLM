@@ -289,12 +289,13 @@ struct MemoryPane: View {
                         .help("A Feynman review of everything you read, discussed and wrote this past week")
                         .accessibilityIdentifier("memory.pane.weekReview")
                         // The morning's pick, on the learner's click only:
-                        // nothing opens it for them (2026-12-03).
+                        // nothing opens it for them (2026-12-03). It waits
+                        // in Prof's thread, not a chat of its own (2026-12-06).
                         if offersMorningExplanation {
-                            MemoryReviewButton(title: "Explain One From Memory", kind: .quiet) {
-                                vm.inWindow(windowState) { vm.requestMorningExplanation(in: windowState) }
+                            MemoryReviewButton(title: "Explain One With Prof", kind: .quiet) {
+                                vm.inWindow(windowState) { vm.requestProf(in: windowState) }
                             }
-                            .help("A Feynman chat on one source ForeverLM picks: yesterday's reading, or a kept source whose cards are fading")
+                            .help("Prof's thread, where this morning's pick to explain from memory waits: yesterday's reading, or a kept source whose cards are fading")
                             .accessibilityIdentifier("memory.pane.morningExplanation")
                         }
                     }

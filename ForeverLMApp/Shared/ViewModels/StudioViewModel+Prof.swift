@@ -623,7 +623,7 @@ extension StudioViewModel {
     /// then the note. Reads and writes the stored thread, so it runs with
     /// no window open on Prof; an open Prof shows both when next opened.
     func runProfNightly(now: Date = Date()) async -> ProfNightlyOutcome {
-        if reviewSessionLinks.isEmpty { await loadReviewSessionLinks() }
+        await loadReviewSessionLinks()
         guard reviewSessionLinks.contains(where: { Prof.isSessionID($0.id) }) else { return .notStarted }
         let posted: [String]
         do {
