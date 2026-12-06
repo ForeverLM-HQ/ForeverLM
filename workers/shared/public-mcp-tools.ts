@@ -541,6 +541,9 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // switch sync, the hour and the receipts are this Mac's.
   "get_memory_review_settings",
   "set_memory_review_settings",
+  // Prof's morning is worked out from the Mac's own records: its Goals, plan
+  // Page, Calendar, Board, chats and card schedule.
+  "get_prof_morning",
   // A source's cards to check live in its private draft deck, a Markdown body
   // in the Mac's library the hosted account cannot write, and what the learner
   // kept or skipped is the app's own synced preference row; a kept card is a

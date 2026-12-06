@@ -196,6 +196,8 @@ extension MCPToolRegistry {
             )
         case "get_memory_review_settings":
             return try await store.getMemoryReviewSettings()
+        case "get_prof_morning":
+            return try await store.getProfMorning()
         case "set_memory_review_settings":
             return try await store.setMemoryReviewSettings(
                 budgetMinutes: arguments["budget_minutes"] as? Int,

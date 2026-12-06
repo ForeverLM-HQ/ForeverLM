@@ -215,6 +215,26 @@ enum Prof {
         return instructions + "\n\n" + method + "\nIf the learner explicitly starts another tutoring method, follow their choice for that lesson."
     }
 
+    /// What an assistant outside the app is told when it runs Prof's
+    /// morning on its own model over MCP (`get_prof_morning`; product owner,
+    /// 2026-12-06: "this stuff can also go to codex; as long as it has these
+    /// same instructions that prof has ... so i can decide to spend my codex
+    /// usage credits"): what differs out there, then Prof's own instructions,
+    /// method and the learner's saved style, word for word.
+    static var outsideInstructions: String {
+        var text = outsidePreamble + "\n\n" + sessionInstructions
+        if let style = QuizStyle.promptBlock() { text += "\n\n" + style }
+        return text
+    }
+
+    static var outsidePreamble: String { """
+    You are running Prof's morning for this learner here, on this client's own model, so the conversation spends this client's allowance and not the learner's ForeverLM AI credit. Everything after this paragraph is what ForeverLM's own Prof is told: follow it as Prof would, with these differences.
+    - The day's briefing is in this answer (`briefing`, with the ids its tools take in `briefing_for_you`), not posted in a thread. Open with it, short, and end by offering to take the morning together.
+    - Every tool the instructions name is one of ForeverLM's tools here; load_app_tools is not needed. This conversation stays in this client: ForeverLM's Prof thread does not see it.
+    - The night's cards. When `draft_now` lists sources (Prof's own night drafting is off, or left them), offer to draft their cards here as step 1: read each source with get_source_content, write their cards the way the learner's style asks and save_card_drafts describes, and save them with save_card_drafts so they wait in To Check; then go through them with the learner as Prof would its own. \(Prompts.sourceCardSetRule)
+    - Do the work on this client's model. Never call ForeverLM's paid tools (draft_cards and the like) for what you can do here, and when the learner wants this client to do Prof's work instead of the app, say that set_memory_review_settings prof_drafts_cards and prof_nightly turn the app's own night spend off (`in_app_spend` says what is on).
+    """ }
+
     private static func bullets(_ items: [Briefing.Line]) -> String {
         items.map { "- \u{201C}\($0.title)\u{201D}: \($0.note)" }.joined(separator: "\n")
     }
@@ -649,6 +669,43 @@ extension StudioViewModel {
 }
 
 extension StudioViewModel {
+    /// A source Prof would draft cards from, with the Goal it serves.
+    struct ProfDraftCandidate: Sendable {
+        let row: SourceCardRow
+        let goal: String?
+    }
+
+    /// The sources that came in this week and have no cards yet, the ones
+    /// serving a Goal first (the nearest deadline names it), then the newest:
+    /// what the night drafts from, and what an outside assistant running
+    /// Prof's morning on its own model is offered (`get_prof_morning`).
+    func profDraftCandidates(now: Date, skippingFailed: Bool) async throws -> [ProfDraftCandidate] {
+        let coverage = try await storage.sourceCardCoverage()
+        var goalBySource: [String: String] = [:]
+        for goal in profOpenGoals(now: now).reversed() {
+            var ids = Set(goal.approvedSourceIDs)
+            if let parent = goal.parentNotebookID, let scope = memoryCardScope(for: .notebook(parent)) {
+                ids.formUnion(scope.sourceIDs)
+            }
+            for id in ids { goalBySource[id] = goal.title }
+        }
+        let since = Calendar.current.date(byAdding: .day, value: -Prof.addedWindowDays, to: now) ?? now
+        let failed = skippingFailed ? Set(AutomaticCardDraftingFailures.recent(now: now).map(\.sourceID)) : []
+        var candidates: [ProfDraftCandidate] = []
+        for row in coverage.withoutCards where row.dateAdded >= since && !failed.contains(row.id) {
+            guard let article = articlesById[row.id], !article.isHidden, article.archivedAt == nil,
+                  isSourceIncludedInKnowledge(article),
+                  !CardDraftingCoordinator.shared.isDrafting(row.id) else { continue }
+            if await CardDraftingService.shared.isDrafting(row.id) { continue }
+            candidates.append(ProfDraftCandidate(row: row, goal: goalBySource[row.id]))
+        }
+        candidates.sort { lhs, rhs in
+            if (lhs.goal != nil) != (rhs.goal != nil) { return lhs.goal != nil }
+            return lhs.row.dateAdded > rhs.row.dateAdded
+        }
+        return candidates
+    }
+
     /// The night's cards (product owner, 2026-12-06: "Prof drafts cards"):
     /// sources that came into the library in the last `Prof.addedWindowDays`
     /// with no card yet, those an open Goal draws on first (a Goal's approved
@@ -664,37 +721,12 @@ extension StudioViewModel {
         guard Preferences.value(Prefs.Memory.profDraftsCards),
               let route = CardDraftingRoute.current(),
               await backgroundAISpendAllowed() else { return [] }
-        let coverage: SourceCardCoverage
+        let candidates: [ProfDraftCandidate]
         do {
-            coverage = try await storage.sourceCardCoverage()
+            candidates = try await profDraftCandidates(now: now, skippingFailed: true)
         } catch {
             logger.error("Prof could not read the sources without cards: \(error.localizedDescription, privacy: .public)")
             return []
-        }
-        // The Goal each source serves; the nearest deadline wins.
-        var goalBySource: [String: String] = [:]
-        for goal in profOpenGoals(now: now).reversed() {
-            var ids = Set(goal.approvedSourceIDs)
-            if let parent = goal.parentNotebookID, let scope = memoryCardScope(for: .notebook(parent)) {
-                ids.formUnion(scope.sourceIDs)
-            }
-            for id in ids { goalBySource[id] = goal.title }
-        }
-        let since = Calendar.current.date(byAdding: .day, value: -Prof.addedWindowDays, to: now) ?? now
-        let failed = Set(AutomaticCardDraftingFailures.recent(now: now).map(\.sourceID))
-        var candidates: [SourceCardRow] = []
-        for row in coverage.withoutCards where row.dateAdded >= since && !failed.contains(row.id) {
-            guard let article = articlesById[row.id], !article.isHidden, article.archivedAt == nil,
-                  isSourceIncludedInKnowledge(article),
-                  !CardDraftingCoordinator.shared.isDrafting(row.id) else { continue }
-            if await CardDraftingService.shared.isDrafting(row.id) { continue }
-            candidates.append(row)
-        }
-        candidates.sort { lhs, rhs in
-            let lhsGoal = goalBySource[lhs.id] != nil
-            let rhsGoal = goalBySource[rhs.id] != nil
-            if lhsGoal != rhsGoal { return lhsGoal }
-            return lhs.dateAdded > rhs.dateAdded
         }
         let limit = min(
             Prof.nightlyDraftSources,
@@ -704,9 +736,10 @@ extension StudioViewModel {
             await self?.backgroundAISpendAllowed() ?? false
         }
         var lines: [Prof.Briefing.Line] = []
-        for row in candidates.prefix(limit) {
+        for candidate in candidates.prefix(limit) {
             guard await spendAllowed() else { break }
-            let goal = goalBySource[row.id]
+            let row = candidate.row
+            let goal = candidate.goal
             let request = CardDraftingRequest(
                 notebookID: nil,
                 sourceIDs: [row.id],

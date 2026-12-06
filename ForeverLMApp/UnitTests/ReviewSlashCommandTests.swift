@@ -79,6 +79,11 @@ struct ReviewSlashCommandTests {
             #expect(Prof.sessionInstructions.contains("never act unasked"))
             #expect(ChatSkillRequest.parse(contextContent: ReviewSlashCommandParser.planDayContextContent).skill?.instructions == "Custom instructions for plan")
             #expect(QuizStyle.set("Ask about published figures."))
+            // Prof's morning run outside the app carries Prof's own words and the saved style.
+            #expect(Prof.outsideInstructions.hasPrefix(Prof.outsidePreamble))
+            #expect(Prof.outsideInstructions.contains(Prof.sessionInstructions))
+            #expect(Prof.outsideInstructions.contains("Ask about published figures."))
+            #expect(Prompts.mcpServerInstructions.contains("call get_prof_morning"))
             let chat = ReviewSessionManager()
             chat.sessionPromptKind = .agent
             chat.chatMessages = [.init(role: .user, content: "Start a Socratic lesson.", contextualContent: snapshot)]

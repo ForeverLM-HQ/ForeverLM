@@ -575,6 +575,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         "list_meeting_groups", "get_meeting_group", "list_meeting_action_items",
         "get_source_settings",
         "get_memory_review_settings",
+        // Prof's morning, worked out by query: nothing is drafted or posted.
+        "get_prof_morning",
         "list_cards",
         "list_source_card_coverage",
         "find_card_sources",

@@ -623,6 +623,15 @@ extension MCPToolRegistry {
                 ]
             ),
             MCPToolDef(
+                name: "get_prof_morning",
+                description: "Prof's morning, for running it in this client on this client's own model and credits instead of ForeverLM's AI: `instructions` (what ForeverLM's own Prof is told, its teaching method and the learner's saved learning style, after what differs out here; follow them), `briefing` (today's roundup as Prof posts it: what came in, the day to plan from the quarter's objectives, this week's deliverables and today's calendar, what is worth explaining, chats left open, the Board, the cards due and to check), `briefing_for_you` (the same with the ids the tools take), `draft_now` (this week's sources still without cards, the ones serving a Goal first, to draft here and save with save_card_drafts), `quiz_style`, and `in_app_spend` (whether the app's own 3:00 drafting and note are on). Call it when the learner says good morning, asks for Prof or their morning, or wants to plan the day and do the review together. Reads only.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [:] as [String: Any],
+                    "required": [] as [String],
+                ]
+            ),
+            MCPToolDef(
                 name: "get_memory_review_settings",
                 description: "Settings › Background › Memory review as JSON: budget_minutes (the daily review's length, your account), new_cards_per_day (how many new cards a day's review introduces, which also sets how many sources ForeverLM drafts cards from in the background each day, your account), auto_draft_cards (whether ForeverLM drafts cards into To Check as the learner finishes sources, within the daily background AI limit, your account), draft_nudges (whether the Cards to check corner card and the next morning's banner say drafted cards wait, your account), morning_explanation (whether the morning reminder names one source ForeverLM picks to explain in the Feynman Technique, and Memory offers it; no chat starts unasked, your account), quiz_style (how the learner likes to be quizzed, in their own words, which every tutor follows; empty for none, your account), prof_nightly (whether Prof writes its note at 3:00 on what is worth following up today, on the Background model; the day's briefing is posted either way, your account), prof_drafts_cards (whether Prof drafts cards at night from what came into the library, into To Check, your account), prepare_daily (\"Have today's review ready\": the reminder on mornings that hold cards, your account), ready_by_hour (when this Mac selects the morning's cards and the reminder fires), automatic_drafting (sources_a_day, this Mac's last_run with what it left waiting, and the sources that failed today), and what this Mac last did about the morning (last_preparation).",
                 inputSchema: [

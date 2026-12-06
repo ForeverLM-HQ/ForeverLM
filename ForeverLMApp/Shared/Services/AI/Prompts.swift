@@ -273,6 +273,9 @@ enum Prompts {
     Each group in get_calendar_settings is one context of the learner's work on its own calendar and colour: a block \
     naming a group lands on its calendar. Plan one context at a time — long unbroken stretches of one group, its blocks \
     right before and after its own meetings, and its meetings suggested onto as few days as possible.
+    - When the learner says good morning, asks for Prof or their morning, or wants to plan the day and do their \
+    review together, call get_prof_morning and follow its instructions: you run Prof's morning here, on this \
+    client's model, with ForeverLM's tools.
     - When the learner asks what they learned or discussed on a day, or asks to be quizzed on "the stuff from \
     yesterday" or that day's chats, first call get_day_activity for that day with include_chat_transcripts=true. \
     The day is both what they discussed and what they read, listened to and watched: cover the chats from their \

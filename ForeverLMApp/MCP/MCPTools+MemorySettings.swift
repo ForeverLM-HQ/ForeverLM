@@ -201,3 +201,52 @@ extension MCPDataStore {
         return try jsonString(payload)
     }
 }
+
+// MARK: - Prof's morning over MCP
+//
+// `get_prof_morning` hands an outside assistant (Codex, Claude, ChatGPT)
+// everything ForeverLM's own Prof starts the morning with, so the learner can
+// run it there on that client's credits instead of ForeverLM's AI (product
+// owner, 2026-12-06): Prof's instructions, method and the learner's saved
+// style, today's briefing worked out by query, the week's sources still
+// without cards, and which of the app's own night spends are on. It reads
+// only; the cards, the plan and the review go through the tools it names.
+
+extension MCPDataStore {
+
+    func getProfMorning() async throws -> String {
+        let studio = try await MainActor.run { try AppModelBridge.requireStudio() }
+        let now = Date()
+        let briefing = await studio.profBriefing(now: now)
+        let candidates = (try? await studio.profDraftCandidates(now: now, skippingFailed: false)) ?? []
+        return try jsonString(await Self.profMorningPayload(briefing: briefing, candidates: candidates))
+    }
+
+    @MainActor
+    static func profMorningPayload(briefing: Prof.Briefing, candidates: [StudioViewModel.ProfDraftCandidate]) -> [String: Any] {
+        let draftNow: [[String: Any]] = candidates.prefix(Prof.nightlyDraftSources).map { candidate in
+            var entry: [String: Any] = [
+                "source_id": candidate.row.id,
+                "title": candidate.row.title,
+                "source_type": candidate.row.sourceType.rawValue,
+                "added_at": receiptFormatter.string(from: candidate.row.dateAdded),
+            ]
+            if let goal = candidate.goal { entry["goal"] = goal }
+            return entry
+        }
+        return [
+            "instructions": Prof.outsideInstructions,
+            "briefing": Prof.message(briefing),
+            "briefing_for_you": Prof.modelBriefing(briefing),
+            "draft_now": draftNow,
+            "quiz_style": QuizStyle.current,
+            "cards_due_today": briefing.cardsToday,
+            "cards_to_check": briefing.toCheck,
+            "in_app_spend": [
+                "prof_drafts_cards": Preferences.value(Prefs.Memory.profDraftsCards),
+                "prof_nightly": Preferences.value(Prefs.Memory.profNightly),
+                "note": "Each spends the learner's ForeverLM AI credit at 3:00, within the daily background limit: prof_drafts_cards drafts the night's cards, prof_nightly writes Prof's note. Turn either off with set_memory_review_settings to leave that work to this client.",
+            ] as [String: Any],
+        ]
+    }
+}

@@ -4868,6 +4868,20 @@
     "readOnlyHint" : true
   },
   {
+    "description" : "Prof's morning, for running it in this client on this client's own model and credits instead of ForeverLM's AI: `instructions` (what ForeverLM's own Prof is told, its teaching method and the learner's saved learning style, after what differs out here; follow them), `briefing` (today's roundup as Prof posts it: what came in, the day to plan from the quarter's objectives, this week's deliverables and today's calendar, what is worth explaining, chats left open, the Board, the cards due and to check), `briefing_for_you` (the same with the ids the tools take), `draft_now` (this week's sources still without cards, the ones serving a Goal first, to draft here and save with save_card_drafts), `quiz_style`, and `in_app_spend` (whether the app's own 3:00 drafting and note are on). Call it when the learner says good morning, asks for Prof or their morning, or wants to plan the day and do the review together. Reads only.",
+    "inputSchema" : {
+      "properties" : {
+
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "get_prof_morning",
+    "readOnlyHint" : true
+  },
+  {
     "description" : "Get the exported chat transcript or recorded exchanges for a review session or chat. The one tool to call when the learner hands you a chat link — foreverlm://chat/<id>, what the app's Copy Link on a chat copies: pass the link as session_id. A chat still in progress in the app returns its turns so far, so call again later for what has been said since.",
     "inputSchema" : {
       "properties" : {
