@@ -6915,6 +6915,21 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.0.27 (build 345) — 2026-12-06
+
+**Highlights:**
+- **Your morning is one conversation with Prof.**
+- **Prof teaches the way you learn.**
+- **Stop any background task, any time.**
+
+- **Your morning is one conversation with Prof.** In the night Prof drafts cards from what came into your library, the sources your Goals draw on first, and posts a roundup: what came in and the cards it drafted, today's calendar and this week's deliverables, what is worth explaining, the chats and Board cards you left open, and the cards due. Say "go" and it takes you through it one step at a time: keep, change or skip the new cards, plan the day onto your calendar, then your review, asked card by card in its thread. A dot on Prof's row says the roundup is waiting. The drafting has its own switch, **Settings › Learning › Chat skills › Prof drafts cards at night**.
+- **Prof teaches the way you learn.** You explain an idea first, from first principles, and Prof asks the questions that let you find what is missing, with a picture whenever the idea has a shape. Tell it how you like to learn, or how a lesson went, and it keeps your words under **How you like to learn**, which every quiz follows; now and then it asks whether its way is working.
+- **Prof keeps your threads from going loose.** Its daily briefing lists the chats that ended on a question you never answered and the Board cards that are due or handed back, and asks whether you want to follow up. At 3:00 it writes a short note on what it would pick up today, on the Background model, with its own switch. Prof is on the icon strip too, so a notebook window has it.
+- **Stop any background task, any time.** The Running now panel ends with **Stop a Background Task**, listing every task that runs on its own whether or not it is running, and **Stop Everything**. A stopped task waits under Stopped, and **Resume All** brings several back at once.
+- **Sites show one ChatGPT mark and a sign-in bar that fits.** A site sent through ChatGPT's Continue with Google, Apple or Microsoft no longer takes the sign-in page's title as its name.
+- **The Books list lines up.** Each row has one trailing spot: a quiet speaker once every chapter has audio, and **Listen to Book** under the pointer.
+- **Mark as Paywalled is on every paper that needs a PDF** in Papers that need attention, not only those the browser suspected.
+
 ## 1.0.26 (build 344) — 2026-12-03
 
 **Highlights:**
