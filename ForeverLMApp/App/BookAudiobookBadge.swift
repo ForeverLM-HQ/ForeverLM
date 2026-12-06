@@ -2,42 +2,65 @@
 import SwiftUI
 import Combine
 
-/// The speaker badge on a book's row: filled when every readable chapter has
-/// text-to-speech audio, dimmed with a count while some do, absent otherwise.
-/// Chapter rows already wear the same speaker once their audio lands; this is
-/// the book-level answer to "is the audiobook done", without expanding it.
+/// The trailing slot of a book's row: one fixed-width glyph, so the slot lines
+/// up down the list and never pushes past the row's edge. At rest it shows a
+/// quiet speaker once every readable chapter has text-to-speech audio, and
+/// nothing otherwise. Under the pointer, or while this book is the one
+/// speaking, it is the Listen to Book button.
 struct BookAudiobookBadge: View {
     /// Chapters text-to-speech could narrate, in reading order.
     let chapterIDs: [String]
+    /// Whether the pointer is over the book's row.
+    var isRowHovered = false
+
+    /// The slot's width: the play button's own box.
+    static let slotWidth: CGFloat = 24
 
     @State private var readyCount: Int?
+    @State private var transport: BookListeningButton.Transport = .idle
+    private let speech = ArticleSpeechService.shared
 
     var body: some View {
-        HStack(spacing: 4) {
+        ZStack(alignment: .trailing) {
             if !chapterIDs.isEmpty {
-                BookListeningButton(chapterIDs: chapterIDs)
-            }
-            if let readyCount, !chapterIDs.isEmpty {
-                if readyCount == chapterIDs.count {
+                if isRowHovered || transport != .idle {
+                    BookListeningButton(
+                        chapterIDs: chapterIDs,
+                        transport: transport,
+                        readiness: readinessHelp
+                    )
+                } else if let readyCount, readyCount == chapterIDs.count {
                     Image(systemName: "speaker.wave.2.fill")
                         .zoomedSystemFont(size: 11)
-                        .foregroundStyle(Color.accentColor)
+                        .foregroundStyle(.tertiary)
+                        .frame(width: Self.slotWidth, height: Self.slotWidth)
                         .help("Audiobook ready: every chapter has text-to-speech audio")
                         .accessibilityLabel("Audiobook ready")
-                } else if readyCount > 0 {
-                    Image(systemName: "speaker.wave.2")
-                        .zoomedSystemFont(size: 11)
-                        .foregroundStyle(.secondary)
-                        .help("\(readyCount) of \(chapterIDs.count) chapters have text-to-speech audio")
-                        .accessibilityLabel("\(readyCount) of \(chapterIDs.count) chapters have audio")
                 }
             }
         }
+        .frame(width: Self.slotWidth, alignment: .trailing)
         .task(id: chapterIDs) { await refresh() }
         .onReceive(NotificationCenter.default.publisher(for: ArticleSpeechAudioCache.statusDidChangeNotification)) { notification in
             guard let sourceID = notification.object as? String, chapterIDs.contains(sourceID) else { return }
             Task { await refresh() }
         }
+        .onReceive(speech.$isPaused.combineLatest(speech.$isPlaying, speech.$activeArticleID, speech.$preparingArticleID)
+            .map { [chapterIDs] paused, playing, active, preparing -> BookListeningButton.Transport in
+                if let active, chapterIDs.contains(active), playing { return paused ? .paused : .playing }
+                if let preparing, chapterIDs.contains(preparing) { return .preparing }
+                return .idle
+            }
+            .removeDuplicates()
+        ) { transport = $0 }
+    }
+
+    /// How much of the audiobook is narrated, for the button's help: the row
+    /// no longer carries a second glyph for a partly narrated book.
+    private var readinessHelp: String? {
+        guard let readyCount, readyCount > 0 else { return nil }
+        if readyCount == chapterIDs.count { return "Every chapter has audio" }
+        return "\(readyCount) of \(chapterIDs.count) chapters have audio"
     }
 
     /// Stats one marker file per chapter, so it runs off the main actor the
@@ -50,12 +73,15 @@ struct BookAudiobookBadge: View {
         readyCount = count
     }
 }
-private struct BookListeningButton: View {
+
+struct BookListeningButton: View {
+    enum Transport { case idle, preparing, playing, paused }
+
     let chapterIDs: [String]
+    let transport: Transport
+    let readiness: String?
     @Environment(StudioViewModel.self) private var vm
     @State private var starting = false
-    private enum Transport { case idle, preparing, playing, paused }
-    @State private var transport: Transport = .idle
     private let speech = ArticleSpeechService.shared
 
     var body: some View {
@@ -76,21 +102,21 @@ private struct BookListeningButton: View {
                 }
             }
         } label: {
-            Image(systemName: playing ? "pause.fill" : "play.fill")
-                .frame(width: 24, height: 24)
+            Group {
+                if starting || transport == .preparing {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: playing ? "pause.fill" : "play.fill")
+                        .zoomedSystemFont(size: 12)
+                        .foregroundStyle(transport == .idle ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.accentColor))
+                }
+            }
+            .frame(width: BookAudiobookBadge.slotWidth, height: BookAudiobookBadge.slotWidth)
         }
         .buttonStyle(.hoverWash)
-        .help(label)
+        .help(readiness.map { "\(label) — \($0)" } ?? label)
         .accessibilityLabel(label)
         .disabled(starting || transport == .preparing)
-        .onReceive(speech.$isPaused.combineLatest(speech.$isPlaying, speech.$activeArticleID, speech.$preparingArticleID)
-            .map { paused, playing, active, preparing -> Transport in
-                if let active, chapterIDs.contains(active), playing { return paused ? .paused : .playing }
-                if let preparing, chapterIDs.contains(preparing) { return .preparing }
-                return .idle
-            }
-            .removeDuplicates()
-        ) { transport = $0 }
     }
 }
 #endif

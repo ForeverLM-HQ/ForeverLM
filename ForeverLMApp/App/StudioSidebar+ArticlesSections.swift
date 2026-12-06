@@ -98,7 +98,12 @@ extension StudioSidebar {
                         // selects and opens the one the book would resume, and
                         // shows selected while any of them is.
                         let selectionID = bookRowSelectionID(groupName: groupName, items: items)
-                        courseOrBookGroupLabel(groupName: groupName, itemCount: itemCount)
+                        // The hover lives in its own view, as on a series row,
+                        // so the Listen button can show under the pointer
+                        // without re-running the list's body.
+                        SourceGroupRowHover { isHovered in
+                            courseOrBookGroupLabel(groupName: groupName, itemCount: itemCount, countRevealed: isHovered)
+                        }
                         .contentShape(Rectangle())
                         .onDrop(of: [.studioArticle, .studioGroup] + supportedBookImportDropTypes, isTargeted: nil) { providers in
                             handleGroupedCollectionDrop(providers, groupName: groupName)

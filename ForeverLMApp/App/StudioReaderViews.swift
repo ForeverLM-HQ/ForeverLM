@@ -34,6 +34,12 @@ struct BookCoverThumbnail: View {
         bookCoverContent
             .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: 4))
+            // A hairline edge, so a white cover still reads as a book on a
+            // white list instead of floating text.
+            .overlay {
+                RoundedRectangle(cornerRadius: 4)
+                    .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+            }
             .task(id: cacheKey) { await renderThumbnail() }
             .onReceive(NotificationCenter.default.publisher(for: .syncedArtworkDidInstall)) { _ in
                 // A cover or meeting icon recovered from CloudKit lands at the

@@ -138,6 +138,7 @@ extension StudioSidebar {
                         }
                         .zoomedSystemFont(size: 11)
                         .foregroundStyle(.secondary)
+                        .lineLimit(1)
                     }
                 }
             }
@@ -170,7 +171,8 @@ extension StudioSidebar {
                 BookAudiobookBadge(
                     chapterIDs: vm.bookChapterArticlesInOrder(for: groupName)
                         .filter(ArticleSpeechContent.canAttemptRead)
-                        .map(\.id)
+                        .map(\.id),
+                    isRowHovered: countRevealed
                 )
             } else {
                 groupItemCount(itemCount, alignment: .trailing, isRevealed: countRevealed)
