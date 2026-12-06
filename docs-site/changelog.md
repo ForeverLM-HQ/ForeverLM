@@ -33,6 +33,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.0.28 (build 346) — 2026-12-06
+
+**Highlights:**
+- **Run Prof's morning in Codex, Claude or ChatGPT, on that assistant's credits.**
+
+- **Run Prof's morning in Codex, Claude or ChatGPT, on that assistant's credits.** Say "good morning" to an assistant connected to ForeverLM and it runs the same morning as Prof, with Prof's own instructions and your saved learning style: the day's roundup, the cards from what came into your library (drafted there and saved to To Check), the day onto your calendar, then your review. To leave the work to that assistant, turn off **Prof drafts cards at night** and **Prof's nightly note**, so ForeverLM spends nothing on the morning itself.
+
 ## 1.0.27 (build 345) — 2026-12-06
 
 **Highlights:**
