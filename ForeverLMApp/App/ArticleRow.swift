@@ -632,7 +632,7 @@ struct ArticleRow: View {
 
     /// Why a paper is in "Papers that need attention": Metadata incomplete
     /// opens its details; PDF needed says so, with Mark as Paywalled beside it
-    /// when the AI browser suspects a paywall.
+    /// on every such row, carrying the AI browser's reason when it has one.
     @ViewBuilder
     private func paperAttentionBadge(_ reason: PaperAttentionReason) -> some View {
         if reason == .metadataIncomplete {
@@ -649,9 +649,7 @@ struct ArticleRow: View {
             .help("Edit metadata")
             .accessibilityLabel("Metadata incomplete — edit details")
         } else {
-            if let suggestedPaywallReason {
-                markPaywalledButton(reason: suggestedPaywallReason)
-            }
+            markPaywalledButton(reason: suggestedPaywallReason)
             Label(reason.rawValue, systemImage: "exclamationmark.circle")
                 .font(.caption2)
                 .foregroundStyle(rowTint(.orange))
@@ -665,10 +663,10 @@ struct ArticleRow: View {
         }
     }
 
-    /// One click does what the AI browser stopped short of: the paper moves to
-    /// "Marked paywalled", where a dropped PDF finishes it. The browser's reason
-    /// sits in the tooltip so the learner can disagree and leave the row alone.
-    private func markPaywalledButton(reason: String) -> some View {
+    /// One click moves the paper to "Marked paywalled", where a dropped PDF
+    /// finishes it. When the AI browser suspected a paywall its reason sits in
+    /// the tooltip, so the learner can disagree and leave the row alone.
+    private func markPaywalledButton(reason: String?) -> some View {
         Button {
             Task { await vm.markPaywalled(article) }
         } label: {
@@ -679,9 +677,10 @@ struct ArticleRow: View {
         }
         .fixedSize()
         .buttonStyle(.hoverWash(inset: -3))
-        .help("The AI browser thinks this paper is paywalled: \(reason)")
+        .help(reason.map { "The AI browser thinks this paper is paywalled: \($0)" }
+              ?? "Move this paper to Marked paywalled; dropping its PDF there finishes it")
         .accessibilityLabel("Mark as paywalled")
-        .accessibilityHint(reason)
+        .accessibilityHint(reason ?? "")
     }
 
     private func paperIngestionFailureView(
