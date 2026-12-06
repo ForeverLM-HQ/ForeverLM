@@ -101,7 +101,9 @@ extension StorageService {
     /// the learner is invited to open in their own editor. That needs a folder
     /// visible in Finder and present on every Mac without the app running, which
     /// Application Support is not and the ubiquity container is not either.
-    static let cloudDocsContentRootPath: String = (contentHomeDirectory as NSString)
+    static let cloudDocsContentRootPath: String = ForeverLMRuntimeIdentity.isLibraryPreview
+        ? ForeverLMRuntimeIdentity.applicationSupportRootURL.appendingPathComponent("Documents").path
+        : (contentHomeDirectory as NSString)
         .appendingPathComponent(
             "Library/Mobile Documents/com~apple~CloudDocs/Documents/\(ForeverLMRuntimeIdentity.productFolderName)"
         )
@@ -111,7 +113,9 @@ extension StorageService {
     /// the app does not write documents here. See `libraryRootPath`. A fixed
     /// folder name read by plain path, never a container the app resolves:
     /// `ForeverLMRuntimeIdentity.iCloudDocumentsFolderName` says why.
-    static let ubiquityContentRootPath: String = (contentHomeDirectory as NSString)
+    static let ubiquityContentRootPath: String = ForeverLMRuntimeIdentity.isLibraryPreview
+        ? ForeverLMRuntimeIdentity.applicationSupportRootURL.appendingPathComponent("Legacy Content").path
+        : (contentHomeDirectory as NSString)
         .appendingPathComponent(
             "Library/Mobile Documents/\(ForeverLMRuntimeIdentity.iCloudDocumentsFolderName)/Documents/\(ForeverLMRuntimeIdentity.productFolderName)"
         )
@@ -223,6 +227,10 @@ extension StorageService {
     private static func relativeContentPath(fromAbsolutePath path: String) -> String? {
         let absolutePath = lexicallyStandardizedAbsolutePath(path)
 
+        if ForeverLMRuntimeIdentity.isLibraryPreview {
+            let original = (applicationSupportPath as NSString).appendingPathComponent("ForeverLM/Content") + "/"
+            if absolutePath.hasPrefix(original) { return String(absolutePath.dropFirst(original.count)) }
+        }
         if let relative = relativeContentPathByComponents(absolutePath) {
             return relative
         }

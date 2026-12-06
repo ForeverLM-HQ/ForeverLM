@@ -173,6 +173,12 @@ targets:
     sources:
       - Shared
       - MCP
+      - path: Experiments/LearningLab
+        excludes:
+          - LearningLabResources
+      - path: Experiments/LearningLab/LearningLabResources
+        type: folder
+        buildPhase: resources
       - path: App
         excludes:
           - ArtifactEditorResources

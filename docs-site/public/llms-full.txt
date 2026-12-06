@@ -171,6 +171,16 @@ You can also use [in-app Chat](/in-app-chat) when you want to stay inside Foreve
 - **Semantic search**: find sources by concept across your entire library
 - **iCloud sync**: all data stored in your private iCloud container, with sync status in Settings
 
+## Learning Lab
+
+Open **View → Learning Lab…** in a Mac workspace. In a notebook, choose **Learning Lab** in Studio to work with its sources. In a saved source’s Reader, open **⋯ → Learning Lab** and choose an exercise. A text selection carries into the exercise, and a PDF opens on the current page. The source picker also lets you choose another passage, figure or PDF page.
+
+Predict a figure before revealing it, rebuild a mechanism with labeled arrows, compare two findings and revise your judgment, or apply a shared rule to a third case. In **Change a model**, alter the thermostat’s delay, run it beside the original, and compare the traces with measurements.
+
+Your working draft resumes for that source or notebook on this Mac. **Open in Reader** returns to the cited passage or PDF page. **Save as Page** opens an editable ForeverLM Page containing your work, source links and, for visual exercises, the diagram. A notebook exercise files the Page in that notebook.
+
+To test the branch with your library on a configured development Mac, run `ForeverLMApp/scripts/build_dev.sh --library-preview --launch`. The first build takes a local snapshot of your database and copies the library’s files. Later builds reopen the same preview, including the Pages you make there. The preview runs in DevLM and keeps its library separate from your daily app and your ordinary Dev library.
+
 ## Live Meetings
 
 **Chat → Live Meeting**, or **Live Meeting** in the Library's Meetings, opens a pane for a call happening now: Google Meet in a browser, Zoom, Teams, any app. It is named after the meeting on your calendar; change the name if you like and press **Start**.

@@ -91,7 +91,11 @@ enum ForeverLMRuntimeIdentity {
     static var isFirstRun: Bool { activeProfile.isFirstRun }
     static var displayName: String { activeProfile.displayName }
     static var bundleFileName: String { activeProfile.bundleFileName }
-    static var productFolderName: String { isolatedFolderName ?? activeProfile.productFolderName }
+    static let isLibraryPreview = isDevelopment && !isFirstRun
+        && Bundle.main.object(forInfoDictionaryKey: "ForeverLMLibraryPreview") as? String == "YES"
+    static var productFolderName: String {
+        isLibraryPreview ? "ForeverLM Library Preview" : (isolatedFolderName ?? activeProfile.productFolderName)
+    }
 
     /// A Development build's own data folder under Application Support, from `FOREVERLM_DATA_FOLDER_NAME`
     /// (one path component, never a profile's folder): the isolated instance the cutover rehearsal runs on
@@ -222,7 +226,7 @@ extension ForeverLMRuntimeIdentity {
     /// signed environment entitlement picks its Development or Production replica. Nil in a bundle
     /// without the key or with it empty, which has no sync: nothing guesses a container for it, since
     /// `CKContainer(identifier:)` traps on one the app is not entitled to.
-    static let libraryContainerIdentifier: String? = infoString(libraryContainerInfoKey)
+    static let libraryContainerIdentifier: String? = isLibraryPreview ? nil : infoString(libraryContainerInfoKey)
 
     /// Whether this process is an app hosting unit tests. Such a build is
     /// unsigned (`CODE_SIGNING_ALLOWED=NO`), so it holds no iCloud entitlement,

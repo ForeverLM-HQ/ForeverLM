@@ -688,6 +688,9 @@ final class StudioWindowState: Identifiable {
     static let sceneStorageKey = "studio.window.workspace.v1"
 
     let id: UUID
+    #if os(macOS)
+    var learningLab: LearningLabContext?
+    #endif
     var persistenceRevision = 0
 
     var centerTabGroups: StudioCenterTabGroups {

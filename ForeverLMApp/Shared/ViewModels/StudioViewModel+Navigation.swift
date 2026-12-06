@@ -132,7 +132,8 @@ extension StudioViewModel {
         at seconds: Double? = nil,
         passage: String? = nil,
         page: Int? = nil,
-        beside companion: StudioCenterTab = .chat
+        beside companion: StudioCenterTab = .chat,
+        in destinationWindow: StudioWindowState? = nil
     ) async -> String? {
         let token = sourceID.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !token.isEmpty else {
@@ -217,7 +218,7 @@ extension StudioViewModel {
         // the context menu's Open in Other Window is for (product owner, 2026-09-22:
         // "no actual click on anything should ever open the thing in the
         // other ForeverLM window").
-        await showLinkedSourceInReader(article, at: seconds, passage: passage, page: page, beside: companion)
+        await showLinkedSourceInReader(article, at: seconds, passage: passage, page: page, beside: companion, in: destinationWindow)
         return article.id
     }
 

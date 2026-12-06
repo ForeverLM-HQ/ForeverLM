@@ -52,14 +52,16 @@ set -euo pipefail
 LAUNCH=false
 INSTALL=true
 DERIVED_DATA=""
+LIBRARY_PREVIEW=false
 FIRST_RUN=false
 while [ $# -gt 0 ]; do
     case "$1" in
         --launch)       LAUNCH=true; shift ;;
         --no-install)   INSTALL=false; shift ;;
         --derived-data) DERIVED_DATA="${2:-}"; shift 2 ;;
+        --library-preview) LIBRARY_PREVIEW=true; shift ;;
         --first-run)    FIRST_RUN=true; shift ;;
-        *) echo "usage: $0 [--first-run] [--launch] [--no-install] [--derived-data DIR]" >&2; exit 1 ;;
+        *) echo "usage: $0 [--first-run | --library-preview] [--launch] [--no-install] [--derived-data DIR]" >&2; exit 1 ;;
     esac
 done
 
@@ -123,6 +125,11 @@ else
     info "no App Store Connect key in the environment or .env — relying on Xcode's own account"
 fi
 
+# Swift's dependency scanner needs this source to exist when it plans the
+# first build of a clean checkout. The build phase refreshes it thereafter.
+if [ ! -f "${PROJECT_DIR}/Shared/Utilities/Secrets.generated.swift" ]; then
+    "${PROJECT_DIR}/scripts/generate_secrets.sh"
+fi
 "${PROJECT_DIR}/scripts/sync_project.sh"
 
 BUILD_ARGS=(
@@ -133,6 +140,11 @@ BUILD_ARGS=(
     -allowProvisioningUpdates
     -allowProvisioningDeviceRegistration
 )
+if [ "${LIBRARY_PREVIEW}" = true ]; then
+    [ "${FIRST_RUN}" = false ] || die "--library-preview and --first-run need different libraries"
+    python3 "${PROJECT_DIR}/scripts/seed_library_preview.py" || die "could not prepare the preview library"
+    BUILD_ARGS+=("FOREVERLM_LIBRARY_PREVIEW=YES")
+fi
 [ -n "${DERIVED_DATA}" ] && BUILD_ARGS+=(-derivedDataPath "${DERIVED_DATA}")
 
 info "building ${SCHEME} (${CONFIGURATION}), signed"

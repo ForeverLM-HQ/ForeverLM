@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'"
+    />
+    <title>Learning Lab</title>
+    <link rel="stylesheet" href="lab.css" />
+  </head>
+  <body>
+    <div id="shell">
+      <aside>
+        <h1>Learning Lab</h1>
+        <p id="scope" class="minor" hidden></p>
+        <nav aria-label="Exercises" id="nav"></nav>
+        <div class="library-status" id="status" aria-live="polite">
+          Opening library…
+        </div>
+      </aside>
+      <main>
+        <header>
+          <h2 id="title"></h2>
+          <div class="buttons">
+            <button id="save">Save progress</button
+            ><button id="page">Save as Page</button
+            ><button id="done">Done</button>
+          </div>
+        </header>
+        <div id="notice" role="status"></div>
+        <article id="exercise"></article>
+      </main>
+    </div>
+    <dialog id="library" aria-labelledby="library-title">
+      <header>
+        <h2 id="library-title">Choose a source</h2>
+        <button id="close-library" aria-label="Close library">Close</button>
+      </header>
+      <div id="picker"></div>
+    </dialog>
+    <script src="prediction.js"></script>
+    <script src="mechanism.js"></script>
+    <script src="evidence.js"></script>
+    <script src="transfer.js"></script>
+    <script src="model.js"></script>
+    <script src="page.js"></script>
+    <script src="lab.js"></script>
+    <script src="library.js"></script>
+  </body>
+</html>
