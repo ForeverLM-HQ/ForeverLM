@@ -1120,7 +1120,7 @@ final class ReviewSessionManager {
             return
         }
 
-        // Put the transcript on screen here, ahead of the credit check, the source
+        // Put the transcript on screen here, ahead of the source
         // hydration and the memory restore below. The learner clicked a conversation
         // and that conversation is one indexed query away; making it wait behind
         // everything else is what made an opened chat show its empty state first.
@@ -1152,11 +1152,8 @@ final class ReviewSessionManager {
         lastAssistantQuestion = Self.lastAssistantReplyText(from: exchanges)
             ?? chatMessages.last(where: { $0.role == .assistant })?.content
 
-        guard await resolvedChatConfigOrShowError() != nil else {
-            discardResumedTranscript()
-            return
-        }
-
+        // Reading a saved conversation makes no AI request. The send and
+        // generation paths resolve and validate their route when invoked.
         let context = await loadSourceContext(from: articles)
         guard articles.isEmpty || !context.readableSourceIDs.isEmpty else {
             discardResumedTranscript()
