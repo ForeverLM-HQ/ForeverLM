@@ -122,8 +122,20 @@ extension EnvironmentValues {
     }
 }
 
+private struct ChatProfActionKey: EnvironmentKey {
+    static let defaultValue: ((String, String?) -> Void)? = nil
+}
+
+extension EnvironmentValues {
+    var chatProfAction: ((String, String?) -> Void)? {
+        get { self[ChatProfActionKey.self] }
+        set { self[ChatProfActionKey.self] = newValue }
+    }
+}
+
 struct ReviewChatMessageContent: View {
     @Environment(StudioViewModel.self) private var vm
+    @Environment(\.chatProfAction) private var profAction
     @Environment(\.chatSelectionAction) private var selectionAction
     @Environment(\.chatNotebookCitations) private var notebookCitations
     @Environment(\.chatReplySideChat) private var sideChat
@@ -183,6 +195,7 @@ struct ReviewChatMessageContent: View {
                             )
                         }
                     },
+                    onProfAction: profAction,
                     onOpenWebURL: { url, title in
                         vm.openWebCitation(url, title: title)
                     },

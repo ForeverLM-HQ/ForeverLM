@@ -2079,6 +2079,9 @@ The Chat panel lets you review sources inside ForeverLM instead of opening Claud
 
 ## Prof
 
+Reading Prof’s briefing does not require an API key; a key is needed when you ask for a model reply. Prof’s daily briefing uses compact cards for new papers, today’s calendar, and what is worth explaining. A paper’s title opens that exact source in the Reader. **Explain**, **Plan today**, **Review cards**, and **Check new cards** prepare a message in the composer; edit it or send it to continue. Longer lists have **Show more**. The Mac and web share these widgets; iPhone briefings keep the same paper links and actions in the message.
+
+
 Prof is your standing conversation on Mac and iPhone. Opening it again keeps the same messages and review progress. Its overnight briefing stays available even before you have replied.
 
 ## What Chat does
@@ -4921,6 +4924,7 @@ is durably recorded.
 | `delete_review_session` | `session_id` | Delete a review or chat. |
 | `list_review_session_links` | — | The saved Claude and ChatGPT review share links. |
 | `set_review_depth` | `depth`, `source_id?`, `source_type?` | How much of a memory review one source, or a whole kind of source, gets: `quick` (the contour only), `standard` (a probe or two more) or `deep` (the full plan), as in "keep podcasts quick". |
+| `get_prof_morning` | — | Prof’s morning briefing and instructions for an assistant to lead the morning here, including exact source IDs, new card drafts, today’s plan and review queue. Reading the briefing calls no model. |
 | `daily_review` | `goal_id?`, `start_session?` | Today's chat-first review for a Goal: its open gaps, sources due again, the deadline's pace and reading in progress, in one review chat. Without `goal_id`, a menu of active Goals; `start_session: false` is a briefing only. Writes nothing to the Schedule. |
 | `daily_quiz` | `goal_id?`, `date?`, `start_session?` | Today's quiz for a Goal: new and review sources paced to its end date, with earlier sessions, open gaps and pending suggestions. One deep question at a time, closed with `end_review_session`. |
 | `cohort_review` | `goal_id?`, `start_session?` | Today's cohort review: what the learner read or heard in the last ten days or so, older sources due again, and one or two from another stretch of time to ask across, each with its guide, the learner's highlights and what they made of it before. When the app has planned the day by topic, `topics` lists them to follow in order. Closed with `record_understanding`. |

@@ -780,6 +780,7 @@ final class MobileProfChat: ObservableObject {
     @Published private(set) var state: State = .loading
     @Published private(set) var messages: [MobileChatMessage] = []
     @Published var draft = ""
+    @Published var selectedSourceID: String?
     @Published private(set) var isReplying = false
     @Published var errorMessage: String?
 
@@ -812,12 +813,15 @@ final class MobileProfChat: ObservableObject {
         guard canSend else { return }
         draft = ""
         errorMessage = nil
-        let history = Self.history(messages + [MobileChatMessage(id: UUID(), role: .user, content: text, isStreaming: false)])
-        messages.append(MobileChatMessage(id: UUID(), role: .user, content: text, isStreaming: false))
+        let sourceID = selectedSourceID
+        let context = sourceID.map { "Selected paper from Prof's briefing (source id \($0))." }
+        let message = MobileChatMessage(id: UUID(), role: .user, content: text, isStreaming: false, contextContent: context)
+        let history = Self.history(messages + [message])
+        messages.append(message)
         let replyID = UUID()
         messages.append(MobileChatMessage(id: replyID, role: .assistant, content: "", isStreaming: true))
         isReplying = true
-        replyTask = Task { await reply(to: text, history: history, replyID: replyID) }
+        replyTask = Task { await reply(to: text, history: history, replyID: replyID, sourceID: sourceID) }
     }
 
     func cancel() {
@@ -832,7 +836,7 @@ final class MobileProfChat: ObservableObject {
         for message in messages.suffix(historyMessages) {
             let role = message.role == .user ? "user" : "assistant"
             let content = message.role == .assistant ? MobileChatTranscriptTurns.modelLine(message.content) : message.content
-            let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = [content, message.contextContent].compactMap { $0 }.joined(separator: "\n\n").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { continue }
             if let last = turns.last, last.role == role {
                 turns[turns.count - 1].content = last.content + "\n\n" + trimmed
@@ -846,12 +850,16 @@ final class MobileProfChat: ObservableObject {
         return turns
     }
 
-    private func reply(to text: String, history: [(role: String, content: String)], replyID: UUID) async {
+    private func reply(to text: String, history: [(role: String, content: String)], replyID: UUID, sourceID: String?) async {
         let batcher = MobileChatStreamBatcher(interval: Self.publishInterval) { [weak self] streamed in
             await self?.show(streamed, in: replyID)
         }
         do {
-            let system = ProfThread.phoneInstructions + "\n\n" + ProfThread.feynmanMethod + (await MobileQuizStyle.promptBlock())
+            var system = ProfThread.phoneInstructions + "\n\n" + ProfThread.feynmanMethod + (await MobileQuizStyle.promptBlock())
+            if let sourceID {
+                let sourceText = try await MobileCloudSourceTextStore.shared.loadSourceText(sourceID: sourceID)
+                system += "\n\nSelected paper (saved source id \(sourceID)). The app loaded this text for this turn; ground your questions in it.\n--- BEGIN SOURCE TEXT ---\n" + String(sourceText.prefix(MobileStreamingChat.maxSourceCharacters)) + "\n--- END SOURCE TEXT ---"
+            }
             let result = try await MobileStreamingChat.stream(system: system, messages: history) { delta in
                 await batcher.consume(delta)
             }
@@ -869,7 +877,8 @@ final class MobileProfChat: ObservableObject {
                 ),
                 userAnswer: text,
                 evaluation: result.text,
-                answeredAt: Date()
+                answeredAt: Date(),
+                selectedSourceID: sourceID
             ))
             save(model: result.route.model)
         } catch {
@@ -924,6 +933,7 @@ final class MobileProfChat: ObservableObject {
 /// Prof's thread, opened from Home's drawer: read it, and answer it.
 struct MobileProfScreen: View {
     @EnvironmentObject private var vm: MobileAudioReviewViewModel
+    @Environment(\.openURL) private var openURL
     @StateObject private var chat = MobileProfChat()
     @FocusState private var isComposerFocused: Bool
 
@@ -947,6 +957,21 @@ struct MobileProfScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .task { await chat.load(using: vm) }
         .onDisappear { chat.cancel() }
+        .environment(\.openURL, OpenURLAction { url in
+            if let action = ProfBriefingAction(url: url) {
+                if let id = action.sourceID, vm.sourcesByID[id] == nil {
+                    chat.errorMessage = "This paper is not on this iPhone yet."
+                    return .handled
+                }
+                chat.selectedSourceID = action.sourceID
+                chat.draft = [chat.draft, action.prompt].filter { !$0.isEmpty }.joined(separator: "\n\n")
+                isComposerFocused = true
+                return .handled
+            }
+            if url.host == "prof-briefing" { return .handled }
+            openURL(url)
+            return .handled
+        })
         .accessibilityIdentifier("prof.screen")
     }
 
@@ -979,6 +1004,14 @@ struct MobileProfScreen: View {
 
     private var composer: some View {
         VStack(spacing: MobileDesign.Spacing.small) {
+            if let id = chat.selectedSourceID, let source = vm.sourcesByID[id] {
+                HStack {
+                    Text(source.title).font(.caption).lineLimit(1)
+                    Spacer()
+                    Button("Remove", systemImage: "xmark") { chat.selectedSourceID = nil }
+                        .labelStyle(.iconOnly)
+                }
+            }
             if let error = chat.errorMessage {
                 Text(error)
                     .font(.footnote)

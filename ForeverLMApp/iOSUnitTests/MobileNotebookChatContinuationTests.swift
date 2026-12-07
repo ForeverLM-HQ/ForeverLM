@@ -8,6 +8,28 @@ import XCTest
 /// until a reply arrives.
 @MainActor
 final class MobileNotebookChatContinuationTests: XCTestCase {
+    func testProfSelectionStaysInTheSyncedExchangeAndModelHistory() throws {
+        let id = "prof-chat"
+        let added = MobileNotebookChatContinuation.AddedExchange(
+            id: "turn-1", userAnswer: "Ask me to explain the selected paper.", evaluation: "What did you learn?",
+            answeredAt: Date(timeIntervalSinceReferenceDate: 100), selectedSourceID: "paper-b"
+        )
+        let payload = try MobileNotebookChatContinuation.payload(
+            ["id": id, "kind": "chat", "sourceIDs": ["paper-a"], "exchanges": []],
+            sessionID: id, appending: [added], knowledgeNote: "", modelProvider: "openrouter", modelID: "example-model",
+            endedAt: Date(timeIntervalSinceReferenceDate: 100)
+        )
+        XCTAssertEqual(payload["sourceIDs"] as? [String], ["paper-a", "paper-b"])
+        let row = try XCTUnwrap((payload["exchanges"] as? [[String: Any]])?.first)
+        let context = try XCTUnwrap(row["contextContent"] as? String)
+        XCTAssertTrue(context.contains("paper-b"))
+        let turns = MobileChatTranscriptTurns.turns(sessionID: id, exchanges: [
+            .init(sequenceNumber: 1, question: "", userAnswer: added.userAnswer, evaluation: added.evaluation, contextContent: context)
+        ])
+        XCTAssertEqual(turns.first?.contextContent, context)
+        XCTAssertFalse(turns.first?.content.contains("paper-b") ?? true)
+    }
+
     private func source(_ id: String, title: String) -> MobileCloudSource {
         MobileCloudSource(
             id: id,

@@ -571,6 +571,11 @@ extension InternalReviewPanelContent {
     private func dispatchComposerSend(_ send: ComposedChatSend, asSideQuestion: Bool, guess: String?) async {
         let trimmed = send.text
         var readerContext = send.readerContext
+        if let sourceID = profSelectedSourceID, manager.activeSourceIDs.contains(sourceID) {
+            let selected = "Selected paper from Prof's briefing (source id \(sourceID))."
+            readerContext = [readerContext, selected].compactMap { $0 }.joined(separator: "\n\n")
+        }
+        profSelectedSourceID = nil
         let docAnchor = send.docAnchor
         let selection = send.selection
         let plansCourse = send.plansCourse

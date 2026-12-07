@@ -11,6 +11,7 @@
 // picture is resolved, what a click on a source opens, and what to do when the
 // rendered height changes. Those arrive as functions.
 
+import { renderProfBriefing } from "./chat-prof.js";
 import DOMPurify from "dompurify";
 import MarkdownIt from "markdown-it";
 import { isChatImageURL, parseSourceImageReference } from "#source-images";
@@ -128,6 +129,7 @@ export function createChatRenderer({
   addSlideCitedPaper = null,
   openSource = null,
   openWebLink = null,
+  onProfAction = null,
   onLayoutChange = null,
   // Whether this host runs a reply's visualizations. One that cannot shows a
   // line in the block's place instead of the program's source.
@@ -688,6 +690,7 @@ export function createChatRenderer({
     restoreEscapedLineBreakTags(element);
     renderTaskListCheckboxes(element);
     typesetMath(element, segments, { katex: katex(), output: mathOutput });
+    renderProfBriefing(element, { onAction: onProfAction, onLayoutChange });
   }
 
   /// A reply with a visualization in it, painted a child per part. Prose parts

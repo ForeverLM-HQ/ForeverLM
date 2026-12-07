@@ -590,7 +590,8 @@ enum MobileReadModels {
             for envelope in batch {
                 exchanges.append(MobileChatTranscriptTurns.Exchange(
                     sequenceNumber: exchanges.count, question: envelope.fields["question"]?.stringValue ?? "",
-                    userAnswer: envelope.fields["userAnswer"]?.stringValue, evaluation: envelope.fields["evaluation"]?.stringValue
+                    userAnswer: envelope.fields["userAnswer"]?.stringValue, evaluation: envelope.fields["evaluation"]?.stringValue,
+                    contextContent: envelope.fields["contextContent"]?.stringValue
                 ))
             }
             guard batch.count == page.limit else { break }

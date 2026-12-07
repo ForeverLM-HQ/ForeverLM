@@ -262,7 +262,8 @@ extension MobileAudioReviewViewModel {
                     role: turn.role == .user ? .user : .assistant,
                     content: turn.content,
                     isStreaming: false,
-                    rendered: turn.role == .user ? nil : try? AttributedString(markdown: turn.content, options: options)
+                    rendered: turn.role == .user ? nil : try? AttributedString(markdown: turn.content, options: options),
+                    contextContent: turn.contextContent
                 )
             }
         }.value

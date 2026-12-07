@@ -185,6 +185,8 @@ extension InternalReviewPanelContent {
             Task { await vm.openLinkedSourceInReader(sourceID) }
         case .undoContextAddition(let sourceIDs):
             removeSourcesFromChatContext(sourceIDs)
+        case .profQuestion(let question, let sourceID):
+            prepareProfAction(question, sourceID: sourceID)
         case .suggestedQuestion(let question):
             askSuggestedQuestion(question)
         case .openMoment(let sourceID, let seconds):

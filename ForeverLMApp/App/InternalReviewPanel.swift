@@ -185,6 +185,7 @@ struct InternalReviewPanelContent: View {
     /// or the header's Rename….
     @State var isRenamingChatTitle = false
     @State var chatTitleDraft = ""
+    @State var profSelectedSourceID: String?
     @FocusState var chatTitleFieldFocused: Bool
     /// New Notebook from This Chat, asked from the notebook picker or ⋯.
     @State var notebookFromChatRequest: NotebookFromChatRequest?
@@ -603,6 +604,9 @@ struct InternalReviewPanelContent: View {
         })
         // In a notebook's chat, its citations of sources the notebook does
         // not hold are marked, with Add to Notebook beside their row.
+        .environment(\.chatProfAction, { question, sourceID in
+            prepareProfAction(question, sourceID: sourceID)
+        })
         .environment(\.chatNotebookCitations, notebookCitations)
         // The open side chat, for the reply row that hangs its popover.
         .environment(\.chatReplySideChat, replySideChat.map { model in
@@ -922,6 +926,7 @@ struct InternalReviewPanelContent: View {
         .onAppear { if paneTabIsShown { updateMemoryGoalPresence(sessionID: manager.currentSessionID) } }
         .onDisappear { MemoryReviewEngagementTracker.shared.dismiss(panel: memoryGoalPanelToken) }
         .onChange(of: manager.currentSessionID) { previousSessionID, sessionID in
+            profSelectedSourceID = nil
             if paneTabIsShown { updateMemoryGoalPresence(sessionID: sessionID) }
             leaveMemoryReviewFocusIfMovedOff(from: previousSessionID, to: sessionID)
             // The token outlives a send now, so it must not follow the learner

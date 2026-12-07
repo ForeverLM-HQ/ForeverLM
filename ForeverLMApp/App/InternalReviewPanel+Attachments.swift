@@ -124,6 +124,26 @@ extension InternalReviewPanelContent {
     }
 
     @MainActor
+    func prepareProfAction(_ question: String, sourceID: String?) {
+        let sessionID = manager.currentSessionID
+        Task {
+            if let sourceID {
+                guard let article = await vm.persistedArticle(forLinkToken: sourceID) else {
+                    manager.errorMessage = "This paper is no longer in your library."
+                    return
+                }
+                guard manager.currentSessionID == sessionID else { return }
+                await addArticlesToChatContext([article])
+                guard manager.activeSourceIDs.contains(sourceID) else { return }
+            }
+            guard manager.currentSessionID == sessionID else { return }
+            profSelectedSourceID = sourceID
+            draft = [draft, question].filter { !$0.isEmpty }.joined(separator: "\n\n")
+            requestComposerFocus()
+        }
+    }
+
+    @MainActor
     func addSourceIDsToChatContext(_ ids: [String]) async {
         adoptLiveNotebookSelection()
         vm.addSourcesToContext(ids, explicit: true)

@@ -631,9 +631,22 @@ final class ReviewSessionManager {
                 return
             }
         }
-        guard let config = await resolvedGenerationConfigOrShowError(for: mode) else { return }
+        // Reading an opening the app already wrote makes no model request.
+        // Require a route only when the opening itself must be generated; the
+        // first learner reply resolves its own route through the normal send.
+        let config: AITaskConfig?
+        if let scriptedOpening {
+            guard !scriptedOpening.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                errorMessage = "The opening message is empty."
+                return
+            }
+            config = nil
+        } else {
+            guard let resolved = await resolvedGenerationConfigOrShowError(for: mode) else { return }
+            config = resolved
+        }
         beginSendPreparationTraceIfNeeded()
-        markSendPreparation("model")
+        if config != nil { markSendPreparation("model") }
 
         self.topic = trimmedTopic
         notebookSourceScopeID = Self.nonEmptyTrimmed(notebookScopeID)
@@ -697,10 +710,10 @@ final class ReviewSessionManager {
                 sourceIDs: persistedSessionSourceIDs,
                 cardIDs: memoryTargetIDs,
                 startedAt: startedAt,
-                modelProvider: config.provider.rawValue,
-                modelID: config.model,
-                modelEffort: config.effort?.rawValue,
-                modelSpeed: config.speed?.rawValue,
+                modelProvider: config?.provider.rawValue,
+                modelID: config?.model,
+                modelEffort: config?.effort?.rawValue,
+                modelSpeed: config?.speed?.rawValue,
                 goalID: goalID,
                 scheduleActivityAt: sessionCreationActivityDate(mode: mode, now: startedAt),
                 scheduleActivityKind: mode == .review ? .review : .chat,

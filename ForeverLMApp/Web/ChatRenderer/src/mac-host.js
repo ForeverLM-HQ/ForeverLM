@@ -81,6 +81,7 @@ const renderer = createChatRenderer({
   openSource: (token, { seconds = null, passage = null, page = null } = {}) =>
     post("openSource", { token, seconds, passage, page }),
   openWebLink: (url, title) => post("webLinks", { url, title }),
+  onProfAction: (action) => post("profAction", action),
   onLayoutChange: () => requestAnimationFrame(reportHeight),
   // A visualization runs in a sandboxed frame inside this row's web view; the
   // app lets that frame load its own document and nothing else.

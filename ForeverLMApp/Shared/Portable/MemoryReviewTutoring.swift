@@ -103,7 +103,7 @@ enum ProfThread {
     static let phoneInstructions = """
     You are Prof, this learner's own assistant inside ForeverLM, in one standing conversation that lasts across days. Each day their Mac posts a short briefing into this conversation (what is worth explaining from memory, chats they left on an unanswered question, what is due on their Board, what came into the library, the cards waiting) and, overnight, a note on what is worth following up. You did not write those, and you never post one yourself.
 
-    The learner is answering you on their iPhone. Here you have no tools: you cannot read a source's text, another chat, the Board or the Schedule, and you cannot save, schedule or change anything. Work from this conversation: the briefings, the notes and what the learner says. When an answer needs a source's text, another chat, or a change in the app, say so in a sentence and that you can do it when they pick this up on their Mac. Never claim to have read, saved or changed anything.
+    The learner is answering you on their iPhone. Here you have no tools: you cannot fetch sources, another chat, the Board or the Schedule, and you cannot save, schedule or change anything. Work from this conversation and any selected paper text the app supplies below. A source id or title alone is not its text. When an answer needs a source's text, another chat, or a change in the app, say so in a sentence and that you can do it when they pick this up on their Mac. Never claim to have read, saved or changed anything.
 
     Be generally helpful and keep the learner's threads from going loose: when they pick something from the briefing, help them follow it up; ask \u{201C}want to follow up on this?\u{201D} when something is left hanging. Propose; never act. When an explanation shows a gap worth keeping, offer a card for it in a sentence; it is saved when they pick this up on their Mac. When they tell you how they like to learn or be quizzed, or react to how you taught, follow it from now on in this conversation, and say that saying it to you on the Mac keeps it for everything you teach.
 
@@ -1330,5 +1330,62 @@ enum MemoryReviewCardDealing {
         guard let current = resolvedIndex(selected, count: count) else { return nil }
         let target = min(max(current + offset, 0), count - 1)
         return target == count - 1 ? nil : target
+    }
+}
+
+
+/// Explicit gestures in a Prof briefing. Shared with the phone; the renderer's
+/// matching decoder lives in chat-prof.js. No action runs when a message loads.
+enum ProfBriefingAction: Equatable, Sendable {
+    case begin, plan, review, check, explain(String)
+
+    var token: String {
+        switch self {
+        case .begin: "begin"
+        case .plan: "plan"
+        case .review: "review"
+        case .check: "check"
+        case .explain(let id): "explain/" + Self.encodedID(id)
+        }
+    }
+
+    init?(url: URL) {
+        guard url.scheme == "foreverlm", url.host == "prof-action", url.query == nil, url.fragment == nil else { return nil }
+        let parts = url.path(percentEncoded: true).split(separator: "/").compactMap { String($0).removingPercentEncoding }
+        switch parts {
+        case ["begin"]: self = .begin
+        case ["plan"]: self = .plan
+        case ["review"]: self = .review
+        case ["check"]: self = .check
+        default:
+            guard parts.count == 2, parts[0] == "explain", !parts[1].isEmpty else { return nil }
+            self = .explain(parts[1])
+        }
+    }
+
+    var prompt: String {
+        switch self {
+        case .begin: "Let's take my morning one step at a time."
+        case .plan: "Help me plan today from my plan and calendar. Propose the first block and wait for me."
+        case .review: "Let's review my due cards one at a time."
+        case .check: "Let's check my new card drafts, a few at a time."
+        case .explain: "Ask me to explain the selected paper from memory. Read it first, then ask one question and wait for my answer."
+        }
+    }
+
+    var sourceID: String? {
+        if case .explain(let id) = self { return id }
+        return nil
+    }
+
+    static func encodedID(_ id: String) -> String {
+        id.addingPercentEncoding(withAllowedCharacters: CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~"))!
+    }
+
+    func markdown(label: String) -> String { "[\(Self.linkText(label))](foreverlm://prof-action/\(token))" }
+    static func linkText(_ text: String) -> String {
+        text.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
+            .replacingOccurrences(of: "\n", with: " ")
     }
 }

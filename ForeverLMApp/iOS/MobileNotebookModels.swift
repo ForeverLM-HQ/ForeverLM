@@ -1523,6 +1523,7 @@ enum MobileNotebookChatContinuation {
         let userAnswer: String
         let evaluation: String?
         let answeredAt: Date
+        var selectedSourceID: String? = nil
     }
 
     /// The id of the `index`th turn (from 1) one sitting adds: the same on
@@ -1631,7 +1632,9 @@ enum MobileNotebookChatContinuation {
             !ownIDs.contains($0["id"] as? String ?? "")
         }
         let highest = exchanges.compactMap { ($0["sequenceNumber"] as? NSNumber)?.intValue }.max() ?? 0
-        let sourceRefs = stored["sourceIDs"] as? [String] ?? []
+        var sourceRefs = stored["sourceIDs"] as? [String] ?? []
+        for id in added.compactMap(\.selectedSourceID) where !sourceRefs.contains(id) { sourceRefs.append(id) }
+        payload["sourceIDs"] = sourceRefs
         for (offset, exchange) in added.enumerated() {
             var row: [String: Any] = [
                 "id": exchange.id,
@@ -1643,6 +1646,9 @@ enum MobileNotebookChatContinuation {
                 "knowledgeNote": knowledgeNote,
                 "answeredAt": exchange.answeredAt.timeIntervalSinceReferenceDate,
             ]
+            if let id = exchange.selectedSourceID {
+                row["contextContent"] = "Selected paper from Prof's briefing (source id \(id))."
+            }
             if let evaluation = exchange.evaluation { row["evaluation"] = evaluation }
             exchanges.append(row)
         }
@@ -1678,12 +1684,14 @@ enum MobileChatTranscriptTurns {
         let question: String
         let userAnswer: String?
         let evaluation: String?
+        var contextContent: String? = nil
     }
 
     struct Turn: Equatable, Sendable {
         enum Role: Equatable, Sendable { case user, assistant }
         let role: Role
         let content: String
+        var contextContent: String? = nil
     }
 
     static func turns(sessionID: String, exchanges: [Exchange]) -> [Turn] {
@@ -1711,7 +1719,7 @@ enum MobileChatTranscriptTurns {
                 lastAssistant = question
             }
             if !answer.isEmpty {
-                turns.append(Turn(role: .user, content: answer))
+                turns.append(Turn(role: .user, content: answer, contextContent: exchange.contextContent))
             }
             if !reply.isEmpty {
                 turns.append(Turn(role: .assistant, content: reply))

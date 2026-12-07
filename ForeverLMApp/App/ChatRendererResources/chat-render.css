@@ -734,3 +734,24 @@
  * lower than the row was tall and the last line was cut in half. */
 .chat-rendered > :first-child { margin-top: 0; }
 .chat-rendered > :last-child { margin-bottom: 0; }
+
+/* Prof's briefing uses the same source renderer and hover wash as chat. */
+.prof-briefing { max-width: 100%; overflow-wrap: anywhere; }
+.prof-briefing .prof-date { font-size: 1.15em; font-weight: 600; }
+.prof-briefing .prof-section { margin: 16px 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, currentColor 12%, transparent); border-radius: 14px; }
+.prof-briefing .prof-section h3 { margin: 0 0 8px; font-size: 1em; }
+.prof-briefing .prof-section ul { margin: 0; padding: 0; list-style: none; }
+.prof-briefing .prof-section li { margin: 0; padding: 8px 0; font-size: .92em; }
+.prof-briefing .prof-section li + li { border-top: 1px solid color-mix(in srgb, currentColor 7%, transparent); }
+.prof-briefing .prof-action, .prof-briefing summary { font: inherit; font-size: .9em; color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: 9px; padding: 6px 10px; cursor: pointer; }
+.prof-briefing .prof-action:hover, .prof-briefing summary:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+.prof-briefing .prof-action:focus-visible, .prof-briefing summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.prof-briefing .prof-action:disabled { opacity: .45; cursor: default; }
+.prof-briefing details { margin-top: 8px; }
+.prof-briefing summary { display: inline-block; }
+
+.prof-briefing .prof-section li::before { display: none; }
+.prof-briefing > p:has(.prof-action) { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+.prof-briefing .prof-section li.source-entry { padding-left: 2.7em; }
+.prof-briefing .prof-section .source-entry-thumbnail { top: calc(8px + .1em); }

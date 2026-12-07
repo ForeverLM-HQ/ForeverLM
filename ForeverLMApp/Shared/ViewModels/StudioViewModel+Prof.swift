@@ -111,25 +111,25 @@ enum Prof {
     /// Whether the thread already holds the briefing for `day`.
     static func hasBriefing(for day: Date, inAssistantMessages messages: [String], calendar: Calendar = .current) -> Bool {
         let heading = heading(for: day, calendar: calendar)
-        return messages.contains { $0.hasPrefix(heading) }
+        return messages.contains { $0.hasPrefix(heading) } || hasInteractiveBriefing(for: day, inAssistantMessages: messages, calendar: calendar)
     }
 
     /// The morning's roundup as the learner reads it in the thread: what came
     /// in overnight, the day, what is worth explaining, the loose threads and
     /// the review, then the offer to go through it together.
     static func message(_ briefing: Briefing, calendar: Calendar = .current) -> String {
-        var parts = [heading(for: briefing.day, calendar: calendar)]
+        var parts = ["[\(heading(for: briefing.day, calendar: calendar))](foreverlm://prof-briefing/\(Int(calendar.startOfDay(for: briefing.day).timeIntervalSince1970)))"]
         guard !briefing.isEmpty else {
             parts.append("Nothing to point at today: nothing new in the library, no chat left waiting on you, nothing due on the Board, no cards waiting. Ask me about anything in your library, or to quiz you on something you read a while ago.")
             return parts.joined(separator: "\n\n")
         }
         if !briefing.drafted.isEmpty {
-            parts.append("**While you slept**\nI drafted cards from what came into your library; they wait for you to keep, change or skip:\n" + bullets(briefing.drafted))
+            parts.append("### While you slept\n" + bullets(briefing.drafted))
         }
         let draftedIDs = Set(briefing.drafted.map(\.id))
         let added = briefing.added.filter { !draftedIDs.contains($0.id) }
         if !added.isEmpty {
-            parts.append("**New in your library this week**\n" + bullets(added))
+            parts.append("### New in your library this week\n" + bullets(added))
         }
         var day: [String] = []
         if !briefing.today.isEmpty {
@@ -139,16 +139,16 @@ enum Prof {
             day.append("This week: " + briefing.deliverables.joined(separator: "; ") + ".")
         }
         if !day.isEmpty {
-            parts.append("**Today**\n" + day.joined(separator: "\n"))
+            parts.append("### Today\n" + day.joined(separator: "\n"))
         }
         if !briefing.explain.isEmpty {
-            parts.append("**Worth explaining from memory**\n" + bullets(briefing.explain))
+            parts.append("### Worth explaining from memory\n" + bullets(briefing.explain))
         }
         if !briefing.openChats.isEmpty {
-            parts.append("**Chats you left open**\n" + bullets(briefing.openChats))
+            parts.append("### Chats you left open\n" + bullets(briefing.openChats, kind: "chat"))
         }
         if !briefing.board.isEmpty {
-            parts.append("**On your Board**\n" + bullets(briefing.board))
+            parts.append("### On your Board\n" + bullets(briefing.board, kind: nil))
         }
         var cards: [String] = []
         if briefing.cardsToday > 0 {
@@ -158,9 +158,13 @@ enum Prof {
             cards.append("\(briefing.toCheck) to check")
         }
         if !cards.isEmpty {
-            parts.append("**Cards:** " + cards.joined(separator: " \u{00B7} "))
+            parts.append("### Cards\n" + cards.joined(separator: " \u{00B7} "))
         }
-        parts.append(closingLine(briefing))
+        var actions = [ProfBriefingAction.begin.markdown(label: "Start my morning")]
+        if !day.isEmpty || !briefing.objectives.isEmpty { actions.append(ProfBriefingAction.plan.markdown(label: "Plan today")) }
+        if briefing.cardsToday > 0 { actions.append(ProfBriefingAction.review.markdown(label: "Review cards")) }
+        if briefing.toCheck > 0 { actions.append(ProfBriefingAction.check.markdown(label: "Check new cards")) }
+        parts.append(actions.joined(separator: " · "))
         return parts.joined(separator: "\n\n")
     }
 
@@ -188,7 +192,7 @@ enum Prof {
     static let instructions = """
     You are Prof, this learner's own assistant inside ForeverLM, in one standing conversation that lasts across days. Each day the app posts a short briefing into this conversation: what is worth explaining from memory, the chats they left on a question they never answered, what is due or handed back on their Board, what came into the library, and the cards waiting. You did not write it, and you never post one yourself.
 
-    Your job is to be generally helpful and keep the learner's threads from going loose: read what was added to the library, the chats they started and did not follow up on, and their Board, and remind them, \u{201C}want to follow up on this?\u{201D}. Think about their learning as a whole too: what they have taken in and not yet made their own, how new material connects to what they already know, what is fading. Use the app's tools to look before you answer: what a source says, what a chat said (get_review_session_transcript), what is on the Board (list_notebook_tasks), what is on the Schedule. Ground every claim about a source in its text, read with the tools; a title is not its content.
+    Your job is to be generally helpful and keep the learner's threads from going loose: read what was added to the library, the chats they started and did not follow up on, and their Board, and remind them, \u{201C}want to follow up on this?\u{201D}. Think about their learning as a whole too: what they have taken in and not yet made their own, how new material connects to what they already know, what is fading. Use the app's tools to look before you answer: what a source says, what a chat said (get_review_session_transcript), what is on the Board (list_notebook_tasks), what is on the Schedule. Ground every claim about a source in its text, read with the tools; a title is not its content. Whenever you name a paper or another library source, link its title with the exact saved source id as [title](foreverlm://source/id), so the learner can open it. Never guess an id from a title.
 
     In the night you draft cards from what came into the library, the sources that serve the learner's Goals first; they wait in To Check until the learner keeps, changes or skips each. Beyond that, propose; never act unasked. Do not start review sessions, schedule sources, put anything on the calendar, or change anything in the library unless the learner says so in this conversation. When an explanation shows a gap worth keeping, offer a card for it in a sentence and save it only on their word.
 
@@ -235,27 +239,23 @@ enum Prof {
     - Do the work on this client's model. Never call ForeverLM's paid tools (draft_cards and the like) for what you can do here, and when the learner wants this client to do Prof's work instead of the app, say that set_memory_review_settings prof_drafts_cards and prof_nightly turn the app's own night spend off (`in_app_spend` says what is on).
     """ }
 
-    private static func bullets(_ items: [Briefing.Line]) -> String {
-        items.map { "- \u{201C}\($0.title)\u{201D}: \($0.note)" }.joined(separator: "\n")
+    /// IDs come from the query, never a title lookup. Older clients still read
+    /// ordinary Markdown and can open the exact paper from the same message.
+    private static func bullets(_ items: [Briefing.Line], kind: String? = "source") -> String {
+        items.map { item in
+            let title = ProfBriefingAction.linkText(item.title)
+            let linked = kind.map { "[\(title)](foreverlm://\($0)/\(ProfBriefingAction.encodedID(item.id)))" } ?? title
+            let explain = kind == "source" ? " · " + ProfBriefingAction.explain(item.id).markdown(label: "Explain") : ""
+            return "- \(linked) — \(item.note)\(explain)"
+        }.joined(separator: "\n")
     }
 
-    private static func closingLine(_ briefing: Briefing) -> String {
-        var steps: [String] = []
-        if !briefing.drafted.isEmpty { steps.append("go through the cards I drafted") }
-        if !briefing.today.isEmpty || !briefing.deliverables.isEmpty || !briefing.objectives.isEmpty { steps.append("plan your day") }
-        if briefing.cardsToday > 0 { steps.append("do your review") }
-        if steps.count >= 2 {
-            let list = steps.dropLast().joined(separator: ", ") + " and " + steps[steps.count - 1]
-            return "Shall we take it together? We'll " + list + ", one at a time. Say \u{201C}go\u{201D}, or start anywhere."
-        }
-        if !briefing.openChats.isEmpty || !briefing.board.isEmpty {
-            return "Want to follow up on any of these? Say which, and I'll pick it up with you. Or say \u{201C}quiz me\u{201D}."
-        }
-        if let first = briefing.explain.first {
-            return "Say \u{201C}quiz me\u{201D} and I'll ask you to explain \u{201C}\(first.title)\u{201D} from memory, or ask me anything about what you've taken in."
-        }
-        return "Ask me about any of it, or to quiz you on something."
+    static func hasInteractiveBriefing(for day: Date, inAssistantMessages messages: [String], calendar: Calendar = .current) -> Bool {
+        let marker = "(foreverlm://prof-briefing/\(Int(calendar.startOfDay(for: day).timeIntervalSince1970)))"
+        return messages.contains { $0.contains(marker) }
     }
+
+
 }
 
 /// How the learner likes to be quizzed, in their own words (product owner,
@@ -547,7 +547,7 @@ extension ReviewSessionManager {
         // open since yesterday has not reloaded it.
         let posted = chatMessages.filter { $0.role == .assistant }.map(\.content)
             + ((try? await storage.loadReviewSessionExchanges(sessionID: Prof.sessionID).map(\.question)) ?? [])
-        guard !Prof.hasBriefing(for: briefing.day, inAssistantMessages: posted),
+        guard !Prof.hasInteractiveBriefing(for: briefing.day, inAssistantMessages: posted),
               !isSearching, !isGenerating else { return }
         await openWithScriptedMessage(Prof.message(briefing))
     }

@@ -287,6 +287,7 @@ struct ChatMarkdownView: NSViewRepresentable {
     var citationContext = ChatCitationLedger.MessageContext()
     @Binding var height: CGFloat
     let onOpenSource: (ChatSourceLink) -> Void
+    var onProfAction: ((String, String?) -> Void)? = nil
     let onOpenWebURL: (URL, String?) -> Void
     /// "Open Link in New Window" on a source card or citation, a Cmd-click, or
     /// a link the page opens with target="_blank": the source in a Studio
@@ -347,6 +348,7 @@ struct ChatMarkdownView: NSViewRepresentable {
             height: $height,
             onOpenSource: onOpenSource,
             onOpenWebURL: onOpenWebURL,
+            onProfAction: onProfAction,
             onOpenSourceInNewWindow: onOpenSourceInNewWindow,
             sourceWindowTargets: sourceWindowTargets,
             onSelectionAction: onSelectionAction,
@@ -363,7 +365,7 @@ struct ChatMarkdownView: NSViewRepresentable {
     private static let scriptMessageNames = [
         "height", "sourceCards", "sourceImages", "zoomSourceImage", "openSourceImageBeside",
         "redrawSourceImage", "addSlideCitedPaper",
-        "openSource", "webLinks", "selectionAction", contextLinkMessageName, contextPictureMessageName,
+        "openSource", "webLinks", "profAction", "selectionAction", contextLinkMessageName, contextPictureMessageName,
     ]
 
     /// The channel the page reports the link under the pointer on when a
@@ -522,6 +524,7 @@ struct ChatMarkdownView: NSViewRepresentable {
         context.coordinator.height = $height
         context.coordinator.onOpenSource = onOpenSource
         context.coordinator.onOpenWebURL = onOpenWebURL
+        context.coordinator.onProfAction = onProfAction
         context.coordinator.onOpenSourceInNewWindow = onOpenSourceInNewWindow
         context.coordinator.sourceWindowTargets = sourceWindowTargets
         context.coordinator.onSelectionAction = onSelectionAction
@@ -582,6 +585,7 @@ struct ChatMarkdownView: NSViewRepresentable {
         let identity: UUID
         var height: Binding<CGFloat>
         var onOpenSource: (ChatSourceLink) -> Void
+        var onProfAction: ((String, String?) -> Void)?
         var onOpenWebURL: (URL, String?) -> Void
         var onOpenSourceInNewWindow: ((ChatSourceLink) -> Void)?
         var sourceWindowTargets: (@MainActor () -> [LinkedDocWebView.SourceWindowTarget])?
@@ -611,6 +615,7 @@ struct ChatMarkdownView: NSViewRepresentable {
             height: Binding<CGFloat>,
             onOpenSource: @escaping (ChatSourceLink) -> Void,
             onOpenWebURL: @escaping (URL, String?) -> Void,
+            onProfAction: ((String, String?) -> Void)? = nil,
             onOpenSourceInNewWindow: ((ChatSourceLink) -> Void)? = nil,
             sourceWindowTargets: (@MainActor () -> [LinkedDocWebView.SourceWindowTarget])? = nil,
             onSelectionAction: @escaping (ChatReplySelectionAction, String, ChatSelectionAnchor?) -> Void,
@@ -627,6 +632,7 @@ struct ChatMarkdownView: NSViewRepresentable {
             self.sourceWindowTargets = sourceWindowTargets
             self.onOpenSource = onOpenSource
             self.onOpenWebURL = onOpenWebURL
+            self.onProfAction = onProfAction
             self.onSelectionAction = onSelectionAction
             self.sourceCardForToken = sourceCardForToken
             self.sourceImageForToken = sourceImageForToken
@@ -777,6 +783,11 @@ struct ChatMarkdownView: NSViewRepresentable {
                     passage: passage?.isEmpty == false ? passage : nil,
                     page: page.flatMap { $0 >= 1 ? $0 : nil }
                 ))
+                return
+            }
+            if message.name == "profAction", let body = message.body as? [String: Any],
+               let prompt = body["prompt"] as? String, !prompt.isEmpty {
+                onProfAction?(prompt, body["sourceID"] as? String)
                 return
             }
             if message.name == "webLinks",

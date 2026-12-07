@@ -193,6 +193,7 @@ const renderer = createChatRenderer({
   openSource: (token, { seconds = null, passage = null, page = null } = {}) =>
     post("openSource", { token, seconds, passage, page }),
   openWebLink: (url, title) => post("webLinks", { url, title }),
+  onProfAction: ({ prompt: question, sourceID }) => sendAction("profQuestion", null, { question, sourceID }),
   // Sizes that settle later are caught by the ResizeObserver above.
   onLayoutChange: () => {},
   runsVisualizations: true,

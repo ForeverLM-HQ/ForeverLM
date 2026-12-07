@@ -41,6 +41,7 @@ struct MobileChatMessage: Identifiable, Equatable {
     /// view renders plain text rather than re-parsing markdown on the render path
     /// every 75 ms for the length of a reply.
     var rendered: AttributedString?
+    var contextContent: String? = nil
     var figures: [SyncedPaperFigure] = []
     /// Set on a walkthrough step's own turn (walk mode): the id of the step
     /// it plays. Such a turn opens with the `WalkthroughStepTurn` line; the

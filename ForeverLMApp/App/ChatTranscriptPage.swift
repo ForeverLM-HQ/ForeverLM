@@ -258,6 +258,7 @@ struct ChatTranscriptPage: NSViewRepresentable {
         /// Undo on an "Added … to context" row: take those sources back out.
         case undoContextAddition(sourceIDs: [String])
         case suggestedQuestion(String)
+        case profQuestion(String, sourceID: String?)
         /// A video moment over a question: play from there.
         case openMoment(sourceID: String, seconds: Int)
         case skipQuizQuestion
@@ -784,6 +785,10 @@ struct ChatTranscriptPage: NSViewRepresentable {
             case "undoContextAddition":
                 if let sourceIDs = body["sourceIDs"] as? [String], !sourceIDs.isEmpty {
                     parent.onAction(.undoContextAddition(sourceIDs: sourceIDs))
+                }
+            case "profQuestion":
+                if let question = body["question"] as? String, !question.isEmpty {
+                    parent.onAction(.profQuestion(question, sourceID: body["sourceID"] as? String))
                 }
             case "suggestedQuestion":
                 if let question = body["question"] as? String, !question.isEmpty {
