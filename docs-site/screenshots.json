@@ -11,7 +11,7 @@
       "source": "ForeverLMApp/Screenshots/macOS/01_studio.png",
       "view": "macOS Studio Notebooks home",
       "pages": ["/index", "/macos-app", "/studio"],
-      "captured_at_version": "1.1.0",
+      "captured_at_version": "1.1.1",
       "theme": "dark",
       "pixels": "2604x1800"
     }

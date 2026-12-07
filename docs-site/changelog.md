@@ -33,6 +33,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.1 (build 350) — 2026-12-06
+
+**Highlights:**
+- **Prof's morning briefing is easier to read.** Each part (what is new, today, what is worth explaining, your cards) sits in its own soft card. **Explain** is a button at the right of every source, with Prof's reason under the title; the day's times line up; and **Start my morning** is the one filled button among the actions.
+
+- **Prof's morning briefing is easier to read.** Each part (what is new, today, what is worth explaining, your cards) sits in its own soft card. **Explain** is a button at the right of every source, with Prof's reason under the title; the day's times line up; and **Start my morning** is the one filled button among the actions.
+
 ## 1.1.0 (build 349) — 2026-12-06
 
 **Highlights:**
