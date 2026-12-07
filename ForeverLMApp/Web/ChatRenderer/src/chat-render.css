@@ -735,23 +735,136 @@
 .chat-rendered > :first-child { margin-top: 0; }
 .chat-rendered > :last-child { margin-bottom: 0; }
 
-/* Prof's briefing uses the same source renderer and hover wash as chat. */
-.prof-briefing { max-width: 100%; overflow-wrap: anywhere; }
-.prof-briefing .prof-date { font-size: 1.15em; font-weight: 600; }
-.prof-briefing .prof-section { margin: 16px 0; padding: 12px 14px; border: 1px solid color-mix(in srgb, currentColor 12%, transparent); border-radius: 14px; }
-.prof-briefing .prof-section h3 { margin: 0 0 8px; font-size: 1em; }
+/* Prof's briefing: the day's title, then each section as a quiet panel with a
+   small label, rows of what to look at with one line of why and the row's
+   action at its end, and one bar of next steps whose first is the one to
+   press. Same source entries and hover wash as the rest of chat. */
+.prof-briefing {
+  --prof-muted: color-mix(in srgb, var(--chat-fg, CanvasText) 56%, transparent);
+  --prof-line: color-mix(in srgb, var(--chat-fg, CanvasText) 13%, transparent);
+  --prof-wash: color-mix(in srgb, var(--chat-fg, CanvasText) 3.5%, transparent);
+  --prof-hover: color-mix(in srgb, var(--chat-fg, CanvasText) 7%, transparent);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.prof-briefing .prof-date {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 1.3em;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+.prof-briefing .prof-section {
+  margin: 10px 0;
+  padding: 10px 14px 12px;
+  background: var(--prof-wash);
+  border-radius: 12px;
+}
+.prof-briefing .prof-section h3 {
+  margin: 0 0 6px;
+  color: var(--prof-muted);
+  font-size: 0.78em;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
 .prof-briefing .prof-section ul { margin: 0; padding: 0; list-style: none; }
-.prof-briefing .prof-section li { margin: 0; padding: 8px 0; font-size: .92em; }
-.prof-briefing .prof-section li + li { border-top: 1px solid color-mix(in srgb, currentColor 7%, transparent); }
-.prof-briefing .prof-action, .prof-briefing summary { font: inherit; font-size: .9em; color: inherit; background: transparent; border: 1px solid color-mix(in srgb, currentColor 15%, transparent); border-radius: 9px; padding: 6px 10px; cursor: pointer; }
-.prof-briefing .prof-action:hover, .prof-briefing summary:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
-.prof-briefing .prof-action:focus-visible, .prof-briefing summary:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
-.prof-briefing .prof-action:disabled { opacity: .45; cursor: default; }
-.prof-briefing details { margin-top: 8px; }
-.prof-briefing summary { display: inline-block; }
-
+.prof-briefing .prof-section li { margin: 0; padding: 6px 0; }
 .prof-briefing .prof-section li::before { display: none; }
-.prof-briefing > p:has(.prof-action) { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.prof-briefing .prof-section li + li { margin-top: 0; }
+.prof-briefing .prof-section > p { margin: 2px 0 0; }
 
-.prof-briefing .prof-section li.source-entry { padding-left: 2.7em; }
-.prof-briefing .prof-section .source-entry-thumbnail { top: calc(8px + .1em); }
+/* A row: what it names, why it is here underneath, its action at the end. */
+.prof-briefing li.prof-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+}
+.prof-briefing li.prof-row > :not(.prof-action) { grid-column: 1; }
+.prof-briefing li.prof-row > .prof-action { grid-column: 2; grid-row: 1 / span 2; }
+.prof-briefing li.prof-row.source-entry { min-height: 2.45em; padding-left: 2.7em; }
+.prof-briefing .prof-section .source-entry-thumbnail { top: calc(6px + 0.1em); }
+.prof-briefing .prof-note {
+  display: block;
+  margin-top: 1px;
+  color: var(--prof-muted);
+  font-size: 0.85em;
+  line-height: 1.35;
+}
+.prof-briefing li.prof-row:not(.source-entry) > a { font-weight: 600; }
+
+/* A day's entry: its time in a column of its own. */
+.prof-briefing li.prof-timed { display: flex; gap: 12px; padding: 3px 0; }
+.prof-briefing .prof-time {
+  flex: none;
+  min-width: 7.6em;
+  color: var(--prof-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.prof-briefing .prof-figures > p { font-size: 1em; }
+.prof-briefing .prof-figures strong { font-weight: 650; }
+
+/* Buttons. A row's action is small and quiet; the closing bar's first action
+   is the one dark pill. */
+.prof-briefing .prof-action {
+  font: inherit;
+  font-size: 0.85em;
+  line-height: 1.2;
+  color: inherit;
+  white-space: nowrap;
+  background: transparent;
+  border: 1px solid var(--prof-line);
+  border-radius: 999px;
+  padding: 4px 11px;
+  cursor: pointer;
+}
+.prof-briefing .prof-action:hover { background: var(--prof-hover); }
+.prof-briefing .prof-action:focus-visible,
+.prof-briefing summary:focus-visible { outline: 2px solid var(--chat-accent, AccentColor); outline-offset: 2px; }
+.prof-briefing .prof-action:disabled { opacity: 0.45; cursor: default; }
+.prof-briefing > p.prof-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-top: 14px;
+}
+.prof-briefing .prof-actions .prof-action { font-size: 0.9em; padding: 6px 14px; }
+.prof-briefing .prof-actions .prof-action-primary {
+  color: var(--chat-bg, Canvas);
+  background: var(--chat-fg, CanvasText);
+  border-color: transparent;
+  font-weight: 600;
+}
+.prof-briefing .prof-actions .prof-action-primary:hover {
+  background: color-mix(in srgb, var(--chat-fg, CanvasText) 82%, transparent);
+}
+
+/* Show N more: a quiet line, not a button. */
+.prof-briefing details { margin-top: 2px; }
+.prof-briefing summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  padding: 2px 0;
+  color: var(--prof-muted);
+  font-size: 0.85em;
+  list-style: none;
+  cursor: pointer;
+}
+.prof-briefing summary::-webkit-details-marker { display: none; }
+.prof-briefing summary::after {
+  content: "";
+  width: 0.4em;
+  height: 0.4em;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-0.15em) rotate(45deg);
+  transition: transform 0.15s ease;
+}
+.prof-briefing details[open] > summary::after { transform: translateY(0.1em) rotate(-135deg); }
+.prof-briefing summary:hover { color: var(--chat-fg, CanvasText); }
+.prof-briefing details[open] > summary { margin-bottom: 2px; }
