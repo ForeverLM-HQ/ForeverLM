@@ -33,6 +33,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.0 (build 349) — 2026-12-06
+
+**Highlights:**
+- **Prof's briefing is interactive.** Paper titles open their saved sources. Long sections show three entries with **Show more**, and **Explain**, **Plan today**, **Review cards** and **Check new cards** prepare a message in the composer for you to send.
+- **Read Prof without an AI key.** Opening the briefing or a saved chat makes no AI request. Sending a reply still uses your configured model and key.
+- **The selected paper stays attached.** Explain carries the exact source into the conversation, including when continuing on your iPhone.
+
 ## 1.0.30 (build 348) — 2026-12-06
 
 **Highlights:**
