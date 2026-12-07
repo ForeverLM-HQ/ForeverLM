@@ -824,21 +824,6 @@ final class ReviewSessionManager {
         if sessionID != id { teachBackBriefings[id] = nil }
     }
 
-    /// This morning's explanation (docs/morning-routine-design.md): the
-    /// teach-back on the morning's pick, a library chat whose id marks it as
-    /// the morning's (`TeachBack.morningSessionIDPrefix`), opening with the
-    /// pick named and the ask already made.
-    func startMorningTeachBack(pick: MorningPick, articles: [StudioArticle], titles: [String], highlightBriefing: String? = nil) async {
-        defer { if let id = sessionID, let highlightBriefing { teachBackBriefings[id] = highlightBriefing } }
-        await startSession(
-            topic: TeachBack.morningTopic(sourceTitles: titles),
-            articles: articles,
-            mode: .review,
-            fixedSessionID: TeachBack.morningSessionID(),
-            scriptedOpening: TeachBack.morningOpeningMessage(pick: pick, sourceTitles: titles)
-        )
-    }
-
     /// A chat whose opening is already written (a course quiz's question 1)
     /// shows it at once and keeps it as the session's first prompt, as a
     /// model-written opening would be kept. No model is asked; the tutor

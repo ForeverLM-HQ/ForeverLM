@@ -16,7 +16,6 @@ struct WeekReviewTests {
         #expect(TeachBack.isSessionID(id))
         #expect(WeekReview.isSessionID(id))
         #expect(!WeekReview.isSessionID(TeachBack.sessionID()))
-        #expect(!TeachBack.isMorningSessionID(id))
         #expect(ReviewSessionManager.startingPromptKind(fixedSessionID: id, mode: .review) == .teachBack)
     }
 

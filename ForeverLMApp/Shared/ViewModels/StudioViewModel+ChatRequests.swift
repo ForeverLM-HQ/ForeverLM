@@ -351,14 +351,6 @@ extension StudioViewModel {
         })
     }
 
-    /// The morning chat's note of the passages marked in its sources since
-    /// yesterday.
-    func teachBackHighlightBriefing(sourceIDs: [String], now: Date = Date()) async -> String? {
-        let today = DayPlan.dateString(for: now)
-        guard let yesterday = DayPlan.dateString(today, offsetBy: -1) else { return nil }
-        return highlightBriefing(sourceIDs, marks: await highlights(from: yesterday, to: today))
-    }
-
     /// A source as the recent list names it: a book's chapter says which book.
     func recentTeachBackTitle(for article: StudioArticle) -> String {
         let title = displayTitle(for: article)
@@ -406,8 +398,6 @@ extension StudioViewModel {
             }
             inputs.due = overdue.map { MorningPickRule.DueSource(sourceID: $0.key, daysOverdue: $0.value) }
         }
-        let skipFloor = now.addingTimeInterval(-Double(MorningRoutine.skipDays) * 86_400)
-        inputs.skipped = Set(morningSkippedAt.filter { $0.value > skipFloor }.keys)
         if MorningPickRule.isConnectionMorning(now, calendar: calendar),
            let seed = inputs.recent.first(where: { inputs.explainedAt[$0] == nil && !inputs.skipped.contains($0) }) {
             let older = Set(inputs.explainedAt.keys).subtracting(inputs.recent).subtracting(inputs.skipped)
@@ -420,45 +410,10 @@ extension StudioViewModel {
     /// Neither starts a chat: the learner never asked for one by opening
     /// Memory (product owner, 2026-12-03: "I don't want just like random
     /// chats appearing that I didn't make myself"). The morning's
-    /// explanation waits in the pane as Explain One From Memory.
+    /// explanation is Prof's now (2026-12-06): its pick waits in Prof's
+    /// thread, never in a chat of its own.
     func openMorningOrMemory(in window: StudioWindowState) {
         inWindow(window) { openMemoryPane() }
-    }
-
-    /// A new morning chat on the first pick not passed over, asked for by
-    /// the learner (Memory's Explain One From Memory, or Pick something
-    /// else in a morning chat). With nothing to pick, the cards.
-    func requestMorningExplanation(in window: StudioWindowState? = nil) {
-        let window = window ?? chatRequestOriginWindow ?? activeWindowState
-        closeNotebook(in: window)
-        reviewChatPanelMode = .chat
-        isChatTabActive = true
-        let targetWindowID = window.id
-        Task { [weak self] in
-            guard let self else { return }
-            guard let pick = await morningPickQueue().first else {
-                inWindow(window) { openMemoryPane() }
-                showToast("Nothing to explain this morning. Here are today's cards.")
-                return
-            }
-            pendingMorningTeachBack = pick
-            reviewChatAutoStartRequestID = UUID()
-            reviewChatTargetWindowID = targetWindowID
-        }
-    }
-
-    /// Pick something else: the chat's sources are passed over for a few
-    /// days, and a new morning chat opens on the next pick.
-    func requestNextMorningPick(passingOver sourceIDs: [String], in window: StudioWindowState? = nil) {
-        let now = Date()
-        for id in sourceIDs { morningSkippedAt[id] = now }
-        requestMorningExplanation(in: window)
-    }
-
-    /// Next: today's cards. The morning is the cards' from here on today.
-    func continueMorningToCards(in window: StudioWindowState? = nil) {
-        morningHandedToCardsDay = MorningRoutine.dayKey(Date())
-        openMemoryPane(in: window)
     }
 
     /// Reveal the previous-sessions list inside the open Chat panel (popover).
@@ -479,15 +434,4 @@ struct RecentTeachBackRequest: Equatable {
     let sinceYesterday: Bool
     /// The passages marked in the listed sources, for the tutor only.
     var highlightBriefing: String? = nil
-}
-
-/// The morning routine's constants (docs/morning-routine-design.md).
-enum MorningRoutine {
-    /// How long a source passed over with Pick something else stays out.
-    static let skipDays = 3
-
-    static func dayKey(_ date: Date, calendar: Calendar = .current) -> String {
-        let parts = calendar.dateComponents([.year, .month, .day], from: date)
-        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-    }
 }

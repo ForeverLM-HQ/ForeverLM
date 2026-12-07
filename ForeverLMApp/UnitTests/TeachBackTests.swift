@@ -304,8 +304,8 @@ struct TeachBackTests {
     @Test("A held explanation is what the pick reads as explained; partial is not, and a memory review grade is not")
     func explainedSourceDatesReadHeldOnly() throws {
         let store = try KnowledgeStore(inMemory: true)
-        let sessionID = TeachBack.morningSessionID()
-        try store.createReviewSession(id: sessionID, topic: "This morning", sourceIDs: [])
+        let sessionID = TeachBack.sessionID()
+        try store.createReviewSession(id: sessionID, topic: "Explain it", sourceIDs: [])
         let held = try store.addReviewExchange(sessionID: sessionID, question: "Explain it", answer: "It goes like this", evaluation: "Yes", score: nil, knowledgeNote: nil, sourceRefs: ["held-source"])
         try store.recordTeachBackExplanation(sessionID: sessionID, sequence: held, operation: .explain, score: TeachBack.Verdict.held.score)
         let partial = try store.addReviewExchange(sessionID: sessionID, question: "And this?", answer: "Not sure", evaluation: "Close", score: nil, knowledgeNote: nil, sourceRefs: ["partial-source"])
@@ -317,17 +317,9 @@ struct TeachBackTests {
     @Test("The reminder names the pick and the cards, or keeps the cards' words")
     func morningReminderWords() {
         #expect(CohortReviewNotifications.reminderWords(explain: "Cristae remodeling", cardCount: 12)
-            == ("This morning", "Explain: Cristae remodeling. Then 12 cards."))
+            == (ProfThread.title, "Explain: Cristae remodeling. Then 12 cards."))
         #expect(CohortReviewNotifications.reminderWords(explain: "X", cardCount: 0).body == "Explain: X.")
         #expect(CohortReviewNotifications.reminderWords(explain: nil, cardCount: 5).title == "Today's review is ready")
-    }
-
-    @Test("A morning chat's id keeps the teach-back's tutor")
-    func morningSessionKeepsTheTutor() {
-        let id = TeachBack.morningSessionID()
-        #expect(TeachBack.isSessionID(id))
-        #expect(TeachBack.isMorningSessionID(id))
-        #expect(!TeachBack.isMorningSessionID(TeachBack.sessionID()))
     }
 
     @Test("An explanation's grading is what both devices read as explained; a memory review grade is not")

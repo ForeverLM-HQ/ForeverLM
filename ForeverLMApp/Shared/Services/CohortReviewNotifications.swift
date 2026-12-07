@@ -75,7 +75,8 @@ enum CohortReviewNotifications {
         }
     }
 
-    /// Marks a reminder whose click opens this morning's explanation.
+    /// Marks a reminder whose click opens Prof, where this morning's
+    /// explanation waits.
     static let morningKey = "morning"
 
     /// The reminder's words: the pick and the cards, or the cards alone.
@@ -84,7 +85,7 @@ enum CohortReviewNotifications {
             return ("Today's review is ready", "Your cards for today are waiting. Open Memory to start.")
         }
         let cards = cardCount == 1 ? "1 card" : "\(cardCount) cards"
-        return ("This morning", cardCount > 0 ? "Explain: \(explain). Then \(cards)." : "Explain: \(explain).")
+        return (ProfThread.title, cardCount > 0 ? "Explain: \(explain). Then \(cards)." : "Explain: \(explain).")
     }
 
     static func cancel() {

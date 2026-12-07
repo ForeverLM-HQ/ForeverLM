@@ -1099,8 +1099,10 @@ struct StudioView: View {
             // review of every notebook, whose Start Review is the way in.
             .onReceive(NotificationCenter.default.publisher(for: .requestMemoryReview)) { note in
                 guard StudioWindowRegistry.shared.activeState === windowState else { return }
+                // The morning's reminder is Prof's: its pick waits in the
+                // thread, never in a chat of its own (2026-12-06).
                 if note.object as? String == CohortReviewNotifications.morningKey {
-                    vm.openMorningOrMemory(in: windowState)
+                    vm.inWindow(windowState) { vm.requestProf(in: windowState) }
                     return
                 }
                 vm.inWindow(windowState) { vm.requestCardReview(scope: .allNotebooks) }

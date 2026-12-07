@@ -10602,7 +10602,7 @@
           "type" : "boolean"
         },
         "morning_explanation" : {
-          "description" : "Start the morning with an explanation: the morning reminder names one source ForeverLM picks (yesterday's reading, or a kept source whose cards are fading) to explain from memory, the Feynman Technique, and Memory offers it as Explain One From Memory. No chat starts until the learner asks. On by default. Follows your account.",
+          "description" : "Start the morning with an explanation: the morning reminder names one source ForeverLM picks (yesterday's reading, or a kept source whose cards are fading) to explain from memory, the Feynman Technique, and Memory offers it as Explain One With Prof: the pick waits in Prof's thread, never a chat of its own. On by default. Follows your account.",
           "type" : "boolean"
         },
         "new_cards_per_day" : {

@@ -33,6 +33,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.0.30 (build 348) — 2026-12-06
+
+**Highlights:**
+- **The morning's explanation is Prof's.**
+
+- **The morning's explanation is Prof's.** The morning reminder now opens Prof, and Memory's button is **Explain One With Prof**: the pick to explain from memory waits in Prof's thread, and no "This morning: …" chat of its own is made in your chats any more.
+
 ## 1.0.29 (build 347) — 2026-12-06
 
 **Highlights:**
