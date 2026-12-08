@@ -287,7 +287,10 @@ extension MCPDataStore {
     /// with a card. One entry per face may instead be a saved animation, by
     /// its `foreverlm-site://<animation_id>/` address (from `save_animation` or
     /// `list_animations`), which the card plays; the record must be an
-    /// animation this Mac holds.
+    /// animation this Mac holds. `?figure=<element-id>` on that address shows
+    /// one figure of it, an element its index.html names by `id` or
+    /// `data-recall-id` (a recall card: the question on the front, the
+    /// figure on the back).
     private static func cardImages(
         _ raw: Any?,
         cardIndex: Int,
@@ -322,6 +325,19 @@ extension MCPDataStore {
                     .first { $0.id.lowercased() == animationID && $0.isAnimation }
                 guard held != nil else {
                     throw MCPError.invalidInput("Nothing was saved. Card \(cardIndex)'s \(field)[\(imageIndex)] names an animation this Mac does not hold; list_animations has the saved ones.")
+                }
+                if let figure = image.figureID, let held {
+                    let page = LocalSiteSchemeHandler.siteDirectory(
+                        artifactID: held.id,
+                        contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+                    ).appendingPathComponent(SiteFilePath.entryFile)
+                    let html = (try? String(contentsOf: page, encoding: .utf8)) ?? ""
+                    let named = ["id", "data-recall-id"].contains { attribute in
+                        html.contains("\(attribute)=\"\(figure)\"") || html.contains("\(attribute)='\(figure)'")
+                    }
+                    guard named else {
+                        throw MCPError.invalidInput("Nothing was saved. Card \(cardIndex)'s \(field)[\(imageIndex)] asks for figure \"\(figure)\", but ‘\(held.title)’'s index.html has no element with id=\"\(figure)\" or data-recall-id=\"\(figure)\". Give the figure that id in the page (save_animation with only index.html), then save the card.")
+                    }
                 }
             } else if let reference = SourceImageReference(urlString: image.target) {
                 guard let source = try? store.loadSourceWithoutContent(reference.sourceID), source.status == .active else {

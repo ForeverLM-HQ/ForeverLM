@@ -22,6 +22,76 @@ enum LocalSiteServing {
     static let cardContentSecurityPolicy =
         "sandbox allow-scripts; default-src \(scheme): data: blob: 'unsafe-inline' 'unsafe-eval'; form-action 'none'"
 
+    // MARK: One figure of a saved page
+
+    /// The query that asks a player for one figure of a saved page:
+    /// `foreverlm-site://<id>/?figure=<element-id>`. A recall card's back
+    /// shows the explainer's figure alone, so the learner checks the picture
+    /// they rebuilt from memory against it (product owner, 2026-12-07: "things
+    /// are blacked out and I can try to see if I can recall what the image
+    /// should look like for each of the steps").
+    static let figureQueryName = "figure"
+
+    /// An element id a figure address may carry: 1–64 ASCII letters, digits,
+    /// hyphens or underscores.
+    static func isFigureID(_ value: String) -> Bool {
+        (1...64).contains(value.count) && value.unicodeScalars.allSatisfy {
+            ("a"..."z").contains($0) || ("A"..."Z").contains($0) || ("0"..."9").contains($0) || $0 == "-" || $0 == "_"
+        }
+    }
+
+    /// The figure an address names, when its whole query is one valid
+    /// `figure=` item; nil otherwise.
+    static func figureID(from url: URL) -> String? {
+        guard let items = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+              items.count == 1, items[0].name == figureQueryName,
+              let value = items[0].value, isFigureID(value) else { return nil }
+        return value
+    }
+
+    /// Run at document end in a card's player, Mac and iPhone. When the
+    /// address names a figure, the page shows that element alone: every
+    /// sibling along its ancestor chain is hidden and the containers lose
+    /// their margins, then a resize event lets figures drawn to their box
+    /// redraw at the new size. The element is found by `id`, or by
+    /// `data-recall-id` for a page that keeps ids for something else. With no
+    /// figure in the address, or none by that name, the page shows whole.
+    static let figureFocusScript = """
+    (function () {
+      var id = new URLSearchParams(location.search).get('\(figureQueryName)');
+      if (!id || !/^[A-Za-z0-9_-]{1,64}$/.test(id)) return;
+      var skip = /^(SCRIPT|STYLE|LINK|META|TEMPLATE|NOSCRIPT)$/;
+      function focus() {
+        var el = document.getElementById(id) || document.querySelector('[data-recall-id="' + id + '"]');
+        if (!el) return false;
+        var chain = new Set();
+        for (var n = el; n; n = n.parentElement) chain.add(n);
+        for (var a = el; a.parentElement; a = a.parentElement) {
+          var parent = a.parentElement;
+          Array.prototype.forEach.call(parent.children, function (child) {
+            if (!chain.has(child) && !skip.test(child.tagName)) child.style.setProperty('display', 'none', 'important');
+          });
+          if (parent !== document.documentElement) {
+            parent.style.setProperty('margin', '0', 'important');
+            parent.style.setProperty('padding', '0', 'important');
+            parent.style.setProperty('max-width', 'none', 'important');
+            parent.style.setProperty('position', 'static', 'important');
+            if (getComputedStyle(parent).display === 'grid') parent.style.setProperty('grid-template-columns', 'minmax(0, 1fr)', 'important');
+          }
+        }
+        el.style.setProperty('margin', '0', 'important');
+        el.style.setProperty('grid-column', '1 / -1', 'important');
+        el.style.setProperty('max-width', 'none', 'important');
+        document.body.style.setProperty('padding', '12px', 'important');
+        document.documentElement.setAttribute('data-foreverlm-figure', id);
+        window.scrollTo(0, 0);
+        window.dispatchEvent(new Event('resize'));
+        return true;
+      }
+      if (!focus()) document.addEventListener('DOMContentLoaded', focus);
+    })();
+    """
+
     /// The record a local site address names, lowercased as WebKit hands a
     /// host back; nil for any other address.
     static func siteID(from url: URL) -> String? {

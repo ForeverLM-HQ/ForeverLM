@@ -86,6 +86,10 @@ struct WalkthroughHostedAnimationWebView: NSViewRepresentable {
         } else {
             LocalSiteSchemeHandler.install(on: configuration)
         }
+        // A recall card's `?figure=` address shows that figure alone.
+        configuration.userContentController.addUserScript(
+            WKUserScript(source: LocalSiteServing.figureFocusScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+        )
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator

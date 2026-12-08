@@ -98,7 +98,7 @@ struct MemoryCardImage: Equatable, Hashable, Sendable {
     init?(target: String, alt: String = "") {
         let target = target.trimmingCharacters(in: .whitespacesAndNewlines)
         if let animationID = Self.animationID(inTarget: target) {
-            self.target = Self.animationTarget(id: animationID)
+            self.target = Self.animationTarget(id: animationID, figure: Self.figureID(inTarget: target))
         } else if SourceImageReference(urlString: target) != nil
                     || GeneratedImageReference(urlString: target) != nil {
             self.target = target
@@ -133,23 +133,40 @@ struct MemoryCardImage: Equatable, Hashable, Sendable {
 
     /// The animation's page address, which the app's web views serve from the
     /// library; nil for a picture.
-    var animationURL: URL? { animationID.flatMap { URL(string: Self.animationTarget(id: $0)) } }
+    var animationURL: URL? { animationID.flatMap { URL(string: Self.animationTarget(id: $0, figure: figureID)) } }
 
-    /// `foreverlm-site://<id>/`, the id lowercased as WebKit hands a host back.
-    static func animationTarget(id: String) -> String {
-        "\(LocalSiteServing.scheme)://\(id.lowercased())/"
+    /// The one figure of the page this entry shows, when its address names
+    /// one (`LocalSiteServing.figureQueryName`); nil for the whole page.
+    var figureID: String? { Self.figureID(inTarget: target) }
+
+    /// `foreverlm-site://<id>/`, the id lowercased as WebKit hands a host
+    /// back, with `?figure=<element-id>` when the card shows one figure.
+    static func animationTarget(id: String, figure: String? = nil) -> String {
+        let root = "\(LocalSiteServing.scheme)://\(id.lowercased())/"
+        guard let figure, LocalSiteServing.isFigureID(figure) else { return root }
+        return root + "?\(LocalSiteServing.figureQueryName)=\(figure)"
     }
 
     /// The animation id a target names: a `foreverlm-site://<id>` address
-    /// with no more path than the site's root page, no query and no fragment
-    /// (the card plays the animation's own player, not a step of it). Nil for
-    /// anything else.
+    /// with no more path than the site's root page, no fragment, and no query
+    /// but one figure (`?figure=<element-id>`, one figure of an explainer for
+    /// a recall card); the card plays the animation's own player, not a step
+    /// of it. Nil for anything else.
     static func animationID(inTarget target: String) -> String? {
         guard let url = URL(string: target.trimmingCharacters(in: .whitespacesAndNewlines)),
               let id = LocalSiteServing.siteID(from: url),
-              url.query == nil, url.fragment == nil,
+              url.query == nil || LocalSiteServing.figureID(from: url) != nil,
+              url.fragment == nil,
               ["", "/", "/index.html"].contains(url.path) else { return nil }
         return id
+    }
+
+    /// The figure an animation target names; nil for a whole page or a
+    /// target that is not an animation.
+    static func figureID(inTarget target: String) -> String? {
+        guard animationID(inTarget: target) != nil,
+              let url = URL(string: target.trimmingCharacters(in: .whitespacesAndNewlines)) else { return nil }
+        return LocalSiteServing.figureID(from: url)
     }
 
     /// What a face keeps of the entries it is given: in order, at most

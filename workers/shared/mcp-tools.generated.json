@@ -8426,7 +8426,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Save an animation in ForeverLM: a moving explanation of how something in a source works — the flow of electrons through the electron transport chain, the intermediates of a cycle appearing in turn, which steps happen inside the mitochondrion and which outside, a mechanism with and without a drug — drawn as code you wrote (HTML with inline SVG or Canvas and JavaScript that plays, pauses, scrubs and toggles conditions) or rendered to a video file by a tool such as Manim. The animation is kept in the learner's library and syncs through their own iCloud, plays in the app's Animations section in a sandbox (scripts run; localStorage and cookies throw, so wrap storage in try/catch), and is linked to the sources it explains. Nothing is put on the web. This is the tool whenever the learner wants to see how something works, an animation, a walkthrough of a pathway, or a mechanism in motion: never answer with a Doc, a Site or a static figure instead. Pass html for a one-file animation or files for several (index.html at the root; paths relative). A file may carry content (text), content_base64 (bytes) or local_path (a file on this Mac — the way a video rendered here is saved without travelling through the call; an animation can be up to 45 MB in all, so it syncs with the record). Exactly one video file (mp4, webm, mov, m4v) with no index.html gets a player page written around it. Pass sources — the ids of the papers or articles the animation explains, from list_sources, search_sources_semantic or the chat's attached sources; a foreverlm://source/<id> link or a DOI, arXiv or publisher address the library holds also resolves — so the paper lists its animations and the animation opens its paper; a new animation whose sources resolve to nothing is refused with the tokens, and sources: [] saves an animation about no source. Pass description: two or three sentences on what it shows and how to read it, which becomes what chat, review and search know about it. Draw the mechanism the sources describe, label every step in words, use readable text sizes, prefer SVG with requestAnimationFrame or CSS animation, load nothing from the network unless the sources need it, and add controls (play/pause, a scrubber, a toggle for each condition compared). To show a source on the page, write a link to foreverlm://source/<id> standing alone in its p, li or div: ForeverLM draws it as the library's banner card and opens Reader in the app; never draw your own cards. To change an animation saved before, pass animation (its animation_id) and only the files that change; the other stored files are kept, remove_files drops named ones, replace_all makes the passed files the whole animation, and sources passed on an update replace the linked sources.",
+    "description" : "Save an animation in ForeverLM: a moving explanation of how something in a source works — the flow of electrons through the electron transport chain, the intermediates of a cycle appearing in turn, which steps happen inside the mitochondrion and which outside, a mechanism with and without a drug — drawn as code you wrote (HTML with inline SVG or Canvas and JavaScript that plays, pauses, scrubs and toggles conditions) or rendered to a video file by a tool such as Manim. The animation is kept in the learner's library and syncs through their own iCloud, plays in the app's Animations section in a sandbox (scripts run; localStorage and cookies throw, so wrap storage in try/catch), and is linked to the sources it explains. Nothing is put on the web. This is the tool whenever the learner wants to see how something works, an animation, a walkthrough of a pathway, or a mechanism in motion: never answer with a Doc, a Site or a static figure instead. Pass html for a one-file animation or files for several (index.html at the root; paths relative). A file may carry content (text), content_base64 (bytes) or local_path (a file on this Mac — the way a video rendered here is saved without travelling through the call; an animation can be up to 45 MB in all, so it syncs with the record). Exactly one video file (mp4, webm, mov, m4v) with no index.html gets a player page written around it. Pass sources — the ids of the papers or articles the animation explains, from list_sources, search_sources_semantic or the chat's attached sources; a foreverlm://source/<id> link or a DOI, arXiv or publisher address the library holds also resolves — so the paper lists its animations and the animation opens its paper; a new animation whose sources resolve to nothing is refused with the tokens, and sources: [] saves an animation about no source. Pass description: two or three sentences on what it shows and how to read it, which becomes what chat, review and search know about it. Draw the mechanism the sources describe, label every step in words, use readable text sizes, prefer SVG with requestAnimationFrame or CSS animation, load nothing from the network unless the sources need it, and add controls (play/pause, a scrubber, a toggle for each condition compared). To show a source on the page, write a link to foreverlm://source/<id> standing alone in its p, li or div: ForeverLM draws it as the library's banner card and opens Reader in the app; never draw your own cards. An explainer the learner iterated on in another assistant (a distill.pub-style page: prose with a working figure for each step) is saved here too, as one HTML document; keep it working in the sandbox (no network, storage in try/catch). For recall training, give each figure an id and a data-recall attribute holding the question it answers (data-recall=\"Draw the 2,048 positions for a small cell\"); then a card can ask that question on its front and show the figure alone on its back, through front_images or back_images given foreverlm-site://<animation_id>/?figure=<element-id> (save_card_drafts, grounded in the source the explainer teaches). The page may also offer its own recall mode that blacks out each data-recall figure until the learner reveals it. To change an animation saved before, pass animation (its animation_id) and only the files that change; the other stored files are kept, remove_files drops named ones, replace_all makes the passed files the whole animation, and sources passed on an update replace the linked sources.",
     "inputSchema" : {
       "properties" : {
         "animation" : {
@@ -8564,7 +8564,7 @@
                 "type" : "string"
               },
               "back_images" : {
-                "description" : "Pictures shown with the answer after reveal. Include a relevant durable image by default when it materially supports recall. Two or more appear side by side when space allows. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows.",
+                "description" : "Pictures shown with the answer after reveal. Include a relevant durable image by default when it materially supports recall. Two or more appear side by side when space allows. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
                 "items" : {
                   "properties" : {
                     "alt" : {
@@ -8572,7 +8572,7 @@
                       "type" : "string"
                     },
                     "target" : {
-                      "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address.",
+                      "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
                       "type" : "string"
                     }
                   },
@@ -8596,7 +8596,7 @@
                 "type" : "string"
               },
               "front_images" : {
-                "description" : "Pictures shown with the question before reveal. Include a relevant durable image by default when it materially supports recall. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows.",
+                "description" : "Pictures shown with the question before reveal. Include a relevant durable image by default when it materially supports recall. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
                 "items" : {
                   "properties" : {
                     "alt" : {
@@ -8604,7 +8604,7 @@
                       "type" : "string"
                     },
                     "target" : {
-                      "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address.",
+                      "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
                       "type" : "string"
                     }
                   },
@@ -11339,7 +11339,7 @@
                 "type" : "string"
               },
               "back_images" : {
-                "description" : "With keep: pictures shown with the answer; pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows.",
+                "description" : "With keep: pictures shown with the answer; pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
                 "items" : {
                   "properties" : {
                     "alt" : {
@@ -11347,7 +11347,7 @@
                       "type" : "string"
                     },
                     "target" : {
-                      "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address.",
+                      "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
                       "type" : "string"
                     }
                   },
@@ -11371,7 +11371,7 @@
                 "type" : "string"
               },
               "front_images" : {
-                "description" : "With keep: pictures shown with the question; pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows.",
+                "description" : "With keep: pictures shown with the question; pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
                 "items" : {
                   "properties" : {
                     "alt" : {
@@ -11379,7 +11379,7 @@
                       "type" : "string"
                     },
                     "target" : {
-                      "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address.",
+                      "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
                       "type" : "string"
                     }
                   },
@@ -11778,7 +11778,7 @@
           "type" : "string"
         },
         "back_images" : {
-          "description" : "Replacement pictures for the answer face; starts the card over. Pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows.",
+          "description" : "Replacement pictures for the answer face; starts the card over. Pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
           "items" : {
             "properties" : {
               "alt" : {
@@ -11786,7 +11786,7 @@
                 "type" : "string"
               },
               "target" : {
-                "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address.",
+                "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
                 "type" : "string"
               }
             },
@@ -11810,7 +11810,7 @@
           "type" : "string"
         },
         "front_images" : {
-          "description" : "Replacement pictures for the question face; starts the card over. Pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows.",
+          "description" : "Replacement pictures for the question face; starts the card over. Pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
           "items" : {
             "properties" : {
               "alt" : {
@@ -11818,7 +11818,7 @@
                 "type" : "string"
               },
               "target" : {
-                "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address.",
+                "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
                 "type" : "string"
               }
             },

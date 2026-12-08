@@ -235,6 +235,10 @@ private struct MobileAnimationPageWebView: UIViewRepresentable {
         configuration.allowsInlineMediaPlayback = true
         if isCardPlayer {
             MobileLocalSiteSchemeHandler.installCardPlayer(on: configuration)
+            // A recall card's `?figure=` address shows that figure alone.
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: LocalSiteServing.figureFocusScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+            )
         } else {
             MobileLocalSiteSchemeHandler.install(on: configuration)
         }
@@ -336,7 +340,14 @@ struct MobileCardAnimationView: View {
             }
             state = .loading
             do {
-                state = .loaded(try await MobileAnimationSiteStore.shared.page(forAnimationID: animationID))
+                var page = try await MobileAnimationSiteStore.shared.page(forAnimationID: animationID)
+                // A recall card shows one figure: the Mac's `?figure=` address.
+                if let figure = image.figureID, case .local(let root) = page,
+                   var components = URLComponents(url: root, resolvingAgainstBaseURL: false) {
+                    components.queryItems = [URLQueryItem(name: LocalSiteServing.figureQueryName, value: figure)]
+                    if let url = components.url { page = .local(url) }
+                }
+                state = .loaded(page)
             } catch is CancellationError {
                 return
             } catch {

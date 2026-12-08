@@ -159,6 +159,37 @@ struct MemoryCardTests {
         }
     }
 
+    @Test("A recall card's face shows one figure of an explainer by ?figure=, and only a plain element id")
+    func figureTargets() throws {
+        let id = "77bbc5f1-0c5e-42b0-9b61-9659c875bd5b"
+        let address = "foreverlm-site://\(id)/?figure=sel"
+        for written in [address, "FOREVERLM-SITE://\(id.uppercased())/?figure=sel", "foreverlm-site://\(id)/index.html?figure=sel"] {
+            let image = try #require(MemoryCardImage(target: written, alt: "Gene selection"), "\(written) is one figure")
+            #expect(image.target == address)
+            #expect(image.animationID == id)
+            #expect(image.figureID == "sel")
+            #expect(image.isAnimation)
+            #expect(image.animationURL == URL(string: address))
+        }
+        #expect(MemoryCardImage(target: "foreverlm-site://\(id)/")?.figureID == nil)
+        #expect(MemoryCardImage(target: "foreverlm://image/src-1/page/2")?.figureID == nil)
+        #expect(MemoryCardImage(reference: "![Masking](foreverlm-site://\(id)/?figure=mask_2)")?.figureID == "mask_2")
+
+        // A figure is one plain id, alone in the query.
+        for refused in [
+            "foreverlm-site://\(id)/?figure=",
+            "foreverlm-site://\(id)/?figure=a%20b",
+            "foreverlm-site://\(id)/?figure=a.b",
+            "foreverlm-site://\(id)/?figure=sel&step=2",
+            "foreverlm-site://\(id)/?figure=sel#top",
+            "foreverlm-site://\(id)/?figure=\(String(repeating: "x", count: 65))",
+        ] {
+            #expect(MemoryCardImage(target: refused) == nil, "\(refused) is not a figure address")
+        }
+        #expect(LocalSiteServing.isFigureID(String(repeating: "x", count: 64)))
+        #expect(!LocalSiteServing.isFigureID("é"))
+    }
+
     @Test("A face keeps its pictures in order, four at most, and only its first animation")
     func faceListCapsOneAnimation() throws {
         let one = try #require(MemoryCardImage(target: "foreverlm-site://anim-one/", alt: "One"))

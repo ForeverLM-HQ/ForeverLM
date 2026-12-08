@@ -115,11 +115,11 @@ final class MCPToolRegistry: @unchecked Sendable {
         [
             "type": "array",
             "maxItems": MemoryCard.maximumImagesPerFace,
-            "description": description + " Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows.",
+            "description": description + " Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
             "items": [
                 "type": ["string", "object"],
                 "properties": [
-                    "target": ["type": "string", "description": "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address."],
+                    "target": ["type": "string", "description": "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it."],
                     "alt": ["type": "string", "description": "A short accessible description of the picture."],
                 ],
                 "required": [] as [String],
