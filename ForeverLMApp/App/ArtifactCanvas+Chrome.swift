@@ -134,8 +134,13 @@ extension ArtifactCanvas {
             if let selectedArtifact, showsPage {
                 if selectedArtifact.isLinked {
                     linkedDocMenu(for: selectedArtifact)
-                    // A Google Doc's own header already names it.
-                    if linkedDocFillsPane, !selectedArtifact.namesItself {
+                    // A Google Doc's own header already names it, and so
+                    // does a site kept in the library: its page leads with
+                    // its title, and ours above it read twice (product
+                    // owner, 2026-12-09: "not sure this sites thing at the
+                    // top is necessary"). Its row stays the drag handle.
+                    if linkedDocFillsPane, !selectedArtifact.namesItself,
+                       LinkedPage.localSiteID(fromURLString: selectedArtifact.linkedURL) == nil {
                         linkedPageTitle(for: selectedArtifact)
                     }
                 } else if selectedArtifact.isMnemonicReading {
