@@ -338,14 +338,6 @@ extension Prof {
         }
     }
 
-    /// Whether Prof's row shows its dot: the night posted on a day the
-    /// learner has not opened Prof since, on this Mac.
-    static func hasNews(postedDay: String?, seenDay: String?) -> Bool {
-        guard let postedDay, !postedDay.isEmpty else { return false }
-        guard let seenDay, !seenDay.isEmpty else { return true }
-        return postedDay > seenDay
-    }
-
     /// When a source came in, as the briefing says it.
     static func addedNote(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
         if calendar.isDate(date, inSameDayAs: now) { return "added today" }
@@ -501,10 +493,10 @@ extension StudioViewModel {
     }
 
     /// Prof's row: the one thread, reopened when it exists, started on the
-    /// first click. Either way the panel posts today's briefing once a day,
-    /// and the row's dot goes until the night posts again.
+    /// first click. Either way the panel posts today's briefing once a day.
+    /// The row never carries a dot or badge (product owner, 2026-12-09: "I
+    /// really don't like notifications").
     func requestProf(in window: StudioWindowState? = nil) {
-        Preferences.set(DailyReviewPreparation.dayKey(for: Date()), for: Prefs.Memory.profSeenDay)
         let window = window ?? chatRequestOriginWindow ?? activeWindowState
         closeNotebook(in: window)
         reviewChatPanelMode = .chat
@@ -640,7 +632,6 @@ extension StudioViewModel {
         do {
             if !Prof.hasBriefing(for: now, inAssistantMessages: posted) {
                 _ = try await storage.addReviewPrompt(sessionID: Prof.sessionID, question: Prof.message(briefing), sourceRefs: drafted.map(\.id))
-                Preferences.set(DailyReviewPreparation.dayKey(for: now), for: Prefs.Memory.profPostedDay)
             }
         } catch {
             return .failed
@@ -660,7 +651,6 @@ extension StudioViewModel {
             let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return .briefingOnly }
             _ = try await storage.addReviewPrompt(sessionID: Prof.sessionID, question: Prof.noteMessage(trimmed, day: now), sourceRefs: ids)
-            Preferences.set(DailyReviewPreparation.dayKey(for: now), for: Prefs.Memory.profPostedDay)
             return .done
         } catch {
             return .briefingOnly

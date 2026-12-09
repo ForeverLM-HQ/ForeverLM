@@ -29,11 +29,6 @@ extension Prefs {
         /// Whether Prof drafts cards at night from what came into the library
         /// (product owner, 2026-12-06: "Prof drafts cards"), into To Check.
         static let profDraftsCards = AccountKey<Bool>("learning.prof.draftCards", default: true)
-        /// The last day (`DailyReviewPreparation.dayKey`) Prof posted into its
-        /// thread unasked, and the last day the learner opened it on this Mac:
-        /// the row's dot says the morning's roundup is waiting.
-        static let profPostedDay = DeviceKey<String?>("learning.prof.postedDay", reason: "per-Mac dot on Prof's row: what this Mac's night run posted")
-        static let profSeenDay = DeviceKey<String?>("learning.prof.seenDay", reason: "per-Mac dot on Prof's row: when the learner last opened Prof here")
         static let quizStyle = AccountKey<String?>("memory.quiz_style")
         /// How many minutes a day the memory review gets. It sizes the review
         /// wherever it is planned and is a statement about the learner's day,
@@ -91,8 +86,6 @@ extension Prefs {
             profSocraticTutor.erased,
             profNightly.erased,
             profDraftsCards.erased,
-            profPostedDay.erased,
-            profSeenDay.erased,
             budgetMinutes.erased,
             dailyPreparationEnabled.erased,
             workingNotesEnabled.erased,

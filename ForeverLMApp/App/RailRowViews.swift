@@ -83,22 +83,7 @@ struct RailButtonRow: View {
     @Environment(StudioWindowState.self) private var windowState
     @Environment(\.openWindow) private var openWindow
     @PreferenceStorage(Prefs.Rail.hiddenItems) private var hiddenRailItemsStorage: String
-    /// Prof's row only: the morning's roundup the night posted, not yet
-    /// opened on this Mac (`Prof.hasNews`), shows as a dot.
-    @PreferenceStorage(Prefs.Memory.profPostedDay, default: "") private var profPostedDay: String
-    @PreferenceStorage(Prefs.Memory.profSeenDay, default: "") private var profSeenDay: String
     @State private var hovering = false
-
-    private var showsNewsDot: Bool {
-        railItem == .prof && Prof.hasNews(postedDay: profPostedDay, seenDay: profSeenDay)
-    }
-
-    private var newsDot: some View {
-        Circle()
-            .fill(Color.accentColor)
-            .frame(width: 6, height: 6)
-            .accessibilityHidden(true)
-    }
 
     var body: some View {
         if isCompact {
@@ -115,16 +100,13 @@ struct RailButtonRow: View {
     private var compactBody: some View {
         Button(action: action) {
             RailGlyph(systemImage: systemImage ?? "circle", assetImage: assetImage, isSelected: isSelected)
-                .overlay(alignment: .topTrailing) {
-                    if showsNewsDot { newsDot.offset(x: -4, y: 4) }
-                }
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .background(StudioSelectionBackground(isSelected: isSelected, isHovered: hovering))
         .contentShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         .railTooltip(title)
-        .accessibilityLabel(showsNewsDot ? title + ", new" : title)
+        .accessibilityLabel(title)
         .accessibilityIdentifier(identifier ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering = $0 }
@@ -150,7 +132,6 @@ struct RailButtonRow: View {
                     .foregroundStyle(isSelected ? Color.primary : Color.primary.opacity(0.85))
                     .lineLimit(1)
                 Spacer(minLength: 0)
-                if showsNewsDot { newsDot }
             }
             .padding(.leading, 8)
             .padding(.trailing, 6)
@@ -161,7 +142,6 @@ struct RailButtonRow: View {
         .buttonStyle(.plain)
         .background(StudioSelectionBackground(isSelected: isSelected, isHovered: hovering))
         .help(help ?? "")
-        .accessibilityValue(showsNewsDot ? "new" : "")
         .accessibilityIdentifier(identifier ?? "")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering = $0 }
