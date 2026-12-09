@@ -2163,7 +2163,6 @@
 		E70F0783FC1C48B19A0C1691 /* MacArticleSpeechVoicePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5DAE941E4DD24EEDAA2E055 /* MacArticleSpeechVoicePreview.swift */; };
 		E77222411F4914E18870E4CF /* FollowUpList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0355643D80DAEE2ED10F61 /* FollowUpList.swift */; };
 		E77641C3F0777683CB950AF1 /* MemoryPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE4E76CD1FE51A7A218E5B15 /* MemoryPane.swift */; };
-		109A5A32238BB00758F5BC87 /* MenuBarResidency.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0DD47E494D844583309AF7 /* MenuBarResidency.swift */; };
 		E7C705E01835590AF1CA6852 /* MobileRealtimeCardReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B7D8C7D66D873732238E4F3 /* MobileRealtimeCardReview.swift */; };
 		E7C88D6FC20152EBDD77845D /* MemoryUnderstandingProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = E04B11009F4F07ACA60BE71C /* MemoryUnderstandingProbe.swift */; };
 		E8456DE26A32DCB39CBF297B /* FieldMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 220A69669E3BFA334A3D577B /* FieldMerge.swift */; };
@@ -2352,6 +2351,7 @@
 		FE1EC54D154D986E5876F6A3 /* MCPTools+SourceAttachments.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00FA7AEED313F41D0153827F /* MCPTools+SourceAttachments.swift */; };
 		FE2A77571E7AD090F1613510 /* SpaceMoveFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98E13E16D2CED615AC3A16C1 /* SpaceMoveFixture.swift */; };
 		FE60EB4A8A9E3589966C9B36 /* WalkthroughAnimationViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C07A945463DF17DB938C5782 /* WalkthroughAnimationViews.swift */; };
+		FE670A9CE6A2F2464F21E4AF /* MenuBarResidency.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92423B90CAC44B0227144F30 /* MenuBarResidency.swift */; };
 		FE6B16979F3B407CF5E072FB /* CardProjectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8D4597A2A4C8FCD516993F5 /* CardProjectionTests.swift */; };
 		FE9E56B43B9556AFB6A9DC59 /* KnowledgeStore+PersonalStateActivation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 439DCA16197665F0A170B02D /* KnowledgeStore+PersonalStateActivation.swift */; };
 		FECD1DF06BD7AE9025B36EEE /* OrphanJanitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19715C31786554E90CAACBE0 /* OrphanJanitorTests.swift */; };
@@ -3734,6 +3734,7 @@
 		920D01648D62A7262980352D /* StudioViewModel+LectureTitles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+LectureTitles.swift"; sourceTree = "<group>"; };
 		920E2A8736809807D794F289 /* KnowledgeStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeStore.swift; sourceTree = "<group>"; };
 		9228373458833583C43B8146 /* NotebookFoldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookFoldTests.swift; sourceTree = "<group>"; };
+		92423B90CAC44B0227144F30 /* MenuBarResidency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarResidency.swift; sourceTree = "<group>"; };
 		9248BD4630A80A1A5DC098A6 /* MobileNotebookAddSourcesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileNotebookAddSourcesTests.swift; sourceTree = "<group>"; };
 		9254DDEC4C21D905283EC683 /* Stamp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stamp.swift; sourceTree = "<group>"; };
 		92557E47A07C4B67F9DDD64D /* KnowledgeMapVoiceListener.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapVoiceListener.swift; sourceTree = "<group>"; };
@@ -4132,7 +4133,6 @@
 		BDBE59DC93B144476417EF67 /* ArticleLinkDiscoveryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArticleLinkDiscoveryService.swift; sourceTree = "<group>"; };
 		BE456AA654B81CBC8D5526F2 /* PlanQuarter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanQuarter.swift; sourceTree = "<group>"; };
 		BE4E76CD1FE51A7A218E5B15 /* MemoryPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPane.swift; sourceTree = "<group>"; };
-		9B0DD47E494D844583309AF7 /* MenuBarResidency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarResidency.swift; sourceTree = "<group>"; };
 		BEAE966413CB8943BA630E7B /* EPUBBookDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPUBBookDocument.swift; sourceTree = "<group>"; };
 		BF04E7F164D3F81F422FE164 /* SharingRightsAffirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingRightsAffirmation.swift; sourceTree = "<group>"; };
 		BF106BA47966698EACA377D8 /* SpaceMoveLateWriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceMoveLateWriterTests.swift; sourceTree = "<group>"; };
@@ -6339,13 +6339,13 @@
 				6B8DB7F03337806F1CF49DE0 /* MemoryCardsToCheckView.swift */,
 				C1085DCEAD90550AFCEB77F8 /* MemoryCardWritingView.swift */,
 				BE4E76CD1FE51A7A218E5B15 /* MemoryPane.swift */,
-				9B0DD47E494D844583309AF7 /* MenuBarResidency.swift */,
 				4E55DF47A4F895377F12185A /* MemoryReviewCardDeck.swift */,
 				9961D8F5B6E4548202F216B7 /* MemoryReviewEngagementTracker.swift */,
 				F75E4B52D9D9B221AB118B06 /* MemoryReviewFocusChrome.swift */,
 				1D39E8AB17B4B467E4DA3F83 /* MemoryReviewPreparationOffer.swift */,
 				BF68A8270633206FBB260FB4 /* MemoryReviewPreparationRunner.swift */,
 				0EB0EB07FF5D53F7FFECC9E6 /* MemoryReviewSourceStrip.swift */,
+				92423B90CAC44B0227144F30 /* MenuBarResidency.swift */,
 				8022C37773A8B156CC9CE816 /* MnemonicReadingCoordinator.swift */,
 				8837158E465C72F57904BC53 /* MnemonicReadingView.swift */,
 				31E7A100BB9F28D4D410826D /* NativeTranscriptReaderViews.swift */,
@@ -9474,7 +9474,6 @@
 				8F70EFD3AAAEFF4052CE4901 /* MemoryGoalCelebrationView.swift in Sources */,
 				5258D67B27E3B2B458B116F2 /* MemoryGroundingText.swift in Sources */,
 				E77641C3F0777683CB950AF1 /* MemoryPane.swift in Sources */,
-				109A5A32238BB00758F5BC87 /* MenuBarResidency.swift in Sources */,
 				ECE4ED4A9E623737A5E81EAD /* MemoryReview+MacRecords.swift in Sources */,
 				B41C22D40D54260E0EC5EDDD /* MemoryReviewActivityDevice.swift in Sources */,
 				D02F1DC29BC900A0AA7EBE5E /* MemoryReviewBudget.swift in Sources */,
@@ -9495,6 +9494,7 @@
 				879BBAEBC761F1A3737C7030 /* MemoryTutorRecords.swift in Sources */,
 				62F6BA411F699CD260DFB668 /* MemoryTutorSourceLinkage.swift in Sources */,
 				E7C88D6FC20152EBDD77845D /* MemoryUnderstandingProbe.swift in Sources */,
+				FE670A9CE6A2F2464F21E4AF /* MenuBarResidency.swift in Sources */,
 				32B0DBEC68B31A60C8AA347F /* MigrationServices.swift in Sources */,
 				095406DB1F9DAD1B5A3E7306 /* MigrationSettingsState.swift in Sources */,
 				EC77655AE31B61D6B09DDDF7 /* MnemonicReading.swift in Sources */,
@@ -10413,7 +10413,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 350;
+				CURRENT_PROJECT_VERSION = 351;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = "ForeverLM (Dev)";
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -10426,7 +10426,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm.dev;
 				PRODUCT_MODULE_NAME = ForeverLM;
@@ -10449,7 +10449,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 350;
+				CURRENT_PROJECT_VERSION = 351;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = ForeverLM;
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -10462,7 +10462,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm;
 				PRODUCT_MODULE_NAME = ForeverLM;
@@ -10624,7 +10624,7 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 350;
+				CURRENT_PROJECT_VERSION = 351;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = "ForeverLM (First Run)";
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -10637,7 +10637,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.1.2;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm.dev.firstrun;
 				PRODUCT_MODULE_NAME = ForeverLM;

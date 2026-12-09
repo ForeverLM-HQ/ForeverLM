@@ -6,7 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **ForeverLM stays in the menu bar, so assistants can still reach your library.** Closing the last window or pressing ⌘Q used to take the MCP connection down with the app. Now ForeverLM keeps running behind an ∞ icon in the menu bar, with no Dock icon: its menu says whether assistants can reach your library, opens ForeverLM again, and quits it for good (so does ⌥⌘Q). Turn it off in **Settings → MCP → Keep ForeverLM in the menu bar**, or from any assistant, to have ⌘Q quit as before. Each Mac decides for itself.
 - **The iPhone says it works with the Mac app.** The sign-in screen, the empty library (with a link to get ForeverLM for Mac), the Add Sources sheet and a source that has no text yet now say plainly that ForeverLM on your Mac adds your sources and prepares their text, and that they reach the phone through iCloud.
 - **The iPhone opens straight to Home on a first launch.** The full-screen "Get started while iCloud syncs" page is gone: the library arrives in the background, and the sync line above the player on every screen says how far it is.
 - **The iPhone asks which voice ForeverLM should speak in, once.** Before your first voice conversation, when no voice has been picked on any device, you choose one of the ten and tap **Start Talking**. It never asks in the car.
@@ -33,6 +32,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.1.2 (build 351) — 2026-12-09
+
+**Highlights:**
+- **ForeverLM stays in the menu bar, so assistants can still reach your library.** Closing the last window or pressing ⌘Q now leaves ForeverLM running behind an ∞ icon in the menu bar; quit it from there or with ⌥⌘Q.
+
+- **ForeverLM stays in the menu bar, so assistants can still reach your library.** Closing the last window or pressing ⌘Q used to take the MCP connection down with the app. Now ForeverLM keeps running behind an ∞ icon in the menu bar, with no Dock icon: its menu says whether assistants can reach your library, opens ForeverLM again, and quits it for good (so does ⌥⌘Q). Turn it off in **Settings → MCP → Keep ForeverLM in the menu bar**, or from any assistant, to have ⌘Q quit as before. Each Mac decides for itself.
+- **A recall card can show one figure of an explainer.** An explainer saved from Claude, Codex or another assistant can lend a single figure to a card: the front asks what that figure shows, and the back plays the figure alone, live, on the Mac and the iPhone.
+- **A whole folder becomes a site.** A walkthrough or explainer made of several pages, scripts and figures can be added with **Add Site from Folder…** in the Space sidebar's ••• menu, or by an assistant with `save_site`. Saving the same folder again replaces the site; a folder with no start page gets one listing its pages.
+- **A site's figures come back for review.** Figures a walkthrough marks for recall are graded on the page itself, and Memory's Review lists the ones that are due under **Figures to recall**, opening the page at them.
 
 ## 1.1.1 (build 350) — 2026-12-06
 
