@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import AppKit
 @testable import ForeverLM
 
 #if os(macOS)
@@ -97,6 +98,34 @@ struct MCPAppSettingsToolsTests {
             _ = try await store.setAppSetting(settingID: "images.icon_style", value: "watercolour")
         }
         #expect(defaults.double(forKey: LoadingIndicatorSpeed.key) == 1.5, "a refused call writes nothing")
+    }
+
+    @Test("mcp.keep_in_menu_bar is this Mac's own switch, on by default, and the MCP pane reads it")
+    @MainActor
+    func keepInMenuBar() async throws {
+        let defaults = UserDefaults.standard
+        let key = Prefs.MCP.keepInMenuBar.name
+        let prior = defaults.object(forKey: key)
+        defer {
+            if let prior { defaults.set(prior, forKey: key) } else { defaults.removeObject(forKey: key) }
+        }
+        defaults.removeObject(forKey: key)
+        #expect(MenuBarResidency.isOn, "on until the learner turns it off")
+        let store = MCPDataStore()
+
+        var row = try payload(try await store.setAppSetting(settingID: "mcp.keep_in_menu_bar", value: false))
+        #expect(row["value"] as? Bool == false)
+        #expect(row["reach"] as? String == "this_mac")
+        #expect(!MenuBarResidency.isOn)
+        #expect(NSApp.activationPolicy() == .regular, "turning it off never leaves ForeverLM without a Dock icon")
+
+        row = try payload(try await store.setAppSetting(settingID: "mcp.keep_in_menu_bar", value: "on"))
+        #expect(row["value"] as? Bool == true)
+        #expect(defaults.bool(forKey: key))
+        #expect(!SyncedPreferenceKeys.isSynced(key), "each Mac decides for itself")
+        await #expect(throws: MCPError.self) {
+            _ = try await store.setAppSetting(settingID: "mcp.keep_in_menu_bar", value: "sometimes")
+        }
     }
 
     @Test("tasks.keep_mac_awake is this Mac's own switch for staying awake for scheduled tasks")

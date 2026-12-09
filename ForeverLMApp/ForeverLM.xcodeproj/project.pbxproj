@@ -2163,6 +2163,7 @@
 		E70F0783FC1C48B19A0C1691 /* MacArticleSpeechVoicePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5DAE941E4DD24EEDAA2E055 /* MacArticleSpeechVoicePreview.swift */; };
 		E77222411F4914E18870E4CF /* FollowUpList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D0355643D80DAEE2ED10F61 /* FollowUpList.swift */; };
 		E77641C3F0777683CB950AF1 /* MemoryPane.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE4E76CD1FE51A7A218E5B15 /* MemoryPane.swift */; };
+		109A5A32238BB00758F5BC87 /* MenuBarResidency.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B0DD47E494D844583309AF7 /* MenuBarResidency.swift */; };
 		E7C705E01835590AF1CA6852 /* MobileRealtimeCardReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B7D8C7D66D873732238E4F3 /* MobileRealtimeCardReview.swift */; };
 		E7C88D6FC20152EBDD77845D /* MemoryUnderstandingProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = E04B11009F4F07ACA60BE71C /* MemoryUnderstandingProbe.swift */; };
 		E8456DE26A32DCB39CBF297B /* FieldMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 220A69669E3BFA334A3D577B /* FieldMerge.swift */; };
@@ -4131,6 +4132,7 @@
 		BDBE59DC93B144476417EF67 /* ArticleLinkDiscoveryService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArticleLinkDiscoveryService.swift; sourceTree = "<group>"; };
 		BE456AA654B81CBC8D5526F2 /* PlanQuarter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanQuarter.swift; sourceTree = "<group>"; };
 		BE4E76CD1FE51A7A218E5B15 /* MemoryPane.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryPane.swift; sourceTree = "<group>"; };
+		9B0DD47E494D844583309AF7 /* MenuBarResidency.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MenuBarResidency.swift; sourceTree = "<group>"; };
 		BEAE966413CB8943BA630E7B /* EPUBBookDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPUBBookDocument.swift; sourceTree = "<group>"; };
 		BF04E7F164D3F81F422FE164 /* SharingRightsAffirmation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SharingRightsAffirmation.swift; sourceTree = "<group>"; };
 		BF106BA47966698EACA377D8 /* SpaceMoveLateWriterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceMoveLateWriterTests.swift; sourceTree = "<group>"; };
@@ -6337,6 +6339,7 @@
 				6B8DB7F03337806F1CF49DE0 /* MemoryCardsToCheckView.swift */,
 				C1085DCEAD90550AFCEB77F8 /* MemoryCardWritingView.swift */,
 				BE4E76CD1FE51A7A218E5B15 /* MemoryPane.swift */,
+				9B0DD47E494D844583309AF7 /* MenuBarResidency.swift */,
 				4E55DF47A4F895377F12185A /* MemoryReviewCardDeck.swift */,
 				9961D8F5B6E4548202F216B7 /* MemoryReviewEngagementTracker.swift */,
 				F75E4B52D9D9B221AB118B06 /* MemoryReviewFocusChrome.swift */,
@@ -9471,6 +9474,7 @@
 				8F70EFD3AAAEFF4052CE4901 /* MemoryGoalCelebrationView.swift in Sources */,
 				5258D67B27E3B2B458B116F2 /* MemoryGroundingText.swift in Sources */,
 				E77641C3F0777683CB950AF1 /* MemoryPane.swift in Sources */,
+				109A5A32238BB00758F5BC87 /* MenuBarResidency.swift in Sources */,
 				ECE4ED4A9E623737A5E81EAD /* MemoryReview+MacRecords.swift in Sources */,
 				B41C22D40D54260E0EC5EDDD /* MemoryReviewActivityDevice.swift in Sources */,
 				D02F1DC29BC900A0AA7EBE5E /* MemoryReviewBudget.swift in Sources */,

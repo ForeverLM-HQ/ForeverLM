@@ -13,6 +13,8 @@ The easiest way to use your sources with AI is to [drag & drop](/drag-and-drop) 
 
 ForeverLM can host the connection from your private iCloud library, so the Mac app and Web Studio can both stay closed. Open Web Studio once, choose **MCP** in Chat, and complete the separate iCloud authorization for always-on access.
 
+Without always-on access, assistants reach your library through ForeverLM on your Mac, which keeps running in the menu bar when you close its windows or press ⌘Q. Quit it for good from the ∞ icon in the menu bar, or with ⌥⌘Q. To have ⌘Q quit as usual, turn off **Keep ForeverLM in the menu bar** in **Settings → MCP**.
+
 ::: warning Hosted MCP privacy
 Always-on MCP keeps a revocable iCloud session and an account-scoped cache of synced library metadata, notebooks, Schedule relationships, and saved reviews in ForeverLM-operated Cloudflare storage. Source files remain in iCloud and readable source text is fetched only when a tool requests it. MCP traffic is not end-to-end encrypted from ForeverLM infrastructure.
 :::

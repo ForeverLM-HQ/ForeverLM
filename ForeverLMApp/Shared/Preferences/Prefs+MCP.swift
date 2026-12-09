@@ -12,6 +12,9 @@ extension Prefs {
         static let cloudflareTunnelURL = DeviceKey<Any?>("mcpCloudflareTunnelURL", coding: .any, reason: "per-machine tunnel")
         static let oauthPairingCode = DeviceKey<Any?>("mcp_oauth_pairing_code", coding: .any, reason: "single-use")
         static let pageSideChatDock = DeviceKey<String?>("studio.movableOverlay.pageSideChat.dock", reason: "dragged overlay positions, absolute pixels")
+        /// Closing ForeverLM's windows, or ⌘Q, leaves it running in the menu bar so
+        /// the MCP relay keeps serving (`MenuBarResidency`). Each Mac decides for itself.
+        static let keepInMenuBar = DeviceKey<Bool>("studio.keepInMenuBar", default: true, reason: "whether this Mac keeps ForeverLM running in its menu bar")
 
         static let all: [AnyPreferenceKey] = [
             assistantIntegrationsEnabled.erased,
@@ -20,6 +23,7 @@ extension Prefs {
             cloudflareTunnelURL.erased,
             oauthPairingCode.erased,
             pageSideChatDock.erased,
+            keepInMenuBar.erased,
         ]
     }
 }

@@ -157,6 +157,7 @@ extension MCPDataStore {
             + activitySettingEntries()
             + memoryReviewLayoutSettingEntries()
             + scheduledTaskSettingEntries()
+            + menuBarSettingEntries()
             + backgroundAISettingEntries()
             + voiceSettingEntries()
             + imageSettingEntries()
@@ -412,6 +413,30 @@ extension MCPDataStore {
                         throw MCPError.invalidInput("links.open_in takes one of: \(WebLinkDestination.allCases.map(\.rawValue).joined(separator: ", ")).")
                     }
                     WebLinkOpening.setDestination(destination)
+                }
+            ),
+        ]
+    }
+
+    // MARK: - MCP › Keep ForeverLM in the menu bar
+
+    /// The MCP pane's Keep ForeverLM in the menu bar (`MenuBarResidency`).
+    @MainActor
+    private static func menuBarSettingEntries() -> [AppSettingEntry] {
+        [
+            AppSettingEntry(
+                id: "mcp.keep_in_menu_bar",
+                pane: "MCP",
+                title: "Keep ForeverLM in the menu bar",
+                detail: "While on, closing ForeverLM's windows or pressing ⌘Q leaves it running in the menu bar with no Dock icon, so its MCP server keeps answering assistants in other apps; the menu bar icon's Quit ForeverLM, or ⌥⌘Q, quits it. Off, ⌘Q quits as usual and assistants lose this Mac until ForeverLM is opened again. On by default. This Mac only; it never syncs.",
+                reach: .thisMac,
+                kind: .boolean,
+                preferenceKeys: [Prefs.MCP.keepInMenuBar.name],
+                read: { MenuBarResidency.isOn },
+                write: { value in
+                    let isOn = try AppSettingEntry.bool(value, "mcp.keep_in_menu_bar")
+                    Preferences.set(isOn, for: Prefs.MCP.keepInMenuBar)
+                    if !isOn { MenuBarResidency.shared.settingTurnedOff() }
                 }
             ),
         ]

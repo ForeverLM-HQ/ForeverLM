@@ -483,6 +483,9 @@ struct ForeverLMApp: App {
     #endif
     #if os(macOS)
     @NSApplicationDelegateAdaptor(ForeverLMApplicationDelegate.self) private var applicationDelegate
+    /// The menu bar icon is there while this Mac keeps ForeverLM running in
+    /// the menu bar; ⌘-dragging it out of the menu bar turns that off.
+    @AppStorage(Prefs.MCP.keepInMenuBar) private var keepsInMenuBar: Bool
     #endif
     @State private var studioViewModel = StudioViewModel(
         storageService: StorageService(),
@@ -804,6 +807,12 @@ struct ForeverLMApp: App {
         .windowResizability(.contentMinSize)
         .windowStyle(.hiddenTitleBar)
         .commands {
+            // ⌘Q leaves ForeverLM in the menu bar while that switch is on,
+            // so the MCP relay keeps serving (`MenuBarResidency`).
+            CommandGroup(replacing: .appTermination) {
+                QuitToMenuBarMenuItem()
+            }
+
             CommandGroup(replacing: .appSettings) {
                 Button("Settings…") {
                     NotificationCenter.default.post(
@@ -1254,6 +1263,13 @@ struct ForeverLMApp: App {
         }
 
         #if os(macOS)
+        MenuBarExtra(isInserted: $keepsInMenuBar) {
+            ForeverLMMenuBarMenu()
+        } label: {
+            ForeverLMMenuBarLabel()
+        }
+        .menuBarExtraStyle(.menu)
+
         WindowGroup("Source Reader", id: "source-reader", for: String.self) { $articleId in
             if let articleId, let article = studioViewModel.articles.first(where: { $0.id == articleId }) {
                 // Reader components share the same environment contract as

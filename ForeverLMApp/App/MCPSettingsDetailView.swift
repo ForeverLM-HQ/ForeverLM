@@ -123,6 +123,7 @@ struct MCPSettingsDetailView: View {
     @State private var stopInProgress = false
     @PreferenceStorage(Prefs.MCP.assistantIntegrationsEnabled) private var assistantIntegrationsEnabled
     @PreferenceStorage(Prefs.MCP.showStatusLight) private var showsMCPStatusLight
+    @AppStorage(Prefs.MCP.keepInMenuBar) private var keepsInMenuBar: Bool
 
     @Environment(ManagedAIAccountModel.self) private var account
 
@@ -234,6 +235,25 @@ struct MCPSettingsDetailView: View {
 
                 if !account.isAppLocked {
                     ConnectedAIAppsSection()
+                }
+
+                // Quitting would take the server, and the library, away from
+                // every assistant; the menu bar keeps it up (`MenuBarResidency`).
+                GroupBox {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Toggle("Keep ForeverLM in the menu bar", isOn: $keepsInMenuBar)
+                            .toggleStyle(.switch)
+                            .accessibilityIdentifier("settings.mcp.keepInMenuBar")
+                            .onChange(of: keepsInMenuBar) { _, isOn in
+                                if !isOn { MenuBarResidency.shared.settingTurnedOff() }
+                            }
+                        Text("Closing the windows or pressing ⌘Q leaves ForeverLM running in the menu bar, so assistants in other apps can still reach your library. Quit it from the menu bar icon, or with ⌥⌘Q. This Mac only.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(6)
                 }
 
                 // The account button's dot, bottom left of the main window.

@@ -1893,6 +1893,12 @@
       "traits": []
     },
     {
+      "name": "studio.keepInMenuBar",
+      "reason": "whether this Mac keeps ForeverLM running in its menu bar",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "studio.lastSessionResumesContent",
       "reason": "this Mac's window restore",
       "scope": "device",
