@@ -1035,6 +1035,11 @@ class StudioViewModel {
     /// Canonical Markdown artifacts are global; Notebook membership is carried
     /// on each record and never creates per-Notebook copies.
     var artifacts: [ArtifactRecord] = []
+    /// A site to open at the page for recalling its due figures
+    /// (`openSiteRecall`); the site's pane takes it and clears it.
+    var siteRecallRequest: SiteRecallRequest?
+    /// Bumped when a site figure is graded, so Memory's Review recounts.
+    var siteRecallGeneration = 0
     /// The pages being written, as the Planner's log last heard of them: a
     /// save tells the log at most once a minute (`saveArtifactMarkdown`).
     @ObservationIgnored var pageWritingMinutes = DayActivityMinuteGate()

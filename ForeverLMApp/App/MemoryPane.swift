@@ -51,6 +51,8 @@ struct MemoryPane: View {
     /// The All Cards groups folded away, by group id; this pane's only.
     @State private var collapsedGroups: Set<String> = []
     @State private var hoveredCard: String?
+    /// The pages of sites with figures due today (`SiteRecallDue`).
+    @State private var siteRecallDue: [SiteRecallDue] = []
 
     private var goalTracker: MemoryReviewEngagementTracker { MemoryReviewEngagementTracker.shared }
 
@@ -66,6 +68,7 @@ struct MemoryPane: View {
             .studioCenterTabCloseChrome(for: .memory)
             .onAppear { goalTracker.configure(storage: vm.storage) }
             .task(id: loadKey) { await load() }
+            .task(id: siteRecallKey) { siteRecallDue = await vm.siteRecallDue() }
             // Kept behind another tab (`StudioKeptPaneTabs`), it loads again
             // when shown, catching a new day or cards written since.
             .studioReloadsWhenShown { await load() }
@@ -101,6 +104,10 @@ struct MemoryPane: View {
 
     private var loadKey: String {
         "\(scopeTag)#\(vm.memoryCardRevision)#\(vm.recordingScopeRevision)#\(MemoryReviewGoal.dayKey(for: Date()))"
+    }
+
+    private var siteRecallKey: String {
+        "\(vm.siteRecallGeneration)#\(vm.artifacts.count)#\(MemoryReviewGoal.dayKey(for: Date()))"
     }
 
     private func load() async {
@@ -301,6 +308,11 @@ struct MemoryPane: View {
                     }
                     .padding(.top, 20)
 
+                if !siteRecallDue.isEmpty {
+                    siteRecallList
+                        .padding(.top, 32)
+                }
+
                 // Screen record mode (admin only) keeps the learner's own
                 // review history off screen: the grid is months of their days.
                 if !ScreenRecordMode.isEffective {
@@ -328,6 +340,56 @@ struct MemoryPane: View {
             .frame(maxWidth: .infinity)
         }
         .accessibilityIdentifier("memory.pane.review")
+    }
+
+    /// Walkthroughs and explainers with figures due: each opens at its page
+    /// with the due figures in the address, and the page's own recall mode
+    /// asks them (`SiteRecallState`). No card is made.
+    private var siteRecallList: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Figures to recall")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .textSelection(.disabled)
+            ForEach(siteRecallDue) { due in
+                Button {
+                    vm.openSiteRecall(due, in: windowState)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: LinkedPageKind.foreverlmSite.symbolName)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 18)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(due.title)
+                                .lineLimit(1)
+                            Text(Self.siteRecallDetail(due))
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                    }
+                    .padding(.vertical, 8)
+                    .padding(.horizontal, 10)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.hoverWash)
+                .help("Open the page with these figures hidden for you to recall")
+                .accessibilityIdentifier("memory.pane.siteRecall")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// "3 of 8 figures due", with the page when it is not the site's first.
+    static func siteRecallDetail(_ due: SiteRecallDue) -> String {
+        let count = due.figureIDs.count == due.figureCount
+            ? (due.figureCount == 1 ? "1 figure due" : "\(due.figureCount) figures due")
+            : "\(due.figureIDs.count) of \(due.figureCount) figures due"
+        return due.page == SiteFilePath.entryFile ? count : "\(count) · \(due.page)"
     }
 
     /// Today's cards as a card on the deck: how many, "cards today", and

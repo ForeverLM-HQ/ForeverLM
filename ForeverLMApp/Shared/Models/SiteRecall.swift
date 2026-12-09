@@ -1,0 +1,317 @@
+import Foundation
+
+// MARK: - Reviewing a site as itself
+//
+// docs/animations-design.md, "Review the page as itself". The product owner
+// (2026-12-08), of the walkthroughs and explainers built in Claude or Codex:
+// "it shouldn't be forced into a card; basically review can be more
+// flexible", then "build the review-as-itself part too", and "i want to create
+// a lot more of these kind of things; this helps me learn".
+//
+// A page marks a figure for recall with an `id` and
+// `data-recall="<the question the figure answers>"`. Reviewing the site opens
+// the page with only its due figures blacked out (`LocalSiteServing.recallScript`):
+// the learner pictures each one, reveals it, and grades it Got it, Partly or
+// Missed. Each figure keeps its own schedule here, so a figure missed comes back
+// tomorrow while one recalled waits weeks, and the rest of the page reads as
+// it is. No card is made and nothing needs a library source: the page is what
+// is reviewed.
+//
+// ForeverLM draws nothing over the page ("Not sure you have to like block and
+// unblock certain visual things in the app"): the page's own recall mode hides
+// and reveals, and reports each grade with `window.postMessage`
+// (`LocalSiteServing.recallBridgeScript`). What ForeverLM adds is the link into
+// memory ("we still need some kind of tentacles of such kind of things into
+// our memory system"): a schedule per figure, and the sites with figures due
+// in Memory's Review, opened with `?recall=<due ids>` so the page knows which
+// to hide.
+//
+// One synced preference row per site, `site.recall.<artifactID>`, holds every
+// figure's schedule as JSON text: the learner's own state, following the
+// account, never on the site's record (a team's copy of the site carries no
+// member's grades), and no schema change. A grade rewrites the row whole, so
+// two devices grading the same site at the same moment keep the later write.
+// Foundation only.
+
+/// One figure a page marks for recall: the page it is on (its path inside
+/// the site), its element id, and the question it answers.
+struct SiteRecallFigure: Hashable, Sendable {
+    let page: String
+    let id: String
+    let question: String
+
+    var key: String { SiteRecallState.entryKey(page: page, figureID: id) }
+}
+
+/// The learner's grade for one figure, as the page's buttons send it.
+enum SiteRecallGrade: String, Sendable, CaseIterable {
+    case got
+    case partly
+    case missed
+}
+
+/// Every figure's schedule on one site.
+struct SiteRecallState: Equatable, Sendable {
+    /// One figure's schedule.
+    struct Entry: Equatable, Sendable {
+        /// Days from the last review to the next.
+        var intervalDays: Int
+        /// The first day the figure is due, as the start of that day.
+        var due: Date
+        var reviews: Int
+        var lapses: Int
+        var lastReviewed: Date
+        var lastGrade: SiteRecallGrade
+    }
+
+    static let preferenceKeyPrefix = Prefs.Families.siteRecall.prefix
+
+    /// By `entryKey(page:figureID:)`.
+    private(set) var entries: [String: Entry]
+
+    init(entries: [String: Entry] = [:]) {
+        self.entries = entries
+    }
+
+    var isEmpty: Bool { entries.isEmpty }
+
+    static func entryKey(page: String, figureID: String) -> String {
+        page + "#" + figureID
+    }
+
+    // MARK: Scheduling
+
+    /// Whether a figure is to be recalled on `now`'s day. A figure never
+    /// reviewed is due: the first review blacks out every figure.
+    func isDue(_ figure: SiteRecallFigure, at now: Date, calendar: Calendar = .current) -> Bool {
+        guard let entry = entries[figure.key] else { return true }
+        return entry.due <= calendar.startOfDay(for: now)
+    }
+
+    /// The figures of `figures` due on `now`'s day, in the order given.
+    func due(_ figures: [SiteRecallFigure], at now: Date, calendar: Calendar = .current) -> [SiteRecallFigure] {
+        figures.filter { isDue($0, at: now, calendar: calendar) }
+    }
+
+    /// The first day after today any of `figures` comes due; nil when one is
+    /// due now or none has been reviewed.
+    func nextDue(among figures: [SiteRecallFigure], at now: Date, calendar: Calendar = .current) -> Date? {
+        let today = calendar.startOfDay(for: now)
+        var next: Date?
+        for figure in figures {
+            guard let entry = entries[figure.key], entry.due > today else { return nil }
+            next = min(next ?? entry.due, entry.due)
+        }
+        return next
+    }
+
+    /// The schedule after the learner graded `figure` on `now`. Missed comes
+    /// back tomorrow; Partly a little later than last time; Got it waits two
+    /// and a half times as long as last time, three days the first time.
+    func graded(_ figure: SiteRecallFigure, _ grade: SiteRecallGrade, at now: Date, calendar: Calendar = .current) -> SiteRecallState {
+        let previous = entries[figure.key]
+        let interval = Self.nextInterval(after: previous?.intervalDays, grade: grade)
+        let today = calendar.startOfDay(for: now)
+        let due = calendar.date(byAdding: .day, value: interval, to: today) ?? today.addingTimeInterval(Double(interval) * 86_400)
+        var next = entries
+        next[figure.key] = Entry(
+            intervalDays: interval,
+            due: due,
+            reviews: (previous?.reviews ?? 0) + 1,
+            lapses: (previous?.lapses ?? 0) + (grade == .missed ? 1 : 0),
+            lastReviewed: now,
+            lastGrade: grade
+        )
+        return SiteRecallState(entries: next)
+    }
+
+    static func nextInterval(after previous: Int?, grade: SiteRecallGrade) -> Int {
+        switch grade {
+        case .missed:
+            return 1
+        case .partly:
+            guard let previous else { return 1 }
+            return max(1, Int((Double(previous) * 1.2).rounded()))
+        case .got:
+            guard let previous else { return 3 }
+            return min(365, max(3, Int((Double(previous) * 2.5).rounded())))
+        }
+    }
+
+    // MARK: The preference row
+
+    static func key(artifactID: String) -> String {
+        preferenceKeyPrefix + artifactID
+    }
+
+    static func artifactID(fromKey key: String) -> String? {
+        guard key.hasPrefix(preferenceKeyPrefix) else { return nil }
+        let id = String(key.dropFirst(preferenceKeyPrefix.count))
+        return id.isEmpty ? nil : id
+    }
+
+    /// The row's text: `{"<page>#<id>": {"interval", "due", "reviews",
+    /// "lapses", "last", "grade"}}`, dates as whole seconds since 1970, keys
+    /// sorted so a re-save is no change; nil when nothing has been graded,
+    /// which is the row's absence.
+    var storedValue: String? {
+        guard !entries.isEmpty else { return nil }
+        var object: [String: Any] = [:]
+        for (key, entry) in entries {
+            object[key] = [
+                "interval": entry.intervalDays,
+                "due": Int(entry.due.timeIntervalSince1970),
+                "reviews": entry.reviews,
+                "lapses": entry.lapses,
+                "last": Int(entry.lastReviewed.timeIntervalSince1970),
+                "grade": entry.lastGrade.rawValue,
+            ]
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]) else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    /// The schedules a row's value holds. An entry this build cannot read is
+    /// left out, which makes that figure due again: asking once more is the
+    /// harmless way to be wrong.
+    init(storedValue: Any?) {
+        guard let text = storedValue as? String,
+              let data = text.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            self.init()
+            return
+        }
+        var entries: [String: Entry] = [:]
+        for (key, value) in object {
+            guard let fields = value as? [String: Any],
+                  let interval = (fields["interval"] as? NSNumber)?.intValue,
+                  let due = (fields["due"] as? NSNumber)?.doubleValue,
+                  let last = (fields["last"] as? NSNumber)?.doubleValue,
+                  let grade = (fields["grade"] as? String).flatMap(SiteRecallGrade.init(rawValue:)) else { continue }
+            entries[key] = Entry(
+                intervalDays: interval,
+                due: Date(timeIntervalSince1970: due),
+                reviews: (fields["reviews"] as? NSNumber)?.intValue ?? 0,
+                lapses: (fields["lapses"] as? NSNumber)?.intValue ?? 0,
+                lastReviewed: Date(timeIntervalSince1970: last),
+                lastGrade: grade
+            )
+        }
+        self.init(entries: entries)
+    }
+}
+
+// MARK: - The figures a page marks
+
+enum SiteRecallFigures {
+    /// The figures one page's HTML marks for recall, in page order: every
+    /// element carrying `data-recall` and an id (`id`, or `data-recall-id`)
+    /// that `LocalSiteServing.isFigureID` accepts. A figure with an empty
+    /// question asks what it shows. An id marked twice counts once.
+    static func figures(inHTML html: String, page: String) -> [SiteRecallFigure] {
+        guard let tag = try? NSRegularExpression(pattern: #"<[A-Za-z][A-Za-z0-9-]*\s[^>]*\bdata-recall\s*=[^>]*>"#) else { return [] }
+        let text = html as NSString
+        var seen = Set<String>()
+        var figures: [SiteRecallFigure] = []
+        for match in tag.matches(in: html, range: NSRange(location: 0, length: text.length)) {
+            let element = text.substring(with: match.range)
+            guard let id = attribute("id", in: element) ?? attribute("data-recall-id", in: element),
+                  LocalSiteServing.isFigureID(id), seen.insert(id).inserted else { continue }
+            let question = decodeEntities(attribute("data-recall", in: element) ?? "")
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            figures.append(SiteRecallFigure(page: page, id: id, question: question.isEmpty ? defaultQuestion : question))
+        }
+        return figures
+    }
+
+    static let defaultQuestion = "What does this figure show?"
+
+    /// One quoted attribute's value in a start tag; nil when the tag has none.
+    static func attribute(_ name: String, in element: String) -> String? {
+        let escaped = NSRegularExpression.escapedPattern(for: name)
+        guard let pattern = try? NSRegularExpression(pattern: #"(?:^|\s)"# + escaped + #"\s*=\s*(?:"([^"]*)"|'([^']*)')"#) else { return nil }
+        let text = element as NSString
+        guard let match = pattern.firstMatch(in: element, range: NSRange(location: 0, length: text.length)) else { return nil }
+        for group in 1...2 where match.range(at: group).location != NSNotFound {
+            return text.substring(with: match.range(at: group))
+        }
+        return nil
+    }
+
+    /// The few entities a question is likely to carry.
+    static func decodeEntities(_ text: String) -> String {
+        var out = text
+        for (entity, character) in [("&quot;", "\""), ("&#39;", "'"), ("&apos;", "'"), ("&lt;", "<"), ("&gt;", ">"), ("&nbsp;", " "), ("&amp;", "&")] {
+            out = out.replacingOccurrences(of: entity, with: character)
+        }
+        return out
+    }
+
+    /// The page to open for recalling `figures` of one page: the site's
+    /// address at that page, asking for those figures by id
+    /// (`LocalSiteServing.recallQueryName`).
+    static func recallURL(artifactID: String, page: String, figureIDs: [String]) -> URL? {
+        guard var components = URLComponents(string: "\(LocalSiteServing.scheme)://\(artifactID.lowercased())/") else { return nil }
+        components.path = "/" + page
+        components.queryItems = [URLQueryItem(name: LocalSiteServing.recallQueryName, value: figureIDs.joined(separator: ","))]
+        return components.url
+    }
+}
+
+// MARK: - What Memory's Review shows
+
+/// One page of a site with figures due today.
+struct SiteRecallDue: Identifiable, Equatable, Sendable {
+    let artifactID: String
+    let title: String
+    let page: String
+    /// Due today, in page order.
+    let figureIDs: [String]
+    /// Every figure the page marks.
+    let figureCount: Int
+
+    var id: String { artifactID + "#" + page }
+}
+
+/// A request to open a site at the page for recalling its due figures; the
+/// site's pane loads `url` once and clears it.
+struct SiteRecallRequest: Equatable, Sendable {
+    let artifactID: String
+    let url: URL
+    let token = UUID()
+}
+
+extension SiteRecallFigures {
+    /// The pages of one site folder with figures due on `now`'s day: every
+    /// `.html` file but ForeverLM's own `foreverlm/` ones, read for its marked
+    /// figures and checked against the site's row.
+    static func due(
+        artifactID: String,
+        title: String,
+        siteDirectory: URL,
+        state: SiteRecallState,
+        at now: Date,
+        calendar: Calendar = .current
+    ) -> [SiteRecallDue] {
+        guard let walker = FileManager.default.enumerator(atPath: siteDirectory.path) else { return [] }
+        var pages: [String] = []
+        while let relative = walker.nextObject() as? String {
+            if relative.hasPrefix(".") || relative == "foreverlm" || relative.hasPrefix("foreverlm/") {
+                walker.skipDescendants()
+                continue
+            }
+            if relative.lowercased().hasSuffix(".html") { pages.append(relative) }
+        }
+        var result: [SiteRecallDue] = []
+        for page in pages.sorted() {
+            guard let data = FileManager.default.contents(atPath: siteDirectory.appendingPathComponent(page).path),
+                  let html = String(data: data, encoding: .utf8) else { continue }
+            let marked = figures(inHTML: html, page: page)
+            let dueIDs = state.due(marked, at: now, calendar: calendar).map(\.id)
+            guard !dueIDs.isEmpty else { continue }
+            result.append(SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueIDs, figureCount: marked.count))
+        }
+        return result
+    }
+}

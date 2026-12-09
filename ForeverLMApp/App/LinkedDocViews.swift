@@ -62,6 +62,9 @@ struct LinkedDocView: View {
     /// The stored files of a local site as the page was last loaded with them
     /// (`siteFingerprint`); nil until the first read.
     @State private var loadedSiteFingerprint: String?
+    /// The page Memory's Review opened this site at, with its due figures in
+    /// the address (`SiteRecallRequest`); nil for the site's own address.
+    @State private var recallURL: URL?
 
     private var url: URL? { artifact.linkedURL.flatMap(URL.init(string:)) }
     /// Change is offered on a ForeverLM site kept in the learner's own entry
@@ -150,7 +153,7 @@ struct LinkedDocView: View {
             }
             if let url, let kind {
                 LinkedDocWebView(
-                    url: url,
+                    url: recallURL ?? url,
                     kind: kind,
                     reloadGeneration: bridge.reloadGeneration,
                     zoomScale: zoomScale,
@@ -244,7 +247,11 @@ struct LinkedDocView: View {
                     // A walkthrough step that shows this animation pins the
                     // page to the step (walkthrough-design.md, "Animations
                     // are walked through").
-                    walkFocus: vm.animationWalkFocus?.artifactID == artifact.id ? vm.animationWalkFocus : nil
+                    walkFocus: vm.animationWalkFocus?.artifactID == artifact.id ? vm.animationWalkFocus : nil,
+                    reportsRecall: kind == .foreverlmSite,
+                    onRecallGrade: { page, figure, grade in
+                        vm.recordSiteRecall(artifactID: artifact.id, page: page, figureID: figure, grade: grade)
+                    }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // On screen only while its pane tab is in front: one kept
@@ -257,6 +264,14 @@ struct LinkedDocView: View {
                     }
                 }
                 .onDisappear { windowState.linkedArtifactIDsOnScreen.remove(artifact.id) }
+                // Memory's Review sent the learner here to recall figures:
+                // the page loads with them in its address, once.
+                .onChange(of: vm.siteRecallRequest, initial: true) { _, request in
+                    guard let request, request.artifactID == artifact.id else { return }
+                    vm.siteRecallRequest = nil
+                    recallURL = request.url
+                    bridge.reloadGeneration += 1
+                }
                 // A profile change is a different jar: the web view is
                 // rebuilt on it, and the page asks that jar for its sign-in.
                 .id(profile.id)
@@ -813,6 +828,11 @@ struct LinkedDocWebView: NSViewRepresentable {
     /// walking through this animation; applied once per revision, and again
     /// when the page finishes loading.
     var walkFocus: AnimationWalkFocus? = nil
+    /// A ForeverLM site's grades for its figures, as its page reports them
+    /// (`LocalSiteServing.recallBridgeScript`): page path, figure id, grade.
+    /// Off for every other kind of page.
+    var reportsRecall = false
+    var onRecallGrade: (String, String, SiteRecallGrade) -> Void = { _, _, _ in }
 
     /// One open Studio window a source can be sent to, by the label the
     /// sidebar's menu gives it ("Window 2 — Title").
@@ -827,6 +847,9 @@ struct LinkedDocWebView: NSViewRepresentable {
     static let sourceOpenMessageName = "linkedPageSourceOpen"
     static let contextLinkMessageName = "linkedPageContextLink"
     static let selectionMessageName = "linkedPageSelection"
+    /// The recall bridge's own world: the page cannot reach its message
+    /// handler, only post the grade the bridge passes on.
+    static let recallContentWorld = WKContentWorld.world(name: "ForeverLMRecall")
     /// The authored page must not be able to invoke a native Chat or clipboard
     /// action by calling the handler name itself. This isolated world still
     /// sees the page's DOM and selection, but its message bridge is invisible
@@ -1525,6 +1548,12 @@ struct LinkedDocWebView: NSViewRepresentable {
             WKUserScript(source: ReaderContextLinkTracking.injectionScript(handlerName: Self.contextLinkMessageName), injectionTime: .atDocumentEnd, forMainFrameOnly: true)
         )
         config.userContentController.add(context.coordinator, name: Self.contextLinkMessageName)
+        if reportsRecall {
+            config.userContentController.addUserScript(
+                WKUserScript(source: LocalSiteServing.recallBridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.recallContentWorld)
+            )
+            config.userContentController.add(context.coordinator, contentWorld: Self.recallContentWorld, name: LocalSiteServing.recallMessageName)
+        }
         let webView = ForeverLMWebView(frame: .zero, configuration: config)
         webView.sourceLinkActions = ForeverLMWebView.SourceLinkActions(
             openBeside: { [weak coordinator = context.coordinator] link in coordinator?.onOpenSource(link) },
@@ -1574,6 +1603,10 @@ struct LinkedDocWebView: NSViewRepresentable {
         webView.configuration.userContentController.removeScriptMessageHandler(
             forName: selectionMessageName,
             contentWorld: selectionContentWorld
+        )
+        webView.configuration.userContentController.removeScriptMessageHandler(
+            forName: LocalSiteServing.recallMessageName,
+            contentWorld: recallContentWorld
         )
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
@@ -1629,6 +1662,15 @@ struct LinkedDocWebView: NSViewRepresentable {
                 LinkedDocWebView.sourceOpenMessageName, LinkedDocWebView.contextLinkMessageName,
             ]
             if linkChannels.contains(message.name), !message.isFrom(.web) { return }
+            if message.name == LocalSiteServing.recallMessageName {
+                guard parent.reportsRecall, message.frameInfo.isMainFrame,
+                      let body = message.body as? [String: Any],
+                      let page = body["page"] as? String,
+                      let figure = body["figure"] as? String,
+                      let grade = (body["grade"] as? String).flatMap(SiteRecallGrade.init(rawValue:)) else { return }
+                parent.onRecallGrade(page, figure, grade)
+                return
+            }
             if message.name == LinkedDocWebView.sourceLinksMessageName {
                 resolveSourceCards(for: message)
                 return

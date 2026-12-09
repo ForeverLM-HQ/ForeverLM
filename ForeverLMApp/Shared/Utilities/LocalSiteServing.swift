@@ -49,6 +49,43 @@ enum LocalSiteServing {
         return value
     }
 
+    // MARK: Recall: a page's grades reach the learner's memory
+
+    /// The query a page is opened with when Memory's Review sends the learner
+    /// to it: `?recall=<id>,<id>`, the figures due today. ForeverLM draws
+    /// nothing over the page (the product owner, 2026-12-08: "Not sure you
+    /// have to like block and unblock certain visual things in the app"); a
+    /// page with its own recall mode reads the list and hides those figures.
+    static let recallQueryName = "recall"
+
+    /// The script message a grade arrives on, in its own content world.
+    static let recallMessageName = "foreverlmRecall"
+
+    /// The key of the message a page posts to report a grade:
+    /// `window.postMessage({foreverlmRecall: {figure: '<id>', grade: 'got' | 'partly' | 'missed'}}, '*')`.
+    /// A posted message's data is copied into every content world, so the
+    /// bridge, which runs in its own, receives it whole.
+    static let recallMessageKey = "foreverlmRecall"
+
+    /// Run at document end, main frame only, in a content world of its own on
+    /// a site kept in the library: it hears the page's recall messages and
+    /// passes each valid one to the app with the page's path. The page itself
+    /// has no message handler to call; a grade is the only thing it can send,
+    /// and only a figure id and one of three words get through.
+    static let recallBridgeScript = """
+    (function () {
+      window.addEventListener('message', function (event) {
+        var d = event.data && event.data.\(recallMessageKey);
+        if (!d || typeof d.figure !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(d.figure)) return;
+        if (['got', 'partly', 'missed'].indexOf(d.grade) < 0) return;
+        var path = location.pathname.replace(/^[/]+/, '');
+        var page = path ? decodeURIComponent(path) : 'index.html';
+        if (/[/]$/.test(page)) page += 'index.html';
+        try { window.webkit.messageHandlers.\(recallMessageName).postMessage({ page: page, figure: d.figure, grade: d.grade }); } catch (e) {}
+      });
+    })();
+    """
+
     /// Run at document end in a card's player, Mac and iPhone. When the
     /// address names a figure, the page shows that element alone: every
     /// sibling along its ancestor chain is hidden and the containers lose

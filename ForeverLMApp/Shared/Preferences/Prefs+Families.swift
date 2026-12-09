@@ -155,6 +155,13 @@ extension Prefs {
         /// the source's id and never on its record; one row per source, so two
         /// devices turning two papers both keep theirs.
         static let pdfRotations = AccountFamily<String, Any?>(prefix: "reader.pdfRotations.", coding: .any)
+        /// `site.recall.<artifactID>` — the schedule of each figure a site
+        /// marks for recall (`data-recall`), as JSON `{"<page>#<id>":
+        /// {interval, due, reviews, lapses, last, grade}}` (`SiteRecallState`).
+        /// The learner's own memory of the page, so it follows the account and
+        /// never rides on the site's record; one row per site, merged figure by
+        /// figure (the later review wins).
+        static let siteRecall = AccountFamily<String, Any?>(prefix: "site.recall.", coding: .any)
         static let movableOverlay = DeviceFamily<String, Any?>(prefix: "studio.movableOverlay.", coding: .any, reason: "dragged overlay positions, absolute pixels")
         static let screenRecordMode = DeviceFamily<String, Any?>(prefix: "screenRecordMode.", coding: .any, reason: "admin-only filming scope; must reach no other device or account")
         static let securityBookmark = DeviceFamily<String, Any?>(prefix: "securityBookmark_", coding: .any, reason: "security-scoped bookmarks are machine-local")
@@ -215,6 +222,7 @@ extension Prefs {
             spaceList.erased,
             spaceListItem.erased,
             pdfRotations.erased,
+            siteRecall.erased,
             movableOverlay.erased,
             screenRecordMode.erased,
             securityBookmark.erased,

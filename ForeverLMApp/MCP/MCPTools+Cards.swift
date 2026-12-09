@@ -847,6 +847,27 @@ extension MCPDataStore {
         ]
         if dealt.count > limit { payload["listed"] = limit }
         if let notebookSummary { payload["notebook"] = notebookSummary }
+        // Walkthroughs and explainers whose figures are due: reviewed as the
+        // page itself, in the app, never as cards (`SiteRecallState`).
+        if notebookSummary == nil {
+            let figures = await MainActor.run { () -> Task<[SiteRecallDue], Never>? in
+                guard let studio = AppModelBridge.studio else { return nil }
+                return Task { await studio.siteRecallDue(at: now) }
+            }
+            let due = await figures?.value ?? []
+            if !due.isEmpty {
+                payload["figures_due"] = due.map { item -> [String: Any] in
+                    [
+                        "site_id": item.artifactID,
+                        "title": item.title,
+                        "page": item.page,
+                        "figure_ids": item.figureIDs,
+                        "figure_count": item.figureCount,
+                        "address": SiteRecallFigures.recallURL(artifactID: item.artifactID, page: item.page, figureIDs: item.figureIDs)?.absoluteString ?? "",
+                    ]
+                }
+            }
+        }
         return try jsonString(payload)
     }
 

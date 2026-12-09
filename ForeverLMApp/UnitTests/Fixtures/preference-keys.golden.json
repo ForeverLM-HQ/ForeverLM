@@ -2648,6 +2648,11 @@
       "synced": false
     },
     {
+      "prefix": "site.recall.",
+      "scope": "account",
+      "synced": true
+    },
+    {
       "prefix": "spaceList.",
       "scope": "account",
       "synced": true

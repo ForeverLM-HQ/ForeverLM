@@ -123,4 +123,49 @@ extension StudioViewModel {
             showToast(error.localizedDescription)
         }
     }
+
+    // MARK: - Recalling a site's figures
+
+    /// A grade a site's page reported for one of its figures
+    /// (`LocalSiteServing.recallBridgeScript`): the figure's next review is
+    /// scheduled in the site's row (`SiteRecallState`).
+    func recordSiteRecall(artifactID: String, page: String, figureID: String, grade: SiteRecallGrade) {
+        guard LocalSiteServing.isFigureID(figureID), let page = SiteFilePath.normalize(page) else { return }
+        let key = Prefs.Families.siteRecall.key(artifactID)
+        let figure = SiteRecallFigure(page: page, id: figureID, question: "")
+        let next = SiteRecallState(storedValue: Preferences.value(key)).graded(figure, grade, at: Date())
+        Preferences.set(next.storedValue, for: key)
+        siteRecallGeneration += 1
+    }
+
+    /// The pages of the library's sites with figures due today, for Memory's
+    /// Review: every ForeverLM site or animation not archived whose pages mark
+    /// figures with `data-recall`. The files are read off the main actor.
+    func siteRecallDue(at now: Date = Date()) async -> [SiteRecallDue] {
+        let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        let sites: [(artifactID: String, title: String, folder: URL, state: SiteRecallState)] = artifacts.compactMap { artifact in
+            guard artifact.archivedAt == nil, artifact.linkedKind == .foreverlmSite,
+                  let siteID = LinkedPage.localSiteID(fromURLString: artifact.linkedURL) else { return nil }
+            let folder = root
+                .appendingPathComponent("Artifacts", isDirectory: true)
+                .appendingPathComponent(siteID, isDirectory: true)
+                .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
+            let state = SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key(artifact.id)))
+            return (artifact.id, artifact.title, folder, state)
+        }
+        return await Task.detached(priority: .utility) {
+            sites.flatMap { site in
+                SiteRecallFigures.due(artifactID: site.artifactID, title: site.title, siteDirectory: site.folder, state: site.state, at: now)
+            }
+        }.value
+    }
+
+    /// Opens a site at the page with its due figures named in the address,
+    /// `?recall=<id>,<id>`, so the page's own recall mode hides those.
+    func openSiteRecall(_ due: SiteRecallDue, in windowState: StudioWindowState?) {
+        guard let siteID = artifacts.first(where: { $0.id == due.artifactID }).flatMap({ LinkedPage.localSiteID(fromURLString: $0.linkedURL) }),
+              let url = SiteRecallFigures.recallURL(artifactID: siteID, page: due.page, figureIDs: due.figureIDs) else { return }
+        siteRecallRequest = SiteRecallRequest(artifactID: due.artifactID, url: url)
+        revealArtifact(due.artifactID, in: windowState)
+    }
 }
