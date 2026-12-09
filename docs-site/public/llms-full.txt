@@ -797,10 +797,11 @@ source from it into a chat, or onto a canvas. Close it with its ×.
 ### Pages, Goals and Not in a Notebook
 
 The Space holds what you keep working on beyond one notebook, one place per
-kind in its sidebar under **New page**: **Notebooks**, **Courses**,
-**Pages**, **Sites**, **Canvases** (a beta feature, tagged **Beta**), **Images**
-and **Google Drive**, then **Pinned**, **Recents**, your **Spaces** and, at the
-foot, **Trash**. The notebook filter beside the team filter shows **All
+kind in its sidebar under **New page**: **Notebooks**, **Board**, **Plan** and
+**Pages**, then **More**, which opens **Courses**, **Sites**, **Animations**,
+**Canvases** (a beta feature, tagged **Beta**), **Images**, **Google Drive** and
+**Trash** (the one you are on shows even while More is closed), then
+**Pinned**, **Recents** and your **Spaces**. The notebook filter beside the team filter shows **All
 Notebooks**, one notebook, or what is **Not in a Notebook**. A Page's or Site's card has **Add to Notebook ▸**, with
 the notebooks that hold most of its sources first under **Suggested**, and
 **Remove from** the notebook it is in. A Page or Site also has a **Notebooks**
@@ -855,9 +856,10 @@ top of the Space's sidebar searches every place at once: it opens **All**
 with its search ready.
 
 The sidebar toggle at the window's top left folds the Space's sidebar with the
-rest of the sidebar. With the Space in a pane beside another, that pane has a
-toggle of its own at its top left, over the sidebar: it folds the Space's
-sidebar out of the pane's way and, from the same place, brings it back.
+rest of the sidebar. A window has one sidebar, at its left edge: the Space's
+sidebar shows only in the left pane, and the Space and Courses always open
+there. A page or a canvas opened in the right pane shows without a sidebar,
+and the left keeps whichever sidebar it has.
 
 Goals belong to [Plan](/plan): each appears under the quarter that contains
 its deadline, and `/goal` sets one. Ideas may be kept in lists in the Space.
@@ -3734,6 +3736,8 @@ The easiest way to use your sources with AI is to [drag & drop](/drag-and-drop) 
 :::
 
 ForeverLM can host the connection from your private iCloud library, so the Mac app and Web Studio can both stay closed. Open Web Studio once, choose **MCP** in Chat, and complete the separate iCloud authorization for always-on access.
+
+Without always-on access, assistants reach your library through ForeverLM on your Mac, which keeps running in the menu bar when you close its windows or press ⌘Q. Quit it for good from the ∞ icon in the menu bar, or with ⌥⌘Q. To have ⌘Q quit as usual, turn off **Keep ForeverLM in the menu bar** in **Settings → MCP**.
 
 ::: warning Hosted MCP privacy
 Always-on MCP keeps a revocable iCloud session and an account-scoped cache of synced library metadata, notebooks, Schedule relationships, and saved reviews in ForeverLM-operated Cloudflare storage. Source files remain in iCloud and readable source text is fetched only when a tool requests it. MCP traffic is not end-to-end encrypted from ForeverLM infrastructure.
@@ -6928,6 +6932,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.1.2 (build 351) — 2026-12-09
+
+**Highlights:**
+- **ForeverLM stays in the menu bar, so assistants can still reach your library.** Closing the last window or pressing ⌘Q now leaves ForeverLM running behind an ∞ icon in the menu bar; quit it from there or with ⌥⌘Q.
+
+- **ForeverLM stays in the menu bar, so assistants can still reach your library.** Closing the last window or pressing ⌘Q used to take the MCP connection down with the app. Now ForeverLM keeps running behind an ∞ icon in the menu bar, with no Dock icon: its menu says whether assistants can reach your library, opens ForeverLM again, and quits it for good (so does ⌥⌘Q). Turn it off in **Settings → MCP → Keep ForeverLM in the menu bar**, or from any assistant, to have ⌘Q quit as before. Each Mac decides for itself.
+- **A recall card can show one figure of an explainer.** An explainer saved from Claude, Codex or another assistant can lend a single figure to a card: the front asks what that figure shows, and the back plays the figure alone, live, on the Mac and the iPhone.
+- **A whole folder becomes a site.** A walkthrough or explainer made of several pages, scripts and figures can be added with **Add Site from Folder…** in the Space sidebar's ••• menu, or by an assistant with `save_site`. Saving the same folder again replaces the site; a folder with no start page gets one listing its pages.
+- **A site's figures come back for review.** Figures a walkthrough marks for recall are graded on the page itself, and Memory's Review lists the ones that are due under **Figures to recall**, opening the page at them.
 
 ## 1.1.1 (build 350) — 2026-12-06
 
