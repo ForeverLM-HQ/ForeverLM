@@ -86,4 +86,41 @@ extension StudioViewModel {
             return error.localizedDescription
         }
     }
+
+    // MARK: - A Site from a folder
+
+    /// Add Site from Folder…: the learner picks a folder — a walkthrough or
+    /// explainer built in Claude or Codex — and every file in it becomes one
+    /// Site, through the same code as `save_site`'s folder (the product owner,
+    /// 2026-12-08: "we need to have support for integrating these kind of
+    /// walkthroughs"). Named by its page's title, or the folder's name; filed
+    /// in the space it was added from; opened once saved.
+    func addSiteFromFolder(inPageSpace spaceID: String?, in windowState: StudioWindowState?) async {
+        let chosen = await FilePanel.open { panel in
+            panel.canChooseDirectories = true
+            panel.canChooseFiles = false
+            panel.allowsMultipleSelection = false
+            panel.prompt = "Add Site"
+            panel.message = "Choose the folder that holds the site or walkthrough."
+        }
+        guard let folder = chosen.first else { return }
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        do {
+            let saved = try await MCPDataStore().saveSiteFiles(
+                site: nil, title: nil, html: nil, files: nil,
+                repository: nil, repositoryPath: nil, ref: nil,
+                chosenFolder: folder,
+                removeFiles: [], replaceAll: false,
+                homeNotebookID: nil, notebookIDs: [],
+                readRepository: nil
+            )
+            if let spaceID { _ = filePages([saved.artifact.id], inPageSpace: spaceID) }
+            revealArtifact(saved.artifact.id, in: windowState)
+            let left = saved.skipped.isEmpty ? "" : " · \(saved.skipped.count) file\(saved.skipped.count == 1 ? "" : "s") left out"
+            showToast("Added ‘\(saved.artifact.title)’ to Sites\(left)")
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
 }

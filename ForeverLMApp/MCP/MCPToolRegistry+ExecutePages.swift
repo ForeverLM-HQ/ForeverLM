@@ -156,6 +156,7 @@ extension MCPToolRegistry {
                 repository: arguments["repository"] as? String,
                 repositoryPath: arguments["repository_path"] as? String,
                 ref: arguments["ref"] as? String,
+                folder: arguments["folder"] as? String,
                 removeFiles: arguments["remove_files"] as? [String] ?? [],
                 replaceAll: arguments["replace_all"] as? Bool ?? false,
                 homeNotebookID: arguments["home_notebook_id"] as? String,

@@ -67,6 +67,7 @@ extension MCPDataStore {
         repository: String?,
         repositoryPath: String?,
         ref: String?,
+        folder: String? = nil,
         removeFiles: [String] = [],
         replaceAll: Bool = false,
         homeNotebookID: String?,
@@ -76,6 +77,7 @@ extension MCPDataStore {
         let saved = try await saveSiteFiles(
             site: site, title: title, html: html, files: rawFiles,
             repository: repository, repositoryPath: repositoryPath, ref: ref,
+            folder: folder,
             removeFiles: removeFiles, replaceAll: replaceAll,
             homeNotebookID: homeNotebookID, notebookIDs: notebookIDs,
             readRepository: readRepository
@@ -94,6 +96,8 @@ extension MCPDataStore {
         repository: String?,
         repositoryPath: String?,
         ref: String?,
+        folder: String? = nil,
+        chosenFolder: URL? = nil,
         removeFiles: [String],
         replaceAll: Bool,
         homeNotebookID: String?,
@@ -113,10 +117,12 @@ extension MCPDataStore {
         }
 
         let trimmedTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression) ?? ""
-        guard !trimmedTitle.isEmpty || existing?.title.isEmpty == false else {
+        let folderPath = Self.trimmedOrNil(folder)
+        let fromFolder = folderPath != nil || chosenFolder != nil
+        guard !trimmedTitle.isEmpty || existing?.title.isEmpty == false || fromFolder else {
             throw MCPError.invalidInput("title is required for a new site: what the tab and the Sites list call it.")
         }
-        let siteTitle = trimmedTitle.isEmpty ? existing!.title : trimmedTitle
+        var siteTitle = trimmedTitle.isEmpty ? (existing?.title ?? "") : trimmedTitle
 
         // The files: inline, or read from a repository. Never both. An
         // inline update carries only the files that change; the stored files
@@ -130,7 +136,30 @@ extension MCPDataStore {
         var skipped: [String] = []
         var repositorySource: SiteRepositorySource? = nil
         var siteFiles: [SiteFile]
-        if !repositoryName.isEmpty {
+        if fromFolder {
+            // A folder on this Mac is the whole site, as an export from
+            // Claude or Codex is: saving it again replaces every file, so a
+            // re-export never leaves a stale script behind.
+            guard !hasInline, repositoryName.isEmpty else {
+                throw MCPError.invalidInput("Pass the site's files one way: a folder, inline files (html, files), or a repository.")
+            }
+            // A folder the learner picked in an open panel is theirs to give;
+            // one a connector names is held to the client-path roots.
+            let folderURL = try chosenFolder ?? validateClientProvidedPath(folderPath ?? "")
+            let read = try Self.folderSiteFiles(at: folderURL)
+            siteFiles = read.files
+            skipped = read.skipped
+            if siteTitle.isEmpty {
+                let entry = read.wroteStartPage ? nil : read.files.first { $0.path == LocalSite.entryFile }
+                siteTitle = entry.flatMap { String(data: $0.data, encoding: .utf8) }.flatMap(Self.folderPageTitle(ofHTML:))
+                    ?? folderURL.lastPathComponent
+            }
+            if let existing {
+                let folderPaths = Set(siteFiles.map(\.path))
+                removed = (try await notebookFileStorage.localSiteFilePaths(artifactID: existing.id) ?? [])
+                    .filter { !SiteSourceCards.isGenerated($0) && !folderPaths.contains($0) }
+            }
+        } else if !repositoryName.isEmpty {
             guard !hasInline else {
                 throw MCPError.invalidInput("Pass either the files (html, files) or a repository to read them from, not both.")
             }
@@ -441,6 +470,145 @@ extension MCPDataStore {
 
     /// A site in the library travels inside its record's CloudKit asset, so
     /// it has that asset's room and no more.
+    // MARK: A folder on this Mac
+
+    /// What reading a folder on this Mac as a site gave: its files, and what
+    /// was left out with why.
+    struct FolderSiteRead: Equatable {
+        var files: [SiteFile]
+        var skipped: [String]
+        /// True when the folder had no index.html at its root and a start page
+        /// listing its pages was written (`folderStartPage`).
+        var wroteStartPage = false
+    }
+
+    /// Every file under `folder`, by its path inside it, as a site's files —
+    /// how a walkthrough built in Claude or Codex comes into the library
+    /// whole (the product owner, 2026-12-08: "we need to have support for
+    /// integrating these kind of walkthroughs"). Hidden files and folders
+    /// (.git, .DS_Store) are left out silently; a file whose path a site
+    /// cannot serve, or a link pointing out of the folder, is left out and
+    /// named. A folder with no index.html at its root but pages below it (a
+    /// collection: coral/index.html, models/index.html) gets a start page
+    /// listing them; a folder with no page at all is refused.
+    static func folderSiteFiles(at folder: URL) throws -> FolderSiteRead {
+        let fm = FileManager.default
+        var isDirectory: ObjCBool = false
+        guard let root = realFilePath(folder.path), fm.fileExists(atPath: root, isDirectory: &isDirectory) else {
+            throw MCPError.invalidInput("folder \(folder.path) is not a folder on this Mac. A folder must be on the Mac that answers (get_mcp_status names it).")
+        }
+        guard isDirectory.boolValue else {
+            throw MCPError.invalidInput("folder \(folder.path) is a file; pass the folder that holds the site's index.html.")
+        }
+        // Paths are walked relative to the folder and resolved with realpath
+        // on both sides: URL's standardizing strips a leading /private from
+        // one form and not the other, which would misplace every file.
+        guard let walker = fm.enumerator(atPath: root) else {
+            throw MCPError.invalidInput("folder \(folder.path) could not be read.")
+        }
+        let rootPrefix = root.hasSuffix("/") ? root : root + "/"
+        var files: [SiteFile] = []
+        var skipped: [String] = []
+        var total = 0
+        while let relative = walker.nextObject() as? String {
+            if (relative as NSString).lastPathComponent.hasPrefix(".") {
+                walker.skipDescendants()
+                continue
+            }
+            if walker.fileAttributes?[.type] as? FileAttributeType == .typeDirectory { continue }
+            guard let target = realFilePath(rootPrefix + relative), target.hasPrefix(rootPrefix) else {
+                skipped.append("\(relative): a link to a file outside the folder")
+                continue
+            }
+            guard (try? fm.attributesOfItem(atPath: target))?[.type] as? FileAttributeType == .typeRegular else { continue }
+            guard let path = LocalSite.normalizePath(relative) else {
+                skipped.append("\(relative): not a path a site can serve (letters, digits, dots, hyphens and underscores)")
+                continue
+            }
+            guard files.count < LocalSite.maxFiles else {
+                throw MCPError.invalidInput("folder \(folder.path) holds more than \(LocalSite.maxFiles) files, the most a site can have. Pass a folder holding only the site.")
+            }
+            let data: Data
+            do {
+                data = try Data(contentsOf: URL(fileURLWithPath: target))
+            } catch {
+                skipped.append("\(relative): could not be read (\(error.localizedDescription))")
+                continue
+            }
+            total += data.count
+            guard total <= LocalSite.maxBytes else {
+                throw MCPError.invalidInput("folder \(folder.path) comes to more than \(LocalSite.maxBytes / 1_000_000) MB, the most a site kept in the library can be so it syncs through iCloud with the record.")
+            }
+            files.append(SiteFile(path: path, data: data))
+        }
+        files.sort { $0.path < $1.path }
+        if files.contains(where: { $0.path == LocalSite.entryFile }) {
+            return FolderSiteRead(files: files, skipped: skipped)
+        }
+        let pages = files.filter { ($0.path as NSString).lastPathComponent == LocalSite.entryFile }
+        guard !pages.isEmpty else {
+            throw MCPError.invalidInput("folder \(folder.path) has no index.html, at its root or below it: a site needs a page to open on.")
+        }
+        files.insert(SiteFile(path: LocalSite.entryFile, data: Data(folderStartPage(title: folder.lastPathComponent, pages: pages).utf8)), at: 0)
+        return FolderSiteRead(files: files, skipped: skipped, wroteStartPage: true)
+    }
+
+    /// The canonical path of a file or folder, every link followed; nil when
+    /// nothing is there.
+    static func realFilePath(_ path: String) -> String? {
+        guard let resolved = realpath(path, nil) else { return nil }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    /// The page a collection of walkthroughs opens on when its folder has no
+    /// index.html of its own: one link per page, named by the page's own
+    /// title. A fixed template; the titles are escaped as text.
+    static func folderStartPage(title: String, pages: [SiteFile]) -> String {
+        let items = pages.map { page -> String in
+            let html = String(data: page.data, encoding: .utf8) ?? ""
+            let pageTitle = folderPageTitle(ofHTML: html) ?? (page.path as NSString).deletingLastPathComponent
+            return "    <li><a href=\"\(page.path)\">\(pageTitle.htmlEscaped)</a></li>"
+        }.joined(separator: "\n")
+        return """
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>\(title.htmlEscaped)</title>
+        <style>
+          :root { color-scheme: light dark; }
+          body { margin: 0; font: 16px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: Canvas; color: CanvasText; }
+          main { max-width: 640px; margin: 0 auto; padding: 40px 24px; }
+          h1 { font-size: 24px; margin: 0 0 20px; }
+          ul { list-style: none; padding: 0; margin: 0; }
+          li a { display: block; padding: 12px 0; border-bottom: 1px solid color-mix(in srgb, CanvasText 12%, transparent); color: inherit; text-decoration: none; }
+          li a:hover { text-decoration: underline; }
+        </style>
+        </head>
+        <body>
+        <main>
+          <h1>\(title.htmlEscaped)</h1>
+          <ul>
+        \(items)
+          </ul>
+        </main>
+        </body>
+        </html>
+        """
+    }
+
+    /// The text of a page's <title>, entities decoded; nil when it has none.
+    static func folderPageTitle(ofHTML html: String) -> String? {
+        guard let open = html.range(of: "<title>", options: .caseInsensitive),
+              let close = html.range(of: "</title>", options: .caseInsensitive, range: open.upperBound..<html.endIndex) else { return nil }
+        let text = LocalSite.decodeEntities(String(html[open.upperBound..<close.lowerBound]))
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : text
+    }
+
     static func checkLocalSiteSize(_ files: [SiteFile], noun: String) throws {
         guard files.count <= LocalSite.maxFiles else {
             throw MCPError.invalidInput("The \(noun) would have \(files.count) files; at most \(LocalSite.maxFiles). Drop some with remove_files.")

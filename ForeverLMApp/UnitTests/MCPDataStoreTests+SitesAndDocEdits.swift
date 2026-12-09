@@ -139,6 +139,78 @@ extension MCPDataStoreTests {
     }
 
     /// `list_source_artifacts`, the tool behind the app's Linked in menu.
+    @Test("A folder becomes the whole site: hidden files and outside links are left out, a collection gets a start page, and saving it again replaces every file")
+    func mcpSaveSiteFromFolder() async throws {
+        let (store, tmpPath) = try TestStores.mcp()
+        defer { cleanup(tmpPath) }
+        let fm = FileManager.default
+        let folder = URL(fileURLWithPath: tmpPath).appendingPathComponent("walkthroughs", isDirectory: true)
+        let outside = URL(fileURLWithPath: tmpPath).appendingPathComponent("secret.txt")
+        try fm.createDirectory(at: folder.appendingPathComponent("coral"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: folder.appendingPathComponent("models"), withIntermediateDirectories: true)
+        try fm.createDirectory(at: folder.appendingPathComponent(".git"), withIntermediateDirectories: true)
+        try Data("<title>Coral &amp; friends</title><link rel=stylesheet href=../shared.css>".utf8).write(to: folder.appendingPathComponent("coral/index.html"))
+        try Data("<p>no title</p>".utf8).write(to: folder.appendingPathComponent("models/index.html"))
+        try Data("p{}".utf8).write(to: folder.appendingPathComponent("shared.css"))
+        try Data("x".utf8).write(to: folder.appendingPathComponent(".DS_Store"))
+        try Data("x".utf8).write(to: folder.appendingPathComponent(".git/HEAD"))
+        try Data("x".utf8).write(to: folder.appendingPathComponent("my notes.txt"))
+        try Data("key".utf8).write(to: outside)
+        try fm.createSymbolicLink(at: folder.appendingPathComponent("leak.txt"), withDestinationURL: outside)
+
+        let read = try MCPDataStore.folderSiteFiles(at: folder)
+        #expect(read.files.map(\.path) == ["index.html", "coral/index.html", "models/index.html", "shared.css"])
+        #expect(read.wroteStartPage)
+        #expect(read.skipped.count == 2)
+        #expect(read.skipped.contains { $0.hasPrefix("my notes.txt") })
+        #expect(read.skipped.contains { $0.hasPrefix("leak.txt") })
+        let start = String(decoding: read.files[0].data, as: UTF8.self)
+        #expect(start.contains("<a href=\"coral/index.html\">Coral &amp; friends</a>"))
+        #expect(start.contains("<a href=\"models/index.html\">models</a>"))
+
+        // No page anywhere is refused.
+        let empty = URL(fileURLWithPath: tmpPath).appendingPathComponent("empty", isDirectory: true)
+        try fm.createDirectory(at: empty, withIntermediateDirectories: true)
+        try Data("p{}".utf8).write(to: empty.appendingPathComponent("a.css"))
+        #expect(throws: MCPError.self) { try MCPDataStore.folderSiteFiles(at: empty) }
+
+        // Saved from a picked folder with no title, it is named by the folder.
+        let saved = try await store.saveSiteFiles(
+            site: nil, title: nil, html: nil, files: nil,
+            repository: nil, repositoryPath: nil, ref: nil,
+            chosenFolder: folder,
+            removeFiles: [], replaceAll: false,
+            homeNotebookID: nil, notebookIDs: [], readRepository: nil
+        )
+        #expect(saved.created)
+        #expect(saved.artifact.title == "walkthroughs")
+        #expect(try await store.notebookFileStorage.readLocalSiteFile(artifactID: saved.artifact.id, path: "shared.css") == Data("p{}".utf8))
+
+        // A folder with its own index.html is named by that page; saving it
+        // again over the site replaces every file.
+        try fm.removeItem(at: folder.appendingPathComponent("models"))
+        try Data("<title>FM walkthroughs</title>".utf8).write(to: folder.appendingPathComponent("index.html"))
+        let again = try await store.saveSiteFiles(
+            site: saved.artifact.id, title: nil, html: nil, files: nil,
+            repository: nil, repositoryPath: nil, ref: nil,
+            chosenFolder: folder,
+            removeFiles: [], replaceAll: false,
+            homeNotebookID: nil, notebookIDs: [], readRepository: nil
+        )
+        #expect(!again.created)
+        #expect(again.artifact.title == "walkthroughs")
+        #expect(again.removed == ["models/index.html"])
+        #expect(try await store.notebookFileStorage.readLocalSiteFile(artifactID: saved.artifact.id, path: "models/index.html") == nil)
+
+        // A folder and inline files together are refused.
+        do {
+            _ = try await store.saveSite(site: nil, title: "X", html: "<p>", files: nil, repository: nil, repositoryPath: nil, ref: nil, folder: folder.path, homeNotebookID: nil, notebookIDs: [])
+            Issue.record("save_site accepted a folder and html together")
+        } catch {
+            #expect(error.localizedDescription.contains("one way"))
+        }
+    }
+
     @Test("list_source_artifacts lists the Docs and animations linked to a source, and how")
     func mcpListSourceArtifacts() async throws {
         let (store, tmpPath) = try TestStores.mcp()

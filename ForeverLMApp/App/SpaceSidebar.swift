@@ -606,6 +606,12 @@ struct SpaceSidebar: View {
                 .disabled(vm.isActiveLibraryReadOnly)
                 Button(ArtifactSection.docs.linkActionTitle, systemImage: "link.badge.plus") { onLink(.docs) }
                 Button(ArtifactSection.sites.linkActionTitle, systemImage: "link.badge.plus") { onLink(.sites) }
+                // A walkthrough or explainer built in Claude or Codex, kept
+                // as files: the whole folder becomes a Site.
+                Button("Add Site from Folder…", systemImage: "folder.badge.plus") {
+                    Task { await vm.addSiteFromFolder(inPageSpace: selection?.pageSpaceID, in: windowState) }
+                }
+                .disabled(vm.isActiveLibraryReadOnly)
                 if vm.listsCanvases {
                     Button("New Canvas", systemImage: KnowledgeMap.symbolName) {
                         vm.makeAndOpenCanvas(inPageSpace: selection?.pageSpaceID, in: windowState)
