@@ -160,6 +160,23 @@ enum StudioCenterTab: String, Codable, CaseIterable, Identifiable {
     /// Whether a copy of this place may open in a second pane.
     var canStandInSeveralPanes: Bool { Self.copyablePlaces.contains(self) }
 
+    /// The lists that are drawn beside the Space's sidebar — the Space itself
+    /// and the Courses list — stand in the window's first pane only. A window
+    /// has one sidebar, at its leading edge, as Claude's and Codex's do
+    /// (product owner, 2026-12-09: "1 sidebar max is a good principle ... we
+    /// shouldn't also have a sidebar in like the right panel if there's a
+    /// split screen ... Spaces view or Chats view maybe shouldn't be allowed
+    /// to go on the right panel"). Asked for in another pane, by a drag, a
+    /// split, they go to the first one instead
+    /// (`StudioViewModel.firstPaneTarget`). Wherever a stored layout still
+    /// has one, it is drawn without a sidebar
+    /// (`StudioWindowState.allowsSpaceSidebar`). A page or a canvas still
+    /// opens beside, without a sidebar of its own.
+    static let firstPaneOnlyPlaces: Set<StudioCenterTab> = [.artifacts, .courses]
+
+    /// Whether this place stands in the first pane only (`firstPaneOnlyPlaces`).
+    var standsInFirstPaneOnly: Bool { Self.firstPaneOnlyPlaces.contains(self) }
+
     /// What the place registry calls it (`ShellPlaces`).
     var title: String { ShellPlaces.descriptor(for: self).title }
 }
@@ -957,12 +974,28 @@ final class StudioWindowState: Identifiable {
     }
 
     /// Whether the Space — its lists, the Courses list drawn beside its
-    /// sidebar, or the global Pages and Sites with a page open — is on one of
-    /// this window's panes. A notebook's own Pages keep their list inside its
+    /// sidebar, or the global Pages and Sites with a page open — is in this
+    /// window's leading pane, the one pane a sidebar stands beside
+    /// (`allowsSpaceSidebar`). A notebook's own Pages keep their list inside its
     /// columns, and a course's page has no Space sidebar.
     var showsSpace: Bool {
-        guard notebook == nil else { return false }
-        return centerTabGroups.groups.contains { showsSpaceSidebar(beside: $0.activeTab) }
+        guard notebook == nil, let leading = leadingCenterGroup else { return false }
+        return showsSpaceSidebar(beside: leading.activeTab)
+    }
+
+    /// The pane at the window's leading edge: the full-screen one, else the
+    /// first. The one pane a sidebar may stand beside.
+    var leadingCenterGroup: StudioCenterTabGroups.Group? {
+        fullScreenGroup ?? centerTabGroups.groups.first
+    }
+
+    /// Whether a Space sidebar may draw in a pane: one sidebar a window, at
+    /// its leading edge (product owner, 2026-12-09: "1 sidebar max"). Only in
+    /// the leading pane, and never while Home's sidebar or a notebook's
+    /// Sources is the window's sidebar. A page, a canvas or a list in any
+    /// other pane is drawn without one.
+    func allowsSpaceSidebar(inLeadingPane isLeading: Bool) -> Bool {
+        isLeading && notebook == nil && !showsHomeSidebar
     }
 
     /// Whether `tab`, in front of a pane, draws the Space's sidebar: a place

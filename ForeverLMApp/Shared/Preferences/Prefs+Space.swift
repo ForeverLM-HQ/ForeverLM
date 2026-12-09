@@ -17,6 +17,7 @@ extension Prefs {
         static let pagesExpanded = DeviceKey<String>("space.pagesExpanded", default: "", reason: "device-local: which pages' subpages this Mac's Space lists show")
         static let boardLens = DeviceKey<String>("space.boardLens", default: "all", reason: "which lens this Mac's Board shows")
         static let sidebarRecentsFolded = DeviceKey<Bool>("space.sidebar.recentsFolded", default: false, reason: "whether this Mac's Space sidebar folds its Recents")
+        static let sidebarMoreOpen = DeviceKey<Bool>("space.sidebar.moreOpen", default: false, reason: "whether this Mac's Space sidebar shows the places under More")
         /// How the iPhone's and iPad's Home draws and orders the notebooks:
         /// Grid or List, the sort and its direction. The view of the catalog on
         /// that device's screen. The Mac's Notebooks home, which read the same
@@ -40,6 +41,7 @@ extension Prefs {
             pagesExpanded.erased,
             boardLens.erased,
             sidebarRecentsFolded.erased,
+            sidebarMoreOpen.erased,
             notebooksHomeLayout.erased,
             notebooksHomeSort.erased,
             notebooksHomeSortReversed.erased,

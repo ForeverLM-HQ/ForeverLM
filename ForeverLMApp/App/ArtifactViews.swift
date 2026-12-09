@@ -220,6 +220,9 @@ struct ArtifactCanvas: View {
     /// The learner's choice to keep the Space sidebar out of the way; this
     /// window's, shared with the Space home in it.
     var spaceSidebarHiddenByLearner: Bool { windowState.spaceSidebarHidden }
+    /// Whether this pane stands at the window's leading edge, the one pane a
+    /// sidebar may stand beside (`StudioWindowState.allowsSpaceSidebar`).
+    @Environment(\.studioPaneIsLeading) var paneIsLeading
     /// The Space's own search, apart from the side list's.
     @State var spaceSearchText = ""
     @State var spaceSearchFocusRequest = 0
@@ -342,8 +345,7 @@ struct ArtifactCanvas: View {
     /// The sidebar shows unless the learner hid it or the pane is too narrow
     /// for it beside a readable page.
     var showsSpaceSidebar: Bool {
-        isSpaceCanvas && !spaceSidebarHiddenByLearner
-            && (workspaceWidth <= 0 || workspaceWidth >= SpaceSidebarMetrics.minimumPaneWidth)
+        spaceSidebarFitsPane && !spaceSidebarHiddenByLearner
     }
 
     /// The place this window's Space shows when no page is open.
@@ -374,7 +376,7 @@ struct ArtifactCanvas: View {
                     // Over the sidebar, only the window's own controls, or
                     // the pane's sidebar toggle: the sidebar's top line is its
                     // first row.
-                    SpaceSidebarChromeLead(showsSidebar: showsSpaceSidebar, fitsSidebar: spaceSidebarFitsPane)
+                    SpaceSidebarChromeLead(showsSidebar: showsSpaceSidebar)
                     // The controls run the row's full width here, so there is no
                     // draggable remainder to protect — back the whole thing and
                     // AppKit's titlebar drag stops eating the toolbar's clicks.

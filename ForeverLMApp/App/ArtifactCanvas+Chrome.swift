@@ -579,10 +579,13 @@ extension ArtifactCanvas {
         withAnimation(.easeInOut(duration: 0.18)) { windowState.spaceSidebarHidden.toggle() }
     }
 
-    /// Whether the pane is wide enough to hold the sidebar at all; narrower,
-    /// it steps aside by itself and Show pages would change nothing.
+    /// Whether the pane may hold the sidebar at all: a Space page in the
+    /// window's one sidebar pane (`StudioWindowState.allowsSpaceSidebar`),
+    /// wide enough for it. Otherwise it is not drawn and Show pages would
+    /// change nothing.
     var spaceSidebarFitsPane: Bool {
-        isSpaceCanvas && (workspaceWidth <= 0 || workspaceWidth >= SpaceSidebarMetrics.minimumPaneWidth)
+        isSpaceCanvas && windowState.allowsSpaceSidebar(inLeadingPane: paneIsLeading)
+            && (workspaceWidth <= 0 || workspaceWidth >= SpaceSidebarMetrics.minimumPaneWidth)
     }
 
     /// A mnemonic reading's actions, where a Doc keeps its controls: no

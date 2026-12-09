@@ -697,9 +697,8 @@ extension EnvironmentValues {
 
     /// Whether this pane stands at the window's leading edge, under the
     /// window's own controls (the traffic lights, ‹ › and the sidebar
-    /// toggle): the first pane, or the one in full screen. A pane beside
-    /// another is not, so a sidebar in it draws its own toggle
-    /// (`SpaceSidebarPaneToggle`).
+    /// toggle): the first pane, or the one in full screen. Only it may hold
+    /// a sidebar (`StudioWindowState.allowsSpaceSidebar`).
     var studioPaneIsLeading: Bool {
         get { self[StudioPaneIsLeadingKey.self] }
         set { self[StudioPaneIsLeadingKey.self] = newValue }

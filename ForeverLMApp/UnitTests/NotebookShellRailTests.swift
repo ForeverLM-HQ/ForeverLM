@@ -236,17 +236,24 @@ struct HomeSidebarTests {
         #expect(!window.showsHomeSidebar)
     }
 
-    @Test("A Space in either pane is not Home")
+    @Test("A Space in the leading pane is not Home; on the right it leaves Home's sidebar the window's one")
     func spaceBesideChat() {
         let restore = capturingWindowDefaults()
         defer { restore() }
         let window = StudioWindowState()
         window.navigationRailVisible = true
         window.centerTabGroups = StudioCenterTabGroups(groups: [
+            .init(tabs: [.artifacts], activeTab: .artifacts),
+            .init(tabs: [.chat], activeTab: .chat),
+        ])
+        #expect(!window.showsHomeSidebar)
+        #expect(window.allowsSpaceSidebar(inLeadingPane: true))
+        window.centerTabGroups = StudioCenterTabGroups(groups: [
             .init(tabs: [.chat], activeTab: .chat),
             .init(tabs: [.artifacts], activeTab: .artifacts),
         ])
-        #expect(!window.showsHomeSidebar)
+        #expect(window.showsHomeSidebar, "one sidebar a window, at its leading edge")
+        #expect(!window.allowsSpaceSidebar(inLeadingPane: false))
     }
 
     @Test("The sidebar toggle is one choice: folded or shown beside the Library, it is the same on Home, Memory and the Space")

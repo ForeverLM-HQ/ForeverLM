@@ -383,10 +383,11 @@ source from it into a chat, or onto a canvas. Close it with its ×.
 ### Pages, Goals and Not in a Notebook
 
 The Space holds what you keep working on beyond one notebook, one place per
-kind in its sidebar under **New page**: **Notebooks**, **Courses**,
-**Pages**, **Sites**, **Canvases** (a beta feature, tagged **Beta**), **Images**
-and **Google Drive**, then **Pinned**, **Recents**, your **Spaces** and, at the
-foot, **Trash**. The notebook filter beside the team filter shows **All
+kind in its sidebar under **New page**: **Notebooks**, **Board**, **Plan** and
+**Pages**, then **More**, which opens **Courses**, **Sites**, **Animations**,
+**Canvases** (a beta feature, tagged **Beta**), **Images**, **Google Drive** and
+**Trash** (the one you are on shows even while More is closed), then
+**Pinned**, **Recents** and your **Spaces**. The notebook filter beside the team filter shows **All
 Notebooks**, one notebook, or what is **Not in a Notebook**. A Page's or Site's card has **Add to Notebook ▸**, with
 the notebooks that hold most of its sources first under **Suggested**, and
 **Remove from** the notebook it is in. A Page or Site also has a **Notebooks**
@@ -441,9 +442,10 @@ top of the Space's sidebar searches every place at once: it opens **All**
 with its search ready.
 
 The sidebar toggle at the window's top left folds the Space's sidebar with the
-rest of the sidebar. With the Space in a pane beside another, that pane has a
-toggle of its own at its top left, over the sidebar: it folds the Space's
-sidebar out of the pane's way and, from the same place, brings it back.
+rest of the sidebar. A window has one sidebar, at its left edge: the Space's
+sidebar shows only in the left pane, and the Space and Courses always open
+there. A page or a canvas opened in the right pane shows without a sidebar,
+and the left keeps whichever sidebar it has.
 
 Goals belong to [Plan](/plan): each appears under the quarter that contains
 its deadline, and `/goal` sets one. Ideas may be kept in lists in the Space.

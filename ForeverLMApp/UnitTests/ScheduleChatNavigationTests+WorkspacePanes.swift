@@ -780,6 +780,24 @@ extension ScheduleChatNavigationTests {
         #expect(recaptured.allSatisfy { $0.placement != nil })
     }
 
+    @Test("The Space and Courses stand in the first pane: a drag or a split toward the right lands them there")
+    func spaceStaysInFirstPane() {
+        let restoreLayout = capturedCenterTabLayout()
+        defer { restoreLayout() }
+        let vm = makeViewModel()
+        vm.centerTabGroups = StudioCenterTabGroups(groups: [
+            .init(tabs: [.chat], activeTab: .chat),
+            .init(tabs: [.reader, .notepad, .artifacts, .courses], activeTab: .reader),
+        ])
+        vm.moveCenterTab(.artifacts, toGroup: 1, at: 0)
+        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.artifacts, .reader])
+        vm.placeCenterTabAtEdge(.courses, leading: false)
+        #expect(vm.centerTabGroups.groups.first?.activeTab == .courses)
+        let before = vm.centerTabGroups
+        vm.splitCenterTab(.courses, towardRight: true)
+        #expect(vm.centerTabGroups == before, "Split Right leaves it where it is")
+    }
+
     @Test("center tabs move and dissolve without exceeding four panes")
     func centerTabMoves() {
         let restoreLayout = capturedCenterTabLayout()
@@ -788,27 +806,27 @@ extension ScheduleChatNavigationTests {
         // Chat beside the reading surfaces: two panes.
         vm.centerTabGroups = StudioCenterTabGroups(groups: [
             .init(tabs: [.chat], activeTab: .chat),
-            .init(tabs: [.reader, .tasks, .notepad, .sites, .browser, .artifacts], activeTab: .reader),
+            .init(tabs: [.reader, .tasks, .notepad, .sites, .browser, .ideas], activeTab: .reader),
         ])
 
         // Split Right from a strip may make a third and a fourth pane, as a
         // drag may, and no fifth.
-        vm.moveCenterTabToNewGroup(.artifacts, at: 2)
-        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.chat, .reader, .artifacts])
+        vm.moveCenterTabToNewGroup(.ideas, at: 2)
+        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.chat, .reader, .ideas])
         vm.moveCenterTabToNewGroup(.sites, at: 3)
-        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.chat, .reader, .artifacts, .sites])
+        #expect(vm.centerTabGroups.groups.map(\.activeTab) == [.chat, .reader, .ideas, .sites])
         let atCapacity = vm.centerTabGroups
         vm.moveCenterTabToNewGroup(.tasks, at: 4)
         #expect(vm.centerTabGroups == atCapacity)
 
         vm.moveCenterTab(.sites, toGroup: 1, at: 1)
-        vm.moveCenterTab(.artifacts, toGroup: 0, at: 1)
+        vm.moveCenterTab(.ideas, toGroup: 0, at: 1)
         #expect(vm.centerTabGroups.groups.count == 2)
-        #expect(vm.centerTabGroups.groups[0].tabs == [.chat, .artifacts])
-        #expect(vm.centerTabGroups.groups[0].activeTab == .artifacts)
+        #expect(vm.centerTabGroups.groups[0].tabs == [.chat, .ideas])
+        #expect(vm.centerTabGroups.groups[0].activeTab == .ideas)
 
         // Moving the final tab out of a group dissolves that group.
-        vm.moveCenterTab(.artifacts, toGroup: 1, at: 0)
+        vm.moveCenterTab(.ideas, toGroup: 1, at: 0)
         vm.moveCenterTab(.chat, toGroup: 1, at: 0)
         #expect(vm.centerTabGroups.groups.count == 1)
         #expect(vm.centerTabGroups.groups[0].activeTab == .chat)

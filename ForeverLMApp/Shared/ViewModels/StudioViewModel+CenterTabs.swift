@@ -266,6 +266,14 @@ extension StudioViewModel {
         destination.centerTabGroups = layout
     }
 
+    /// Where a drag or a split asking for pane `groupIndex` puts `tab`: the
+    /// first pane for the Space and the Courses list, which stand beside the
+    /// window's one sidebar (`StudioCenterTab.firstPaneOnlyPlaces`); anywhere
+    /// else, the pane asked for.
+    func firstPaneTarget(_ tab: StudioCenterTab, _ groupIndex: Int) -> Int {
+        tab.standsInFirstPaneOnly ? 0 : groupIndex
+    }
+
     /// Moves a tab into the pane at `groupIndex`, as its strip's tab at
     /// `position` (out-of-range values clamp), and shows it there: a tab
     /// dropped on a strip. A pane left with no tab dissolves, VS Code style.
@@ -279,7 +287,7 @@ extension StudioViewModel {
         let window = destinationWindowState ?? activeWindowState
         var layout = window.centerTabGroups
         guard let source = layout.index(holding: tab, preferring: groupID) else { return }
-        var destination = max(0, min(groupIndex, layout.groups.count - 1))
+        var destination = max(0, min(firstPaneTarget(tab, groupIndex), layout.groups.count - 1))
         var insertAt = position
         if source == destination {
             let open = layout.groups[source].openTabs
@@ -353,6 +361,8 @@ extension StudioViewModel {
         let window = destinationWindowState ?? activeWindowState
         guard let source = window.centerTabGroups.index(holding: tab, preferring: groupID) else { return }
         let sourceID = window.centerTabGroups.groups[source].id
+        // The Space and Courses stay in the first pane (`firstPaneOnlyPlaces`).
+        if towardRight, tab.standsInFirstPaneOnly { return }
         if window.centerTabGroups.groups[source].openTabs == [tab] {
             moveCenterGroup(containing: tab, fromGroup: sourceID, by: towardRight ? 1 : -1, in: window)
         } else {
@@ -557,6 +567,14 @@ extension StudioViewModel {
     ) -> UUID? {
         if destination.isVoiceWorkspacePresented { destination.isVoiceWorkspacePresented = false }
         if destination.memoryCardSession != nil { leaveMemoryReviewFocus(in: destination) }
+        // The Space and Courses arrive in the first pane (`firstPaneOnlyPlaces`).
+        var arrival = arrival
+        if place.standsInFirstPaneOnly {
+            switch arrival {
+            case .strip(_, let position): arrival = .strip(group: 0, position: position)
+            case .edge: arrival = .edge(leading: true)
+            }
+        }
         let paneID: UUID?
         switch arrival {
         case .strip(let group, let position):
@@ -613,6 +631,8 @@ extension StudioViewModel {
             destination.isVoiceWorkspacePresented = false
         }
         if destination.memoryCardSession != nil { leaveMemoryReviewFocus(in: destination) }
+        // The Space and Courses go to the leading edge (`firstPaneOnlyPlaces`).
+        let leading = leading || tab.standsInFirstPaneOnly
         var layout = destination.centerTabGroups
         guard let source = layout.index(holding: tab, preferring: groupID) else { return }
         let edge = leading ? 0 : layout.groups.count
@@ -843,6 +863,7 @@ extension StudioViewModel {
         in destinationWindowState: StudioWindowState? = nil
     ) {
         let window = destinationWindowState ?? activeWindowState
+        let groupIndex = firstPaneTarget(tab, groupIndex)
         var layout = window.centerTabGroups
         guard let source = layout.index(holding: tab, preferring: groupID) else { return }
         if layout.groups[source].tabs == [tab] {

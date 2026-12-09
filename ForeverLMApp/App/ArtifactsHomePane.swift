@@ -40,6 +40,8 @@ struct ArtifactsHomePane: View {
     @State private var paneWidth: CGFloat = 0
     /// The learner's choice to keep the sidebar out of the way; this window's.
     private var sidebarHiddenByLearner: Bool { windowState?.spaceSidebarHidden ?? false }
+    /// The one pane a sidebar may stand beside (`StudioWindowState.allowsSpaceSidebar`).
+    @Environment(\.studioPaneIsLeading) private var paneIsLeading
 
     private var destination: SpaceDestination {
         SpaceDestination(key: windowState?.spaceDestinationKey ?? "all")
@@ -53,7 +55,8 @@ struct ArtifactsHomePane: View {
 
     /// Whether the pane has room for the sidebar beside a readable list.
     private var fitsSidebar: Bool {
-        paneWidth <= 0 || paneWidth >= SpaceSidebarMetrics.minimumPaneWidth
+        (windowState?.allowsSpaceSidebar(inLeadingPane: paneIsLeading) ?? true)
+            && (paneWidth <= 0 || paneWidth >= SpaceSidebarMetrics.minimumPaneWidth)
     }
 
     var body: some View {
@@ -104,7 +107,7 @@ struct ArtifactsHomePane: View {
         // nothing either.
         .studioChromeLineHeader {
             HStack(spacing: 0) {
-                SpaceSidebarChromeLead(showsSidebar: showsSidebar, fitsSidebar: fitsSidebar)
+                SpaceSidebarChromeLead(showsSidebar: showsSidebar)
                 Spacer(minLength: 0)
             }
         }

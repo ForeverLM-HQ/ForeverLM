@@ -194,24 +194,48 @@ struct ShellPlacesWindowTests {
         }
     }
 
-    @Test("Every pair of tabs side by side: either pane's place decides, as before")
+    @Test("Every pair of tabs side by side: the leading pane decides the Space, either pane a place of its own")
     func everyPairSideBySide() {
         let restore = capturingShellWindowDefaults()
         defer { restore() }
         let window = StudioWindowState()
+        let ownWindow: Set<StudioCenterTab> = [.library, .knowledgeMap, .atlas, .memory, .plugins]
         for left in StudioCenterTab.allCases {
             for right in StudioCenterTab.allCases where right != left {
                 window.centerTabGroups = StudioCenterTabGroups(groups: [
                     .init(tabs: [left], activeTab: left),
                     .init(tabs: [right], activeTab: right),
                 ])
-                let a = Self.expected(left, notebookPages: false, coursePage: false)
-                let b = Self.expected(right, notebookPages: false, coursePage: false)
-                let showsSpace = a.showsSpace || b.showsSpace
+                // One sidebar a window, beside the leading pane: a Space
+                // place on the right draws none and leaves Home's.
+                let showsSpace = Self.expected(left, notebookPages: false, coursePage: false).showsSpace
                 #expect(window.showsSpace == showsSpace, "\(left) | \(right)")
-                #expect(window.isOnHome == (a.isOnHome && b.isOnHome), "\(left) | \(right)")
+                let onHome = !showsSpace && !ownWindow.contains(left) && !ownWindow.contains(right)
+                #expect(window.isOnHome == onHome, "\(left) | \(right)")
             }
         }
+    }
+
+    @Test("A Space sidebar stands only in the leading pane, never beside Home's sidebar or in a notebook")
+    func oneSidebarPerWindow() {
+        let restore = capturingShellWindowDefaults()
+        defer { restore() }
+        let window = StudioWindowState()
+        window.navigationRailVisible = true
+        window.centerTabGroups = StudioCenterTabGroups(groups: [
+            .init(tabs: [.artifacts], activeTab: .artifacts),
+            .init(tabs: [.notepad], activeTab: .notepad),
+        ])
+        #expect(window.allowsSpaceSidebar(inLeadingPane: true))
+        #expect(!window.allowsSpaceSidebar(inLeadingPane: false), "no second sidebar in the pane on the right")
+        window.centerTabGroups = StudioCenterTabGroups(groups: [
+            .init(tabs: [.chat], activeTab: .chat),
+            .init(tabs: [.notepad], activeTab: .notepad),
+        ])
+        #expect(window.showsHomeSidebar, "a page beside a chat leaves Home's sidebar the window's")
+        #expect(!window.allowsSpaceSidebar(inLeadingPane: false))
+        window.centerTabGroups = StudioCenterTabGroups(groups: [.init(tabs: [.knowledgeMap], activeTab: .knowledgeMap)])
+        #expect(!window.allowsSpaceSidebar(inLeadingPane: true), "a canvas beside Home's sidebar draws no Space sidebar")
     }
 
     @Test("A window holding a notebook is neither on Home nor showing the Space")

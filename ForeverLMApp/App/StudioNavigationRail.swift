@@ -1022,15 +1022,10 @@ struct StudioNavigationRail: View {
             systemImage: StudioRailItem.space.systemImage,
             railItem: .space,
             isSelected: windowState.showsSpace && !shortcutIsLit && !windowState.isVoiceWorkspacePresented,
-            openBeside: {
-                vm.inWindow(windowState) {
-                    if windowState.spaceDestinationKey != SpaceDestination.all.key {
-                        windowState.spaceDestinationKey = SpaceDestination.all.key
-                    }
-                    vm.openCenterTabBeside(.artifacts)
-                    vm.openArtifactsInReader()
-                }
-            },
+            // The Space stands in the first pane only, the one a sidebar
+            // stands beside (`StudioCenterTab.firstPaneOnlyPlaces`): no Open
+            // Beside.
+            openBeside: nil,
             otherWindowDestination: .artifacts,
             help: "Open Spaces: your notebooks, pages, sites, pictures and ideas (⌘P)",
             identifier: "studio.navigation.space",

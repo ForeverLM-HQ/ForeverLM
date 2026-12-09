@@ -39,6 +39,8 @@ struct KnowledgeMapPane: View {
     /// The learner's choice to keep the Space sidebar out of the way, shared
     /// with the Space and its pages in this window.
     private var spaceSidebarHiddenByLearner: Bool { windowState.spaceSidebarHidden }
+    /// The one pane a sidebar may stand beside (`StudioWindowState.allowsSpaceSidebar`).
+    @Environment(\.studioPaneIsLeading) private var paneIsLeading
     @State private var paneWidth: CGFloat = 0
     @State private var renamingCanvas: KnowledgeMapCanvas?
     @State private var linkSection: ArtifactSection?
@@ -77,6 +79,7 @@ struct KnowledgeMapPane: View {
     /// Whether the pane has room for the sidebar beside the canvas (and the
     /// Library, when that shows).
     private var spaceSidebarFits: Bool {
+        guard windowState.allowsSpaceSidebar(inLeadingPane: paneIsLeading) else { return false }
         guard paneWidth > 0 else { return true }
         let beside = SpaceSidebarMetrics.width + 1 + (showsLibrarySidebar ? Self.librarySidebarWidth + 1 : 0)
         return paneWidth >= SpaceSidebarMetrics.minimumPaneWidth && paneWidth - beside >= Self.minimumPlaneWidth
@@ -362,7 +365,7 @@ struct KnowledgeMapPane: View {
     /// draws its name.
     private var header: some View {
         HStack(spacing: 0) {
-            SpaceSidebarChromeLead(showsSidebar: showsSpaceSidebar, fitsSidebar: spaceSidebarFits)
+            SpaceSidebarChromeLead(showsSidebar: showsSpaceSidebar)
             canvasHistoryButtons
             canvasMenu
                 .padding(.horizontal, 10)

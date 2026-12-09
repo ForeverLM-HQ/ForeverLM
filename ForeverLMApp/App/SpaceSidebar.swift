@@ -90,6 +90,14 @@ enum SpaceDestination: Hashable, Sendable {
     /// The places listed under New page, in the sidebar's order.
     static let places: [SpaceDestination] = [.all, .notebooks, .board, .plan, .pages, .sites, .animations, .canvases, .images, .drive]
 
+    /// The places the sidebar keeps under More, folded by default: the ones
+    /// visited now and then. Claude's sidebar leads with four rows and
+    /// ChatGPT's folds the rest under More; eleven rows above Recents made the
+    /// Space read as busy (product owner, 2026-12-09: "That sidebar and stuff
+    /// makes it feel way too busy"). Notebooks, Plan, Board and Pages stay
+    /// out, and Trash joins these rather than standing alone at the foot.
+    static let sidebarMorePlaces: [SpaceDestination] = [.sites, .animations, .canvases, .images, .drive, .trash]
+
     /// The places this Mac lists: Canvases only where canvases are listed
     /// (`StudioViewModel.listsCanvases`).
     static func places(listsCanvases: Bool) -> [SpaceDestination] {
@@ -302,8 +310,8 @@ enum SpaceSidebarMetrics {
 /// the traffic lights, ‹ › and the sidebar toggle in every state (product
 /// owner, 2026-10-12: "make sure the top left looks clean at all times"). It
 /// has no hide control: the window's sidebar toggle, by the traffic lights,
-/// folds this sidebar with the rail, and a pane that toggle does not stand
-/// over has its own on the chrome line above (`SpaceSidebarPaneToggle`).
+/// folds this sidebar with the rail; the sidebar stands only in the pane
+/// under that toggle (`StudioWindowState.allowsSpaceSidebar`).
 struct SpaceSidebarHeader: View {
     @Environment(StudioViewModel.self) private var vm
     let onSearch: () -> Void
@@ -336,10 +344,10 @@ struct SpaceSidebarHeader: View {
     }
 }
 
-/// What the chrome line holds over the Space sidebar: the window's own
-/// controls, which the window draws over the first pane — the traffic
-/// lights, ‹ › and the sidebar toggle — and in a pane they do not stand over,
-/// the sidebar's own toggle (`SpaceSidebarPaneToggle`). With no band (full
+/// What the chrome line holds over the Space sidebar: nothing but the
+/// window's own controls, which the window draws over the leading pane — the
+/// traffic lights, ‹ › and the sidebar toggle — the one pane a sidebar
+/// stands in (`StudioWindowState.allowsSpaceSidebar`). With no band (full
 /// screen) the line is in flow above the sidebar and takes its tone, back
 /// under the leading inset too, so the sidebar is one column from the card's
 /// top edge, as Codex's is (product owner, 2026-10-12: "this top left still
@@ -359,24 +367,16 @@ struct SpaceSidebarChromeSpace: View {
                 }
             }
             .accessibilityHidden(true)
-            .overlay(alignment: .leading) {
-                SpaceSidebarPaneToggle()
-                    .padding(.leading, SpaceSidebarPaneToggle.leadingPadding)
-            }
     }
 }
 
 /// The start of a Space pane's chrome line: over a shown sidebar, its space
-/// and its divider; over a sidebar the learner folded, the pane's own toggle
-/// in the same place, to bring it back (nothing in the first pane, where the
-/// window's toggle stands). A pane too narrow for the sidebar shows no
-/// toggle: the sidebar steps aside there by itself, and showing it would
-/// change nothing.
+/// and its divider; otherwise nothing. The sidebar stands only in the
+/// window's leading pane, where the window's own toggle folds it, so no pane
+/// draws a toggle of its own (product owner, 2026-12-09: "1 sidebar max").
 struct SpaceSidebarChromeLead: View {
     /// Whether the sidebar is on screen beside the pane's content.
     let showsSidebar: Bool
-    /// Whether the pane has room for the sidebar beside its content.
-    let fitsSidebar: Bool
 
     var body: some View {
         if showsSidebar {
@@ -384,46 +384,6 @@ struct SpaceSidebarChromeLead: View {
             // The sidebar's divider, on the chrome line, as Codex draws the
             // one between its sidebar and the thread.
             StudioChromeLineDivider()
-        } else if fitsSidebar {
-            SpaceSidebarPaneToggle()
-                .padding(.leading, SpaceSidebarPaneToggle.leadingPadding)
-                .padding(.trailing, 4)
-        }
-    }
-}
-
-/// The Space sidebar's own toggle, in a pane the window's sidebar toggle
-/// does not stand over: a pane beside another, or any pane of a notebook's
-/// window, whose toggle folds its Sources (product owner, 2026-11-26: "allow
-/// me to collapse this spaces sidebar; even when we are in the right hand
-/// side panel"). It stands at the pane's leading edge on the chrome line, as
-/// the window's toggle stands over the first pane, and stays there while the
-/// sidebar is folded. It folds the sidebar the window's toggle and Show pages
-/// (⇧⌘E) fold, this window's (`StudioWindowState.spaceSidebarHidden`); Home's
-/// sidebar is not a pane's to fold.
-struct SpaceSidebarPaneToggle: View {
-    /// From the pane's leading edge to the toggle.
-    static let leadingPadding: CGFloat = 10
-
-    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
-    @Environment(\.studioPaneIsLeading) private var paneIsLeading
-
-    var body: some View {
-        if let windowState, !paneIsLeading || windowState.notebook != nil {
-            let isShown = !windowState.spaceSidebarHidden
-            // A `Button` on the chrome line hands its mouse-down to the
-            // titlebar's window drag; see `TitlebarBandHitSurfaceView`.
-            TitlebarBandButton(
-                help: isShown ? "Hide sidebar" : "Show sidebar",
-                accessibilityIdentifier: "space.sidebar.paneToggle",
-                action: {
-                    withAnimation(.easeInOut(duration: 0.18)) { windowState.spaceSidebarHidden.toggle() }
-                }
-            ) {
-                Image(systemName: "sidebar.left")
-                    .zoomedSystemFont(size: 12.5, weight: .medium)
-                    .foregroundStyle(.secondary)
-            }
         }
     }
 }
@@ -494,6 +454,9 @@ struct SpaceSidebar: View {
     /// Recents folds under its header, as ChatGPT's does. This Mac's own
     /// arrangement, like the list it folds.
     @WindowStorage(Prefs.Space.sidebarRecentsFolded) private var recentsFolded
+    /// Whether More shows the places it folds (`sidebarMorePlaces`). This
+    /// Mac's own arrangement, like Recents' fold.
+    @WindowStorage(Prefs.Space.sidebarMoreOpen) private var moreOpen
 
     private var recents: SpaceRecents { SpaceRecents.shared }
 
@@ -508,14 +471,11 @@ struct SpaceSidebar: View {
                     newPageRow
                         .padding(.bottom, 10)
                     // Notebooks lead, the place the learner works in; then
-                    // Courses and the rest.
-                    placeRow(.notebooks)
-                    ForEach(SpaceHub.allCases) { hub in
-                        hubRow(hub)
-                    }
-                    ForEach(SpaceDestination.sidebarPlaces(listsCanvases: vm.listsCanvases).filter { $0 != .notebooks }, id: \.self) { place in
+                    // the few places visited daily, and More for the rest.
+                    ForEach(primaryPlaces, id: \.self) { place in
                         placeRow(place)
                     }
+                    moreSection
                     pinnedSection
                     recentsSection
                     spacesSection
@@ -525,10 +485,6 @@ struct SpaceSidebar: View {
                 .padding(.bottom, 12)
             }
             .scrollIndicators(.automatic)
-            placeRow(.trash)
-                .padding(.horizontal, 8)
-                .padding(.top, 4)
-                .padding(.bottom, 10)
         }
         .frame(maxHeight: .infinity)
         .accessibilityElement(children: .contain)
@@ -645,6 +601,58 @@ struct SpaceSidebar: View {
         }
     }
 
+    // MARK: Places
+
+    /// The places always listed, in order.
+    private var primaryPlaces: [SpaceDestination] {
+        let folded = Set(SpaceDestination.sidebarMorePlaces)
+        return SpaceDestination.sidebarPlaces(listsCanvases: vm.listsCanvases).filter { !folded.contains($0) }
+    }
+
+    /// The places under More, as this Mac lists them.
+    private var morePlaces: [SpaceDestination] {
+        let listed = Set(SpaceDestination.sidebarPlaces(listsCanvases: vm.listsCanvases))
+        return SpaceDestination.sidebarMorePlaces.filter { listed.contains($0) || $0 == .trash }
+    }
+
+    /// More, ChatGPT's: one quiet row that opens the places visited now and
+    /// then — Courses and the rarer places, Trash last. Folded, the place on
+    /// screen still shows under it, so the lit row never hides.
+    @ViewBuilder
+    private var moreSection: some View {
+        let litHub = hub != nil
+        let litPlace = morePlaces.first { $0 == selection }
+        SpaceSidebarRow(
+            title: moreOpen ? "Less" : "More",
+            isSelected: false,
+            accessibilityIdentifier: "space.sidebar.more",
+            action: { withAnimation(.easeInOut(duration: 0.18)) { moreOpen.toggle() } }
+        ) {
+            Image(systemName: moreOpen ? "chevron.up" : "ellipsis")
+                .zoomedSystemFont(size: 12, weight: .medium)
+                .foregroundStyle(.secondary)
+        } trailing: {
+            EmptyView()
+        }
+        if moreOpen {
+            ForEach(SpaceHub.allCases) { hub in
+                hubRow(hub)
+            }
+            ForEach(morePlaces, id: \.self) { place in
+                placeRow(place)
+            }
+        } else {
+            if litHub {
+                ForEach(SpaceHub.allCases.filter { $0 == hub }) { hub in
+                    hubRow(hub)
+                }
+            }
+            if let litPlace {
+                placeRow(litPlace)
+            }
+        }
+    }
+
     /// Courses: a click shows that pane in this window, the sidebar staying
     /// where it is.
     private func hubRow(_ target: SpaceHub) -> some View {
@@ -669,16 +677,9 @@ struct SpaceSidebar: View {
             shortcut.beginDrag()
             return shortcut.dragProvider()
         }
+        // Courses stands in the first pane only (`firstPaneOnlyPlaces`), so
+        // it has no Open Beside.
         .contextMenu {
-            Button("Open \(target.title) Beside", systemImage: "rectangle.split.2x1") {
-                let window = windowState ?? vm.activeWindowState
-                vm.inWindow(window) {
-                    vm.openCenterTabBeside(target.tab.centerTab)
-                    switch target {
-                    case .courses: vm.openCoursesListInReader()
-                    }
-                }
-            }
             OtherWindowMenuItem(.courses)
         }
     }
@@ -1659,6 +1660,8 @@ struct SpaceFrame<Content: View>: View {
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     @Environment(\.studioCenterPaneHeaderLeadingInset) private var headerLeadingInset
     private var sidebarHiddenByLearner: Bool { windowState?.spaceSidebarHidden ?? false }
+    /// The one pane a sidebar may stand beside (`StudioWindowState.allowsSpaceSidebar`).
+    @Environment(\.studioPaneIsLeading) private var paneIsLeading
     @State private var paneWidth: CGFloat = 0
     @State private var linkSection: ArtifactSection?
     @State private var linkedArtifactID: String?
@@ -1672,9 +1675,11 @@ struct SpaceFrame<Content: View>: View {
         self.content = content()
     }
 
-    /// Whether the pane has room for the sidebar beside its content.
+    /// Whether the pane may hold the sidebar, with room for it beside its
+    /// content.
     private var fitsSidebar: Bool {
-        paneWidth <= 0 || paneWidth >= SpaceSidebarMetrics.minimumPaneWidth
+        (windowState?.allowsSpaceSidebar(inLeadingPane: paneIsLeading) ?? true)
+            && (paneWidth <= 0 || paneWidth >= SpaceSidebarMetrics.minimumPaneWidth)
     }
 
     private var showsSidebar: Bool {
@@ -1715,7 +1720,7 @@ struct SpaceFrame<Content: View>: View {
         .studioChromeLineHeader {
             HStack(spacing: 0) {
                 // The sidebar's top line is its first row.
-                SpaceSidebarChromeLead(showsSidebar: showsSidebar, fitsSidebar: fitsSidebar)
+                SpaceSidebarChromeLead(showsSidebar: showsSidebar)
                 Spacer(minLength: 0)
             }
         }

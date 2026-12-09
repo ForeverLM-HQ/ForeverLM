@@ -1693,6 +1693,12 @@
       "synced": false
     },
     {
+      "name": "space.sidebar.moreOpen",
+      "reason": "whether this Mac's Space sidebar shows the places under More",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "space.sidebar.recentsFolded",
       "reason": "whether this Mac's Space sidebar folds its Recents",
       "scope": "device",
