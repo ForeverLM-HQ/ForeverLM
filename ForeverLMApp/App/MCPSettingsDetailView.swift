@@ -123,7 +123,7 @@ struct MCPSettingsDetailView: View {
     @State private var stopInProgress = false
     @PreferenceStorage(Prefs.MCP.assistantIntegrationsEnabled) private var assistantIntegrationsEnabled
     @PreferenceStorage(Prefs.MCP.showStatusLight) private var showsMCPStatusLight
-    @AppStorage(Prefs.MCP.keepInMenuBar) private var keepsInMenuBar: Bool
+    @PreferenceStorage(Prefs.MCP.keepInMenuBar) private var keepsInMenuBar: Bool
 
     @Environment(ManagedAIAccountModel.self) private var account
 
