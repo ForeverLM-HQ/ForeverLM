@@ -189,7 +189,7 @@ struct ForeverLMMenuBarLabel: View {
 /// ForeverLM running there and ⌥⌘Q quits it; with it off, ⌘Q quits.
 struct QuitToMenuBarMenuItem: View {
     @Environment(\.openWindow) private var openWindow
-    @AppStorage(Prefs.MCP.keepInMenuBar) private var keepsInMenuBar: Bool
+    @PreferenceStorage(Prefs.MCP.keepInMenuBar) private var keepsInMenuBar: Bool
 
     var body: some View {
         let _ = MenuBarResidency.shared.adopt(openWindow)

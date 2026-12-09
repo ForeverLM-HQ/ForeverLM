@@ -485,7 +485,10 @@ struct ForeverLMApp: App {
     @NSApplicationDelegateAdaptor(ForeverLMApplicationDelegate.self) private var applicationDelegate
     /// The menu bar icon is there while this Mac keeps ForeverLM running in
     /// the menu bar; ⌘-dragging it out of the menu bar turns that off.
-    @AppStorage(Prefs.MCP.keepInMenuBar) private var keepsInMenuBar: Bool
+    /// `@PreferenceStorage`, never `@AppStorage`: the key is dotted, so
+    /// `AppStorage` re-runs this body on every defaults write in the process
+    /// (see `menuBarItemShown`).
+    @PreferenceStorage(Prefs.MCP.keepInMenuBar) private var keepsInMenuBar: Bool
     #endif
     @State private var studioViewModel = StudioViewModel(
         storageService: StorageService(),
@@ -508,6 +511,23 @@ struct ForeverLMApp: App {
     /// sign-up (`BetaFeatures`).
     @PreferenceStorage(Prefs.Lifecycle.betaReleases) private var signedUpForBetas: Bool
     private var showsCanvas: Bool { BetaFeatures.showsCanvas(signedUpForBetas: signedUpForBetas) }
+    #if os(macOS)
+    /// `MenuBarExtra(isInserted:)` sets its binding back from the status item's
+    /// visibility on every app graph update, changed or not. Handed the stored
+    /// preference directly, each update wrote the defaults, the write changed
+    /// the graph, and the graph updated again: build 351 spun its main thread
+    /// at 100% until force-quit (2026-12-09). Only a real change, a ⌘-drag out
+    /// of the menu bar, is written.
+    private var menuBarItemShown: Binding<Bool> {
+        Binding(
+            get: { keepsInMenuBar },
+            set: { shown in
+                guard shown != keepsInMenuBar else { return }
+                keepsInMenuBar = shown
+            }
+        )
+    }
+    #endif
     @Environment(\.scenePhase) private var scenePhase
     private let appUpdateController = AppUpdateController()
 
@@ -1263,7 +1283,7 @@ struct ForeverLMApp: App {
         }
 
         #if os(macOS)
-        MenuBarExtra(isInserted: $keepsInMenuBar) {
+        MenuBarExtra(isInserted: menuBarItemShown) {
             ForeverLMMenuBarMenu()
         } label: {
             ForeverLMMenuBarLabel()
