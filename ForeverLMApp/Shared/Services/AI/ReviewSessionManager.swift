@@ -1065,7 +1065,7 @@ final class ReviewSessionManager {
             )
             if persistedMemoryTargetIDs.isEmpty,
                !MemoryReviewSession.isMemorySession(session.id),
-               session.id != ProfThread.sessionID,
+               !ProfThread.isSessionID(session.id),
                quizRequest == nil,
                try await storage.deleteReviewSessionIfNoRecordedConversation(session.id) {
                 endSession()
@@ -1101,7 +1101,7 @@ final class ReviewSessionManager {
                 || !persistedMemoryTargetIDs.isEmpty
                 || playsWalkthrough
                 || MemoryReviewSession.isMemorySession(session.id)
-                || session.id == ProfThread.sessionID
+                || ProfThread.isSessionID(session.id)
                 || quizRequest != nil else {
                 let deleted = try await storage.deleteReviewSessionIfNoRecordedConversation(session.id)
                 endSession()

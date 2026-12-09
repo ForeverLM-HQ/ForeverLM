@@ -880,7 +880,7 @@ struct StudioNavigationRail: View {
             title: Prof.title,
             assetImage: StudioRailItem.prof.assetImage,
             railItem: .prof,
-            isSelected: sessionStore.activeSessionID == Prof.sessionID
+            isSelected: Prof.isSessionID(sessionStore.activeSessionID)
                 && Self.isChatVisible(in: windowState),
             help: "Prof: your assistant, with what is worth following up today",
             identifier: compact ? "studio.navigation.prof.strip" : "studio.navigation.prof",

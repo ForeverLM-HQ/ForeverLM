@@ -87,7 +87,9 @@ extension InternalReviewPanelContent {
     /// snapshot keep a plain title, selectable to paste elsewhere.
     @ViewBuilder
     private func chatTitleLabel(_ title: String) -> some View {
-        if isRenamingChatTitle {
+        if let sessionID = manager.currentSessionID, ProfThread.isDayPage(sessionID) {
+            profDayTitle(sessionID: sessionID)
+        } else if isRenamingChatTitle {
             TextField("Add a title…", text: $chatTitleDraft)
                 .textFieldStyle(.plain)
                 .font(.subheadline.weight(.medium))
@@ -120,6 +122,56 @@ extension InternalReviewPanelContent {
         }
     }
 
+    /// Prof's header: its name, the page's day, and ‹ › to the day before
+    /// and after that have a page, with Today to come back (product owner,
+    /// 2026-12-09: "go back to previous calendar days and see what we talked
+    /// about also"). Days live here, never among the chats.
+    @ViewBuilder
+    private func profDayTitle(sessionID: String) -> some View {
+        let pages = vm.reviewSessionLinks.map(\.id).filter(ProfThread.isDayPage)
+        let around = ProfThread.neighbours(of: sessionID, in: pages)
+        let day = ProfThread.day(ofSessionID: sessionID) ?? Date()
+        let isToday = Calendar.current.isDateInToday(day)
+        HStack(spacing: 6) {
+            Text(Prof.title)
+                .font(.subheadline.weight(.medium))
+            Text(ProfThread.dayTitle(day))
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            HStack(spacing: 0) {
+                profDayButton("chevron.left", target: around.earlier, help: "The day before")
+                profDayButton("chevron.right", target: around.later, help: "The day after")
+            }
+            if !isToday {
+                Button("Today") { vm.requestProf(in: windowState) }
+                    .buttonStyle(.plain)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.accentColor)
+                    .help("Back to today's page")
+                    .accessibilityIdentifier("prof.day.today")
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Prof, \(ProfThread.dayTitle(day))")
+    }
+
+    private func profDayButton(_ symbol: String, target: String?, help: String) -> some View {
+        Button {
+            if let target { vm.openProfDay(target, in: windowState) }
+        } label: {
+            Image(systemName: symbol)
+                .font(.caption.weight(.semibold))
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(target == nil ? Color.secondary.opacity(0.35) : Color.secondary)
+        .disabled(target == nil)
+        .help(help)
+        .accessibilityLabel(help)
+    }
+
     /// The chat's saved row, which a rename, a pin and a hide act on; nil
     /// before the chat is saved.
     var openChatRecord: ReviewSessionRecord? {
@@ -131,7 +183,7 @@ extension InternalReviewPanelContent {
     /// day's review (Memory names it), not a team's snapshot.
     var canRenameChat: Bool {
         guard let record = openChatRecord else { return false }
-        return !MemoryReviewSession.isMemorySession(record.id) && !record.isTeamSnapshot
+        return !MemoryReviewSession.isMemorySession(record.id) && !ProfThread.isSessionID(record.id) && !record.isTeamSnapshot
     }
 
     func beginChatTitleRename() {

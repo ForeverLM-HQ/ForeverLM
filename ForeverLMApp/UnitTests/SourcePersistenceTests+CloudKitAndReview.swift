@@ -1226,12 +1226,13 @@ extension SourcePersistenceTests {
     @Test("Prof's saved briefing survives before the learner's first answer")
     func profBriefingIsNotAnAbandonedReview() throws {
         let store = try KnowledgeStore(inMemory: true)
-        try store.createReviewSession(id: ProfThread.sessionID, topic: ProfThread.title, sourceIDs: [])
-        #expect(try !store.deleteReviewSessionIfNoRecordedConversation(ProfThread.sessionID))
-        try store.addReviewExchange(sessionID: ProfThread.sessionID, question: "Today's briefing", answer: "",
+        let page = ProfThread.sessionID(for: Date())
+        try store.createReviewSession(id: page, topic: ProfThread.title, sourceIDs: [])
+        #expect(try !store.deleteReviewSessionIfNoRecordedConversation(page))
+        try store.addReviewExchange(sessionID: page, question: "Today's briefing", answer: "",
             evaluation: "", score: nil, knowledgeNote: nil, sourceRefs: [], answeredAt: Date())
-        #expect(try !store.deleteReviewSessionIfNoRecordedConversation(ProfThread.sessionID))
-        #expect(try store.loadReviewSessionExchanges(sessionID: ProfThread.sessionID).count == 1)
-        #expect(try !store.createReviewSession(id: ProfThread.sessionID, topic: ProfThread.title, sourceIDs: []))
+        #expect(try !store.deleteReviewSessionIfNoRecordedConversation(page))
+        #expect(try store.loadReviewSessionExchanges(sessionID: page).count == 1)
+        #expect(try !store.createReviewSession(id: page, topic: ProfThread.title, sourceIDs: []))
     }
 }

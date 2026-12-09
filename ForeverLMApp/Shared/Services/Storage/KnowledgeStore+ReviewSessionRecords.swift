@@ -550,9 +550,9 @@ extension KnowledgeStore {
     /// (walkthrough-design.md, "the panel becomes a chat").
     @discardableResult
     func deleteReviewSessionIfNoRecordedConversation(_ sessionID: String) throws -> Bool {
-        // Prof is a persistent thread. Its dated briefing is useful before
-        // the learner has answered, including the row created overnight.
-        guard sessionID != ProfThread.sessionID else { return false }
+        // Prof's day pages are kept: a day's briefing is useful before the
+        // learner has answered, including the page created overnight.
+        guard !ProfThread.isSessionID(sessionID) else { return false }
         try exec("BEGIN IMMEDIATE")
         do {
             var shouldDelete = false

@@ -1283,7 +1283,7 @@ struct MobileNotebookSavedChatScreen: View {
     }
 
     var body: some View {
-        if sessionID == ProfThread.sessionID {
+        if ProfThread.isSessionID(sessionID) {
             MobileProfScreen()
         } else {
             savedChat

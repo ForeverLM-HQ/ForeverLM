@@ -789,8 +789,16 @@ final class MobileProfChat: ObservableObject {
     static let historyMessages = 30
     private static let publishInterval: TimeInterval = 0.075
 
-    /// This screen's sitting: its turns keep their ids from one save to the next.
-    private let sitting = UUID().uuidString
+    /// The day's page on screen (`ProfThread`), and the days either side
+    /// that have one.
+    @Published private(set) var page = ProfThread.sessionID(for: Date())
+    @Published private(set) var earlier: String?
+    @Published private(set) var later: String?
+    /// How far back ‹ looks for an earlier page.
+    static let daysLookedBack = 120
+
+    /// This page's sitting: its turns keep their ids from one save to the next.
+    private var sitting = UUID().uuidString
     private var added: [MobileNotebookChatContinuation.AddedExchange] = []
     private var saveTask: Task<Void, Never>?
     private var replyTask: Task<Void, Never>?
@@ -799,13 +807,50 @@ final class MobileProfChat: ObservableObject {
         state == .ready && !isReplying && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    func load(using vm: MobileAudioReviewViewModel) async {
-        guard let transcript = await vm.chatTranscript(sessionID: ProfThread.sessionID) else {
-            state = .missing
-            return
+    /// Opens a day's page, today's unless another is named; a page the
+    /// Mac has not started yet is `.missing`.
+    func load(using vm: MobileAudioReviewViewModel, page: String? = nil) async {
+        let target = page ?? ProfThread.sessionID(for: Date())
+        if target != self.page {
+            replyTask?.cancel()
+            added = []
+            sitting = UUID().uuidString
+            draft = ""
+            errorMessage = nil
         }
-        messages = transcript.messages
-        state = .ready
+        self.page = target
+        if let transcript = await vm.chatTranscript(sessionID: target) {
+            messages = transcript.messages
+            state = .ready
+        } else {
+            messages = []
+            state = .missing
+        }
+        (earlier, later) = await neighbours(of: target, using: vm)
+    }
+
+    /// The nearest days before and after `page` that have a page, looked
+    /// up day by day on this phone's copy.
+    private func neighbours(of page: String, using vm: MobileAudioReviewViewModel) async -> (String?, String?) {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        guard let day = ProfThread.day(ofSessionID: page) else { return (nil, nil) }
+        var earlier: String?
+        for offset in 1...Self.daysLookedBack {
+            guard let date = calendar.date(byAdding: .day, value: -offset, to: day) else { break }
+            let id = ProfThread.sessionID(for: date)
+            if await vm.chatTranscript(sessionID: id) != nil { earlier = id; break }
+        }
+        var later: String?
+        var date = day
+        while let next = calendar.date(byAdding: .day, value: 1, to: date), next <= today {
+            date = next
+            let id = ProfThread.sessionID(for: next)
+            // Today is always a place to come back to, started or not.
+            if next == today { later = id; break }
+            if await vm.chatTranscript(sessionID: id) != nil { later = id; break }
+        }
+        return (earlier, later)
     }
 
     func send() {
@@ -873,7 +918,7 @@ final class MobileProfChat: ObservableObject {
             isReplying = false
             added.append(MobileNotebookChatContinuation.AddedExchange(
                 id: MobileNotebookChatContinuation.exchangeID(
-                    sessionID: ProfThread.sessionID, sitting: sitting, index: added.count + 1
+                    sessionID: page, sitting: sitting, index: added.count + 1
                 ),
                 userAnswer: text,
                 evaluation: result.text,
@@ -901,7 +946,7 @@ final class MobileProfChat: ObservableObject {
     /// replaces an earlier one's turns under the same ids.
     private func save(model: String) {
         let append = MobileReviewChatAppend(
-            sessionID: ProfThread.sessionID,
+            sessionID: page,
             exchanges: added,
             knowledgeNote: "Recorded from Prof on iOS.",
             modelProvider: MobileChatViewModel.usageProvider,
@@ -944,9 +989,11 @@ struct MobileProfScreen: View {
                 ProgressView()
             case .missing:
                 ContentUnavailableView(
-                    "Prof Starts on the Mac",
+                    chat.earlier == nil ? "Prof Starts on the Mac" : "Today's Page Starts on the Mac",
                     systemImage: "graduationcap",
-                    description: Text("Open Prof once on your Mac. Its daily briefing and nightly note then show here, and you can answer it.")
+                    description: Text(chat.earlier == nil
+                        ? "Open Prof once on your Mac. Each day's briefing and nightly note then show here, and you can answer it."
+                        : "Your Mac posts today's briefing in the night, or when you open Prof there. Earlier days are under ‹.")
                 )
             case .ready:
                 thread
@@ -955,6 +1002,7 @@ struct MobileProfScreen: View {
         }
         .navigationTitle(ProfThread.title)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { dayToolbar }
         .task { await chat.load(using: vm) }
         .onDisappear { chat.cancel() }
         .environment(\.openURL, OpenURLAction { url in
@@ -973,6 +1021,36 @@ struct MobileProfScreen: View {
             return .handled
         })
         .accessibilityIdentifier("prof.screen")
+    }
+
+    /// The page's day, and ‹ › to the days either side that have one: each
+    /// day is its own clean page (`ProfThread`), never among the chats.
+    @ToolbarContentBuilder
+    private var dayToolbar: some ToolbarContent {
+        ToolbarItem(placement: .principal) {
+            VStack(spacing: 0) {
+                Text(ProfThread.title).font(.headline)
+                Text(ProfThread.dayTitle(ProfThread.day(ofSessionID: chat.page) ?? Date()))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("prof.day.title")
+        }
+        ToolbarItemGroup(placement: .topBarTrailing) {
+            Button("The Day Before", systemImage: "chevron.left") {
+                guard let earlier = chat.earlier else { return }
+                Task { await chat.load(using: vm, page: earlier) }
+            }
+            .disabled(chat.earlier == nil || chat.isReplying)
+            .accessibilityIdentifier("prof.day.earlier")
+            Button("The Day After", systemImage: "chevron.right") {
+                guard let later = chat.later else { return }
+                Task { await chat.load(using: vm, page: later) }
+            }
+            .disabled(chat.later == nil || chat.isReplying)
+            .accessibilityIdentifier("prof.day.later")
+        }
     }
 
     private var thread: some View {

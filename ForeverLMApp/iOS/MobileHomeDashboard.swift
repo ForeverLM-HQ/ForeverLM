@@ -384,13 +384,14 @@ struct MobileHomeDrawer: View {
 
     private var places: [Place] {
         var places = [
-            // Prof's thread as the Mac posts it, the day's briefing and the
-            // overnight note: read here, answered on the Mac.
+            // Prof's pages as the Mac posts them, the day's briefing and the
+            // overnight note: today's opens (any Prof id lands on
+            // `MobileProfScreen`), ‹ › reach earlier days.
             Place(
                 title: ProfThread.title,
                 symbol: "graduationcap",
                 asset: "BrandMark",
-                route: .savedChat(sessionID: ProfThread.sessionID, title: ProfThread.title),
+                route: .savedChat(sessionID: ProfThread.sessionIDPrefix, title: ProfThread.title),
                 identifier: "home.drawer.prof"
             ),
             Place(title: "Notebooks", symbol: MobileNotebookGlyph.symbolName, route: .notebooks(.all), identifier: "home.drawer.notebooks"),

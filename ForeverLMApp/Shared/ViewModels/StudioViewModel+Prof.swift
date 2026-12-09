@@ -30,9 +30,12 @@ enum Prof {
     /// The row's name (product owner, 2026-12-03: "let's call it Prof");
     /// its glyph is the ForeverLM mark ("just give it the foreverlm logo").
     static let title = ProfThread.title
-    /// The one thread. Fixed, so every Mac and every reopening lands on the
-    /// same conversation instead of starting another.
-    static let sessionID = ProfThread.sessionID
+    /// The day's page (`ProfThread`): fixed by the date, so every Mac and
+    /// every reopening that day lands on the same conversation, and the next
+    /// morning starts a clean one.
+    static func sessionID(for day: Date) -> String {
+        ProfThread.sessionID(for: day)
+    }
     /// How far back "new in your library" looks.
     static let addedWindowDays = 7
     /// How far back a chat left open is worth a reminder, and how many of
@@ -54,7 +57,7 @@ enum Prof {
     static let todayLines = 8
 
     static func isSessionID(_ sessionID: String?) -> Bool {
-        sessionID == Self.sessionID
+        ProfThread.isSessionID(sessionID)
     }
 
     /// What the briefing says, worked out by query (`StudioViewModel.profBriefing`).
@@ -492,10 +495,11 @@ extension StudioViewModel {
             }
     }
 
-    /// Prof's row: the one thread, reopened when it exists, started on the
-    /// first click. Either way the panel posts today's briefing once a day.
-    /// The row never carries a dot or badge (product owner, 2026-12-09: "I
-    /// really don't like notifications").
+    /// Prof's row: today's page, reopened when it exists (the night may have
+    /// started it), started with today's briefing otherwise. Either way the
+    /// panel posts today's briefing once. Earlier days are Prof's header's
+    /// ‹ ›. The row never carries a dot or badge (product owner, 2026-12-09:
+    /// "I really don't like notifications").
     func requestProf(in window: StudioWindowState? = nil) {
         let window = window ?? chatRequestOriginWindow ?? activeWindowState
         closeNotebook(in: window)
@@ -506,39 +510,118 @@ extension StudioViewModel {
             guard let self else { return }
             let briefing = await profBriefing()
             pendingProf = briefing
+            await splitProfThreadIntoDays()
             await loadReviewSessionLinks()
-            if reviewSessionLinks.contains(where: { Prof.isSessionID($0.id) }) {
-                inWindow(window) { self.requestResumeReviewSession(Prof.sessionID) }
+            let today = Prof.sessionID(for: briefing.day)
+            if reviewSessionLinks.contains(where: { $0.id == today }) {
+                inWindow(window) { self.requestResumeReviewSession(today) }
             } else {
                 reviewChatAutoStartRequestID = UUID()
                 reviewChatTargetWindowID = targetWindowID
             }
         }
     }
+
+    /// One of Prof's days, opened from its header's ‹ ›: read as it was left,
+    /// and answerable; no briefing is posted into a day gone by.
+    func openProfDay(_ sessionID: String, in window: StudioWindowState? = nil) {
+        guard ProfThread.isDayPage(sessionID) else { return }
+        inWindow(window ?? chatRequestOriginWindow ?? activeWindowState) { requestResumeReviewSession(sessionID) }
+    }
+
+    /// Splits the one thread Prof kept until 2026-12-09
+    /// (`ProfThread.undividedSessionID`) into a page per day, by the date
+    /// heading each briefing and overnight note opens with, then deletes it.
+    /// That thread held only Prof's own posts; one the learner answered is
+    /// left as it is rather than torn apart.
+    func splitProfThreadIntoDays(now: Date = Date()) async {
+        let old = ProfThread.undividedSessionID
+        guard let exchanges = try? await storage.loadReviewSessionExchanges(sessionID: old), !exchanges.isEmpty else { return }
+        guard exchanges.allSatisfy({ ($0.userAnswer ?? "").isEmpty && ($0.evaluation ?? "").isEmpty }) else { return }
+        let calendar = Calendar.current
+        var day = reviewSessionLinks.first { $0.id == old }?.createdAt ?? now
+        var pages: [(id: String, day: Date, exchanges: [ReviewExchangeRecord])] = []
+        for exchange in exchanges.sorted(by: { $0.sequenceNumber < $1.sequenceNumber }) {
+            if let headed = Prof.headingDay(of: exchange.question, now: now, calendar: calendar) { day = headed }
+            let id = Prof.sessionID(for: day)
+            if pages.last?.id == id {
+                pages[pages.count - 1].exchanges.append(exchange)
+            } else if let index = pages.firstIndex(where: { $0.id == id }) {
+                pages[index].exchanges.append(exchange)
+            } else {
+                pages.append((id, calendar.startOfDay(for: day), [exchange]))
+            }
+        }
+        do {
+            for page in pages {
+                let existing = (try? await storage.loadReviewSessionExchanges(sessionID: page.id).map(\.question)) ?? []
+                if !reviewSessionLinks.contains(where: { $0.id == page.id }) && existing.isEmpty {
+                    try await storage.createReviewSession(
+                        id: page.id, topic: Prof.title, sourceIDs: [], startedAt: page.day, chatKind: .chat
+                    )
+                }
+                for exchange in page.exchanges where !existing.contains(exchange.question) {
+                    _ = try await storage.addReviewPrompt(sessionID: page.id, question: exchange.question, sourceRefs: exchange.sourceRefs)
+                }
+            }
+        } catch {
+            logger.error("Prof's thread could not be split into days: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        await loadReviewSessionLinks()
+        _ = await deleteReviewSessionLink(old)
+    }
+}
+
+extension Prof {
+    /// The day a post's opening heading names ("**Monday 7 December**", the
+    /// linked form of it, or "**Overnight: Monday 7 December**"); nil when
+    /// it opens with none. Headings carry no year: the latest such day not
+    /// after `now`.
+    static func headingDay(of post: String, now: Date, calendar: Calendar = .current) -> Date? {
+        var line = String(post.prefix(while: { $0 != "\n" }))
+        for mark in ["[", "**", "Overnight: "] where line.hasPrefix(mark) { line.removeFirst(mark.count) }
+        guard let end = line.range(of: "**") else { return nil }
+        let text = String(line[..<end.lowerBound])
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEEE d MMMM yyyy"
+        let year = calendar.component(.year, from: now)
+        for candidate in [year, year - 1] {
+            if let date = formatter.date(from: "\(text) \(candidate)"), date <= now {
+                return calendar.startOfDay(for: date)
+            }
+        }
+        return nil
+    }
 }
 
 extension ReviewSessionManager {
-    /// Prof's first opening: the thread, with today's briefing as its first
-    /// message. No model turn before the learner writes.
+    /// Prof's first opening of the day: the day's page, with its briefing as
+    /// the first message. No model turn before the learner writes.
     func startProf(briefing: Prof.Briefing) async {
-        teachBackBriefings[Prof.sessionID] = Prof.modelBriefing(briefing)
+        let page = Prof.sessionID(for: briefing.day)
+        teachBackBriefings[page] = Prof.modelBriefing(briefing)
         await startSession(
             topic: Prof.title,
             mode: .assistant,
-            fixedSessionID: Prof.sessionID,
+            fixedSessionID: page,
             scriptedOpening: Prof.message(briefing)
         )
     }
 
-    /// The thread open again: the model gets today's briefing, and the
-    /// thread gets it as a message once a day.
+    /// Today's page open again: the model gets today's briefing, and the page
+    /// gets it as a message once.
     func postProfBriefing(_ briefing: Prof.Briefing) async {
-        guard sessionID == Prof.sessionID else { return }
-        teachBackBriefings[Prof.sessionID] = Prof.modelBriefing(briefing)
-        // The stored thread too: the night's run posts there, and a Prof left
-        // open since yesterday has not reloaded it.
+        let page = Prof.sessionID(for: briefing.day)
+        guard sessionID == page else { return }
+        teachBackBriefings[page] = Prof.modelBriefing(briefing)
+        // The stored page too: the night's run posts there, and a Prof left
+        // open since the night has not reloaded it.
         let posted = chatMessages.filter { $0.role == .assistant }.map(\.content)
-            + ((try? await storage.loadReviewSessionExchanges(sessionID: Prof.sessionID).map(\.question)) ?? [])
+            + ((try? await storage.loadReviewSessionExchanges(sessionID: page).map(\.question)) ?? [])
         guard !Prof.hasInteractiveBriefing(for: briefing.day, inAssistantMessages: posted),
               !isSearching, !isGenerating else { return }
         await openWithScriptedMessage(Prof.message(briefing))
@@ -611,15 +694,26 @@ extension StudioViewModel {
         case failed = "the thread could not be read or written"
     }
 
-    /// The night's run: the briefing when today's is not in the thread yet,
-    /// then the note. Reads and writes the stored thread, so it runs with
-    /// no window open on Prof; an open Prof shows both when next opened.
+    /// The night's run: the day's page, started when the night is first,
+    /// with the briefing when it is not there yet, then the note. Reads and
+    /// writes the stored page, so it runs with no window open on Prof; an
+    /// open Prof shows both when next opened.
     func runProfNightly(now: Date = Date()) async -> ProfNightlyOutcome {
         await loadReviewSessionLinks()
         guard reviewSessionLinks.contains(where: { Prof.isSessionID($0.id) }) else { return .notStarted }
+        await splitProfThreadIntoDays(now: now)
+        let page = Prof.sessionID(for: now)
         let posted: [String]
         do {
-            posted = try await storage.loadReviewSessionExchanges(sessionID: Prof.sessionID).map(\.question)
+            if reviewSessionLinks.contains(where: { $0.id == page }) {
+                posted = try await storage.loadReviewSessionExchanges(sessionID: page).map(\.question)
+            } else {
+                try await storage.createReviewSession(
+                    id: page, topic: Prof.title, sourceIDs: [], startedAt: now, chatKind: .chat
+                )
+                await loadReviewSessionLinks()
+                posted = []
+            }
         } catch {
             return .failed
         }
@@ -631,7 +725,7 @@ extension StudioViewModel {
         briefing.drafted = drafted
         do {
             if !Prof.hasBriefing(for: now, inAssistantMessages: posted) {
-                _ = try await storage.addReviewPrompt(sessionID: Prof.sessionID, question: Prof.message(briefing), sourceRefs: drafted.map(\.id))
+                _ = try await storage.addReviewPrompt(sessionID: page, question: Prof.message(briefing), sourceRefs: drafted.map(\.id))
             }
         } catch {
             return .failed
@@ -645,12 +739,12 @@ extension StudioViewModel {
         let request = Prof.nightlyRequest(briefing, excerpts: excerpts)
         let system = Prof.sessionInstructions + (QuizStyle.promptBlock() ?? "")
         do {
-            let note = try await AIUsageAttribution.$sessionID.withValue(Prof.sessionID) {
+            let note = try await AIUsageAttribution.$sessionID.withValue(page) {
                 try await aiService.call(config: config, system: system, user: request, maxTokens: 900, allowsResponseCache: false)
             }
             let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return .briefingOnly }
-            _ = try await storage.addReviewPrompt(sessionID: Prof.sessionID, question: Prof.noteMessage(trimmed, day: now), sourceRefs: ids)
+            _ = try await storage.addReviewPrompt(sessionID: page, question: Prof.noteMessage(trimmed, day: now), sourceRefs: ids)
             return .done
         } catch {
             return .briefingOnly
@@ -739,7 +833,7 @@ extension StudioViewModel {
             )
             let result: CardDraftingResult
             do {
-                result = try await AIUsageAttribution.$sessionID.withValue(Prof.sessionID) {
+                result = try await AIUsageAttribution.$sessionID.withValue(Prof.sessionID(for: now)) {
                     try await CardDraftingService.shared.draft(request, storage: storage, route: route, gate: .background(spendAllowed))
                 }
             } catch is CancellationError {

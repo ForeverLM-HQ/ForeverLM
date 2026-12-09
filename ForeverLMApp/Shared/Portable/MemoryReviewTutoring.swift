@@ -84,11 +84,73 @@ struct CohortSourceBrief: Equatable, Sendable {
     }
 }
 
-/// Prof's one thread (the Mac's `Prof`): its id and name, the same on every
-/// device, so the iPhone opens the thread the Mac posts into.
+/// Prof's pages (the Mac's `Prof`): one thread per calendar day, its id
+/// named by the day, the same on every device, so the iPhone opens the page
+/// the Mac posts into. Each morning starts a clean page; earlier days stay
+/// readable from Prof's own ‹ › and never appear among the chats (product
+/// owner, 2026-12-09: "just a clean slate every day … go back to previous
+/// calendar days and see what we talked about also. But that should not be
+/// in chats").
 enum ProfThread {
-    static let sessionID = "foreverlm-prof"
     static let title = "Prof"
+    /// A day's page is this prefix and the day, `foreverlm-prof-2026-12-09`.
+    static let sessionIDPrefix = "foreverlm-prof-"
+    /// The one undivided thread Prof kept until 2026-12-09. The Mac splits it
+    /// into day pages (`StudioViewModel.splitProfThreadIntoDays`) and deletes
+    /// it; drop this, and the split, once no device holds it.
+    static let undividedSessionID = "foreverlm-prof"
+
+    static func sessionID(for day: Date, calendar: Calendar = .current) -> String {
+        sessionIDPrefix + dayFormatter(calendar).string(from: day)
+    }
+
+    /// The day a page belongs to, at its start; nil for any other id.
+    static func day(ofSessionID sessionID: String, calendar: Calendar = .current) -> Date? {
+        guard sessionID.hasPrefix(sessionIDPrefix) else { return nil }
+        return dayFormatter(calendar).date(from: String(sessionID.dropFirst(sessionIDPrefix.count)))
+            .map { calendar.startOfDay(for: $0) }
+    }
+
+    static func isSessionID(_ sessionID: String?) -> Bool {
+        guard let sessionID else { return false }
+        return sessionID == undividedSessionID || sessionID.hasPrefix(sessionIDPrefix)
+    }
+
+    /// Whether the id is a day's page (not the undivided thread).
+    static func isDayPage(_ sessionID: String) -> Bool {
+        sessionID.hasPrefix(sessionIDPrefix)
+    }
+
+    /// The day as Prof's header says it: "Today", "Yesterday", or
+    /// "Monday 7 December".
+    static func dayTitle(_ day: Date, now: Date = Date(), calendar: Calendar = .current) -> String {
+        if calendar.isDate(day, inSameDayAs: now) { return "Today" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(day, inSameDayAs: yesterday) { return "Yesterday" }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "EEEE d MMMM"
+        return formatter.string(from: day)
+    }
+
+    /// The earlier and later pages around `sessionID` among `pageIDs` (day
+    /// pages only, any order); nil at either end.
+    static func neighbours(of sessionID: String, in pageIDs: [String]) -> (earlier: String?, later: String?) {
+        let days = Set(pageIDs.filter(isDayPage)).union([sessionID]).sorted()
+        guard let index = days.firstIndex(of: sessionID) else { return (nil, nil) }
+        return (index > 0 ? days[index - 1] : nil, index + 1 < days.count ? days[index + 1] : nil)
+    }
+
+    private static func dayFormatter(_ calendar: Calendar) -> DateFormatter {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter
+    }
 
     /// How Prof teaches unless the learner chose the Socratic tutor on the
     /// Mac: the learner generates the idea first, from first principles, in
