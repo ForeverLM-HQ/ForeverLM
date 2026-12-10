@@ -31,6 +31,9 @@ struct StudioWorkItem: Identifiable, Equatable {
         case assistant(MCPToolActivityCenter.Activity)
         /// An explainer the learner asked for, being written.
         case explainer(ExplainerGenerationCoordinator.Writing)
+        /// A visual explainer the learner asked for with Explain This
+        /// Later, being drawn (`ExplainLaterCoordinator`).
+        case explainLater(ExplainLaterCoordinator.Drawing)
         /// A course, playlist, Teachable or Gemini import, by its status line
         /// (`StudioViewModel.visiblePlaylistImportStatus`).
         case courseImport(String)
@@ -46,6 +49,7 @@ struct StudioWorkItem: Identifiable, Equatable {
         switch kind {
         case .assistant(let activity): return "assistant-\(activity.id.uuidString)"
         case .explainer(let writing): return "explainer-\(writing.id)"
+        case .explainLater(let drawing): return "explain-later-\(drawing.id)"
         case .courseImport: return "import"
         }
     }
@@ -73,7 +77,7 @@ struct StudioWorkItem: Identifiable, Equatable {
         switch kind {
         case .assistant(let activity):
             return activity.hasEnded ? activity.title : activity.runningLine
-        case .explainer, .courseImport:
+        case .explainer, .explainLater, .courseImport:
             return listTitle
         }
     }
@@ -83,6 +87,7 @@ struct StudioWorkItem: Identifiable, Equatable {
         switch kind {
         case .assistant(let activity): return activity.title
         case .explainer(let writing): return "Writing an explainer of \(writing.title)…"
+        case .explainLater(let drawing): return "Drawing an explainer of \(drawing.title)…"
         case .courseImport(let message): return message
         }
     }
@@ -107,6 +112,8 @@ struct StudioWorkItem: Identifiable, Equatable {
             return .symbol("sparkles")
         case .explainer:
             return .symbol("lightbulb")
+        case .explainLater:
+            return .symbol("photo.on.rectangle.angled")
         case .courseImport:
             return .symbol("square.and.arrow.down")
         }
@@ -197,12 +204,15 @@ struct StudioWorkButton: View {
         case dismiss(UUID)
         /// Stop writing an explainer, by its source's id.
         case cancelExplainer(String)
+        /// Stop drawing an Explain This Later page, by its Board card's id.
+        case cancelExplainLater(String)
         /// Hide the import's line for the rest of the import.
         case hideImport
     }
 
     @ObservedObject private var assistantWork = MCPToolActivityCenter.shared
     @ObservedObject private var explainers = ExplainerGenerationCoordinator.shared
+    @ObservedObject private var explainLater = ExplainLaterCoordinator.shared
     @Environment(StudioViewModel.self) private var vm
     @State private var isShowingList = false
 
@@ -212,6 +222,7 @@ struct StudioWorkButton: View {
     private var items: [StudioWorkItem] {
         assistantWork.shown.map { StudioWorkItem(kind: .assistant($0)) }
             + explainers.writings.map { StudioWorkItem(kind: .explainer($0)) }
+            + explainLater.drawings.map { StudioWorkItem(kind: .explainLater($0)) }
             + (vm.visiblePlaylistImportStatus.map { [StudioWorkItem(kind: .courseImport($0))] } ?? [])
     }
 
@@ -250,6 +261,7 @@ struct StudioWorkButton: View {
         case .stop(let id): assistantWork.stop(id)
         case .dismiss(let id): assistantWork.dismiss(id)
         case .cancelExplainer(let sourceID): explainers.cancel(sourceID)
+        case .cancelExplainLater(let taskID): explainLater.cancel(taskID)
         case .hideImport: vm.playlistImportBannerHidden = true
         }
     }
@@ -394,6 +406,12 @@ private struct StudioWorkRow: View {
                 .buttonStyle(.hoverWash(tint: Color.accentColor))
                 .help("Stop writing this explainer; nothing is saved")
                 .accessibilityIdentifier("studio.explainer.cancel")
+        case .explainLater(let drawing):
+            Button("Cancel") { perform(.cancelExplainLater(drawing.id)) }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.hoverWash(tint: Color.accentColor))
+                .help("Stop drawing this explainer; the idea and its Board card are kept")
+                .accessibilityIdentifier("studio.explainLater.cancel")
         case .courseImport:
             // Nothing to act on: hiding it is all (product owner, 2026-09-21, "this
             // should be hidable"), and the course's sidebar row spins on.

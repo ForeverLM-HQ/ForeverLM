@@ -372,6 +372,17 @@ struct IdeaRow: View {
             Button("Make it a goal\u{2026}") { isMakingGoal = true }
             if idea.isOpen {
                 Button("Find Directions") { vm.requestDirectionSearch(forIdea: idea) }
+                // Draw it as a visual explainer and put it on the Board
+                // for tomorrow (`ExplainLaterCoordinator`).
+                Button("Explain This Later") {
+                    ExplainLaterCoordinator.shared.request(
+                        topic: idea.title,
+                        notes: idea.notes,
+                        sourceIDs: idea.links.filter { $0.kind == .source }.map(\.targetID),
+                        ideaID: idea.id,
+                        in: vm
+                    )
+                }
             }
             Button("Edit\u{2026}") { isEditing = true }
             Divider()

@@ -29,6 +29,7 @@ extension MCPToolRegistry {
             Self.atlasToolDefs,
             Self.notesGraphToolDefs,
             Self.paperReferenceToolDefs,
+            Self.explainLaterToolDefs,
         ].flatMap { $0 }
         return definitions.map(Self.addSpendApprovalArgument)
     }

@@ -851,6 +851,9 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   "list_atlases",
   "delete_atlas",
   "get_source_levels",
+  // Explain This Later keeps an Idea and a Board card in the Mac's library and
+  // has the Mac draw the explainer on the learner's chat model.
+  "explain_later",
   // Notes as a graph (docs/notes-graph-design.md): the graph is read from the
   // Docs' Markdown on the Mac, and a daily note is a Doc in its library, as
   // is a quarter's or a week's plan.

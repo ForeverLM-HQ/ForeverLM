@@ -94,6 +94,18 @@ struct ExplainerMenuItems: View {
                         : "Write this source's explainer again, replacing the one it has"
                 )
             }
+            // A visual explainer, drawn in the background and put on the
+            // Board for tomorrow with an Idea (`ExplainLaterCoordinator`).
+            Button {
+                ExplainLaterCoordinator.shared.request(
+                    topic: vm.displayTitle(for: article),
+                    sourceIDs: [article.id],
+                    in: vm
+                )
+            } label: {
+                Label("Explain This Later", systemImage: "photo.on.rectangle.angled")
+            }
+            .help("Draw a visual explainer of this source in the background, keep it as an Idea, and put it on your Board for tomorrow")
         }
     }
 }

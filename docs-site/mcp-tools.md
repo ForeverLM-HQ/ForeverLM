@@ -440,6 +440,7 @@ app's own store and its chips resolve against that library.
 | `link_idea` | `idea_id`, `kind`, `target_ids` | Link research or an exploration to an Idea. Repeats are skipped and reported. |
 | `unlink_idea` | `idea_id`, `kind`, `target_ids` | Take a link off an Idea. What it pointed at is untouched. |
 | `delete_idea` | `idea_id` | Permanently forget one Idea. Its links go; everything they named stays. |
+| `explain_later` | `topic`, `notes?`, `source_ids?`, `idea_id?`, `due_date?`, `animation_id?` | Keep something to come back to as a visual explainer: an Idea linked to its sources, and a Board card in To review due tomorrow (or `due_date`), which Prof brings up that morning. ForeverLM's own chat has the Mac draw the page; any other client writes it, saves it with `save_animation` and passes `animation_id`. |
 
 ## Directions
 
