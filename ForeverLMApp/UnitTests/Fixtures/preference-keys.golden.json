@@ -2672,6 +2672,12 @@
       "synced": false
     },
     {
+      "prefix": "site.folder.",
+      "reason": "a folder path on this Mac's disk",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "prefix": "site.recall.",
       "scope": "account",
       "synced": true

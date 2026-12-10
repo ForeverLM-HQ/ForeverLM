@@ -124,6 +124,54 @@ extension StudioViewModel {
         }
     }
 
+    /// Update from Folder: a Site added from a folder is a copy of its files,
+    /// so work on the folder afterwards does not reach it on its own. This
+    /// reads the folder again — the one remembered on this Mac, or, when
+    /// none is or it has gone, one the learner picks — and replaces the
+    /// Site's files with it, through the same save `save_site` takes. The
+    /// open page reloads once its stored files change.
+    func updateSiteFromFolder(artifactID: String) async {
+        let remembered = Preferences.value(Prefs.Families.siteFolder.key(artifactID))
+            .map { URL(fileURLWithPath: $0, isDirectory: true) }
+        var isDirectory: ObjCBool = false
+        let folder: URL
+        if let remembered, FileManager.default.fileExists(atPath: remembered.path, isDirectory: &isDirectory), isDirectory.boolValue {
+            folder = remembered
+        } else {
+            let chosen = await FilePanel.open { panel in
+                panel.canChooseDirectories = true
+                panel.canChooseFiles = false
+                panel.allowsMultipleSelection = false
+                panel.prompt = "Update Site"
+                panel.message = "Choose the folder that holds this site’s files. ForeverLM remembers it for next time."
+                if let remembered { panel.directoryURL = remembered.deletingLastPathComponent() }
+            }
+            guard let picked = chosen.first else { return }
+            folder = picked
+        }
+        let scoped = folder.startAccessingSecurityScopedResource()
+        defer { if scoped { folder.stopAccessingSecurityScopedResource() } }
+        do {
+            let saved = try await MCPDataStore().saveSiteFiles(
+                site: artifactID, title: nil, html: nil, files: nil,
+                repository: nil, repositoryPath: nil, ref: nil,
+                chosenFolder: folder,
+                removeFiles: [], replaceAll: false,
+                homeNotebookID: nil, notebookIDs: [],
+                readRepository: nil
+            )
+            let left = saved.skipped.isEmpty ? "" : " · \(saved.skipped.count) file\(saved.skipped.count == 1 ? "" : "s") left out"
+            showToast("Updated ‘\(saved.artifact.title)’ from \(folder.lastPathComponent)\(left)")
+        } catch {
+            showToast(error.localizedDescription)
+        }
+    }
+
+    /// The folder this Mac last read a Site from, for the menu's help text.
+    func siteFolderPath(artifactID: String) -> String? {
+        Preferences.value(Prefs.Families.siteFolder.key(artifactID))
+    }
+
     // MARK: - Recalling a site's figures
 
     /// A grade a site's page reported for one of its figures

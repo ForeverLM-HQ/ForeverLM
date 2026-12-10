@@ -303,6 +303,18 @@ extension ArtifactCanvas {
                 Label("Refresh Text Copy", systemImage: "arrow.clockwise")
             }
             .help("Pull the page’s text again so chat and review read the latest version")
+            // A site kept in the library is a copy of the folder it came
+            // from; this reads that folder again, so local work shows here.
+            if artifact.linkedKind == .foreverlmSite, artifact.teamID == nil,
+               LinkedPage.localSiteID(fromURLString: artifact.linkedURL) != nil {
+                Button {
+                    Task { await vm.updateSiteFromFolder(artifactID: artifact.id) }
+                } label: {
+                    Label("Update from Folder", systemImage: "folder.badge.gearshape")
+                }
+                .help(vm.siteFolderPath(artifactID: artifact.id).map { "Read the site’s files again from \($0)" }
+                    ?? "Choose the folder this site came from and replace its files with what is there now")
+            }
             Divider()
             // A site kept in the library has no web address to open or copy.
             if LinkedPage.localSiteID(fromURLString: artifact.linkedURL) == nil {

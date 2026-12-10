@@ -162,6 +162,11 @@ extension Prefs {
         /// never rides on the site's record; one row per site, merged figure by
         /// figure (the later review wins).
         static let siteRecall = AccountFamily<String, Any?>(prefix: "site.recall.", coding: .any)
+        /// `site.folder.<artifactID>` — the folder on this Mac a Site was last
+        /// added or updated from (Add Site from Folder…, or `save_site` with a
+        /// folder), so Update from Folder can read it again without asking. A
+        /// path names this Mac's disk, so it never syncs; another Mac asks.
+        static let siteFolder = DeviceFamily<String, String?>(prefix: "site.folder.", reason: "a folder path on this Mac's disk")
         static let movableOverlay = DeviceFamily<String, Any?>(prefix: "studio.movableOverlay.", coding: .any, reason: "dragged overlay positions, absolute pixels")
         static let screenRecordMode = DeviceFamily<String, Any?>(prefix: "screenRecordMode.", coding: .any, reason: "admin-only filming scope; must reach no other device or account")
         static let securityBookmark = DeviceFamily<String, Any?>(prefix: "securityBookmark_", coding: .any, reason: "security-scoped bookmarks are machine-local")
@@ -223,6 +228,7 @@ extension Prefs {
             spaceListItem.erased,
             pdfRotations.erased,
             siteRecall.erased,
+            siteFolder.erased,
             movableOverlay.erased,
             screenRecordMode.erased,
             securityBookmark.erased,

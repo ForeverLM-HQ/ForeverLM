@@ -136,6 +136,7 @@ extension MCPDataStore {
         var skipped: [String] = []
         var repositorySource: SiteRepositorySource? = nil
         var siteFiles: [SiteFile]
+        var sourceFolder: URL? = nil
         if fromFolder {
             // A folder on this Mac is the whole site, as an export from
             // Claude or Codex is: saving it again replaces every file, so a
@@ -147,6 +148,7 @@ extension MCPDataStore {
             // one a connector names is held to the client-path roots.
             let folderURL = try chosenFolder ?? validateClientProvidedPath(folderPath ?? "")
             let read = try Self.folderSiteFiles(at: folderURL)
+            sourceFolder = folderURL
             siteFiles = read.files
             skipped = read.skipped
             if siteTitle.isEmpty {
@@ -218,6 +220,12 @@ extension MCPDataStore {
             )
         } catch let error as ArtifactError {
             throw MCPError.invalidInput(error.localizedDescription)
+        }
+        // The folder is remembered on this Mac, so Update from Folder reads
+        // it again without asking (the product owner, 2026-12-09: a site
+        // worked on locally kept showing the copy from when it was added).
+        if let sourceFolder {
+            Preferences.set(sourceFolder.standardizedFileURL.path, for: Prefs.Families.siteFolder.key(artifact.id))
         }
         let teamCopyIDs = try await refreshTeamCopies(ofPage: artifact.id, previouslyIn: existing?.teamID, filing: filing)
         return SiteSave(
