@@ -712,4 +712,81 @@ private final class QuietWebSocketServer: @unchecked Sendable {
     }
 }
 
+@Suite("Kilo on this Mac")
+struct KiloLocalGrantTests {
+    private let home = URL(fileURLWithPath: "/Users/learner", isDirectory: true)
+    private let resource = "https://plugin.foreverlm.com/mcp"
+
+    private func grant() -> KiloLocalGrant.Grant {
+        KiloLocalGrant.Grant(
+            clientID: "fmc_abc",
+            accessToken: "access",
+            refreshToken: "refresh",
+            expiresIn: 3600,
+            scope: "mcp:tools",
+            resource: resource
+        )
+    }
+
+    @Test("Kilo is installed when its app or its config directory is present")
+    func installation() {
+        #expect(KiloLocalGrant.isInstalled(home: home, fileExists: { $0 == "/Applications/Kilo.app" }))
+        #expect(KiloLocalGrant.isInstalled(home: home, fileExists: { $0 == "/Users/learner/.config/kilo" }))
+        #expect(!KiloLocalGrant.isInstalled(home: home, fileExists: { _ in false }))
+    }
+
+    @Test("A Kilo with no ForeverLM server gains the public URL, and nothing else moves")
+    func addsTheServer() throws {
+        let root: [String: Any] = [
+            "$schema": "https://app.kilo.ai/config.json",
+            "mcp": ["other": ["type": "remote", "url": "https://example.com/mcp"]],
+        ]
+        let updated = try #require(KiloLocalGrant.configUpdate(root, resource: resource))
+        let mcp = try #require(updated["mcp"] as? [String: Any])
+        let forever = try #require(mcp["foreverlm"] as? [String: Any])
+        #expect(forever["url"] as? String == resource)
+        #expect(forever["type"] as? String == "remote")
+        #expect((mcp["other"] as? [String: Any])?["url"] as? String == "https://example.com/mcp")
+        #expect(KiloLocalGrant.foreverLMURL(in: updated) == resource)
+        #expect(KiloLocalGrant.configUpdate(updated, resource: resource) == nil)
+    }
+
+    @Test("oauth turned off on the gateway URL is cleared so the grant is used")
+    func clearsDisabledOAuth() throws {
+        let root: [String: Any] = [
+            "mcp": ["foreverlm": ["type": "remote", "url": resource, "enabled": true, "oauth": false]],
+        ]
+        let updated = try #require(KiloLocalGrant.configUpdate(root, resource: resource))
+        let entry = try #require(KiloLocalGrant.foreverLMURL(in: updated) == resource ? (updated["mcp"] as? [String: Any])?["foreverlm"] as? [String: Any] : nil)
+        #expect(entry["oauth"] == nil)
+    }
+
+    @Test("A URL that is not the gateway, or a server the learner turned off, is left alone")
+    func leavesAnotherURL() {
+        let other: [String: Any] = [
+            "mcp": ["foreverlm": ["type": "remote", "url": "https://abc.foreverlm.com/mcp"]],
+        ]
+        #expect(KiloLocalGrant.configUpdate(other, resource: resource) == nil)
+        #expect(KiloLocalGrant.foreverLMURL(in: other) == "https://abc.foreverlm.com/mcp")
+        let disabled: [String: Any] = [
+            "mcp": ["foreverlm": ["type": "remote", "url": resource, "enabled": false]],
+        ]
+        #expect(KiloLocalGrant.configUpdate(disabled, resource: resource) == nil)
+    }
+
+    @Test("A usable grant is one Kilo can refresh for this exact URL")
+    func usableGrant() {
+        let now: TimeInterval = 1_700_000_000
+        let stored = KiloLocalGrant.authUpdate([:], grant: grant(), now: now)
+        #expect(KiloLocalGrant.hasUsableGrant(stored, resource: resource))
+        #expect(!KiloLocalGrant.hasUsableGrant(stored, resource: "https://plugin.foreverlm.com/dev/mcp"))
+        let tokens = ((stored["foreverlm"] as? [String: Any])?["tokens"] as? [String: Any])
+        #expect(tokens?["expiresAt"] as? Int == 1_700_003_600)
+        var other = stored
+        other["elsewhere"] = ["tokens": ["accessToken": "x"]]
+        let replaced = KiloLocalGrant.authUpdate(other, grant: grant(), now: now)
+        #expect(replaced["elsewhere"] != nil)
+    }
+}
+
 #endif

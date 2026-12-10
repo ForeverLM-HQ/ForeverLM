@@ -94,6 +94,26 @@ grok mcp add --transport http foreverlm "https://plugin.foreverlm.com/mcp"
 
 Complete Sign in with Apple on first use, then ask Grok to call `get_mcp_status`.
 
+## Kilo
+
+On a Mac where ForeverLM is signed in, Kilo does not need its own Sign in with Apple. ForeverLM grants Kilo and stores the credential Kilo already looks for. Install both, and the ForeverLM tools are there the next time ForeverLM is open.
+
+A Kilo config that does not mention ForeverLM yet gets this server:
+
+```json
+{
+  "mcp": {
+    "foreverlm": {
+      "type": "remote",
+      "url": "https://plugin.foreverlm.com/mcp",
+      "enabled": true
+    }
+  }
+}
+```
+
+Leave OAuth on. Turning it off makes Kilo ignore the grant. Always-on iCloud access is only for when ForeverLM has quit; with ForeverLM in the menu bar, Kilo reaches the library without it.
+
 ## Antigravity
 
 Google Antigravity connects to ForeverLM either through the official plugin or directly as a remote MCP server.

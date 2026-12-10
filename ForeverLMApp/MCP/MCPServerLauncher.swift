@@ -97,6 +97,7 @@ final class MCPServerLauncher {
         // it connected, and the installed app never noticed it had lost it.
         // A development build's automatic start now leaves a live tunnel alone;
         // pressing Connect still takes it deliberately.
+        KiloLocalGrant.startIfNeeded()
         await startHostedTunnel(yieldingToLiveInstance: ForeverLMRuntimeIdentity.isDevelopment)
     }
 
@@ -576,6 +577,266 @@ final class MCPServerLauncher {
         let details = attemptErrors.isEmpty ? "No provisioner endpoints were available." : attemptErrors.joined(separator: " | ")
         lastProvisionError = "Provisioning failed across all endpoints. \(details)"
         return false
+    }
+}
+
+// MARK: - Kilo on this Mac
+
+/// Kilo talks to the public MCP URL. That URL asks every new client to Sign in
+/// with Apple, which is a second sign-in when ForeverLM on this Mac already
+/// holds one. While assistant connections are on, the signed-in app grants
+/// Kilo itself and writes the credential file Kilo reads (`mcp-auth.json`),
+/// so adding the server is the whole setup.
+///
+/// A development build does not touch a Kilo pointed at the installed app's
+/// URL. It only fills in a grant when Kilo is already aimed at `/dev/mcp`.
+enum KiloLocalGrant {
+    static let serverName = "foreverlm"
+    static let gatewayOrigin = "https://plugin.foreverlm.com"
+    private static let logger = Logger(subsystem: "ForeverLM", category: "KiloLocalGrant")
+    /// One attempt per launch. `autoStart` is called from several places at
+    /// once, and each one would otherwise mint a fresh client.
+    private static let startLock = AppLock()
+    private static var didStart = false
+
+    struct Grant: Decodable, Equatable {
+        let clientID: String
+        let accessToken: String
+        let refreshToken: String
+        let expiresIn: Int
+        let scope: String
+        let resource: String
+
+        enum CodingKeys: String, CodingKey {
+            case clientID = "client_id"
+            case accessToken = "access_token"
+            case refreshToken = "refresh_token"
+            case expiresIn = "expires_in"
+            case scope
+            case resource
+        }
+    }
+
+    static func resourceURL(development: Bool) -> String {
+        development ? "\(gatewayOrigin)/dev/mcp" : "\(gatewayOrigin)/mcp"
+    }
+
+    /// True when Kilo is on this Mac. The config directory counts: a Kilo
+    /// that has been opened has one, even if the app lives outside /Applications.
+    static func isInstalled(home: URL, fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }) -> Bool {
+        fileExists("/Applications/Kilo.app")
+            || fileExists(home.appendingPathComponent(".config/kilo").path)
+            || fileExists(home.appendingPathComponent(".local/share/kilo").path)
+    }
+
+    static func configURL(home: URL) -> URL {
+        home.appendingPathComponent(".config/kilo/kilo.json")
+    }
+
+    static func authURL(home: URL) -> URL {
+        home.appendingPathComponent(".local/share/kilo/mcp-auth.json")
+    }
+
+    /// The ForeverLM URL Kilo is configured with, from `kilo.json` or
+    /// `kilo.jsonc` when that file is JSON. A file with comments is left
+    /// unread rather than rewritten.
+    static func configuredURL(home: URL, read: (URL) -> Data? = Self.readFile) -> String? {
+        for name in ["kilo.json", "kilo.jsonc"] {
+            let url = home.appendingPathComponent(".config/kilo").appendingPathComponent(name)
+            guard let data = read(url),
+                  let root = jsonObject(data),
+                  let configured = foreverLMURL(in: root) else { continue }
+            return configured
+        }
+        return nil
+    }
+
+    static func foreverLMURL(in root: [String: Any]) -> String? {
+        guard let mcp = root["mcp"] as? [String: Any] else { return nil }
+        if let servers = mcp["servers"] as? [String: Any],
+           let entry = servers[serverName] as? [String: Any],
+           let url = entry["url"] as? String, !url.isEmpty {
+            return url
+        }
+        if let entry = mcp[serverName] as? [String: Any],
+           let url = entry["url"] as? String, !url.isEmpty {
+            return url
+        }
+        return nil
+    }
+
+    /// Adds the public server when Kilo has none, and drops `oauth: false` on
+    /// the gateway URL so Kilo uses the grant. A URL that is not this gateway
+    /// is left alone. Nil means the file does not need writing.
+    static func configUpdate(_ root: [String: Any], resource: String) -> [String: Any]? {
+        guard resource == resourceURL(development: false) || resource == resourceURL(development: true) else {
+            return nil
+        }
+        var root = root
+        var mcp = root["mcp"] as? [String: Any] ?? [:]
+        if var servers = mcp["servers"] as? [String: Any] {
+            guard serverEntryNeedsWrite(servers[serverName] as? [String: Any], resource: resource) else { return nil }
+            var entry = servers[serverName] as? [String: Any] ?? [:]
+            entry["type"] = "remote"
+            entry["url"] = resource
+            entry["enabled"] = true
+            entry.removeValue(forKey: "oauth")
+            servers[serverName] = entry
+            mcp["servers"] = servers
+            root["mcp"] = mcp
+            return root
+        }
+        guard serverEntryNeedsWrite(mcp[serverName] as? [String: Any], resource: resource) else { return nil }
+        var entry = mcp[serverName] as? [String: Any] ?? [:]
+        entry["type"] = "remote"
+        entry["url"] = resource
+        entry["enabled"] = true
+        entry.removeValue(forKey: "oauth")
+        mcp[serverName] = entry
+        root["mcp"] = mcp
+        return root
+    }
+
+    /// A grant Kilo can refresh: the same server URL, a client id, and both tokens.
+    static func hasUsableGrant(_ root: [String: Any], resource: String) -> Bool {
+        guard let entry = root[serverName] as? [String: Any],
+              entry["serverUrl"] as? String == resource,
+              let tokens = entry["tokens"] as? [String: Any],
+              let access = tokens["accessToken"] as? String, !access.isEmpty,
+              let refresh = tokens["refreshToken"] as? String, !refresh.isEmpty,
+              let client = entry["clientInfo"] as? [String: Any],
+              let clientID = client["clientId"] as? String, clientID.hasPrefix("fmc_")
+        else { return false }
+        return true
+    }
+
+    /// Kilo's credential file. `expiresAt` is unix seconds, which is what its
+    /// `mcp debug` compares against `Date.now() / 1000`.
+    static func authUpdate(_ root: [String: Any], grant: Grant, now: TimeInterval) -> [String: Any] {
+        var root = root
+        root[serverName] = [
+            "serverUrl": grant.resource,
+            "clientInfo": ["clientId": grant.clientID],
+            "tokens": [
+                "accessToken": grant.accessToken,
+                "refreshToken": grant.refreshToken,
+                "expiresAt": Int(now) + grant.expiresIn,
+                "scope": grant.scope,
+            ],
+        ] as [String: Any]
+        return root
+    }
+
+    static func startIfNeeded() {
+        guard MCPRuntimePreferences.assistantIntegrationsEnabled else { return }
+        startLock.lock()
+        if didStart {
+            startLock.unlock()
+            return
+        }
+        didStart = true
+        startLock.unlock()
+        let development = ForeverLMRuntimeIdentity.isDevelopment
+        Task.detached(priority: .utility) {
+            guard let session = ManagedAI.requestSessionToken, !session.isEmpty else {
+                startLock.lock()
+                didStart = false
+                startLock.unlock()
+                return
+            }
+            await sync(session: session, development: development)
+        }
+    }
+
+    private static func serverEntryNeedsWrite(_ entry: [String: Any]?, resource: String) -> Bool {
+        guard let entry else { return true }
+        if entry["url"] as? String != resource { return false }
+        if entry["oauth"] as? Bool == false { return true }
+        if entry["enabled"] as? Bool == false { return false }
+        return entry["type"] as? String != "remote"
+    }
+
+    private static func sync(session: String, development: Bool) async {
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        guard isInstalled(home: home) else { return }
+        let resource = resourceURL(development: development)
+        let configured = configuredURL(home: home)
+        if development {
+            guard configured == resource else { return }
+        } else if let configured, configured != resource {
+            return
+        }
+        let configFile = configURL(home: home)
+        if configured == nil, let data = readFile(configFile), let root = jsonObject(data),
+           let updated = configUpdate(root, resource: resource) {
+            writeJSON(updated, to: configFile, mode: 0o644)
+        } else if configured == nil, readFile(configFile) == nil {
+            let root: [String: Any] = [
+                "$schema": "https://app.kilo.ai/config.json",
+                "mcp": ["servers": [serverName: ["type": "remote", "url": resource, "enabled": true]]],
+            ]
+            writeJSON(root, to: configFile, mode: 0o644)
+        } else if let data = readFile(configFile), let root = jsonObject(data),
+                  let updated = configUpdate(root, resource: resource) {
+            writeJSON(updated, to: configFile, mode: 0o644)
+        }
+
+        let authFile = authURL(home: home)
+        if let data = readFile(authFile), let root = jsonObject(data), hasUsableGrant(root, resource: resource) {
+            return
+        }
+        guard let grant = await requestGrant(session: session, resource: resource) else { return }
+        let existing = readFile(authFile).flatMap(jsonObject) ?? [:]
+        writeJSON(authUpdate(existing, grant: grant, now: Date().timeIntervalSince1970), to: authFile, mode: 0o600)
+        logger.info("Granted Kilo a ForeverLM connection")
+    }
+
+    private static func requestGrant(session: String, resource: String) async -> Grant? {
+        guard let url = URL(string: "\(gatewayOrigin)/oauth/local-grant") else { return nil }
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 20
+        request.setValue("Bearer \(session)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONSerialization.data(withJSONObject: [
+            "client_name": "Kilo",
+            "resource": resource,
+        ])
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse else { return nil }
+            guard http.statusCode == 200 else {
+                logger.warning("Kilo grant was refused (HTTP \(http.statusCode))")
+                return nil
+            }
+            return try JSONDecoder().decode(Grant.self, from: data)
+        } catch {
+            logger.warning("Kilo grant failed: \(error.localizedDescription)")
+            return nil
+        }
+    }
+
+    private static func readFile(_ url: URL) -> Data? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return try? Data(contentsOf: url)
+    }
+
+    private static func jsonObject(_ data: Data) -> [String: Any]? {
+        try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
+
+    private static func writeJSON(_ object: [String: Any], to url: URL, mode: Int) {
+        guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys]) else {
+            return
+        }
+        let body = data + Data("\n".utf8)
+        do {
+            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try body.write(to: url, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: url.path)
+        } catch {
+            logger.warning("Could not write \(url.lastPathComponent): \(error.localizedDescription)")
+        }
     }
 }
 #endif
