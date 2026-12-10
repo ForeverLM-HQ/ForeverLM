@@ -6727,7 +6727,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A stopped background task can be cleared from the list.** Under Running now, **✕** on a Stopped row hides it. The task stays stopped on every Mac until **Resume**, which **Stop a Background Task** still offers after the row is gone.
 - **ForeverLM stays in the menu bar, so assistants can still reach your library.** Closing the last window or pressing ⌘Q used to take the MCP connection down with the app. Now ForeverLM keeps running behind an ∞ icon in the menu bar, with no Dock icon: its menu says whether assistants can reach your library, opens ForeverLM again, and quits it for good (so does ⌥⌘Q). Turn it off in **Settings → MCP → Keep ForeverLM in the menu bar**, or from any assistant, to have ⌘Q quit as before. Each Mac decides for itself.
 - **The iPhone says it works with the Mac app.** The sign-in screen, the empty library (with a link to get ForeverLM for Mac), the Add Sources sheet and a source that has no text yet now say plainly that ForeverLM on your Mac adds your sources and prepares their text, and that they reach the phone through iCloud.
 - **The iPhone opens straight to Home on a first launch.** The full-screen "Get started while iCloud syncs" page is gone: the library arrives in the background, and the sync line above the player on every screen says how far it is.
@@ -6755,6 +6754,21 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.1.5 (build 354) — 2026-12-09
+
+**Highlights:**
+- **A stopped task can be cleared.** Under Running now, ✕ on a Stopped row hides it. The task stays stopped until Resume.
+- **The menu bar says when assistants can reach your library.** The ∞ menu leads with MCP active beside a green dot.
+- **A library site's header names it once.**
+- **A permission ask is a card you drag into the list.**
+- **Kilo connects from the sign-in already on this Mac.**
+
+- **A stopped task can be cleared.** Under Running now, ✕ on a Stopped row hides it. The task stays stopped on every Mac until Resume, which Stop a Background Task still offers.
+- **The menu bar says when assistants can reach your library.** The ∞ menu's first line reads MCP active beside a green dot, orange while connecting, red when it cannot, and grey when the menu bar item is off.
+- **A library site's header names it once.** A site kept in the library shows back to Sites and its menu. The title is not repeated beside that menu.
+- **A permission ask is a card you drag into the list.** Nudge me back on track and Read the window too open System Settings on the Device Control and Data Access list. The card goes away once the grant is on.
+- **Kilo connects from the sign-in already on this Mac.** After the MCP address is added, ForeverLM grants Kilo from the app and writes the credential file Kilo reads.
 
 ## 1.1.4 (build 353) — 2026-12-09
 
