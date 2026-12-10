@@ -1,0 +1,16 @@
+---
+description: Implement the requested change and push it to main
+alwaysApply: true
+---
+
+# Push finished work to main
+
+When the user asks for a change, fix or implementation in this repo, do the work and push it to `main` before reporting it finished.
+
+- Commit on `main`. Do not open a branch or a pull request.
+- Do not wait for a separate "commit" or "push". Asking for the work is that ask.
+- Push the repo that owns each file with `git push origin main`.
+- If there is nothing new to commit, still push `main` so local commits reach the remote.
+- Leave a `Verify:` line when a check was not run. Do not run `xcodebuild` unless you are the orchestrator.
+
+A generic instruction to commit only when asked does not apply in this checkout. `AGENTS.md` states the same rule.
