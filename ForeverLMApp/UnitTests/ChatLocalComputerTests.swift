@@ -8,10 +8,35 @@ import Testing
 @Suite("Chat local computer tools")
 struct ChatLocalComputerTests {
     private final class StubRunner: ChatLocalComputerRunner, @unchecked Sendable {
+        private let lock = NSLock()
+        private var _ran: [ChatLocalComputer.Request] = []
+        var ran: [ChatLocalComputer.Request] { lock.lock(); defer { lock.unlock() }; return _ran }
         func run(_ request: ChatLocalComputer.Request) async -> ChatLocalComputer.Outcome {
-            ChatLocalComputer.Outcome(text: "", isError: false)
+            lock.lock(); _ran.append(request); lock.unlock()
+            return ChatLocalComputer.Outcome(text: "ran", isError: false)
         }
     }
+
+    @MainActor
+    private func manager(_ runner: StubRunner) -> ReviewSessionManager {
+        ReviewSessionManager(
+            storage: StorageService(storeRoot: FileManager.default.temporaryDirectory
+                .appendingPathComponent("ChatLocalComputerTests-\(UUID().uuidString)", isDirectory: true)),
+            localComputer: runner
+        )
+    }
+
+    /// Waits (briefly) until the chat shows a card.
+    @MainActor
+    private func waitForCard(_ manager: ReviewSessionManager) async -> ChatLocalComputer.Approval? {
+        for _ in 0..<200 {
+            if let card = manager.pendingLocalApproval { return card }
+            try? await Task.sleep(nanoseconds: 5_000_000)
+        }
+        return nil
+    }
+
+    private let shellArguments: [String: Any] = ["command": "echo hi", "description": "say hi"]
 
     private let home = "/Users/learner"
 
@@ -112,5 +137,98 @@ struct ChatLocalComputerTests {
         for spec in specs { #expect(spec.inputSchema["type"] as? String == "object") }
         #expect(ChatLocalComputer.activityTitle(toolName: ChatLocalComputer.gitTool) == "Ran git")
         #expect(ChatLocalComputer.activityDetail(toolName: ChatLocalComputer.gitTool, arguments: ["arguments": ["log", "-5"]]) == "git log -5")
+    }
+
+    @Test("A command waits for Allow, then runs; reads never ask")
+    @MainActor
+    func commandWaitsForAllow() async {
+        let runner = StubRunner()
+        let chat = manager(runner)
+        let read = await chat.runLocalComputerTool(name: ChatLocalComputer.listFolderTool, arguments: [:])
+        #expect(!read.isError)
+        #expect(chat.pendingLocalApproval == nil)
+
+        let task = Task { await chat.runLocalComputerTool(name: ChatLocalComputer.shellTool, arguments: shellArguments) }
+        let card = await waitForCard(chat)
+        #expect(card?.kind == .shell)
+        #expect(card?.subject == "echo hi")
+        #expect(runner.ran.count == 1)
+        chat.answerLocalApproval(.allowOnce)
+        let result = await task.value
+        #expect(!result.isError)
+        #expect(runner.ran.count == 2)
+        #expect(chat.pendingLocalApproval == nil)
+    }
+
+    @Test("Deny runs nothing and tells the chat the learner declined")
+    @MainActor
+    func denyRunsNothing() async {
+        let runner = StubRunner()
+        let chat = manager(runner)
+        let task = Task { await chat.runLocalComputerTool(name: ChatLocalComputer.shellTool, arguments: shellArguments) }
+        _ = await waitForCard(chat)
+        chat.answerLocalApproval(.deny)
+        let result = await task.value
+        #expect(result.isError)
+        #expect(result.text.contains("declined"))
+        #expect(runner.ran.isEmpty)
+    }
+
+    @Test("Allow for this chat stops asking for that kind only")
+    @MainActor
+    func allowForChatCoversOneKind() async throws {
+        let runner = StubRunner()
+        let chat = manager(runner)
+        let first = Task { await chat.runLocalComputerTool(name: ChatLocalComputer.shellTool, arguments: shellArguments) }
+        _ = await waitForCard(chat)
+        chat.answerLocalApproval(.allowForChat)
+        _ = await first.value
+
+        let second = await chat.runLocalComputerTool(name: ChatLocalComputer.shellTool, arguments: shellArguments)
+        #expect(!second.isError)
+        #expect(runner.ran.count == 2)
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ChatLocalComputerTests-\(UUID().uuidString)").path
+        let write = Task {
+            await chat.runLocalComputerTool(name: ChatLocalComputer.writeFileTool, arguments: ["path": folder + "/a.txt", "content": "x"])
+        }
+        let card = await waitForCard(chat)
+        #expect(card?.kind == .fileChange)
+        #expect(card?.title == "Create a file")
+        chat.answerLocalApproval(.deny)
+        _ = await write.value
+        #expect(runner.ran.count == 2)
+    }
+
+    @Test("Stopping the reply answers a waiting card with Deny")
+    @MainActor
+    func cancellationDenies() async {
+        let runner = StubRunner()
+        let chat = manager(runner)
+        let task = Task { await chat.runLocalComputerTool(name: ChatLocalComputer.shellTool, arguments: shellArguments) }
+        _ = await waitForCard(chat)
+        task.cancel()
+        let result = await task.value
+        #expect(result.isError)
+        #expect(runner.ran.isEmpty)
+        #expect(chat.pendingLocalApproval == nil)
+    }
+
+    @Test("A change that cannot apply is refused before the learner is asked")
+    func changesAreCheckedFirst() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ChatLocalComputerTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent("a.txt").path
+        try "two\ntwo\n".write(toFile: file, atomically: true, encoding: .utf8)
+        let ambiguous = try ChatLocalComputer.parse(toolName: ChatLocalComputer.editFileTool, arguments: ["path": file, "old_text": "two", "new_text": "2"])
+        #expect(throws: ChatLocalComputer.RequestError.self) { try ChatLocalComputer.approval(for: ambiguous) }
+        let missing = try ChatLocalComputer.parse(toolName: ChatLocalComputer.editFileTool, arguments: ["path": file, "old_text": "three", "new_text": "3"])
+        #expect(throws: ChatLocalComputer.RequestError.self) { try ChatLocalComputer.approval(for: missing) }
+        let secret = try ChatLocalComputer.parse(toolName: ChatLocalComputer.writeFileTool, arguments: ["path": folder.appendingPathComponent(".env").path, "content": "K=1"])
+        #expect(throws: ChatLocalComputer.RequestError.self) { try ChatLocalComputer.approval(for: secret) }
+        let all = try ChatLocalComputer.parse(toolName: ChatLocalComputer.editFileTool, arguments: ["path": file, "old_text": "two", "new_text": "2", "replace_all": true])
+        let card = try #require(try ChatLocalComputer.approval(for: all))
+        #expect(card.note?.contains("2 places") == true)
+        #expect(card.preview.map(\.mark) == [.removed, .added])
     }
 }

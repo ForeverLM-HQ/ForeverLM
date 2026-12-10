@@ -36,7 +36,99 @@ final class StudioChatLocalComputer: ChatLocalComputerRunner, @unchecked Sendabl
             return await git(repository, arguments: arguments)
         case let .githubCLI(arguments, directory):
             return await githubCLI(arguments, directory: directory)
+        case let .writeFile(path, content):
+            return await Task.detached(priority: .userInitiated) { [self] in
+                writeFile(path, content: content)
+            }.value
+        case let .editFile(path, oldText, newText, replaceAll):
+            return await Task.detached(priority: .userInitiated) { [self] in
+                editFile(path, oldText: oldText, newText: newText, replaceAll: replaceAll)
+            }.value
+        case let .shell(command, directory, timeoutSeconds, _):
+            return await shell(command, directory: directory, timeoutSeconds: timeoutSeconds)
         }
+    }
+
+    // MARK: Changes (each allowed by the learner first)
+
+    private func writeFile(_ path: String, content: String) -> ChatLocalComputer.Outcome {
+        let real = ChatLocalComputer.realPath(path)
+        if ChatLocalComputer.isWithheld(real, home: home) || ChatLocalComputer.isWithheld(path, home: home) {
+            return failure(ChatLocalComputer.withheldMessage(path))
+        }
+        let existed = fileManager.fileExists(atPath: real)
+        do {
+            try fileManager.createDirectory(atPath: (real as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try Data(content.utf8).write(to: URL(fileURLWithPath: real), options: .atomic)
+        } catch {
+            return failure("\(path) could not be written: \(error.localizedDescription)")
+        }
+        let lines = content.split(separator: "\n", omittingEmptySubsequences: false).count
+        return ChatLocalComputer.Outcome(text: "\(existed ? "Replaced" : "Created") \(displayPath(real)) (\(lines) lines, \(Self.size(content.utf8.count))).", isError: false)
+    }
+
+    private func editFile(_ path: String, oldText: String, newText: String, replaceAll: Bool) -> ChatLocalComputer.Outcome {
+        let real = ChatLocalComputer.realPath(path)
+        if ChatLocalComputer.isWithheld(real, home: home) || ChatLocalComputer.isWithheld(path, home: home) {
+            return failure(ChatLocalComputer.withheldMessage(path))
+        }
+        guard let data = fileManager.contents(atPath: real) else {
+            return failure("\(path) could not be read.")
+        }
+        let text = String(decoding: data, as: UTF8.self)
+        let count = ChatLocalComputer.occurrences(of: oldText, in: text)
+        guard count > 0 else {
+            return failure("old_text is no longer in \(path); the file changed since it was read. Read it again.")
+        }
+        guard count == 1 || replaceAll else {
+            return failure("old_text now occurs \(count) times in \(path). Read it again and include more context.")
+        }
+        let updated = replaceAll
+            ? text.replacingOccurrences(of: oldText, with: newText)
+            : text.replacingCharacters(in: text.range(of: oldText)!, with: newText)
+        do {
+            try Data(updated.utf8).write(to: URL(fileURLWithPath: real), options: .atomic)
+        } catch {
+            return failure("\(path) could not be written: \(error.localizedDescription)")
+        }
+        return ChatLocalComputer.Outcome(text: "Edited \(displayPath(real)): \(count) replacement\(count == 1 ? "" : "s").", isError: false)
+    }
+
+    private func shell(_ command: String, directory: String?, timeoutSeconds: Int) async -> ChatLocalComputer.Outcome {
+        var folder = home
+        if let directory {
+            switch checkedRealPath(directory) {
+            case .failure(let outcome): return outcome
+            case .success(let value): folder = isDirectory(value) ? value : (value as NSString).deletingLastPathComponent
+            }
+        }
+        // A login shell, so the learner's PATH and tools are there as in
+        // Terminal; stdin is empty, so a prompt fails instead of waiting.
+        let result = await CodeProcess.run(
+            executable: "/bin/zsh",
+            arguments: ["-l", "-c", command],
+            environment: commandEnvironment(extra: [
+                "GIT_TERMINAL_PROMPT": "0", "GH_PROMPT_DISABLED": "1", "PAGER": "cat", "GIT_PAGER": "cat",
+                "NO_COLOR": "1", "CI": "1", "SHELL": "/bin/zsh",
+            ]),
+            directory: folder,
+            timeout: TimeInterval(timeoutSeconds),
+            captureLimit: 2_000_000
+        )
+        if let launchError = result.launchError { return failure("The command could not start: \(launchError)") }
+        if result.cancelled { return failure("The command was stopped.") }
+        let stdout = result.stdout
+        let stderr = result.stderr.trimmingCharacters(in: .whitespacesAndNewlines)
+        var text = "$ \(command)\n(in \(displayPath(folder)))\n"
+        if !stdout.isEmpty { text += ChatLocalComputer.capped(stdout, limit: 40_000, hint: "Pipe the output through head or tail, or write it to a file and read it.") }
+        if !stderr.isEmpty { text += (stdout.isEmpty ? "" : "\n") + "[stderr]\n" + ChatLocalComputer.capped(stderr, limit: 12_000, hint: "Narrow the command.") }
+        if stdout.isEmpty, stderr.isEmpty { text += "(printed nothing)" }
+        if result.timedOut {
+            return ChatLocalComputer.Outcome(text: text + "\n[stopped after \(timeoutSeconds) seconds]", isError: true)
+        }
+        let status = result.status.map(String.init) ?? "signal"
+        text += "\n[exit status \(status)]"
+        return ChatLocalComputer.Outcome(text: text, isError: result.status != 0)
     }
 
     // MARK: Paths

@@ -163,6 +163,13 @@ final class ReviewSessionManager {
     /// no Mac to read; the tools are then not offered.
     @ObservationIgnored let localComputer: ChatLocalComputerRunner?
 
+    /// A file change or command the chat is waiting for the learner to allow,
+    /// shown as a card above the composer. Nil when nothing waits.
+    var pendingLocalApproval: ChatLocalComputer.Approval?
+    @ObservationIgnored var localApprovalContinuation: CheckedContinuation<ChatLocalComputer.ApprovalAnswer, Never>?
+    /// What the learner allowed for the rest of a chat, by session key.
+    @ObservationIgnored var localApprovalGrants: [String: Set<ChatLocalComputer.ApprovalKind>] = [:]
+
     /// Names the chat's working folder until the chat has a session id.
     @ObservationIgnored let codeFallbackKey = UUID().uuidString
     var sessionID: String?

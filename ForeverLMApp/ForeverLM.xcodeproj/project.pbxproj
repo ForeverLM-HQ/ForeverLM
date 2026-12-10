@@ -2135,6 +2135,7 @@
 		E1C3B6E0A7BBF9AB7314B4BC /* Schema154Fixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19A4D4779A852E865B609D98 /* Schema154Fixture.swift */; };
 		E1CF736FDFA9682AA52D8D00 /* SourceEmbeddingText.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA3A4D10E2BD7CD378C7C71B /* SourceEmbeddingText.swift */; };
 		E1E26BE389B81E0A09CA9C04 /* MobileCourseModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 721DF48C1D5688FE6BAF959B /* MobileCourseModelTests.swift */; };
+		E1EFE1F71441E17070528807 /* ChatLocalApprovalCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = B79C49B2CDF0F542A7FB51CD /* ChatLocalApprovalCard.swift */; };
 		E1F887DD96ACAC9C81F95281 /* PurgeHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5829D2F09E89AE7F1EE77330 /* PurgeHandler.swift */; };
 		E21287595BA7CB187229DE51 /* MCPTools+VoiceSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 945F0042A16B748CB8BAB445 /* MCPTools+VoiceSettings.swift */; };
 		E24680DA34B4E4152D6B49C5 /* YouTubeTranscriptCheckService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 905EDD39C2924CA211E7D030 /* YouTubeTranscriptCheckService.swift */; };
@@ -4103,6 +4104,7 @@
 		B7672C2CFF8B7FC4254278AD /* KnowledgeStore+Schema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeStore+Schema.swift"; sourceTree = "<group>"; };
 		B7838E4890EF7F813B72C009 /* MemoryTutorModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryTutorModels.swift; sourceTree = "<group>"; };
 		B79A570163C9C71DEBCD129D /* EPUBParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EPUBParser.swift; sourceTree = "<group>"; };
+		B79C49B2CDF0F542A7FB51CD /* ChatLocalApprovalCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatLocalApprovalCard.swift; sourceTree = "<group>"; };
 		B7BE63333ECF50CEC750FF8E /* MCPTools+SourceEdits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+SourceEdits.swift"; sourceTree = "<group>"; };
 		B7CD16CF9351AEE0B0EC0FC8 /* SettingsVideoGeneration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsVideoGeneration.swift; sourceTree = "<group>"; };
 		B7FFB7D69C08BC08BA20334C /* MobileWalkthroughDeckView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileWalkthroughDeckView.swift; sourceTree = "<group>"; };
@@ -6255,6 +6257,7 @@
 				EF41CE175B44BE170256E8B6 /* ChatContextGauge.swift */,
 				F7F3D4EE58927550555608B8 /* ChatFind.swift */,
 				A78B7B7ACCB3684DD297F742 /* ChatImageLightbox.swift */,
+				B79C49B2CDF0F542A7FB51CD /* ChatLocalApprovalCard.swift */,
 				3D34F2C0FF266F5E6406C58B /* ChatLongUserMessage.swift */,
 				E83CE0AFCDD733CEB8955584 /* ChatMarkdownView.swift */,
 				018F48F0C195488751FC33C8 /* ChatOpenPanes+Studio.swift */,
@@ -9057,6 +9060,7 @@
 				97DF55F5A88B29A9AAB6ED8E /* ChatImageLightbox.swift in Sources */,
 				C8E0373E8B4204338528E296 /* ChatImagePreparation.swift in Sources */,
 				68506584A877C0501B43657C /* ChatKindClassifier.swift in Sources */,
+				E1EFE1F71441E17070528807 /* ChatLocalApprovalCard.swift in Sources */,
 				7CE44228CFF520EEC3478852 /* ChatLocalComputer.swift in Sources */,
 				D060B400EE00C981D4F77091 /* ChatLongUserMessage.swift in Sources */,
 				C02B640A98E7D2F50317AFCE /* ChatMarkdownView.swift in Sources */,

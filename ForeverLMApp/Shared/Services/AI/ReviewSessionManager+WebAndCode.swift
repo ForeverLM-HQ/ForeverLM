@@ -34,8 +34,56 @@ extension ReviewSessionManager {
         } catch {
             return AppToolResult(text: "Error: \(error.localizedDescription)", isError: true)
         }
+        if let kind = request.approvalKind {
+            let approval: ChatLocalComputer.Approval?
+            do {
+                approval = try ChatLocalComputer.approval(for: request)
+            } catch {
+                return AppToolResult(text: "Error: \(error.localizedDescription)", isError: true)
+            }
+            let key = sessionID ?? codeFallbackKey
+            if let approval, localApprovalGrants[key]?.contains(kind) != true {
+                switch await awaitLocalApproval(approval) {
+                case .deny:
+                    return AppToolResult(text: ChatLocalComputer.declinedMessage(kind), isError: true)
+                case .allowForChat:
+                    localApprovalGrants[key, default: []].insert(kind)
+                case .allowOnce:
+                    break
+                }
+            }
+            if Task.isCancelled {
+                return AppToolResult(text: "Error: The chat was stopped before this ran.", isError: true)
+            }
+        }
         let outcome = await localComputer.run(request)
         return AppToolResult(text: outcome.text, isError: outcome.isError)
+    }
+
+    /// Shows the card and waits for the learner's answer. Stopping the reply
+    /// answers Deny, so a stopped chat never leaves a change waiting.
+    private func awaitLocalApproval(_ approval: ChatLocalComputer.Approval) async -> ChatLocalComputer.ApprovalAnswer {
+        if Task.isCancelled { return .deny }
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { (continuation: CheckedContinuation<ChatLocalComputer.ApprovalAnswer, Never>) in
+                localApprovalContinuation?.resume(returning: .deny)
+                localApprovalContinuation = continuation
+                pendingLocalApproval = approval
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.answerLocalApproval(.deny) }
+        }
+    }
+
+    /// The learner's answer on the card (or Deny, when the reply is stopped).
+    func answerLocalApproval(_ answer: ChatLocalComputer.ApprovalAnswer) {
+        guard let continuation = localApprovalContinuation else {
+            pendingLocalApproval = nil
+            return
+        }
+        localApprovalContinuation = nil
+        pendingLocalApproval = nil
+        continuation.resume(returning: answer)
     }
 
     /// Keeps the pictures a script saved, off the main actor. A script that

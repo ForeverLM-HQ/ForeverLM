@@ -41,6 +41,14 @@ extension InternalReviewPanelContent {
     /// (`ChatComposerStack`).
     var inputBar: some View {
         VStack(spacing: 6) {
+            // A file change or command the chat asked for waits here until
+            // the learner allows or denies it (`ChatLocalComputer`).
+            if let approval = manager.pendingLocalApproval {
+                ChatLocalApprovalCard(approval: approval) { answer in
+                    manager.answerLocalApproval(answer)
+                }
+                .transition(.opacity.combined(with: .move(edge: .bottom)))
+            }
             // Messages sent while a reply is being written wait above the
             // composer, as Codex's queue does, until the turn ends and they go.
             if !manager.queuedFollowUps.isEmpty {
@@ -55,6 +63,7 @@ extension InternalReviewPanelContent {
             composerStack
         }
         .animation(.easeOut(duration: 0.15), value: manager.queuedFollowUps.map(\.id))
+        .animation(.easeOut(duration: 0.15), value: manager.pendingLocalApproval?.id)
     }
 
     private var composerStack: some View {

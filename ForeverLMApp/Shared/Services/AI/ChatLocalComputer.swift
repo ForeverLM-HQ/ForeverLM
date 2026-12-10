@@ -15,8 +15,11 @@ import Foundation
 ///
 /// They are chat-native, like `run_code`, and never MCP tools: a connector
 /// reaches ForeverLM from other machines through the gateway, and a whole disk
-/// is not something to publish there. Everything here reads; nothing writes a
-/// file, moves a ref, or sends anything to GitHub. Credential stores stay
+/// is not something to publish there. The reads run at once. Writing a file,
+/// editing one, and running a shell command (product owner, 2026-12-10: "Yes,
+/// add them") each wait for the learner to allow them on a card above the
+/// composer (`Approval`), once or for the rest of the chat; git and gh stay
+/// read-only, and a change on GitHub goes through `run_shell`. Credential stores stay
 /// withheld even from a read (SSH and GPG keys, keychains, cloud and GitHub
 /// tokens, `.env` files, browser profiles), because a page the chat read can
 /// steer it, and the chat can reach the web.
@@ -30,8 +33,14 @@ enum ChatLocalComputer {
     static let searchFilesTool = "search_local_files"
     static let gitTool = "run_git"
     static let githubCLITool = "run_github_cli"
+    static let writeFileTool = "write_local_file"
+    static let editFileTool = "edit_local_file"
+    static let shellTool = "run_shell"
 
-    static let toolNames: Set<String> = [listFolderTool, readFileTool, searchFilesTool, gitTool, githubCLITool]
+    static let toolNames: Set<String> = [
+        listFolderTool, readFileTool, searchFilesTool, gitTool, githubCLITool,
+        writeFileTool, editFileTool, shellTool,
+    ]
 
     static func isTool(_ name: String) -> Bool { toolNames.contains(name) }
 
@@ -50,6 +59,10 @@ enum ChatLocalComputer {
     /// keeps its start and says how to narrow the command.
     static let outputCharacterLimit = 60_000
     static let commandTimeoutSeconds: TimeInterval = 60
+    static let defaultShellTimeoutSeconds = 120
+    static let maxShellTimeoutSeconds = 600
+    /// The most a written file may hold.
+    static let maxWriteBytes = 10 * 1_048_576
 
     /// Folders a listing or search shows but never walks into: generated,
     /// vendored or version-control trees that drown what the learner wrote.
@@ -66,6 +79,18 @@ enum ChatLocalComputer {
         case search(path: String, pattern: String, glob: String?, ignoreCase: Bool, limit: Int)
         case git(repository: String, arguments: [String])
         case githubCLI(arguments: [String], directory: String?)
+        case writeFile(path: String, content: String)
+        case editFile(path: String, oldText: String, newText: String, replaceAll: Bool)
+        case shell(command: String, directory: String?, timeoutSeconds: Int, summary: String?)
+
+        /// What the learner is asked before this runs, or nil for a read.
+        var approvalKind: ApprovalKind? {
+            switch self {
+            case .writeFile, .editFile: return .fileChange
+            case .shell: return .shell
+            default: return nil
+            }
+        }
     }
 
     struct Outcome: Equatable, Sendable {
@@ -108,6 +133,36 @@ enum ChatLocalComputer {
             let gitArguments = try stringArray(arguments["arguments"], tool: gitTool)
             try validateGitArguments(gitArguments)
             return .git(repository: repository, arguments: gitArguments)
+        case writeFileTool:
+            let path = try resolvedPath(arguments["path"] as? String, home: home, defaultingToHome: false)
+            guard let content = arguments["content"] as? String else {
+                throw RequestError("write_local_file needs content: the file's whole text.")
+            }
+            guard content.utf8.count <= maxWriteBytes else {
+                throw RequestError("write_local_file writes at most \(maxWriteBytes / 1_048_576) MB.")
+            }
+            return .writeFile(path: path, content: content)
+        case editFileTool:
+            let path = try resolvedPath(arguments["path"] as? String, home: home, defaultingToHome: false)
+            guard let oldText = arguments["old_text"] as? String, !oldText.isEmpty else {
+                throw RequestError("edit_local_file needs old_text: the exact text to replace, copied from read_local_file without its line numbers.")
+            }
+            guard let newText = arguments["new_text"] as? String else {
+                throw RequestError("edit_local_file needs new_text: the text to put in its place (empty to delete it).")
+            }
+            guard oldText != newText else {
+                throw RequestError("old_text and new_text are the same; there is nothing to change.")
+            }
+            return .editFile(path: path, oldText: oldText, newText: newText, replaceAll: (arguments["replace_all"] as? Bool) ?? false)
+        case shellTool:
+            guard let command = trimmed(arguments["command"] as? String) else {
+                throw RequestError("run_shell needs command: the shell command line to run.")
+            }
+            let directory = try trimmed(arguments["directory"] as? String).map {
+                try resolvedPath($0, home: home, defaultingToHome: false)
+            }
+            let timeout = min(max(intArgument(arguments["timeout_seconds"]) ?? defaultShellTimeoutSeconds, 1), maxShellTimeoutSeconds)
+            return .shell(command: command, directory: directory, timeoutSeconds: timeout, summary: trimmed(arguments["description"] as? String))
         case githubCLITool:
             let ghArguments = try stringArray(arguments["arguments"], tool: githubCLITool)
             try validateGitHubCLIArguments(ghArguments)
@@ -393,6 +448,134 @@ enum ChatLocalComputer {
         }
     }
 
+    // MARK: Asking the learner
+
+    /// The two things the learner allows, each once or for the rest of a chat.
+    enum ApprovalKind: String, Equatable, Hashable, Sendable {
+        case fileChange
+        case shell
+
+        var allowForChatLabel: String {
+            switch self {
+            case .fileChange: return "Allow file changes in this chat"
+            case .shell: return "Allow commands in this chat"
+            }
+        }
+    }
+
+    enum ApprovalAnswer: Equatable, Sendable {
+        case allowOnce
+        case allowForChat
+        case deny
+    }
+
+    /// One line of what the learner is shown: unchanged, removed or added.
+    struct PreviewLine: Equatable, Sendable, Identifiable {
+        enum Mark: Equatable, Sendable { case context, removed, added }
+        let id: Int
+        let mark: Mark
+        let text: String
+    }
+
+    /// What the chat asks to do, as the card above the composer shows it.
+    struct Approval: Equatable, Sendable, Identifiable {
+        let id = UUID()
+        let kind: ApprovalKind
+        /// "Run a command", "Edit a file", "Create a file", "Replace a file".
+        let title: String
+        /// The command, or the file's path as the learner would write it.
+        let subject: String
+        /// One line under the subject: the folder a command runs in, or what a write does.
+        let note: String?
+        let preview: [PreviewLine]
+        /// Lines left out of `preview`.
+        let previewOmitted: Int
+    }
+
+    /// Lines a card shows before it says how many more there are.
+    static let maxPreviewLines = 60
+
+    /// Checks a change before the learner is asked, so an approved change
+    /// does not then fail on a path that was always going to refuse it, and
+    /// says what the card shows. Nil for a read.
+    static func approval(for request: Request, home: String = NSHomeDirectory()) throws -> Approval? {
+        switch request {
+        case let .writeFile(path, content):
+            let real = realPath(path)
+            if isWithheld(real, home: home) || isWithheld(path, home: home) { throw RequestError(withheldMessage(path)) }
+            var directory: ObjCBool = false
+            let exists = FileManager.default.fileExists(atPath: real, isDirectory: &directory)
+            if exists, directory.boolValue { throw RequestError("\(path) is a folder; write_local_file writes a file.") }
+            let lines = content.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+            let shown = Array(lines.prefix(maxPreviewLines)).enumerated().map { PreviewLine(id: $0.offset, mark: .added, text: $0.element) }
+            let note = exists
+                ? "Replaces the whole file with \(lines.count) line\(lines.count == 1 ? "" : "s")."
+                : "A new file of \(lines.count) line\(lines.count == 1 ? "" : "s")."
+            return Approval(kind: .fileChange, title: exists ? "Replace a file" : "Create a file", subject: displayPath(path, home: home),
+                            note: note, preview: shown, previewOmitted: max(0, lines.count - shown.count))
+        case let .editFile(path, oldText, newText, replaceAll):
+            let real = realPath(path)
+            if isWithheld(real, home: home) || isWithheld(path, home: home) { throw RequestError(withheldMessage(path)) }
+            guard let data = FileManager.default.contents(atPath: real) else {
+                throw RequestError("\(path) could not be read. Create a new file with write_local_file instead.")
+            }
+            let text = String(decoding: data, as: UTF8.self)
+            let count = occurrences(of: oldText, in: text)
+            guard count > 0 else {
+                throw RequestError("old_text is not in \(path). Read the file again with read_local_file and copy the text exactly, without line numbers.")
+            }
+            guard count == 1 || replaceAll else {
+                throw RequestError("old_text occurs \(count) times in \(path). Include more of the surrounding lines so it is unique, or set replace_all to change every one.")
+            }
+            var preview: [PreviewLine] = []
+            for line in oldText.split(separator: "\n", omittingEmptySubsequences: false) {
+                preview.append(PreviewLine(id: preview.count, mark: .removed, text: String(line)))
+            }
+            for line in newText.split(separator: "\n", omittingEmptySubsequences: false) where !newText.isEmpty {
+                preview.append(PreviewLine(id: preview.count, mark: .added, text: String(line)))
+            }
+            let shown = Array(preview.prefix(maxPreviewLines))
+            return Approval(kind: .fileChange, title: "Edit a file", subject: displayPath(path, home: home),
+                            note: count > 1 ? "Changes all \(count) places this text appears." : nil,
+                            preview: shown, previewOmitted: preview.count - shown.count)
+        case let .shell(command, directory, _, summary):
+            let folder = directory.map { displayPath($0, home: home) } ?? "~"
+            let note = [summary, "In \(folder)"].compactMap { $0 }.joined(separator: " · ")
+            return Approval(kind: .shell, title: "Run a command", subject: command, note: note, preview: [], previewOmitted: 0)
+        default:
+            return nil
+        }
+    }
+
+    /// Non-overlapping occurrences of `needle` in `text`.
+    static func occurrences(of needle: String, in text: String) -> Int {
+        guard !needle.isEmpty else { return 0 }
+        return text.components(separatedBy: needle).count - 1
+    }
+
+    /// The path with its symlinks resolved, `/private` kept; the path itself
+    /// when it does not exist yet, with its nearest existing parent resolved.
+    static func realPath(_ path: String) -> String {
+        var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
+        if realpath(path, &buffer) != nil { return String(cString: buffer) }
+        let parent = (path as NSString).deletingLastPathComponent
+        guard parent != path, !parent.isEmpty else { return path }
+        return (realPath(parent) as NSString).appendingPathComponent((path as NSString).lastPathComponent)
+    }
+
+    static func displayPath(_ path: String, home: String) -> String {
+        path == home ? "~" : path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
+    }
+
+    static func declinedMessage(_ kind: ApprovalKind) -> String {
+        switch kind {
+        case .fileChange:
+            return "The learner declined this file change, so nothing was written. Do not try it another way; ask what they would like instead."
+        case .shell:
+            return "The learner declined this command, so it did not run. Do not try it another way; ask what they would like instead."
+        }
+    }
+
     // MARK: Results
 
     /// The start of a long output and a line saying how much was left out.
@@ -411,14 +594,21 @@ enum ChatLocalComputer {
         case searchFilesTool: return "Searched files"
         case gitTool: return "Ran git"
         case githubCLITool: return "Read GitHub"
+        case writeFileTool: return "Wrote file"
+        case editFileTool: return "Edited file"
+        case shellTool: return "Ran command"
         default: return nil
         }
     }
 
     static func activityDetail(toolName: String, arguments: [String: Any]) -> String? {
         switch toolName {
-        case listFolderTool, readFileTool:
+        case listFolderTool, readFileTool, writeFileTool, editFileTool:
             return shortPath(arguments["path"] as? String)
+        case shellTool:
+            if let summary = trimmed(arguments["description"] as? String) { return summary }
+            guard let command = trimmed(arguments["command"] as? String) else { return nil }
+            return command.count > 60 ? String(command.prefix(59)) + "…" : command
         case searchFilesTool:
             guard let pattern = trimmed(arguments["pattern"] as? String) else { return shortPath(arguments["path"] as? String) }
             if let folder = shortPath(arguments["path"] as? String) { return "\"\(pattern)\" in \(folder)" }
@@ -547,6 +737,52 @@ enum ChatLocalComputer {
                         "directory": ["type": "string", "description": "A local clone to run in, so gh knows the repository without -R."],
                     ] as [String: Any],
                     "required": ["arguments"],
+                ]
+            ),
+            AIToolSpec(
+                name: writeFileTool,
+                description: """
+                Create a file on the learner's Mac, or replace one with new text. The learner sees the file's path and text and must allow it before anything is written, so call it once with the finished content rather than in pieces. Folders on the way are made. To change part of an existing file, use edit_local_file instead, which shows only what changes. Paths are absolute or start with ~/. Credential files are withheld and never written.
+                """,
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "path": ["type": "string", "description": "The file to write, such as ~/Developer/GitHub/project/notes.md."],
+                        "content": ["type": "string", "description": "The file's whole text."],
+                    ] as [String: Any],
+                    "required": ["path", "content"],
+                ]
+            ),
+            AIToolSpec(
+                name: editFileTool,
+                description: """
+                Change part of a text file on the learner's Mac by replacing exact text. Read the file with read_local_file first and copy old_text exactly as it appears, without line numbers, with enough surrounding lines that it occurs once (or set replace_all). The learner sees the lines removed and added and must allow the change before it is written. Make one focused change per call.
+                """,
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "path": ["type": "string", "description": "The file to change."],
+                        "old_text": ["type": "string", "description": "The exact text to replace."],
+                        "new_text": ["type": "string", "description": "The text to put in its place; empty deletes old_text."],
+                        "replace_all": ["type": "boolean", "description": "Replace every occurrence instead of requiring exactly one."],
+                    ] as [String: Any],
+                    "required": ["path", "old_text", "new_text"],
+                ]
+            ),
+            AIToolSpec(
+                name: shellTool,
+                description: """
+                Run a shell command on the learner's Mac (zsh, as in Terminal, with their PATH) and get what it printed: build or test a project, run a script, install a package, move files, commit with git. The learner sees the exact command and the folder and must allow it before it runs, so prefer the read tools (list_local_folder, read_local_file, search_local_files, run_git, run_github_cli) for looking around, and keep to one clear command per call. It cannot read input: pass flags that skip prompts. It stops after timeout_seconds. Never use it to read or send credentials (keys, tokens, .env files, keychains).
+                """,
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "command": ["type": "string", "description": "The command line, such as npm test or python3 scripts/export.py --out data.json."],
+                        "directory": ["type": "string", "description": "The folder to run in (default the learner's home)."],
+                        "timeout_seconds": ["type": "integer", "minimum": 1, "maximum": maxShellTimeoutSeconds, "description": "Seconds before it is stopped (default \(defaultShellTimeoutSeconds), at most \(maxShellTimeoutSeconds))."],
+                        "description": ["type": "string", "description": "Five words or fewer saying what the command does, shown to the learner."],
+                    ] as [String: Any],
+                    "required": ["command"],
                 ]
             ),
         ]

@@ -427,6 +427,7 @@ extension ReviewSessionManager {
         pendingModelRestart = false
         userStoppedGeneration = true
         activeGenerationTask?.cancel()
+        answerLocalApproval(.deny)
     }
 
     /// Whether the running turn can be asked again from the start: it has
