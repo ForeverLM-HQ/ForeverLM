@@ -125,7 +125,16 @@ extension MCPDataStore {
             let basis = linkNamesEpisode ? " (the episode its Apple Podcasts link names)" : ""
             return "Found podcast match for '\(article.title)': \(found)\(basis). Confirm or reject with resolve_podcast_match."
         case .alreadyInLibrary(let title):
-            return "Found \(found), but the library already holds it as \"\(title)\"; '\(article.title)' was marked as that duplicate."
+            // The copy that was already there is where the work has to go on,
+            // so it is named: a title alone leaves the caller with a row it
+            // cannot reach — and when that copy has no transcript yet, matching
+            // it is the next step, not giving up on the episode.
+            let held = try? store.loadActiveSources().first { $0.id != id && $0.title == title }
+            let names = held.map { " (id: \($0.id), \($0.state.rawValue))" } ?? ""
+            let next = (held?.content ?? "").isEmpty
+                ? " That copy has no transcript yet: call find_podcast_match with its id to fetch one."
+                : ""
+            return "Found \(found), but the library already holds it as \"\(title)\"\(names); '\(article.title)' was marked as that duplicate.\(next)"
         case .sourceGone:
             throw MCPError.notFound("Source not found in the open library: \(id)")
         }
