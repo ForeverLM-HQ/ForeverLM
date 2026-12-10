@@ -1319,15 +1319,14 @@ extension StudioViewModel {
     /// name says, Zoom writes the converted media into the same folder, and
     /// the watcher then files and transcribes it. When ForeverLM may use
     /// Accessibility it answers Zoom's "Files from unknown sources" dialog
-    /// itself; when it may not, this click is where macOS asks, and the
+    /// itself; when it may not, this click opens the drag card, and the
     /// learner answers Zoom this once. False when nothing on this Mac opens
     /// `.zoom` files.
     @MainActor
     @discardableResult
     func convertZoomLocalRecordingInZoom(_ recording: ZoomLocalRecordingAwaitingConversion) -> Bool {
         if !AXIsProcessTrusted() {
-            let prompt = kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String
-            _ = AXIsProcessTrustedWithOptions([prompt: true] as CFDictionary)
+            FrontWindowReader.requestTrust()
         }
         return Self.openZoomLocalRecordingInZoom(recording.folder, activate: true)
     }

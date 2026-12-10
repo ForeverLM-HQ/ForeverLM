@@ -263,7 +263,7 @@ struct SettingsDaySection: View {
                         get: { nudgesBackOnTrack },
                         set: { on in
                             FocusWatch.setEnabled(on)
-                            // macOS's prompt, which offers System Settings.
+                            // The drag card over the list. Already granted, nothing.
                             if on { FrontWindowReader.requestTrust() }
                         }
                     ))
@@ -271,8 +271,8 @@ struct SettingsDaySection: View {
                     .toggleStyle(.switch)
                     .accessibilityIdentifier("settings.general.nudgeBackOnTrack")
                 }
-                if nudgesBackOnTrack, focusWatcher.status == .needsAccessibility, let url = FrontWindowReader.systemSettingsURL {
-                    Button("Allow Accessibility…") { NSWorkspace.shared.open(url) }
+                if nudgesBackOnTrack, focusWatcher.status == .needsAccessibility {
+                    Button(MacPrivacyGrant.deviceControl.allowButtonTitle) { FrontWindowReader.requestTrust() }
                         .buttonStyle(.hoverWash)
                         .font(.system(size: 11))
                         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -286,7 +286,7 @@ struct SettingsDaySection: View {
                         get: { readsWindowToo },
                         set: { on in
                             FocusWatch.setReadsScreen(on)
-                            // macOS's prompt, shown once.
+                            // The drag card over Screen & System Audio Recording.
                             if on, !FocusScreenReader.isAllowed { FocusScreenReader.requestAccess() }
                         }
                     ))
@@ -295,8 +295,8 @@ struct SettingsDaySection: View {
                     .disabled(!nudgesBackOnTrack)
                     .accessibilityIdentifier("settings.general.nudgeReadsScreen")
                 }
-                if nudgesBackOnTrack, readsWindowToo, focusWatcher.screenReadingBlocked, let url = FocusScreenReader.systemSettingsURL {
-                    Button("Allow Screen Recording…") { NSWorkspace.shared.open(url) }
+                if nudgesBackOnTrack, readsWindowToo, focusWatcher.screenReadingBlocked {
+                    Button(MacPrivacyGrant.screenRecording.allowButtonTitle) { FocusScreenReader.requestAccess() }
                         .buttonStyle(.hoverWash)
                         .font(.system(size: 11))
                         .frame(maxWidth: .infinity, alignment: .trailing)

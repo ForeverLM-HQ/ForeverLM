@@ -46,7 +46,7 @@ final class FocusWatcher {
             case .off: return "Off."
             case .waiting: return "On; it watches while a bout runs or a block of your own is on the calendar."
             case .watching(let goal): return "Watching what is in front against “\(goal)”."
-            case .needsAccessibility: return "Needs Accessibility, in System Settings › Privacy & Security, to read window titles and pages."
+            case .needsAccessibility: return "Needs \(MacPrivacyGrant.deviceControlPaneName), in System Settings › Privacy & Security, to read window titles and pages."
             case .judgeUnavailable(let reason): return reason
             }
         }

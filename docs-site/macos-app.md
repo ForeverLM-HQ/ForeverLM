@@ -72,4 +72,4 @@ You can also use [in-app Chat](/in-app-chat) when you want to stay inside Foreve
 - **Ask** opens the chat beside the pane with the meeting in it. Every message you send reads everything said so far and the words on each slide, so you can ask "what paper did they just mention?" while the call is still on. To have the chat look at a slide itself, ask about it ("what's on slide 4?").
 - **Stop** saves the meeting. It is a meeting like any other under Meetings, in the series named after it, with its transcript and slides, and it is saved as you go, so quitting by accident keeps what was heard.
 
-The first time, macOS asks to allow ForeverLM under **Screen & System Audio Recording** and to use the microphone, and the speech model downloads once. Live meetings need macOS 26 or later, and run only on the Mac.
+The first time, ForeverLM opens System Settings and a card you drag into **Screen & System Audio Recording**, macOS asks to use the microphone, and the speech model downloads once. Live meetings need macOS 26 or later, and run only on the Mac.

@@ -94,6 +94,11 @@ final class LiveMeetingController {
         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return }
         reset()
+        guard FocusScreenReader.isAllowed else {
+            FocusScreenReader.requestAccess()
+            fail(LiveMeetingError.screenRecordingDenied.localizedDescription)
+            return
+        }
         self.vm = vm
         self.title = title
         phase = .starting
@@ -143,6 +148,9 @@ final class LiveMeetingController {
             await vm.refreshArticles()
             sourceID = nil
             groupID = nil
+            if error as? LiveMeetingError == .screenRecordingDenied {
+                FocusScreenReader.requestAccess()
+            }
             fail(error.localizedDescription)
             return
         }

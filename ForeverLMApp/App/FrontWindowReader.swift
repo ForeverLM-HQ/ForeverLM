@@ -10,19 +10,19 @@ import ApplicationServices
 /// within `messagingTimeout` or not at all.
 enum FrontWindowReader {
     /// Accessibility is granted to ForeverLM. Only the learner can grant it,
-    /// in System Settings › Privacy & Security › Accessibility.
+    /// by dragging ForeverLM into System Settings › Privacy & Security
+    /// › Device Control and Data Access (Accessibility before macOS 27).
     static var isTrusted: Bool { AXIsProcessTrusted() }
 
-    /// Asks macOS to show its Accessibility prompt, which offers to open
-    /// System Settings. Shows nothing once granted.
+    /// Opens System Settings and the drag card, unless Accessibility is
+    /// already on. The system alert never adds ForeverLM to the list.
+    @MainActor
     @discardableResult
     static func requestTrust() -> Bool {
-        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        return AXIsProcessTrustedWithOptions(options)
+        if isTrusted { return true }
+        MacPrivacyGrantPanel.shared.present(.deviceControl)
+        return false
     }
-
-    /// System Settings › Privacy & Security › Accessibility.
-    static let systemSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
 
     static let messagingTimeout: Float = 0.25
 

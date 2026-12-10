@@ -23,7 +23,7 @@ enum LiveMeetingError: LocalizedError, Equatable {
         case .needsNewerMacOS:
             return "A live meeting needs macOS 26 or later."
         case .screenRecordingDenied:
-            return "Allow ForeverLM under Screen & System Audio Recording in System Settings, then start again."
+            return "Drag ForeverLM into Screen & System Audio Recording, then start again."
         case .noDisplay:
             return "No display to record the call's sound from."
         case .languageUnsupported(let identifier):

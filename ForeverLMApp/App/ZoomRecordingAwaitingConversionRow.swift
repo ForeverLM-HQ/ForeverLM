@@ -5,8 +5,8 @@ import AppKit
 /// One Zoom recording on this Mac that only Zoom can convert, with the two
 /// things the learner can say about it. **Convert in Zoom** is their own
 /// double-click made once — Zoom converts once its unknown-source dialog is
-/// answered, by ForeverLM when it may use Accessibility (macOS asks at the
-/// first click when it may not), and the watcher files and transcribes the
+/// answered, by ForeverLM when it may use Accessibility (the drag card opens
+/// at the first click when it may not), and the watcher files and transcribes the
 /// result; **Ignore** leaves the
 /// recording in the folder and takes it off the tab, for a meeting that did
 /// not happen. Shared by the Meetings tab, which shows the ones not ignored,
@@ -58,7 +58,7 @@ struct ZoomRecordingAwaitingConversionRow: View {
         if vm.convertZoomLocalRecordingInZoom(recording) {
             vm.showToast(AXIsProcessTrusted()
                 ? "Zoom is converting the recording. ForeverLM files and transcribes it when Zoom is done."
-                : "Allow ForeverLM under Accessibility and it answers Zoom's question about unknown sources for you.")
+                : "Zoom is opening the recording. Drag ForeverLM into the list and it answers Zoom's question.")
         } else {
             vm.showToast("Nothing on this Mac opens Zoom recordings. Convert it from Zoom's Recorded tab instead.")
         }

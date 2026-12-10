@@ -26,12 +26,16 @@ enum FocusScreenReader {
     /// macOS lets ForeverLM capture the screen. Cheap: no prompt.
     static var isAllowed: Bool { CGPreflightScreenCaptureAccess() }
 
-    /// Shows macOS's Screen Recording prompt, once; after that macOS only
-    /// answers.
+    /// Opens System Settings and the drag card, unless Screen Recording is
+    /// already on. After a refusal the system prompt never comes back, and
+    /// the list is how the grant is given either way.
+    @MainActor
     @discardableResult
-    static func requestAccess() -> Bool { CGRequestScreenCaptureAccess() }
-
-    static let systemSettingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+    static func requestAccess() -> Bool {
+        if isAllowed { return true }
+        MacPrivacyGrantPanel.shared.present(.screenRecording)
+        return false
+    }
 
     /// Apps whose windows show secrets in the clear: never captured, judged
     /// by their title alone.

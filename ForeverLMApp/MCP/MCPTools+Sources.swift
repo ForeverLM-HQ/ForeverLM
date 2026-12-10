@@ -1067,7 +1067,10 @@ extension MCPDataStore {
         ]
         switch action {
         case "convert":
-            let opened = await MainActor.run { StudioViewModel.openZoomLocalRecordingInZoom(recording.folder, activate: true) }
+            let opened = await MainActor.run {
+                if !AXIsProcessTrusted() { FrontWindowReader.requestTrust() }
+                return StudioViewModel.openZoomLocalRecordingInZoom(recording.folder, activate: true)
+            }
             guard opened else {
                 throw MCPError.invalidInput(
                     "Nothing on this Mac opens .zoom files; Zoom is not installed or does not claim them. The recording stays unconverted."
@@ -1077,7 +1080,7 @@ extension MCPDataStore {
             payload["answers_zoom"] = AXIsProcessTrusted()
             payload["next"] = AXIsProcessTrusted()
                 ? "Zoom asks whether to convert files from an unknown source and ForeverLM answers Convert Anyway itself; ForeverLM files the recording as a session of its series and transcribes it once the converted media is in the folder."
-                : "Zoom asks the learner whether to convert files from an unknown source, then converts; ForeverLM files the recording as a session of its series and transcribes it once the converted media is in the folder. Allowing ForeverLM under System Settings › Privacy & Security › Accessibility lets it answer Zoom itself."
+                : "Zoom asks the learner whether to convert files from an unknown source, then converts; ForeverLM files the recording as a session of its series and transcribes it once the converted media is in the folder. A card on the learner's Mac asks them to drag ForeverLM into Device Control and Data Access (Accessibility on earlier macOS); once that is on, ForeverLM answers Zoom itself."
         case "ignore", "unignore":
             var folders = ignored
             let changed = action == "ignore"

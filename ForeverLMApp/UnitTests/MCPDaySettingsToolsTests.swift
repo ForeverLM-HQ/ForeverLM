@@ -138,7 +138,7 @@ struct MCPDaySettingsToolsTests {
             #expect(!FocusWatch.isEnabled)
 
             // Read the Window Too is off until switched on, and off says so.
-            // (Switching it on shows macOS's Screen Recording prompt.)
+            // (Switching it on shows the drag card for Screen Recording.)
             #expect(read["read_screen"] as? Bool == false && read["read_screen_status"] as? String == "off")
             UserDefaults.standard.set(true, forKey: FocusWatch.readsScreenKey)
             let reading = try payload(try await store.setDaySettings(dayStartHour: nil, dayEndHour: nil, readScreen: false))

@@ -845,14 +845,14 @@ extension MCPDataStore {
             if let nudgeBackOnTrack {
                 changed = FocusWatch.isEnabled != nudgeBackOnTrack || changed
                 FocusWatch.setEnabled(nudgeBackOnTrack)
-                // macOS's Accessibility prompt on the learner's Mac, as the
-                // pane's switch shows it; only they can answer it.
+                // The drag card on the learner's Mac, as the pane's switch
+                // shows it; only they can drop ForeverLM onto the list.
                 if nudgeBackOnTrack { FrontWindowReader.requestTrust() }
             }
             if let readScreen {
                 changed = FocusWatch.readsScreen != readScreen || changed
                 FocusWatch.setReadsScreen(readScreen)
-                // macOS's Screen Recording prompt, shown once.
+                // The drag card for Screen & System Audio Recording.
                 if readScreen, !FocusScreenReader.isAllowed { FocusScreenReader.requestAccess() }
             }
             return changed
