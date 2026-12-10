@@ -5,20 +5,6 @@ import SwiftUI
 /// Settings → Data & Privacy: where the learner's data lives, what ForeverLM's
 /// own servers keep, the one switch over models that train on prompts and
 /// what AI hosts may retain, and iCloud sync and the learner's teams.
-///
-/// Every line on this pane is a claim about the running system, kept to a
-/// headline and one sentence. The library is `knowledge.db` and its files on
-/// this Mac, carried to the learner's own iCloud by `CKSyncEngine` in the
-/// library container; no ForeverLM server holds a copy
-/// (docs/backend-storage-sync.md). The managed
-/// proxy's D1 ledger (`workers/ai-proxy`, `managed-ai-ledger-schema.js`) has no
-/// column for prompt or response text. The MCP gateway and relay
-/// (`workers/mcp-gateway`, `workers/mcp-relay`) charge nothing for a tool call,
-/// record none, and write error lines only, never bodies; always-on MCP's hosted
-/// cache is the one documented exception. Provider training terms were checked
-/// against each company's published API terms; when one changes,
-/// change the sentence here in the same commit. The fuller account is the
-/// privacy policy the pane links to.
 struct DataPrivacySettingsDetailView: View {
     private static let privacyPolicyURL = URL(string: "https://foreverlm.com/privacy.html")!
 
@@ -48,7 +34,7 @@ struct DataPrivacySettingsDetailView: View {
                             icon: "server.rack",
                             tint: .gray,
                             title: "On ForeverLM's servers",
-                            text: "Your Apple sign-in identifier and email, your plan, your billing ledger and any AI balance left from before September 25, 2026, and your MCP connections."
+                            text: "Your Apple sign-in identifier and email, your app plan and your MCP connections."
                         )
                     }
                 }
@@ -61,7 +47,7 @@ struct DataPrivacySettingsDetailView: View {
                             icon: "arrow.left.arrow.right",
                             tint: .purple,
                             title: "Built-in models",
-                            text: "Requests pass through ForeverLM's proxy to the provider. The proxy bills tokens and cost and never stores the prompt or the answer."
+                            text: AIDataPolicy.requestRoutingDisclosure
                         )
                         DataPrivacyFactRow.divider
                         DataPrivacyFactRow(

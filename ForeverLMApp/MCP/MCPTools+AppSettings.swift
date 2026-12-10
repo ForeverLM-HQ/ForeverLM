@@ -335,7 +335,7 @@ extension MCPDataStore {
                 id: "chat.sees_what_is_open",
                 pane: "Learning › Context",
                 title: "Chat sees what's open",
-                detail: "Whether the in-app chat is told, with every message, what is open beside it: the sources in the Reader, the card in the Memory pane, Pages, Sites, web pages and courses on screen (and list_open_panes reports them). Off by default: nothing open reaches the chat until the learner presses Add What's Open by the composer, which brings in what is open at that moment. A card opened with Ask in Chat is always seen. It follows the account to the learner's other Macs.",
+                detail: "Whether the in-app chat is told, with every message, what is open beside it: the sources in the Reader, the card in the Memory pane, Pages, Sites, web pages and courses on screen (and list_open_panes reports them). Off by default. Learners can pick individual open items from the composer's + menu. A card opened with Ask in Chat is always seen. It follows the account to the learner's other Macs.",
                 reach: .account,
                 kind: .boolean,
                 preferenceKeys: [Prefs.Studio.chatSeesWhatIsOpen.name],

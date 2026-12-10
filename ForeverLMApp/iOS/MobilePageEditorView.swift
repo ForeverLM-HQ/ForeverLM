@@ -104,6 +104,8 @@ struct MobilePageEditorView: UIViewRepresentable {
     /// A team Page's live room: everyone on the page writes it at once and sees each other's carets.
     /// Nil for a page of the learner's own library.
     var live: MobilePageLiveRoom? = nil
+    var liveEditBase: String? = nil
+    var onLiveConflict: ((String, String) -> Void)? = nil
     /// What `[[`, `@` and the Link field offer. The whole list goes to the
     /// editor whenever it changes; the editor filters as the writer types.
     var linkTargets: [MobilePageLinkTarget] = []
@@ -233,6 +235,8 @@ struct MobilePageEditorView: UIViewRepresentable {
         private var fontSize: CGFloat = 17
         private var onOpenURL: (URL) -> Void
         private var onCreatePage: ((MobilePageCreationRequest) async -> Bool)?
+        private var liveEditBase: String?
+        private var onLiveConflict: ((String, String) -> Void)?
         private var onError: ((String) -> Void)?
         private var resignObserver: NSObjectProtocol?
         private var live: MobilePageLiveRoom?
@@ -250,6 +254,8 @@ struct MobilePageEditorView: UIViewRepresentable {
             offersPages = view.onCreatePage != nil
             onOpenURL = view.onOpenURL
             onCreatePage = view.onCreatePage
+            liveEditBase = view.liveEditBase
+            onLiveConflict = view.onLiveConflict
             onError = view.onError
             super.init()
         }
@@ -302,6 +308,8 @@ struct MobilePageEditorView: UIViewRepresentable {
         func update(from view: MobilePageEditorView, environment: EnvironmentValues, in webView: WKWebView) {
             onOpenURL = view.onOpenURL
             onCreatePage = view.onCreatePage
+            liveEditBase = view.liveEditBase
+            onLiveConflict = view.onLiveConflict
             onError = view.onError
             webView.overrideUserInterfaceStyle = environment.colorScheme == .dark ? .dark : .light
 
@@ -438,6 +446,10 @@ struct MobilePageEditorView: UIViewRepresentable {
             switch type {
             case "ready":
                 if let webView = message.webView { markReady(in: webView) }
+            case "liveChangeKept":
+                if payload["key"] as? String == pageID, let mine = payload["current"] as? String, let theirs = payload["incoming"] as? String {
+                    onLiveConflict?(mine, theirs)
+                }
             case "markdownChanged", "saveRequested":
                 guard isEditable, replacementsInFlight == 0,
                       let value = payload["markdown"] as? String else { return }
@@ -618,7 +630,8 @@ struct MobilePageEditorView: UIViewRepresentable {
         /// The body with the page's key. The phone keeps no folds, so a page
         /// opens unfolded; the editor keeps those of the page it holds.
         private func setMarkdownScript() -> String {
-            "window.foreverLMArtifactEditor.setMarkdown(\(javaScriptStringLiteral(heldText)), { key: \(javaScriptStringLiteral(pageID)), folds: \"\" });"
+            let base = liveEditBase.map { javaScriptStringLiteral($0) } ?? "null"
+            return "window.foreverLMArtifactEditor.setMarkdown(\(javaScriptStringLiteral(heldText)), { key: \(javaScriptStringLiteral(pageID)), folds: \"\" }, \(base));"
         }
 
         private static let serializedMarkdownScript = "window.foreverLMArtifactEditor.serializedMarkdown();"

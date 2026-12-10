@@ -55,8 +55,11 @@ enum DefaultsEscapeHatch {
     /// whichever thread asked first — and several of these keys are read from
     /// main-actor derived-state paths. Priming from the post-launch task keeps that
     /// off the render path entirely.
-    static func prime() {
-        _ = foreignDomain()
+    static func foreignBoolValues(for keys: [String]) -> [String: Bool] {
+        let values = foreignDomain()
+        return Dictionary(uniqueKeysWithValues: keys.compactMap { key in
+            (values[key] as? Bool).map { (key, $0) }
+        })
     }
 
     // MARK: - Foreign domain
@@ -66,11 +69,15 @@ enum DefaultsEscapeHatch {
 
     private static func foreignDomain() -> [String: Any] {
         lock.lock()
-        defer { lock.unlock() }
-        if let cached { return cached }
+        let existing = cached
+        lock.unlock()
+        if let existing { return existing }
         let loaded = loadForeignDomain() ?? [:]
-        cached = loaded
-        return loaded
+        lock.lock()
+        let result = cached ?? loaded
+        cached = result
+        lock.unlock()
+        return result
     }
 
     private static func loadForeignDomain() -> [String: Any]? {

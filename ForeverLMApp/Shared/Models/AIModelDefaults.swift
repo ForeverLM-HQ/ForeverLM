@@ -171,7 +171,7 @@ extension AIModelDefaults {
     static let preferredOpenRouter =
         openRouterDeepSeek + openRouterMoonshot + openRouterOpenAI
         + openRouterQwen + openRouterZAI + openRouterMistral
-        + openRouterMeta + openRouterNVIDIA + [visionOpenRouter]
+        + openRouterMeta + openRouterNVIDIA + [visionOpenRouter, openRouterFreeRouter]
 
     /// Models a stored selection may still name but no managed route can
     /// serve. A retired selection is refused, never substituted: the model
@@ -428,6 +428,8 @@ enum AIModelCatalog {
                 + entries(.meta, .openRouter, ["meta-llama/llama-4-maverick"])
         ),
         MakerGroup(maker: .nvidia, entries: entries(.nvidia, .openRouter, AIModelDefaults.openRouterNVIDIA)),
+        // The default on a new installation must be selectable before the directory is downloaded.
+        MakerGroup(maker: .other, entries: entries(.other, .openRouter, [AIModelDefaults.openRouterFreeRouter])),
     ]
 
     private static func entries(

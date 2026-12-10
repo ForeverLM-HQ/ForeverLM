@@ -430,6 +430,7 @@ struct MobileSpaceStoreTests {
             (library, try artifact("g1", ["kind": .string("linkedDoc"), "linkedURL": .string("https://docs.google.com/document/d/abc/edit")])),
             (library, try artifact("s1", ["kind": .string("site"), "linkedURL": .string("foreverlm-site://site-1/")])),
             (library, try artifact("a1", ["kind": .string("animation")])),
+            (library, try artifact("picture:diagram", ["kind": .string("picture")])),
             (library, try artifact("o1", ["kind": .string("audioOverview")])),
             (library, try artifact("notes:nb1", ["kind": .string("notes"), "notebookID": .string("nb1")])),
             (library, try artifact("draft:t9", ["kind": .string("doc")])),
@@ -444,10 +445,15 @@ struct MobileSpaceStoreTests {
         ])
         let snapshot = try await replica.read { try MobileSpaceReadModel.snapshot(in: $0) }
         let pages = Dictionary(uniqueKeysWithValues: snapshot.pages.map { ($0.id, $0) })
-        #expect(Set(pages.keys) == ["p1", "r1", "g1", "s1", "m2", "m3", "h1", "x1", "daily-2026-10-07", "t1"])
+        #expect(Set(pages.keys) == ["p1", "r1", "g1", "s1", "a1", "picture:diagram", "m2", "m3", "h1", "x1", "daily-2026-10-07", "t1"])
         #expect(pages["p1"]?.isEditableMarkdown == true && pages["r1"]?.isEditableMarkdown == true)
         #expect(pages["g1"]?.spaceKind == .googleDoc && pages["g1"]?.isEditableMarkdown == false)
         #expect(pages["s1"]?.spaceKind == .site)
+        #expect(pages["a1"]?.spaceKind == .animation && pages["a1"]?.isEditableMarkdown == false)
+        #expect(pages["picture:diagram"]?.spaceKind == .image)
+        #expect(MobileSpaceListing.pages(in: .animations, from: snapshot.pages, organization: snapshot.organization).map(\.id) == ["a1"])
+        #expect(MobileSpaceListing.pages(in: .images, from: snapshot.pages, organization: snapshot.organization).map(\.id) == ["picture:diagram"])
+        #expect(snapshot.libraryItems.map(\.route).contains(.notebook("nb1")))
         #expect(pages["m2"]?.spaceKind == .reading && pages["m2"]?.isEditableMarkdown == false)
         #expect(pages["m3"]?.isTrashed == true, "a reading its notebook holds is listed in Trash, to be restored")
         #expect(pages["h1"]?.isHidden == true)
@@ -499,5 +505,82 @@ struct MobileSpaceStoreTests {
         await #expect(throws: MobileSpaceError.unavailable) { _ = try await store.body(of: "p1") }
         await #expect(throws: MobileSpaceError.unavailable) { _ = try await store.createSpace(named: "Lab") }
         await #expect(throws: MobileSpaceError.unavailable) { try await store.setPinned("p1", false) }
+    }
+}
+
+extension MobileSpaceStoreTests {
+    @Test("Board edits preserve shared Task fields and use the same notebook, list, link and completion records")
+    func boardWrites() async throws {
+        let phone = try await Self.phone()
+        let notebook = NotebookTaskBoard.notebookID
+        let task = NotebookTaskRecord(notebookID: notebook, title: "Collect examples")
+        let start = try await phone.store.writeBoard { writer in
+            try writer.changeBoardList(.create("Later"))
+            try writer.saveBoardCard(task, editing: nil)
+        }
+        let list = try #require(start.lists.first)
+        let target = NotebookTaskLink.Target.page("page-1")
+        let moved = try await phone.store.writeBoard { writer in
+            try writer.moveBoardCard(task.id, into: .list(list.id), before: nil, dueToday: true)
+            try writer.setBoardLink(target, cardID: task.id, linked: true)
+        }
+        #expect(moved.cards.first?.listID == list.id)
+        #expect(moved.cards.first?.dueAt != nil)
+        #expect(moved.links.map(\.target) == [target])
+
+        let original = try #require(moved.cards.first)
+        var edited = original
+        edited.notes = "Use the examples from the link."
+        let draft = edited
+        let done = try await phone.store.writeBoard { writer in
+            try writer.moveBoardCard(task.id, into: .status(.done), before: nil, dueToday: false)
+            try writer.saveBoardCard(draft, editing: original)
+        }
+        #expect(done.cards.first?.status == .done)
+        #expect(done.cards.first?.completedAt != nil)
+        #expect(done.cards.first?.listID == nil)
+        #expect(done.cards.first?.notes == draft.notes)
+        #expect(done.links.map(\.target) == [target])
+
+        let record = try #require(try await Fixture.held(phone.device.replica, .task, task.id, in: Fixture.library))
+        #expect(record.fields["notebookID"] == .string(notebook))
+        #expect(record.fields["links"]?[target.ref]?["target"] == .string(target.ref))
+        #expect(record.fields["resolvedAt"]?.int64Value != nil)
+        #expect(record.fields["orderKey"]?.stringValue != nil)
+        let parent = try #require(try await Fixture.held(phone.device.replica, .notebook, notebook, in: Fixture.library))
+        #expect(parent.fields["title"] == .string(NotebookTaskBoard.notebookTitle))
+        #expect(parent.fields["boardLists"]?[list.id]?["title"] == .string("Later"))
+
+        try await phone.device.sync()
+        let synced = try #require(try MobileRecordWriterTests.stored(phone.server, .task, task.id, zone: "Library"))
+        #expect(synced.fields["status"] == .string("done"))
+        #expect(synced.fields["links"]?[target.ref]?["target"] == .string(target.ref))
+
+        _ = try await phone.store.writeBoard { writer in
+            try writer.setBoardLink(target, cardID: task.id, linked: false)
+            try writer.deleteBoardCard(task.id)
+        }
+        #expect(try await phone.store.readBoard().cards.isEmpty)
+    }
+
+    @Test("An Ideas list uses shared Settings, keeps its ideas when trashed, and restores to the same space")
+    func ideaLists() async throws {
+        let phone = try await Self.phone()
+        let space = try await phone.store.createSpace(named: "Acme Lab")
+        let idea = MobileSpaceIdea(id: "idea-1", title: "Study gas transport", body: "Start with diffusion.")
+        let id = try await phone.store.writeSpaceItems { writer in
+            let id = try writer.makeIdeaList(name: "Experiments", spaceID: space)
+            try writer.saveIdea(idea, original: nil, listID: id)
+            return id
+        }
+        #expect(phone.store.organization.spaceID(ofPage: id) == space)
+        #expect(try await phone.store.ideas(in: id) == [idea])
+        #expect(try await Self.setting(phone, SpaceLists.itemKey(recordID: idea.id)) == Self.string(id))
+
+        try await phone.store.writeSpaceItems { try $0.updateIdeaList(id, trashed: true) }
+        #expect(phone.store.lists.list(id)?.isTrashed == true)
+        try await phone.store.writeSpaceItems { try $0.updateIdeaList(id, trashed: false) }
+        #expect(phone.store.lists.list(id)?.isTrashed == false)
+        #expect(try await phone.store.ideas(in: id) == [idea])
     }
 }

@@ -109,10 +109,10 @@ extension MobileWrite {
     // MARK: - Notebooks (§3.5.6, §5.2)
 
     /// A notebook in the personal library, under a new lowercase id.
-    mutating func createNotebook(title: String, instructions: String?, summary: String?) throws -> String {
+    mutating func createNotebook(title: String, instructions: String?, summary: String?, id: String? = nil) throws -> String {
         let clean = MobileCloudMutationService.cleanTitle(title)
         guard !clean.isEmpty else { throw MobileRecordWriterError.emptyTitle }
-        let id = newID()
+        let id = id ?? newID()
         var patch = RecordPatch(.notebook, id: id)
         patch.changes["title"] = .value(.string(clean))
         patch.changes["status"] = .value(.string("active"))

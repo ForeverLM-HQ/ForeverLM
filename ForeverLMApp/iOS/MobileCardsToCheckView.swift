@@ -51,7 +51,7 @@ struct MobileCardsToCheckList<Header: View>: View {
     @State private var drag: CGFloat = 0
     /// What the learner has typed or said for the card in front.
     @State private var attemptDraft = ""
-    /// The card in front once its back shows, and what turned it.
+    /// The card's submitted attempt and whether its back has been revealed.
     @State private var opened: Opened?
     /// The check of that answer, while it runs.
     @State private var checkWork: Task<Void, Never>?
@@ -67,15 +67,15 @@ struct MobileCardsToCheckList<Header: View>: View {
         let kept: Bool
     }
 
-    /// A card whose back shows: the answer that turned it (nil for "I Don't Know") and the check of
-    /// that answer (nil when there is nothing to check).
+    /// The submitted attempt and its check, or a card revealed via "I Don't Know".
     private struct Opened: Equatable {
         let cardID: String
         let attempt: String?
         var check: MemoryCardSitting.AnswerCheck?
+        var isBackVisible: Bool
     }
 
-    /// Whether the back of the card in front shows: only an answer or "I Don't Know" shows it.
+    /// Whether the learner submitted an attempt or revealed the back.
     private func isOpen(_ card: MemoryCardToCheck) -> Bool { opened?.cardID == card.cardID }
 
     private var visible: [MemoryCardToCheck] { cards.filter { !decided.contains($0.cardID) } }
@@ -125,6 +125,8 @@ struct MobileCardsToCheckList<Header: View>: View {
                 title: "Edit Card",
                 confirmTitle: "Keep",
                 face: card.face,
+                sourceID: card.sourceID,
+                cardIDs: [card.cardID] + [card.memoryItemID].compactMap { $0 },
                 startsOver: { _ in false }
             ) { edit in
                 editing = nil
@@ -179,8 +181,11 @@ struct MobileCardsToCheckList<Header: View>: View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.large) {
             progress(card, waiting: waiting)
             deck(card, waiting: waiting)
-            if isOpen(card) {
+            if let opened, opened.cardID == card.cardID {
                 actions(card)
+                if !opened.isBackVisible {
+                    recallActions(opened)
+                }
             } else {
                 asking(card)
             }
@@ -343,47 +348,38 @@ struct MobileCardsToCheckList<Header: View>: View {
         let inset: CGFloat = horizontalSizeClass == .regular ? 34 : 24
         let shown = isOpen(card)
         return VStack(alignment: .leading, spacing: 0) {
-            Text(card.face.front.cardFaceText())
-                .font(.system(size: frontSize, weight: .regular))
-                .foregroundStyle(shown ? Color.secondary : Color.primary)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("memory.toCheck.front")
-            if !card.face.frontImages.isEmpty {
-                MobileMemoryCardImageGrid(images: card.face.frontImages, sourceID: card.sourceID, cardIDs: [card.cardID])
-                    .padding(.top, MobileDesign.Spacing.large)
-            }
-            if let opened = opened.flatMap({ $0.cardID == card.cardID ? $0 : nil }) {
-                if let given = opened.attempt {
-                    yourAnswer(given)
-                        .padding(.top, MobileDesign.Spacing.large)
-                }
-                MemoryCardFold()
-                    .padding(.vertical, 20)
-                if let check = opened.check {
-                    MemoryCardVerdictLine(check: check)
-                        .padding(.bottom, 14)
-                }
-                let back = CardVisualization.split(card.face.back)
-                CardFaceText(back.words)
-                    .font(.system(size: backSize))
+            if let image = card.face.occludedPicture {
+                MobileMemoryCardImageTile(
+                    image: image, sourceID: card.sourceID, cardIDs: [card.cardID] + [card.memoryItemID].compactMap { $0 },
+                    revealedAll: shown, textFace: (card.face.front, card.face.back), revealFinished: { reveal(card, attempt: nil) }
+                )
+                .id(image)
+            } else {
+                Text(card.face.front.cardFaceText())
+                    .font(.system(size: frontSize, weight: .regular))
+                    .foregroundStyle(shown ? Color.secondary : Color.primary)
                     .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityLabel("Answer: \(back.words.cardPlainText())")
-                    .accessibilityIdentifier("memory.toCheck.back")
-                if let html = back.html {
-                    MemoryCardVisualizationView(html: html)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("memory.toCheck.front")
+                if !card.face.frontImages.isEmpty {
+                    MobileMemoryCardImageGrid(images: card.face.frontImages, sourceID: card.sourceID, cardIDs: [card.cardID])
                         .padding(.top, MobileDesign.Spacing.large)
                 }
-                if !card.face.backImages.isEmpty {
-                    MobileMemoryCardImageGrid(images: card.face.backImages, sourceID: card.sourceID, cardIDs: [card.cardID])
-                        .padding(.top, MobileDesign.Spacing.large)
-                }
-                if !card.face.why.isEmpty {
-                    MemoryCardWhyLine(why: card.face.why)
-                        .accessibilityElement(children: .combine)
-                        .padding(.top, 14)
+                if let opened = opened.flatMap({ $0.cardID == card.cardID ? $0 : nil }) {
+                    if let given = opened.attempt {
+                        yourAnswer(given)
+                            .padding(.top, MobileDesign.Spacing.large)
+                    }
+                    MemoryCardFold()
+                        .padding(.vertical, 20)
+                    if let check = opened.check {
+                        MemoryCardVerdictLine(check: check, showsNote: opened.isBackVisible)
+                    }
+                    if opened.isBackVisible {
+                        revealedBack(card)
+                            .padding(.top, opened.check == nil ? 0 : 14)
+                    }
                 }
             }
         }
@@ -391,7 +387,7 @@ struct MobileCardsToCheckList<Header: View>: View {
         .frame(
             maxWidth: .infinity,
             minHeight: verticalSizeClass == .compact ? MobileToCheckMetrics.compactHeightCardMinimum : MemoryCardMetrics.cardMinimumHeight,
-            // Until the answer opens, the question sits in the middle of the card, as the review's.
+            // The submitted attempt and verdict need room below the question.
             alignment: shown ? .topLeading : .leading
         )
         .animation(.easeOut(duration: 0.22), value: shown)
@@ -399,6 +395,57 @@ struct MobileCardsToCheckList<Header: View>: View {
         .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: MemoryCardMetrics.cornerRadius, style: .continuous))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("memory.toCheck.card")
+    }
+
+    private func revealedBack(_ card: MemoryCardToCheck) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            let back = CardVisualization.split(card.face.back)
+            CardFaceText(back.words)
+                .font(.system(size: backSize))
+                .lineSpacing(2)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityLabel("Answer: \(back.words.cardPlainText())")
+                .accessibilityIdentifier("memory.toCheck.back")
+            if let html = back.html {
+                MemoryCardVisualizationView(html: html)
+                    .padding(.top, MobileDesign.Spacing.large)
+            }
+            if !card.face.backImages.isEmpty {
+                MobileMemoryCardImageGrid(images: card.face.backImages, sourceID: card.sourceID, cardIDs: [card.cardID])
+                    .padding(.top, MobileDesign.Spacing.large)
+            }
+            if !card.face.why.isEmpty {
+                MemoryCardWhyLine(why: card.face.why)
+                    .accessibilityElement(children: .combine)
+                    .padding(.top, 14)
+            }
+        }
+    }
+
+    private func recallActions(_ submitted: Opened) -> some View {
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: MobileDesign.Spacing.small))
+            : AnyLayout(HStackLayout(spacing: MobileDesign.Spacing.small))
+        return layout {
+            if submitted.check?.remembers != true, let previous = submitted.attempt {
+                Button("Try Again") {
+                    checkWork?.cancel()
+                    checkWork = nil
+                    attemptDraft = previous
+                    opened = nil
+                    isAttemptFocused = true
+                }
+                .buttonStyle(MobileMemoryPillStyle(kind: .quiet))
+                .accessibilityIdentifier("memory.toCheck.retry")
+            }
+            Button("Show Answer") {
+                withAnimation(.easeOut(duration: 0.22)) { opened?.isBackVisible = true }
+                revealCount += 1
+            }
+            .buttonStyle(MobileMemoryPillStyle(kind: .quiet))
+            .accessibilityIdentifier("memory.toCheck.showAnswer")
+        }
+        .frame(maxWidth: .infinity)
     }
 
     /// Skip and Edit, pale; Keep, the dark pill that moves on. Stacked at the accessibility sizes.
@@ -433,26 +480,28 @@ struct MobileCardsToCheckList<Header: View>: View {
     /// Know under it, and Skip and Edit, quiet, for a card that is wrong on its face. No Keep yet.
     private func asking(_ card: MemoryCardToCheck) -> some View {
         VStack(spacing: MobileDesign.Spacing.xSmall) {
-            MobileCardAttemptComposer(
-                text: $attemptDraft,
-                dictation: dictation,
-                focus: $isAttemptFocused,
-                identifierPrefix: "memory.toCheck"
-            ) {
-                reveal(card, attempt: attemptDraft)
+            if card.face.occludedPicture == nil {
+                MobileCardAttemptComposer(
+                    text: $attemptDraft,
+                    dictation: dictation,
+                    focus: $isAttemptFocused,
+                    identifierPrefix: "memory.toCheck"
+                ) {
+                    reveal(card, attempt: attemptDraft)
+                }
+                Button {
+                    isAttemptFocused = false
+                    Task { await dictation.cancel() }
+                    reveal(card, attempt: nil)
+                } label: {
+                    Text("I Don't Know")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(MobileMemoryPillStyle(kind: .secondary, height: MobileDesign.Metrics.minimumTouchTarget))
+                .disabled(dictation.state == .listening)
+                .accessibilityHint("Shows the answer")
+                .accessibilityIdentifier("memory.toCheck.notKnown")
             }
-            Button {
-                isAttemptFocused = false
-                Task { await dictation.cancel() }
-                reveal(card, attempt: nil)
-            } label: {
-                Text("I Don't Know")
-                    .frame(maxWidth: .infinity)
-            }
-            .buttonStyle(MobileMemoryPillStyle(kind: .secondary, height: MobileDesign.Metrics.minimumTouchTarget))
-            .disabled(dictation.state == .listening)
-            .accessibilityHint("Shows the answer")
-            .accessibilityIdentifier("memory.toCheck.notKnown")
             HStack(spacing: MobileDesign.Spacing.xSmall) {
                 Button("Skip") { decide(card, .skip) }
                     .buttonStyle(MobileMemoryPillStyle(kind: .quiet, height: MobileDesign.Metrics.minimumTouchTarget))
@@ -482,17 +531,20 @@ struct MobileCardsToCheckList<Header: View>: View {
         .accessibilityIdentifier("memory.toCheck.yourAnswer")
     }
 
-    /// Turns the card to its back: on an answer (a blank one turns nothing, the back is never a free
-    /// flip) or, with nil, on "I Don't Know". An answer is sent to the check, which the card shows
-    /// over its back; a check that fails says so and the card still waits for the learner's decision.
+    /// Checks a submitted attempt or reveals the back via "I Don't Know".
     private func reveal(_ card: MemoryCardToCheck, attempt: String?) {
         guard !isOpen(card) else { return }
         let answer = attempt?.trimmingCharacters(in: .whitespacesAndNewlines)
         if let answer, answer.isEmpty { return }
         withAnimation(.easeOut(duration: 0.22)) {
-            opened = Opened(cardID: card.cardID, attempt: answer, check: answer == nil ? nil : .checking)
+            opened = Opened(
+                cardID: card.cardID,
+                attempt: answer,
+                check: answer == nil ? nil : .checking,
+                isBackVisible: answer == nil
+            )
         }
-        revealCount += 1
+        if answer == nil { revealCount += 1 }
         guard let answer else { return }
         let request = MemoryCardAnswerCheck.Request(
             front: card.face.front,
@@ -614,6 +666,8 @@ struct MobileCardEditorSheet: View {
     let title: String
     let confirmTitle: String
     let face: MemoryCard
+    let sourceID: String?
+    let cardIDs: [String]
     let startsOver: (MemoryCardEdit) -> Bool
     let confirm: (MemoryCardEdit) -> Void
 
@@ -621,6 +675,8 @@ struct MobileCardEditorSheet: View {
     @State private var front: String
     @State private var back: String
     @State private var why: String
+    @State private var frontImages: [MemoryCardImage]
+    @State private var backImages: [MemoryCardImage]
     @State private var confirmingStartOver = false
 
     init(
@@ -628,17 +684,23 @@ struct MobileCardEditorSheet: View {
         confirmTitle: String,
         face: MemoryCard,
         wording: String? = nil,
+        sourceID: String? = nil,
+        cardIDs: [String] = [],
         startsOver: @escaping (MemoryCardEdit) -> Bool,
         confirm: @escaping (MemoryCardEdit) -> Void
     ) {
         self.title = title
         self.confirmTitle = confirmTitle
         self.face = face
+        self.sourceID = sourceID
+        self.cardIDs = cardIDs
         self.startsOver = startsOver
         self.confirm = confirm
         _front = State(initialValue: wording ?? face.front)
         _back = State(initialValue: face.back)
         _why = State(initialValue: face.why.joined(separator: "\n"))
+        _frontImages = State(initialValue: face.frontImages)
+        _backImages = State(initialValue: face.backImages)
     }
 
     private var edit: MemoryCardEdit {
@@ -646,8 +708,8 @@ struct MobileCardEditorSheet: View {
             front: front.trimmingCharacters(in: .whitespacesAndNewlines),
             back: back.trimmingCharacters(in: .whitespacesAndNewlines),
             why: why.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty },
-            frontImages: face.frontImages,
-            backImages: face.backImages
+            frontImages: frontImages,
+            backImages: backImages
         )
     }
 
@@ -663,6 +725,9 @@ struct MobileCardEditorSheet: View {
                     TextField("Back", text: $back, axis: .vertical)
                         .lineLimit(2...8)
                         .accessibilityIdentifier("memory.editor.back")
+                }
+                MemoryCardMaskPicker(frontImages: $frontImages, backImages: $backImages) { image, masks in
+                    MobileMemoryCardImageTile(image: image, sourceID: sourceID, cardIDs: cardIDs, editingMasks: masks)
                 }
                 Section("Why it holds") {
                     TextField("Why the answer holds", text: $why, axis: .vertical)

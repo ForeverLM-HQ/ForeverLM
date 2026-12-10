@@ -711,16 +711,6 @@ struct WalkthroughChatPlaybackTests {
 
     @Test("The only pane's × on a walking chat ends the walk on New chat, not on the walked source in the Reader")
     func paneCloseLeavesTheWalkForNewChat() async throws {
-        // Setting a window's layout persists it; put the developer's back.
-        let layoutKey = "studio.centerTabGroups.v1"
-        let priorLayout = UserDefaults.standard.stringArray(forKey: layoutKey)
-        defer {
-            if let priorLayout {
-                UserDefaults.standard.set(priorLayout, forKey: layoutKey)
-            } else {
-                UserDefaults.standard.removeObject(forKey: layoutKey)
-            }
-        }
         let storage = makeTemporaryStorage("pane-close")
         let article = try await seed(storage)
         let manager = ReviewSessionManager(storage: storage)
@@ -729,26 +719,30 @@ struct WalkthroughChatPlaybackTests {
         #expect(await manager.loadWalkthrough(for: article))
         await manager.playWalkthroughStep(at: 0)
 
-        let vm = StudioViewModel(storageService: storage)
-        let window = StudioWindowState()
-        window.centerTabGroups = StudioCenterTabGroups(groups: [.init(tabs: [.chat, .reader], activeTab: .chat)])
-        window.walkthroughDeckManager = manager
-        vm.reviewChatResetRequestID = nil
+        let suite = "WalkthroughPaneClose-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        Preferences.withStorage(defaults) {
+            let vm = StudioViewModel(storageService: storage)
+            let window = StudioWindowState()
+            window.centerTabGroups = StudioCenterTabGroups(groups: [.init(tabs: [.chat, .reader], activeTab: .chat)])
+            window.walkthroughDeckManager = manager
+            vm.reviewChatResetRequestID = nil
 
-        vm.dismissCenterSurface(.chat, in: window)
+            vm.dismissCenterSurface(.chat, in: window)
 
-        #expect(window.centerTabGroups.groups.first?.activeTab == .chat)
-        #expect(manager.walkthroughPlayback == nil)
-        #expect(focuses.last == .clear)
-        #expect(vm.reviewChatResetRequestID != nil)
-        #expect(vm.reviewChatTargetWindowID == window.id)
+            #expect(window.centerTabGroups.groups.first?.activeTab == .chat)
+            #expect(manager.walkthroughPlayback == nil)
+            #expect(focuses.last == .clear)
+            #expect(vm.reviewChatResetRequestID != nil)
+            #expect(vm.reviewChatTargetWindowID == window.id)
 
-        // With no walk playing, the lone chat's × lands on Home: a new chat
-        // in the same place (product owner, 2026-11-21).
-        vm.reviewChatResetRequestID = nil
-        vm.dismissCenterSurface(.chat, in: window)
-        #expect(window.centerTabGroups.groups.first?.activeTab == .chat)
-        #expect(vm.reviewChatResetRequestID != nil)
+            // Closing the blank chat returns to Space.
+            vm.reviewChatResetRequestID = nil
+            vm.dismissCenterSurface(.chat, in: window)
+            #expect(window.centerTabGroups.groups.first?.activeTab == .artifacts)
+            #expect(vm.reviewChatResetRequestID == nil)
+        }
     }
 
     @Test("The wait for a step is named while it happens and gone after it, so the pane is never silently blank")

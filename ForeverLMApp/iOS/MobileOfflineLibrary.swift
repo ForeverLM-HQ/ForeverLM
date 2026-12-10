@@ -432,7 +432,7 @@ final class MobileOfflineLibrary: ObservableObject {
             }
         } else if source.isPDFBackedBookChapter {
             _ = try? await MobileSourceFileStore.shared.fetchPDF(sourceID: source.id)
-        } else if source.sourceType == "book" {
+        } else if source.sourceType == "book" || source.isArchivedArticle {
             _ = await MobileSourceFileStore.shared.fetchReaderHTML(sourceID: source.id)
         }
         let holder = MobileSatelliteHolder.source(source.id)

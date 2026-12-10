@@ -184,237 +184,6 @@ The first time, ForeverLM opens System Settings and a card you drag into **Scree
 
 ---
 
-<!-- Source: docs-site/web-library.md -->
-
-# Web Library
-
-> The web app is being rebuilt around notebooks and is not open to everyone
-> yet. Use the [ForeverLM Mac app](https://foreverlm.com/releases/ForeverLM.dmg).
-
-Sign in with the Apple Account that you use for ForeverLM. Web Studio reads and
-writes the same CloudKit records as the Mac and iPhone apps: your own library,
-and the [team](/teams) libraries you created or joined. In ordinary Web Studio
-use, source records and files go directly between your browser and Apple. The
-optional always-on MCP connection is the exception described below.
-
-The library switcher works as on the Mac: click your name at the bottom of the
-rail and choose **Library**. Web Studio can switch to a team, read its sources,
-notebooks, Pages and shared transcripts, and work the task board of a team
-notebook. A notebook's **Share** (below) gives its
-team's link or has your Mac share it; inviting people by name and removing
-members, and sharing anything else into a team, happen on the Mac in this
-release.
-
-Press **⌘K** or **⇧⌘P** (Ctrl on Windows and Linux) for the command menu, as on
-the Mac and in Codex: one field, "Search chats or run a command". Before you
-type it lists your pinned and recent chats and your recent Pages; as you type
-it finds places (the Space, Pages, Sites, Courses, Google Drive, Plugins),
-chats, notebooks, Pages and Sites, and sources by title. ↑ and ↓ move, Return
-opens, Escape closes. Inside a Page, ⌘K still makes a link.
-
-In the Sources rail, **To Read** beside **All** lists what you saved and have not finished, newest first under Today, Yesterday, This Week and Earlier, as on the Mac and iPhone: web pages, papers and X posts, not podcasts, YouTube, books, courses or meetings. The number is how many wait, the row's check marks one read, and it leaves the list.
-
-The web app opens on your Space, as the Mac does: **All** lists every notebook
-and course beside your Pages, sites and Google Docs, and the Space's search finds
-a notebook by its name, summary or topic. **New ▾ › Notebook** asks for nothing:
-the notebook opens at once as **New notebook**, and once it holds a source or a
-chat, ForeverLM on your Mac names it. A name you type is never replaced. A
-notebook's **⋯** has Share…, **Add to Collection** (tick a collection, or make a
-new one), **Pin to Sidebar**, Archive and Delete; an archived notebook waits in
-**Trash** with **Restore**. With a collection made, the sort and filter menu's
-**Group by Collection** shows All under each collection's heading, whose **⋯**
-renames or deletes it; this browser remembers the choice. **Courses**, in the
-Space's sidebar, shows every course, and a course opens its lessons there. The
-Space's lists come newest activity first, a page's **⋯** leads with Codex's
-**Rename…**, **Pin** and **Move to Trash**, and a pinned page dragged onto
-another in **Pinned** moves there, the same order your Mac shows. ⌘-click (Ctrl
-on Windows) or Shift-click rows to choose several, and the bar at the foot of
-the list moves them to a space, pins them or puts them in Trash (in Trash,
-restores or deletes them). The search in All, Pages and a space finds a page
-by what it says as well as by its name; a page this browser has not read yet
-is fetched for the search in the background. A space's **⋯** moves it to
-**Trash**, where **Restore** brings it back with its pages; Trash keeps
-everything until you empty it. **New ▾** also makes an **Image** (a new chat
-with "Create an image of" typed) and a page from one of the learning
-templates, as on the Mac. The
-rail's **Notebooks** comes back to All, and under it are your pinned notebooks
-and the six you worked in last, rather than every notebook. A chat's right-click
-has **Pin Chat**, **Rename**, **Mark as Unread**, Move to Notebook and **Delete**
-(which asks first): a pinned chat leaves the Chats list for **Pinned**, under
-your pinned notebooks, the same pins your Mac shows, and dragging one onto
-another reorders them. A chat whose reply finished while you had another chat
-open shows a dot, as does a notebook holding one, until you open it; these
-dots are this browser's own. **Memory** starts a
-review of what is due in a chat; **Plugins** lists the plugins a browser can
-reach (Google Drive, Slack, Linear, GitHub and Notion) with whether each is
-connected, and a plugin's page has its one action: **Manage** for the four read
-on the web, **Open Mac App** for Google Drive, whose folders are chosen on the
-Mac. Settings has no Plugins, as on the Mac. A notebook opens as one
-page with three columns: **Sources** (tick the ones its chats read; a new chat
-reads the ticked sources, and a source you add arrives ticked, even one you
-unticked before removing it; each notebook it uses context from is a group
-below its own sources, whose box puts that notebook's sources into the chats
-or takes them out, and **Add a Notebook to Context…** in **Add sources** links
-another notebook and puts it in at once), **Chat**, and **Studio**; on a window narrower than
-800 pixels they are three tabs, one at a time. A source you open, from
-Sources or a citation in the chat, opens in the full Reader (its PDF, page,
-video or transcript, with your highlights) beside the chat, in Studio's place;
-**×** goes back to Studio. The search at the top of
-Sources looks in your library as you type, the notebook's own sources first,
-then the rest of your library, where a click reads a source without adding it
-and **＋** (or **＋ Add to notebook** in the Reader) adds it. Choose **Web**, or press Return, and your Mac searches the
-web for what you typed; the results arrive as a card in Sources, and one your
-library already holds is added from your library, never imported twice.
-**Add sources** takes a pasted link or DOI, or files from your computer.
-Studio lists what the notebook made, each with its kind, how many sources it
-was made from and how long ago: its Pages open in the column to read and edit,
-and **＋ Page** starts one in the notebook; an audio overview shows its recipe
-and script, a walkthrough what it teaches, an explainer its script and a
-course (one the notebook follows) its lectures, and they play in the Mac or iPhone app. The notebook's
-name, or its **⋯**, opens **Notebook settings**: its name and instructions,
-research questions and the rest of its card.
-**Share**, at the top right, shows who has the notebook in each team it is in
-and gives **Copy Invitation Link**, the link that lets people join that team
-and so get the notebook with its sources. A notebook in no team is shared by
-your Mac while it is open: it makes a team named after the notebook, moves the
-notebook into it and answers with the link. The first time you share, on any device, you confirm
-that you have the rights to share these sources.
-Studio's **Cards** reviews the notebook's kept cards one at a time: type
-your answer and press **Check** (Return), or **I don't know**; ForeverLM checks
-your answer against the card with your Card Answer Check model and says
-**Right**, **Partly** or **Not quite** with a line on what was missing. The
-check's grade is the dark button and Return takes it; the other says **I was
-right** or **I was wrong**, and what you choose is recorded, counted the way
-the Mac counts it. When the check cannot run, the card says so and you grade
-it yourself. It
-brings in new cards up to your **New cards each day** (Settings → General →
-Memory review on your Mac, 10 by default), counting those you began today in
-any notebook; the rest wait for another day, or for **Practice** once nothing
-is left for today.
-
-A **mnemonic reading** your Mac made opens from the notebook's Studio: each
-chapter's own text with a question after the passage it tests. Answer in your
-head, **Show Answer**, then **Forgot** or **Remembered**; either keeps the
-question as a card, as on your Mac, and it comes back in the card review on its
-schedule. An answered question folds to one line saying when it comes back, and
-**Next Question** goes to the next one you have not answered.
-
-Studio makes things too. **Report** writes a briefing, a study guide,
-questions for a meeting, feedback on a document or a report of your own into a
-Page in the notebook, here in a notebook chat or on your Mac. Written here, each
-source is read whole when it fits: 24,000 characters a source, 32,000 in all.
-When a source is longer, the dialog names it and offers **Write on your Mac**,
-which reads every source whole; a report never reads part of a source. **Deep research** opens a chat that
-searches the web. A notebook's empty chat has a **Feynman Technique** chip that asks you to say what you know about the notebook, from memory, then asks about the gaps and fills them in, as on your Mac (see [Inside a notebook](/studio#inside-a-notebook)); reopened on either, it goes on asking. **Audio overview**, **Make cards**, **Mnemonic reading**,
-**Course** and **Explainer**, a source's **Walk through on your Mac**, and the Sources
-search's **By meaning** and **Web** are done by ForeverLM on your
-Mac while it is open and signed in to the same iCloud account: a paid one
-shows its price first, and what it makes arrives in the notebook through
-iCloud. With your Mac away, those buttons say so and wait.
-
-The workspace around the Space holds your chats, the Reader and your
-sources, two side by side at most. The search over your sources reads titles,
-authors and links as you type; with words in it, **Search by meaning** (your
-Mac) and **Search inside sources** look deeper, and what they find leads the
-list. Books, courses, meeting series and YouTube
-playlists appear among your sources as collections you expand, with their chapters and
-lectures in reading order. Planning your day and scheduling sources happen in
-the Mac app.
-
-The browser never holds your OpenRouter key and ForeverLM's servers carry no AI
-requests, so the web library cannot chat, dictate, draw or read aloud: its composer
-says to chat in ForeverLM on your Mac, where your key lives.
-The **+** at the left of the composer also offers Deep Research, on the chat's own model, with
-live web search and cited results. Citations into a video, podcast, or
-recording show the cited moment (`[2 · 12:34]`) and list it as a chip under the
-source, as on the Mac; a slide frame captured from a video lives only on the Mac
-that captured it, so Web Studio marks such a picture unavailable.
-The web library has no voice conversation. The Chat composer's microphone
-dictates: it records until you stop, for up to five minutes, then OpenRouter
-transcribes the recording on the Dictation model chosen on your Mac and the
-words land in the composer for you to send. The Reader's **Listen** reads a
-source aloud, and the pictures Chat draws come from the model in **Settings**
--> **Images**, which lists every image model OpenRouter serves. All three go
-through OpenRouter, as on the Mac, and are billed like the web's chat.
-
-Reader progress, read state, notebook membership, and a notebook's ticks sync
-back through CloudKit. Add a URL or import a PDF, text, Markdown, HTML, RTF, or
-CSV file. Sources can be selected in batches, dragged onto a notebook, edited,
-hidden, removed, or restored from Hidden Items, where clicking a hidden source opens
-it in the Reader and it stays hidden (a hidden book is listed as its chapters).
-Collection actions
-cover books, courses, meeting groups, and YouTube playlists. Web-authored chats
-and completed reviews also appear in the native chat history.
-Notebook open questions can be added, resolved, and reopened on either Mac or
-web.
-
-The web library includes synced source metadata and readable text, and the
-original PDF or EPUB of a paper, book or course file once your Mac has uploaded
-it to iCloud.
-
-Global artifact titles, notebook links, and bounded Markdown bodies sync to Web
-Studio. Notepad can edit those bodies and open the existing Chat beside a
-selection, carrying the passage and linked sources with it just like the Mac.
-A notebook's own workspace files remain Mac-only. Search by meaning uses the Mac's on-device
-embedding index, asked while the Mac is open; search by title, author and
-link works here without it.
-
-The web app does not host MCP itself: your Mac does while it is open. The
-**MCP** control in Chat sets up an always-on connection. It opens a separate
-iCloud authorization page so ForeverLM's hosted MCP service receives its own
-revocable session instead of borrowing Web Studio's rotating session. After
-**MCP ✓** appears, ChatGPT and other connected assistants can use the library
-while the Mac app, iPhone app, and browser are all closed. The hosted service
-keeps an account-scoped metadata and relationship cache synchronized from your
-private iCloud library. It fetches readable source text from iCloud
-only when a tool asks for that source and does not cache source files. Reopen
-the setup page to disconnect and delete the hosted session and cache.
-
-## In ForeverLM's new iCloud store
-
-The web library reads and writes your library in the
-[new iCloud store](/icloud-storage#foreverlms-new-icloud-store) only, the same records
-as the Mac and the iPhone. A library your Mac is still uploading opens with what has
-arrived so far.
-
-- **Search inside your sources works without your Mac.** **Search inside
-  sources**, under the sources' search, finds a word in the text of every source. The first time, the page asks
-  whether ForeverLM's hosted assistant connection may link to your iCloud library
-  to build the index; say no and it asks your Mac, or, if your Mac is closed,
-  searches titles and summaries only. If you use Advanced Data Protection, Apple
-  blocks web access to your iCloud data, and the page says so.
-- **Papers of any size are here.** Each file is stored in parts, so a large PDF is
-  in the web library like a small one.
-- **Team notebooks are yours to edit.** A team's notebooks, Pages and chats appear
-  as before, and a notebook that was moved into a team is edited in place. Moving a
-  notebook into a team from the web asks your Mac to do it.
-- **Your own place is private.** Where you got to, your highlights and your cards
-  are saved for you alone, as on the Mac.
-
-## Teams
-
-The library switcher, **Library** in the account menu at the bottom of the left
-navigation, lists My Library and every team you own or have joined. Web Studio
-reads a team the same way the Mac does: a team is one CloudKit zone, read from
-your private database when you created it and from the shared database when you
-were invited, so sources,
-notebooks, Pages, and shared chats appear in that team's library. Chats shared
-into a team are read-only transcripts. Every notebook's settings carry a task
-board; in a team notebook a task can be assigned to a member, and members with
-read-only access see the library and the board without edit controls.
-
-A notebook's **Share** gives its team's invitation link, or asks your Mac to
-share it into a new team named after it. Inviting people by name, removing
-members, and sharing anything else into a team happen in the Mac app;
-CloudKit's web framework has no zone-wide sharing sheet.
-
-The first load may take longer for a large library. The browser keeps an
-account-scoped local mirror and requests only CloudKit changes on later visits.
-Use the refresh button to sync immediately; returning to the tab also refreshes
-after a short cooldown.
-
----
-
 <!-- Source: docs-site/studio.md -->
 
 # Studio
@@ -817,6 +586,8 @@ notebook that holds it, and **Walk Through** and **Listen** in the Reader's
 ⋯ menu reach them too. A picture drawn for a walkthrough or a quiz is in no notebook
 and shows where it is used.
 
+On iPhone and iPad, open **Space** for Notebooks, [Board](/board), [Plan](/plan), Pages, Sites and Animations. **All** and shared spaces also list their notebooks and courses alongside Pages. Use **New Ideas List** in the **⋯** menu of **All** or a personal space to keep ideas together. **Images** opens pictures available in iCloud. Standalone images stored on your Mac require a separate sync path.
+
 #### Working in the Space
 
 The Space's lists come newest activity first, as Codex's do; the sort and
@@ -1065,7 +836,9 @@ Select words on an open Site and a small bar appears at the selection: **Add to 
 
 Right-click a source in the sidebar, or open the reader's ⋯ menu, for **Linked in**: the Pages, sites and animations linked to that source (grounded on it, or citing its address), each opening from the menu. It is absent when nothing links to the source.
 
-The **Browser** row in the rail opens a web browser inside ForeverLM (in a notebook, beside its chat): tabs, an address bar (⌘L; type words to search, a host to load), back, forward and reload. Each tab belongs to a **profile**, a separate set of cookies and logins. **Library** is the one the readers and paper downloads share, so signing in to a publisher there helps every paper fetch; any other profile is the browser's alone, which is how ChatGPT can run on one Google account while the Google Drive plugin, which signs in through your system browser, keeps another. The person menu opens a tab in a profile, creates one, or manages them; removing a profile deletes its logins. **Add to Library** on the toolbar saves the page you are reading, and hands over the page as the browser rendered it when the publisher will not give ForeverLM's own fetch the text. Open tabs come back on the next launch. Passkeys wait on an Apple entitlement ForeverLM has requested; until it arrives, a sign-in page that asks for one shows a notice with **Open in Brave** (your default browser), where the passkey works, and a password or code still signs you in here. The linked pages shown in Pages and Sites use these profiles too: a linked Codex site, Claude artifact or Google Doc runs on Library unless you pick another **Sign-in Profile** in the page's ⋯ menu, and its sign-in notice offers **Sign in in ForeverLM Browser**, which opens the same address in the Browser pane in that profile so you can sign in yourself; the page picks the sign-in up from there. **Use another account** is for a site whose workspace belongs to a different ChatGPT or Google account than the one already signed in: it switches the page to a profile you have already signed in with, so that sign-in comes straight back, or gives it a fresh profile through **New Profile…**.
+The **Browser** row in the rail opens a web browser inside ForeverLM (in a notebook, beside its chat): tabs, an address bar (⌘L; type words to search, a host to load), back, forward and reload. Each tab belongs to a **profile**, a separate set of cookies and logins. **Library** is the one the readers and paper downloads share, so signing in to a publisher there helps every paper fetch; any other profile is the browser's alone, which is how ChatGPT can run on one Google account while the Google Drive plugin, which signs in through your system browser, keeps another. The person menu opens a tab in a profile, creates one, or manages them; removing a profile deletes its logins. **Add to Library** on the toolbar saves the page you are reading, and hands over the page as the browser rendered it when the publisher will not give ForeverLM's own fetch the text. On macOS 15.2 and later, PDFs you download in Browser go into your library. When a saved paper is waiting for its PDF, the file attaches to that paper. Supplementary PDFs and other files go to Downloads. Open tabs come back on the next launch. To close several tabs, keep clicking in the same spot on a tab’s ×. A neighboring tab’s × moves into place until you move the pointer off the tab strip. Passkeys wait on an Apple entitlement ForeverLM has requested; until it arrives, a sign-in page that asks for one shows a notice with **Open in Brave** (your default browser), where the passkey works, and a password or code still signs you in here. The linked pages shown in Pages and Sites use these profiles too: a linked Codex site, Claude artifact or Google Doc runs on Library unless you pick another **Sign-in Profile** in the page's ⋯ menu, and its sign-in notice offers **Sign in in ForeverLM Browser**, which opens the same address in the Browser pane in that profile so you can sign in yourself; the page picks the sign-in up from there. **Use another account** is for a site whose workspace belongs to a different ChatGPT or Google account than the one already signed in: it switches the page to a profile you have already signed in with, so that sign-in comes straight back, or gives it a fresh profile through **New Profile…**.
+
+On the Mac, ForeverLM removes the `utm_source` tracking parameter from links it opens in its Browser, including addresses pasted into the address bar. Other query parameters and section anchors are preserved.
 
 **Share**, beside the More menu on an open Page, is the one place to say who can open it. Its popover invites people by email (they read the published page, which reads the same for everyone but its author), lists who has access: an **Anyone with the link** row with **Can read** or **No access**, an **Anyone at \<team\>** row per team that shares a copy into the team and admits its members to the published page, each reader with a remove control, and you as the author. It ends with one sentence saying who can open the Page, a gear that opens the publish sheet for a custom address, and **Copy link**. A Page that is not published yet is published by the first invite, or by **Can read** on the link row; **Unpublish…** stays in the More menu. Web Studio's publish dialog has the same rows and the same sentence.
 
@@ -1431,7 +1204,7 @@ Studio shows the reviewed date in the source row. That date is used as the ancho
 The **Memory** row in the navigation rail, below New chat, opens Memory: the cards you kept, across every notebook. In a window holding a notebook it opens beside the notebook's chat, and the notebook stays as it was. A notebook's **Cards ▸ Open in Memory** in its Studio, or its **Cards** row, opens Memory narrowed to that notebook, whose name sits at its top with an **×** that shows every notebook's cards again. To review some of your cards — a topic, a source — ask in chat ("show me my flashcards on mitochondria"): the chat chooses the cards by what they ask and opens the card review on them, as practice. It has three sections:
 
 - **Review**: today's cards, drawn as a deck: how many ("10 cards today", with "6 due · 4 new" under it), or "Nothing due today"; what starting commits you to, **Start Review** (or **Keep Going** once today's review is done or you ended it early, so cards waiting always have a button), and **Your reviews**, a grid of half a year, a square a day, deepening in colour with the minutes you spent; a day reviewed by chat before cards opens that chat. When more new cards are waiting than today's review deals, cards kept today among them, **Practice N New Cards** asks them now.
-- **To Check** (with how many wait beside its name): the cards drafted for you, dealt one at a time as Review deals them, until you go through them. Over the card are its source (click to open it; a card that several of your sources state shows them together, with the count beyond the first, and opens any of them) and where you are ("3 of 15"); under it, **Keep** makes it a card you review, **Edit** keeps it in your words, and **Skip** drops it for good (K, E and S, and Return keeps), and the next card comes up. Every card works the same way, the ones you asked for too. The **⋯** over the card has **Keep All** and **Skip All** for the rest of that source's cards. **Show Passage** on a card opens its source at the passage the card stands on, and on a card that stands on several sources lists each. When you make cards from several sources at once, ForeverLM also looks for the other sources that state each card, so it stands on all of them; **Take Off This Card** in the source menu drops one you do not want before you keep the card. A card keeps the sources it was kept on for good. A draft you leave waits until you go through it; it never expires. The questions you missed before cards existed are offered here once too: they are kept already, so Keep just says you have been through them, and Skip retires one. A notebook's Studio says how many cards wait on its sources on its **Cards** row and opens them here, and the Reader's toolbar does for its source.
+- **To Check** (with how many wait beside its name): the cards drafted for you, dealt one at a time as Review deals them, until you go through them. Over the card are its source (click to open it; a card that several of your sources state shows them together, with the count beyond the first, and opens any of them) and where you are ("3 of 15"); under it, **Keep** makes it a card you review, **Edit** keeps it in your words, and **Skip** drops it for good (K, E and S, and Return keeps), and the next card comes up. Every card works the same way, the ones you asked for too. The **⋯** over the card has **Keep All** and **Skip All** for the rest of that source's cards. **Show Passage** on a card opens its source at the passage the card stands on, and on a card that stands on several sources lists each. When you make cards from several sources at once, ForeverLM also looks for the other sources that state each card, so it stands on all of them; **Take Off This Card** in the source menu drops one you do not want before you keep the card. A card keeps the sources it was kept on for good. A draft you leave waits until you go through it; it never expires. On the Mac, reopen Memory in the same window to resume To Check on the same card and in the same order. New drafts join the end of that queue. The questions you missed before cards existed are offered here once too: they are kept already, so Keep just says you have been through them, and Skip retires one. A notebook's Studio says how many cards wait on its sources on its **Cards** row and opens them here, and the Reader's toolbar does for its source.
 - **All Cards**: every card you kept, found by any of its words or its source's title, by source or by notebook. Click a card to edit it: a new question only rewords it, while a new answer or reason starts it over, after asking. Right-click to start it over as it is, keep it in its own words, retire it, or open its source.
 
 Which sources have cards, and a verdict on each, is the Library's business, not Memory's: see [The Library](#the-library) for its **To follow up** marks, its **No Cards** pill, and **Make Cards** and **Not Worth Keeping** under the pointer.
@@ -1448,7 +1221,11 @@ If you turn on **Draft cards from what you finish** (it is off unless you do), F
 
 Cards can carry up to four pictures on either face. Question pictures appear with the question; answer pictures stay hidden until you have answered. Two or more pictures share a comparison grid, which is useful for putting two paper figures side by side. A face can also carry one **animation** from your library, which plays inline under its pictures with the controls the animation has, on the Mac and the iPhone, in Review, To Check, the Knowledge Map's review and the cards a chat saves (there it waits behind a Play button): ask an assistant to put one on a card (`update_card` or `triage_cards` with the animation's address in `back_images`). An answer's animation stays hidden until the answer shows. It runs sandboxed, with scripts but no network. The browser lists a card's animation by name and says it plays in ForeverLM on your Mac or iPhone. The pictures are durable ForeverLM source or generated-image references, so a device that has the underlying source or image shows the same pixels and one that does not shows the saved description instead. A card to check with no picture, say one drafted from a podcast whose source prints no figure, has **Draw Picture** in the ••• over the card (and its right-click menu): one diagram of the card's answer, drawn on your image model in **Settings › Images**, shown with the answer and kept with the card when you keep it. It is one image request and runs only when you choose it; **Draw Picture Again** replaces it, and Skip drops it.
 
-**Start Review** gives the window to today's cards, one at a time. Under the question, type your answer or dictate it (Return checks, Shift-Return starts a new line), then press **Check**; the card never turns over without an answer, and **I Don't Know** shows the answer with the card counted as forgotten. Your answer stays on the card above the fold, and under it ForeverLM's check of it, with your Card Answer Check model (Settings › AI Models › Background; a fast paid model unless you choose another): **Right**, **Partly** or **Not quite**, and a line on what was missing or wrong. Then the answer, why it holds and its source. The check picks the grade: a right answer is **Remembered** and one partly right or wrong is **Forgot**, drawn dark, and Return takes it. The check can be wrong, so the other button says **I Was Right** or **I Was Wrong**, and what you choose is what is recorded; ← and → (or 1 and 2) still answer **Forgot** and **Remembered** as before, even while the check is still running. When the check cannot run (no model, or the request failed), the card says so and you grade it yourself. Only the card's question, answer, why and passage, and what you answered, are sent. Over the card, a strip shows the round a card at a time, a forgotten card in orange, and the edges under the card are the cards still to come; an answered card goes off toward its key's side. Under them, unless the check found the answer partly right or wrong, **Go Deeper** (D) answers the card Remembered and then, in place of the next card, asks one question that goes past it: the principle behind it with no names in it, where else it applies, what would prove it wrong, or what it is like, beside an idea from a source in another of your notebooks. The kind changes each time. Type your answer (Return sends, Shift-Return starts a new line) and a few sentences come back on what it got and what it could add; **Next Card** (→) is there all along, so you can skip the question. A card that is a bare fact gets no question, and nothing of your answer is kept. Its source opens in the Reader beside the card, at the passage it quotes, without ending the review. A round ends with how it went: **Review Forgotten** asks the missed cards again without counting them twice, **Continue** deals what today still holds, and **Done** closes it. Starting today's review commits you to the day's minutes (fifteen by default): the clock counts while the cards are on screen, and leaving before you have answered the first round ends today's session, as the ✕ by the clock asks first. An ended day does not count, but **Keep Going** still deals its cards. Once no notebook has a card left today, the day is done, whatever the clock says. The daily reminder and the Today menu's **Today's Review…** open Memory too. On the iPhone, the **Memory** line on Home while cards wait ("6 due · 4 new"), Home's **Memory** row, the daily reminder, the widget and Siri open the same review, drawn as the same deck, one card at a time across all your notebooks: tap **All notebooks** at the top to narrow it to one, type or say your answer (the microphone in the answer field) and tap the arrow to check it, or **I Don't Know**; the check's verdict shows on the card and fills the grade it gives, the other button saying **I Was Right** or **I Was Wrong**, and the card goes off to the left or the right; the card's source opens in the Reader, and Back returns you to the card. A round ends the same way, with **Review Forgotten**, **Continue** and **Done**, and with nothing due, **Practice New Cards** offers the new cards today leaves out, such as the ones you kept today. A notebook's **Studio** tab on the iPhone has its **Cards** row ("42 kept · 6 due · 9 to check"): tap it to go through its cards to check while any wait, or else to practise the notebook's kept cards. Memory's **Review** on the iPhone draws today's cards as the same deck, with **Start Review** under it. Memory's **To Check** on the iPhone deals the cards one at a time as the Mac does, with its source and "3 of 15" over the card and **Skip**, **Edit** and **Keep** under it; swipe the card right to keep it or left to skip it, and **⋯** keeps or skips the rest of its source's cards. Claude or another assistant can run the card review in its own chat with the plugin: `get_due_cards` gives today's cards with the wording to ask, the assistant asks you to answer each in your own words before it says the answer and judges your answer itself, `record_card_result` records each answer as Forgot or Remembered would, and `update_card` rewords, starts over or retires a card on your word.
+For a figure you want to recall from, open the card’s **Edit** sheet on Mac or iPhone and choose **Hide Regions**. Drag a box over each label or section in the order you want to uncover it, then choose **Done** and keep or save the card. In Review on Mac, iPhone or web, the picture is the prompt. **Reveal Next** uncovers one region at a time, and **Forgot** and **Remembered** appear after the final reveal. If the picture is unavailable, you can show the card’s text answer. You can also ask ForeverLM to make a card for a figure. It can choose which regions to hide and save the card to To Check. When a card needs an opening recall question, it can ask that question before revealing the figure, then ask a separate question for each region.
+
+**Start Review** gives the window to today's cards, one at a time. Under the question, type your answer or dictate it (Return checks, Shift-Return starts a new line), then press **Check**; **Show Answer** turns the card whenever you want to see the back. Your attempt stays on the card above the verdict, **Right**, **Partly** or **Not quite**, from your Card Answer Check model (Settings › AI Models › Background). **Try Again** lets you revise an attempt that missed the mark. **Show Answer** reveals the answer, its pictures, explanation, source and the check's detailed feedback. The check picks the grade: a right answer is **Remembered** and one partly right or wrong is **Forgot**, drawn dark, and Return takes it. The check can be wrong, so the other button says **I Was Right** or **I Was Wrong**, and what you choose is what is recorded; ← and → (or 1 and 2) still answer **Forgot** and **Remembered** as before, even while the check is still running. When the check cannot run (no model, or the request failed), the card says so and you grade it yourself. Only the card's question, answer, why and passage, and what you answered, are sent. Over the card, a strip shows the round a card at a time, a forgotten card in orange, and the edges under the card are the cards still to come; an answered card goes off toward its key's side. Under them, unless the check found the answer partly right or wrong, **Go Deeper** (D) answers the card Remembered and then, in place of the next card, asks one question that goes past it: the principle behind it with no names in it, where else it applies, what would prove it wrong, or what it is like, beside an idea from a source in another of your notebooks. The kind changes each time. Type your answer (Return sends, Shift-Return starts a new line) and a few sentences come back on what it got and what it could add; **Next Card** (→) is there all along, so you can skip the question. A card that is a bare fact gets no question, and nothing of your answer is kept. Its source opens in the Reader beside the card, at the passage it quotes, without ending the review. A round ends with how it went: **Review Forgotten** asks the missed cards again without counting them twice, **Continue** deals what today still holds, and **Done** closes it. Starting today's review commits you to the day's minutes (fifteen by default): the clock counts while the cards are on screen, and leaving before you have answered the first round ends today's session, as the ✕ by the clock asks first. An ended day does not count, but **Keep Going** still deals its cards. Once no notebook has a card left today, the day is done, whatever the clock says. The daily reminder and the Today menu's **Today's Review…** open Memory too. On the iPhone, the **Memory** line on Home while cards wait ("6 due · 4 new"), Home's **Memory** row, the daily reminder, the widget and Siri open the same review, drawn as the same deck, one card at a time across all your notebooks: tap **All notebooks** at the top to narrow it to one, type or say your answer (the microphone in the answer field) and tap the arrow to check it. **Try Again** reopens your attempt and **Show Answer** reveals the back. The verdict fills the grade it gives, the other button saying **I Was Right** or **I Was Wrong**, and the card goes off to the left or the right; the card's source opens in the Reader, and Back returns you to the card. A round ends the same way, with **Review Forgotten**, **Continue** and **Done**, and with nothing due, **Practice New Cards** offers the new cards today leaves out, such as the ones you kept today. A notebook's **Studio** tab on the iPhone has its **Cards** row ("42 kept · 6 due · 9 to check"): tap it to go through its cards to check while any wait, or else to practise the notebook's kept cards. Memory's **Review** on the iPhone draws today's cards as the same deck, with **Start Review** under it. Memory's **To Check** on the iPhone deals the cards one at a time as the Mac does, with its source and "3 of 15" over the card and **Skip**, **Edit** and **Keep** under it. After checking an attempt, tap **Try Again** to revise it or **Show Answer** to see the back. Swipe the card right to keep it or left to skip it, and **⋯** keeps or skips the rest of its source's cards. Claude or another assistant can run the card review in its own chat with the plugin: `get_due_cards` gives today's cards with the wording to ask, the assistant asks you to answer each in your own words before it says the answer and judges your answer itself, `record_card_result` records each answer as Forgot or Remembered would, and `update_card` rewords, starts over or retires a card on your word.
+
+On the Mac, drag over text on a card in **Review** or **To Check** and press **⌘C** to copy it.
 
 ### Mnemonic readings
 
@@ -1973,7 +1750,7 @@ Find **Board** in the Space's sidebar, under Notebooks, or keep it on the icon s
 
 ## Lists
 
-**New list** at the end of the columns adds a list of your own; it sits between In progress and Done until you rearrange the columns. To rearrange them, drag any column, To do, In progress and Done included, by its name to another place in the row: a line shows where it will land. The order is saved with the Board, so it is the same on your other devices. A list's **⋯** menu renames it, moves it one column left or right, or deletes it. Deleting a list that still holds cards asks first, and its cards go with it. Once there are more columns than fit, the Board scrolls sideways. A notebook's Tasks board has the same lists, and a team notebook's lists are the whole team's.
+**New list** at the end of the columns adds a list of your own; it sits between In progress and Done. Its **⋯** menu renames it, moves it left or right among your lists, or deletes it. Deleting a list that still holds cards asks first, and its cards go with it. Once there are more columns than fit, the Board scrolls sideways. A notebook's Tasks board has the same lists, and a team notebook's lists are the whole team's.
 
 ## Cards
 
@@ -2010,6 +1787,12 @@ A card has a title, notes, an optional due date, and can point at a source or a 
 **Today** shows what belongs to today: cards in progress, cards due today or overdue, and cards you finished today. The count beside it is what is still open. A card you add or drop into To do while Today is showing is due today, so it stays in view. **All** shows every card.
 
 Search filters the cards by their title and notes, in either view.
+
+## On iPhone and iPad
+
+Open **Space → Board**. Tap a column name on a narrow screen or use the side-by-side columns when there is room. Tap **+** to add a card, tap a card to see its notes and links, and use **Edit** to change its text or due date. Touch and hold a card to move it, reorder it, or delete it. The Board's **⋯** menu adds a list.
+
+Cards, lists, due dates, completion and links sync with your Mac. The Mac also offers calendar sessions and **Chat About This**.
 
 ## Over MCP and on the web
 
@@ -2059,7 +1842,7 @@ An assistant reads the quarter's plan with `get_plan` (`create: true` makes it f
 
 ## On iPhone and iPad
 
-**Plan** is in the Space's list, under All: the year's quarters, with arrows in the list's header to step through years, and a tap on a quarter to open its plan, made from the same template the first time. A plan you write on the iPhone is the same Page as on your Mac. Planning with the chat is on the Mac.
+Open **Space → Plan** and use the arrows to step through years. Tap a quarter to open its plan Page, or tap its chevron to inspect objectives, set Goals, and tick weekly deliverables. Your edits sync to the same plan Page and Goals on your Mac. Calendar planning and planning with the chat are available on the Mac.
 
 ## On Apple Watch
 
@@ -2108,9 +1891,11 @@ You never have to wait for a reply to finish before saying the next thing. A mes
 
 ## The composer and the transcript
 
-The composer is a card at the foot of the chat, where it stays from the first message on. The notebook the chat works in and what it has read in (**N in context**) sit on a grey tray behind the card's top edge: click the notebook to open it, or the count to see and remove what is in context. The tray also names each source open beside the chat, such as a paper in the Reader or a video playing, because the chat sees what you have open: "this paper" or "what did he just say?" means it. In Web Studio that is the source in the Reader beside the chat, in the library or in a notebook; a window too narrow for both shows one at a time, so nothing is beside the chat there. To ask about something else, point at its name and click its **×**. The chat then leaves it out for as long as it stays open; close it and open it again, or start a new chat, and the chat sees it again. **+** on the left adds files, sources or Deep Research; the dark circle on the right sends, as Return does, and while a reply is being written it becomes Stop, a square. An empty chat shows its notebook or a greeting in the middle, with a few starting points just above the composer.
+The composer is a card at the foot of the chat, where it stays from the first message on. The notebook the chat works in and **N in context** sit on a grey tray above the card. Click the notebook to open it or the count to see and remove items in context. **+** on the left adds files, sources or open items, and offers Deep Research. The dark circle on the right sends, as Return does, and becomes a Stop button while the chat replies. An empty chat shows its notebook or a greeting, with a few starting points above the composer.
 
-Your messages sit on the right in a grey pill; point at one for **Copy**. When a reply used tools or thought first, a line above it says how long it worked ("Worked for 2m 17s"); click it to see the steps. Web Studio's chat looks the same.
+On the Mac, the chat’s **+** menu lists open items by title, including papers in the Reader, Pages and browser tabs. Pick an item to add it to **N in context** while it stays open. Turn on **Settings → Learning → Chat sees what’s open** to include open items automatically. If you remove an item with **×**, choose its title from **+** to bring it back while it is still open.
+
+Your messages sit on the right in a grey pill; point at one for **Copy**. When a reply used tools or thought first, a line above it says how long it worked ("Worked for 2m 17s"). Click it to see the steps. On the Mac, repeated source searches and loads share a row for each action, with a call count.
 
 ### What the composer does, as in Codex
 
@@ -2331,6 +2116,8 @@ far.
 
 ## Voice input
 
+When you close a realtime conversation with the ForeverLM assistant or about a source, ForeverLM offers **Resume** the next time you open the app on that device. Resume starts a new call with the recent saved conversation as context.
+
 The Chat panel supports voice dictation for review answers. On the Mac, audio is recorded temporarily and transcribed after you stop by the speech-to-text model in **Settings → Voice → Speech to text**. The web library's composer does the same on that model: it records for up to five minutes, sends the recording once you stop, and puts the words in the composer. On the iPhone, Apple's on-device speech recognition hears you instead. Raw voice audio is not persisted.
 
 ## API keys and errors
@@ -2544,6 +2331,14 @@ Typical flows:
 
 CarPlay, spoken reviews and Siri all need Sign in with Apple. Their chats and reviews are saved through the same CloudKit records the Mac ingests.
 
+## Review cards on Apple Watch
+
+On your iPhone, open today’s card review and choose **⋯ → Review on Apple Watch**. Open ForeverLM on your watch to begin. You can also start directly from **Cards → Read Aloud** on the watch.
+
+The watch reads each question. Tap **Remembered** or **Forgot** to start the next one. Use the speech bubble to hear the answer or the replay arrow to hear the question again. Card pictures load from your iPhone as you review, and hidden parts show when you reveal the answer.
+
+Once the cards are on the watch, its built-in voice reads them and the watch queues your grades until the iPhone can receive them. For headphone playback, connect the headphones to your Apple Watch.
+
 ## Good use cases
 
 Text to Speech pairs especially well with Schedule:
@@ -2720,6 +2515,7 @@ Semantic source search runs entirely on-device using Apple's NaturalLanguage con
 ## Costs
 
 - **Your key pays, at OpenRouter's cost.** With an OpenRouter key stored under **API keys** in the OpenRouter button at the bottom of the sidebar, everything ForeverLM sends through OpenRouter goes on your key and OpenRouter bills you directly. ForeverLM adds nothing to it. The key covers text models (chat, reviews, and background tasks) *and* every voice, speech-to-text, image and video model OpenRouter serves: the Gemini and Grok voices, GPT-4o mini transcription, the GPT Image, Gemini, FLUX, Recraft and Seedream image models, and Veo, Kling, Wan, Sora and the other video models. **Settings → AI Models → Images** and **→ Videos** list every one of them, read from OpenRouter each time the pane opens, so a model OpenRouter adds shows up there on its own; each card shows OpenRouter's price. Over MCP the same setting is `get_own_router_key` / `set_own_router_key`.
+- **The default image model is GPT Image 2.6 Flare.** If OpenRouter removes your selected image model from its list, ForeverLM switches to an available model and tells you which one it picked.
 - **Free API credits that come with a subscription can pay for it.** Some paid plans now include monthly API credits, separate from the chat subscription itself: Claude's Max, Ultra and Team plans ([how to claim them](https://platform.claude.com/docs/en/about-claude/api-credits-for-subscribers)); ChatGPT's Pro and Business plans (claim them on your [OpenAI billing page](https://platform.openai.com/settings/organization/billing/overview)); and Google AI Pro, Google One AI Premium (Gemini Advanced), or Google Cloud paid plans, which include monthly API credits or developer quotas in [Google AI Studio](https://aistudio.google.com/apikey). Each provider asks you to link a billing project or API organization to your plan, and credits typically refresh or expire each billing cycle if unused. Plans change, so check your own account's billing page for what yours includes. To spend the credits through ForeverLM, create an API key in that account (OpenAI, Anthropic, or Google AI Studio), then add it to your OpenRouter account under [Settings → Integrations](https://openrouter.ai/settings/integrations) (OpenRouter calls this *bring your own key*, see its [guide](https://openrouter.ai/docs/guides/overview/auth/byok)). Select **Always use this key** (and **Never use shared capacity**). Claude, GPT, and Gemini models then run on your own subscription credits, and your OpenRouter key in ForeverLM stays the same.
 - **Your key never touches ForeverLM's servers.** It is saved only in your Keychain, which iCloud Keychain syncs end-to-end encrypted to your Macs and iPhone, and the app sends it only to OpenRouter. Connect OpenRouter signs in at openrouter.ai and hands the key back to the app on your Mac directly. The remote ForeverLM connector refuses to carry a key, so an AI assistant cannot set one through it; paste the key into the app instead.
 - **The app's price is separate from AI.** ForeverLM is 7 days free from your first sign-in, then $19 paid once (no subscription), before applicable tax, in **Settings → Billing**. Paying never buys AI: your key runs every model, and OpenRouter's free models cost nothing.
@@ -4881,10 +4677,12 @@ assistant chooses them from `list_cards` and `practice_cards` opens the card
 review on them in the app.
 All of these need the Mac open and connected.
 
+For **image occlusion**, inspect the figure and pass one image object with `target`, `alt`, and `masks` to `save_card_drafts`, `update_card`, or `triage_cards`. Each mask is `[x, y, width, height]` in fractions from the top left of the rendered picture, after cropping. Masks reveal in array order. Add `prompts` with an opening text question followed by one question per mask to show recall text before the figure and before each corresponding reveal. The picture becomes the visual prompt and the card’s words serve as a text alternative. Image-occlusion drafts use the source quote for grounding and skip the wording model.
+
 | Tool | Parameters | Description |
 |---|---|---|
 | `draft_cards` | `source_ids?`, `notebook_id?`, `count?`, `focus?`, `confirm_cost?`, `approved_spend_usd?` | ForeverLM's own card drafting, which a Make Cards chat also uses when asked: ForeverLM drafts the cards with your Card Drafting model from each source's whole text, and they wait in To Check ticked, so one **Keep Cards** keeps them. Name sources with `source_ids`, or pass `notebook_id` alone for the Notebook's own ticked sources. `count` is `auto` (about 4 a source, at most 40) or a number of cards from 1 to 40. A walkthrough's questions become cards with no model call; the rest start from the source's review-guide questions, your highlights and notes, and its ideas, and nothing the source's cards already hold, kept or skipped, is drafted again. A source too long for the model's window is read as evenly spaced excerpts, and the answer says so (`sampled`); a card whose passage is not found in its source is reported, never offered. An unknown `source_id` refuses the whole call. The first call prices the drafting and starts nothing until you agree, unless it is free; then it drafts in the background (`work_id`; `cancel_ai_work` stops it), and `list_cards` shows the cards and what the run drafted (`drafting`). |
-| `save_card_drafts` | `cards`, `kept_by_default?` | Save cards an assistant drafted to wait in To Check. Each card has a `source_id`, a `front`, a `back`, an optional `why` (one plain sentence on why the back is true, never the back again or what the author did), an optional `seed`, and a source-grounding `quote`. Images are the default: when a relevant slide, paper figure, diagram or other durable ForeverLM picture materially supports recall, include it in `front_images` or `back_images`; omit imagery only when no useful picture is available. Each image list takes up to four image-tool Markdown lines or `{target, alt}` references; multiple images share a comparison grid. One entry per face may instead be a saved animation (from `save_animation` or `list_animations`), by its `foreverlm-site://<animation_id>/` address: the card plays it inline, on the back only once the back shows. Local paths, web URLs, chat attachments, missing images, a second animation on one face and an animation the library does not hold are refused. A card is about an idea, and an idea is often printed in several sources: when other sources state what the card asks, name each in `also_from` (`{source_id, quote}`, at most 5; `find_card_sources` finds them) and the card stands on all of them. A link whose source does not print its quote is left off and listed under `not_grounded_links`. A card whose quote is absent is `not_grounded`; an unknown source refuses the call; an existing seed or question is `already_drafted`. `kept_by_default: true` ticks cards the learner asked for. At most 100 cards a call. A card must stand on its own: every card is checked first, with your Card Wording Check model, and one whose question or answer points at its source unnamed ("this lecture", "the paper") is reworded once (`reworded`) or not saved (`not_standalone`); when the check cannot run, the source's cards are not saved and `sources_not_saved` says why. An argument, a mechanism or a story in steps is one overview card (its back the steps, a short line each) and a card per step worth knowing: give a card a `ref` and each step card `detail_of` (that `ref`, or the `card_id` of a card saved before) and `point` (the overview's line it takes further, copied exactly), all in one call. In review each linked line of the overview's answer asks its step card at once; every card keeps its own schedule. Returns `details_linked`, or `details_not_linked` with why. |
+| `save_card_drafts` | `cards`, `kept_by_default?` | Save cards an assistant drafted to wait in To Check. Each card has a `source_id`, a `front`, a `back`, an optional `why` (one plain sentence on why the back is true, never the back again or what the author did), an optional `seed`, and a source-grounding `quote`. Images are the default: when a relevant slide, paper figure, diagram or other durable ForeverLM picture materially supports recall, include it in `front_images` or `back_images`; omit imagery only when no useful picture is available. Each image list takes up to four image-tool Markdown lines or `{target, alt}` references; multiple images share a comparison grid. One entry per face may instead be a saved animation (from `save_animation` or `list_animations`), by its `foreverlm-site://<animation_id>/` address: the card plays it inline, on the back only once the back shows. Local paths, web URLs, chat attachments, missing images, a second animation on one face and an animation the library does not hold are refused. A card is about an idea, and an idea is often printed in several sources: when other sources state what the card asks, name each in `also_from` (`{source_id, quote}`, at most 5; `find_card_sources` finds them) and the card stands on all of them. A link whose source does not print its quote is left off and listed under `not_grounded_links`. A card whose quote is absent is `not_grounded`; an unknown source refuses the call; an existing seed or question is `already_drafted`. `kept_by_default: true` ticks cards the learner asked for. At most 100 cards a call. The assistant writes each card to stand alone and checks its wording before saving. Saving makes no model call. An argument, a mechanism or a story in steps is one overview card (its back the steps, a short line each) and a card per step worth knowing: give a card a `ref` and each step card `detail_of` (that `ref`, or the `card_id` of a card saved before) and `point` (the overview's line it takes further, copied exactly), all in one call. In review each linked line of the overview's answer asks its step card at once; every card keeps its own schedule. Returns `details_linked`, or `details_not_linked` with why. |
 | `list_cards` | `status?`, `notebook_id?`, `source_id?`, `limit?` | `to_check` (the default): drafts and cards from before cards, with their face, source, optional `front_images` / `back_images`, quote and keep state; `sources` lists every source a card stands on, its own first, each with the quote it stands on there. `kept`: kept cards with the wording to ask, schedule and `sources`. `all`: both. Notebook/source filters narrow them. With cards to check, `drafting` describes recent drafting runs. A card with steps carries `details` (`card_id` and `point` each, in order), and a step card `detail_of`. |
 | `list_source_card_coverage` | `scope?`, `notebook_id?`, `limit?` | List the sources of your library with how many cards each has, as the Library's **No Cards** list does. The goal is at least one card for each source and every source worth its weight. You write each source's card yourself, in the app, so an assistant does not draft cards for these sources unless you ask it to (then `save_card_drafts`, or `draft_cards` on your word); it can name the sources still without a card, open one for you with `open_in_app`, or quiz you on it. Not Worth Keeping is `remove_source`, only when you say so. `scope` `without_cards` (the default) lists the sources no card covers, `all` lists every source; each has `source_id`, `title`, `source_type`, `date_added`, `status` (`none`, `to_check`, `kept` or `retired`) and `cards` (kept cards). `notebook_id` narrows to one Notebook's sources. Also returns `without_cards` and `total`. Reads only; free. |
 | `find_card_sources` | `card_id?`, `question?`, `answer?`, `source_ids?`, `notebook_id?` | Find the other sources of the library that may also state what a card asks, so it can stand on every source that prints it. Pass a `card_id` (a card to check or a kept card), or the `question` and `answer` of a card about to be saved. Returns the nearest passages of other sources (up to 4), retrieved and not judged: the assistant keeps only those that state the card's answer in substance, and names them with a quote in `also_from`. `source_ids` or `notebook_id` narrow the search; sources the card already stands on are never listed. Reads only. |
@@ -4892,7 +4690,7 @@ All of these need the Mac open and connected.
 | `get_due_cards` | `notebook_id?`, `limit?` | Today's cards in review order, optionally for one Notebook. Each has its ids, wording, answer, why, optional `front_images` / `back_images`, source and quote, and `sources` (every source the card stands on, each with its quote). Show front images with the question, and show nothing of the back until the learner has answered in their own words (an "I don't know" counts as forgot). A card with steps carries `details`, and a step card `detail_of`. Also returns `sitting_id` and what the day's minutes leave over. Reads only. |
 | `record_card_result` | `card_id` \| `item_id`, `remembered`, `asked?`, `sitting_id?`, `practice?` | Record one answer, as **Forgot** or **Remembered** does in the card review, after the learner answered in their own words and you judged the answer against the card (or they overruled you): the wording asked becomes the attempt's question and the card's schedule moves. `card_id` (or `item_id`) from `get_due_cards` or `list_cards`. One answer per card per sitting counts; a card not due yet is `not_counted`, since an early answer never stretches an interval, and a retired card is never recorded. `practice: true` is for practice you asked for: a new card then counts on the day you kept it. A card still to check is refused until it is kept. |
 | `practice_cards` | `card_ids`, `title` | Open ForeverLM's card review on the Mac over kept cards the assistant chose — "show me my cards on mitochondria" — rather than today's review. The assistant reads `list_cards` with `status: kept`, chooses the cards by what each asks, and passes their `card_id`s with a few words saying what they are about (`title`). The review takes the window you last used, as practice you asked for: the due and new cards first, whose answers count, then the ones not due yet, whose answers never move their schedule. You answer each card in the app. Returns how many cards were dealt and `not_found` for any id no kept card answers to; refused while a card review already has that window. |
-| `update_card` | `card_id` \| `item_id`, `front?`, `back?`, `why?`, `front_images?`, `back_images?`, `start_over?`, `always_ask?`, `retire?` | Change a kept card, as All Cards does, on your word. A new `front` alone rewords it and keeps its schedule. A new `back`, `why` or image list, or `start_over: true`, starts it over as a new card, first asked tomorrow; `[]` removes that face's pictures. An image list takes one saved animation per face (its `foreverlm-site://<animation_id>/` address, from `save_animation` or `list_animations`), which the card plays inline. `always_ask` controls wording variation and `retire: true` retires it. A card still to check takes `front_images` or `back_images` alone, with its `card_id`, whether or not it is on screen: they are saved with the card, its words are untouched, and the learner's Keep carries them (Skip drops them). New words are checked as `save_card_drafts` checks a draft: words that point at the source unnamed are reworded once, or the change is refused with the reason. |
+| `update_card` | `card_id` \| `item_id`, `front?`, `back?`, `why?`, `front_images?`, `back_images?`, `start_over?`, `always_ask?`, `retire?` | Change a kept card, as All Cards does, on your word. A new `front` alone rewords it and keeps its schedule. Changes to the answer, explanation or pictures keep the schedule too. An explicit `start_over: true` creates a new card, first asked tomorrow; `[]` removes that face's pictures. An image list takes one saved animation per face (its `foreverlm-site://<animation_id>/` address, from `save_animation` or `list_animations`), which the card plays inline. `always_ask` controls wording variation and `retire: true` retires it. A draft identified by `card_id` can also be edited while it waits in To Check. The assistant checks that each edited face stands alone. Editing makes no model call. |
 | `set_card_details` | `card_id`, `details` | Link the cards that take each point of a card's answer further, on your word: an overview card (the arc of an argument, a paper's findings) whose back is a short list, and a card for each point. `details` replaces the overview's list, in order, each `{card_id, point}` with `point` the overview's line it takes further; `[]` unlinks them all. Kept cards and cards to check alike. A card that already holds the overview among its own details is refused (`not_linked`). Free, and no Start Over: no card's words, sources or schedule change. |
 
 ## Study practices
@@ -4976,6 +4774,8 @@ result.
 ForeverLM keeps your whole library on your Mac and syncs it through your own iCloud account to your iPhone, iPad and the web library. ForeverLM servers do not store your library.
 
 The iPhone and iPad app works with the Mac app and needs it: the Mac adds your sources and prepares their text, and the phone reads, listens, talks and reviews what arrives through iCloud. You can add a link, a PDF or scanned pages from the phone, but ForeverLM on your Mac is what fetches and prepares them, the next time it runs.
+
+After a Mac edit syncs, the iPhone and iPad reader and new notebook chats use the revised source text. Opening a source you saved offline also refreshes its downloaded text when a newer revision is available.
 
 ## Your library syncs with iCloud
 
@@ -5699,7 +5499,7 @@ The short version: choose Speechify when the voice reader itself is the product.
 | **Platforms** | Mac for the full library and reader; synced listening and voice interaction on iPhone | Web, Mac, Windows, iPhone, iPad, Android, Chrome, and Edge |
 | **What it reads** | Articles, papers, books, and transcript-only sources already organized in your ForeverLM library | Webpages, PDFs, documents, scans, and text imported from cloud drives |
 | **Voices** | Every speech model OpenRouter serves, from many makers; free ones cost nothing | Premium advertises 1,000+ voices in 60+ languages |
-| **Playback** | Pause, 15-second seek, 0.75–2x speed, cached audio, iCloud sync | Up to 1.5x on Free and 5x on Premium, with synchronized highlighting |
+| **Playback** | Pause, 15-second seek, 0.75–3x speed, cached audio, iCloud sync | Up to 1.5x on Free and 5x on Premium, with synchronized highlighting |
 | **AI conversation** | Source-grounded Chat inside the app, or Claude, ChatGPT, Gemini, and Grok through MCP | Premium AI summaries, chat, and a general voice assistant |
 | **After listening** | Put the source on Schedule, run a review, and keep the review linked to it | No learning schedule or source-linked active-recall history |
 | **Storage** | Source files and the library live locally and in your private iCloud container | Account-based cloud service with cloud-drive integrations |
@@ -6926,6 +6726,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **ForeverLM stays in the menu bar, so assistants can still reach your library.** Closing the last window or pressing ⌘Q used to take the MCP connection down with the app. Now ForeverLM keeps running behind an ∞ icon in the menu bar, with no Dock icon: its menu says whether assistants can reach your library, opens ForeverLM again, and quits it for good (so does ⌥⌘Q). Turn it off in **Settings → MCP → Keep ForeverLM in the menu bar**, or from any assistant, to have ⌘Q quit as before. Each Mac decides for itself.
 - **The iPhone says it works with the Mac app.** The sign-in screen, the empty library (with a link to get ForeverLM for Mac), the Add Sources sheet and a source that has no text yet now say plainly that ForeverLM on your Mac adds your sources and prepares their text, and that they reach the phone through iCloud.
 - **The iPhone opens straight to Home on a first launch.** The full-screen "Get started while iCloud syncs" page is gone: the library arrives in the background, and the sync line above the player on every screen says how far it is.
 - **The iPhone asks which voice ForeverLM should speak in, once.** Before your first voice conversation, when no voice has been picked on any device, you choose one of the ten and tap **Start Talking**. It never asks in the car.

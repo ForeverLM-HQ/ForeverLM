@@ -106,7 +106,7 @@ final class MobileCardReviewSession: ObservableObject {
     /// Counts the answers shown and given, for the haptics.
     @Published private(set) var revealCount = 0
     /// The learner's answer to the card on screen, as it is typed or
-    /// dictated, before Check turns the card.
+    /// dictated, before it is submitted.
     @Published var attemptDraft = ""
     @Published private(set) var answerCount = 0
     /// The notebooks the scope menu offers: those with a kept card.
@@ -229,15 +229,12 @@ final class MobileCardReviewSession: ObservableObject {
 
     // MARK: The cards
 
-    /// Check: the learner's answer, typed or dictated, turns the card to its
-    /// back, the answer shown over it. A blank answer turns nothing; Show
-    /// Answer is the turn without one. True when it shows.
+    /// Submits a nonblank attempt to the checker without revealing the back.
     @discardableResult
     func showAnswer(attempt: String) -> Bool {
         guard var sitting, sitting.showAnswer(attempt: attempt) else { return false }
         self.sitting = sitting
         attemptDraft = ""
-        revealCount += 1
         startAnswerCheck()
         return true
     }
@@ -278,18 +275,24 @@ final class MobileCardReviewSession: ObservableObject {
         await checkWork?.value
     }
 
-    /// Show Answer, or a tap on the card: the back shows with nothing typed,
-    /// as a paper flashcard, and the learner grades themselves (product
-    /// owner, 2026-10-19: "i can't always type or speak the answer").
+    /// Reveals the back with or without a submitted attempt.
     func showAnswerUnanswered() {
-        guard var sitting, !sitting.isAnswerShown, sitting.current != nil else { return }
+        guard var sitting, !sitting.isBackVisible, sitting.current != nil else { return }
         sitting.showAnswerUnanswered()
         self.sitting = sitting
         attemptDraft = ""
         revealCount += 1
     }
 
-    /// Forgot or Remembered on the card on screen, once its back is shown.
+    func retryAttempt() {
+        guard var sitting, let previous = sitting.retryAttempt() else { return }
+        self.sitting = sitting
+        checkWork?.cancel()
+        checkWork = nil
+        attemptDraft = previous
+    }
+
+    /// Forgot or Remembered on the card on screen after checking or revealing.
     /// The first answer to a card in the sitting is written (when the Mac's
     /// rules say it counts); a repeat is shown and writes nothing.
     func answer(remembered: Bool) {
@@ -677,6 +680,10 @@ struct MobileCardReviewScreen: View {
     /// A card review by voice was started here: its grades move cards, so the
     /// deck is dealt again once it ends.
     @State private var startedVoiceReview = false
+    @State private var startedWatchReview = false
+    @State private var startingWatchReview = false
+    @State private var watchReviewMessage = ""
+    @State private var showsWatchReviewMessage = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -746,7 +753,18 @@ struct MobileCardReviewScreen: View {
                 Task { await dictation.cancel() }
             }
             .task { await dictation.refreshAvailability() }
-            .onChange(of: scenePhase) { _, phase in goal.setSceneActive(phase == .active) }
+            .onChange(of: scenePhase) { _, phase in
+                goal.setSceneActive(phase == .active)
+                if phase == .active, startedWatchReview {
+                    startedWatchReview = false
+                    session.dealAgain()
+                }
+            }
+            .alert("Review on Apple Watch", isPresented: $showsWatchReviewMessage) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(watchReviewMessage)
+            }
             .simultaneousGesture(TapGesture().onEnded { goal.noteActivity() })
             .sensoryFeedback(.selection, trigger: session.revealCount)
             .sensoryFeedback(.impact(weight: .light), trigger: session.answerCount)
@@ -805,6 +823,21 @@ struct MobileCardReviewScreen: View {
         horizontalSizeClass == .regular && verticalSizeClass == .regular ? MobileDesign.Spacing.xxLarge : MobileDesign.Spacing.medium
     }
 
+    private func startWatchReview(scope: MemoryReviewScope) {
+        startingWatchReview = true
+        Task {
+            defer { startingWatchReview = false }
+            do {
+                try await MobileWatchBridge.shared.startReview(scope: scope)
+                startedWatchReview = true
+                watchReviewMessage = "Open ForeverLM on your Apple Watch to begin."
+            } catch {
+                watchReviewMessage = error.localizedDescription
+            }
+            showsWatchReviewMessage = true
+        }
+    }
+
     // MARK: Title and menu
 
     private var scopeTitle: String {
@@ -837,6 +870,12 @@ struct MobileCardReviewScreen: View {
                         Label("Review by Voice", systemImage: "waveform")
                     }
                     .disabled(realtime.isActive || session.phase != .reviewing)
+                    Button {
+                        startWatchReview(scope: scope)
+                    } label: {
+                        Label("Review on Apple Watch", systemImage: "applewatch")
+                    }
+                    .disabled(realtime.isActive || startingWatchReview || session.phase != .reviewing)
                     Button {
                         startedVoiceReview = true
                         Task { await MobileRealtimeVoice.startMemoryCheck() }
@@ -1029,38 +1068,46 @@ struct MobileCardReviewScreen: View {
         let showsWordingMenu = card.isVariant || card.alwaysAsk
         let hasTopRow = !tags.isEmpty || showsWordingMenu
         return VStack(alignment: .leading, spacing: 0) {
-            let front = CardVisualization.split(card.prompt)
-            Text(front.words.cardFaceText())
-                .font(.system(size: frontSize, weight: .regular))
-                .foregroundStyle(shown ? Color.secondary : Color.primary)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityFocused($spoken, equals: .prompt)
-                .accessibilityIdentifier("memory.cards.prompt")
-            if let html = front.html {
-                MemoryCardVisualizationView(html: html)
-                    .padding(.top, MobileDesign.Spacing.large)
-            }
-            if !card.frontImages.isEmpty {
-                MobileMemoryCardImageGrid(images: card.frontImages, sourceID: card.sourceID, cardIDs: [card.itemID, card.cardID])
-                    .padding(.top, MobileDesign.Spacing.large)
-            }
-            if card.isFirstVariedServe, !sitting.isRepeat {
-                Text("Worded differently on purpose — same answer.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            if let image = card.occludedPicture {
+                MobileMemoryCardImageTile(
+                    image: image, sourceID: card.sourceID, cardIDs: [card.itemID, card.cardID],
+                    revealedAll: shown, textFace: (card.prompt, card.back), revealFinished: showAnswerUnanswered
+                )
+                .id(image)
+            } else {
+                let front = CardVisualization.split(card.prompt)
+                Text(front.words.cardFaceText())
+                    .font(.system(size: frontSize, weight: .regular))
+                    .foregroundStyle(shown ? Color.secondary : Color.primary)
+                    .lineSpacing(2)
                     .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 10)
-                    .accessibilityIdentifier("memory.cards.varied")
-            }
-            if shown, let attempt = sitting.attempt {
-                yourAnswer(attempt)
-                    .padding(.top, MobileDesign.Spacing.large)
-            }
-            if shown {
-                answerFace(card)
-                    .transition(.opacity)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($spoken, equals: .prompt)
+                    .accessibilityIdentifier("memory.cards.prompt")
+                if let html = front.html {
+                    MemoryCardVisualizationView(html: html)
+                        .padding(.top, MobileDesign.Spacing.large)
+                }
+                if !card.frontImages.isEmpty {
+                    MobileMemoryCardImageGrid(images: card.frontImages, sourceID: card.sourceID, cardIDs: [card.itemID, card.cardID])
+                        .padding(.top, MobileDesign.Spacing.large)
+                }
+                if card.isFirstVariedServe, !sitting.isRepeat {
+                    Text("Worded differently on purpose — same answer.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 10)
+                        .accessibilityIdentifier("memory.cards.varied")
+                }
+                if shown, let attempt = sitting.attempt {
+                    yourAnswer(attempt)
+                        .padding(.top, MobileDesign.Spacing.large)
+                }
+                if shown {
+                    answerFace(card, sitting: sitting)
+                        .transition(.opacity)
+                }
             }
         }
         .padding(.horizontal, cardInset)
@@ -1089,7 +1136,7 @@ struct MobileCardReviewScreen: View {
         // buttons and pictures on it keep their own taps.
         .contentShape(Rectangle())
         .onTapGesture {
-            if !shown { showAnswerUnanswered() }
+            if !shown, card.occludedPicture == nil { showAnswerUnanswered() }
         }
         .animation(.easeOut(duration: 0.22), value: shown)
         .accessibilityElement(children: .contain)
@@ -1113,14 +1160,22 @@ struct MobileCardReviewScreen: View {
 
     /// Under the fold: the answer, its pictures, why it holds, and the
     /// source it quotes.
-    private func answerFace(_ card: MemoryCardSitting.Card) -> some View {
+    private func answerFace(_ card: MemoryCardSitting.Card, sitting: MemoryCardSitting) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             MemoryCardFold()
                 .padding(.vertical, 20)
-            if let check = session.sitting?.answerCheck {
-                MemoryCardVerdictLine(check: check)
-                    .padding(.bottom, 14)
+            if let check = sitting.answerCheck {
+                MemoryCardVerdictLine(check: check, showsNote: sitting.isBackVisible)
             }
+            if sitting.isBackVisible {
+                revealedBack(card)
+                    .padding(.top, sitting.answerCheck == nil ? 0 : 14)
+            }
+        }
+    }
+
+    private func revealedBack(_ card: MemoryCardSitting.Card) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
             let back = CardVisualization.split(card.back)
             CardFaceText(back.words)
                 .font(.system(size: backSize))
@@ -1255,39 +1310,29 @@ struct MobileCardReviewScreen: View {
                 let layout = dynamicTypeSize.isAccessibilitySize
                     ? AnyLayout(VStackLayout(spacing: MobileDesign.Spacing.medium))
                     : AnyLayout(HStackLayout(spacing: MobileDesign.Spacing.medium))
-                layout {
-                    Button {
-                        answer(remembered: false)
-                    } label: {
-                        Text(verdict == true ? "I Was Wrong" : "Forgot")
-                            .frame(maxWidth: .infinity)
+                VStack(spacing: MobileDesign.Spacing.xSmall) {
+                    gradeButtons(verdict: verdict, checking: checking, layout: layout)
+                    if !sitting.isBackVisible {
+                        layout {
+                            if sitting.canRetryAttempt {
+                                Button {
+                                    session.retryAttempt()
+                                    isAttemptFocused = true
+                                } label: {
+                                    Text("Try Again")
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(MobileMemoryPillStyle(kind: .secondary))
+                                .accessibilityIdentifier("memory.cards.retry")
+                            }
+                            showAnswerButton
+                        }
                     }
-                    .buttonStyle(MobileMemoryPillStyle(kind: verdict == false ? .primary : .secondary))
-                    .accessibilityHint(verdict == true ? "The check was wrong: counts the card as forgot" : "")
-                    .accessibilityIdentifier("memory.cards.forgot")
-                    Button {
-                        answer(remembered: true)
-                    } label: {
-                        Text(verdict == false ? "I Was Right" : "Remembered")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(MobileMemoryPillStyle(kind: verdict == true || (verdict == nil && !checking) ? .primary : .secondary))
-                    .accessibilityHint(verdict == false ? "The check was wrong: counts the card as remembered" : "")
-                    .accessibilityIdentifier("memory.cards.remembered")
                 }
-            } else {
+            } else if sitting.current?.occludedPicture == nil {
                 VStack(spacing: MobileDesign.Spacing.xSmall) {
                     attemptComposer
-                    Button {
-                        showAnswerUnanswered()
-                    } label: {
-                        Text("Show Answer")
-                            .frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(MobileMemoryPillStyle(kind: .quiet, height: MobileDesign.Metrics.minimumTouchTarget))
-                    .disabled(dictation.state == .listening)
-                    .accessibilityHint("Turns the card without typing; then you say whether you remembered it")
-                    .accessibilityIdentifier("memory.cards.showAnswer")
+                    showAnswerButton
                 }
             }
         }
@@ -1310,6 +1355,41 @@ struct MobileCardReviewScreen: View {
         }
     }
 
+    private func gradeButtons(verdict: Bool?, checking: Bool, layout: AnyLayout) -> some View {
+        layout {
+            Button {
+                answer(remembered: false)
+            } label: {
+                Text(verdict == true ? "I Was Wrong" : "Forgot")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(MobileMemoryPillStyle(kind: verdict == false ? .primary : .secondary))
+            .accessibilityHint(verdict == true ? "The check was wrong: counts the card as forgot" : "")
+            .accessibilityIdentifier("memory.cards.forgot")
+            Button {
+                answer(remembered: true)
+            } label: {
+                Text(verdict == false ? "I Was Right" : "Remembered")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(MobileMemoryPillStyle(kind: verdict == true || (verdict == nil && !checking) ? .primary : .secondary))
+            .accessibilityHint(verdict == false ? "The check was wrong: counts the card as remembered" : "")
+            .accessibilityIdentifier("memory.cards.remembered")
+        }
+    }
+
+    private var showAnswerButton: some View {
+        Button {
+            showAnswerUnanswered()
+        } label: {
+            Text("Show Answer")
+                .frame(maxWidth: .infinity)
+        }
+        .buttonStyle(MobileMemoryPillStyle(kind: .quiet, height: MobileDesign.Metrics.minimumTouchTarget))
+        .disabled(dictation.state == .listening)
+        .accessibilityIdentifier("memory.cards.showAnswer")
+    }
+
     /// The learner's answer, typed or dictated, and Check, which turns the
     /// card once there is one (`MobileCardAttemptComposer`, which To Check
     /// asks its cards with too).
@@ -1324,8 +1404,7 @@ struct MobileCardReviewScreen: View {
         }
     }
 
-    /// Show Answer: the keyboard and the mic put away, and the card turned
-    /// with nothing typed. Nothing while the mic listens.
+    /// Put away the keyboard and mic when revealing the back.
     private func showAnswerUnanswered() {
         guard dictation.state != .listening else { return }
         isAttemptFocused = false
@@ -1608,22 +1687,35 @@ struct MobileMemoryCardImageGrid: View {
     }
 }
 
-private struct MobileMemoryCardImageTile: View {
+struct MobileMemoryCardImageTile: View {
     let image: MemoryCardImage
     let sourceID: String?
     let cardIDs: [String]
+
+    var editingMasks: Binding<[PaperFigureRect]>? = nil
+    var revealedAll = false
+    var textFace: (front: String, back: String)? = nil
+    var revealFinished: (() -> Void)? = nil
 
     @State private var rendered: UIImage?
     @State private var didResolve = false
 
     var body: some View {
         Group {
-            if let rendered {
+            if let rendered, editingMasks != nil || revealFinished != nil {
+                MemoryCardMaskedPicture(
+                    picture: Image(uiImage: rendered), size: rendered.size, image: image,
+                    editing: editingMasks, revealedAll: revealedAll, revealFinished: revealFinished
+                )
+            } else if let rendered {
                 Image(uiImage: rendered)
                     .resizable()
                     .scaledToFit()
                     .frame(maxWidth: .infinity, maxHeight: 260)
                     .background(Color.white)
+                    .accessibilityLabel(image.alt)
+            } else if didResolve, let revealFinished, let textFace {
+                MemoryCardMissingMaskedPicture(shown: revealedAll, face: textFace, revealFinished: revealFinished)
             } else if didResolve {
                 Label("Picture unavailable", systemImage: "photo.badge.exclamationmark")
                     .font(.caption)
@@ -1636,39 +1728,60 @@ private struct MobileMemoryCardImageTile: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
-        .accessibilityLabel(image.alt)
         .task(id: "\(sourceID ?? "")#\(image.target)") {
-            if let generated = GeneratedImageReference(urlString: image.target), let sourceID {
-                // The phone keeps no image store: a drawn picture reaches it
-                // on the Source record beside the walk that shows it…
-                rendered = await MobileSourceFileStore.shared.walkthroughPicture(sourceID: sourceID, imageID: generated.id)
-            } else if !CardPictureKey.isPublished(image) {
-                // …a PDF page is cut from the source's own PDF…
-                rendered = await MobileMemoryCardImageRenderer.shared.data(for: image).flatMap(UIImage.init(data:))
-            }
-            // …and anything else (a slide, a video frame, an article's image, a
-            // drawing) is the JPEG a Mac rendered and hung on the card.
-            if rendered == nil, CardPictureKey.isPublished(image), !cardIDs.isEmpty,
-               let satellites = await MobileSatellites.current() {
-                rendered = await satellites.cardPicture(cardIDs: cardIDs, target: image.target).flatMap(UIImage.init(data:))
-            }
+            rendered = await MobileMemoryCardImageRenderer.shared.picture(for: image, sourceID: sourceID, cardIDs: cardIDs)
             didResolve = true
         }
     }
 }
 
-private actor MobileMemoryCardImageRenderer {
+actor MobileMemoryCardImageRenderer {
     static let shared = MobileMemoryCardImageRenderer()
 
-    /// Data crosses the actor boundary rather than UIKit's non-Sendable image.
-    func data(for image: MemoryCardImage) async -> Data? {
+    /// A drawn picture comes from the walkthrough, a PDF page from the source,
+    /// and published pictures from the Card record that carries their JPEG.
+    func picture(for image: MemoryCardImage, sourceID: String?, cardIDs: [String]) async -> UIImage? {
+        if let generated = GeneratedImageReference(urlString: image.target), let sourceID {
+            if let drawn = await MobileSourceFileStore.shared.walkthroughPicture(sourceID: sourceID, imageID: generated.id) {
+                return drawn
+            }
+        } else if !CardPictureKey.isPublished(image), let pdf = await pdfPicture(for: image) {
+            return pdf
+        }
+        guard CardPictureKey.isPublished(image) || !image.masks.isEmpty, !cardIDs.isEmpty,
+              let satellites = await MobileSatellites.current() else { return nil }
+        return await satellites.cardPicture(cardIDs: cardIDs, target: image.target).flatMap(UIImage.init(data:))
+    }
+
+    /// Keep each interactive reply small enough to send over WatchConnectivity.
+    func watchThumbnail(for image: MemoryCardImage, sourceID: String?, cardIDs: [String]) async -> Data? {
+        guard let picture = await picture(for: image, sourceID: sourceID, cardIDs: cardIDs),
+              max(picture.size.width, picture.size.height) > 0 else { return nil }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        for edge: CGFloat in [480, 320, 200] {
+            let scale = min(1, edge / max(picture.size.width, picture.size.height))
+            let size = CGSize(width: max(1, picture.size.width * scale), height: max(1, picture.size.height * scale))
+            let rect = CGRect(origin: .zero, size: size)
+            let thumbnail = UIGraphicsImageRenderer(size: size, format: format).jpegData(withCompressionQuality: 0.7) { context in
+                context.cgContext.setFillColor(UIColor.white.cgColor)
+                context.cgContext.fill(rect)
+                picture.draw(in: rect)
+            }
+            if thumbnail.count <= 48_000 { return thumbnail }
+        }
+        return nil
+    }
+
+    private func pdfPicture(for image: MemoryCardImage) async -> UIImage? {
         guard let reference = SourceImageReference(urlString: image.target),
               case .page(let pageNumber) = reference.location,
               let pdf = try? await MobileSourceFileStore.shared.fetchPDF(sourceID: reference.sourceID, relativePath: nil),
               // A book chapter's page number counts from the chapter's first page.
               let document = try? pdf.document(),
               let page = document.page(at: pageNumber - 1) else { return nil }
-        return Self.render(page: page, crop: reference.crop).pngData()
+        return Self.render(page: page, crop: reference.crop)
     }
 
     private static func render(page: PDFPage, crop: PaperFigureRect?) -> UIImage {

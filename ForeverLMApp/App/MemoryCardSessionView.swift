@@ -71,7 +71,7 @@ struct MemoryCardSessionView: View {
     /// Whether the card on screen waits for the learner's answer: its field
     /// is up and takes the keys.
     private var takesAttempt: Bool {
-        sitting.current != nil && !sitting.isAnswerShown
+        sitting.current != nil && sitting.current?.occludedPicture == nil && !sitting.isAnswerShown
     }
 
     /// The review's column, never narrower than a card reads at.
@@ -269,40 +269,49 @@ struct MemoryCardSessionView: View {
         // switch; the menu alone sits in the corner above the question.
         let hasTopRow = !tags.isEmpty || card.isVariant || card.alwaysAsk
         return VStack(alignment: .leading, spacing: 0) {
-            let front = CardVisualization.split(card.prompt)
-            Text(front.words.cardFaceText())
-                .font(MemoryCardMetrics.frontFont)
-                .foregroundStyle(shown ? Color.secondary : Color.primary)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("memory.cards.prompt")
-            if let html = front.html {
-                MemoryCardVisualizationView(html: html)
-                    .padding(.top, 16)
-            }
-            if !card.frontImages.isEmpty {
-                MemoryCardImageGrid(images: card.frontImages)
-                    .padding(.top, 16)
-            }
-            if card.isFirstVariedServe, !sitting.isRepeat {
-                Text("Worded differently on purpose — same answer.")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.disabled)
-                    .padding(.top, 10)
-            }
-            if !shown {
-                attemptField
-                    .padding(.top, 26)
-            } else if let attempt = sitting.attempt {
-                yourAnswer(attempt)
-                    .padding(.top, 22)
-            }
-            if shown {
-                answerFace(card)
-                    .transition(.opacity)
+            if let image = card.occludedPicture {
+                MemoryCardImageTile(
+                    image: image, revealedAll: shown, textFace: (card.prompt, card.back),
+                    revealFinished: { session.showAnswerUnanswered() }
+                )
+                .id(image)
+            } else {
+                let front = CardVisualization.split(card.prompt)
+                Text(front.words.cardFaceText())
+                    .font(MemoryCardMetrics.frontFont)
+                    .foregroundStyle(shown ? Color.secondary : Color.primary)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("memory.cards.prompt")
+                if let html = front.html {
+                    MemoryCardVisualizationView(html: html)
+                        .padding(.top, 16)
+                }
+                if !card.frontImages.isEmpty {
+                    MemoryCardImageGrid(images: card.frontImages)
+                        .padding(.top, 16)
+                }
+                if card.isFirstVariedServe, !sitting.isRepeat {
+                    Text("Worded differently on purpose — same answer.")
+                        .font(.caption)
+                        .foregroundStyle(.tertiary)
+                        .textSelection(.disabled)
+                        .padding(.top, 10)
+                }
+                if !shown {
+                    attemptField
+                        .padding(.top, 26)
+                } else if let attempt = sitting.attempt {
+                    yourAnswer(attempt)
+                        .padding(.top, 22)
+                }
+                if shown {
+                    answerFace(card)
+                        .transition(.opacity)
+                }
             }
         }
+        .textSelection(.enabled)
         .padding(.horizontal, 34)
         .padding(.top, hasTopRow ? 52 : 34)
         .padding(.bottom, 32)
@@ -350,7 +359,7 @@ struct MemoryCardSessionView: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("memory.cards.yourAnswer")
     }
 
@@ -361,10 +370,12 @@ struct MemoryCardSessionView: View {
             MemoryCardFold()
                 .padding(.vertical, 22)
             if let check = sitting.answerCheck {
-                MemoryCardVerdictLine(check: check)
+                MemoryCardVerdictLine(check: check, showsNote: sitting.isBackVisible)
                     .padding(.bottom, 16)
             }
-            revealedBack(card)
+            if sitting.isBackVisible {
+                revealedBack(card)
+            }
         }
     }
 
@@ -561,7 +572,20 @@ struct MemoryCardSessionView: View {
                 // A chat about this card, beside the review: quieter than
                 // the two answers, never in their way, and it asks nothing
                 // until the learner does.
-                chatButton
+                if sitting.isBackVisible {
+                    chatButton
+                }
+                if !sitting.isBackVisible {
+                    HStack(spacing: 12) {
+                        if sitting.canRetryAttempt {
+                            MemoryReviewButton(title: "Try Again", kind: .secondary) {
+                                session.retryAttempt()
+                            }
+                            .accessibilityIdentifier("memory.cards.retry")
+                        }
+                        showAnswerButton
+                    }
+                }
                 // The number keys answer too, from the same row.
                 if keysEnabled, !session.isKeepingDraft {
                     hiddenShortcut("1") { answer(remembered: false) }
@@ -571,21 +595,11 @@ struct MemoryCardSessionView: View {
                         hiddenKey(.delete) { deleteCard() }
                     }
                 }
-            } else {
+            } else if sitting.current?.occludedPicture == nil {
                 // An answer to check, or Show Answer to turn the card with
                 // nothing typed and grade it yourself.
                 HStack(spacing: 12) {
-                    MemoryReviewButton(
-                        title: "Show Answer",
-                        key: session.besideSourceID == nil ? "⌘↩" : nil,
-                        kind: .secondary,
-                        minWidth: 170,
-                        shortcut: session.besideSourceID == nil ? KeyboardShortcut(.return, modifiers: .command) : nil
-                    ) {
-                        session.showAnswerUnanswered()
-                    }
-                    .help("Turn the card without typing, and grade yourself (⌘Return)")
-                    .accessibilityIdentifier("memory.cards.showAnswer")
+                    showAnswerButton
                     MemoryReviewButton(
                         title: "Check",
                         key: session.besideSourceID == nil ? "↩" : nil,
@@ -674,6 +688,19 @@ struct MemoryCardSessionView: View {
             .help(Self.gradeHelp(remembered: true, verdict: verdict, keys: keysEnabled))
             .accessibilityIdentifier("memory.cards.remembered")
         }
+    }
+
+    private var showAnswerButton: some View {
+        MemoryReviewButton(
+            title: "Show Answer",
+            key: session.besideSourceID == nil ? "⌘↩" : nil,
+            kind: .secondary,
+            minWidth: 170,
+            shortcut: session.besideSourceID == nil ? KeyboardShortcut(.return, modifiers: .command) : nil
+        ) {
+            session.showAnswerUnanswered()
+        }
+        .accessibilityIdentifier("memory.cards.showAnswer")
     }
 
     private static func gradeHelp(remembered: Bool, verdict: Bool?, keys: Bool) -> String {

@@ -43,6 +43,8 @@ import Foundation
 /// reads the account row itself through `MobileModelPreferenceStore` and
 /// carries the answer on its resolved route.
 enum AIDataPolicy {
+    static let requestRoutingDisclosure = "AI requests go directly to OpenRouter on your key. Voice conversations and Listen’s OpenAI voice use your OpenAI key. Each provider bills you directly."
+
     /// Synced preference key. Listed in `SyncedPreferenceKeys.synced`. The
     /// name predates the hiding half of the switch and stays so the row keeps
     /// syncing between builds.

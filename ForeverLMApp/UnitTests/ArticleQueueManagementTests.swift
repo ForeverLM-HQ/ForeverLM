@@ -164,6 +164,25 @@ struct ArticleQueueManagementTests {
         #expect(podTab[0].sourceType == .podcast)
     }
 
+    @Test("an open Articles list updates when an enabled browser changes")
+    func browserToggleInvalidatesArticleList() {
+        let key = Prefs.Discovery.readingListSafari.name
+        let previous = UserDefaults.standard.object(forKey: key)
+        defer { PreferenceStore.set(previous, forKey: key) }
+        PreferenceStore.set(true, forKey: key)
+        let vm = makeViewModel()
+        var linked = makeArticle(url: "https://example.org/linked", title: "Linked notes")
+        linked.discoveryOrigin = .safari
+        let manual = makeArticle(url: "https://example.org/manual", title: "Manual notes")
+        vm.sidebarTab = .articles
+        vm.articles = [linked, manual]
+        #expect(Set(vm.filteredActiveItems.map(\.id)) == [linked.id, manual.id])
+        PreferenceStore.set(false, forKey: key)
+        #expect(vm.filteredActiveItems.map(\.id) == [manual.id])
+        PreferenceStore.set(true, forKey: key)
+        #expect(Set(vm.filteredActiveItems.map(\.id)) == [linked.id, manual.id])
+    }
+
     @Test("videos tab lists course videos too")
     func videosTabListsCourseVideos() {
         // The product owner, 2026-09-27: "show videos in both places": a lecture video is

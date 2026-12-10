@@ -124,6 +124,15 @@ private final class FirstAnswer: @unchecked Sendable {
 }
 
 extension MCPDataStore {
+    static func currentICloudAccountStatus() async -> [String: Any] {
+        let syncs = CloudRuntimeAvailability.isEnabled
+        let name = syncs ? await CloudKitAccountIdentity.shared.currentRecordName() : nil
+        return iCloudAccountStatus(
+            syncs: syncs, userRecordName: name,
+            environment: CloudRuntimeAvailability.containerEnvironment.rawValue
+        )
+    }
+
     /// `get_mcp_status`'s `icloud_account`: whether this Mac syncs with iCloud
     /// at all, the account it syncs with when CloudKit has said, and the
     /// container environment. No record name means the account is not known,
@@ -156,20 +165,36 @@ extension MCPDataStore {
 // record and every sync stamp carry, so a Dev build beside the installed app
 // has an id of its own) and its model.
 extension MCPDataStore {
-    /// `answered_by`, read live: this app and build, its sync device id once
-    /// it has one, the Mac's model and, unless the mode is on, its name.
-    static func answeringMac() async -> [String: Any] {
-        var deviceID = await MacSyncSession.current?.deviceID ?? ""
-        if deviceID.isEmpty { deviceID = MacSyncDeviceID.stored() ?? "" }
-        return answeringMac(
+    struct MacIdentity {
+        let deviceID: String?
+        let model: String?
+        let computerName: String?
+
+        static func current() async -> Self {
+            var deviceID = await MacSyncSession.current?.deviceID ?? ""
+            if deviceID.isEmpty { deviceID = MacSyncDeviceID.stored() ?? "" }
+            return Self(
+                deviceID: deviceID,
+                model: MCPDataStore.macModel,
+                computerName: SCDynamicStoreCopyComputerName(nil, nil) as String?
+            )
+        }
+    }
+
+    /// Both status tools apply the current recording scope to the Mac that answered.
+    func identifiedStatus(_ fields: [String: Any], mac: MacIdentity) throws -> String {
+        var payload = fields
+        payload["answered_by"] = Self.answeringMac(
             app: ForeverLMRuntimeIdentity.displayName,
             build: Bundle.main.infoDictionary?["CFBundleVersion"] as? String,
-            deviceID: deviceID,
-            model: macModel,
-            computerName: SCDynamicStoreCopyComputerName(nil, nil) as String?,
+            deviceID: mac.deviceID,
+            model: mac.model,
+            computerName: mac.computerName,
             screenRecordAvailable: ScreenRecordMode.isAvailable,
             screenRecordOn: ScreenRecordMode.isEffective
         )
+        if let note = Self.screenRecordNarrowedNote { payload["narrowed"] = note }
+        return try jsonString(payload)
     }
 
     /// `answered_by` from its parts. Nothing missing is made up: an unknown

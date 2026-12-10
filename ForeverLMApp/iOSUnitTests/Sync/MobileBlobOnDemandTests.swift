@@ -239,6 +239,25 @@ struct MobileBlobOnDemandTests {
 
     // MARK: - What the readers read
 
+    @Test("A pinned illustrated reader follows a replacement or removal of its HTML satellite")
+    func pinnedReaderHTMLRevision() async throws {
+        let phone = try await Phone()
+        defer { phone.cleanUp() }
+        let files = MobileSourceFileStore(cacheRoot: phone.folder.appendingPathComponent("ReaderCache"))
+        let offline = MobileOfflineSourceStore(root: phone.folder.appendingPathComponent("Downloads"))
+        let id = "illustrated"
+        try await offline.writeReaderHTML("<p>Old edition</p>", sourceID: id)
+        let revised = "<p>New edition</p>"
+        let file = try await phone.upload(revised, owner: id, role: "readerHTML", mime: "text/html", into: phone.personal)
+        try await MobileSyncFixture.apply([(F.catalog, try F.source(id, "An article", added: 1, ["files": .object(["readerHTML": file.value])]))],
+                                          to: phone.device.replica)
+        #expect(await files.fetchReaderHTML(sourceID: id, satellites: phone.satellites, offline: offline, pinned: true) == revised)
+        #expect(await files.fetchReaderHTML(sourceID: id, satellites: nil, offline: offline, pinned: true) == revised)
+
+        try await MobileSyncFixture.apply([(F.catalog, try F.source(id, "An article", added: 1))], to: phone.device.replica)
+        #expect(await files.fetchReaderHTML(sourceID: id, satellites: phone.satellites, offline: offline, pinned: true) == nil)
+    }
+
     @Test("A Doc's body is its package satellite, checked against the revision its FileRef names; plain Markdown reads as it is")
     func docBody() async throws {
         let phone = try await Phone()

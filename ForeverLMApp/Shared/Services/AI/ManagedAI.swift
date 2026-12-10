@@ -124,7 +124,7 @@ enum ManagedAI {
         // .paperFullTextBecomesContent` fails on every signed-in run if
         // a real Paper Metadata call finds no author. Only the opt-in live
         // suites read the real session.
-        if hostsUnitTests, !liveSuiteReadsKeychainSession { return false }
+        if usesTestCredentials, !liveSuiteReadsKeychainSession { return false }
         #endif
         guard sessionToken != nil else { return false }
         if let expiry = sessionExpiry, expiry <= Date() { return false }
@@ -148,7 +148,7 @@ enum ManagedAI {
     /// (`hasAccountAccess`), renewal and sign-out read and write that.
     static var requestSessionToken: String? {
         #if DEBUG
-        if environmentSessionToken == nil, hostsUnitTests, !liveSuiteReadsKeychainSession { return nil }
+        if environmentSessionToken == nil, usesTestCredentials, !liveSuiteReadsKeychainSession { return nil }
         #endif
         return sessionToken
     }
@@ -356,16 +356,23 @@ enum ManagedAI {
     }
 
     static func sendsOwnKeyDirect(toHost host: String?) -> Bool {
-        var allowed = ownKeyAllowed
-        #if DEBUG
-        if let override = ownKeyAllowedOverrideForTesting { allowed = override }
-        #endif
-        guard allowed, let host = host?.lowercased(), let own = ownKey else { return false }
+        guard routeAllowsOwnKey, let host = host?.lowercased(), let own = ownKey else { return false }
         return own.router.sendsDirect && own.router.host == host
     }
 
+    private static var routeAllowsOwnKey: Bool {
+        #if DEBUG
+        if let override = ownKeyAllowedOverrideForTesting { return override }
+        #endif
+        return ownKeyAllowed
+    }
+
     #if DEBUG
-    private static let hostsUnitTests: Bool = {
+    private static let usesTestCredentials: Bool = {
+        #if os(macOS)
+        // UI tests start the real app and its discovery queues without a unit-test bundle.
+        if UITestConfiguration.isUITesting { return true }
+        #endif
         let environment = ProcessInfo.processInfo.environment
         return environment["XCTestConfigurationFilePath"] != nil
             || environment["XCTestBundlePath"] != nil
@@ -399,7 +406,7 @@ enum ManagedAI {
             #if DEBUG
             // A unit test starts with no key, whatever the Dev app last stored
             // in the developer's Keychain; one that needs a key sets it.
-            if hostsUnitTests {
+            if usesTestCredentials {
                 ownKeyCache = .some(nil)
                 return nil
             }
@@ -679,9 +686,6 @@ enum ManagedAI {
         // (`saveAIUsageEvent`), so a direct-rail row stays on the device that
         // made the call.
         //
-        // Narrow on purpose: an own key *and* a request already bound for that
-        // key's own router. Every other host still ends at the proxy, so the
-        // invariant holds for everything ForeverLM pays for.
         if sendsOwnKeyDirect(toHost: host), let own = ownKey {
             for header in providerCredentialHeaders {
                 request.setValue(nil, forHTTPHeaderField: header)
@@ -701,7 +705,7 @@ enum ManagedAI {
         // It must never be left pointing at a provider unauthenticated, and an
         // unknown host's URL, query included, is never kept: a lab's own API
         // can carry its key as `?key=`.
-        request.url = host == "openrouter.ai" && ownKey != nil && !ownKeyAllowed ? appLockedURL : noKeyURL
+        request.url = host == "openrouter.ai" && ownKey != nil && !routeAllowsOwnKey ? appLockedURL : noKeyURL
         for header in providerCredentialHeaders {
             request.setValue(nil, forHTTPHeaderField: header)
         }
@@ -719,6 +723,10 @@ enum ManagedAI {
         guard let urlError = error as? URLError, urlError.code == .unsupportedURL else { return nil }
         let url = urlError.failingURL
             ?? (urlError.userInfo[NSURLErrorFailingURLStringErrorKey] as? String).flatMap { URL(string: $0) }
+        return blockedRouteError(for: url)
+    }
+
+    static func blockedRouteError(for url: URL?) -> ServiceError? {
         guard url?.scheme == noKeyURL.scheme else { return nil }
         if url?.host == appLockedURL.host {
             return ServiceError(
@@ -1014,27 +1022,6 @@ enum ManagedAI {
     /// which is 5 pm in California.
     static func dayStartHeaderValue(now: Date = Date(), calendar: Calendar = .current) -> String {
         ISO8601DateFormatter().string(from: calendar.startOfDay(for: now))
-    }
-
-    /// A request to one of the proxy's own routes — not a provider URL rewritten
-    /// through `rewrite`, but an endpoint the proxy serves itself, such as the
-    /// video job route. Carries the session, the usage attribution the
-    /// task-locals hold (task, subject, activity), and the device build, so the
-    /// charge lands in the ledger the way every other billable request's does.
-    static func billableProxyRequest(path: String, method: String) throws -> URLRequest {
-        var request = URLRequest(url: baseURL.appendingPathComponent(path))
-        request.httpMethod = method
-        try authenticate(&request)
-        applyUsageAttribution(
-            &request,
-            activityID: AIUsageAttribution.resolvedActivityID(
-                AIUsageAttribution.activityID,
-                sessionID: AIUsageAttribution.sessionID,
-                fallback: UUID().uuidString
-            )
-        )
-        applyDeviceAttribution(&request)
-        return request
     }
 
     /// Internal rather than private so ManagedAIAppAccess.swift can start plan checkout.

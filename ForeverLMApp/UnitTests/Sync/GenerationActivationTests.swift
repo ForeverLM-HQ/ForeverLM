@@ -1,13 +1,114 @@
 import Foundation
+import SQLite3
 import Testing
 @testable import ForeverLM
 
 /// The generation-2 activation's journal and the steps every mode shares (D46, D49,
 /// docs/cloudkit-schema-design.md §13.3 step 3), schema 175, which records generation 1's history in
 /// the journal and drops its tables, and schema 176, which drops what nothing uses and renames the body-send table. The modes' launch behaviour is `ActivationModeTests` (WP16a).
-@Suite("Generation activation")
+@Suite("Generation activation", TemporaryStoreDirectory())
 struct GenerationActivationTests {
     private typealias Fixture = OutboxTestProjections
+
+    @Test("A first-open DDL failure rolls back every table and the next open installs normally")
+    func interruptedFirstOpenCanRetry() throws {
+        let root = try Schema154Fixture.temporaryRoot("first-open-retry")
+        let probe = try SQLiteHandle(path: root.appendingPathComponent("knowledge.db").path)
+        // An authorizer is per connection. Run the real installer on this temporary connection
+        // and deny its first source index, after it has already created the sources table.
+        let installer = try KnowledgeStore(inMemory: true)
+        let memoryHandle = installer.db
+        installer.db = probe.db
+        defer { installer.db = memoryHandle }
+        try installer.pragmas()
+        let installed = sqlite3_set_authorizer(probe.db, { _, action, name, _, _, _ in
+            if action == SQLITE_CREATE_INDEX, let name, String(cString: name) == "idx_sources_team" { return SQLITE_DENY }
+            return SQLITE_OK
+        }, nil)
+        #expect(installed == SQLITE_OK)
+        do {
+            try installer.createSchema()
+            Issue.record("Installed the index despite SQLite denying its creation")
+        } catch KnowledgeStoreError.execFailed(let sql, _) {
+            #expect(sql.contains("idx_sources_team"))
+        }
+        #expect(try probe.scalarInteger("PRAGMA user_version") == 0)
+        #expect(try probe.scalarInteger("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'") == 0)
+
+        #expect(sqlite3_set_authorizer(probe.db, nil, nil) == SQLITE_OK)
+        let opened = try KnowledgeStore(storeDirectory: root)
+        #expect(try opened.scalarInteger("PRAGMA user_version") == Int64(KnowledgeStore.schemaVersion))
+        #expect(try opened.scalarText("PRAGMA journal_mode") == "wal")
+        #expect(try opened.scalarInteger("SELECT COUNT(*) FROM source_projection") == 0)
+    }
+
+    @Test("An unversioned database with application tables is refused with its original data intact",
+          arguments: ["sources", "sqliteNotes"])
+    func populatedUnstampedStoreIsPreserved(_ table: String) throws {
+        let root = try Schema154Fixture.temporaryRoot("unstamped-library")
+        let probe = try SQLiteHandle(path: root.appendingPathComponent("knowledge.db").path)
+        try probe.execute("CREATE TABLE \(table) (source_id TEXT PRIMARY KEY, title TEXT)")
+        try probe.execute("INSERT INTO \(table) VALUES ('original', 'Original article')")
+        let journalMode = try probe.scalarText("PRAGMA journal_mode")
+        do {
+            _ = try KnowledgeStore(storeDirectory: root)
+            Issue.record("Opened an unsupported unversioned library")
+        } catch KnowledgeStoreError.invalidData(let message) {
+            #expect(message.contains("older than this build migrates"))
+        }
+        #expect(try probe.scalarInteger("PRAGMA user_version") == 0)
+        #expect(try probe.scalarText("PRAGMA journal_mode") == journalMode)
+        #expect(try probe.scalarInteger("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'") == 1)
+        #expect(try probe.scalarText("SELECT title FROM \(table) WHERE source_id = 'original'") == "Original article")
+    }
+
+    @Test("A foreign view or application ID identifies an existing unversioned database",
+          arguments: ["CREATE VIEW notes AS SELECT 1", "PRAGMA application_id = 1301"])
+    func foreignUnstampedStoreIsPreserved(_ sql: String) throws {
+        let root = try Schema154Fixture.temporaryRoot("unstamped-database")
+        let probe = try SQLiteHandle(path: root.appendingPathComponent("knowledge.db").path)
+        try probe.execute(sql)
+        let appID = try probe.scalarInteger("PRAGMA application_id")
+        let object = try probe.scalarText("SELECT sql FROM sqlite_master")
+        #expect(throws: KnowledgeStoreError.self) { try KnowledgeStore(storeDirectory: root) }
+        #expect(try probe.scalarInteger("PRAGMA user_version") == 0)
+        #expect(try probe.scalarInteger("PRAGMA application_id") == appID)
+        #expect(try probe.scalarText("SELECT sql FROM sqlite_master") == object)
+        #expect(try probe.scalarText("PRAGMA journal_mode") == "delete")
+    }
+
+    @Test("Concurrent first openers wait for the writer and respect the database it leaves",
+          arguments: [false, true])
+    func concurrentFirstOpens(_ writerInstallsOtherDatabase: Bool) async throws {
+        let root = try Schema154Fixture.temporaryRoot("concurrent-first-open")
+        let writer = try SQLiteHandle(path: root.appendingPathComponent("knowledge.db").path)
+        try writer.execute("BEGIN IMMEDIATE")
+        if writerInstallsOtherDatabase { try writer.execute("CREATE TABLE notes (title TEXT)") }
+        try await withThrowingTaskGroup(of: String.self) { group in
+            for _ in 0..<4 {
+                group.addTask {
+                    do {
+                        let store = try KnowledgeStore(storeDirectory: root)
+                        #expect(try store.scalarInteger("PRAGMA user_version") == Int64(KnowledgeStore.schemaVersion))
+                        return try #require(try store.scalarText("PRAGMA journal_mode"))
+                    } catch KnowledgeStoreError.invalidData(let message) {
+                        #expect(message.contains("older than this build migrates"))
+                        return "refused"
+                    }
+                }
+            }
+            // Hold a reserved lock while the other connections see the still-empty schema.
+            // A journal upgrade ordinarily returns SQLITE_BUSY immediately in this case.
+            try await Task.sleep(for: .milliseconds(100))
+            try writer.execute("COMMIT")
+            for try await result in group { #expect(result == (writerInstallsOtherDatabase ? "refused" : "wal")) }
+        }
+        if writerInstallsOtherDatabase {
+            #expect(try writer.scalarInteger("PRAGMA user_version") == 0)
+            #expect(try writer.scalarText("PRAGMA journal_mode") == "delete")
+            #expect(try writer.scalarInteger("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'") == 1)
+        }
+    }
 
     /// A library at `version` with no activation yet, opened as the next launch would: the open migrates
     /// it.
@@ -27,8 +128,7 @@ struct GenerationActivationTests {
 
     @Test("The mode is decided once and recorded: a journal with no mode activates fresh")
     func modeIsRecorded() async throws {
-        let (root, store) = try Self.generation2Store("mode")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, store) = try Self.generation2Store("mode")
         let decision = GenerationActivationRunner(access: DirectStoreAccess(store: store), environment: ActivationEnvironment()).decideMode()
         #expect(decision == .freshNoHistory)
         let journal = try Self.activation(store).run(decision)
@@ -42,8 +142,7 @@ struct GenerationActivationTests {
     func freshMakesNoNetworkCall() async throws {
         let server = FakeCloudKit()
         _ = server.transport(user: "_learner", container: FakeCloudKit.libraryContainer, device: "mac")
-        let (root, store) = try Self.generation2Store("fresh-offline")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, store) = try Self.generation2Store("fresh-offline")
 
         let journal = try Self.activation(store).run(.freshNoHistory)
         #expect(journal.mode == .fresh && journal.freshReason == .noHistory)
@@ -75,7 +174,6 @@ struct GenerationActivationTests {
     @Test("A fresh store has none of generation 1's tables")
     func freshStoreHasNoGeneration1Tables() throws {
         let root = try Schema154Fixture.temporaryRoot("175-fresh")
-        defer { try? FileManager.default.removeItem(at: root) }
         _ = try KnowledgeStore(storeDirectory: root)
         #expect(Schema154Fixture.count(at: root, Self.generation1TableCount) == 0)
         #expect(Schema154Fixture.count(at: root, "PRAGMA user_version") == Int(KnowledgeStore.schemaVersion))
@@ -91,7 +189,6 @@ struct GenerationActivationTests {
             VALUES ('preference', 'history.marker', 'Preference-history', 'save', 2);
             INSERT INTO sync_engine_states (scope, state_serialization) VALUES ('private', X'01');
             """)
-        defer { try? FileManager.default.removeItem(at: root) }
         let sources = Schema154Fixture.count(at: root, "SELECT COUNT(*) FROM sources")
         let store = try KnowledgeStore(storeDirectory: root)
         #expect(try store.scalarInteger("PRAGMA user_version") == Int64(KnowledgeStore.schemaVersion))
@@ -116,7 +213,6 @@ struct GenerationActivationTests {
             ? "INSERT INTO sync_metadata (entity_type, logical_key, record_name, system_fields, user_modification_at) VALUES ('preference', 'x', 'Preference-x', NULL, 1);"
             : "INSERT OR REPLACE INTO ck_activation (id, step, mode, account, started_at) VALUES (1, 'catchUp', 'full', '_8f2c', 1);"
         let root = try Self.schema174Library("175-\(shape)", extraSQL: extra)
-        defer { try? FileManager.default.removeItem(at: root) }
         let store = try KnowledgeStore(storeDirectory: root)
         #expect(try Schema154Fixture.count(store, Self.generation1TableCount) == 0)
         let journal = try store.activationJournal()
@@ -134,7 +230,6 @@ struct GenerationActivationTests {
             INSERT INTO sync_metadata (entity_type, logical_key, record_name, system_fields, user_modification_at)
             VALUES ('preference', 'history.marker', 'Preference-history', X'00', 1);
             """)
-        defer { try? FileManager.default.removeItem(at: root) }
         let store = try KnowledgeStore(storeDirectory: root)
         let journal = try #require(try store.activationJournal())
         #expect(journal.mode == .full && journal.step == .activated && journal.activatedAt != nil)
@@ -144,7 +239,6 @@ struct GenerationActivationTests {
     @Test("Opening and activating a library takes no rollback copy and records none")
     func noCopyIsTaken() throws {
         let (root, store) = try Self.generation2Store("copy", version: 174)
-        defer { try? FileManager.default.removeItem(at: root) }
         #expect(try store.scalarInteger("PRAGMA user_version") == Int64(KnowledgeStore.schemaVersion), "the store itself migrated")
         #expect(!FileManager.default.fileExists(atPath: root.appendingPathComponent("knowledge.pre-v2.db").path))
         let journal = try Self.activation(store).run(.freshNoHistory)
@@ -154,8 +248,7 @@ struct GenerationActivationTests {
 
     @Test("A Release build activates with no rollback build: none is named or recorded")
     func noRollbackBuild() throws {
-        let (root, store) = try Self.generation2Store("release")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, store) = try Self.generation2Store("release")
         let journal = try Self.activation(store).run(.freshNoHistory)
         #expect(journal.activatedAt != nil)
         #expect(try store.scalarInteger("SELECT COUNT(*) FROM ck_activation WHERE rollback_build IS NOT NULL OR rollback_schema IS NOT NULL") == 0)
@@ -163,8 +256,7 @@ struct GenerationActivationTests {
 
     @Test("The journal resumes at its step after a kill")
     func resumesAfterAKill() throws {
-        let (root, store) = try Self.generation2Store("resume")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, store) = try Self.generation2Store("resume")
         final class Runs: @unchecked Sendable {
             var counts: [String: Int] = [:]
             var killDuring: String? = "two"
@@ -208,9 +300,7 @@ struct GenerationActivationTests {
         ]
         for step in steps {
             let (onceRoot, once) = try Self.generation2Store("once-\(step.id)")
-            defer { try? FileManager.default.removeItem(at: onceRoot) }
             let twiceRoot = try Schema154Fixture.temporaryRoot("twice-\(step.id)")
-            defer { try? FileManager.default.removeItem(at: twiceRoot) }
             try once.executeScript("PRAGMA wal_checkpoint(TRUNCATE)")
             try FileManager.default.removeItem(at: twiceRoot)
             try FileManager.default.copyItem(at: onceRoot, to: twiceRoot)
@@ -291,7 +381,6 @@ struct GenerationActivationTests {
     @Test("A fresh store has none of schema 176's dead objects and holds the renamed table")
     func freshStoreHasNoDeadObjects() throws {
         let root = try Schema154Fixture.temporaryRoot("176-fresh")
-        defer { try? FileManager.default.removeItem(at: root) }
         _ = try KnowledgeStore(storeDirectory: root)
         #expect(Schema154Fixture.count(at: root, Self.deadObjectCount) == 0)
         #expect(Schema154Fixture.count(at: root, Self.deadVideoColumnCount) == 0)
@@ -301,7 +390,6 @@ struct GenerationActivationTests {
     @Test("Schema 176 drops the dead objects and keeps the body-send rows, from 174 and from 175", arguments: [Int32(174), Int32(175)])
     func schema176DropsAndRenames(_ version: Int32) throws {
         let root = try Self.schemaBefore176Library("176-from-\(version)", version: version)
-        defer { try? FileManager.default.removeItem(at: root) }
         let sources = Schema154Fixture.count(at: root, "SELECT COUNT(*) FROM sources")
         let store = try KnowledgeStore(storeDirectory: root)
         #expect(try store.scalarInteger("PRAGMA user_version") == Int64(KnowledgeStore.schemaVersion))
@@ -321,7 +409,6 @@ struct GenerationActivationTests {
     @Test("Schema 177 adds the Board's lists and a task's list to a 176 store, keeping its tasks")
     func schema177AddsBoardLists() throws {
         let root = try Schema154Fixture.temporaryRoot("177-from-176")
-        defer { try? FileManager.default.removeItem(at: root) }
         try Schema154Fixture.makeLibrary(at: root, version: nil)
         do {
             // A 176 store: no lists table, no `list_id`, one task.
@@ -346,7 +433,6 @@ struct GenerationActivationTests {
     @Test("Schema 179 drops a 178 store's skills table and its index, rows and all")
     func schema179DropsSkills() throws {
         let root = try Schema154Fixture.temporaryRoot("179-from-178")
-        defer { try? FileManager.default.removeItem(at: root) }
         try Schema154Fixture.makeLibrary(at: root, version: nil)
         do {
             // A 178 store: the skills table, its index and one skill.
@@ -375,7 +461,6 @@ struct GenerationActivationTests {
     @Test("Schema 180 adds follow_up_at and flags a 179 store's blue and pink marks as of when they were made")
     func schema180FlagsOpenColors() throws {
         let root = try Schema154Fixture.temporaryRoot("180-from-179")
-        defer { try? FileManager.default.removeItem(at: root) }
         try Schema154Fixture.makeLibrary(at: root, version: nil)
         do {
             // A 179 store: no `follow_up_at`, one mark of each kind.

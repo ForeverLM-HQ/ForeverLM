@@ -266,6 +266,11 @@ class StudioViewModel {
     @ObservationIgnored var readerEngagedPendingSeconds: [String: Double] = [:]
     let articlesStore = StudioArticlesStore()
     let readingProgressStore = StudioReadingProgressStore()
+    let readingListPreferences = Dictionary(uniqueKeysWithValues: ReadingListBrowser.allCases.map {
+        ($0, SyncedStorageObserver.shared(for: $0.enabledPreference.name))
+    })
+    var inheritedReadingListChoices: [String: Bool] = [:]
+
     /// The Sources panel state of the window being acted in. The stores
     /// themselves live on `StudioWindowState`, one per window, because a tab,
     /// a search, or a filter is a view of the library and two windows browse it

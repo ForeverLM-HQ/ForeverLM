@@ -292,7 +292,7 @@ enum MemoryCardWording {
     static func asked(card: MemoryCard, state: MemoryCardState?, attempts: [MemoryAttempt]) -> Asked {
         let front = card.wording(state: state)
         let asFront = Asked(text: front, isVariant: false, isFirstVariedServe: false)
-        guard let state, !state.alwaysAsk else { return asFront }
+        guard card.occludedPicture == nil, let state, !state.alwaysAsk else { return asFront }
         let successes = attempts.reduce(0) { count, attempt in
             guard attempt.gradeState == .graded, let rating = attempt.scheduleRating, rating != .again else { return count }
             return count + 1
@@ -347,12 +347,9 @@ enum MemoryCardWording {
 /// - The first deal is today's cards in the sitting's scope, in
 ///   `MemoryCardQueue.today`'s order, or, in learner-started practice, the
 ///   scope's new cards (`MemoryCardDeal`).
-/// - Each card shows its wording; the learner's answer, typed or said, turns
-///   it, and is checked by a model (`answerCheck`, docs/memory-design.md "The
-///   answer is checked"), whose verdict suggests the grade. Show Answer turns
-///   it with nothing typed, as a paper flashcard, and the learner grades
-///   themselves (product owner, 2026-10-19: "i can't always type or speak
-///   the answer"). Forgot or Remembered — the verdict's, or the learner's own
+/// - A typed or spoken attempt is checked by a model whose verdict suggests
+///   the grade. Show Answer reveals the back, and Try Again restores the
+///   submitted text for revision. Forgot or Remembered — the verdict's, or the learner's own
 ///   over it — moves on. An answer is for the record only the first time a card is
 ///   dealt in the sitting: **Review forgotten** deals the round's forgotten
 ///   cards again and writes nothing (storage would refuse the repeat anyway,
@@ -382,6 +379,7 @@ struct MemoryCardSitting: Equatable, Sendable {
         let why: [String]
         let frontImages: [MemoryCardImage]
         let backImages: [MemoryCardImage]
+        var occludedPicture: MemoryCardImage? { (frontImages + backImages).occludedPicture }
         private(set) var isVariant: Bool
         private(set) var isFirstVariedServe: Bool
         /// A variant's place in its state row's `variants`.
@@ -571,6 +569,11 @@ struct MemoryCardSitting: Equatable, Sendable {
         /// so, and the learner grades themselves; never a grade of the
         /// app's own (AGENTS.md, "AI failures surface").
         case failed(String)
+
+        var remembers: Bool? {
+            guard case .judged(let result) = self else { return nil }
+            return result.verdict.remembers
+        }
     }
 
     /// What one answer asks storage to write
@@ -595,11 +598,14 @@ struct MemoryCardSitting: Equatable, Sendable {
     private(set) var cards: [Card]
     /// Where the learner is in this round.
     private(set) var position = 0
-    /// Whether the current card shows its back.
-    private(set) var isAnswerShown = false
-    /// What the learner answered the card on screen with, typed or said,
-    /// shown over its back to grade themselves against. Nil until they
-    /// answer, and when they turned it with Show Answer.
+    /// Whether an attempt has been submitted or the back has been revealed.
+    var isAnswerShown: Bool { attempt != nil || isBackVisible }
+    private(set) var isBackVisible = false
+
+    var canRetryAttempt: Bool {
+        attempt != nil && !isBackVisible && verdictRemembers != true
+    }
+    /// The learner's submitted text, kept when they reveal the back.
     private(set) var attempt: String?
     /// What the model made of the answer on the card on screen: nil until a
     /// check is begun (and for a review that checks nothing, or a card
@@ -677,29 +683,31 @@ struct MemoryCardSitting: Equatable, Sendable {
         return cards.filter { results[$0.itemID] == false && seen.insert($0.itemID).inserted }
     }
 
-    /// The learner's answer, typed or said, turns the card on screen to its
-    /// back. A blank answer turns nothing; Show Answer
-    /// (`showAnswerUnanswered`) is the flip without one. True when the back
-    /// now shows.
+    /// Accepts a nonblank attempt for checking while keeping the back hidden.
     @discardableResult
     mutating func showAnswer(attempt: String) -> Bool {
         let answered = attempt.trimmingCharacters(in: .whitespacesAndNewlines)
         guard current != nil, !isAnswerShown, !answered.isEmpty else { return false }
         self.attempt = answered
-        isAnswerShown = true
         return true
     }
 
-    /// Show Answer: the back shows with no answer over it and nothing to
-    /// check, and the learner grades themselves, Forgot or Remembered.
+    /// Show Answer preserves any submitted attempt and its verdict.
     mutating func showAnswerUnanswered() {
-        guard current != nil, !isAnswerShown else { return }
-        isAnswerShown = true
+        guard current != nil else { return }
+        isBackVisible = true
+    }
+
+    /// Restarts recall on the same card without grading the attempt.
+    mutating func retryAttempt() -> String? {
+        guard canRetryAttempt, let attempt else { return nil }
+        hideAnswer()
+        return attempt
     }
 
     /// The check of the answer on screen begins: what to send, and the token
     /// its verdict must come back with. Nil when there is nothing to check —
-    /// no back shown, no answer (Show Answer), or a check already begun.
+    /// no attempt submitted, or a check already begun.
     mutating func beginAnswerCheck() -> (request: MemoryCardAnswerCheck.Request, token: Int, itemID: String)? {
         guard isAnswerShown, answerCheck == nil,
               let card = current, let attempt else { return nil }
@@ -727,13 +735,12 @@ struct MemoryCardSitting: Equatable, Sendable {
     /// for one partly right or wrong (`Verdict.remembers`). Nil while there
     /// is no verdict: checking, failed, or nothing checked.
     var verdictRemembers: Bool? {
-        guard isAnswerShown, case .judged(let result) = answerCheck else { return nil }
-        return result.verdict.remembers
+        answerCheck?.remembers
     }
 
     /// The card on screen back to its question, nothing answered on it.
     private mutating func hideAnswer() {
-        isAnswerShown = false
+        isBackVisible = false
         attempt = nil
         answerCheck = nil
     }
@@ -755,8 +762,8 @@ struct MemoryCardSitting: Equatable, Sendable {
         if on { askCurrentInOwnWords() }
     }
 
-    /// Records the learner's grade on the card on screen and moves on.
-    /// Nothing before its back is shown. Returns what to write, or nil when
+    /// Records the learner's grade and moves on after an attempt or reveal.
+    /// Returns what to write, or nil when
     /// nothing is: a repeat round, or a card this sitting already wrote. A
     /// draft answered is kept by the answer (`Answer.keeping`) and is a kept
     /// card from then on.
@@ -862,7 +869,7 @@ struct MemoryCardSitting: Equatable, Sendable {
     /// asked twice. False unless the overview's answer shows and no zoom is open.
     @discardableResult
     mutating func zoomIn(to detail: Card) -> Bool {
-        guard zoom == nil, isAnswerShown, let overview = current, detail.itemID != overview.itemID else { return false }
+        guard zoom == nil, isBackVisible, let overview = current, detail.itemID != overview.itemID else { return false }
         var wasDealt = false
         if let later = cards.indices.first(where: { $0 > position && cards[$0].itemID == detail.itemID }) {
             cards.remove(at: later)
@@ -895,7 +902,7 @@ struct MemoryCardSitting: Equatable, Sendable {
         guard let zoom else { return }
         self.zoom = nil
         guard let overview = current, overview.itemID == zoom.overviewItemID else { return }
-        isAnswerShown = true
+        isBackVisible = true
         attempt = zoom.attempt
         answerCheck = zoom.answerCheck == .checking ? nil : zoom.answerCheck
     }

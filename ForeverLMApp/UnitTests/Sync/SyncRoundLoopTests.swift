@@ -160,6 +160,11 @@ struct OutboxWatcherTests {
 
 @Suite("A test host starts no real sync (m9)")
 struct TestHostGuardTests {
+    @Test("the live Mac sync session requires the signed library container")
+    func requiresEntitlement() {
+        #expect(MacSyncSession.isEnabled == (CloudRuntimeAvailability.hasICloudContainerEntitlement && !ForeverLMRuntimeIdentity.isFirstRun))
+    }
+
     @Test("XCTest and Swift Testing hosts are recognised, a normal launch is not")
     func recognisesTestHosts() {
         #expect(ForeverLMRuntimeIdentity.isTestHost(environment: ["XCTestConfigurationFilePath": "/tmp/x.xctestconfiguration"], arguments: [], bundlePath: "/Applications/ForeverLM.app"))

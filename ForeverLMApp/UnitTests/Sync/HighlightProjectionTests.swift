@@ -7,9 +7,57 @@ import Testing
 /// mark and a mark on pictures round-trip; a highlight made on the personal copy shows on a team copy and
 /// one made on the team copy is kept on the wire id; a Highlight applied before its Source; a source
 /// delete keeps the row and the record; the activation moves team copies' highlights onto the wire id.
-@Suite("Highlight projection")
+@Suite("Highlight projection", TemporaryStoreDirectory())
 struct HighlightProjectionTests {
     typealias F = NotebookSyncFixture
+
+    @Test("Schema 180's missing flag reaches another replica once, without reflagging cleared or edited marks")
+    func repairsOnlyMigratedFlags() throws {
+        let (root, store) = try F.makeStore("hl-follow-up-repair")
+        let (_, other) = try F.makeStore("hl-follow-up-peer")
+        try F.prepareReplica(store)
+        try F.prepareReplica(other)
+        let ids = ["a-migrated", "b-cleared", "c-reflagged", "d-edited", "e-remote-clear", "f-pending"]
+        let records = try ids.map { id in
+            var row = HighlightRow(id: id, sourceID: "src-a", pageIndex: 0, geometryJSON: "[]", text: "Passage", color: "blue",
+                                   createdAt: 1_758_000_000, updatedAt: 1_758_500_000)
+            row.publicationUpdate = "Updated"
+            return try F.record(.highlight, id, HighlightProjection.encodeRows(row),
+                                ms: id == "e-remote-clear" ? 1_795_700_000_000 : 1_758_500_000_000)
+        }
+        try F.apply(store, records)
+        try F.apply(other, records)
+        // Recreate only the missing outbox event: the old registry could not observe follow_up_at.
+        // A settled blue mark stays unflagged. A subsequent flag and an edited row keep their state.
+        try store.replica.apply { _ in
+            try store.execute("UPDATE source_highlights SET follow_up_at = created_at WHERE highlight_id <> 'b-cleared'")
+            try store.execute("UPDATE source_highlights SET follow_up_at = created_at + 60 WHERE highlight_id = 'c-reflagged'")
+            try store.execute("UPDATE source_highlights SET updated_at = updated_at - 60 WHERE highlight_id = 'd-edited'")
+        }
+        try store.execute("""
+            INSERT INTO ck_outbox_fields (source_table, local_key, column, dirty_at)
+            VALUES ('source_highlights', 'f-pending', 'follow_up_at', 800000000)
+            """)
+
+        #expect(try store.repairMigratedHighlightFlags(limit: 2))
+        // Resume on another connection. The cursor and the work in its first page committed together.
+        let resumed = try KnowledgeStore(storeDirectory: root)
+        while try resumed.repairMigratedHighlightFlags(limit: 2) {}
+        #expect(try resumed.scalarInteger("SELECT COUNT(*) FROM ck_outbox_fields WHERE column = 'follow_up_at'") == 2)
+        #expect(try resumed.scalarInteger("SELECT dirty_at FROM ck_outbox_fields WHERE local_key = 'f-pending'") == 800_000_000)
+        #expect(try resumed.scalarInteger("SELECT follow_up_at FROM source_highlights WHERE highlight_id = 'b-cleared'") == nil)
+        #expect(try resumed.scalarInteger("SELECT follow_up_at FROM source_highlights WHERE highlight_id = 'c-reflagged'") == 1_758_000_060)
+
+        let change = try #require(try F.pending(resumed)["Highlight:a-migrated"])
+        #expect(Set(change.stamps.keys) == Set([StampedPath("refs")]))
+        try F.apply(other, [try OutboxTestProjections.serverRecord(for: change)])
+        let received = try #require(try HighlightRow.load("a-migrated", connection: other))
+        #expect(received.followUpAt == received.createdAt)
+        #expect(received.publicationUpdate == "Updated")
+        try F.sendAll(resumed)
+        #expect(try !resumed.repairMigratedHighlightFlags(limit: 2))
+        #expect(try F.pending(resumed).isEmpty)
+    }
 
     static func highlight(_ id: String, source: String, quote: String = "Mitochondria divide by fission", pdf: Bool = true,
                           note: String = "", images: [ReaderImageAnchor] = []) -> SourceHighlight {
@@ -37,8 +85,7 @@ struct HighlightProjectionTests {
 
     @Test("A PDF mark, a text mark and a mark on pictures encode the web's locator and come back whole on another Mac")
     func roundTrip() throws {
-        let (root, store) = try F.makeStore("hl-round")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, store) = try F.makeStore("hl-round")
         try F.prepareReplica(store)
         try F.addSource(store, "src-a")
         try store.saveSourceHighlight(Self.highlight("hl-pdf", source: "src-a", note: "my note"))
@@ -59,8 +106,7 @@ struct HighlightProjectionTests {
         #expect(F.savedFields(pending["Highlight:hl-text"])?["locator"]?.objectValue?["t"] == .string("text"))
         #expect(F.savedFields(pending["Highlight:hl-pic"])?["locator"]?.objectValue?["images"]?.arrayValue?.count == 1)
 
-        let (otherRoot, other) = try F.makeStore("hl-round-other")
-        defer { try? FileManager.default.removeItem(at: otherRoot) }
+        let (_, other) = try F.makeStore("hl-round-other")
         try F.prepareReplica(other)
         try F.apply(other, try ["hl-pdf", "hl-text", "hl-pic"].map { try OutboxTestProjections.serverRecord(for: try #require(pending["Highlight:\($0)"])) })
         let mine = try store.sourceHighlights(sourceID: "src-a")
@@ -72,8 +118,7 @@ struct HighlightProjectionTests {
 
     @Test("A highlight made on the personal copy shows on the team copy, and one made on the team copy is kept on the wire id")
     func personalAndTeamCopyShareHighlights() throws {
-        let (root, store) = try F.makeStore("hl-team")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, store) = try F.makeStore("hl-team")
         try F.prepareReplica(store)
         try F.addSource(store, "src-a")
         try Self.addTeamCopy(store, "team-copy-a", of: "src-a")
@@ -90,8 +135,7 @@ struct HighlightProjectionTests {
 
     @Test("A Highlight applied before its Source is kept, and shows once the source arrives")
     func highlightBeforeItsSource() throws {
-        let (root, store) = try F.makeStore("hl-order")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, store) = try F.makeStore("hl-order")
         try F.prepareReplica(store)
         try F.apply(store, [try F.record(.highlight, "hl-early", [
             "sourceID": .string("src-late"), "text": .string("Early"), "color": .string("yellow"), "note": .string(""),
@@ -106,8 +150,7 @@ struct HighlightProjectionTests {
 
     @Test("A source deleted here keeps its highlight row and record")
     func sourceDeleteKeepsHighlight() throws {
-        let (root, store) = try F.makeStore("hl-source-delete")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, store) = try F.makeStore("hl-source-delete")
         try F.prepareReplica(store)
         try F.addSource(store, "src-a")
         try store.saveSourceHighlight(Self.highlight("hl-1", source: "src-a"))
@@ -121,8 +164,7 @@ struct HighlightProjectionTests {
 
     @Test("The activation moves a team copy's highlights onto the wire id, and a second run changes nothing")
     func activationRekeysTeamCopies() throws {
-        let (root, store) = try F.makeStore("hl-rekey", triggers: false)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let (_, store) = try F.makeStore("hl-rekey", triggers: false)
         try F.addSource(store, "src-a")
         try Self.addTeamCopy(store, "team-copy-a", of: "src-a")
         try store.execute("""

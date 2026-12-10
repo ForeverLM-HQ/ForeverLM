@@ -559,13 +559,7 @@ enum PreferenceStore {
 /// Sparkle check date by a beta sign-up check that listened there (137
 /// samples across six production stall files).
 ///
-/// Whoever reads first after a write pays that diff, and other readers remain
-/// (each `SyncedStorageObserver` reads its key on that notification), so what
-/// makes the read cheap is a smaller domain (`RetiredDefaultsCleanup`); this
-/// keeps the beta check from adding a read of its own to every write.
-///
-/// Not actor-isolated, like `SyncedStorageObserver`: its observers run on the
-/// main queue, and its owner reads `value` there.
+/// Its observers and owner read and publish on the main queue.
 final class PreferenceKeyWatcher<Value: Equatable> {
     let key: String
     /// The value as last read.

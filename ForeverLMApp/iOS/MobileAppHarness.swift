@@ -126,6 +126,7 @@ private extension MobileAppHarness {
     }
 
     struct Notebook {
+        let id: String
         let title: String
         var summary: String?
         let sourceIDs: [String]
@@ -170,12 +171,12 @@ private extension MobileAppHarness {
         ]
 
         static let notebooks: [Notebook] = [
-            Notebook(title: "Mitochondria", summary: "How cells turn food and oxygen into ATP.",
+            Notebook(id: "harness-notebook", title: "Mitochondria", summary: "How cells turn food and oxygen into ATP.",
                      sourceIDs: ["harness-src-mitchell", "harness-src-rotary", "harness-src-cristae", "harness-src-essay",
                                  "harness-src-podcast-1", "harness-src-video"]),
-            Notebook(title: "Power analysis", sourceIDs: ["harness-src-power"]),
-            Notebook(title: "Bioelectricity", summary: "Voltage as a signal in development.", sourceIDs: ["harness-src-bioelectric"]),
-            Notebook(title: "Reading for the spring seminar on energy metabolism and ageing", sourceIDs: []),
+            Notebook(id: "harness-notebook-power", title: "Power analysis", sourceIDs: ["harness-src-power"]),
+            Notebook(id: "harness-notebook-bioelectric", title: "Bioelectricity", summary: "Voltage as a signal in development.", sourceIDs: ["harness-src-bioelectric"]),
+            Notebook(id: "harness-notebook-seminar", title: "Reading for the spring seminar on energy metabolism and ageing", sourceIDs: []),
         ]
 
         /// Cards kept on the chemiosmosis paper and the rotary one: a front, and the idea as the back.
@@ -241,9 +242,9 @@ private extension MobileAppHarness {
             }
             // Oldest first, so the list reads newest first as a library that grew.
             for notebook in notebooks.reversed() {
-                let id = try await writer.createNotebook(title: notebook.title, instructions: nil, summary: notebook.summary)
-                if !notebook.sourceIDs.isEmpty {
-                    try await writer.transaction { try $0.fileSources(notebook.sourceIDs, into: id) }
+                try await writer.transaction { write in
+                    let id = try write.createNotebook(title: notebook.title, instructions: nil, summary: notebook.summary, id: notebook.id)
+                    _ = try write.fileSources(notebook.sourceIDs, into: id)
                 }
             }
         }
@@ -274,7 +275,13 @@ private extension MobileAppHarness {
             var metrics: [String: SyncJSON] = [:]
             if let words = sample.words { metrics["wordCount"] = SyncJSON(Int64(words)) }
             if let minutes = sample.minutes { metrics["durationSeconds"] = SyncJSON(Int64(minutes * 60)) }
-            if let text = sample.text { metrics["textChars"] = SyncJSON(Int64(text.count)) }
+            if let text = sample.text {
+                let bytes = Data(text.utf8)
+                let file = FileRef(owner: sample.id, role: "text", hash: text.sha256Hex, size: Int64(bytes.count),
+                                   mime: "text/plain", encoding: "identity", storedParts: [bytes])
+                patch.changes["files"] = .elements(["text": file.value])
+                metrics["textChars"] = SyncJSON(Int64(text.count))
+            }
             if !metrics.isEmpty { patch.changes["metrics"] = .value(.object(metrics)) }
             return patch
         }

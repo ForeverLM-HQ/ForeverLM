@@ -7,7 +7,7 @@ import Foundation
 // notebooks that I have worked on", while "at any given time I'm probably
 // working in a notebook". So the review spans every notebook by default and
 // can be narrowed to one: the Memory pane's scope control, and the scope its
-// opener asks for — every notebook from the rail's Memory row, the daily
+// opener asks for — every notebook by default from the rail's Memory row, the daily
 // reminder, the Today menu and Open in Other Window; one notebook from that
 // notebook's Studio Cards row and its Cards tile's Open in Memory
 // (`requestCardReview(scope:)`).
@@ -67,27 +67,44 @@ extension StudioViewModel {
     /// The Memory pane over `scope`, in the window in scope (or
     /// `destinationWindowState`): a pane of the window, a notebook's window
     /// included, on `section` (nil keeps the one it shows).
-    /// The rail's Memory row and Open in Other Window ask for every notebook:
-    /// Memory spans them all by default (decisions v5, 3), and a notebook is
-    /// one click away in the pane.
+    /// The rail's Memory row resumes a closed To Check queue. Otherwise
+    /// Memory spans every notebook by default.
     func openMemoryPane(
-        scope: MemoryReviewScope = .allNotebooks,
+        scope: MemoryReviewScope? = nil,
         section: MemoryPaneSection? = nil,
         in destinationWindowState: StudioWindowState? = nil
     ) {
         let destination = destinationWindowState ?? activeWindowState
+        let scope = scope ?? resumableToCheckScope(in: destination) ?? .allNotebooks
         // Guarded: an @Observable write notifies even when nothing changed.
         if destination.memoryPaneScope != scope { destination.memoryPaneScope = scope }
         if let section, destination.memoryPaneSection != section { destination.memoryPaneSection = section }
         activateCenterTab(.memory, in: destination)
     }
 
-    /// The rail row's Open Beside: the Memory pane over every notebook,
-    /// beside the visible pane (or in a notebook's panes).
+    /// The Memory row resumes the queue before offering the morning chat.
+    func openMemoryFromRail(in window: StudioWindowState) {
+        if let scope = resumableToCheckScope(in: window) {
+            openMemoryPane(scope: scope, in: window)
+        } else {
+            openMorningOrMemory(in: window)
+        }
+    }
+
+    /// The rail row's Open Beside, beside the visible pane.
     func openMemoryPaneBeside() {
         let destination = activeWindowState
-        if destination.memoryPaneScope != .allNotebooks { destination.memoryPaneScope = .allNotebooks }
+        let scope = resumableToCheckScope(in: destination) ?? .allNotebooks
+        if destination.memoryPaneScope != scope { destination.memoryPaneScope = scope }
         openCenterTabBeside(.memory)
+    }
+
+    private func resumableToCheckScope(in window: StudioWindowState) -> MemoryReviewScope? {
+        guard window.memoryPaneSection == .toCheck,
+              window.centerTabGroups.index(holding: .memory, preferring: nil, openOnly: true) == nil
+        else { return nil }
+        let scope = memoryPaneScope(in: window)
+        return window.memoryToCheckQueues[scope]?.currentCardID == nil ? nil : scope
     }
 
     /// The scope `windowState`'s Memory pane shows: the one it was opened

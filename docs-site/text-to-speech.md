@@ -204,6 +204,14 @@ Typical flows:
 
 CarPlay, spoken reviews and Siri all need Sign in with Apple. Their chats and reviews are saved through the same CloudKit records the Mac ingests.
 
+## Review cards on Apple Watch
+
+On your iPhone, open today’s card review and choose **⋯ → Review on Apple Watch**. Open ForeverLM on your watch to begin. You can also start directly from **Cards → Read Aloud** on the watch.
+
+The watch reads each question. Tap **Remembered** or **Forgot** to start the next one. Use the speech bubble to hear the answer or the replay arrow to hear the question again. Card pictures load from your iPhone as you review, and hidden parts show when you reveal the answer.
+
+Once the cards are on the watch, its built-in voice reads them and the watch queues your grades until the iPhone can receive them. For headphone playback, connect the headphones to your Apple Watch.
+
 ## Good use cases
 
 Text to Speech pairs especially well with Schedule:

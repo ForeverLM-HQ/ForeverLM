@@ -57,7 +57,6 @@ export default defineConfig({
           { text: 'Introduction', link: '/index' },
           { text: 'Why Quizzing?', link: '/why-quizzing' },
           { text: 'macOS App', link: '/macos-app' },
-          { text: 'Web Library', link: '/web-library' },
         ],
       },
       {

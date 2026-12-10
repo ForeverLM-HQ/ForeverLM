@@ -107,7 +107,7 @@ final class MemoryCardSessionModel: Identifiable {
     /// dealt, so a card's answer shows its points' details and a detail the overview it belongs to.
     private(set) var links: [String: CardLinks] = [:]
     /// The learner's answer to the card on screen, as it is typed or
-    /// dictated, before Check turns the card.
+    /// dictated, before it is submitted.
     var attemptDraft = ""
 
     @ObservationIgnored private let storage: StorageService
@@ -167,9 +167,7 @@ final class MemoryCardSessionModel: Identifiable {
         sitting.current?.sourceID.flatMap { sourceTitles[$0] }
     }
 
-    /// Check: the learner's answer turns the card to its back, the answer
-    /// shown over it, and goes to the model to be checked. A blank answer
-    /// turns nothing. True when the back shows.
+    /// Submits a nonblank attempt to the checker without revealing the back.
     @discardableResult
     func showAnswer(attempt: String) -> Bool {
         guard sitting.showAnswer(attempt: attempt) else { return false }
@@ -221,14 +219,20 @@ final class MemoryCardSessionModel: Identifiable {
         showAnswer(attempt: attemptDraft)
     }
 
-    /// Show Answer: the back shows with nothing typed, and the learner
-    /// grades themselves.
+    /// Reveals the back with or without a submitted attempt.
     func showAnswerUnanswered() {
         sitting.showAnswerUnanswered()
-        if sitting.isAnswerShown { attemptDraft = "" }
+        if sitting.isBackVisible { attemptDraft = "" }
     }
 
-    /// Forgot or Remembered on the card on screen, once its back is shown.
+    func retryAttempt() {
+        guard let previous = sitting.retryAttempt() else { return }
+        checkWork?.cancel()
+        checkWork = nil
+        attemptDraft = previous
+    }
+
+    /// Forgot or Remembered after submitting an attempt or revealing the back.
     /// On a draft a notebook's Practice dealt, the answer keeps it first.
     func answer(remembered: Bool) {
         guard sitting.isAnswerShown, !isKeepingDraft else { return }

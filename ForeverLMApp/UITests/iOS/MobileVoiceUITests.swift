@@ -37,31 +37,37 @@ final class MobileVoiceUITests: XCTestCase {
         }
     }
 
-    /// Home is the notebooks: Settings in the toolbar, a New notebook button,
-    /// the Library row above the notebooks, and no text composer of its own.
-    /// Nothing billable starts.
-    func testHomeListsNotebooks() throws {
+    func testSeededNotebookDeepLinkOpensItsNotebook() {
+        app.launchArguments = ["-foreverlm-uitest-app", "-foreverlm-uitest-app-open", "foreverlm://notebook/harness-notebook"]
         app.launch()
-        try waitForHome()
-
-        XCTAssertTrue(
-            app.descendants(matching: .any)["home.settings"].exists,
-            "Home's toolbar has no Settings."
-        )
-        XCTAssertTrue(app.buttons["home.newNotebook"].exists, "Home has no New notebook button.")
-        XCTAssertFalse(app.textFields["home.chatComposer"].exists, "Home kept the retired text composer.")
-        XCTAssertTrue(
-            app.navigationBars.staticTexts["ForeverLM"].exists || app.staticTexts["ForeverLM"].exists,
-            "Home lost its title."
-        )
-
-        // The Library is the first row under the title, in view without a scroll.
-        let library = app.descendants(matching: .any).matching(identifier: "home.sources").firstMatch
-        XCTAssertTrue(library.waitForExistence(timeout: 10), "Home has no Library row at the top.")
+        XCTAssertTrue(app.navigationBars["Mitochondria"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.descendants(matching: .any)["notebook.tabBar"].exists)
     }
 
-    /// OpenRouter's live catalog is taller than an iPhone. The model control
-    /// opens a real List whose bottom rows remain reachable by scrolling.
+    func testHomeOpensNotebooksFromDrawer() throws {
+        app.launchArguments = ["-foreverlm-uitest-app"]
+        app.launch()
+        try openDrawer()
+        let notebooks = app.buttons["home.drawer.notebooks"]
+        XCTAssertTrue(notebooks.waitForExistence(timeout: 10))
+        notebooks.tap()
+        XCTAssertTrue(app.staticTexts["Mitochondria"].waitForExistence(timeout: 15))
+    }
+
+    func testPrivacySettingsExplainWhoReceivesAndBillsAIRequests() throws {
+        app.launchArguments = ["-foreverlm-uitest-app"]
+        app.launch()
+        try openSettings()
+        let footer = app.staticTexts.matching(NSPredicate(
+            format: "label CONTAINS %@", "AI requests go directly to OpenRouter on your key."
+        )).firstMatch
+        for _ in 0..<8 where !footer.exists { app.swipeUp() }
+        XCTAssertTrue(footer.waitForExistence(timeout: 10))
+        XCTAssertTrue(footer.label.contains("OpenAI key"))
+        XCTAssertTrue(footer.label.contains("Each provider bills you directly"))
+    }
+
+    /// The model picker opens a list whose last row is reachable by scrolling.
     func testTextToSpeechModelListScrollsToTheEnd() throws {
         app.launch()
         try waitForHome()
@@ -461,11 +467,16 @@ final class MobileVoiceUITests: XCTestCase {
     // MARK: - Helpers
 
     /// Opens Settings from Home's toolbar.
+    private func openDrawer() throws {
+        let menu = app.buttons["home.menu"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 20), "Home's menu never appeared.")
+        menu.tap()
+    }
+
     private func openSettings() throws {
-        let gear = app.descendants(matching: .any)
-            .matching(identifier: "home.settings")
-            .firstMatch
-        XCTAssertTrue(gear.waitForExistence(timeout: 20), "Home's Settings button never appeared.")
+        try openDrawer()
+        let gear = app.buttons["home.drawer.settings"]
+        XCTAssertTrue(gear.waitForExistence(timeout: 10), "The drawer's Settings button never appeared.")
         gear.tap()
     }
 
@@ -476,20 +487,17 @@ final class MobileVoiceUITests: XCTestCase {
         add(shot)
     }
 
-    /// Opens the whole library from Home's Library row, the first row under the title.
     private func openSources() throws {
-        let link = app.descendants(matching: .any)
-            .matching(identifier: "home.sources")
-            .firstMatch
-        for _ in 0..<10 where !link.exists { app.swipeUp() }
-        XCTAssertTrue(link.waitForExistence(timeout: 20), "Home's Library row never appeared.")
-        link.tap()
+        try openDrawer()
+        let library = app.buttons["home.drawer.library"]
+        XCTAssertTrue(library.waitForExistence(timeout: 10), "The drawer's Library button never appeared.")
+        library.tap()
     }
 
     /// Waits until the home screen renders, failing fast if the catalog settles
     /// on empty. A launch starts on Home.
     private func waitForHome() throws {
-        let hero = app.descendants(matching: .any)["home.settings"]
+        let hero = app.buttons["home.menu"]
         let deadline = Date().addingTimeInterval(Self.catalogTimeout)
         while Date() < deadline {
             if hero.exists { return }

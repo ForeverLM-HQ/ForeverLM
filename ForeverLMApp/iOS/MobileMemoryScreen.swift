@@ -76,6 +76,8 @@ struct MobileMemoryScreen: View {
                     confirmTitle: "Save",
                     face: card.face,
                     wording: wording(of: card),
+                    sourceID: card.sourceIDs.first,
+                    cardIDs: [card.itemID, card.face.cardID],
                     startsOver: { MobileCardEditWriter.startsOver(card, $0) }
                 ) { edit in
                     editing = nil

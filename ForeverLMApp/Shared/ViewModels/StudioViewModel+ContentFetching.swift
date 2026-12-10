@@ -1456,6 +1456,11 @@ extension StudioViewModel {
                 sourceId: articleId,
                 archiveToDisk: !isPaper
             )
+        } catch SourceError.insufficientContent where isPaper {
+            // Short previews can fall below the article extractor's own minimum before the
+            // paper body check below gets to inspect them.
+            restore()
+            return .notAdopted(.tooShort)
         } catch {
             logger.info("Rendered page for \(knownTitle) was not archived: \(error.localizedDescription)")
             restore()

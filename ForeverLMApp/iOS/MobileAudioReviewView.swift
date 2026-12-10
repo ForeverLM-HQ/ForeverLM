@@ -68,6 +68,10 @@ struct MobileAudioReviewView: View {
                     // A source or a notebook opens where the Space was opened from, under it.
                     spaceCover = nil
                     follow(link, fromInsideApp: true)
+                },
+                onOpenRoute: { route in
+                    spaceCover = nil
+                    path.append(route)
                 }
             )
             .environment(MobileSpaceStore.shared)
@@ -446,7 +450,7 @@ private struct MobileShellPageDestination: View {
                     MobileNotebookDocView(artifact: read.artifact, notebook: read.notebook)
                 }
             } else {
-                MobilePageScreen(pageID: pageID)
+                MobileSpaceItemScreen(pageID: pageID)
             }
         }
         .task {
@@ -523,8 +527,18 @@ struct MobileVoiceSessionCover: View {
             // Every voice conversation can be typed to as well (product owner,
             // 2026-11-09: one voice mode, "in the gym, I should be able to just
             // type my answers if I want to").
-            accessory: AnyView(MobileVoiceTypeField(controller: realtime))
+            accessory: AnyView(MobileVoiceTypeField(controller: realtime)),
+            additionalControl: AnyView(
+                MobileVoicePicker(voice: realtime.voice, onPick: changeVoice)
+                    .disabled(realtime.phase != .live || realtime.isChangingVoice)
+            )
         )
+    }
+
+    private func changeVoice(_ voice: String) {
+        Task {
+            await realtime.changeVoice(to: voice, save: MobileRealtimeVoicePick.save)
+        }
     }
 
     private var toggleMicrophone: (() -> Void)? {
@@ -548,10 +562,43 @@ struct MobileVoiceSessionCover: View {
     private func end() {
         guard !isEnding else { return }
         isEnding = true
+        let saveAssertion = MobileBackgroundSaveAssertion(name: "Save voice conversation")
         Task {
-            await realtime.end()
+            defer { saveAssertion.end() }
+            await realtime.end(offerResume: true)
             isEnding = false
         }
+    }
+}
+
+struct MobileVoicePicker: View {
+    let voice: String
+    let onPick: (String) -> Void
+
+    var body: some View {
+        Menu {
+            ForEach(RealtimeVoiceDefaults.voices, id: \.self) { choice in
+                Button {
+                    onPick(choice)
+                } label: {
+                    let name = RealtimeVoiceDefaults.voiceLabel(choice)
+                    if choice == voice {
+                        Label(name, systemImage: "checkmark")
+                    } else {
+                        Text(name)
+                    }
+                }
+            }
+        } label: {
+            Image(systemName: "waveform")
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Color.primary)
+                .frame(width: 54, height: 54)
+                .background(Color.primary.opacity(0.08), in: Circle())
+        }
+        .accessibilityLabel("Change voice")
+        .accessibilityValue(RealtimeVoiceDefaults.voiceLabel(voice))
+        .accessibilityIdentifier("voice.change")
     }
 }
 

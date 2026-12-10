@@ -101,9 +101,22 @@ enum MobileCardEditWriter {
 
     /// Whether `edit` changes the card's answer (its back, why or pictures), which starts it over.
     static func startsOver(_ card: MemoryCardListing, _ edit: MemoryCardEdit) -> Bool {
+        if masksChanged(card, edit) { return false }
         let face = card.face
         return edit.back != face.back || edit.why != face.why
             || edit.frontImages != face.frontImages || edit.backImages != face.backImages
+    }
+
+    /// A mask edit on the existing illustration keeps the card's schedule.
+    static func masksChanged(_ card: MemoryCardListing, _ edit: MemoryCardEdit) -> Bool {
+        let face = card.face
+        guard edit.back == face.back, edit.why == face.why,
+              edit.frontImages != face.frontImages || edit.backImages != face.backImages else { return false }
+        func withoutMasks(_ images: [MemoryCardImage]) -> [MemoryCardImage] {
+            images.map { $0.withMasks([]) }
+        }
+        return withoutMasks(edit.frontImages) == withoutMasks(face.frontImages)
+            && withoutMasks(edit.backImages) == withoutMasks(face.backImages)
     }
 
     /// The front a reword writes: nil when the learner went back to the front the card was kept with.

@@ -249,6 +249,8 @@ struct MobilePageScreen: View {
             textKey: model.textKey,
             isEditable: editable,
             live: model.live,
+            liveEditBase: model.liveEditBase,
+            onLiveConflict: { mine, theirs in model.holdLiveConflict(mine: mine, theirs: theirs) },
             linkTargets: linkTargets,
             attachmentDataURLs: model.pictures,
             onMarkdownChange: { value in model.edited(value) },
@@ -461,13 +463,13 @@ final class MobilePageModel {
     let pageID: String
     private(set) var phase: Phase = .loading
     private(set) var text = ""
+    private(set) var liveEditBase: String?
     private(set) var textKey = UUID().uuidString
     private(set) var pictures: [String: String] = [:]
     private(set) var conflict: Conflict?
     private(set) var saveError: String?
     /// A team Page's live room, once known (docs/teams-design.md, "Live team Pages"). The editor holds
-    /// the room's words and decides itself what a body from iCloud changes, so a save that meets a
-    /// newer revision is made again over it rather than held as a conflict.
+    /// the room's words and merges incoming bodies against the version their writer changed.
     private(set) var live: MobilePageLiveRoom?
     /// The `# ` heading the text opens with, which names the page when it is its title.
     private(set) var firstHeading: String?
@@ -530,6 +532,7 @@ final class MobilePageModel {
     /// the new text and it is saved at once, so the title and the heading are one string.
     func retitle(to title: String) {
         guard phase == .ready, let renamed = MobilePageTitleRule.retitling(draft ?? saved, to: title) else { return }
+        liveEditBase = draft ?? saved
         text = renamed
         draft = renamed
         firstHeading = MobilePageTitleRule.firstHeading(in: renamed)
@@ -547,7 +550,7 @@ final class MobilePageModel {
     func useTheirs() {
         guard let conflict else { return }
         self.conflict = nil
-        take(conflict.markdown, revision: conflict.revision)
+        take(conflict.markdown, revision: conflict.revision, basedOn: draft)
     }
 
     /// **Keep mine**: this phone's text is saved over the other device's, named by its revision.
@@ -559,12 +562,19 @@ final class MobilePageModel {
         schedule(after: .zero)
     }
 
+    func holdLiveConflict(mine: String, theirs: String) {
+        draft = mine
+        conflict = Conflict(markdown: theirs, revision: revision)
+        pending?.cancel()
+    }
+
     func editorFailed(_ message: String) {
         phase = .failed(message)
     }
 
     /// Hands the editor `markdown` as the page's text at `revision`.
-    private func take(_ markdown: String, revision: String?) {
+    private func take(_ markdown: String, revision: String?, basedOn base: String? = nil) {
+        liveEditBase = base ?? (phase == .ready ? saved : nil)
         text = markdown
         saved = markdown
         self.revision = revision
@@ -598,10 +608,6 @@ final class MobilePageModel {
             revision = written
             saved = draft
             saveError = nil
-        } catch MobileSpaceError.conflict(_, let current) where live != nil {
-            // The live words hold the room's already: they go again over the newer revision.
-            revision = current
-            savesAgain = true
         } catch MobileSpaceError.conflict(let markdown, let current) {
             conflict = Conflict(markdown: markdown, revision: current)
         } catch {

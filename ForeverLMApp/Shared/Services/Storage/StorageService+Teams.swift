@@ -843,14 +843,6 @@ extension StorageService {
         NotificationCenter.default.post(name: .cloudKitSyncStoreDidChange, object: nil)
     }
 
-    /// Moves a Board column (a list's id or a built-in column's status) in front of another, or to
-    /// the end of the row when `targetID` is nil.
-    func moveNotebookBoardColumn(_ columnID: String, before targetID: String?, notebookID: String) throws {
-        try notebookFilesKnowledgeStore().moveNotebookBoardColumn(columnID, before: targetID, notebookID: notebookID)
-        scheduleImmediateCloudKitSyncForTeams()
-        NotificationCenter.default.post(name: .cloudKitSyncStoreDidChange, object: nil)
-    }
-
     /// Deletes the list and every card in it.
     func deleteNotebookTaskList(_ listID: String, notebookID: String) throws {
         try notebookFilesKnowledgeStore().deleteNotebookTaskList(listID, notebookID: notebookID)

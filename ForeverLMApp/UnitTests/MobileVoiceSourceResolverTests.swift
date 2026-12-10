@@ -362,6 +362,14 @@ struct MobileVoiceSourceResolverTests {
 
     @Test("Mobile OpenRouter requests use the same cache contract")
     func mobileOpenRouterPromptCaching() throws {
+        let previousKey = ManagedAI.ownKeyOverrideForTesting
+        let previousAllowed = ManagedAI.ownKeyAllowedOverrideForTesting
+        ManagedAI.ownKeyOverrideForTesting = .some(.init(router: .openRouter, key: "fixture"))
+        ManagedAI.ownKeyAllowedOverrideForTesting = true
+        defer {
+            ManagedAI.ownKeyOverrideForTesting = previousKey
+            ManagedAI.ownKeyAllowedOverrideForTesting = previousAllowed
+        }
         let route = ResolvedAITextRoute(
             task: .chat,
             provider: "OpenRouter",
@@ -377,8 +385,10 @@ struct MobileVoiceSourceResolverTests {
             ],
             maxTokens: 500
         )
-        #expect(request.value(forHTTPHeaderField: "X-ForeverLM-Task") == AITask.chat.rawValue)
-        #expect(request.value(forHTTPHeaderField: "X-ForeverLM-Activity-ID")?.isEmpty == false)
+        #expect(request.url?.host == "openrouter.ai")
+        #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture")
+        #expect(request.value(forHTTPHeaderField: "X-ForeverLM-Task") == nil)
+        #expect(request.value(forHTTPHeaderField: "X-ForeverLM-Activity-ID") == nil)
         let data = try #require(request.httpBody)
         let payload = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
         let sessionID = try #require(payload["session_id"] as? String)

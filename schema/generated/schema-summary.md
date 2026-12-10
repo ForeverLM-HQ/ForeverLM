@@ -191,7 +191,7 @@ Id: Some existing ids are uppercase UUIDs; ids compare exactly.
 | `topic` | string | scalar | L |  |  |
 | `researchQuestions` | object | map | L |  | qid → {text, status: open\|answered\|dropped, orderKey, createdAt}; per-question merge (was a JSON array). Keys: question id. |
 | `openQuestions` | object | map | L |  | gid → {text, status: open\|resolved, createdAt, sourceIDs?} (was learning_goal_gaps). Keys: gap id. |
-| `boardLists` | object | map | L |  | lid → {title, orderKey, createdAt}: the lists a learner added to the notebook's task Board; per-list merge. A Task names one in listID. The keys todo, doing and done are the built-in columns' places, {orderKey, createdAt} with no title, written together on the first column drag (2026-12-03); with all three present every column sorts by orderKey, otherwise the lists are drawn between In progress and Done in orderKey order. A reader that draws only lists skips an entry with no title. Keys: list id. |
+| `boardLists` | object | map | L |  | lid → {title, orderKey, createdAt}: the lists a learner added to the notebook's task Board, drawn between In progress and Done in orderKey order; per-list merge. A Task names one in listID. Keys: list id. |
 | `discovery` | object | scalar | L |  | {enabled, query?, lastRunAt?}. |
 | `relatedNotebookIDs` | id → Notebook | set | L |  | The notebooks this one may draw on in its chats ("Uses context from"; shared). Being listed feeds no context: each member ticks listed notebooks into their own chats' context in NotebookState.contextNotebooks, and the Studio never reads them (D52, §5.6). |
 | `repository` | object | scalar | L |  | {url, branch?}. |
@@ -968,7 +968,7 @@ The Setting record keys (§3.5.3): one record per key, account scope in Library 
 | `tts_model_cartesia` | string | account |  | Retired: a text-to-speech provider the app no longer has; nothing writes it. Retired. |
 | `tts_model_tailscale` | string | account |  | Retired: a text-to-speech provider the app no longer has; nothing writes it. Retired. |
 | `tts_local_server_url` | string | account | `set_app_setting` read_aloud.local_server_url | The local text-to-speech server text-to-speech calls. |
-| `macos.tts.speed` | double | account | `set_app_setting` read_aloud.speed | The speed text-to-speech starts at, as a multiple of normal; one of MacArticleSpeechSpeed.options. 0.75 to 2, step 0.25. |
+| `macos.tts.speed` | double | account | `set_app_setting` read_aloud.speed | The speed text-to-speech starts at, as a multiple of normal; one of MacArticleSpeechSpeed.options. 0.75 to 3, step 0.25. |
 | `macos.tts.confirmCostBeforeListening` | bool | account | `set_app_setting` read_aloud.confirm_cost | Whether listening asks to confirm its estimated cost at all; per model, readAloud.costConfirmation.suppressedModels.v1 turns it off. |
 | `readAloud.costConfirmation.suppressedModels.v1` | array | account | `set_app_setting` read_aloud.confirm_cost (derived) | The text-to-speech models whose cost is not confirmed first (strings). |
 | `macos.tts.apple.voiceIdentifier` | string | account | `set_app_setting` read_aloud.apple_voice | The macOS voice text-to-speech speaks in; absent is the System Voice. |

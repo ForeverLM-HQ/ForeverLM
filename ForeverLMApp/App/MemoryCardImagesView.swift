@@ -102,10 +102,15 @@ private struct MemoryCardAnimationTile: View {
     }
 }
 
-private struct MemoryCardImageTile: View {
+struct MemoryCardImageTile: View {
     @Environment(StudioViewModel.self) private var vm
 
     let image: MemoryCardImage
+
+    var editingMasks: Binding<[PaperFigureRect]>? = nil
+    var revealedAll = false
+    var textFace: (front: String, back: String)? = nil
+    var revealFinished: (() -> Void)? = nil
 
     @State private var resolved: ChatSourceImage?
     @State private var nsImage: NSImage?
@@ -115,7 +120,12 @@ private struct MemoryCardImageTile: View {
 
     var body: some View {
         Group {
-            if let nsImage {
+            if let nsImage, editingMasks != nil || revealFinished != nil {
+                MemoryCardMaskedPicture(
+                    picture: Image(nsImage: nsImage), size: nsImage.size, image: image,
+                    editing: editingMasks, revealedAll: revealedAll, revealFinished: revealFinished
+                )
+            } else if let nsImage {
                 Button {
                     guard let resolved else { return }
                     ChatImageLightbox.present(resolved, title: image.alt, over: nil)
@@ -129,7 +139,10 @@ private struct MemoryCardImageTile: View {
                         .overlay(shape.strokeBorder(Color.primary.opacity(0.09)))
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(image.alt)
                 .help("Open \(image.alt) large")
+            } else if didResolve, let revealFinished, let textFace {
+                MemoryCardMissingMaskedPicture(shown: revealedAll, face: textFace, revealFinished: revealFinished)
             } else if didResolve {
                 Label("\(image.alt): picture unavailable on this device", systemImage: "photo.badge.exclamationmark")
                     .font(.caption)
@@ -142,8 +155,7 @@ private struct MemoryCardImageTile: View {
                     .background(Color.primary.opacity(0.04), in: shape)
             }
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(image.alt)
+        .accessibilityElement(children: editingMasks != nil || revealFinished != nil ? .contain : .combine)
         .task(id: image.target) {
             let found = await ChatSourceImage.resolved(
                 token: image.target,

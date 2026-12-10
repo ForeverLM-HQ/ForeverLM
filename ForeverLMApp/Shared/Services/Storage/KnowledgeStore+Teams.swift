@@ -436,8 +436,7 @@ extension KnowledgeStore {
 
     // MARK: - Board lists
 
-    /// A notebook's own Board lists, in key order, with the built-in columns' places once a column
-    /// has been dragged (`NotebookTaskList.isColumnPlace`).
+    /// A notebook's own Board lists, in Board order.
     func loadNotebookTaskLists(notebookID: String) throws -> [NotebookTaskList] {
         var lists: [NotebookTaskList] = []
         try query(
@@ -483,7 +482,6 @@ extension KnowledgeStore {
     func renameNotebookTaskList(_ listID: String, notebookID: String, to title: String) throws {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw KnowledgeStoreError.invalidData("A list needs a name.") }
-        guard NotebookTaskStatus(rawValue: listID) == nil else { throw KnowledgeStoreError.invalidData("A built-in column keeps its name.") }
         try execute(
             "UPDATE notebook_task_lists SET title = ? WHERE notebook_id = ? AND id = ? AND title IS NOT ?",
             [.text(trimmed), .text(notebookID), .text(listID), .text(trimmed)]
@@ -491,33 +489,38 @@ extension KnowledgeStore {
         noteStoreChanged()
     }
 
-    /// Moves a list one place left (`offset` -1) or right (+1) along the Board's row of columns.
+    /// Moves a list one place left (`offset` -1) or right (+1) among the notebook's lists: only its
+    /// own key changes, to one between its new neighbours.
     func moveNotebookTaskList(_ listID: String, notebookID: String, by offset: Int) throws {
-        let order = NotebookTaskBoard.columnOrder(lists: try loadNotebookTaskLists(notebookID: notebookID))
-        guard offset != 0, let index = order.firstIndex(of: .list(listID)), order.indices.contains(index + offset) else { return }
-        // Moving right puts it in front of the column after its right-hand neighbour.
-        let beforeIndex = offset < 0 ? index + offset : index + offset + 1
-        try moveNotebookBoardColumn(listID, before: order.indices.contains(beforeIndex) ? order[beforeIndex].id : nil, notebookID: notebookID)
-    }
-
-    /// Moves a Board column (a list's id, or a built-in column's status) in front of another
-    /// (nil: to the end of the row); the keys that change are worked out by
-    /// `NotebookTaskBoard.placesAfterMoving`. A built-in column's place is a `boardLists` entry
-    /// with no title, saved here with an empty one.
-    func moveNotebookBoardColumn(_ columnID: String, before targetID: String?, notebookID: String, at date: Date = Date()) throws {
         try exec("BEGIN IMMEDIATE")
         do {
-            let places = try NotebookTaskBoard.placesAfterMoving(
-                NotebookTaskBoard.Column(id: columnID), before: targetID.map(NotebookTaskBoard.Column.init(id:)),
-                lists: try loadNotebookTaskLists(notebookID: notebookID)
-            )
-            for place in places {
-                try execute("""
-                    INSERT INTO notebook_task_lists (notebook_id, id, title, order_key, created_at) VALUES (?, ?, '', ?, ?)
-                    ON CONFLICT(notebook_id, id) DO UPDATE SET order_key = excluded.order_key
-                """, [.text(notebookID), .text(place.id), .text(place.orderKey), .real(date.timeIntervalSinceReferenceDate)])
+            let lists = try loadNotebookTaskLists(notebookID: notebookID)
+            guard let index = lists.firstIndex(where: { $0.id == listID }) else {
+                try exec("COMMIT")
+                return
             }
-            if !places.isEmpty { noteStoreChanged() }
+            let target = index + offset
+            guard offset != 0, lists.indices.contains(target) else {
+                try exec("COMMIT")
+                return
+            }
+            let others = lists.filter { $0.id != listID }
+            let before = target > 0 ? others[target - 1].orderKey : nil
+            let after = target < others.count ? others[target].orderKey : nil
+            if let before, let after, before >= after {
+                // Two lists added at once on two devices can share a key: the lists take fresh keys in
+                // their new order.
+                var ordered = others
+                ordered.insert(lists[index], at: target)
+                let keys = try FractionalIndex.keys(between: nil, and: nil, count: ordered.count)
+                for (list, key) in zip(ordered, keys) where list.orderKey != key {
+                    try execute("UPDATE notebook_task_lists SET order_key = ? WHERE notebook_id = ? AND id = ?", [.text(key), .text(notebookID), .text(list.id)])
+                }
+            } else {
+                let key = try FractionalIndex.key(between: before, and: after)
+                try execute("UPDATE notebook_task_lists SET order_key = ? WHERE notebook_id = ? AND id = ?", [.text(key), .text(notebookID), .text(listID)])
+            }
+            noteStoreChanged()
             try exec("COMMIT")
         } catch {
             try? exec("ROLLBACK")
@@ -527,7 +530,6 @@ extension KnowledgeStore {
 
     /// Deletes a list and the cards in it, in one transaction.
     func deleteNotebookTaskList(_ listID: String, notebookID: String) throws {
-        guard NotebookTaskStatus(rawValue: listID) == nil else { throw KnowledgeStoreError.invalidData("A built-in column cannot be deleted.") }
         try exec("BEGIN IMMEDIATE")
         do {
             try execute("""

@@ -34,6 +34,8 @@ struct ArtifactEditor: View {
     /// A save was asked for while one was in flight. Only that it was: when
     /// the first one lands, what goes out is the draft as it is then.
     @State private var saveQueued = false
+    /// Common body for the next replacement sent to the live editor.
+    @State private var liveEditBase: String?
     /// Another writer's version of the body that could not be merged into this
     /// draft — the same passage changed on both sides. Held until the writer
     /// picks one; autosave waits with it.
@@ -174,8 +176,10 @@ struct ArtifactEditor: View {
 
     /// The host's own change to the text. The editor takes it on the pass the
     /// revision brings, and the autosave hears it as it hears typing.
-    private func setDraft(_ text: String) {
+    private func setDraft(_ text: String, basedOn base: String? = nil) {
+        let old = draft
         guard editorDraft.replaceText(with: text, autosaveAfter: Self.autosavePause, save: autosaveIfDue) else { return }
+        liveEditBase = currentLivePage == nil ? nil : (base ?? old)
         draftRevision &+= 1
     }
 
@@ -1161,6 +1165,11 @@ struct ArtifactEditor: View {
                 },
                 isEditable: !isReadOnly,
                 live: currentLivePage,
+                liveEditBase: liveEditBase,
+                onLiveConflict: { mine, theirs in
+                    heldRemoteMarkdown = theirs
+                    editorReported(mine)
+                },
                 foldDocumentID: artifact.id,
                 notesGraph: notesGraph.bridge,
                 findState: findState,
@@ -1722,14 +1731,8 @@ struct ArtifactEditor: View {
                 guard snapshot?.revision == openedSnapshot.revision,
                       !isSaving,
                       !isUpdatingTitle else { return }
-                if currentLivePage != nil {
-                    // A live page's editor holds the room's words and decides
-                    // itself what a body from iCloud changes (live-editor.js).
-                    // Typing not saved yet already holds the room's words and
-                    // is saved over the newer revision as it stands.
-                    if !hasUnsavedChanges { setDraft(latest.markdown) }
-                } else if !hasUnsavedChanges {
-                    setDraft(latest.markdown)
+                if !hasUnsavedChanges {
+                    setDraft(latest.markdown, basedOn: openedSnapshot.markdown)
                 } else {
                     switch ArtifactThreeWayMerge.merge(
                         base: openedSnapshot.markdown,
@@ -1815,13 +1818,6 @@ struct ArtifactEditor: View {
                 // queued behind this one has nothing more to add.
                 isSaving = false
                 saveQueued = false
-                if currentLivePage != nil, let latest = try? await vm.artifactMarkdown(artifact.id) {
-                    // A live page's words hold the room's already: they go
-                    // again over the newer revision, never merged or held.
-                    self.snapshot = latest
-                    save(draft)
-                    return
-                }
                 await refreshBodyAfterArtifactUpdate()
                 if hasUnsavedChanges, heldRemoteMarkdown == nil { save(draft) }
                 return

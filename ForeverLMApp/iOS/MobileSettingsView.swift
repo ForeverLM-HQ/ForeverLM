@@ -323,11 +323,7 @@ struct MobileSettingsView: View {
                 voiceModeVoice = picked
                 Task {
                     do {
-                        try await MobileModelPreferenceStore.shared.set(
-                            picked,
-                            for: Prefs.ReadAloud.voiceModeVoice
-                        )
-                        MobileRealtimeVoicePick.remember(picked)
+                        try await MobileRealtimeVoicePick.save(picked)
                         voiceModeError = nil
                     } catch {
                         voiceModeVoice = previous
@@ -486,8 +482,7 @@ struct MobileVoiceModeVoiceChoiceSheet: View {
         let picked = voice
         Task {
             do {
-                try await MobileModelPreferenceStore.shared.set(picked, for: Prefs.ReadAloud.voiceModeVoice)
-                MobileRealtimeVoicePick.remember(picked)
+                try await MobileRealtimeVoicePick.save(picked)
                 MobileRealtimeVoice.confirmVoiceChoice(choice)
             } catch {
                 saveError = error.localizedDescription
@@ -1067,26 +1062,17 @@ struct MobileCreditsRequiredSheet: View {
     }
 }
 
-/// The phone's one-screen Settings has no room for the Mac's Data & Privacy
-/// pane, so the switch's section carries the same facts in a footer: the
-/// library is in the learner's own iCloud, the proxy's ledger holds no prompt
-/// text, an MCP tool call is not logged, and the
-/// first-party providers do not train on API traffic. These are privacy
-/// consequences, so the one-clause rule for footers keeps them whole
-/// (AGENTS.md, "Settings holds only what a learner changes"), and every client
-/// says them (settings-data-privacy.test.ts).
 enum MobileDataPrivacyCopy {
     static let footer: String =
         "Your sources, chats, reviews and history live in your own iCloud; ForeverLM keeps no copy. "
-        + "AI requests pass through ForeverLM's proxy, which bills tokens and cost and never stores the prompt or the answer. "
+        + AIDataPolicy.requestRoutingDisclosure + " "
         + "MCP tool calls are not logged. "
         + "Anthropic, OpenAI, Google's paid API and xAI do not train on API traffic. "
         + AIDataPolicy.switchExplanation
 }
 
 /// One text-to-speech model row. The displayed rate is an estimate from the same
-/// versioned pricing table used for local usage estimates; the server ledger
-/// records the exact managed charge after generation.
+/// versioned pricing table used for local usage estimates.
 private struct MobileTextToSpeechModelOptionRow: View {
     let model: ArticleSpeechModelOption
 

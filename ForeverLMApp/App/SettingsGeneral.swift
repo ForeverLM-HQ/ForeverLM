@@ -352,7 +352,7 @@ struct SettingsThinkFirstSection: View {
             SettingsCard {
                 SettingsRow(
                     "Chat sees what's open",
-                    detail: "Off, nothing open beside the chat reaches it until you press Add What's Open by the composer."
+                    detail: "When off, pick open items from the chat’s + menu."
                 ) {
                     Toggle("Chat sees what's open", isOn: $chatSeesWhatIsOpen)
                         .labelsHidden()

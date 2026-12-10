@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import ForeverLM
 
@@ -104,6 +106,111 @@ struct MemoryCardReviewEntryTests {
         #expect(window.memoryPaneScope == .allNotebooks)
         #expect(window.memoryReviewFocusSessionID == nil)
         #expect(StudioWindowDestination.memory.noun == "Memory")
+    }
+
+    @Test("Reopening a closed To Check tab resumes its notebook and the same queue")
+    func reopenToCheck() {
+        let restore = capturingSharedDefaults()
+        defer { restore() }
+        let (vm, root) = makeViewModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        vm.learningGoals = [notebook("finbow", in: vm)]
+        let window = vm.activeWindowState
+        let scope = MemoryReviewScope.notebook("finbow")
+
+        vm.openCardsToCheck(scope: scope, in: window)
+        window.memoryToCheckQueues[scope] = MemoryToCheckQueue()
+        window.memoryToCheckQueues[scope]?.reconcile(["card-a", "card-b", "card-c"])
+        window.memoryToCheckQueues[scope]?.currentCardID = "card-b"
+        vm.closeCenterTab(.memory, in: window)
+        #expect(window.centerTabGroups.index(holding: .memory, preferring: nil, openOnly: true) == nil)
+
+        vm.openMemoryFromRail(in: window)
+        #expect(window.memoryPaneSection == .toCheck)
+        #expect(vm.memoryPaneScope(in: window) == scope)
+
+        // A new read can reorder sources and lead with a new draft.
+        window.memoryToCheckQueues[scope]?.reconcile(["card-new", "card-c", "card-b", "card-a"])
+        #expect(window.memoryToCheckQueues[scope]?.currentCardID == "card-b")
+        #expect(window.memoryToCheckQueues[scope]?.cardIDs == ["card-a", "card-b", "card-c", "card-new"])
+
+        vm.openCardsToCheck(scope: .allNotebooks, in: window)
+        #expect(vm.memoryPaneScope(in: window) == .allNotebooks)
+        #expect(window.memoryToCheckQueues[.allNotebooks] == nil)
+    }
+
+    @Test("To Check continues in order when the current card is decided or disappears")
+    func toCheckQueueAdvances() {
+        var queue = MemoryToCheckQueue()
+        queue.reconcile(["card-a", "card-b", "card-c"])
+        queue.currentCardID = "card-b"
+
+        queue.reconcile(["card-new", "card-c", "card-a", "card-b"], excluding: ["card-b"])
+        #expect(queue.currentCardID == "card-c")
+
+        queue.reconcile(["card-new", "card-a"])
+        #expect(queue.currentCardID == "card-new")
+        #expect(queue.cardIDs == ["card-a", "card-new"])
+
+        queue.reconcile([])
+        #expect(queue.currentCardID == nil)
+        #expect(queue.cardIDs.isEmpty)
+    }
+
+    @Test("A recreated To Check view displays the same card after its drafts are reordered")
+    func recreatedToCheckShowsSameCard() async throws {
+        let (vm, root) = makeViewModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let state = vm.activeWindowState
+        let window = NSWindow(
+            contentRect: CGRect(x: -20_000, y: -20_000, width: 680, height: 680),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.setFrameOrigin(NSPoint(x: -20_000, y: -20_000))
+        defer {
+            window.orderOut(nil)
+            window.contentView = nil
+        }
+
+        func card(_ id: String) -> MemoryCardToCheck {
+            let sourceID = "src-\(id)"
+            let deckID = MemoryCard.draftDeckID(sourceID: sourceID)
+            return MemoryCardToCheck(
+                kind: .draft,
+                face: MemoryCard(cardID: id, front: "Question \(id)?", back: "Answer.", origin: .drafted, deckID: deckID),
+                deckID: deckID, sourceID: sourceID, quote: nil, seed: nil, ideaID: nil,
+                draftedAt: nil, isRequested: false, memoryItemID: nil
+            )
+        }
+        func show(_ ids: [String]) {
+            window.contentView = NSHostingView(
+                rootView: MemoryCardsToCheckView(scope: .allNotebooks, cards: ids.map(card), loadError: nil)
+                    .environment(vm)
+                    .environment(state)
+            )
+            window.orderFrontRegardless()
+        }
+        func waitForCard(_ id: String?) async throws {
+            for _ in 0..<40 {
+                if state.memoryCardOnScreen?.id == id { return }
+                window.displayIfNeeded()
+                try await Task.sleep(for: .milliseconds(25))
+            }
+            try #require(state.memoryCardOnScreen?.id == id)
+        }
+
+        state.memoryPaneFocusCardID = "card-b"
+        show(["card-a", "card-b", "card-c"])
+        try await waitForCard("card-b")
+        window.contentView = nil
+        try await waitForCard(nil)
+
+        show(["card-new", "card-c", "card-b", "card-a"])
+        try await waitForCard("card-b")
+        #expect(state.memoryToCheckQueues[.allNotebooks]?.cardIDs == ["card-a", "card-b", "card-c", "card-new"])
     }
 
     @Test("Start Review never resumes the day's review chat: a topic-shaped day is not today's review")

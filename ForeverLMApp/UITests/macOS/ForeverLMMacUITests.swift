@@ -18,6 +18,9 @@ final class ForeverLMMacUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
+        app.launchEnvironment["FOREVERLM_DATA_FOLDER_NAME"] = ProcessInfo.processInfo.environment["FOREVERLM_DATA_FOLDER_NAME"]
+            ?? "ForeverLM-UITests-\(UUID().uuidString)"
+        app.launchEnvironment["FOREVERLM_LAST_SESSION"] = "0"
         app.launchArguments = [
             "--uitesting",
             "-ApplePersistenceIgnoreState", "YES"
@@ -39,6 +42,43 @@ final class ForeverLMMacUITests: XCTestCase {
     func testAppLaunchesOnMac() {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 8), "Studio window should appear")
         XCTAssertTrue(app.buttons["New chat"].firstMatch.waitForExistence(timeout: 8))
+    }
+
+    func testCommandMenuNamesItsDestinationAndPapersSearchRecovers() {
+        XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 8))
+        app.typeKey("k", modifierFlags: .command)
+        let command = app.textFields["commandMenu.field"]
+        XCTAssertTrue(command.waitForExistence(timeout: 5))
+        app.typeText("Memory")
+        let memory = app.descendants(matching: .any)["commandMenu.place.memory"].firstMatch
+        XCTAssertTrue(memory.waitForExistence(timeout: 5))
+        XCTAssertEqual(command.value as? String, "Memory")
+        XCTAssertEqual(memory.label, "Memory")
+        app.typeKey(.return, modifierFlags: [])
+        let memoryPane = app.descendants(matching: .any)["memory.pane"].firstMatch
+        XCTAssertTrue(memoryPane.waitForExistence(timeout: 5))
+        XCTAssertTrue(command.waitForNonExistence(timeout: 5))
+
+        app.typeKey("k", modifierFlags: .command)
+        XCTAssertTrue(command.waitForExistence(timeout: 5))
+        app.typeText("Library")
+        let library = app.descendants(matching: .any)["commandMenu.place.library"].firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: 5))
+        app.typeKey(.return, modifierFlags: [])
+        let papers = app.buttons["Papers"].firstMatch
+        XCTAssertTrue(papers.waitForExistence(timeout: 5))
+        papers.click()
+        app.typeKey("f", modifierFlags: [.command, .shift])
+        let search = app.textFields["Search papers"].firstMatch
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        search.click()
+        search.typeText("zaraholtzz")
+        let empty = app.descendants(matching: .any)["library.search.noResults"].firstMatch
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
+        search.typeKey("a", modifierFlags: .command)
+        search.typeKey(.delete, modifierFlags: [])
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: empty)
+        waitForExpectations(timeout: 5)
     }
 
     func testStudioChromeShowsPrimarySurfaces() {

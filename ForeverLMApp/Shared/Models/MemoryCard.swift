@@ -1,3 +1,4 @@
+import CoreFoundation
 import Foundation
 
 // MARK: - Memory as cards: the card face and its state
@@ -94,6 +95,11 @@ enum CardPictureKey {
 struct MemoryCardImage: Equatable, Hashable, Sendable {
     let target: String
     let alt: String
+    /// Ordered masks in normalized, top-left image coordinates.
+    private(set) var masks: [PaperFigureRect] = []
+    static let maximumMasks = 24
+    private static let masksKey = "masks"
+    private(set) var prompts: [String] = []
 
     init?(target: String, alt: String = "") {
         let target = target.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -124,7 +130,57 @@ struct MemoryCardImage: Equatable, Hashable, Sendable {
 
     var markdown: String { "![\(Self.cleanAlt(alt))](\(target))" }
 
-    var rubricObject: [String: String] { ["target": target, "alt": alt] }
+    func withMasks(_ masks: [PaperFigureRect]) -> Self {
+        var image = self
+        image.masks = isAnimation ? [] : Array(masks.lazy.filter(\.isValid).prefix(Self.maximumMasks))
+        return image.withPrompts(prompts)
+    }
+
+    /// Opening recall question, followed by one question for each mask.
+    func withPrompts(_ prompts: [String]) -> Self {
+        var image = self
+        let cleaned = prompts.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        image.prompts = !masks.isEmpty && cleaned.count == masks.count + 1 && cleaned.allSatisfy { !$0.isEmpty }
+            ? cleaned : []
+        return image
+    }
+
+    private var maskCoordinates: [[Double]] {
+        masks.map { [$0.x, $0.y, $0.width, $0.height] }
+    }
+
+    var rubricObject: [String: Any] {
+        var object: [String: Any] = ["target": target, "alt": alt]
+        if !masks.isEmpty { object[Self.masksKey] = maskCoordinates }
+        if !prompts.isEmpty { object["prompts"] = prompts }
+        return object
+    }
+
+    var syncObject: SyncJSON {
+        var object: [String: SyncJSON] = ["target": .string(target), "alt": .string(alt)]
+        if !masks.isEmpty {
+            object[Self.masksKey] = .array(maskCoordinates.map { .array($0.map(SyncJSON.number)) })
+        }
+        if !prompts.isEmpty { object["prompts"] = .array(prompts.map(SyncJSON.string)) }
+        return .object(object)
+    }
+
+    static func readSync(_ entry: SyncJSON) -> Self? {
+        guard let target = entry["target"]?.stringValue else { return nil }
+        return Self(target: target, alt: entry["alt"]?.stringValue ?? "")?
+            .readingMasks(entry[Self.masksKey]?.arrayValue?.prefix(Self.maximumMasks).compactMap { value in
+                guard let row = value.arrayValue, row.count == 4 else { return nil }
+                return row.compactMap(\.numberValue)
+            })
+            .withPrompts(entry["prompts"]?.arrayValue?.compactMap(\.stringValue) ?? [])
+    }
+
+    private func readingMasks(_ coordinates: [[Double]]?) -> Self {
+        withMasks((coordinates ?? []).prefix(Self.maximumMasks).compactMap { values in
+            guard values.count == 4 else { return nil }
+            return PaperFigureRect(x: values[0], y: values[1], width: values[2], height: values[3])
+        })
+    }
 
     /// The saved animation this entry plays; nil for a picture.
     var animationID: String? { Self.animationID(inTarget: target) }
@@ -197,7 +253,12 @@ struct MemoryCardImage: Equatable, Hashable, Sendable {
         guard let entries = value as? [[String: Any]] else { return [] }
         return entries.compactMap { entry in
             guard let target = entry["target"] as? String else { return nil }
-            return MemoryCardImage(target: target, alt: entry["alt"] as? String ?? "")
+            let rows = (entry[Self.masksKey] as? [Any])?.prefix(Self.maximumMasks).compactMap { value -> [Double]? in
+                guard let row = value as? [NSNumber], row.count == 4 else { return nil }
+                return row.compactMap { CFGetTypeID($0) == CFBooleanGetTypeID() ? nil : $0.doubleValue }
+            }
+            return MemoryCardImage(target: target, alt: entry["alt"] as? String ?? "")?.readingMasks(rows)
+                .withPrompts(entry["prompts"] as? [String] ?? [])
         }
     }
 
@@ -209,6 +270,10 @@ struct MemoryCardImage: Equatable, Hashable, Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
         return cleaned.isEmpty ? fallback : cleaned
     }
+}
+
+extension Array where Element == MemoryCardImage {
+    var occludedPicture: MemoryCardImage? { first { !$0.masks.isEmpty } }
 }
 
 /// A passage of one more source a card stands on, beside the passage of the
@@ -268,6 +333,7 @@ struct MemoryCard: Equatable, Sendable, Identifiable {
     let deckID: String?
 
     var id: String { cardID }
+    var occludedPicture: MemoryCardImage? { (frontImages + backImages).occludedPicture }
 
     init(
         cardID: String,
@@ -616,7 +682,7 @@ struct MemoryCardFaceEdit: Equatable, Sendable {
     /// The record's variant element for this edit, made at `ms`.
     func variantElement(at ms: Int64) -> SyncJSON {
         func images(_ list: [MemoryCardImage]) -> SyncJSON {
-            .array(list.map { .object(["target": .string($0.target), "alt": .string($0.alt)]) })
+            .array(list.map(\.syncObject))
         }
         return .object([
             "text": .string(""), "madeAt": SyncJSON(ms), "retired": .bool(true),
@@ -631,10 +697,7 @@ struct MemoryCardFaceEdit: Equatable, Sendable {
               let back = object["back"]?.stringValue?.trimmingCharacters(in: .whitespacesAndNewlines),
               !back.isEmpty else { return nil }
         func images(_ value: SyncJSON?) -> [MemoryCardImage] {
-            (value?.arrayValue ?? []).compactMap { entry in
-                guard let entry = entry.objectValue, let target = entry["target"]?.stringValue else { return nil }
-                return MemoryCardImage(target: target, alt: entry["alt"]?.stringValue ?? "")
-            }
+            (value?.arrayValue ?? []).compactMap(MemoryCardImage.readSync)
         }
         self.init(
             back: back,
@@ -646,7 +709,10 @@ struct MemoryCardFaceEdit: Equatable, Sendable {
 
     /// Stable text for the state's tie-break.
     var tieText: String {
-        let images = (frontImages + backImages).map(\.target).joined(separator: "\u{2}")
+        let images = (frontImages + backImages).map { image in
+            guard !image.masks.isEmpty else { return image.target }
+            return String(decoding: image.syncObject.serialized(), as: UTF8.self)
+        }.joined(separator: "\u{2}")
         return [back, why.joined(separator: "\u{1}"), "\(frontImages.count)", images].joined(separator: "\u{3}")
     }
 }

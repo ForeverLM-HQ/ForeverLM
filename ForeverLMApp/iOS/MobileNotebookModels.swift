@@ -657,7 +657,7 @@ enum MobileDeepLink: Equatable, Hashable, Sendable {
 
 /// Where the shell's stack can go. Typed, so a link and the cold launch can
 /// push a notebook or a source the same way a tap does.
-enum MobileShellRoute: Hashable {
+enum MobileShellRoute: Hashable, Sendable {
     case notebook(String)
     /// A source in the Reader, inside the notebook it was opened from, if any.
     case source(String, notebookID: String?)

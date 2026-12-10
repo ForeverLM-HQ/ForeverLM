@@ -6,7 +6,7 @@ import Foundation
 extension MCPDataStore {
     /// What the Mac's generation-2 sync is doing: the coordinator's status, the cutover's, and the account
     /// condition that stops sync without an error of its own.
-    func generationTwoSyncStatus() async throws -> String {
+    static func generationTwoSyncStatus() async -> [String: Any] {
         var payload: [String: Any] = [
             "generated_at": KnowledgeStore.iso8601Formatter.string(from: Date()),
             "sync_generation": 2,
@@ -14,10 +14,6 @@ extension MCPDataStore {
             "container_environment": CloudRuntimeAvailability.containerEnvironment.rawValue,
             "icloud_signed_in": CloudRuntimeAvailability.isSignedIn,
         ]
-        // Missing items are often only another Mac answering, or this one
-        // narrowed to a take (MCPTools+ICloudAccount.swift).
-        payload["answered_by"] = await Self.answeringMac()
-        if let note = Self.screenRecordNarrowedNote { payload["narrowed"] = note }
         if let migration = await Self.libraryMoveStatus() { payload["migration"] = migration }
         if let usage = try? await ICloudStorageUsage.measure(storage: StorageService()) {
             payload["icloud_storage"] = [
@@ -31,7 +27,7 @@ extension MCPDataStore {
         guard let session = MacSyncSession.current else {
             payload["phase"] = "not_started"
             payload["message"] = "The new iCloud sync has not started on this Mac yet."
-            return try jsonString(payload)
+            return payload
         }
         let snapshot = await session.snapshot()
         payload["phase"] = Self.phaseName(snapshot.phase)
@@ -49,7 +45,7 @@ extension MCPDataStore {
         } else {
             payload["message"] = Self.cutoverMessage(snapshot.cutover) ?? "Syncing with iCloud."
         }
-        return try jsonString(payload)
+        return payload
     }
 
     /// The library's move to the new iCloud store, as Settings › iCloud shows it (`ICloudMigrationModel`).

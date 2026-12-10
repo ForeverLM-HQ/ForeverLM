@@ -31,11 +31,26 @@ enum PDFTextExtractor {
     static func text(
         from document: PDFDocument,
         pages pageRange: Range<Int>,
+        recognizePage: (PDFPage) -> String? = recognizeText(on:),
         progress: ((Int, Int) -> Void)? = nil
     ) -> String {
         let embedded = embeddedText(from: document, pages: pageRange)
-        let recognized = shouldOCR(embedded) ? ocrText(from: document, pages: pageRange, progress: progress) : embedded
-        return recognized.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard shouldOCR(embedded) else { return embedded }
+        let upper = min(pageRange.upperBound, document.pageCount)
+        guard pageRange.lowerBound < upper else { return "" }
+        let indices = pageRange.lowerBound..<upper
+        let pages = indices.enumerated().map { offset, index -> String in
+            progress?(offset + 1, indices.count)
+            guard let page = document.page(at: index) else { return "" }
+            if let words = recognizePage(page)?.trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty {
+                return words
+            }
+            // Recognition can miss a page or be unavailable on this Mac. Its
+            // embedded words remain readable alongside pages that did need OCR.
+            return canonicalPageText(page.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        guard pages.contains(where: { !$0.isEmpty }) else { return "" }
+        return pages.joined(separator: "\u{000C}")
     }
 
     static func embeddedText(from document: PDFDocument, pages pageRange: Range<Int>) -> String {
@@ -102,29 +117,12 @@ enum PDFTextExtractor {
     }
 
     #if canImport(PDFKit)
-    private static func ocrText(
-        from document: PDFDocument,
-        pages pageRange: Range<Int>,
-        progress: ((Int, Int) -> Void)?
-    ) -> String {
+    private static func recognizeText(on page: PDFPage) -> String? {
         #if os(macOS)
-        let upperBound = min(pageRange.upperBound, document.pageCount)
-        guard pageRange.lowerBound < upperBound else { return "" }
-        let totalPages = upperBound - pageRange.lowerBound
-        var pages: [String] = []
-
-        for (offset, pageIndex) in (pageRange.lowerBound..<upperBound).enumerated() {
-            progress?(offset + 1, totalPages)
-            guard let page = document.page(at: pageIndex),
-                  let image = renderedImage(for: page),
-                  let pageText = recognizedText(in: image),
-                  !pageText.isEmpty else { continue }
-            pages.append(pageText)
-        }
-
-        return pages.joined(separator: "\n\n")
+        guard let image = renderedImage(for: page) else { return nil }
+        return recognizedText(in: image)
         #else
-        return ""
+        return nil
         #endif
     }
 

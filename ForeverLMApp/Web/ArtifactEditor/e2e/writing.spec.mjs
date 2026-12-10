@@ -388,3 +388,19 @@ test('a list marker typed at the start of an item changes the list it is in', as
   expect(await stored(page)).not.toContain('\\.')
   expect(errors).toEqual([])
 })
+
+test('a web Page keeps manual insertion and hides AI generation and passage editing', async ({ page }) => {
+  await openEditor(page, 'Fixture passage.\n', { features: { textGeneration: false, images: true, files: true } })
+  await selectBlock(page, 'Fixture passage')
+  await expect(page.locator('.artifact-selection-assistant button[data-role="comment"]')).toBeVisible()
+  await expect(page.locator('.artifact-selection-assistant button[data-role="ai"]')).toBeHidden()
+  await page.evaluate(() => window.foreverLMArtifactEditor.openAIEdit())
+  await expect(page.locator('.artifact-ai-edit:visible')).toHaveCount(0)
+  const ran = await page.evaluate(() => {
+    const editor = window.foreverLMArtifactEditor
+    return [editor.runSlashRow('generate'), editor.runSlashRow('draw'), editor.runSlashRow('image')]
+  })
+  expect(ran).toEqual([false, false, true])
+  expect(await messages(page, 'imageRequested')).toHaveLength(1)
+  expect(await messages(page, 'aiEditRequested')).toEqual([])
+})

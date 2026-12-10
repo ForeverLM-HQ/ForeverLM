@@ -646,13 +646,15 @@ struct RenderedReaderPageAdoptionTests {
         #expect(vm.articles[0].localFilePath == nil)
     }
 
-    @Test("A page too short to be the paper is not adopted")
-    func shortPageIsNotAdoptedForPaper() async {
+    @Test("A page too short to be the paper is not adopted", arguments: [1, 4])
+    func shortPageIsNotAdoptedForPaper(_ repetitions: Int) async {
         let vm = makeViewModel()
         let paper = paperWithoutPDF()
         vm.articles = [paper]
 
-        let abstract = "We report a finding of some consequence, described here in the few hundred words a landing page shows."
+        // The shortest preview is below even the article extractor's minimum. A longer
+        // abstract passes extraction and is still too short to count as the paper.
+        let abstract = String(repeating: "We report a finding of some consequence, described here in the few hundred words a landing page shows. ", count: repetitions)
         let adoption = await vm.adoptRenderedReaderPage(
             articleId: paper.id,
             html: "<html><body><article><h1>Structure of the complex</h1><p>\(abstract)</p></article></body></html>",

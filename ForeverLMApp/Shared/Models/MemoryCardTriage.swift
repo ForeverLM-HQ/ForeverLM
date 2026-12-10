@@ -107,6 +107,27 @@ struct MemoryCardTriageResult: Equatable, Sendable {
     var decidedCount: Int { kept.count + skipped.count }
 }
 
+/// The position and order of a window's To Check queue for one scope.
+struct MemoryToCheckQueue: Equatable {
+    private(set) var cardIDs: [String] = []
+    var currentCardID: String?
+
+    mutating func reconcile(_ availableIDs: [String], excluding decided: Set<String> = []) {
+        let available = Set(availableIDs)
+        let previous = cardIDs
+        let known = Set(previous)
+        cardIDs = previous.filter(available.contains) + availableIDs.filter { !known.contains($0) }
+        let waiting = available.subtracting(decided)
+        if let currentCardID {
+            guard !waiting.contains(currentCardID) else { return }
+            self.currentCardID = previous.drop { $0 != currentCardID }.dropFirst()
+                .first(where: waiting.contains) ?? cardIDs.first(where: waiting.contains)
+        } else {
+            currentCardID = cardIDs.first(where: waiting.contains)
+        }
+    }
+}
+
 enum MemoryCardTriage {
     /// The cards to check, in the order To Check lists them: a source at a
     /// time, the source drafted for most recently first, and within a source

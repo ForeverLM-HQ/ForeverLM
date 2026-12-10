@@ -193,6 +193,38 @@ test('a chat\'s edit made on an older copy keeps what was typed since', async ({
   expect(await text(ada)).toBe('Plan for MarchOne. typedTwo. later')
 })
 
+test('an edit keeps newer host-acknowledged typing and an overlapping edit is held', async ({ browser }) => {
+  const base = '# Plan\n\nFirst paragraph.\n\nSecond paragraph.\n'
+  const { ada, bea } = await twoMembers(browser, base)
+  await caretIn(bea, 'Second paragraph')
+  await bea.keyboard.type(' Latest.')
+  await bea.evaluate(() => document.activeElement?.blur())
+  await expect.poll(() => text(ada)).toContain('Second paragraph. Latest.')
+  const acknowledged = await stored(bea)
+  for (const page of [ada, bea]) {
+    await page.evaluate((body) => window.foreverLMArtifactEditor.setMarkdown(body), acknowledged)
+  }
+
+  const edit = base.replace('First paragraph.', 'Earlier chat edit.')
+  for (const page of [ada, bea]) {
+    await page.evaluate(([incoming, origin]) => window.foreverLMArtifactEditor.setMarkdown(incoming, null, origin), [edit, base])
+  }
+  const merged = 'PlanEarlier chat edit.Second paragraph. Latest.'
+  await expect.poll(() => text(ada)).toBe(merged)
+  await expect.poll(() => text(bea)).toBe(merged)
+
+  const overlap = base.replace('Second paragraph.', 'Chat replacement.')
+  for (const page of [ada, bea]) {
+    await page.evaluate(([incoming, origin]) => window.foreverLMArtifactEditor.setMarkdown(incoming, null, origin), [overlap, base])
+  }
+  const conflicts = [...await messages(ada, 'liveChangeKept'), ...await messages(bea, 'liveChangeKept')]
+  expect(conflicts).toHaveLength(1)
+  expect(conflicts[0].incoming).toBe(overlap)
+  expect(conflicts[0].current).toContain('Second paragraph. Latest.')
+  expect(await text(ada)).toBe(merged)
+  expect(await text(bea)).toBe(merged)
+})
+
 test('a member who joins later is given the page as the room has it', async ({ browser }) => {
   const { ada, bea } = await twoMembers(browser, '# Plan\n\nLine.\n')
   await caretIn(ada, 'Line')

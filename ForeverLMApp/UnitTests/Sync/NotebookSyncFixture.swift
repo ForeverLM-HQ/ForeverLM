@@ -18,7 +18,7 @@ enum NotebookSyncFixture {
     /// A store in a folder of its own, with the registry's triggers installed as the activation leaves
     /// them, or none (`triggers: false`).
     static func makeStore(_ name: String, triggers: Bool = true) throws -> (root: URL, store: KnowledgeStore) {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("WP8-\(name)-\(UUID().uuidString)", isDirectory: true)
+        let root = TemporaryStoreDirectory.root.appendingPathComponent("WP8-\(name)-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let store = try KnowledgeStore(storeDirectory: root)
         if triggers { try store.installOutboxTriggers(registry) }

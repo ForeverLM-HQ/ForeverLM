@@ -971,10 +971,9 @@ struct StudioNavigationRail: View {
     }
 
     /// A place of the card review: the Memory pane, with
-    /// today's cards across every notebook (a notebook one click away in the
-    /// pane), Start Review, what is waiting to be checked, and every kept
-    /// card. In a window holding a notebook it opens in the notebook's
-    /// pane, still over every notebook. Only the pane's Start Review
+    /// today's cards across every notebook, Start Review, what is waiting to
+    /// be checked, and every kept card. In a notebook window it opens beside
+    /// the notebook. Reopening To Check resumes its queue. Only Start Review
     /// gives the window over, as only the Review mode sheet's did before.
     /// Nothing trails the label: a countdown there read as a stuck clock
     /// whenever the review was not being worked; the counts are in the help.
@@ -993,9 +992,7 @@ struct StudioNavigationRail: View {
             identifier: "studio.navigation.memory",
             isCompact: compact
         ) {
-            // This morning's explanation while it waits, then the cards
-            // (docs/morning-routine-design.md).
-            vm.openMorningOrMemory(in: windowState)
+            vm.openMemoryFromRail(in: windowState)
         }
         .onDrag {
             StudioDragVisibility.shared.begin(centerTab: .memory, stripEntry: .row(.memory))

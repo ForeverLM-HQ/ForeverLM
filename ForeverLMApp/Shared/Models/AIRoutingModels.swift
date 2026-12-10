@@ -227,6 +227,7 @@ enum AIModelDisplayName {
     }
 
     private static let knownTextModelNames: [String: String] = [
+        AIModelDefaults.openRouterFreeRouter: "Free Models Router",
         "typesafe/jev-1.13": "TypeSafe Jev 1.13",
         "claude-fable-5-2": "Fable 5.2",
         "claude-fable-5-1": "Fable 5.1",

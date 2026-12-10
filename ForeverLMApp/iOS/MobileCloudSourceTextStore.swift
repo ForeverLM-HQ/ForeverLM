@@ -10,73 +10,87 @@ actor MobileCloudSourceTextStore {
 
     private static let logger = Logger(subsystem: "com.foreverlm.mobile", category: "CloudSourceTextStore")
 
-    private var cachedText: [String: String] = [:]
+    private let currentIndex: @Sendable () async -> MobileTextIndexer?
+    private let files: MobileSourceFileStore
+    private let offline: MobileOfflineSourceStore
+    private let isPinned: @Sendable (String) -> Bool
+    private var cachedText: [String: (hash: String, text: String)] = [:]
 
-    /// Text this phone wrote itself — an explainer's script — entered the way
-    /// a fetch would enter it, so Listen and the reader read it at once rather
-    /// than waiting for its satellite to come back.
-    func storeSourceText(_ text: String, sourceID: String) async {
-        cachedText[sourceID] = text
-        await MobileSourceFileStore.shared.storeText(text, sourceID: sourceID)
+    init(currentIndex: @escaping @Sendable () async -> MobileTextIndexer? = {
+        #if DEBUG
+        if let preview = MobileAppHarness.backend { return MobileTextIndexer(satellites: preview.satellites) }
+        #endif
+        return await MobileSyncSession.startIfEnabled()?.textIndexer
+    }, files: MobileSourceFileStore = .shared, offline: MobileOfflineSourceStore = .shared,
+         isPinned: @escaping @Sendable (String) -> Bool = { MobileOfflinePins.contains($0) }) {
+        self.currentIndex = currentIndex
+        self.files = files
+        self.offline = offline
+        self.isPinned = isPinned
     }
 
-    func loadSourceText(sourceID: String, expectedSHA256: String? = nil) async throws -> String {
-        if let cached = cachedText[sourceID],
-           !cached.isEmpty,
-           Self.matchesExpectedHash(cached, expectedSHA256: expectedSHA256) {
-            return cached
-        }
+    /// Text this phone just wrote and indexed in the replica, available before its upload returns.
+    func storeSourceText(_ text: String, sourceID: String) async {
+        cachedText[sourceID] = (text.sha256Hex, text)
+        await files.storeText(text, sourceID: sourceID)
+    }
 
-        // A saved-offline copy outranks the cache: it is the only copy the OS
-        // cannot purge, and on a plane it is the only copy at all. An expected
-        // hash still governs — stale text falls through to the fetch below,
-        // which rewrites the saved copy.
-        if let saved = await MobileOfflineSourceStore.shared.savedText(sourceID: sourceID),
-           Self.matchesExpectedHash(saved, expectedSHA256: expectedSHA256) {
-            cachedText[sourceID] = saved
+    func loadSourceText(sourceID: String) async throws -> String {
+        guard let index = await currentIndex() else {
+            if isPinned(sourceID), let saved = await offline.savedText(sourceID: sourceID) { return saved }
+            throw MobileCloudSourceTextError.missingRecord
+        }
+        let satellites = index.satellites
+        guard let hash = try await satellites.projection.replica.read({ state in
+            try MobileTextIndex.currentHash(sourceID: sourceID, in: state.connection)
+        }) else { throw MobileCloudSourceTextError.missingSourceText }
+
+        if let cached = cachedText[sourceID], cached.hash == hash { return cached.text }
+        if let saved = await offline.savedText(sourceID: sourceID), saved.sha256Hex == hash {
+            cachedText[sourceID] = (hash, saved)
             return saved
         }
-
-        // Disk cache next: a cold launch should not need a round trip for text
-        // that was already on this phone yesterday. Pull-to-refresh repopulates
-        // it because the memory cache starts empty each launch and a fresh fetch
-        // below overwrites the disk copy.
-        if let disk = await MobileSourceFileStore.shared.cachedText(sourceID: sourceID),
-           Self.matchesExpectedHash(disk, expectedSHA256: expectedSHA256) {
-            cachedText[sourceID] = disk
+        if let disk = await files.cachedText(sourceID: sourceID), disk.sha256Hex == hash {
+            cachedText[sourceID] = (hash, disk)
+            try await refreshPin(disk, sourceID: sourceID)
             return disk
         }
 
-        if let text = try await replicaText(sourceID: sourceID) {
-            cachedText[sourceID] = text
-            await MobileSourceFileStore.shared.storeText(text, sourceID: sourceID)
-            // Keep a saved source saved. Without this write-through, text the Mac
-            // revised would live on in the durable copy for as long as the pin did.
-            if MobileOfflinePins.contains(sourceID) {
-                do {
-                    try await MobileOfflineSourceStore.shared.writeText(text, sourceID: sourceID)
-                } catch {
-                    Self.logger.error("Refreshing the saved copy of a source's text failed: \(error.localizedDescription, privacy: .public)")
-                }
-            }
-            return text
+        guard let satellite = try await satellites.locate(.source, id: sourceID, pick: { envelope in
+            guard let file = envelope.fields["files"]?["text"].flatMap(FileRef.init(json:)),
+                  file.hash == hash else { return nil }
+            return file
+        }) else {
+            throw MobileCloudSourceTextError.missingSourceText
         }
-
-        throw MobileCloudSourceTextError.missingSourceText
-    }
-
-    private func replicaText(sourceID: String) async throws -> String? {
-        guard let session = await MobileSyncSession.startIfEnabled(),
-              let satellite = try await session.satellites.source(sourceID, matching: { $0 == "text" }),
-              let text = String(data: try await session.satellites.data(satellite), encoding: .utf8), !text.isEmpty
-        else { return nil }
-        // An opened source's text is searchable on this phone for the next 30 days (§8a).
+        let bytes = try await satellites.data(satellite)
+        guard let text = String(data: bytes, encoding: .utf8), !text.isEmpty else {
+            throw MobileCloudSourceTextError.missingSourceText
+        }
+        // The replica can receive another version while a fetch is suspended. Never publish the
+        // older bytes over a newer pin or pass them to a chat whose sources have already changed.
+        let latest = try await satellites.projection.replica.read { state in
+            try MobileTextIndex.currentHash(sourceID: sourceID, in: state.connection)
+        }
+        guard latest == satellite.file.hash else {
+            try Task.checkCancellation()
+            return try await loadSourceText(sourceID: sourceID)
+        }
+        try await refreshPin(text, sourceID: sourceID)
+        cachedText[sourceID] = (satellite.file.hash, text)
+        await files.storeText(text, sourceID: sourceID)
         do {
-            try await session.textIndexer.index(text, sourceID: sourceID, hash: satellite.file.hash)
+            try await index.index(text, sourceID: sourceID, hash: satellite.file.hash)
         } catch {
             Self.logger.error("Indexing a source's text failed: \(error.localizedDescription, privacy: .public)")
         }
         return text
+    }
+
+    private func refreshPin(_ text: String, sourceID: String) async throws {
+        if isPinned(sourceID) {
+            try await offline.writeText(text, sourceID: sourceID)
+        }
     }
 
     /// The source's `listenText` satellite, read only while the text it was prepared from is the
@@ -89,10 +103,6 @@ actor MobileCloudSourceTextStore {
                                         canonicalText: try await loadSourceText(sourceID: sourceID))
     }
 
-    private static func matchesExpectedHash(_ text: String, expectedSHA256: String?) -> Bool {
-        guard let expectedSHA256 else { return true }
-        return text.sha256Hex == expectedSHA256
-    }
 }
 
 enum MobileCloudSourceTextError: LocalizedError {

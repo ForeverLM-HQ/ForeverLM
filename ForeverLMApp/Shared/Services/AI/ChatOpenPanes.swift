@@ -218,7 +218,7 @@ struct ChatOpenPanes: Equatable {
 
     /// The windows with only these items left (by the key `leavingOut`
     /// takes): what a chat is told while Settings › Learning › Chat sees what's
-    /// open is off, once the learner pressed Add What's Open. The card the
+    /// open is off, after the learner picks items from the composer's + menu. The card the
     /// chat was opened about (`pinnedCard`) stays, since the learner asked
     /// about it.
     func keepingOnly(_ keys: Set<String>) -> ChatOpenPanes {

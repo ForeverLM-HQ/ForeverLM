@@ -1,71 +1,117 @@
 import Foundation
 import Observation
 
-// What `@PreferenceStorage` (App/PreferenceStorage.swift) watches its key with.
-//
-// `@AppStorage` observes its key by KVO, and KVO never fires for a key containing
-// a dot: `"studio.foo"` is parsed as a key-path traversal. Almost every key here
-// is dotted, so `AppStorage` falls back to `UserDefaults.didChangeNotification`,
-// which fires for *every* defaults write in the process. Measured:
-// persisting the center-pane layout (`studio.centerTabGroups.v1`) re-ran the body
-// of every view holding one of these, `StudioSidebar` included, which then
-// re-diffed the whole sources List: a few hundred milliseconds on a library of a
-// few thousand rows, on every pane close. The observer below listens to the same
-// notification but compares its own key's stored value first, and only
-// invalidates the view when that changed. Inbound remote writes
-// (`PreferenceStore.applyInbound`) reach the view the same way.
-
-/// Per-view-identity watcher for one defaults key. Bumps `revision` — the only
-/// observation-tracked property — when, and only when, the stored value for its
-/// key differs from the one it last saw. Not actor-isolated so the wrapper's
-/// nonisolated `DynamicProperty` plumbing can create and poke it; every call
-/// happens on the main thread in practice (view bodies, and a main-queue
-/// notification observer).
+/// SwiftUI reads an in-memory snapshot shared by every view using the same key.
+/// PreferenceStore names the keys it changes. Legacy writers and system defaults
+/// send only a domain-wide notification, so read those snapshots off the UI thread.
+@MainActor
 @Observable
 final class SyncedStorageObserver {
+    @ObservationIgnored private let key: NSString
     private(set) var revision = 0
+    @ObservationIgnored private var value: Any?
 
-    @ObservationIgnored private let key: String
-    @ObservationIgnored private var lastSeen: Any?
-    @ObservationIgnored private var token: NSObjectProtocol?
+    var storedObject: Any? {
+        _ = revision
+        return value
+    }
 
-    init(key: String) {
+    static func shared(for key: String) -> SyncedStorageObserver {
+        Registry.shared.observer(for: key)
+    }
+
+    private init(key: NSString) {
         self.key = key
-        lastSeen = UserDefaults.standard.object(forKey: key)
+        self.value = Self.read(key as String)
     }
 
-    deinit {
-        if let token {
-            NotificationCenter.default.removeObserver(token)
+    nonisolated private static func read(_ key: String) -> Any? {
+        UserDefaults.standard.object(forKey: key)
+    }
+
+    /// SwiftUI keeps one subscription per mounted property. A reused view may switch notebooks.
+    @MainActor
+    final class Subscription {
+        private var current: SyncedStorageObserver?
+
+        nonisolated init() {}
+
+        func observer(for key: String) -> SyncedStorageObserver {
+            if let current, current.key as String == key { return current }
+            let next = SyncedStorageObserver.shared(for: key)
+            current = next
+            return next
         }
     }
 
-    func startObservingIfNeeded() {
-        guard token == nil else { return }
-        token = NotificationCenter.default.addObserver(
-            forName: UserDefaults.didChangeNotification,
-            object: UserDefaults.standard,
-            queue: .main
-        ) { [weak self] _ in
-            self?.noteDefaultsChanged()
-        }
-    }
-
-    func noteDefaultsChanged() {
-        let current = UserDefaults.standard.object(forKey: key)
-        guard !Self.plistEqual(current, lastSeen) else { return }
-        lastSeen = current
+    private func publish(_ newValue: Any?) {
+        if value == nil && newValue == nil { return }
+        if let previous = value as? NSObject, previous.isEqual(newValue) { return }
+        value = newValue
         revision &+= 1
     }
 
-    /// `UserDefaults` hands back Foundation bridged types, so `isEqual` is the
-    /// comparison that matches `Int` against `NSNumber` and `[String]` against
-    /// `NSArray`; `==` is not available on `Any`.
-    private static func plistEqual(_ lhs: Any?, _ rhs: Any?) -> Bool {
-        switch (lhs, rhs) {
-        case (nil, nil): return true
-        case let (l?, r?): return (l as? NSObject)?.isEqual(r as? NSObject) ?? false
-        default: return false
+    @MainActor
+    private final class Registry {
+        static let shared = Registry()
+        // A notebook has its own preference key. Its live observer owns the NSString key,
+        // so closing its last view releases both sides of this entry.
+        private let entries = NSMapTable<NSString, SyncedStorageObserver>.weakToWeakObjects()
+        private var generation = 0
+        private var sweepPending = false
+
+        private init() {
+            let center = NotificationCenter.default
+            for name in [PreferenceStore.didChangeLocally, PreferenceStore.didChangeRemotely] {
+                center.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                    MainActor.assumeIsolated {
+                        guard let self else { return }
+                        guard let keys = note.userInfo?[PreferenceStore.changedKeysKey] as? Set<String>,
+                              !keys.isEmpty else {
+                            self.scheduleSweep()
+                            return
+                        }
+                        self.generation &+= 1
+                        for key in keys {
+                            self.entries.object(forKey: key as NSString)?.publish(SyncedStorageObserver.read(key))
+                        }
+                    }
+                }
+            }
+            center.addObserver(forName: UserDefaults.didChangeNotification, object: UserDefaults.standard,
+                               queue: nil) { [weak self] _ in
+                Task { @MainActor in self?.scheduleSweep() }
+            }
+        }
+
+        func observer(for key: String) -> SyncedStorageObserver {
+            let name = key as NSString
+            if let existing = entries.object(forKey: name) { return existing }
+            let entry = SyncedStorageObserver(key: name)
+            entries.setObject(entry, forKey: name)
+            return entry
+        }
+
+        private func scheduleSweep() {
+            generation &+= 1
+            guard !sweepPending else { return }
+            sweepPending = true
+            Task { @MainActor in
+                // Take the keys after this turn's writes have coalesced. Do not
+                // let an older background read undo a more recent keyed publish.
+                let observers = Array(entries.dictionaryRepresentation().values)
+                let keys = observers.map { $0.key as String }
+                let requested = generation
+                let snapshot = await Task.detached(priority: .utility) {
+                    keys.map(SyncedStorageObserver.read)
+                }.value
+                sweepPending = false
+                guard requested == generation else {
+                    scheduleSweep()
+                    return
+                }
+                for (observer, value) in zip(observers, snapshot) { observer.publish(value) }
+            }
         }
     }
 }

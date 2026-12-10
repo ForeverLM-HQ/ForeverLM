@@ -2204,11 +2204,14 @@ const slashGroups = ['Use your prompt', 'Generate', 'Create', 'Media', 'Basic', 
 
 /// What the host can do for a row that is not the editor's own, set by
 /// `setSlashFeatures({ pages, images, imageGeneration, visualize, files, sources })`.
-let slashFeatures = { pages: false, images: false, imageGeneration: false, visualize: false, files: false, sources: false }
+let slashFeatures = { textGeneration: true, pages: false, images: false, imageGeneration: false, visualize: false, files: false, sources: false }
 
 function setSlashFeatures(features) {
   const next = { pages: false, images: false, imageGeneration: false, visualize: false, files: false, sources: false }
   for (const key of Object.keys(next)) next[key] = Boolean(features?.[key])
+  // Existing native hosts supply the text editor; the browser explicitly opts out.
+  next.textGeneration = features?.textGeneration !== false
+  if (selectionAIButton) selectionAIButton.hidden = !isEditable || !next.textGeneration
   const redraw = next.visualize !== slashFeatures.visualize
   slashFeatures = next
   if (linkPickerState?.source === 'slash') refreshLinkPicker(linkPickerState.query)
@@ -2306,7 +2309,7 @@ const slashBlockCommands = {
 /// `searchOnly` row is left out of the bare `/` list and found by typing.
 /// The ids are the host's too (`runSlashRow`): keep them.
 const slashItems = [
-  { id: 'generate', group: 'Generate', title: 'Generate', detail: 'Describe what you want to write', icon: 'sparkle', keywords: ['ai', 'write', 'draft', 'compose'] },
+  { id: 'generate', group: 'Generate', title: 'Generate', detail: 'Describe what you want to write', icon: 'sparkle', keywords: ['ai', 'write', 'draft', 'compose'], needs: 'textGeneration' },
   { id: 'visualize', group: 'Generate', title: 'Visualize', detail: 'Create an interactive visualization', icon: 'chart', keywords: ['chart', 'diagram', 'graph', 'interactive', 'calculator', 'plot'], needs: 'visualize' },
   // Codex's four starters: each opens Visualize with the start of a request.
   { id: 'visualize-app', group: 'Generate', title: 'Visualize (Create an app)', detail: 'Build an interactive app', icon: 'chart', keywords: ['app', 'interactive', 'tool'], prompt: 'Create an app that ', needs: 'visualize', searchOnly: true },
@@ -2356,7 +2359,7 @@ const slashItems = [
 /// The rows the typed words make when they name no row: Codex's "Generate —
 /// {query}" and "Visualize — {query}", run with the words as the prompt.
 const slashPromptItems = [
-  { id: 'generate-query', group: 'Use your prompt', label: 'Generate', detail: 'Turn your prompt into text', icon: 'sparkle', command: 'generate' },
+  { id: 'generate-query', group: 'Use your prompt', label: 'Generate', detail: 'Turn your prompt into text', icon: 'sparkle', command: 'generate', needs: 'textGeneration' },
   { id: 'visualize-query', group: 'Use your prompt', label: 'Visualize', detail: 'Create an interactive visualization', icon: 'chart', command: 'visualize', needs: 'visualize' },
 ]
 
@@ -2366,6 +2369,7 @@ const slashPromptLimit = 80
 function slashItemAvailable(item) {
   if (item.mention && !mentionKindOffered(item.mention)) return false
   switch (item.needs) {
+    case 'textGeneration': return slashFeatures.textGeneration
     case 'pages': return slashFeatures.pages || graph.active
     case 'images': return slashFeatures.images
     case 'imageGeneration': return slashFeatures.imageGeneration
@@ -8467,11 +8471,12 @@ function ensureLivePeers() {
 /// dealt with it. A live page takes a body from outside only when nobody in the
 /// room wrote it, and then on one member's editor, merged into the room's words
 /// (live-editor.js); a merge is a new body, which this editor reports.
-function takeLiveMarkdown(value) {
+function takeLiveMarkdown(value, base) {
   if (!livePage?.installed) return false
-  const decision = livePage.decide(value, markdownForStorage(editor.getMarkdown()), lastMarkdown)
+  const current = markdownForStorage(editor.getMarkdown())
+  const decision = livePage.decide(value, current, base)
   if (decision.action === 'ignore') {
-    if (decision.conflict) post('liveChangeKept', {})
+    if (decision.conflict) post('liveChangeKept', { key: foldDocumentKey, current, incoming: value })
     return true
   }
   if (decision.markdown === value) return false
@@ -8505,6 +8510,7 @@ function setLive(config) {
   let status = 'connecting'
   const page = new LivePage(config, {
     getView: activeEditorView,
+    hostMarkdown: lastMarkdown,
     onPeers(next) {
       peers = next
       renderPeers(container, peers, status)
@@ -8565,11 +8571,12 @@ function isReportedBefore(markdown) {
   return reportedMarkdown.some((entry) => entry.markdown === markdown && now - entry.at <= reportedMarkdownWindow)
 }
 
-function setMarkdown(markdown, foldState = null) {
+function setMarkdown(markdown, foldState = null, base = null) {
   const value = String(markdown ?? '')
   if (!editor) return
   const opensAnotherDoc = foldState != null && foldState.key !== foldDocumentKey
-  if (!opensAnotherDoc && hasUserChanges && isReportedBefore(value)) {
+  if (!opensAnotherDoc && takeLiveMarkdown(value, base)) return
+  if (!opensAnotherDoc && !livePage?.installed && hasUserChanges && isReportedBefore(value)) {
     // Only over words the host has not heard yet: a restore, Use theirs or an
     // Undo of a kept edit hands back text it was told before, on purpose,
     // and is taken.
@@ -8579,7 +8586,6 @@ function setMarkdown(markdown, foldState = null) {
       return
     }
   }
-  if (!opensAnotherDoc && takeLiveMarkdown(value)) return
   // Another page always opens fresh, its own words and its own undo, even when
   // its text matches what is here: two empty pages, two empty daily notes.
   // `currentMarkdown` trails typing by Milkdown's pause, so a page opened
@@ -10237,7 +10243,7 @@ function setAIEditActions(state) {
 /// section the caret sits in. The host's header button and the selection
 /// bubble both land here.
 function openAIEdit() {
-  if (!isEditable) return
+  if (!isEditable || !slashFeatures.textGeneration) return
   const view = activeEditorView()
   const target = aiEditTarget()
   if (!view || !target) return
@@ -10287,7 +10293,7 @@ function setAIEditPanelMode(mode) {
 /// instruction (a Visualize starter, the words of "Generate — {query}"), and
 /// `submit` asks the AI with it at once.
 function openAIGenerate({ image = false, visualize = false, prompt = '', submit = false } = {}) {
-  if (!isEditable) return
+  if (!isEditable || (!image && !visualize && !slashFeatures.textGeneration)) return
   const view = activeEditorView()
   if (!view) return
   closeAIEdit()
@@ -10819,7 +10825,7 @@ function publishSelection() {
   if (selectionIdeaButton) selectionIdeaButton.hidden = !graph.active
   // A team Doc reads as a page: the passage can be discussed and stands on
   // sources, but nothing in it can be restyled or rewritten.
-  if (selectionAIButton) selectionAIButton.hidden = !isEditable
+  if (selectionAIButton) selectionAIButton.hidden = !isEditable || !slashFeatures.textGeneration
   if (selectionFormatGroup) selectionFormatGroup.hidden = !isEditable
   const kind = selectionBlockKind(view.state)
   // Code keeps its characters as typed: no mark applies inside a code block.

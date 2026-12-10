@@ -276,11 +276,12 @@ struct NotesGraphHostTests {
         bridge.pageBecameReady(page)
         #expect(page.scripts.last?.contains(#"e.revealBlock({"blockID":"a1b2c3d4e"})"#) == true)
 
+        let initialContext = Array(page.scripts.dropLast())
         let count = page.scripts.count
         bridge.reveal(request)
         bridge.pageBecameReady(page)
         #expect(page.scripts.filter { $0.contains("revealBlock") }.count == 1, "one request is shown once")
-        #expect(page.scripts.count == count + 3)
+        #expect(Array(page.scripts.dropFirst(count)) == initialContext)
 
         let other = ArtifactBlockRevealRequest(artifactID: "doc-b", reveal: DocBlockReveal(plainText: "PINK1"))
         bridge.reveal(other)

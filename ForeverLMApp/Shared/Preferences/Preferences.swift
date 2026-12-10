@@ -11,6 +11,12 @@ protocol PreferenceBacking {
     func rows(withPrefix prefix: String) -> [String: Any]
 }
 
+extension PreferenceBacking {
+    func value<Key: PreferenceKeyProtocol>(for key: Key) -> Key.Value {
+        key.coding.decode(object(forKey: key.name)) ?? key.defaultValue
+    }
+}
+
 extension UserDefaults: PreferenceBacking {
     func rows(withPrefix prefix: String) -> [String: Any] {
         dictionaryRepresentation().filter { $0.key.hasPrefix(prefix) }
@@ -119,7 +125,7 @@ enum Preferences {
     // MARK: - Plumbing
 
     private static func read<Key: PreferenceKeyProtocol>(_ key: Key) -> Key.Value {
-        key.coding.decode(storage.object(forKey: key.name)) ?? key.defaultValue
+        storage.value(for: key)
     }
 
     /// The one write path. On the Mac's standard storage it is

@@ -260,12 +260,11 @@ enum MobileRealtimeAssistant {
             let answer = RealtimeVoiceChange.pick(requested: requested, current: current)
             guard case .changing(let voice) = answer else { return RealtimeVoiceChange.output(answer) }
             do {
-                try await MobileModelPreferenceStore.shared.set(voice, for: Prefs.ReadAloud.voiceModeVoice)
+                try await MobileRealtimeVoicePick.save(voice)
             } catch {
                 MobileRealtimeAssistant.logger.error("Saving the voice picked by voice failed: \(error.localizedDescription, privacy: .public)")
                 return RealtimeVoiceChange.output(.refused("The new voice could not be saved to the learner's account: \(error.localizedDescription) Nothing changed."))
             }
-            MobileRealtimeVoicePick.remember(voice)
             listenLock.withLock { pendingVoice = voice }
             return RealtimeVoiceChange.output(answer)
         }

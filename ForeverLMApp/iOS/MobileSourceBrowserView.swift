@@ -2428,12 +2428,7 @@ struct MobileBrowserSourceRow: View {
     }
 }
 
-/// The empty Sources list, saying where a library comes from. The phone only
-/// shows what a Mac syncs through iCloud, and a Mac can keep everything to
-/// itself (Settings › iCloud › Storage), so "No Sources" alone read as a
-/// broken app (product owner, 2026-09-22). It says first that a Mac is
-/// needed, for someone who has only the phone (product owner, 2026-11-13:
-/// "Please just say that it needs the Mac"), and where to get it.
+/// The empty Library points to the iCloud sign-in or sync step that brings sources here.
 private struct MobileEmptyLibraryView: View {
     private static let macAppURL = URL(string: "https://foreverlm.com")!
 
@@ -2442,7 +2437,7 @@ private struct MobileEmptyLibraryView: View {
             ContentUnavailableView {
                 Label("Not Signed In to iCloud", systemImage: "icloud.slash")
             } description: {
-                Text("ForeverLM on the iPhone needs ForeverLM on your Mac, which adds your sources and sends them here through iCloud. Sign in to iCloud under Settings › your name, with the same Apple Account as your Mac.")
+                Text("Sign in to iCloud on this iPhone with the same Apple Account as your Mac to see your synced library.")
             } actions: {
                 Link("Get ForeverLM for Mac", destination: Self.macAppURL)
             }
@@ -2451,7 +2446,7 @@ private struct MobileEmptyLibraryView: View {
             ContentUnavailableView {
                 Label("No Sources", systemImage: "books.vertical")
             } description: {
-                Text("ForeverLM on the iPhone needs ForeverLM on your Mac, which adds your sources and sends them here through iCloud. If your Mac keeps everything on that Mac, nothing arrives: choose Sync with iCloud in its Settings › Data & Privacy.")
+                Text("Check iCloud sync in ForeverLM on your Mac under Settings › Data & Privacy. Synced sources are available here even when your Mac is asleep.")
             } actions: {
                 Link("Get ForeverLM for Mac", destination: Self.macAppURL)
             }

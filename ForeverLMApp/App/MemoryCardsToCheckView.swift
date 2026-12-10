@@ -39,24 +39,20 @@ import SwiftUI
 /// opens only when a chat did not open it at one of its cards.
 struct MemoryCardsToCheckView: View {
     @Environment(StudioViewModel.self) private var vm
-    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+    @Environment(StudioWindowState.self) private var windowState
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
 
-    /// The pane's read of the scope's cards to check, in their order.
-    let cards: [MemoryCardToCheck]
-    let hasLoaded: Bool
+    let scope: MemoryReviewScope
+    /// The last successful read for this scope, nil until it arrives.
+    let cards: [MemoryCardToCheck]?
+    let loadError: String?
 
     /// Cards decided and on their way to storage, hidden meanwhile.
     @State private var decided: Set<String> = []
-    /// Every card id this sitting has seen, in the order it first met them.
-    @State private var dealt: [String] = []
     /// What this sitting decided, in order: kept or not. The strip and the
     /// count read it; a card storage refused leaves it.
     @State private var gone: [Gone] = []
-    /// The card in front, when the learner (or a chat's card) chose one;
-    /// otherwise the first that waits.
-    @State private var selection: String?
     @State private var editing: MemoryCardToCheck?
     /// The other sources the learner took off a card before deciding it, by
     /// card id: the card is kept on the rest. The card's own source stays.
@@ -68,8 +64,7 @@ struct MemoryCardsToCheckView: View {
     @State private var exitEdge: HorizontalEdge = .trailing
     /// What the learner has written for the card in front, until they check it.
     @State private var attemptDraft = ""
-    /// The card in front once its back shows, and the answer that opened it
-    /// (nil for "I Don't Know"). Nothing here is written to storage.
+    /// The card's submitted attempt and whether its back has been revealed.
     @State private var openCard: Revealed?
     /// The pictures drawn for cards this sitting, by card id, until the card is
     /// decided: a Keep carries it, a Skip drops it. Never written before.
@@ -96,6 +91,7 @@ struct MemoryCardsToCheckView: View {
     private struct Revealed: Equatable {
         let cardID: String
         let attempt: String?
+        var isBackVisible: Bool
     }
 
     private struct Held {
@@ -118,11 +114,17 @@ struct MemoryCardsToCheckView: View {
     private static let columnMaxWidth: CGFloat = 600
     private static let dealAnimation = Animation.spring(response: 0.38, dampingFraction: 0.86)
 
-    /// The cards in the order this sitting dealt them. A card another agent
-    /// adds while the pane is open (a re-read puts it anywhere in the pane's
-    /// order) waits at the back, so the card in front and the next one stay
-    /// what the learner was looking at.
+    private var queue: MemoryToCheckQueue {
+        get { windowState.memoryToCheckQueues[scope] ?? MemoryToCheckQueue() }
+        nonmutating set {
+            if queue != newValue { windowState.memoryToCheckQueues[scope] = newValue }
+        }
+    }
+
+    /// Surviving cards stay in their dealt order. New arrivals go at the back.
     private var ordered: [MemoryCardToCheck] {
+        let cards = cards ?? []
+        let dealt = queue.cardIDs
         guard !dealt.isEmpty else { return cards }
         let rank = Dictionary(dealt.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
         return cards.enumerated()
@@ -135,7 +137,7 @@ struct MemoryCardsToCheckView: View {
     private var visible: [MemoryCardToCheck] {
         ordered.filter { !decided.contains($0.cardID) }.map { card in
             var card = card
-            if let held = windowState?.memoryCardPictures[card.cardID] {
+            if let held = windowState.memoryCardPictures[card.cardID] {
                 card = card.replacingImages(front: held.front, back: held.back)
             }
             return drawn[card.cardID].map { card.addingBackImage($0) } ?? card
@@ -149,7 +151,7 @@ struct MemoryCardsToCheckView: View {
 
     private var current: MemoryCardToCheck? {
         let visible = visible
-        if let selection, let card = visible.first(where: { $0.cardID == selection }) { return card }
+        if let id = queue.currentCardID, let card = visible.first(where: { $0.cardID == id }) { return card }
         return visible.first
     }
 
@@ -159,7 +161,7 @@ struct MemoryCardsToCheckView: View {
             Group {
                 if let card = current {
                     column(height: geo.size.height) { sitting(card, waiting: visible.count) }
-                } else if hasLoaded, !gone.isEmpty {
+                } else if cards != nil, !gone.isEmpty {
                     column(height: geo.size.height) { doneState }
                 } else {
                     emptyState
@@ -174,24 +176,13 @@ struct MemoryCardsToCheckView: View {
             handleKey(press.characters.lowercased()) ? .handled : .ignored
         }
         .onKeyPress(.return) { handleKey("k") ? .handled : .ignored }
-        .onChange(of: cards.map(\.cardID)) { _, ids in
-            // A fresh read: what storage refused is back, what it wrote is gone.
-            let present = Set(ids)
-            let known = Set(dealt)
-            dealt += ids.filter { !known.contains($0) }
-            decided.formIntersection(present)
-            if let selection, !present.contains(selection) { self.selection = nil }
+        .onChange(of: cards?.map(\.cardID), initial: true) { _, ids in
+            guard let ids else { return }
+            decided.formIntersection(ids)
+            queue.reconcile(ids, excluding: decided)
             takeFocusCard()
         }
-        .onAppear {
-            // The card waits for an answer, so the answer field takes the keys
-            // when it is dealt (and not at all when a chat opened the pane at a
-            // card: the chat beside it keeps its composer). Claiming them here
-            // as well raced the field and left it unable to type.
-            if dealt.isEmpty { dealt = cards.map(\.cardID) }
-            takeFocusCard()
-        }
-        .onChange(of: windowState?.memoryPaneFocusCardID) { _, _ in takeFocusCard() }
+        .onChange(of: windowState.memoryPaneFocusCardID) { _, _ in takeFocusCard() }
         .onChange(of: current?.cardID) { _, _ in
             // Another card in front starts with an empty answer.
             attemptDraft = ""
@@ -219,10 +210,10 @@ struct MemoryCardsToCheckView: View {
         // screen to be asked about, held decisions are written, and the
         // keyboard goes; shown again, the card in front is published again.
         .onChange(of: paneTabIsShown ? onScreenCard : nil, initial: true) { _, card in
-            windowState?.memoryCardOnScreen = card
+            windowState.memoryCardOnScreen = card
         }
         .onChange(of: paneTabIsShown ? Set(visible.map(\.cardID)) : [], initial: true) { _, waiting in
-            windowState?.memoryCardsWaitingIDs = waiting
+            windowState.memoryCardsWaitingIDs = waiting
         }
         .onChange(of: paneTabIsShown) { _, isShown in
             if isShown {
@@ -234,8 +225,8 @@ struct MemoryCardsToCheckView: View {
         }
         .onDisappear {
             flushHeld()
-            windowState?.memoryCardOnScreen = nil
-            windowState?.memoryCardsWaitingIDs = []
+            windowState.memoryCardOnScreen = nil
+            windowState.memoryCardsWaitingIDs = []
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willResignActiveNotification)) { _ in
             flushHeld()
@@ -269,7 +260,13 @@ struct MemoryCardsToCheckView: View {
 
     @ViewBuilder
     private var emptyState: some View {
-        if hasLoaded {
+        if let loadError {
+            Label(loadError, systemImage: "exclamationmark.triangle.fill")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.horizontal, 32)
+        } else if cards != nil {
             VStack(spacing: 8) {
                 Image(systemName: "checkmark.circle")
                     .font(.system(size: 28, weight: .light))
@@ -568,10 +565,13 @@ struct MemoryCardsToCheckView: View {
         ZStack {
             MemoryCardToCheckFace(
                 card: card,
-                opened: opened(card).map { MemoryCardToCheckFace.Opened(attempt: $0.attempt, check: checks[card.cardID]) },
+                opened: opened(card).map {
+                    MemoryCardToCheckFace.Opened(attempt: $0.attempt, check: checks[card.cardID], isBackVisible: $0.isBackVisible)
+                },
                 attempt: $attemptDraft,
-                autoFocusAttempt: windowState?.memoryPaneFocusCardID == nil,
+                autoFocusAttempt: windowState.memoryPaneFocusCardID == nil,
                 submit: { reveal(card) },
+                revealFinished: { revealNotKnown(card) },
                 passages: passages(of: card)
             )
             .id(card.cardID)
@@ -603,7 +603,7 @@ struct MemoryCardsToCheckView: View {
     @ViewBuilder
     private func actions(_ card: MemoryCardToCheck) -> some View {
         let keys = focused && editing == nil
-        if opened(card) != nil {
+        if let opened = opened(card) {
             VStack(spacing: 12) {
                 HStack(spacing: 10) {
                     MemoryReviewButton(title: "Skip", key: keys ? "S" : nil, kind: .secondary, minWidth: 110) {
@@ -624,24 +624,36 @@ struct MemoryCardsToCheckView: View {
                     .accessibilityIdentifier("memory.pane.toCheck.keep")
                 }
                 HStack(spacing: 6) {
+                    if !opened.isBackVisible {
+                        if checks[card.cardID]?.remembers != true {
+                            MemoryReviewButton(title: "Try Again", kind: .quiet) { goBack() }
+                                .accessibilityIdentifier("memory.pane.toCheck.retry")
+                        }
+                        MemoryReviewButton(title: "Show Answer", kind: .quiet) {
+                            withAnimation(.easeOut(duration: 0.22)) { openCard?.isBackVisible = true }
+                        }
+                        .accessibilityIdentifier("memory.pane.toCheck.showAnswer")
+                    }
                     askInChatButton
                 }
             }
             .frame(maxWidth: .infinity)
         } else {
             VStack(spacing: 12) {
-                HStack(spacing: 12) {
-                    MemoryReviewButton(title: "I Don't Know", kind: .secondary, minWidth: 170) {
-                        revealNotKnown(card)
+                if card.face.occludedPicture == nil {
+                    HStack(spacing: 12) {
+                        MemoryReviewButton(title: "I Don't Know", kind: .secondary, minWidth: 170) {
+                            revealNotKnown(card)
+                        }
+                        .help("Show the answer")
+                        .accessibilityIdentifier("memory.pane.toCheck.notKnown")
+                        MemoryReviewButton(title: "Check", key: "↩", kind: .primary, minWidth: 170) {
+                            reveal(card)
+                        }
+                        .disabled(trimmedAttempt.isEmpty)
+                        .help("Check your answer against the card (Return)")
+                        .accessibilityIdentifier("memory.pane.toCheck.check")
                     }
-                    .help("Show the answer")
-                    .accessibilityIdentifier("memory.pane.toCheck.notKnown")
-                    MemoryReviewButton(title: "Check", key: "↩", kind: .primary, minWidth: 170) {
-                        reveal(card)
-                    }
-                    .disabled(trimmedAttempt.isEmpty)
-                    .help("Show the answer beside yours (Return)")
-                    .accessibilityIdentifier("memory.pane.toCheck.check")
                 }
                 HStack(spacing: 6) {
                     MemoryReviewButton(title: "Skip", kind: .quiet) { decide(card, .skip) }
@@ -667,11 +679,7 @@ struct MemoryCardsToCheckView: View {
     /// flashcards to follow up; maybe give a direct button").
     private var askInChatButton: some View {
         MemoryReviewButton(title: "Ask in Chat", kind: .quiet) {
-            if let windowState {
-                vm.inWindow(windowState) { vm.requestChatAboutCardOnScreen() }
-            } else {
-                vm.requestChatAboutCardOnScreen()
-            }
+            vm.inWindow(windowState) { vm.requestChatAboutCardOnScreen() }
         }
         .help("Open a chat beside this card to follow up on it")
         .accessibilityIdentifier("memory.pane.toCheck.askInChat")
@@ -694,8 +702,7 @@ struct MemoryCardsToCheckView: View {
 
     private var trimmedAttempt: String { attemptDraft.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    /// Turns the card to its back on what the learner wrote. A blank answer
-    /// turns nothing: the back is never a free flip.
+    /// Submits the learner's attempt without revealing the back.
     private func reveal(_ card: MemoryCardToCheck) {
         let answer = trimmedAttempt
         guard !answer.isEmpty else { return }
@@ -710,7 +717,7 @@ struct MemoryCardsToCheckView: View {
     private func open(_ card: MemoryCardToCheck, attempt: String?) {
         guard opened(card) == nil else { return }
         withAnimation(.easeOut(duration: 0.22)) {
-            openCard = Revealed(cardID: card.cardID, attempt: attempt)
+            openCard = Revealed(cardID: card.cardID, attempt: attempt, isBackVisible: attempt == nil)
         }
         // The answer field gave the keys up; K, E and S are the pane's again.
         focused = true
@@ -839,7 +846,7 @@ struct MemoryCardsToCheckView: View {
         withAnimation(Self.dealAnimation) {
             decided.subtract(ids)
             gone.removeAll { ids.contains($0.cardID) }
-            selection = ids.first
+            queue.currentCardID = ids.first
         }
     }
 
@@ -851,12 +858,14 @@ struct MemoryCardsToCheckView: View {
         held = []
         guard !batch.isEmpty else { return }
         let ids = Set(batch.map(\.card.cardID))
-        Task {
+        let writeID = UUID()
+        windowState.memoryToCheckWrites[writeID] = Task {
+            defer { windowState.memoryToCheckWrites[writeID] = nil }
             let result = await vm.triageCardsToCheck(batch)
             let failed = Set(result.failed.map(\.cardID))
             // What was held for a decided card goes with it; a card storage
             // refused comes back with its pictures.
-            for id in ids.subtracting(failed) { windowState?.memoryCardPictures[id] = nil }
+            for id in ids.subtracting(failed) { windowState.memoryCardPictures[id] = nil }
             guard !failed.isEmpty else { return }
             decided.subtract(failed)
             gone.removeAll { failed.contains($0.cardID) }
@@ -928,7 +937,8 @@ struct MemoryCardsToCheckView: View {
         withAnimation(Self.dealAnimation) {
             if let front, ids.contains(front) {
                 // The next card after the one in front, else the first still waiting.
-                selection = order.drop { $0 != front }.dropFirst().first { !ids.contains($0) }
+                queue.currentCardID = order.drop { $0 != front }.dropFirst().first { !ids.contains($0) }
+                    ?? order.first { !ids.contains($0) }
             }
             decided.formUnion(ids)
             gone += decisions.map { decision in
@@ -971,11 +981,11 @@ struct MemoryCardsToCheckView: View {
     /// (`StudioWindowState.memoryPaneFocusCardID`): dealt in front. The pane
     /// keeps the keys it had: the chat beside it keeps its composer.
     private func takeFocusCard() {
-        guard let windowState, let id = windowState.memoryPaneFocusCardID else { return }
+        guard let id = windowState.memoryPaneFocusCardID else { return }
         if visible.contains(where: { $0.cardID == id }) {
-            selection = id
+            queue.currentCardID = id
             windowState.memoryPaneFocusCardID = nil
-        } else if hasLoaded {
+        } else if cards != nil {
             // Gone through already, or not in this scope: nothing to point at.
             windowState.memoryPaneFocusCardID = nil
         }
@@ -1012,7 +1022,7 @@ struct MemoryCardsToCheckView: View {
             sourceID: canonical,
             sourceTitle: title?.isEmpty == false ? title : nil,
             place: "\(MemoryPaneSection.toCheck.title), \(gone.count + 1) of \(gone.count + visible.count)",
-            answerShown: opened(card) != nil,
+            answerShown: opened(card)?.isBackVisible == true,
             frontImages: card.face.frontImages.map(\.markdown),
             backImages: card.face.backImages.map(\.markdown)
         )
@@ -1062,6 +1072,7 @@ private struct MemoryCardToCheckFace: View {
         let attempt: String?
         /// Where the check of that answer stands; nil for "I Don't Know".
         let check: MemoryCardSitting.AnswerCheck?
+        let isBackVisible: Bool
     }
 
     let card: MemoryCardToCheck
@@ -1073,6 +1084,7 @@ private struct MemoryCardToCheckFace: View {
     let autoFocusAttempt: Bool
     /// Return in the answer field.
     let submit: () -> Void
+    let revealFinished: () -> Void
     /// Where the card stands on each of its sources, each opening its source
     /// at the passage; empty when it quotes none.
     let passages: [Passage]
@@ -1085,29 +1097,37 @@ private struct MemoryCardToCheckFace: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(card.face.front.cardFaceText())
-                .font(MemoryCardMetrics.frontFont)
-                .foregroundStyle(opened == nil ? Color.primary : Color.secondary)
-                .lineSpacing(2)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("memory.pane.toCheck.front")
-            if !card.face.frontImages.isEmpty {
-                MemoryCardImageGrid(images: card.face.frontImages)
-                    .padding(.top, 16)
-            }
-            if let opened {
-                if let given = opened.attempt {
-                    yourAnswer(given)
-                        .padding(.top, 22)
-                }
-                answerFace
-                    .transition(.opacity)
+            if let image = card.face.occludedPicture {
+                MemoryCardImageTile(
+                    image: image, revealedAll: opened?.isBackVisible == true, textFace: (card.face.front, card.face.back),
+                    revealFinished: revealFinished
+                )
+                .id(image)
             } else {
-                attemptField
-                    .padding(.top, 26)
+                Text(card.face.front.cardFaceText())
+                    .font(MemoryCardMetrics.frontFont)
+                    .foregroundStyle(opened == nil ? Color.primary : Color.secondary)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("memory.pane.toCheck.front")
+                if !card.face.frontImages.isEmpty {
+                    MemoryCardImageGrid(images: card.face.frontImages)
+                        .padding(.top, 16)
+                }
+                if let opened {
+                    if let given = opened.attempt {
+                        yourAnswer(given)
+                            .padding(.top, 22)
+                    }
+                    answerFace
+                        .transition(.opacity)
+                } else {
+                    attemptField
+                        .padding(.top, 26)
+                }
             }
         }
-        .textSelection(.disabled)
+        .textSelection(.enabled)
         .padding(.horizontal, 34)
         .padding(.top, 30)
         .padding(.bottom, 28)
@@ -1140,7 +1160,7 @@ private struct MemoryCardToCheckFace: View {
                 .lineSpacing(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("memory.pane.toCheck.yourAnswer")
     }
 
@@ -1151,9 +1171,17 @@ private struct MemoryCardToCheckFace: View {
             MemoryCardFold()
                 .padding(.vertical, 22)
             if let check = opened?.check {
-                MemoryCardVerdictLine(check: check)
-                    .padding(.bottom, 16)
+                MemoryCardVerdictLine(check: check, showsNote: opened?.isBackVisible == true)
             }
+            if opened?.isBackVisible == true {
+                revealedBack
+                    .padding(.top, opened?.check == nil ? 0 : 16)
+            }
+        }
+    }
+
+    private var revealedBack: some View {
+        VStack(alignment: .leading, spacing: 0) {
             let back = CardVisualization.split(card.face.back)
             CardFaceText(back.words)
                 .font(MemoryCardMetrics.backFont)
@@ -1219,6 +1247,8 @@ struct MemoryCardToCheckEditorSheet: View {
     @State private var front: String
     @State private var back: String
     @State private var why: String
+    @State private var frontImages: [MemoryCardImage]
+    @State private var backImages: [MemoryCardImage]
 
     init(card: MemoryCardToCheck, keep: @escaping (MemoryCardEdit) -> Void, cancel: @escaping () -> Void) {
         self.card = card
@@ -1227,6 +1257,8 @@ struct MemoryCardToCheckEditorSheet: View {
         _front = State(initialValue: card.face.front)
         _back = State(initialValue: card.face.back)
         _why = State(initialValue: card.face.why.joined(separator: "\n"))
+        _frontImages = State(initialValue: card.face.frontImages)
+        _backImages = State(initialValue: card.face.backImages)
     }
 
     private var edit: MemoryCardEdit {
@@ -1234,8 +1266,8 @@ struct MemoryCardToCheckEditorSheet: View {
             front: front.trimmingCharacters(in: .whitespacesAndNewlines),
             back: back.trimmingCharacters(in: .whitespacesAndNewlines),
             why: why.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty },
-            frontImages: card.face.frontImages,
-            backImages: card.face.backImages
+            frontImages: frontImages,
+            backImages: backImages
         )
     }
 
@@ -1244,8 +1276,8 @@ struct MemoryCardToCheckEditorSheet: View {
             front: $front,
             back: $back,
             why: $why,
-            frontImages: card.face.frontImages,
-            backImages: card.face.backImages,
+            frontImages: $frontImages,
+            backImages: $backImages,
             primaryTitle: "Keep",
             canSave: !edit.front.isEmpty && !edit.back.isEmpty,
             cancel: cancel

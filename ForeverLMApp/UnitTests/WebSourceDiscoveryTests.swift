@@ -399,7 +399,7 @@ struct WebSourceDiscoveryTests {
         #expect(budget > WebSourceDiscovery.maxTokens)
     }
 
-    @Test("The user turn is only the search, the count and the date; the notebook rides the system prompt")
+    @Test("The search stays in the learner’s last turn and the notebook stays in the preceding context message")
     func notebookStaysOutOfTheUserTurn() async throws {
         let many = (1...(WebSourceDiscovery.contextSourceLimit + 3)).map { "Source \($0)" }
         let context = NotebookDiscoveryContext(
@@ -452,8 +452,12 @@ struct WebSourceDiscoveryTests {
         #expect(lastText == request.user)
         let systemBlocks = try #require(messages.first?["content"] as? [[String: Any]])
         #expect(systemBlocks.map { $0["text"] as? String } == [request.system])
-        let notebookBlocks = try #require(messages[messages.count - 2]["content"] as? [[String: Any]])
-        #expect(notebookBlocks.map { $0["text"] as? String } == [request.notebook])
+        let contextMessage = messages[messages.count - 2]
+        #expect(contextMessage["role"] as? String == "user")
+        let notebookBlocks = try #require(contextMessage["content"] as? [[String: Any]])
+        #expect(notebookBlocks.map { $0["text"] as? String } == [
+            AIService.volatileContextOpening, request.notebook, AIService.volatileContextClosing,
+        ])
     }
 
     @Test("Discover asks the web plugin for more results; every other body is as it was")

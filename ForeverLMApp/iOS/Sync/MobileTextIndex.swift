@@ -146,6 +146,22 @@ enum MobileTextIndex {
         let hash: String
     }
 
+    /// The current revision for one source, in the same zone order as the text set.
+    /// Opening cached text needs only this indexed local lookup, including while offline.
+    static func currentHash(sourceID: String, in connection: SQLiteConnection) throws -> String? {
+        try connection.scalarText(currentHashSQL(source: "?"), [.text(sourceID), .text(MobileProjection.catalogKey)])
+    }
+
+    /// Also selected by the catalog so an open reader or a prepared chat follows the same copy.
+    static func currentHashSQL(source: String) -> String {
+        """
+            SELECT k.text_hash FROM m_text_keys k
+            JOIN m_sources s ON s.zone_key = k.zone_key AND s.id = k.source_id AND (s.merged_into IS NULL OR s.merged_into = '')
+            WHERE k.source_id = \(source) AND k.text_hash IS NOT NULL
+            ORDER BY CASE k.zone_key WHEN ? THEN 0 ELSE 1 END, k.zone_key LIMIT 1
+        """
+    }
+
     /// The text set (§2.3, §8a): every held source in a notebook (an active Entry of a notebook, any
     /// zone), every source this member read in the last 30 days (`ReadingState.lastReadAt`), every
     /// source saved offline, and every held source when `wholeLibrary`; only those whose copy names a

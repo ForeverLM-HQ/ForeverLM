@@ -19,7 +19,7 @@ import Observation
 struct MobileSpacePage: Identifiable, Equatable, Sendable {
     /// What the Space calls it (`SpaceItem.Kind` without the pictures, which are the Mac's files).
     enum Kind: String, Equatable, Sendable {
-        case page, googleDoc, site, reading
+        case page, googleDoc, site, reading, animation, image
     }
 
     let id: String
@@ -52,6 +52,8 @@ struct MobileSpacePage: Identifiable, Equatable, Sendable {
     /// link. A link no build recognizes is a page, as on the Mac.
     var spaceKind: Kind {
         if kind == MobileSpaceListing.readingKind { return .reading }
+        if kind == "animation" { return .animation }
+        if kind == "picture" { return .image }
         guard let linkedURL else { return .page }
         if MobileCloudArtifact.isGoogleDocLink(linkedURL) { return .googleDoc }
         return MobileCloudArtifact.isSiteLink(linkedURL) ? .site : .page
@@ -162,7 +164,7 @@ enum MobileSpaceError: LocalizedError, Equatable {
 
     var errorDescription: String? {
         switch self {
-        case .unavailable: return "Pages open on this iPhone once your library has moved to the new iCloud store."
+        case .unavailable: return "Space opens once your library has moved to the new iCloud store."
         case .notFound: return "It was deleted on another device."
         case .invalidName: return "Enter a name."
         case .conflict: return "This page changed on another device. Its newer text is shown; copy what you wrote before saving again."
@@ -174,29 +176,35 @@ enum MobileSpaceError: LocalizedError, Equatable {
 
 // MARK: - Places
 
-/// One place the phone's Space lists (the Mac's `SpaceDestination` without Images and Ideas, which the
-/// Mac alone holds, as on the web): All, Pages, Sites, Google Drive, a team, one of the learner's spaces
-/// of pages, and Trash. Pinned and Recents are sidebar sections, read with `MobileSpaceListing.pinned`
-/// and `MobileSpaceRecents`.
+/// A place in the phone's Space. Keys match the Mac's Space destinations.
 enum MobileSpacePlace: Hashable, Sendable {
     case all
+    case notebooks
+    case board
     /// The learner's quarter plans (`PlanQuarter`), the Mac's Space › Plan.
     case plan
     case pages
     case sites
+    case animations
+    case images
     case drive
     case trash
     /// What one team holds (a space in the sync design, D4), by its space id.
     case team(String)
     /// One of the learner's spaces of pages (`PageSpaces`), by its id.
     case space(String)
+    case list(String)
 
     /// The places listed under New page, in the sidebar's order.
-    static let places: [MobileSpacePlace] = [.all, .plan, .pages, .sites, .drive]
+    static let places: [MobileSpacePlace] = [.all, .notebooks, .board, .plan, .pages, .sites, .animations, .images, .drive]
 
     /// The place a key names, as the Mac's window remembers one; anything else is All.
     init(key: String) {
         switch key {
+        case "notebooks": self = .notebooks
+        case "board": self = .board
+        case "animations": self = .animations
+        case "images": self = .images
         case "plan": self = .plan
         case "pages": self = .pages
         case "sites": self = .sites
@@ -207,6 +215,8 @@ enum MobileSpacePlace: Hashable, Sendable {
                 self = .team(String(key.dropFirst(Self.teamPrefix.count)))
             } else if key.hasPrefix(Self.spacePrefix), key.count > Self.spacePrefix.count {
                 self = .space(String(key.dropFirst(Self.spacePrefix.count)))
+            } else if key.hasPrefix(Self.listPrefix), key.count > Self.listPrefix.count {
+                self = .list(String(key.dropFirst(Self.listPrefix.count)))
             } else {
                 self = .all
             }
@@ -216,6 +226,11 @@ enum MobileSpacePlace: Hashable, Sendable {
     var key: String {
         switch self {
         case .all: return "all"
+        case .notebooks: return "notebooks"
+        case .board: return "board"
+        case .animations: return "animations"
+        case .images: return "images"
+        case .list(let id): return Self.listPrefix + id
         case .plan: return "plan"
         case .pages: return "pages"
         case .sites: return "sites"
@@ -226,6 +241,7 @@ enum MobileSpacePlace: Hashable, Sendable {
         }
     }
 
+    private static let listPrefix = "list:"
     private static let teamPrefix = "team:"
     private static let spacePrefix = "space:"
 
@@ -233,6 +249,11 @@ enum MobileSpacePlace: Hashable, Sendable {
     var title: String {
         switch self {
         case .all: return "All"
+        case .notebooks: return "Notebooks"
+        case .board: return NotebookTaskBoard.notebookTitle
+        case .animations: return "Animations"
+        case .images: return "Images"
+        case .list: return "Ideas"
         case .plan: return "Plan"
         case .pages: return "Pages"
         case .sites: return "Sites"
@@ -245,6 +266,11 @@ enum MobileSpacePlace: Hashable, Sendable {
     var symbolName: String {
         switch self {
         case .all: return "rectangle.stack"
+        case .notebooks: return "books.vertical"
+        case .board: return "rectangle.split.3x1"
+        case .animations: return "play.rectangle"
+        case .images: return "photo"
+        case .list: return "lightbulb"
         case .plan: return "target"
         case .pages: return "doc.text"
         case .sites: return "globe"
@@ -268,6 +294,8 @@ enum MobileSpacePlace: Hashable, Sendable {
         switch page.spaceKind {
         case .googleDoc: return .drive
         case .site: return .sites
+        case .animation: return .animations
+        case .image: return .images
         case .page, .reading: return .pages
         }
     }
@@ -304,18 +332,18 @@ enum MobileSpaceListing {
     /// The longest title kept, as the web keeps one.
     static let titleCharacterLimit = 500
 
-    /// The stored kinds that are never a Space item: a notebook's Notes Doc and its files, a standalone
-    /// picture (a picture is the Mac's), an animation and an audio overview (their notebook's), and a
-    /// source's draft deck. Every other kind is listed, one the phone has no word for as a page, as the
+    /// The stored kinds that are never a Space item: a notebook's Notes Doc, its files, an
+    /// audio overview and a source's draft deck. Every other kind is listed, one the phone has no word for as a page, as the
     /// Mac reads an unknown kind as a kindless Doc.
-    static let unlistedKinds: Set<String> = ["notes", "file", "picture", "animation", "audioOverview", "audio_overview", "flashcards"]
+    static let unlistedKinds: Set<String> = ["notes", "file", "audioOverview", "audio_overview", "flashcards"]
 
     /// Whether a record of `kind` under `id` is a Space item at all: not a member's draft of a team page
     /// (`draft:`, and `draft_`), a Notes Doc, a notebook file, a picture, a card deck or the
     /// working memory (`WorkingMemoryRecords`).
     static func isSpaceRecord(id: String, kind: String?) -> Bool {
         guard !id.isEmpty, !unlistedKinds.contains(kind ?? ""), !WorkingMemoryRecords.contains(id) else { return false }
-        for prefix in ["draft:", MobileCloudArtifact.teamDraftIDPrefix, "notes:", "file:", "picture:"] where id.hasPrefix(prefix) {
+        if id.hasPrefix("picture:"), kind != "picture" { return false }
+        for prefix in ["draft:", MobileCloudArtifact.teamDraftIDPrefix, "notes:", "file:"] where id.hasPrefix(prefix) {
             return false
         }
         return !MemoryCard.isDraftDeckID(id)
@@ -332,13 +360,16 @@ enum MobileSpaceListing {
         if place == .trash { return page.isTrashed }
         guard !page.isTrashed else { return false }
         switch place {
-        case .all: return true
+        case .all: return page.spaceKind != .image
+        case .notebooks, .board, .list: return false
+        case .animations: return page.spaceKind == .animation
+        case .images: return page.spaceKind == .image
         case .plan: return page.isPlan
         case .pages: return page.spaceKind == .page || page.spaceKind == .reading
         case .sites: return page.spaceKind == .site
         case .drive: return page.spaceKind == .googleDoc
-        case .team(let id): return page.teamID == id
-        case .space(let id): return organization.spaceID(ofPage: page.id) == id
+        case .team(let id): return page.spaceKind != .image && page.teamID == id
+        case .space(let id): return page.spaceKind != .image && organization.spaceID(ofPage: page.id) == id
         case .trash: return false
         }
     }
@@ -472,7 +503,7 @@ enum MobileSpaceListing {
         guard query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !organization.parentByPage.isEmpty else { return false }
         switch place {
         case .all, .pages, .space: return true
-        case .plan, .sites, .drive, .trash, .team: return false
+        default: return false
         }
     }
 

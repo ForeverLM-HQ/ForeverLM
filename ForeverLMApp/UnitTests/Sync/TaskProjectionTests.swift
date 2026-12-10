@@ -6,15 +6,17 @@ import Testing
 /// assignments, a meeting's action items and a team's share requests, each from the table that stays its
 /// local truth; board keys kept by the generation-2 write and applied from another device; a kind that
 /// never changes after its first write; a team's tasks held for their space; a deleted task.
-@Suite("Task projection")
+@Suite("Task projection", TemporaryStoreDirectory())
 struct TaskProjectionTests {
     typealias F = NotebookSyncFixture
 
-    private static func store(_ name: String) throws -> (URL, KnowledgeStore) {
-        let (root, store) = try F.makeStore("task-\(name)")
+    private static func store(_ name: String) throws -> KnowledgeStore {
+        let (_, store) = try F.makeStore("task-\(name)")
         try F.prepareReplica(store)
         try F.addNotebook(store, "nb-1")
-        return (root, store)
+        // The notebook already exists on both devices before the board changes under test.
+        try F.sendAll(store)
+        return store
     }
 
     private static func task(_ id: String, _ title: String, sortOrder: Double, status: NotebookTaskStatus = .todo,
@@ -28,8 +30,7 @@ struct TaskProjectionTests {
 
     @Test("A board task encodes every field the Mac holds, its kind first-writer and its key in board order")
     func boardTaskFields() throws {
-        let (root, store) = try Self.store("fields")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("fields")
         try store.saveNotebookTask(Self.task("task-1", "Read the methods", sortOrder: 0, sourceID: "src-1"))
         try store.saveNotebookTask(Self.task("task-2", "Write a summary", sortOrder: 1, status: .done, assignee: "_member2"))
         let pending = try F.pending(store)
@@ -58,8 +59,7 @@ struct TaskProjectionTests {
 
     @Test("Moving a task on the board rekeys only that task")
     func reorderMovesOneKey() throws {
-        let (root, store) = try Self.store("reorder")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("reorder")
         for index in 0..<3 {
             try store.saveNotebookTask(Self.task("task-\(index)", "Task \(index)", sortOrder: Double(index)))
         }
@@ -75,8 +75,7 @@ struct TaskProjectionTests {
 
     @Test("A task from another device lands on the board in its key's place, and done records when")
     func inboundBoardTask() throws {
-        let (root, store) = try Self.store("inbound")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("inbound")
         try store.saveNotebookTask(Self.task("task-1", "Ours", sortOrder: 0))
         try F.sendAll(store)
         let ours = try #require(try F.text(store, "SELECT order_key FROM notebook_tasks WHERE id = 'task-1'"))
@@ -95,8 +94,7 @@ struct TaskProjectionTests {
 
     @Test("A meeting's action item is a Task of its series, with its owner and due hint as notes, both ways")
     func actionItems() throws {
-        let (root, store) = try Self.store("action")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("action")
         let item = MeetingActionItem(groupID: "group-1", sourceID: "meeting-1", position: 2, text: "Send the slides", owner: "Ana",
                                      dueHint: "Friday", createdAt: Date(timeIntervalSinceReferenceDate: 1_000))
         try store.saveMeetingActionItems([item], groupID: "group-1", sourceID: "meeting-1")
@@ -120,8 +118,7 @@ struct TaskProjectionTests {
 
     @Test("A team's task and share request wait for their space; a share request encodes its address, requester and status")
     func teamRowsWaitForTheirSpace() throws {
-        let (root, store) = try Self.store("team")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("team")
         try store.execute("""
             INSERT INTO teams (id, name, role, permission, zone_scope, zone_name, created_at, joined_at, updated_at)
             VALUES ('team-1', 'Lab', 'owner', 'readWrite', 'private', 'Team-team-1', 1, 1, 1)
@@ -149,8 +146,7 @@ struct TaskProjectionTests {
 
     @Test("A task deleted here deletes its record; one deleted elsewhere leaves the board")
     func deletes() throws {
-        let (root, store) = try Self.store("delete")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("delete")
         try store.saveNotebookTask(Self.task("task-1", "Ours", sortOrder: 0))
         try store.saveNotebookTask(Self.task("task-2", "Theirs", sortOrder: 1))
         try F.sendAll(store)
@@ -172,8 +168,7 @@ struct TaskProjectionTests {
 
     @Test("A notebook's lists ride on its record as a map, and a card in one sends its list; done sends none")
     func boardListsOutbound() throws {
-        let (root, store) = try Self.store("lists-out")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("lists-out")
         try F.sendAll(store)
         let reading = try store.addNotebookTaskList(notebookID: "nb-1", title: "Reading")
         let waiting = try store.addNotebookTaskList(notebookID: "nb-1", title: "Waiting")
@@ -196,8 +191,7 @@ struct TaskProjectionTests {
 
     @Test("Moving a list rekeys only it; deleting one takes its cards and leaves a removal in the map")
     func boardListsMoveAndDelete() throws {
-        let (root, store) = try Self.store("lists-move")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("lists-move")
         let first = try store.addNotebookTaskList(notebookID: "nb-1", title: "First")
         let second = try store.addNotebookTaskList(notebookID: "nb-1", title: "Second")
         let third = try store.addNotebookTaskList(notebookID: "nb-1", title: "Third")
@@ -223,8 +217,7 @@ struct TaskProjectionTests {
 
     @Test("Lists and a card's list from another device land; a removed list goes and its card reads as To do")
     func boardListsInbound() throws {
-        let (root, store) = try Self.store("lists-in")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("lists-in")
         try F.apply(store, [
             try F.record(.notebook, "nb-1", ["boardLists": .object([
                 "bl_web": .object(["title": .string("Blocked"), "orderKey": .string("a0"), "createdAt": SyncJSON(Int64(1_759_000_000_000))]),
@@ -248,51 +241,11 @@ struct TaskProjectionTests {
         #expect(NotebookTaskBoard.sections([orphan], lists: []).first?.tasks.map(\.id) == ["task-web"], "a card whose list went reads as To do")
     }
 
-    @Test("A dragged column saves the built-in places on the record with no title; a list moves along the whole row")
-    func boardColumnPlacesOutbound() throws {
-        let (root, store) = try Self.store("columns-out")
-        defer { try? FileManager.default.removeItem(at: root) }
-        let reading = try store.addNotebookTaskList(notebookID: "nb-1", title: "Reading")
-        try F.sendAll(store)
-        try store.moveNotebookBoardColumn("done", before: "todo", notebookID: "nb-1")
-        let rows = try store.loadNotebookTaskLists(notebookID: "nb-1")
-        #expect(NotebookTaskBoard.columnOrder(lists: rows) == [.status(.done), .status(.todo), .status(.doing), .list(reading.id)])
-        let lists = try #require(F.savedFields(try F.pending(store)["Notebook:nb-1"])?["boardLists"]?.objectValue)
-        #expect(lists["done"]?["orderKey"]?.stringValue != nil && lists["done"]?["title"] == nil, "a place has no title")
-        #expect(lists["todo"] != nil && lists["doing"] != nil)
-        #expect(lists[reading.id]?["title"] == .string("Reading"))
-
-        try store.moveNotebookTaskList(reading.id, notebookID: "nb-1", by: -1)
-        try store.moveNotebookTaskList(reading.id, notebookID: "nb-1", by: -1)
-        #expect(NotebookTaskBoard.columnOrder(lists: try store.loadNotebookTaskLists(notebookID: "nb-1"))
-                == [.status(.done), .list(reading.id), .status(.todo), .status(.doing)], "Move Left passes the built-in columns")
-        #expect(throws: KnowledgeStoreError.self) { try store.deleteNotebookTaskList("todo", notebookID: "nb-1") }
-    }
-
-    @Test("Built-in places from another device land with an empty title and order the row")
-    func boardColumnPlacesInbound() throws {
-        let (root, store) = try Self.store("columns-in")
-        defer { try? FileManager.default.removeItem(at: root) }
-        try F.apply(store, [
-            try F.record(.notebook, "nb-1", ["boardLists": .object([
-                "bl_web": .object(["title": .string("Blocked"), "orderKey": .string("a1")]),
-                "todo": .object(["orderKey": .string("a2")]),
-                "doing": .object(["orderKey": .string("a3")]),
-                "done": .object(["orderKey": .string("a0")]),
-            ])]),
-        ])
-        let rows = try store.loadNotebookTaskLists(notebookID: "nb-1")
-        #expect(rows.filter(\.isColumnPlace).map(\.title) == ["", "", ""])
-        #expect(NotebookTaskBoard.columnOrder(lists: rows) == [.status(.done), .list("bl_web"), .status(.todo), .status(.doing)])
-        #expect(try F.pending(store).isEmpty, "an applied record sends nothing back")
-    }
-
     // MARK: A card's links (schema 182)
 
     @Test("A card's links ride on its record as a map keyed by ItemRef; removing one leaves a removal")
     func cardLinksOutbound() throws {
-        let (root, store) = try Self.store("links-out")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("links-out")
         try store.saveNotebookTask(Self.task("task-1", "Gather the transfer evidence", sortOrder: 0))
         try store.addNotebookTaskLink(taskID: "task-1", target: .chat("chat-1"), at: Date(timeIntervalSinceReferenceDate: 2_000))
         try store.addNotebookTaskLink(taskID: "task-1", target: .page("art-1"), at: Date(timeIntervalSinceReferenceDate: 3_000))
@@ -315,8 +268,7 @@ struct TaskProjectionTests {
 
     @Test("Links from another device land, a removed one goes, and a card shows its own chat once")
     func cardLinksInbound() throws {
-        let (root, store) = try Self.store("links-in")
-        defer { try? FileManager.default.removeItem(at: root) }
+        let store = try Self.store("links-in")
         try F.apply(store, [
             try F.record(.task, "task-web", [
                 "kind": .string("todo"), "notebookID": .string("nb-1"), "title": .string("Review mitochondrial transfer"),

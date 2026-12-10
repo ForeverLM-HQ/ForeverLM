@@ -52,6 +52,33 @@ struct BrowserWorkspaceTests {
 
     // MARK: Addresses
 
+    @Test("Opening a link strips utm_source and preserves the rest of the address")
+    func stripsUTMSourceFromNavigation() throws {
+        let defaults = makeDefaults()
+        let workspace = BrowserWorkspace(profiles: BrowserProfileStore(defaults: defaults), defaults: defaults)
+        let url = try #require(URL(string: "https://example.org/paper?utm_source=search"))
+        let tab = workspace.openTab(url: url)
+        #expect(tab.requestedURL?.absoluteString == "https://example.org/paper")
+
+        workspace.load(
+            address: "https://example.org/paper?id=a%2fb+z&UTM_SOURCE=chat&keep&%75tm_source=x&utm_medium=ref#section",
+            in: tab
+        )
+        #expect(tab.requestedURL?.absoluteString == "https://example.org/paper?id=a%2fb+z&keep&utm_medium=ref#section")
+        #expect(tab.url == tab.requestedURL)
+    }
+
+    @Test("Link cleanup leaves clean URLs and app addresses intact")
+    func preservesOtherURLs() throws {
+        for raw in [
+            "https://example.org/paper?redirect=%2F%3Futm_source%3Dx&x=1#utm_source",
+            "foreverlm://source/paper?utm_source=chat"
+        ] {
+            let url = try #require(URL(string: raw))
+            #expect(WebLinkOpening.removingUTMSource(url) == url)
+        }
+    }
+
     @Test("A bare host becomes https, a scheme is kept, and words are a search")
     func addressResolution() {
         #expect(BrowserWorkspace.resolveAddress("chatgpt.com")?.absoluteString == "https://chatgpt.com")
@@ -292,20 +319,21 @@ struct BrowserWorkspaceTests {
 
     // MARK: Passkeys
 
-    @Test("Without the entitlement every tab's page reports its passkey calls; with it nothing is installed")
+    @Test("Passkey reporting is installed only when the entitlement is missing")
     func passkeyReportingFollowsTheEntitlement() {
         let store = BrowserProfileStore(defaults: makeDefaults())
         let reporting = BrowserWorkspace(profiles: store, answersPasskeys: false)
         let tab = reporting.openTab(url: URL(string: "https://www.amazon.com/ap/signin"))
         let scripts = reporting.webView(for: tab).configuration.userContentController.userScripts
-        #expect(scripts.count == 1)
-        #expect(scripts.first?.injectionTime == .atDocumentStart)
-        #expect(scripts.first?.isForMainFrameOnly == false)
-        #expect(scripts.first?.source == BrowserPasskeySupport.reportingScript)
+        let passkeyScripts = scripts.filter { $0.source == BrowserPasskeySupport.reportingScript }
+        #expect(passkeyScripts.count == 1)
+        #expect(passkeyScripts.first?.injectionTime == .atDocumentStart)
+        #expect(passkeyScripts.first?.isForMainFrameOnly == false)
 
         let entitled = BrowserWorkspace(profiles: store, answersPasskeys: true)
         let entitledTab = entitled.openTab(url: nil)
-        #expect(entitled.webView(for: entitledTab).configuration.userContentController.userScripts.isEmpty)
+        let entitledScripts = entitled.webView(for: entitledTab).configuration.userContentController.userScripts
+        #expect(!entitledScripts.contains { $0.source == BrowserPasskeySupport.reportingScript })
     }
 
     @Test("The reporting script wraps get and create for publicKey requests only, and posts to the workspace's handler")
@@ -401,6 +429,54 @@ struct BrowserWorkspaceTests {
     }
 
     // MARK: Page policy (shared with the reader)
+
+    @Test("An embedded viewer's generated download reaches the Browser bridge")
+    func embeddedViewerDownload() async throws {
+        let recorder = EmbeddedDownloadRecorder()
+        let world = WKContentWorld.world(name: "TestEmbeddedDownloads")
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.userContentController.add(recorder, contentWorld: world, name: BrowserBlobDownloads.name)
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: BrowserBlobDownloads.script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world
+        ))
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
+        webView.loadHTMLString("""
+        <!doctype html>
+        <iframe srcdoc="<a download='example.pdf' target='_parent'>Download</a>
+        <script>
+        const link = document.querySelector('a');
+        link.href = URL.createObjectURL(new Blob(['example'], {type: 'application/pdf'}));
+        link.addEventListener('click', event => { window.intercepted = event.defaultPrevented; });
+        </script>"></iframe>
+        """, baseURL: URL(string: "https://example.org/paper"))
+
+        let frame = "document.querySelector('iframe')?.contentWindow"
+        let link = "\(frame)?.document.querySelector('a')"
+        let deadline = ContinuousClock.now + .seconds(5)
+        while ContinuousClock.now < deadline {
+            let ready = try await webView.evaluateJavaScript("!!\(link)?.href.startsWith('blob:')") as? Bool
+            if ready == true { break }
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        let intercepted = try await webView.evaluateJavaScript("\(link)?.click(); \(frame)?.intercepted ?? false") as? Bool
+        #expect(intercepted == true)
+        while recorder.messages.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(recorder.messages.count == 1)
+        #expect(recorder.messages.first?["filename"] == "example.pdf")
+        #expect(recorder.messages.first?["url"]?.hasPrefix("blob:https://example.org/") == true)
+    }
+
+    private final class EmbeddedDownloadRecorder: NSObject, WKScriptMessageHandler {
+        var messages: [[String: String]] = []
+
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard let body = message.body as? [String: String] else { return }
+            messages.append(body)
+        }
+    }
 
     @Test("A PDF-looking link is followed, not guessed into a download")
     func pdfLookingLinkIsFollowed() {

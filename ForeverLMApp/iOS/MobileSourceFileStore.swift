@@ -32,17 +32,18 @@ actor MobileSourceFileStore {
     /// absence is not cached for the whole process lifetime.
     private var paperThumbnailMissingAt: [String: Date] = [:]
     private static let missingPaperThumbnailRetryInterval: TimeInterval = 5 * 60
-    /// Sources with no reader document this launch. A text-only book or a
-    /// PDF-backed chapter has none, and without this every chapter open would
-    /// ask for it again. Fetch *errors* are deliberately not recorded.
-    private var readerHTMLKnownMissing: Set<String> = []
+    private let cacheRoot: URL?
+
+    init(cacheRoot: URL? = nil) {
+        self.cacheRoot = cacheRoot
+    }
 
     // MARK: - Source text disk cache
 
     func cachedText(sourceID: String) -> String? {
         // V2 invalidates pre-canonical paper caches from builds where this asset
         // could contain raw PDF extraction rather than ingestion-cleaned text.
-        guard let url = try? Self.fileURL(kind: "SourceTextV2", sourceID: sourceID, fileExtension: "txt"),
+        guard let url = try? fileURL(kind: "SourceTextV2", sourceID: sourceID, fileExtension: "txt"),
               let text = try? String(contentsOf: url, encoding: .utf8),
               !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return nil
@@ -51,7 +52,7 @@ actor MobileSourceFileStore {
     }
 
     func storeText(_ text: String, sourceID: String) {
-        guard let url = try? Self.fileURL(kind: "SourceTextV2", sourceID: sourceID, fileExtension: "txt") else { return }
+        guard let url = try? fileURL(kind: "SourceTextV2", sourceID: sourceID, fileExtension: "txt") else { return }
         // Best effort: a failed cache write only costs the next launch a
         // CloudKit fetch, which is exactly where we already were.
         try? Data(text.utf8).write(to: url, options: .atomic)
@@ -102,7 +103,7 @@ actor MobileSourceFileStore {
     /// kilobytes, not megabytes. nil means there is none to show yet; the row
     /// keeps its citation-card fallback.
     func fetchPaperThumbnail(sourceID: String) async -> UIImage? {
-        guard let cacheURL = try? Self.fileURL(
+        guard let cacheURL = try? fileURL(
             kind: "PaperThumbnails",
             sourceID: sourceID,
             fileExtension: "jpg"
@@ -130,7 +131,7 @@ actor MobileSourceFileStore {
 
     /// The chapter document already on this device, if any.
     func cachedReaderHTML(sourceID: String) -> String? {
-        guard let url = try? Self.fileURL(kind: "SourceReaderHTMLV1", sourceID: sourceID, fileExtension: "html"),
+        guard let url = try? fileURL(kind: "SourceReaderHTMLV1", sourceID: sourceID, fileExtension: "html"),
               let html = try? String(contentsOf: url, encoding: .utf8),
               !html.isEmpty else {
             return nil
@@ -148,17 +149,37 @@ actor MobileSourceFileStore {
     /// book published by a Mac build that predates chapter documents, or a fetch
     /// that failed — and the reader keeps its plain-text rendering.
     func fetchReaderHTML(sourceID: String) async -> String? {
-        // The saved-offline copy first: on a plane it is the only copy, and it is
-        // the one iOS cannot purge mid-read.
-        if let saved = await MobileOfflineSourceStore.shared.savedReaderHTML(sourceID: sourceID) {
-            return saved
+        await fetchReaderHTML(sourceID: sourceID, satellites: MobileSatellites.current(), offline: .shared,
+                              pinned: MobileOfflinePins.contains(sourceID))
+    }
+
+    func fetchReaderHTML(sourceID: String, satellites: MobileSatellites?, offline: MobileOfflineSourceStore,
+                         pinned: Bool) async -> String? {
+        let saved = await offline.savedReaderHTML(sourceID: sourceID)
+        guard let satellites else { return pinned ? saved : nil }
+        guard let satellite = try? await satellites.source(sourceID, matching: { $0 == "readerHTML" }),
+              satellite.file.mime?.lowercased() == "text/html" else { return nil }
+        if let saved, saved.sha256Hex == satellite.file.hash { return saved }
+
+        // Legacy downloads stored the HTML by source ID. A newer package has its own content
+        // hash; always compare before using an older download as the illustrated reader body.
+        let html: String
+        let refreshSavedCopy: Bool
+        if let cached = cachedReaderHTML(sourceID: sourceID), cached.sha256Hex == satellite.file.hash {
+            html = cached
+            refreshSavedCopy = pinned
+        } else {
+            let holder = pinned ? MobileSatelliteHolder.source(sourceID) : nil
+            guard let data = try? await satellites.data(satellite, keepingFor: holder),
+                  let current = String(data: data, encoding: .utf8), !current.isEmpty else { return nil }
+            html = current
+            refreshSavedCopy = pinned && saved != nil
         }
-        if let cached = cachedReaderHTML(sourceID: sourceID) {
-            return cached
+        if refreshSavedCopy {
+            do { try await offline.writeReaderHTML(html, sourceID: sourceID) }
+            catch { Self.logger.error("Refreshing the saved reader document failed: \(error.localizedDescription, privacy: .public)") }
         }
-        guard !readerHTMLKnownMissing.contains(sourceID) else { return nil }
-        guard let satellites = await MobileSatellites.current() else { return nil }
-        return await satelliteReaderHTML(sourceID: sourceID, satellites: satellites)
+        return html
     }
 
     // MARK: - Book covers
@@ -168,7 +189,7 @@ actor MobileSourceFileStore {
     /// — a book that never had a cover.jpg — and the caller keeps its icon
     /// fallback. `recordName` is the Collection's id.
     func fetchBookCover(recordName: String) async -> UIImage? {
-        guard let cacheURL = try? Self.fileURL(kind: "BookCovers", sourceID: recordName, fileExtension: "jpg") else {
+        guard let cacheURL = try? fileURL(kind: "BookCovers", sourceID: recordName, fileExtension: "jpg") else {
             return nil
         }
         if FileManager.default.fileExists(atPath: cacheURL.path) {
@@ -212,25 +233,10 @@ actor MobileSourceFileStore {
         }
     }
 
-    /// The source's `readerHTML` satellite as the reader shows it: an HTML document with its images
-    /// inlined. A zipped package (§3.5.30) is not one the phone opens yet, so the reader keeps its
-    /// plain text.
-    private func satelliteReaderHTML(sourceID: String, satellites: MobileSatellites) async -> String? {
-        guard let satellite = try? await satellites.source(sourceID, matching: { $0 == "readerHTML" }) else { return nil }
-        guard satellite.file.mime?.lowercased() == "text/html" else {
-            readerHTMLKnownMissing.insert(sourceID)
-            return nil
-        }
-        let holder = MobileOfflinePins.contains(sourceID) ? MobileSatelliteHolder.source(sourceID) : nil
-        guard let data = try? await satellites.data(satellite, keepingFor: holder) else { return nil }
-        let html = String(decoding: data, as: UTF8.self)
-        return html.isEmpty ? nil : html
-    }
-
     // MARK: - Paths
 
-    private static func fileURL(kind: String, sourceID: String, fileExtension: String) throws -> URL {
-        let caches = try FileManager.default.url(
+    private func fileURL(kind: String, sourceID: String, fileExtension: String) throws -> URL {
+        let caches = try cacheRoot ?? FileManager.default.url(
             for: .cachesDirectory,
             in: .userDomainMask,
             appropriateFor: nil,

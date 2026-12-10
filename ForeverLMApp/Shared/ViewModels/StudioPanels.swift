@@ -320,9 +320,9 @@ struct StudioCenterTabGroups: Equatable {
     /// launches restore the learner's saved arrangement, and a source, a chat
     /// or a pane opened from the Space opens as a tab or beside it by the
     /// ordinary rules.
-    static let defaultLayout = StudioCenterTabGroups(groups: [
+    static let defaultLayout = reconciled(StudioCenterTabGroups(groups: [
         Group(tabs: [.artifacts, .chat, .reader, .tasks, .notepad, .sites, .browser], activeTab: .artifacts),
-    ])
+    ]))
 
     /// What the app arranges on its own never makes more than two panes: a
     /// third column makes every surface too narrow to use as the default
@@ -496,9 +496,6 @@ struct StudioCenterTabGroups: Equatable {
     func withoutShowing(_ unoffered: Set<StudioCenterTab>) -> StudioCenterTabGroups {
         guard groups.contains(where: { $0.openTabs.contains(where: unoffered.contains) }) else { return self }
         var layout = self
-        for index in layout.groups.indices {
-            layout.groups[index].openTabs.removeAll(where: unoffered.contains)
-        }
         for index in layout.groups.indices where unoffered.contains(layout.groups[index].activeTab) {
             let others = layout.groups[index].tabs.filter { !unoffered.contains($0) }
             if let shown = others.first(where: { $0 == .artifacts }) ?? others.first {
@@ -506,6 +503,11 @@ struct StudioCenterTabGroups: Equatable {
             } else {
                 layout.groups[index].tabs = []
             }
+        }
+        // Changing the active tab keeps its predecessor open. Remove hidden tabs from the
+        // strip after choosing the replacement, including a Canvas restored from a saved layout.
+        for index in layout.groups.indices {
+            layout.groups[index].openTabs.removeAll(where: unoffered.contains)
         }
         return Self.reconciled(layout)
     }
@@ -1092,10 +1094,8 @@ final class StudioWindowState: Identifiable {
         }
     }
     /// What this window's Memory pane shows: the notebooks it counts and
-    /// deals, and its section. Its opener says — the rail's Memory row every
-    /// notebook, a notebook's Studio Cards tile that notebook
-    /// (`StudioViewModel.openMemoryPane(scope:section:in:)`, `requestCardReview(scope:)`)
-    /// — and the pane's own controls change them. Presentation, like the
+    /// deals, and its section. The entry point and the pane's scope control
+    /// set them. Reopening To Check resumes its scope. Presentation, like the
     /// focus: absent from `Snapshot`, so a relaunched pane starts on every
     /// notebook's review.
     var memoryPaneScope: MemoryReviewScope = .allNotebooks
@@ -1109,6 +1109,10 @@ final class StudioWindowState: Identifiable {
     /// chat's saved cards were opened at (`openChatSavedCard`). To Check
     /// clears it when it takes it, or once it has read its cards without it.
     var memoryPaneFocusCardID: String?
+    /// To Check resumes per scope when its view is recreated in this window.
+    var memoryToCheckQueues: [MemoryReviewScope: MemoryToCheckQueue] = [:]
+    /// Decisions flushed during close must finish before a new pane reads.
+    @ObservationIgnored var memoryToCheckWrites: [UUID: Task<Void, Never>] = [:]
     /// The learner writing cards for sources, one at a time, beside the
     /// Reader (`StudioViewModel.requestWriteCards`): while set, the Memory
     /// pane shows the card being written instead of its sections.
@@ -1919,7 +1923,7 @@ enum StudioLastSessionStore {
     }
 
     static func consumeContentResumeRequest() -> Bool {
-        let requested = Preferences.value(Prefs.Studio.lastSessionResumesContent) ?? false
+        guard let requested = Preferences.value(Prefs.Studio.lastSessionResumesContent) else { return false }
         Preferences.reset(Prefs.Studio.lastSessionResumesContent)
         return requested
     }

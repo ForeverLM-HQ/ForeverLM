@@ -433,6 +433,15 @@ extension MobileWrite {
         try write(patch, in: Self.libraryKey)
     }
 
+    /// A face edit uses the same variant element as a Mac's in-place edit.
+    mutating func editCardFace(_ id: String, face: MemoryCardFaceEdit) throws {
+        let record = try card(id)
+        guard record.fields["status"]?.stringValue == "kept" else { throw MobileCardRecords.Refusal.gone }
+        var patch = RecordPatch(.card, id: id)
+        patch.changes["variants"] = .elements([MemoryCardFaceEdit.variantKey: face.variantElement(at: milliseconds)])
+        try write(patch, in: Self.libraryKey)
+    }
+
     /// "This asks something else" on a card asked in a rewording: the rewording taken out of the card's
     /// rotation on every device that reads the Card. The failed attempt that says so goes in this
     /// device's Sitting too (`recordAnswer`), as the Mac records it.

@@ -257,7 +257,7 @@ enum SettingsSearchCatalog {
                 id: "think-first",
                 title: "Think first",
                 subtitle: "Learning",
-                keywords: ["think first", "own line", "guess", "before the gist", "context", "what's open", "sees what's open", "add what's open"],
+                keywords: ["think first", "own line", "guess", "before the gist", "context", "what's open", "sees what's open", "open items"],
                 destination: .learning,
                 icon: "lightbulb.fill",
                 tint: .yellow

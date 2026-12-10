@@ -143,8 +143,8 @@ struct MemoryCardSittingTests {
         #expect(!dealtAgain, "every card there has been written")
     }
 
-    @Test("A card's back opens on an answer, typed or said, or on Show Answer, which the learner grades either way")
-    func backOpensOnAnAnswerOrShowAnswer() {
+    @Test("An attempt lets the learner grade the card, and Show Answer reveals the back")
+    func anAttemptOrRevealAllowsGrading() {
         let cards = ["a", "b", "c"].map { MemoryCardSitting.Card(itemID: $0, prompt: "Q \($0)", back: "A \($0)") }
         var sitting = MemoryCardSitting(key: "k", kind: .today, cards: cards)
         // A blank answer opens nothing; Show Answer is the flip.
@@ -160,8 +160,9 @@ struct MemoryCardSittingTests {
         #expect(checked)
         #expect(sitting.isAnswerShown)
         #expect(sitting.attempt == "The answer, said back")
+        #expect(!sitting.isBackVisible)
         let secondGo = sitting.showAnswer(attempt: "A second go")
-        #expect(!secondGo, "the back is already open")
+        #expect(!secondGo, "an attempt is already submitted")
         #expect(sitting.attempt == "The answer, said back")
         let first = sitting.answer(remembered: true)
         #expect(first?.remembered == true)
@@ -171,6 +172,7 @@ struct MemoryCardSittingTests {
         // learner's own grade stands, Remembered as well as Forgot.
         sitting.showAnswerUnanswered()
         #expect(sitting.isAnswerShown)
+        #expect(sitting.isBackVisible)
         #expect(sitting.attempt == nil)
         let flippedRemembered = sitting.answer(remembered: true)
         #expect(flippedRemembered?.remembered == true)

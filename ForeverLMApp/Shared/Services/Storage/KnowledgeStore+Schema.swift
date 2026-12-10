@@ -67,49 +67,62 @@ extension KnowledgeStore {
     /// Migrates the store to `schemaVersion` from `minimumMigratableSchemaVersion` or later, or creates
     /// it there.
     func createSchema() throws {
-        var currentVersion: Int32 = 0
-        try query("PRAGMA user_version") { stmt in
-            currentVersion = sqlite3_column_int(stmt, 0)
+        func userVersion() throws -> Int32 {
+            var version: Int32 = 0
+            try query("PRAGMA user_version") { version = sqlite3_column_int($0, 0) }
+            return version
         }
-        guard currentVersion != Self.schemaVersion else {
+        func hasApplicationSchema() throws -> Bool {
+            try scalarInteger("""
+                SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name NOT GLOB 'sqlite_*')
+                    OR (SELECT application_id FROM pragma_application_id) != 0
+                """) == 1
+        }
+        let observedVersion = try userVersion()
+        guard observedVersion != Self.schemaVersion else {
             try reconcileSourceProjectionView()
             return
         }
-
-        var hasApplicationTables = false
-        try query("""
-            SELECT EXISTS(
-                SELECT 1
-                FROM sqlite_master
-                WHERE type = 'table'
-                  AND name NOT LIKE 'sqlite_%'
-            )
-        """) { stmt in
-            hasApplicationTables = sqlite3_column_int(stmt, 0) != 0
+        // Journal mode is persistent and SQLite changes it outside a transaction. Commit the first
+        // table and the version together so an interrupted first open can start again on its own.
+        if observedVersion == 0 {
+            let deadline = ContinuousClock.now + .seconds(10)
+            while try !hasApplicationSchema(), try userVersion() == 0 {
+                do {
+                    try exec("PRAGMA journal_mode = WAL")
+                    break
+                } catch {
+                    // Concurrent journal upgrades hold read locks that cannot both become exclusive.
+                    // SQLite returns BUSY immediately for that conflict, bypassing its busy timeout.
+                    // Wait for the writer normally, then check whether it installed a library.
+                    guard sqlite3_errcode(db) == SQLITE_BUSY, ContinuousClock.now < deadline else { throw error }
+                    try exec("BEGIN IMMEDIATE; ROLLBACK")
+                }
+            }
+        }
+        try exec("BEGIN IMMEDIATE")
+        var needsRollback = true
+        defer { if needsRollback { try? exec("ROLLBACK") } }
+        // An opener in another process may have finished while this connection waited for the lock.
+        let currentVersion = try userVersion()
+        if currentVersion == Self.schemaVersion {
+            try exec("COMMIT")
+            needsRollback = false
+            try reconcileSourceProjectionView()
+            return
         }
         guard currentVersion <= Self.schemaVersion else {
             throw KnowledgeStoreError.invalidData(
                 "Knowledge database schema version \(currentVersion) is newer than this build supports (\(Self.schemaVersion)). Update ForeverLM before opening this database."
             )
         }
-        let isFreshDatabase = currentVersion == 0 && !hasApplicationTables
+        let isFreshDatabase = try currentVersion == 0 && !hasApplicationSchema()
         guard isFreshDatabase || currentVersion >= Self.minimumMigratableSchemaVersion else {
             throw KnowledgeStoreError.invalidData(
                 "Knowledge database schema version \(currentVersion) is older than this build migrates (\(Self.minimumMigratableSchemaVersion)). Open it with ForeverLM 0.208.0 (build 288) or earlier first."
             )
         }
         let isMigration = !isFreshDatabase
-
-        var migrationNeedsRollback = false
-        if isMigration {
-            try exec("BEGIN IMMEDIATE")
-            migrationNeedsRollback = true
-        }
-        defer {
-            if migrationNeedsRollback {
-                try? exec("ROLLBACK")
-            }
-        }
 
         // A version that adds a column to an existing table adds it in its own
         // step below, before anything reads it; a new table comes from the
@@ -180,18 +193,14 @@ extension KnowledgeStore {
             // table before the version stamp commits. The transaction then rolls
             // back completely instead of leaving a half-migrated store.
             try query("SELECT * FROM source_projection LIMIT 0") { _ in }
-        } else {
-            // WAL is persistent database configuration, so set it once for a new
-            // database rather than issuing journal-mode writes on every launch.
-            try exec("PRAGMA journal_mode = WAL")
         }
 
         // The version is the last write in the migration transaction. A failure
         // anywhere above leaves the old version and schema intact.
         try exec("PRAGMA user_version = \(Self.schemaVersion)")
+        try exec("COMMIT")
+        needsRollback = false
         if isMigration {
-            try exec("COMMIT")
-            migrationNeedsRollback = false
             logger.notice(
                 "Migrated knowledge database schema from \(currentVersion) to \(Self.schemaVersion)"
             )

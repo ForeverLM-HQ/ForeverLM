@@ -88,7 +88,9 @@ struct ChatCodeTests {
         #expect(throws: ChatCode.RequestError.notInstallable("git+https://example.org/x.git")) {
             try ChatCode.parse(["code": "x", "packages": ["git+https://example.org/x.git"]])
         }
-        let many = (0...ChatCode.maxPackages).map { "pkg\($0)" }
+        let many = Array(ChatCode.installablePackages.sorted().prefix(ChatCode.maxPackages + 1))
+        let atLimit = Array(many.prefix(ChatCode.maxPackages))
+        #expect(try ChatCode.parse(["code": "x", "packages": atLimit]).packages == atLimit)
         #expect(throws: ChatCode.RequestError.tooManyPackages) {
             try ChatCode.parse(["code": "x", "packages": many])
         }

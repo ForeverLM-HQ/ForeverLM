@@ -481,7 +481,8 @@ extension ReviewSessionManager {
                     sourceID: sourceID,
                     filePath: path,
                     figures: figures,
-                    query: query ?? ""
+                    query: query ?? "",
+                    pageCrop: page == nil ? nil : crop
                 ))
             } catch let failure as SourceImageCatalog.Failure {
                 return .failure(failure)
@@ -1012,8 +1013,18 @@ extension ReviewSessionManager {
         sourceID: String,
         filePath: String,
         figures: [PaperFigureRecord],
-        query: String
+        query: String,
+        pageCrop: PaperFigureRect? = nil
     ) -> [SourceImageEntry] {
+        if let pageCrop {
+            return entries.map { entry in
+                guard case .page = entry.reference.location else { return entry }
+                return SourceImageEntry(
+                    reference: SourceImageReference(sourceID: sourceID, location: entry.reference.location, crop: pageCrop),
+                    caption: entry.caption, context: entry.context
+                )
+            }
+        }
         guard !figures.isEmpty,
               entries.contains(where: { if case .page = $0.reference.location { true } else { false } })
         else { return entries }

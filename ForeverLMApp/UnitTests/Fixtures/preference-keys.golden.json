@@ -2301,6 +2301,12 @@
       "traits": []
     },
     {
+      "name": "voiceMode.resume",
+      "reason": "which saved voice chat this device offers to resume",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "voiceMode.voice",
       "scope": "account",
       "synced": true,

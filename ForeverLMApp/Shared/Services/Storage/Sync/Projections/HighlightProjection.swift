@@ -196,3 +196,61 @@ struct HighlightProjection: RecordProjection {
         try connection.execute("DELETE FROM source_highlights WHERE highlight_id = ?", [.text(record.wireID)])
     }
 }
+
+extension KnowledgeStore {
+    /// Schema 180 set follow_up_at before the old highlight outbox trigger could watch that column.
+    /// Walk the primary key in bounded pages. Already upgraded replicas use the same pass, including
+    /// after an interrupted launch. The pass never infers a flag from a highlight's current color.
+    func repairMigratedHighlightFlags(limit: Int = 50) throws -> Bool {
+        precondition(limit > 0)
+        let pass = "repair.highlightFollowUp.1"
+        guard try !SeedCursors.isDone(pass, in: self) else { return false }
+
+        var hasMore = false
+        try inDerivationTransaction { store in
+            let state = try SeedCursors.load(pass, in: store)
+            guard state.completedAt == nil else { return }
+            var lastID = state.cursor
+            var count = 0
+            try store.query("""
+                SELECT highlight_id, follow_up_at = created_at FROM source_highlights
+                WHERE highlight_id > ? ORDER BY highlight_id LIMIT ?
+                """, [.text(state.cursor ?? ""), .integer(Int64(limit))]) { row in
+                guard let id = row.text(0) else { return }
+                count += 1
+                lastID = id
+                if row.integer(1) == 1 { try store.enqueueMigratedHighlightFlag(id) }
+            }
+            hasMore = count == limit
+            let now = Date()
+            try SeedCursors.save(pass, cursor: lastID, completedAt: hasMore ? nil : now.timeIntervalSinceReferenceDate,
+                                 now: now, in: store)
+        }
+        return hasMore
+    }
+
+    private func enqueueMigratedHighlightFlag(_ id: String) throws {
+        guard let record = try replica.record(zoneKey: PrivateSyncZones.libraryKey, recordType: SyncRecordType.highlight.rawValue, wireID: id),
+              var row = try HighlightRow.load(id, connection: self), let flaggedAt = row.followUpAt else { return }
+        let acknowledged = try SyncEnvelope(storedPayload: record.payload)
+        // Until build 329 (2026-11-25), a refs write could only edit citations or a publication update.
+        // From that release a missing flag in a newly stamped refs may also be an intentional clear.
+        // Neither the old replica nor its local migration retained a tombstone for that nested value.
+        let firstFollowUpReleaseDay: Int64 = 1_795_564_800_000 // 2026-11-25 00:00 UTC
+        if case .value(let stamp)? = acknowledged.stamps["refs"], stamp.milliseconds >= firstFollowUpReleaseDay { return }
+
+        // The outbox diffs the entire projected row. Queue it only when the sole difference is the
+        // migrated flag, preserving later edits, later flags, and fields of refs this build cannot read.
+        row.followUpAt = nil
+        let beforeMigration = HighlightProjection.encodeRows(row)
+        guard beforeMigration.allSatisfy({ field, value in
+            SyncEnvelope.sameWireValue(acknowledged.fields[field] ?? .null, value)
+        }) else { return }
+
+        try execute("""
+            INSERT INTO ck_outbox_fields (source_table, local_key, column, dirty_at)
+            VALUES ('source_highlights', ?, 'follow_up_at', ?)
+            ON CONFLICT(source_table, local_key, column) DO NOTHING
+            """, [.text(id), .real(Date(timeIntervalSince1970: flaggedAt).timeIntervalSinceReferenceDate)])
+    }
+}

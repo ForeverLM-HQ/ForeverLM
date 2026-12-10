@@ -564,20 +564,38 @@ enum CardPictures {
     /// does not point at yet. A card whose record is not in the replica yet waits for it: the pointer goes onto
     /// a held version.
     static func unpublished(connection: SQLiteConnection) throws -> [(cardID: String, targets: [String])] {
-        var rows: [(cardID: String, json: String)] = []
+        var rows: [(cardID: String, json: String, variants: String?)] = []
         try connection.query("""
-            SELECT card_id, COALESCE(kept_json, draft_json, '') FROM memory_card_states
-            WHERE status IN ('draft', 'kept') AND COALESCE(kept_json, draft_json, '') LIKE '%foreverlm://image/%'
+            SELECT card_id, COALESCE(kept_json, draft_json, ''), variants_json FROM memory_card_states
+            WHERE status IN ('draft', 'kept')
+              AND (COALESCE(kept_json, draft_json, '') LIKE '%foreverlm://image/%'
+                   OR variants_json LIKE '%foreverlm://image/%')
             ORDER BY COALESCE(drafted_at, 0) DESC, card_id
         """, []) { row in
-            if let id = row.text(0), let json = row.text(1) { rows.append((id, json)) }
+            if let id = row.text(0), let json = row.text(1) { rows.append((id, json, row.text(2))) }
         }
         let replica = ReplicaStore(connection: connection)
         var cards: [(cardID: String, targets: [String])] = []
         for row in rows {
-            let wanted = targets(inFaceJSON: row.json).filter { target in
+            let face = try? SyncJSON(parsing: Data(row.json.utf8))
+            let rubric = face?["rubric"]?.stringValue.flatMap { try? SyncJSON(parsing: Data($0.utf8)) }
+            let variants = row.variants.flatMap { try? SyncJSON(parsing: Data($0.utf8)) }
+            let edit = MemoryCardFaceEdit(variantElement: variants?[MemoryCardFaceEdit.variantKey])
+            let picture: MemoryCardImage?
+            if let edit {
+                picture = (edit.frontImages + edit.backImages).occludedPicture
+            } else {
+                let face = rubric?[MemoryCard.cardKey]
+                let front = face?[MemoryCard.frontImagesKey]?.arrayValue ?? []
+                let back = face?[MemoryCard.backImagesKey]?.arrayValue ?? []
+                picture = (front + back).compactMap(MemoryCardImage.readSync).occludedPicture
+            }
+            var wanted = targets(inFaceJSON: row.json).filter { target in
                 MemoryCardImage(target: target).map(CardPictureKey.isPublished) ?? false
             }
+            // The browser needs a raster even for a masked PDF crop, whose
+            // pixels it cannot draw with the browser's native PDF viewer.
+            if let picture, !wanted.contains(picture.target) { wanted.append(picture.target) }
             guard !wanted.isEmpty,
                   let record = try replica.record(zoneKey: PrivateSyncZones.libraryKey, recordType: SyncRecordType.card.rawValue, wireID: row.cardID),
                   let envelope = try? SyncEnvelope(storedPayload: record.payload) else { continue }

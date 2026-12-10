@@ -298,11 +298,11 @@ struct SpeechDirectoryTests {
             try Self.options().map(\.id)
         }
         #expect(ids == [
-            ArticleSpeechCatalog.openAIRealtimeModelID, // BYOK: $0 to the learner
             "heygen/heygen-voice-1-turbo:free",     // Free
             "fish-audio/s2.1-pro",                  // $15 / 1M UTF-8 bytes
             "deepgram/aura-2",                      // $30 / 1M characters
             "google/gemini-3.1-flash-tts-preview",  // tokens: no per-character rate
+            ArticleSpeechCatalog.openAIRealtimeModelID, // OpenAI bills the learner's key in tokens
             "acme/new-voice",                       // unpriced
         ])
     }

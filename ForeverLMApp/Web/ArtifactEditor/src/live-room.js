@@ -117,8 +117,7 @@ export class LiveRoom {
     this.fragment = this.doc.getXmlFragment('prosemirror')
     this.awareness = new awarenessProtocol.Awareness(this.doc)
     this.awareness.setLocalStateField('user', { name: user.name, color: user.color })
-    this.savedFingerprints = new Map()
-    this.knownTexts = new Map()
+    this.savedFingerprints = new Set()
     this.epoch = null
     this.synced = false
     this.closed = false
@@ -233,7 +232,6 @@ export class LiveRoom {
   /// it coming back is known as the room's own.
   noteSaved(markdown) {
     const fingerprint = bodyFingerprint(markdown)
-    this.rememberText(markdown)
     this.rememberSaved(fingerprint)
     this.sendMessage(LiveMessage.saved, textEncoder.encode(fingerprint))
   }
@@ -242,33 +240,9 @@ export class LiveRoom {
     return this.savedFingerprints.has(bodyFingerprint(markdown))
   }
 
-  /// A body whose words this member knows (one its host saved or handed it),
-  /// kept as the base a change from outside the room is merged against.
-  rememberText(markdown) {
-    const text = String(markdown ?? '')
-    const fingerprint = bodyFingerprint(text)
-    this.knownTexts.delete(fingerprint)
-    this.knownTexts.set(fingerprint, text)
-    while (this.knownTexts.size > 16) this.knownTexts.delete(this.knownTexts.keys().next().value)
-  }
-
-  /// The newest body the room saved whose words this member knows, or null.
-  latestKnownSaved() {
-    let latest = null
-    let latestAt = -1
-    for (const [fingerprint, text] of this.knownTexts) {
-      const at = this.savedFingerprints.get(fingerprint)
-      if (at != null && at >= latestAt) {
-        latest = text
-        latestAt = at
-      }
-    }
-    return latest
-  }
-
   rememberSaved(fingerprint) {
     this.savedFingerprints.delete(fingerprint)
-    this.savedFingerprints.set(fingerprint, Date.now())
+    this.savedFingerprints.add(fingerprint)
     while (this.savedFingerprints.size > 256) this.savedFingerprints.delete(this.savedFingerprints.keys().next().value)
   }
 

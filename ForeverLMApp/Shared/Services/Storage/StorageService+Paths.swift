@@ -278,9 +278,15 @@ extension StorageService {
             guard let suffix = homeRelativeRootSuffix(root) else { continue }
             let suffixComponents = suffix.split(separator: "/", omittingEmptySubsequences: true)
             guard foreignComponents.count > suffixComponents.count else { continue }
-            let rootMatches = zip(suffixComponents, foreignComponents).allSatisfy { expected, actual in
-                expected == actual
-                    || (isLibraryRootFolderName(String(expected)) && isLibraryRootFolderName(String(actual)))
+            let rootMatches = suffixComponents.indices.allSatisfy { index in
+                let actual = foreignComponents[index]
+                if suffixComponents[index] == actual { return true }
+                // An isolated Dev instance can name its profile freely. Only its
+                // profile slot may stand for a different Mac's known product name.
+                guard index > 0, suffixComponents[index] == ForeverLMRuntimeIdentity.productFolderName else { return false }
+                let parent = suffixComponents[index - 1]
+                return (parent == "Application Support" || parent == "Documents")
+                    && isLibraryRootFolderName(String(actual))
             }
             if rootMatches {
                 return foreignComponents[suffixComponents.count...].joined(separator: "/")

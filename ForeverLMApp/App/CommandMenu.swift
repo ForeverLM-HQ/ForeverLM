@@ -430,7 +430,6 @@ struct CommandMenuPanel: View {
     @State private var sourceHitsQuery = ""
     @State private var isSearchingSources = false
     @State private var keyMonitor: Any?
-    @FocusState private var fieldFocused: Bool
 
     private var trimmedQuery: String {
         query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -442,11 +441,8 @@ struct CommandMenuPanel: View {
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass")
                     .foregroundStyle(.secondary)
-                TextField("Search chats or run a command", text: $query)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 15))
-                    .focused($fieldFocused)
-                    .accessibilityIdentifier("commandMenu.field")
+                CommandMenuSearchField(text: $query)
+                    .frame(maxWidth: .infinity)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
@@ -472,6 +468,7 @@ struct CommandMenuPanel: View {
                                     CommandMenuRow(command: command, isSelected: command.id == selectedID)
                                         .id(command.id)
                                         .onTapGesture { perform(command) }
+                                        .accessibilityAction { perform(command) }
                                         .onHover { if $0 { selectedID = command.id } }
                                 }
                             }
@@ -494,7 +491,6 @@ struct CommandMenuPanel: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Command menu")
         .onAppear {
-            fieldFocused = true
             selectedID = currentSections.first?.commands.first?.id
             installKeyMonitor()
         }
@@ -640,6 +636,56 @@ struct CommandMenuPanel: View {
     }
 }
 
+/// An overlay shares the Studio window's responder chain with its selected tab.
+/// Acquire the field editor when AppKit has attached this field to that window.
+private struct CommandMenuSearchField: NSViewRepresentable {
+    @Binding var text: String
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field()
+        let label = "Search chats or run a command"
+        field.placeholderString = label
+        field.setAccessibilityLabel(label)
+        field.setAccessibilityIdentifier("commandMenu.field")
+        field.font = .systemFont(ofSize: 15)
+        field.isEditable = true
+        field.isSelectable = true
+        field.isBordered = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.lineBreakMode = .byTruncatingTail
+        field.cell?.usesSingleLineMode = true
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.delegate = field
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        field.onChange = { text = $0 }
+        if field.stringValue != text { field.stringValue = text }
+    }
+
+    final class Field: NSTextField, NSTextFieldDelegate {
+        var onChange: ((String) -> Void)?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window else { return }
+            // Finish the overlay's insertion and its SwiftUI focus updates first.
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window,
+                      !self.isHiddenOrHasHiddenAncestor else { return }
+                window.makeFirstResponder(self)
+            }
+        }
+
+        func controlTextDidChange(_ notification: Notification) {
+            onChange?(stringValue)
+        }
+    }
+}
+
 private struct CommandMenuRow: View {
     let command: ShellCommand
     let isSelected: Bool
@@ -674,7 +720,10 @@ private struct CommandMenuRow: View {
         )
         .padding(.horizontal, 6)
         .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityIdentifier("commandMenu.\(command.id)")
+        .accessibilityLabel(Text(command.title))
+        .accessibilityValue(Text([command.subtitle, command.keys.first?.display ?? ""].filter { !$0.isEmpty }.joined(separator: ", ")))
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
     }
 }

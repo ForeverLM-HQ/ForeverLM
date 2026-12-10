@@ -755,7 +755,7 @@ extension ReviewSessionManager {
                     ],
                     "crop": [
                         "type": "object",
-                        "description": "Zoom in on part of one slide or frame: fractions of the picture from its top-left corner, each between 0 and 1. Look at the uncropped picture first, then crop to the part that matters.",
+                        "description": "Zoom in on one PDF page, slide or frame. Coordinates are fractions from the top left of the full page, slide or frame before any automatic crop. For a PDF, also pass page.",
                         "properties": [
                             "x": ["type": "number"],
                             "y": ["type": "number"],

@@ -22,7 +22,7 @@ enum MobileRealtimeVoice {
             readQuizStyle: { await MobileQuizStyle.read() }
         )
         controller.onFinished = { finished in
-            save(finished)
+            await save(finished)
         }
         return controller
     }()
@@ -77,17 +77,24 @@ enum MobileRealtimeVoice {
         source: MobileCloudSource,
         notebook: MobileCloudNotebook?,
         opening: RealtimeVoiceOpening,
-        inCar: Bool = false
+        inCar: Bool = false,
+        resuming resume: RealtimeVoiceResume? = nil
     ) async {
-        if await offersVoiceChoice(then: { await start(source: source, notebook: notebook, opening: opening) }) { return }
-        await prepareToTalk(inCar: inCar)
+        if resume == nil, await offersVoiceChoice(then: { await start(source: source, notebook: notebook, opening: opening) }) { return }
+        guard prepareToTalk(inCar: inCar) else { return }
         currentSource = source
-        currentNotebookID = notebook?.id
+        currentNotebookID = resume?.notebookID ?? notebook?.id
         let id = source.id
         let title = source.title
         let sourceType = source.sourceType
         let byline = source.citationSubtitle
-        await controller.start(title: title, opening: opening) {
+        let resumeContext: (@Sendable () async throws -> String)?
+        if let resume {
+            resumeContext = { try await loadResumeContext(resume) }
+        } else {
+            resumeContext = nil
+        }
+        await controller.start(title: title, opening: opening, resumeContext: resumeContext) {
             let text = try await MobileCloudSourceTextStore.shared.loadSourceText(sourceID: id)
             return RealtimeVoiceSource(
                 id: id,
@@ -108,25 +115,60 @@ enum MobileRealtimeVoice {
     static func startAssistant(
         setting: RealtimeVoiceAssistant.Setting,
         returningFrom narration: RealtimeVoiceAssistant.NarrationReturn? = nil,
-        voiceChangedTo newVoice: String? = nil
+        voiceChangedTo newVoice: String? = nil,
+        resuming resume: RealtimeVoiceResume? = nil
     ) async {
-        if setting == .phone, narration == nil, newVoice == nil,
+        if setting == .phone, narration == nil, newVoice == nil, resume == nil,
            await offersVoiceChoice(then: { await startAssistant(setting: setting) }) { return }
         // Saved as CarPlay's only when CarPlay is on: a drive started from
         // Talk in the Car (a Tesla) is the phone's.
-        await prepareToTalk(inCar: setting == .car && isCarConnected)
+        guard prepareToTalk(inCar: setting == .car && isCarConnected) else { return }
         currentSource = nil
         currentNotebookID = nil
         await controller.start(
             title: RealtimeVoiceAssistant.title,
-            status: "Getting your day together…"
+            status: resume == nil ? "Getting your day together…" : "Picking up the conversation…"
         ) {
-            await MobileRealtimeAssistant.brief(
+            let brief = await MobileRealtimeAssistant.brief(
                 setting: setting,
                 returningFrom: narration,
                 voiceChangedTo: newVoice
             )
+            guard let resume else { return brief }
+            let context = try await loadResumeContext(resume)
+            return try brief.resuming(with: context, opening: .talk)
         }
+    }
+
+    static func resume(_ resume: RealtimeVoiceResume) async {
+        guard !controller.isActive else { return }
+        guard let sourceID = resume.sourceID else {
+            await startAssistant(setting: .phone, resuming: resume)
+            return
+        }
+        let sources = await MobileCloudSourceCatalog.shared.currentSources(ids: [sourceID])
+        if let source = sources.first {
+            await start(source: source, notebook: nil, opening: resume.opening, resuming: resume)
+        } else {
+            guard prepareToTalk() else { return }
+            currentSource = nil
+            await controller.start(title: "Voice", status: "Picking up the conversation…") {
+                throw RealtimeVoiceResume.Unavailable.source
+            }
+        }
+    }
+
+    private nonisolated static func loadResumeContext(_ resume: RealtimeVoiceResume) async throws -> String {
+        // Voice chats are private. Read the saved row directly even if the
+        // catalog's chat index has not yet caught up with the write.
+        guard let turns = await MobileCloudSourceCatalog.shared.currentChatTranscriptTurns(
+            sessionID: resume.sessionID, zoneKey: MobileProjection.libraryKey
+        ) else {
+            throw RealtimeVoiceResume.Unavailable.chat
+        }
+        return RealtimeVoiceResume.context(from: turns.map {
+            ($0.role == .user ? .learner : .tutor, $0.content)
+        })
     }
 
     /// Review by Voice: today's cards in the card review's scope, asked and
@@ -134,7 +176,7 @@ enum MobileRealtimeVoice {
     /// notebook the review is narrowed to.
     static func startCardReview(scope: MemoryReviewScope, scopeTitle: String, inCar: Bool = false) async {
         if await offersVoiceChoice(then: { await startCardReview(scope: scope, scopeTitle: scopeTitle) }) { return }
-        await prepareToTalk(inCar: inCar)
+        guard prepareToTalk(inCar: inCar) else { return }
         currentSource = nil
         if case .notebook(let notebookID) = scope {
             currentNotebookID = notebookID
@@ -153,7 +195,7 @@ enum MobileRealtimeVoice {
     /// changed or skipped on the learner's word (`MobileRealtimeCardsToCheck`).
     static func startCardsToCheck(scope: MemoryReviewScope, scopeTitle: String) async {
         if await offersVoiceChoice(then: { await startCardsToCheck(scope: scope, scopeTitle: scopeTitle) }) { return }
-        await prepareToTalk()
+        guard prepareToTalk() else { return }
         currentSource = nil
         if case .notebook(let notebookID) = scope {
             currentNotebookID = notebookID
@@ -172,7 +214,7 @@ enum MobileRealtimeVoice {
     /// out loud (`MobileRealtimeMemoryCheck`). The review half is saved on
     /// the day's review as it goes, so it is not filed again as a voice chat.
     static func startMemoryCheck() async {
-        await prepareToTalk()
+        guard prepareToTalk() else { return }
         currentSource = nil
         currentNotebookID = nil
         await controller.start(
@@ -197,17 +239,16 @@ enum MobileRealtimeVoice {
     /// The running Memory Check's tools, which save its last turn when it ends.
     static var memoryCheck: MobileRealtimeMemoryCheck.Toolbox?
 
-    private static func prepareToTalk(inCar: Bool = false) async {
+    private static func prepareToTalk(inCar: Bool = false) -> Bool {
+        guard controller.phase == .idle || controller.phase == .failed else { return false }
         // A narration playing under the conversation would talk over it.
         let player = MobileAudioReviewViewModel.shared
         if player.isPlaying { player.togglePlayback() }
         // A conversation takes the audio back from a narration voice started.
         player.voiceListen = nil
-        // The controller turns a start away while a conversation is running,
-        // and that conversation keeps the place it was started in.
-        if controller.phase == .idle || controller.phase == .failed {
-            startedInCar = inCar
-        }
+        startedInCar = inCar
+        RealtimeVoiceResume.pending = nil
+        return true
     }
 
     static var contextItem: VoiceContextItem? {
@@ -227,7 +268,7 @@ enum MobileRealtimeVoice {
     /// tutor graded (`record_answer`) are saved as a hands-free review's are:
     /// each exchange with what the learner said and its score, the mean as
     /// the session's score, and each gap.
-    private static func save(_ finished: RealtimeVoiceController.Finished) {
+    private static func save(_ finished: RealtimeVoiceController.Finished) async {
         if let check = memoryCheck, finished.title == RealtimeVoiceMemoryCheck.title {
             memoryCheck = nil
             // Taken now: the next conversation starts a new transcript.
@@ -297,12 +338,17 @@ enum MobileRealtimeVoice {
         // A graded voice review is a review of its sources, as a hands-free
         // one is: each is logged reviewed and its Schedule placement completed.
         let reviewed = result.overallScore == nil ? [] : finished.sourceIDs
-        Task {
-            do {
-                try await MobileReviewSessionRecorder.shared.record(result, reviewedSourceIDs: reviewed)
-            } catch {
-                logger.error("Voice chat not saved: \(error.localizedDescription, privacy: .public)")
+        do {
+            try await MobileReviewSessionRecorder.shared.record(result, reviewedSourceIDs: reviewed)
+            let isSourceTalk = finished.source != nil && (controller.opening == .talk || controller.opening == .gym)
+            if finished.offerResume, !inCar, isAssistant || isSourceTalk {
+                RealtimeVoiceResume.pending = RealtimeVoiceResume(
+                    sessionID: result.sessionID, sourceID: finished.source?.id,
+                    notebookID: result.goalID, opening: controller.opening
+                )
             }
+        } catch {
+            logger.error("Voice chat not saved: \(error.localizedDescription, privacy: .public)")
         }
     }
 }
@@ -319,6 +365,11 @@ enum MobileRealtimeVoicePick {
     /// The pick this phone last saw, kept beside the account row.
     static var lastSeen: String? {
         MobileAccountStringCopy.lastSeen(key)
+    }
+
+    static func save(_ voice: String) async throws {
+        try await MobileModelPreferenceStore.shared.set(voice, for: key)
+        remember(voice)
     }
 
     static func remember(_ voice: String?) {

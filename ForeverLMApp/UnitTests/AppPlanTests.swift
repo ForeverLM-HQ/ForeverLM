@@ -67,8 +67,10 @@ struct AppPlanTests {
         #expect(EarlyUserDealOffer.welcomeLine(access: access) == "ForeverLM is free, MCP included.")
         #expect(EarlyUserDealOffer.welcomeLine(access: nil) == "Free to start, then pay once. No monthly subscription!")
         #expect(EarlyUserDealOffer.freeTitle == "MCP is free")
-        let selling = ManagedAI.AppAccess(state: .freeDays, prices: .init(onceCents: 1900), freeDaysTotal: 30)
-        #expect(EarlyUserDealOffer.welcomeLine(access: selling) == "7 day free trial, then one-time $19. No monthly subscription!")
+        for days in [7, 30] {
+            let selling = ManagedAI.AppAccess(state: .freeDays, prices: .init(onceCents: 1900), freeDaysTotal: days)
+            #expect(EarlyUserDealOffer.welcomeLine(access: selling) == "\(days) day free trial, then one-time $19. No monthly subscription!")
+        }
         for text in [EarlyUserDealOffer.freeWelcomeLine, EarlyUserDealOffer.freeTitle] {
             #expect(!text.contains("$"))
             #expect(!text.contains("—"))
@@ -101,9 +103,10 @@ struct AppPlanTests {
         #expect(old.filling(.init(unlocked: nil, freeUntil: nil)).state == .freeDays)
         // A state this build does not know reads as the free days and never
         // locks; free_week, the first build's name for them, is one such.
-        for raw in ["paused", "free_week"] {
+        for raw in ["paused", "free_week", "family"] {
             let unknown = try decode(#"{"app_state":"\#(raw)","unlocked":true}"#)
             #expect(unknown.state == .freeDays, "\(raw)")
+            #expect(!unknown.isPaid, "\(raw)")
             #expect(!unknown.isLocked(at: now), "\(raw)")
         }
         #expect(ManagedAI.AppAccess.State(serverValue: nil) == .freeDays)
@@ -180,7 +183,6 @@ struct AppPlanTests {
             #"{"app_state":"paid_once","unlocked":true,"free_until":"2026-10-01T00:00:00Z"}"#,
             #"{"app_state":"monthly","plan":"monthly","unlocked":true,"free_until":"2026-10-01T00:00:00Z"}"#,
             #"{"app_state":"comped","unlocked":true}"#,
-            #"{"app_state":"family","unlocked":true}"#,
         ] {
             let paid = try decode(json)
             #expect(paid.isPaid)
@@ -284,7 +286,8 @@ struct AppPlanTests {
             #expect(!text.localizedCaseInsensitiveContains("lifetime"))
             #expect(!text.localizedCaseInsensitiveContains("for life"))
             #expect(!text.contains("Pro"))
-            #expect(!text.localizedCaseInsensitiveContains("month"), "nothing compares the deal with a monthly price: \(text)")
+            let priceCopy = text.replacingOccurrences(of: "no monthly subscription", with: "", options: .caseInsensitive)
+            #expect(!priceCopy.localizedCaseInsensitiveContains("month"), "nothing compares the deal with a monthly price: \(text)")
             #expect(!text.localizedCaseInsensitiveContains("week"), "\(text)")
         }
     }

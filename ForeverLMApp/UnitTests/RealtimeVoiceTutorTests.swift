@@ -8,6 +8,32 @@ import Testing
 /// conversation is saved and resumed, and how server events are read.
 @Suite("Realtime voice tutor")
 struct RealtimeVoiceTutorTests {
+    @Test("A saved call resumes in order and distinguishes missing speech from typed replies")
+    func savedCallContext() throws {
+        let context = RealtimeVoiceResume.context(from: [
+            (.tutor, RealtimeExchangeLedger.openConversationQuestion),
+            (.learner, RealtimeVoiceTurn.spokenMark),
+            (.tutor, "We were discussing cristae."),
+            (.learner, "How do they form?"),
+        ])
+        #expect(context == "Learner: [Spoke aloud]\nForeverLM: We were discussing cristae.\nLearner: How do they form?")
+
+        let original = RealtimeVoiceBrief.source(source(text: "Mitochondrial membranes."), opening: .talk)
+        let resumed = try original.resuming(with: context, opening: .talk)
+        #expect(resumed.kickoff != original.kickoff)
+        #expect(resumed.instructions.hasPrefix(original.instructions))
+        #expect(resumed.instructions.hasSuffix(context))
+        #expect(resumed.source == original.source)
+    }
+
+    @Test("Only a bounded tail of a saved call is given to the new session")
+    func savedCallContextKeepsRecentTurns() {
+        let old = String(repeating: "old words ", count: 2_000)
+        let context = RealtimeVoiceResume.context(from: [(.tutor, old), (.learner, "A recent question")])
+        #expect(context.count <= 12_000)
+        #expect(context.hasSuffix("\nLearner: A recent question"))
+    }
+
     private func source(text: String, guide: String? = nil) -> RealtimeVoiceSource {
         RealtimeVoiceSource(
             id: "s1",
@@ -112,7 +138,6 @@ struct RealtimeVoiceTutorTests {
         #expect(!json.contains("server_vad") && !json.contains("silence_duration_ms"))
         #expect(json.contains(#""noise_reduction":{"type":"far_field"}"#))
         #expect(json.contains(#""interrupt_response":true"#))
-        #expect(json.contains(#""transcription":{"model":"gpt-4o-mini-transcribe"}"#))
         #expect(json.contains(#""retention_ratio":0.8"#))
         #expect(!json.contains("transcription"))
         // The proxy sets the type and the model.

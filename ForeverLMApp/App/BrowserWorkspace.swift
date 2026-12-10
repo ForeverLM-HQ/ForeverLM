@@ -198,8 +198,9 @@ final class BrowserTab: Identifiable {
     init(id: UUID = UUID(), profileID: UUID, requestedURL: URL?) {
         self.id = id
         self.profileID = profileID
-        self.requestedURL = requestedURL
-        self.url = requestedURL
+        let url = requestedURL.map(WebLinkOpening.removingUTMSource)
+        self.requestedURL = url
+        self.url = url
     }
 
     var displayTitle: String {
@@ -445,7 +446,8 @@ final class BrowserWorkspace {
         load(url, in: tab)
     }
 
-    func load(_ url: URL, in tab: BrowserTab) {
+    func load(_ address: URL, in tab: BrowserTab) {
+        let url = WebLinkOpening.removingUTMSource(address)
         tab.requestedURL = url
         tab.loadErrorMessage = nil
         tab.passkeyRequestURL = nil
@@ -466,6 +468,7 @@ final class BrowserWorkspace {
         configuration.websiteDataStore = profiles.dataStore(for: profile(for: tab))
         configuration.preferences.isElementFullscreenEnabled = true
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+        BrowserBlobDownloads.install(in: configuration.userContentController)
         // A YouTube player a page embeds shows no suggestions; a popup copies
         // this configuration, rule list included.
         YouTubeDistractionFilter.attach(to: configuration.userContentController)
@@ -809,12 +812,16 @@ enum WebPagePolicy {
     /// Moves a finished file into Downloads and returns where it landed.
     static func moveToDownloads(_ file: URL, named name: String? = nil) -> URL? {
         guard let downloads = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first else { return nil }
-        let destination = uniqueDestination(in: downloads, suggestedFilename: name ?? file.lastPathComponent)
-        do {
-            try FileManager.default.moveItem(at: file, to: destination)
-            return destination
-        } catch {
-            return nil
+        while true {
+            let destination = uniqueDestination(in: downloads, suggestedFilename: name ?? file.lastPathComponent)
+            do {
+                try FileManager.default.moveItem(at: file, to: destination)
+                return destination
+            } catch CocoaError.fileWriteFileExists {
+                continue
+            } catch {
+                return nil
+            }
         }
     }
 }
@@ -909,8 +916,9 @@ enum WebPagePanels {
 /// Downloads for every ForeverLM web view: a Browser tab and a source's reader
 /// hand each `WKDownload` here, and a finished file is decided the same way in
 /// both. A PDF for a paper waiting for one attaches to it, after which the page
-/// goes back to where the learner clicked; a supplementary PDF, or any other
-/// file, goes to Downloads; a "download" the server answered with a page — a
+/// goes back to where the learner clicked. Other PDFs downloaded by the learner
+/// in Browser are imported into the library. Supplementary PDFs and other
+/// files go to Downloads; a "download" the server answered with a page — a
 /// check, a sign-in — is shown, as a browser would show it.
 ///
 /// The reader knows its paper; a Browser tab asks `WebPagePolicy.paperNeedingPDF`
@@ -930,12 +938,11 @@ final class WebPageDownloads: NSObject {
 
     private struct Pending {
         let download: WKDownload
-        var kind: Kind
-        /// The paper a PDF from this download attaches to; nil keeps every
-        /// file in Downloads.
+        /// The paper a PDF from this download attaches to, if there is one.
         var paperID: String?
         /// The page the learner was reading when they clicked.
-        var returnItem: WKBackForwardListItem?
+        let returnItem: WKBackForwardListItem?
+        let importsPDF: Bool
         var file: URL?
         var sourceURL: URL?
         var suggestedFilename: String?
@@ -949,6 +956,7 @@ final class WebPageDownloads: NSObject {
     /// The library a PDF attaches to. Main-actor, because it reads the
     /// window's view model and the class itself is `@MainActor`.
     private let library: @MainActor () -> StudioViewModel?
+    private let importsUserPDFs: () -> Bool
     private let notify: (String) -> Void
     private var pending: [ObjectIdentifier: Pending] = [:]
     /// Set by the response policy just before it answers `.download`.
@@ -961,10 +969,12 @@ final class WebPageDownloads: NSObject {
     init(
         paperID: @escaping (WKWebView?) -> String?,
         library: @escaping @MainActor () -> StudioViewModel? = { @MainActor in WebPagePolicy.library },
+        importsUserPDFs: @escaping () -> Bool = { false },
         notify: @escaping (String) -> Void
     ) {
         self.paperID = paperID
         self.library = library
+        self.importsUserPDFs = importsUserPDFs
         self.notify = notify
     }
 
@@ -1000,6 +1010,13 @@ final class WebPageDownloads: NSObject {
         }
     }
 
+    func startBlob(_ url: URL, named filename: String, in webView: WKWebView) {
+        let returnItem = webView.backForwardList.currentItem
+        webView.startDownload(using: URLRequest(url: url)) { [weak self] download in
+            self?.track(download, kind: .undecided, returnItem: returnItem, blobFilename: filename)
+        }
+    }
+
     /// Downloads a paper's PDF in the web view's session, unasked: the page
     /// is the paper's, and this session got past the publisher's check that
     /// refused the app's own downloads (medRxiv's Cloudflare). Until the
@@ -1021,12 +1038,27 @@ final class WebPageDownloads: NSObject {
         library()?.attachingPDFIds.remove(paperID)
     }
 
-    private func track(_ download: WKDownload, kind: Kind, returnItem: WKBackForwardListItem?) {
+    private func track(
+        _ download: WKDownload,
+        kind: Kind,
+        returnItem: WKBackForwardListItem?,
+        blobFilename: String? = nil
+    ) {
         download.delegate = self
         let key = ObjectIdentifier(download)
         guard pending[key] == nil else { return }
         let paper = kind == .file ? nil : paperID(download.webView)
-        pending[key] = Pending(download: download, kind: kind, paperID: paper, returnItem: returnItem)
+        let userInitiated: Bool
+        if #available(macOS 15.2, *) {
+            userInitiated = download.isUserInitiated
+        } else {
+            userInitiated = false
+        }
+        pending[key] = Pending(
+            download: download, paperID: paper, returnItem: returnItem,
+            importsPDF: importsUserPDFs() && (userInitiated || blobFilename != nil),
+            suggestedFilename: blobFilename
+        )
     }
 
     static func isPMCDownloadURL(_ url: URL) -> Bool {
@@ -1058,8 +1090,14 @@ final class WebPageDownloads: NSObject {
         webView.go(to: item)
     }
 
-    private func keepInDownloads(_ file: URL, named name: String?, message: (URL) -> String) {
-        if let saved = WebPagePolicy.moveToDownloads(file, named: name) {
+    private func keepInDownloads(
+        _ file: URL, named name: String?,
+        message: (URL) -> String = { "Downloaded \($0.lastPathComponent) to Downloads" }
+    ) async {
+        let saved = await Task.detached(priority: .utility) {
+            WebPagePolicy.moveToDownloads(file, named: name)
+        }.value
+        if let saved {
             notify(message(saved))
         } else {
             notify("Couldn't save \(file.lastPathComponent)")
@@ -1068,24 +1106,53 @@ final class WebPageDownloads: NSObject {
 
     private func finish(_ item: Pending, file fileURL: URL) async {
         defer {
-            try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent())
+            Self.removeTemporaryDownload(fileURL)
             settle(item)
         }
         let webView = item.download.webView
         let name = item.suggestedFilename
 
-        guard item.kind != .file, let paperID = item.paperID, let library = library() else {
-            keepInDownloads(fileURL, named: name) { "Downloaded \($0.lastPathComponent) to Downloads" }
+        guard item.paperID != nil || item.importsPDF, let library = library() else {
+            await keepInDownloads(fileURL, named: name)
             return
         }
 
-        let isPDF = SourceService.canOpenPDF(at: fileURL.path)
+        let isPDF = await StudioViewModel.canOpenPDF(at: fileURL.path)
 
         // A supplementary file — Nature's Reporting Summary, Source Data —
         // downloaded from the paper's page is not the paper, and must not
         // become its PDF.
-        if isPDF, let sourceURL = item.sourceURL, PaperService.isSupplementaryPDFURL(sourceURL.absoluteString) {
-            keepInDownloads(fileURL, named: name) { _ in "That file is the paper's supplementary material, so it went to Downloads" }
+        if isPDF, [item.sourceURL?.absoluteString, name].compactMap({ $0 }).contains(where: PaperService.isSupplementaryPDFURL) {
+            await keepInDownloads(fileURL, named: name) { _ in "Supplementary PDF saved to Downloads" }
+            return
+        }
+
+        guard let paperID = item.paperID else {
+            guard isPDF else {
+                await keepInDownloads(fileURL, named: name)
+                return
+            }
+            do {
+                let pdfFilename = fileURL.pathExtension.lowercased() == "pdf"
+                    ? fileURL.lastPathComponent
+                    : fileURL.appendingPathExtension("pdf").lastPathComponent
+                let sourceID = try await library.importPDF(
+                    from: fileURL.path,
+                    revealInLibrary: false,
+                    reportsExistingPaper: false,
+                    destinationFilename: pdfFilename,
+                    processImmediately: false,
+                    selectInReader: false
+                )
+                notify("PDF added to Library")
+                if library.articlesById[sourceID]?.hasFinishedPaperIngestion == false {
+                    Task { await library.enrichPaperMetadataAfterPDFAttachment(articleId: sourceID, userInitiated: false) }
+                }
+            } catch {
+                await keepInDownloads(fileURL, named: name) { _ in
+                    "Couldn't add the PDF to Library — \(error.localizedDescription). Saved to Downloads"
+                }
+            }
             return
         }
 
@@ -1107,8 +1174,10 @@ final class WebPageDownloads: NSObject {
         // A download that turned out to be a page — a `download` link or an
         // attachment response answered with a check or a sign-in — is shown.
         if !isPDF,
-           let text = try? String(contentsOf: fileURL, encoding: .utf8),
-           PaperService.looksLikeHTMLDocument(text) {
+           await Task.detached(priority: .utility, operation: {
+               guard let text = try? String(contentsOf: fileURL, encoding: .utf8) else { return false }
+               return PaperService.looksLikeHTMLDocument(text)
+           }).value {
             if let sourceURL = item.sourceURL, showPageInsteadOfDownload(sourceURL, in: webView) {
                 return
             }
@@ -1118,15 +1187,18 @@ final class WebPageDownloads: NSObject {
 
         // Any other file is the learner's, not the paper's.
         guard isPDF else {
-            keepInDownloads(fileURL, named: name) { "Downloaded \($0.lastPathComponent) to Downloads" }
+            await keepInDownloads(fileURL, named: name)
             return
         }
 
         do {
             if isPaper {
-                try await library.attachPDF(to: paperID, pdfPath: fileURL.path)
-                notify("Attached the PDF to the paper")
-                returnToReadingSpot(item.returnItem, in: webView)
+                if try await library.attachPDF(to: paperID, pdfURL: fileURL) {
+                    notify("Attached the PDF to the paper")
+                    returnToReadingSpot(item.returnItem, in: webView)
+                } else {
+                    await keepInDownloads(fileURL, named: name)
+                }
             } else {
                 // An unreadable article's own PDF: it becomes the article's
                 // document, and its reader shows the PDF from here on.
@@ -1134,7 +1206,13 @@ final class WebPageDownloads: NSObject {
                 notify("Attached the PDF to the article")
             }
         } catch {
-            keepInDownloads(fileURL, named: name) { _ in "Couldn't attach that PDF — \(error.localizedDescription). It is in Downloads" }
+            await keepInDownloads(fileURL, named: name) { _ in "Couldn't attach that PDF — \(error.localizedDescription). It is in Downloads" }
+        }
+    }
+
+    nonisolated private static func removeTemporaryDownload(_ file: URL) {
+        Task.detached(priority: .utility) {
+            try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
         }
     }
 }
@@ -1146,29 +1224,46 @@ extension WebPageDownloads: WKDownloadDelegate {
         suggestedFilename: String,
         completionHandler: @escaping (URL?) -> Void
     ) {
-        // A temporary folder of its own; the file moves into the library via
-        // attachPDF, or into Downloads, when it finishes.
-        let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("WebPageDownloads-\(UUID().uuidString)", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let destination = directory.appendingPathComponent(
-            suggestedFilename.isEmpty ? "download" : suggestedFilename.replacingOccurrences(of: "/", with: "-")
-        )
         let key = ObjectIdentifier(download)
         if pending[key] == nil {
             track(download, kind: .undecided, returnItem: nil)
         }
-        pending[key]?.file = destination
-        pending[key]?.sourceURL = response.url
-        pending[key]?.suggestedFilename = suggestedFilename
-        completionHandler(destination)
+        let filename = pending[key]?.suggestedFilename.flatMap { $0.isEmpty ? nil : $0 } ?? suggestedFilename
+        Task {
+            do {
+                let destination = try await Task.detached(priority: .utility) {
+                    let directory = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("WebPageDownloads-\(UUID().uuidString)", isDirectory: true)
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    let name = filename.replacingOccurrences(of: "/", with: "-")
+                    return directory.appendingPathComponent(["", ".", ".."].contains(name) ? "download" : name)
+                }.value
+                guard pending[key] != nil else {
+                    Self.removeTemporaryDownload(destination)
+                    completionHandler(nil)
+                    return
+                }
+                pending[key]?.file = destination
+                pending[key]?.sourceURL = response.url
+                pending[key]?.suggestedFilename = destination.lastPathComponent
+                if pending[key]?.importsPDF == true,
+                   WebPagePolicy.isPDF(url: response.url, mimeType: response.mimeType?.lowercased() ?? "",
+                                       contentDisposition: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")?.lowercased() ?? "") {
+                    notify("Downloading PDF…")
+                }
+                completionHandler(destination)
+            } catch {
+                notify("Couldn't download \(filename) — \(error.localizedDescription)")
+                completionHandler(nil)
+            }
+        }
     }
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         let item = pending.removeValue(forKey: ObjectIdentifier(download))
         settle(item)
-        if let folder = item?.file?.deletingLastPathComponent() {
-            try? FileManager.default.removeItem(at: folder)
+        if let file = item?.file {
+            Self.removeTemporaryDownload(file)
         }
         // The page stays on screen while a download runs, so a failure that
         // says nothing reads as the click having done nothing at all.
@@ -1192,7 +1287,7 @@ extension WebPageDownloads: WKDownloadDelegate {
 // MARK: - Per-tab WebKit delegate
 
 /// Mirrors one web view into its tab, and answers WebKit's questions the way
-/// a browser window does: popups become tabs, downloads land in Downloads,
+/// a browser window does: popups become tabs, downloads use WebPageDownloads,
 /// JavaScript panels are sheets, a file chooser is an open panel, and a link
 /// to another app's scheme goes to that app.
 @MainActor
@@ -1209,6 +1304,7 @@ final class BrowserTabController: NSObject {
     /// The reader's download handling, with the paper found from the page.
     private lazy var downloads = WebPageDownloads(
         paperID: { [weak self] webView in self?.paperNeedingPDF(in: webView) },
+        importsUserPDFs: { [weak self] in self?.tab?.isDrivenByChat == false },
         notify: { [weak self] message in self?.notify(message) }
     )
 
@@ -1263,6 +1359,10 @@ final class BrowserTabController: NSObject {
 
     private func notify(_ message: String) {
         workspace?.notice = .init(message: message)
+    }
+
+    fileprivate func downloadBlob(_ url: URL, named filename: String, in webView: WKWebView) {
+        downloads.startBlob(url, named: filename, in: webView)
     }
 
     /// Papers whose PDF a Browser tab has already fetched from their page
@@ -1505,6 +1605,55 @@ extension BrowserTabController: WKUIDelegate {
     }
 }
 
+// MARK: - Embedded downloads
+
+/// Embedded PDF viewers generate a blob and click a download link targeting
+/// their parent frame. WebKit can drop that navigation before either download
+/// delegate sees it. Start the same blob in the browser's download session.
+@MainActor
+enum BrowserBlobDownloads {
+    static let name = "foreverlmEmbeddedDownload"
+    private static let world = WKContentWorld.world(name: "ForeverLMEmbeddedDownloads")
+
+    static let script = """
+    (() => {
+        if (window === window.top) return;
+        document.addEventListener("click", event => {
+            if (event.isTrusted) return;
+            const link = event.target.closest?.("a[download]");
+            if (!link || link.target.toLowerCase() !== "_parent" || !navigator.userActivation.isActive) return;
+            const url = new URL(link.href);
+            if (url.protocol !== "blob:" || url.origin !== window.origin) return;
+            // Leave cross-origin and sandboxed frames to WebKit.
+            for (let frame = window; frame !== frame.top; frame = frame.parent) {
+                if (!frame.frameElement || frame.frameElement.hasAttribute("sandbox")) return;
+            }
+            event.preventDefault();
+            window.webkit.messageHandlers.\(name).postMessage({ url: url.href, filename: link.download });
+        }, true);
+    })();
+    """
+
+    static func install(in controller: WKUserContentController) {
+        controller.add(MessageHandler(), contentWorld: world, name: name)
+        controller.addUserScript(WKUserScript(
+            source: script, injectionTime: .atDocumentStart, forMainFrameOnly: false, in: world
+        ))
+    }
+
+    private final class MessageHandler: NSObject, WKScriptMessageHandler {
+        func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard !message.frameInfo.isMainFrame,
+                  let webView = message.webView,
+                  let browser = webView.navigationDelegate as? BrowserTabController,
+                  let body = message.body as? [String: String],
+                  let address = body["url"], let url = URL(string: address), url.scheme == "blob",
+                  let filename = body["filename"] else { return }
+            browser.downloadBlob(url, named: filename, in: webView)
+        }
+    }
+}
+
 // MARK: - Passkeys
 
 /// Passkeys in the Browser pane.
@@ -1602,7 +1751,8 @@ enum BrowserPasskeySupport {
     /// Opens the page in the external browser; falls back to the system's
     /// own routing when none was found.
     @MainActor
-    static func openOutside(_ url: URL) {
+    static func openOutside(_ address: URL) {
+        let url = WebLinkOpening.removingUTMSource(address)
         if let browser = externalBrowser {
             NSWorkspace.shared.open([url], withApplicationAt: browser.applicationURL, configuration: .init()) { _, _ in }
         } else {
@@ -1678,6 +1828,17 @@ enum WebLinkOpening {
     static func isWebLink(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return false }
         return url.host?.isEmpty == false
+    }
+
+    static func removingUTMSource(_ url: URL) -> URL {
+        guard isWebLink(url),
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: true),
+              let items = components.percentEncodedQueryItems else { return url }
+        // Keep the original encoding of every other query item.
+        let kept = items.filter { $0.name.removingPercentEncoding?.lowercased() != "utm_source" }
+        guard kept.count != items.count else { return url }
+        components.percentEncodedQueryItems = kept.isEmpty ? nil : kept
+        return components.url ?? url
     }
 
     /// Whether a web link goes to the Browser pane rather than out of the

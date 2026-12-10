@@ -7,6 +7,6 @@ enum PaperNarrationFilter {
     /// Written into paper audio manifests so cached audio made before a narration
     /// rule change is not replayed with stale content. The historical prefix is
     /// also the stable cross-device contract for prepared article derivatives.
-    static let version = 5
-    static let preparationContractPrefix = "paper-narration-v5:"
+    static let version = 6
+    static let preparationContractPrefix = "paper-narration-v\(version):"
 }

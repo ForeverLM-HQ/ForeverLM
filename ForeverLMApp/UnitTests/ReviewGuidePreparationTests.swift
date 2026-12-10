@@ -9,6 +9,21 @@ import Testing
 /// writes the review guides today's memory review reads.
 @Suite("Review guide preparation and chat effort")
 struct ReviewGuidePreparationTests {
+    @Test("The shipped chat router is catalogued before the learner adds a model")
+    func firstRunChatModelIsSelectable() throws {
+        let suite = "first-run-chat-model-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try Preferences.withStorage(defaults) {
+            let model = AIModelDefaults.openRouterFreeRouter
+            let entry = try #require(AIModelCatalog.entry(provider: .openRouter, modelID: model))
+            #expect(entry.displayName == "Free Models Router")
+            let enabled = AIModelCatalog.includingRequiredDefault([], requiredDefaultID: entry.id)
+            #expect(AIModelCatalog.isEnabledChatSelection(provider: .openRouter, modelID: model, enabledIDs: enabled))
+            #expect(!AIModelCatalog.isEnabledChatSelection(provider: .openRouter, modelID: model, enabledIDs: []))
+        }
+    }
+
     @Test("Text review prompts keep session closure learner-controlled")
     func textReviewClosureRequiresLearnerRequest() {
         #expect(Prompts.reviewTutor.contains("Do not say goodbye or tell the learner they are done unless they explicitly"))

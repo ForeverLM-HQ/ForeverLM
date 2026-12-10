@@ -2,12 +2,8 @@ import Foundation
 
 // MARK: - The gate a card passes before it is saved
 //
-// docs/memory-design.md, "A card stands on its own". Every card face a model
-// or an assistant writes passes here before storage sees it: ForeverLM's
-// drafting (Make Cards, background drafting, `draft_cards`), cards drafted
-// from what the learner made sense of, an assistant's `save_card_drafts` and
-// `update_card`, a mnemonic reading's questions (written here and saved over
-// MCP).
+// Checks cards drafted by ForeverLM and the questions in mnemonic readings.
+// Callers of save_card_drafts and update_card check their own wording.
 //
 // One Card Wording Check call reads a whole batch; the cards that point at
 // their source unnamed are reworded once, together, with each source's title
@@ -27,7 +23,7 @@ protocol CardWordingBackend: Sendable {
 }
 
 /// The model of the chat that asked for a tool action, for the model calls
-/// that action makes on the way. A card the learner has the chat save, or a
+/// that action makes on the way. A card the learner has ForeverLM draft, or a
 /// figure they have it look at, is work they wait on, so it runs on the model
 /// they see in the chat, not on the background task's own route (product
 /// owner, 2026-10-29: "if i tell the model in the chat to do something, it
@@ -37,7 +33,7 @@ enum ChatRequestedModel {
     /// The tools whose inner model calls follow the chat's model: the card
     /// wording check, and the vision reading of one figure.
     static let toolNames: Set<String> = [
-        "save_card_drafts", "update_card", "draft_cards",
+        "draft_cards",
         "save_mnemonic_reading", "answer_mnemonic_question",
         "inspect_paper_figure",
     ]
@@ -240,15 +236,24 @@ enum CardWordingGate {
         backend: any CardWordingBackend
     ) async throws -> (passed: [Flashcard], refused: [CardDraftingAnswer.Refused]) {
         guard !drafts.isEmpty else { return ([], []) }
+        // The rendered picture supplies the context for a masked card.
+        // Screen the words only on cards that use them as their prompt.
+        let textDrafts = drafts.filter { ($0.frontImages + $0.backImages).occludedPicture == nil }
         let outcomes = try await screen(
-            drafts.map { CardWordingCheck.Face(front: $0.front, back: $0.back, sourceTitle: $0.sourceTitle ?? sourceTitle) },
+            textDrafts.map { CardWordingCheck.Face(front: $0.front, back: $0.back, sourceTitle: $0.sourceTitle ?? sourceTitle) },
             answersMayChange: true,
             usage: usage,
             backend: backend
         )
         var passed: [Flashcard] = []
         var refused: [CardDraftingAnswer.Refused] = []
-        for (draft, outcome) in zip(drafts, outcomes) {
+        var textOutcomes = outcomes.makeIterator()
+        for draft in drafts {
+            if (draft.frontImages + draft.backImages).occludedPicture != nil {
+                passed.append(draft)
+                continue
+            }
+            guard let outcome = textOutcomes.next() else { break }
             switch outcome {
             case .passed:
                 passed.append(draft)

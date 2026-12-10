@@ -2540,8 +2540,8 @@ enum SourceAudioAutomation {
     /// spends at whatever rate its own text-to-speech selection carries.
     static let paidVoiceConsentPreferenceKey = Prefs.ReadAloud.autoGenerateAllowPaidVoices.name
 
-    static func allowsPaidVoices(defaults: UserDefaults = .standard) -> Bool {
-        defaults.bool(forKey: Prefs.ReadAloud.autoGenerateAllowPaidVoices.name)
+    static func allowsPaidVoices(defaults: any PreferenceBacking = Preferences.storage) -> Bool {
+        defaults.value(for: Prefs.ReadAloud.autoGenerateAllowPaidVoices) == true
     }
 
     /// Whether automatic generation may run with this selection.
@@ -2588,22 +2588,22 @@ enum SourceAudioAutomation {
 
     static func constraint(
         for sourceType: String,
-        defaults: UserDefaults = .standard
+        defaults: any PreferenceBacking = Preferences.storage
     ) -> String? {
         guard let key = automatableType(for: sourceType)?.constraintKey,
-              let value = defaults.string(forKey: key.name)?
+              let value = defaults.value(for: key)?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
               !value.isEmpty else { return nil }
         return value
     }
 
-    static func isEnabled(for sourceType: String, defaults: UserDefaults = .standard) -> Bool {
+    static func isEnabled(for sourceType: String, defaults: any PreferenceBacking = Preferences.storage) -> Bool {
         guard let key = automatableType(for: sourceType)?.key else { return false }
-        return defaults.bool(forKey: key.name)
+        return defaults.value(for: key) == true
     }
 
     /// The automatable kinds whose switch is on.
-    static func enabledSourceTypes(defaults: UserDefaults = .standard) -> Set<String> {
+    static func enabledSourceTypes(defaults: any PreferenceBacking = Preferences.storage) -> Set<String> {
         Set(automatableSourceTypes.filter { isEnabled(for: $0, defaults: defaults) })
     }
 

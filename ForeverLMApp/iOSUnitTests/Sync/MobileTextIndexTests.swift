@@ -142,6 +142,54 @@ struct MobileTextIndexTests {
         #expect(try await indexer.search("draft").isEmpty)
     }
 
+    @Test("Reading and chat use the current source text with warm, cold and pinned caches")
+    func readerTextFollowsTheReplica() async throws {
+        let phone = try await MobileBlobOnDemandTests.Phone()
+        defer { phone.cleanUp() }
+        let files = MobileSourceFileStore(cacheRoot: phone.folder.appendingPathComponent("ReaderCache"))
+        let offline = MobileOfflineSourceStore(root: phone.folder.appendingPathComponent("Downloads"))
+        let index = MobileTextIndexer(satellites: phone.satellites)
+        func store() -> MobileCloudSourceTextStore {
+            MobileCloudSourceTextStore(currentIndex: { index }, files: files, offline: offline,
+                                       isPinned: { $0 == "saved" })
+        }
+        func publish(_ text: String, to id: String) async throws {
+            let file = try await phone.upload(text, owner: id, role: "text", mime: "text/plain", into: phone.personal)
+            try await MobileSyncFixture.apply([(F.catalog, try F.source(id, "An article", added: 1, ["files": .object(["text": file.value])]))],
+                                              to: phone.device.replica)
+        }
+
+        try await MobileSyncFixture.apply([(F.library, try F.notebook("nb", "Field notes", edited: 1))], to: phone.device.replica)
+        let warm = store()
+        for id in ["warm", "cold", "saved"] {
+            try await publish("First revision", to: id)
+            #expect(try await warm.loadSourceText(sourceID: id) == "First revision")
+            let fetched = phone.fetches()
+            #expect(try await store().loadSourceText(sourceID: id) == "First revision")
+            #expect(phone.fetches() == fetched)
+            let before = try await MobileReadModels.snapshot(phone.device.projection)
+            let notebook = try #require(before.notebooks.first { $0.id == "nb" })
+            let original = try #require(before.sources.first { $0.id == id })
+            try await publish("Revised on Mac", to: id)
+            let snapshot = try await MobileReadModels.snapshot(phone.device.projection)
+            let revised = try #require(snapshot.sources.first { $0.id == id })
+            #expect(revised.textRevision == "Revised on Mac".sha256Hex)
+            #expect(MobileNotebookChatSession.GroundingKey(notebook, [original]) != MobileNotebookChatSession.GroundingKey(notebook, [revised]))
+            let reader = id == "warm" ? warm : store()
+            #expect(try await reader.loadSourceText(sourceID: id) == "Revised on Mac")
+            let grounded = await MobileNotebookChatSession.ground(notebook: notebook, ticked: [revised], textStore: reader)
+            #expect(grounded?.context.loaded.first?.text == "Revised on Mac")
+            #expect(await files.cachedText(sourceID: id) == "Revised on Mac")
+        }
+        #expect(await offline.savedText(sourceID: "saved") == "Revised on Mac")
+        let offlineOnly = MobileCloudSourceTextStore(currentIndex: { nil }, files: files, offline: offline, isPinned: { $0 == "saved" })
+        #expect(try await offlineOnly.loadSourceText(sourceID: "saved") == "Revised on Mac")
+
+        // A source whose text was removed must not keep returning its former content.
+        try await MobileSyncFixture.apply([(F.catalog, try F.source("saved", "An article", added: 1))], to: phone.device.replica)
+        await #expect(throws: MobileCloudSourceTextError.self) { try await warm.loadSourceText(sourceID: "saved") }
+    }
+
     @Test("A replica built before the index fills its metadata once at open, and a rebuilt index keeps search in step with what it holds")
     func fillAndRebuild() async throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("MobileTextIndex-\(UUID().uuidString)", isDirectory: true)

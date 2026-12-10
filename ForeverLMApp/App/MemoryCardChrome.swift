@@ -120,11 +120,10 @@ struct MemoryCardEditorForm: View {
     @Binding var front: String
     @Binding var back: String
     @Binding var why: String
-    /// The pictures on each side, shown as the review shows them. A kept
-    /// card's editor can take one off (`removeFrontImage`, `removeBackImage`);
-    /// a draft's carries them through unchanged.
-    var frontImages: [MemoryCardImage] = []
-    var backImages: [MemoryCardImage] = []
+    /// Pictures on both sides, available to the region editor. Kept cards
+    /// can also remove a picture.
+    @Binding var frontImages: [MemoryCardImage]
+    @Binding var backImages: [MemoryCardImage]
     var removeFrontImage: ((Int) -> Void)? = nil
     var removeBackImage: ((Int) -> Void)? = nil
     /// What the pill says: Keep for a draft, Save for a kept card.
@@ -166,6 +165,9 @@ struct MemoryCardEditorForm: View {
             // The fields' own insets already leave a gap under the answer.
             .padding(.top, -4)
             HStack(spacing: 8) {
+                MemoryCardMaskPicker(frontImages: $frontImages, backImages: $backImages) { image, masks in
+                    MemoryCardImageTile(image: image, editingMasks: masks)
+                }
                 Spacer()
                 MemoryReviewButton(title: "Cancel", kind: .quiet, shortcut: .cancelAction, action: cancel)
                 MemoryReviewButton(title: primaryTitle, kind: .primary, minWidth: 96, shortcut: .defaultAction, action: save)

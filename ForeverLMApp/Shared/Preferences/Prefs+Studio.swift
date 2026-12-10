@@ -26,8 +26,7 @@ extension Prefs {
         /// Whether a chat is told, with every message, what is open beside it
         /// (`ChatOpenPanes`). Off by default (product owner, 2026-11-26: "by
         /// default; maybe don't put what's open in the context; but make this
-        /// a setting"): the composer's Add What's Open button brings in what is
-        /// open at that moment instead.
+        /// a setting"): learners can pick open items from the composer's + menu.
         static let chatSeesWhatIsOpen = AccountKey<Bool>("studio.chatSeesWhatIsOpen.v1", default: false)
         static let sourceTabIconSize = AccountKey<String?>("studio.sourceTabIconSize")
         /// The one-time integration-tab unpin and its record of which unpins were

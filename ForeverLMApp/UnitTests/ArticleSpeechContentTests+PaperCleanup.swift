@@ -103,6 +103,39 @@ extension ArticleSpeechContentTests {
         #expect(narration.contains("2020"))
     }
 
+    @Test("the narration prompt's worked examples produce the intended spoken text")
+    func paperNarrationPromptExamples() throws {
+        struct ExampleBlock: Decodable {
+            let id: String
+            let text: String
+        }
+
+        let lines = Prompts.paperTextToSpeechPreparation.components(separatedBy: .newlines)
+        let examples = lines.filter { $0.hasPrefix("Blocks: ") }
+        let plans = lines.filter { $0.hasPrefix("Plan: ") }
+        let expectedNarration = [
+            "Energy use changes in cardiac disease and in lung disease. It fell by 12% in 2020.",
+            "The CO2 response was replicated. A dose of 5 mg kept the score in [0, 1], as did the control.",
+            "The result was reproduced in older adults.",
+            "The model predicts a trade-off. Appendix A The derivation assumes constant temperature.",
+            "The two estimates agree.",
+        ]
+        try #require(examples.count == expectedNarration.count)
+        try #require(plans.count == expectedNarration.count)
+
+        for index in examples.indices {
+            let input = Data(examples[index].dropFirst("Blocks: ".count).utf8)
+            let blocks = try JSONDecoder().decode([ExampleBlock].self, from: input).map {
+                AIService.PaperContentBlock(id: $0.id, text: $0.text)
+            }
+            let response = String(plans[index].dropFirst("Plan: ".count))
+            let plan = try AIService.validatedPaperSpeechAdaptationPlan(response, blocks: blocks)
+            let narration = try PaperTextToSpeechPreparationService.reconstruct(blocks: blocks, applying: plan)
+
+            #expect(narration == expectedNarration[index])
+        }
+    }
+
     @Test("a citation that runs over PDF lines is removed a piece per line, and the sentence closes up")
     func paperNarrationStripsCitationsAcrossLines() throws {
         let blocks = [

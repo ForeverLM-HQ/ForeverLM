@@ -1019,17 +1019,17 @@ extension MCPDataStore {
     /// The waiting recordings as the Meetings tab and Settings › Sources list
     /// them, from the same scan (`zoomLocalRecordingsNeedingConversion`), with
     /// the title recovered through the library's series the way the row's is.
-    func listUnconvertedZoomRecordings() async throws -> String {
-        let (recordings, ignored) = try await Self.unconvertedZoomRecordings(knownTitles: try meetingSeriesTitles())
+    func listUnconvertedZoomRecordings(roots: [String]? = nil) async throws -> String {
+        let scan = await Self.unconvertedZoomRecordings(roots: roots, knownTitles: try meetingSeriesTitles())
         let formatter = KnowledgeStore.iso8601Formatter
-        let rows: [[String: Any]] = recordings.map { recording in
+        let rows: [[String: Any]] = scan.recordings.map { recording in
             var row: [String: Any] = [
                 "folder_path": recording.folder.path,
                 "title": recording.title,
                 "folder_topic": recording.folder.folderTopic,
                 "started_at": formatter.string(from: recording.folder.startedAt),
                 "last_written_at": formatter.string(from: recording.folder.modifiedAt),
-                "ignored": ignored.contains(recording.folder.path),
+                "ignored": scan.ignored.contains(recording.folder.path),
             ]
             if let raw = recording.folder.unconvertedPath,
                let bytes = (try? FileManager.default.attributesOfItem(atPath: raw))?[.size] as? Int {
@@ -1038,7 +1038,7 @@ extension MCPDataStore {
             return row
         }
         return try jsonString([
-            "folders": StudioViewModel.zoomLocalTranscriptRoots(homeDir: BookmarkAccessManager.realHomeDirectory),
+            "folders": scan.roots,
             "recordings": rows,
             "count": rows.count,
             // Whether ForeverLM may answer Zoom's unknown-source dialog, and so
@@ -1050,10 +1050,10 @@ extension MCPDataStore {
     /// The row's two buttons, as words. `convert` opens only a folder the scan
     /// itself listed — a client path is matched against that list, never
     /// opened — so the tool cannot be made to open an arbitrary file in Zoom.
-    func resolveUnconvertedZoomRecording(folderPath: String, action: String) async throws -> String {
-        let (recordings, ignored) = try await Self.unconvertedZoomRecordings(knownTitles: try meetingSeriesTitles())
+    func resolveUnconvertedZoomRecording(folderPath: String, action: String, roots: [String]? = nil) async throws -> String {
+        let scan = await Self.unconvertedZoomRecordings(roots: roots, knownTitles: try meetingSeriesTitles())
         let wanted = URL(fileURLWithPath: (folderPath as NSString).expandingTildeInPath).standardizedFileURL.path
-        guard let recording = recordings.first(where: {
+        guard let recording = scan.recordings.first(where: {
             URL(fileURLWithPath: $0.folder.path).standardizedFileURL.path == wanted
         }) else {
             throw MCPError.invalidInput(
@@ -1082,7 +1082,7 @@ extension MCPDataStore {
                 ? "Zoom asks whether to convert files from an unknown source and ForeverLM answers Convert Anyway itself; ForeverLM files the recording as a session of its series and transcribes it once the converted media is in the folder."
                 : "Zoom asks the learner whether to convert files from an unknown source, then converts; ForeverLM files the recording as a session of its series and transcribes it once the converted media is in the folder. A card on the learner's Mac asks them to drag ForeverLM into Device Control and Data Access (Accessibility on earlier macOS); once that is on, ForeverLM answers Zoom itself."
         case "ignore", "unignore":
-            var folders = ignored
+            var folders = scan.ignored
             let changed = action == "ignore"
                 ? folders.insert(recording.folder.path).inserted
                 : folders.remove(recording.folder.path) != nil
@@ -1098,10 +1098,11 @@ extension MCPDataStore {
     /// The scan the watcher runs, off the store's thread: it is directory
     /// listings, not SQL.
     private static func unconvertedZoomRecordings(
+        roots suppliedRoots: [String]?,
         knownTitles: [String]
-    ) async throws -> (recordings: [StudioViewModel.ZoomLocalRecordingAwaitingConversion], ignored: Set<String>) {
-        let roots = StudioViewModel.zoomLocalTranscriptRoots(homeDir: BookmarkAccessManager.realHomeDirectory)
-        return await Task.detached(priority: .utility) {
+    ) async -> (roots: [String], recordings: [StudioViewModel.ZoomLocalRecordingAwaitingConversion], ignored: Set<String>) {
+        await Task.detached(priority: .utility) {
+            let roots = suppliedRoots ?? StudioViewModel.zoomLocalTranscriptRoots(homeDir: BookmarkAccessManager.realHomeDirectory)
             let folders = StudioViewModel.zoomLocalRecordingFolders(roots: roots)
             let captions = StudioViewModel.zoomLocalTranscriptFiles(roots: roots)
             let recordings = StudioViewModel.zoomLocalRecordingsNeedingConversion(folders, captions: captions).map {
@@ -1110,7 +1111,7 @@ extension MCPDataStore {
                     title: StudioViewModel.zoomLocalRecordingTopic(folderTopic: $0.folderTopic, knownTitles: knownTitles)
                 )
             }
-            return (recordings, StudioViewModel.zoomLocalRecordingIgnoredFoldersFromDefaults())
+            return (roots, recordings, StudioViewModel.zoomLocalRecordingIgnoredFoldersFromDefaults())
         }.value
     }
 

@@ -110,7 +110,7 @@ extension KnowledgeStore {
 
         let replica = self.replica
         let rootEnvelope = try replica.personalRoot()?.envelope
-        let passes = (try? scalarInteger("SELECT COUNT(*) FROM ck_seed_cursor WHERE completed_at IS NOT NULL")).flatMap { $0 } ?? 0
+        let passes = (try? scalarInteger("SELECT COUNT(*) FROM ck_seed_cursor WHERE completed_at IS NOT NULL AND pass NOT GLOB 'repair.*'")).flatMap { $0 } ?? 0
         snapshot.seed = .read(root: rootEnvelope, myDeviceID: deviceID, passesDone: Int(passes), deviceName: { id in
             (try? replica.record(zoneKey: PrivateSyncZones.libraryKey, recordType: SyncRecordType.device.rawValue, wireID: DeviceRecord.id(id)))
                 .flatMap { $0 }

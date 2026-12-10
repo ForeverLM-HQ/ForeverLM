@@ -109,6 +109,37 @@ struct MemoryCardTests {
         #expect(MemoryCard(storedIn: cardlessItem(target: "Q — A", criteria: ["A"])) == nil)
     }
 
+    @Test("Image occlusion survives Keep and a synced edit in draw order")
+    func imageOcclusionRoundTrip() throws {
+        let picture = try #require(MemoryCardImage(target: "foreverlm://image/src-1/page/2", alt: "Example figure"))
+        let first = PaperFigureRect(x: 0, y: 0.2, width: 0.3, height: 0.3)
+        let second = PaperFigureRect(x: 0.5, y: 0.2, width: 0.5, height: 0.3)
+        let invalid = PaperFigureRect(x: 0.9, y: 0.2, width: 0.5, height: 0.3)
+        let prompts = ["Name both parts.", "What does part B do?", "What does part A do?"]
+        let masked = picture.withMasks([second, invalid, first]).withPrompts(prompts)
+        #expect(masked.withMasks([]).prompts.isEmpty)
+        let card = MemoryCard(cardID: "card-masks", front: "Name these parts.", back: "Parts A and B.",
+                              origin: .manual, backImages: [masked])
+        let item = try card.memoryItem(
+            id: "item-masks",
+            anchors: [MemorySourceAnchorValidation(sourceID: "src-1", excerpt: Self.quote, sourceSHA256: "h")],
+            at: Self.keptAt
+        )
+        let stored = MemoryCard(storedIn: item)?.occludedPicture
+        #expect(stored?.masks == [second, first])
+        #expect(stored?.prompts == prompts)
+        let draft = Flashcard(id: "draft-masks", front: card.front, back: card.back, backImages: [masked])
+        #expect(FlashcardDeck.readBack(draft) == draft)
+        let edit = MemoryCardFaceEdit(card)
+        let wire = try SyncJSON(parsing: edit.variantElement(at: 1).serialized())
+        #expect(MemoryCardFaceEdit(variantElement: wire) == edit)
+        #expect(MemoryCardFaceEdit(preferenceValue: edit.preferenceValue) == edit)
+        #expect(CardPictureKey.key(masked.target) == CardPictureKey.key(picture.target))
+        let cleared = MemoryCardFaceEdit(back: card.back, why: [], frontImages: [], backImages: [picture])
+        #expect(MemoryCardFaceEdit(variantElement: cleared.variantElement(at: 2))?.backImages.occludedPicture == nil)
+        #expect(edit.tieText != cleared.tieText)
+    }
+
     @Test("A card face takes a saved animation by its site address, lowercased and bare, and nothing that is not one")
     func animationTargets() throws {
         let id = "77bbc5f1-0c5e-42b0-9b61-9659c875bd5b"
@@ -807,7 +838,7 @@ struct MemoryCardTests {
             draft("A card read as metadata?", back: "Seed: this line reads as the card's own.", seed: "highlight:h-4", id: "card-f"),
         ])
         #expect(appended.added.map(\.id) == ["card-d"])
-        #expect(Set(appended.alreadyDrafted.map(\.id)) == ["card-a", "card-b", "card-c"])
+        #expect(appended.alreadyDrafted.map(\.id) == ["card-a", "card-a", "card-a"])
         #expect(Set(appended.unreadable.map(\.id)) == ["card-e", "card-f"])
         #expect(appended.deck.cards.map(\.id) == ["card-a", "card-d"])
         #expect(appended.deck.markdown.hasPrefix(before), "the deck grows at its end, and only there")
@@ -824,7 +855,7 @@ struct MemoryCardTests {
             draft("Where is the gradient held?", seed: "highlight:h-4", id: "card-d"),
         ])
         #expect(again.added.map(\.id) == ["card-d"])
-        #expect(Set(again.alreadyDrafted.map(\.id)) == ["card-a2", "card-a3"])
+        #expect(again.alreadyDrafted.map(\.id) == ["card-a", "card-a"])
         #expect(again.deck.cards.map(\.id) == ["card-a", "card-d"], "the deck only grows")
     }
 
@@ -1041,7 +1072,7 @@ struct MemoryCardTests {
             sourceID: "src-1", sourceTitle: "Mitochondria"
         )
         #expect(redrafted.added.isEmpty)
-        #expect(Set(redrafted.alreadyDrafted.map(\.id)) == ["card-b", "card-c"])
+        #expect(redrafted.alreadyDrafted.map(\.id) == ["card-a", "card-a"])
     }
 
     @Test("Edit, then Keep keeps the learner's words; the deck keeps what was drafted")

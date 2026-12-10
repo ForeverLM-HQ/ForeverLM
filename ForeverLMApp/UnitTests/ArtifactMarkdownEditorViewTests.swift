@@ -117,7 +117,7 @@ struct ArtifactMarkdownEditorViewTests {
     func slashFeaturesReachTheEditor() {
         #expect(
             ArtifactMarkdownEditorView.Coordinator.slashFeaturesScript
-                == "window.foreverLMArtifactEditor.setSlashFeatures({ pages: true, images: true, imageGeneration: true, visualize: true, files: true });"
+                == "window.foreverLMArtifactEditor.setSlashFeatures({ pages: true, images: true, imageGeneration: true, visualize: true, files: true, sources: true });"
         )
     }
 

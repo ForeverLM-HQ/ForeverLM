@@ -254,6 +254,11 @@ private struct KnowledgeMapReviewCard: View {
         return "MEMORY \u{00B7} " + title.uppercased()
     }
 
+    private struct MaskedReviewIdentity: Hashable {
+        let cardID: String
+        let isRepeat: Bool
+    }
+
     private func question(_ card: MemoryCardSitting.Card) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
@@ -268,65 +273,80 @@ private struct KnowledgeMapReviewCard: View {
                 if card.isNew { tag("NEW", tint: .accentColor, help: "Your first answer to this card sets when it comes back") }
                 if sitting.isRepeat { tag("AGAIN", tint: .secondary, help: "Asked again; the first answer stands") }
             }
-            Text(card.prompt.cardFaceText())
-                .font(.system(size: 17))
-                .foregroundStyle(sitting.isAnswerShown ? Color.secondary : Color.primary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("knowledgeMap.review.prompt")
-            if !card.frontImages.isEmpty {
-                MemoryCardImageGrid(images: card.frontImages)
-            }
-            if card.isFirstVariedServe, !sitting.isRepeat {
-                Text("Worded differently on purpose \u{2014} same answer.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .textSelection(.disabled)
-            }
-            if !sitting.isAnswerShown {
-                attemptField
-            } else if let attempt = sitting.attempt {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("YOUR ANSWER")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .tracking(0.5)
+            if let image = card.occludedPicture {
+                MemoryCardImageTile(
+                    image: image, revealedAll: sitting.isBackVisible, textFace: (card.prompt, card.back),
+                    revealFinished: { vm.showKnowledgeMapReviewAnswerUnanswered() }
+                )
+                .id(MaskedReviewIdentity(cardID: card.itemID, isRepeat: sitting.isRepeat))
+            } else {
+                Text(card.prompt.cardFaceText())
+                    .font(.system(size: 17))
+                    .foregroundStyle(sitting.isAnswerShown ? Color.secondary : Color.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("knowledgeMap.review.prompt")
+                if !card.frontImages.isEmpty {
+                    MemoryCardImageGrid(images: card.frontImages)
+                }
+                if card.isFirstVariedServe, !sitting.isRepeat {
+                    Text("Worded differently on purpose \u{2014} same answer.")
+                        .font(.caption)
                         .foregroundStyle(.secondary)
                         .textSelection(.disabled)
-                    Text(attempt)
-                        .font(.system(size: 14))
-                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("knowledgeMap.review.yourAnswer")
-            }
-            if sitting.isAnswerShown {
-                Divider()
-                if let check = sitting.answerCheck {
-                    MemoryCardVerdictLine(check: check)
+                if !sitting.isAnswerShown {
+                    attemptField
+                } else if let attempt = sitting.attempt {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("YOUR ANSWER")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .tracking(0.5)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.disabled)
+                        Text(attempt)
+                            .font(.system(size: 14))
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("knowledgeMap.review.yourAnswer")
                 }
-                let back = CardVisualization.split(card.back)
-                CardFaceText(back.words)
-                    .font(.system(size: 14.5))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("knowledgeMap.review.back")
-                if let html = back.html {
-                    MemoryCardVisualizationView(html: html)
-                }
-                if !card.backImages.isEmpty {
-                    MemoryCardImageGrid(images: card.backImages)
-                }
-                if !card.why.isEmpty {
-                    Text("Why: " + card.why.joined(separator: " "))
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                if let sourceID = card.sourceID {
-                    sourceChip(sourceID: sourceID, quote: card.quote)
-                }
-                ForEach(Array(card.alsoFrom.enumerated()), id: \.offset) { _, link in
-                    sourceChip(sourceID: link.sourceID, quote: link.quote)
+                if sitting.isAnswerShown {
+                    Divider()
+                    if let check = sitting.answerCheck {
+                        MemoryCardVerdictLine(check: check, showsNote: sitting.isBackVisible)
+                    }
+                    if sitting.isBackVisible {
+                        revealedBack(card)
+                    }
                 }
             }
+        }
+    }
+
+    @ViewBuilder
+    private func revealedBack(_ card: MemoryCardSitting.Card) -> some View {
+        let back = CardVisualization.split(card.back)
+        CardFaceText(back.words)
+            .font(.system(size: 14.5))
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("knowledgeMap.review.back")
+        if let html = back.html {
+            MemoryCardVisualizationView(html: html)
+        }
+        if !card.backImages.isEmpty {
+            MemoryCardImageGrid(images: card.backImages)
+        }
+        if !card.why.isEmpty {
+            Text("Why: " + card.why.joined(separator: " "))
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let sourceID = card.sourceID {
+            sourceChip(sourceID: sourceID, quote: card.quote)
+        }
+        ForEach(Array(card.alsoFrom.enumerated()), id: \.offset) { _, link in
+            sourceChip(sourceID: link.sourceID, quote: link.quote)
         }
     }
 
@@ -370,11 +390,18 @@ private struct KnowledgeMapReviewCard: View {
                     .accessibilityIdentifier("knowledgeMap.review.remembered")
             }
             .disabled(session.isKeepingDraft)
-        } else {
+            if !sitting.isBackVisible {
+                HStack(spacing: 8) {
+                    if sitting.canRetryAttempt {
+                        capsule("Try Again", prominent: false) { session.retryAttempt() }
+                            .accessibilityIdentifier("knowledgeMap.review.retry")
+                    }
+                    showAnswerButton
+                }
+            }
+        } else if sitting.current?.occludedPicture == nil {
             HStack(spacing: 8) {
-                capsule("Show Answer", prominent: false) { vm.showKnowledgeMapReviewAnswerUnanswered() }
-                    .help("Turn the card without typing, and grade yourself")
-                    .accessibilityIdentifier("knowledgeMap.review.showAnswer")
+                showAnswerButton
                 capsule("Check", key: "\u{21A9}", prominent: true) { vm.checkKnowledgeMapReviewAnswer() }
                     .disabled(session.attemptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .help("Check your answer against the card (Return)")
@@ -500,6 +527,11 @@ private struct KnowledgeMapReviewCard: View {
 
     /// The review's own buttons: a capsule, filled for the one that moves
     /// on, with the key that presses it beside its title.
+    private var showAnswerButton: some View {
+        capsule("Show Answer", prominent: false) { vm.showKnowledgeMapReviewAnswerUnanswered() }
+            .accessibilityIdentifier("knowledgeMap.review.showAnswer")
+    }
+
     private func capsule(_ title: String, key: String? = nil, prominent: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 6) {

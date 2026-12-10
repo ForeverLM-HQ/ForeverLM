@@ -49,8 +49,9 @@ function selectionBuilder(user) {
 /// view; `onPeers` and `onStatus` tell the page who is here and whether it is
 /// connected.
 export class LivePage {
-  constructor({ spaceKey, pageID, relayURL, name, color }, { getView, onPeers, onStatus, WebSocketImpl } = {}) {
+  constructor({ spaceKey, pageID, relayURL, name, color }, { getView, hostMarkdown, onPeers, onStatus, WebSocketImpl } = {}) {
     this.config = { spaceKey, pageID, relayURL, name, color }
+    this.hostMarkdown = hostMarkdown
     this.getView = getView
     this.onPeers = onPeers ?? (() => {})
     this.onStatus = onStatus ?? (() => {})
@@ -119,26 +120,17 @@ export class LivePage {
     view.updateState(view.state.reconfigure({ plugins: view.state.plugins.filter((plugin) => !plugin[livePluginMark]) }))
   }
 
-  /// What the editor does with a body the host hands it for this page, the
-  /// page standing at `current` (see the top of this file):
-  /// `{ action: 'ignore' }`, or `{ action: 'apply', markdown }` with the text
-  /// to put in. A change nobody in the room wrote is merged, line by line,
-  /// into the room's words against the room's newest save this member knows
-  /// (`fallbackBase`, the text the host last heard, when it knows none), so
-  /// a chat's edit made on an older copy never takes back what was typed
-  /// since. When both changed the same lines the room's words stand and the
-  /// change stays in the page's history.
-  decide(markdown, current, fallbackBase) {
+  /// Host snapshots and outgoing typing are different histories. Only a body delivered by the
+  /// host advances the base for its next update. A writer with the actual base can name it even
+  /// when more snapshots arrived while that edit was being prepared.
+  decide(markdown, current, editBase) {
     const room = this.room
     if (!room || !this.installed) return { action: 'apply', markdown }
-    if (room.isSavedByRoom(markdown)) {
-      room.rememberText(markdown)
-      return { action: 'ignore' }
-    }
-    if (!room.hasOthers()) return { action: 'apply', markdown }
-    if (!room.isLeader()) return { action: 'ignore' }
-    const base = room.latestKnownSaved() ?? fallbackBase
-    if (base == null || current == null) return { action: 'apply', markdown }
+    const base = editBase ?? this.hostMarkdown
+    this.hostMarkdown = markdown
+    if (current === markdown || room.isSavedByRoom(markdown)) return { action: 'ignore' }
+    if (room.hasOthers() && !room.isLeader()) return { action: 'ignore' }
+    if (base == null) return { action: 'ignore', conflict: true }
     const result = threeWayMerge(base, current, markdown)
     if (result.conflict) return { action: 'ignore', conflict: true }
     return result.merged === current ? { action: 'ignore' } : { action: 'apply', markdown: result.merged }

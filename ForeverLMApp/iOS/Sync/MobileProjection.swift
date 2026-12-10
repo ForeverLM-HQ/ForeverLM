@@ -212,6 +212,32 @@ final class MobileProjection: @unchecked Sendable {
 
     static func structure(in replica: MobileReplica) throws -> LibraryStructure {
         let connection = replica.connection
+        var structure = try notebookStructure(in: replica)
+        let keys = [libraryKey] + structure.spaces.map(\.zoneKey)
+        let held = MobileReadModels.placeholders(keys.count)
+
+        try connection.query("""
+            SELECT zone_key, id, kind, notebook_id, course_id, title, status, created_at, edited_at
+            FROM m_chats WHERE zone_key IN (\(held)) ORDER BY edited_at DESC, id
+        """, keys.map { .text($0) }) { row in
+            structure.chats.append(ChatSummary(
+                chatID: row.text(1) ?? "", zoneKey: row.text(0) ?? "", kind: row.text(2), notebookID: row.text(3),
+                courseID: row.text(4), title: row.text(5), status: row.text(6), createdAt: row.integer(7), editedAt: row.integer(8)
+            ))
+        }
+        try connection.query("SELECT id, status, deck_source_id, origin, drafted_at, kept_at FROM m_cards WHERE zone_key = ? ORDER BY id",
+                             [.text(libraryKey)]) { row in
+            structure.cards.append(CardSummary(
+                id: row.text(0) ?? "", status: row.text(1), deckSourceID: row.text(2), origin: row.text(3),
+                draftedAt: row.integer(4), keptAt: row.integer(5)
+            ))
+        }
+        return structure
+    }
+
+    /// The notebook catalog and its spaces, without reading chats or cards.
+    static func notebookStructure(in replica: MobileReplica) throws -> LibraryStructure {
+        let connection = replica.connection
         var structure = LibraryStructure()
         structure.spaces = try spaces(in: replica)
         let spacesByKey = Dictionary(uniqueKeysWithValues: structure.spaces.map { ($0.zoneKey, $0) })
@@ -266,22 +292,6 @@ final class MobileProjection: @unchecked Sendable {
             return lhs.id < rhs.id
         }
 
-        try connection.query("""
-            SELECT zone_key, id, kind, notebook_id, course_id, title, status, created_at, edited_at
-            FROM m_chats WHERE zone_key IN (\(held)) ORDER BY edited_at DESC, id
-        """, keys.map { .text($0) }) { row in
-            structure.chats.append(ChatSummary(
-                chatID: row.text(1) ?? "", zoneKey: row.text(0) ?? "", kind: row.text(2), notebookID: row.text(3),
-                courseID: row.text(4), title: row.text(5), status: row.text(6), createdAt: row.integer(7), editedAt: row.integer(8)
-            ))
-        }
-        try connection.query("SELECT id, status, deck_source_id, origin, drafted_at, kept_at FROM m_cards WHERE zone_key = ? ORDER BY id",
-                             [.text(libraryKey)]) { row in
-            structure.cards.append(CardSummary(
-                id: row.text(0) ?? "", status: row.text(1), deckSourceID: row.text(2), origin: row.text(3),
-                draftedAt: row.integer(4), keptAt: row.integer(5)
-            ))
-        }
         return structure
     }
 

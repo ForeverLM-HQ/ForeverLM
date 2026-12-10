@@ -840,6 +840,8 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
     /// everyone on the page writes it at once and sees each other's carets.
     /// Nil for a page of the learner's own library.
     var live: ArtifactLivePage? = nil
+    var liveEditBase: String? = nil
+    var onLiveConflict: ((String, String) -> Void)? = nil
     /// The doc's id, under which its folds are kept (`ArtifactOutlineFolds`);
     /// `nil` keeps none, and every doc opens unfolded.
     var foldDocumentID: String? = nil
@@ -1004,6 +1006,8 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
 
     func updateNSView(_ webView: WKWebView, context: Context) {
         StudioKeptPaneTabs.apply(isShown: paneTabIsShown, to: webView)
+        context.coordinator.liveEditBase = liveEditBase
+        context.coordinator.onLiveConflict = onLiveConflict
         context.coordinator.onImageFiles = onImageFiles
         context.coordinator.onPageWidthChange = onPageWidthChange
         context.coordinator.onCommentAnchorClicked = onCommentAnchorClicked
@@ -1320,6 +1324,8 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
             initializationStarted = false
         }
 
+        fileprivate var liveEditBase: String?
+        fileprivate var onLiveConflict: ((String, String) -> Void)?
         private var live: ArtifactLivePage?
         private var deliveredLive: ArtifactLivePage?
 
@@ -1663,6 +1669,10 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
                 guard let docID = payload["key"] as? String,
                       let folds = payload["folds"] as? String else { return }
                 ArtifactOutlineFolds.set(folds, for: docID)
+            case "liveChangeKept":
+                if isAboutOpenDoc(payload), let mine = payload["current"] as? String, let theirs = payload["incoming"] as? String {
+                    onLiveConflict?(mine, theirs)
+                }
             case "markdownChanged":
                 guard let value = payload["markdown"] as? String, isAboutOpenDoc(payload) else { return }
                 lastEditorMarkdown = value
@@ -2385,7 +2395,8 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
             let foldState = foldDocumentID.map { docID in
                 "{ key: \(ChatMarkdownView.jsonString(docID)), folds: \(ChatMarkdownView.jsonString(ArtifactOutlineFolds.folds(for: docID))) }"
             } ?? "null"
-            return "window.foreverLMArtifactEditor.setMarkdown(\(ChatMarkdownView.jsonString(latestSwiftMarkdown)), \(foldState));"
+            let base = liveEditBase.map { ChatMarkdownView.jsonString($0) } ?? "null"
+            return "window.foreverLMArtifactEditor.setMarkdown(\(ChatMarkdownView.jsonString(latestSwiftMarkdown)), \(foldState), \(base));"
         }
 
         /// The page width goes in before `create`, so the first paint is

@@ -318,9 +318,10 @@ actor MobileCloudSourceCatalog {
 
     /// One saved chat's turns for its read-only transcript; nil when the
     /// session is not on this phone.
-    func currentChatTranscriptTurns(sessionID: String) async -> [MobileChatTranscriptTurns.Turn]? {
+    func currentChatTranscriptTurns(sessionID: String, zoneKey: String? = nil) async -> [MobileChatTranscriptTurns.Turn]? {
         // Only this chat's exchanges are decoded, a page at a time.
-        guard let zoneKey = replicaSnapshot?.chatZones[sessionID], let projection = await replicaProjection() else { return nil }
+        guard let zoneKey = zoneKey ?? replicaSnapshot?.chatZones[sessionID],
+              let projection = await replicaProjection() else { return nil }
         do {
             return try await MobileReadModels.transcript(chatID: sessionID, zoneKey: zoneKey, projection: projection)
         } catch {

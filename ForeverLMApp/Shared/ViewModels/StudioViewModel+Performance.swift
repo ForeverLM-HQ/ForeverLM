@@ -20,6 +20,7 @@ extension StudioViewModel {
         let cardFilter: SourceCardScope
         let sourceCardCoverageRevision: Int
         let articleOriginFilter: DiscoveryOrigin?
+        let readingListBrowsers: Set<ReadingListBrowser>?
         let meetingProviderFilter: MeetingProvider?
         /// The Books tab's category chip. `matchesCurrentTab` reads it, so a list
         /// cached without it kept showing the previous category.
@@ -109,14 +110,12 @@ extension StudioViewModel {
                 return lhs.dateAdded > rhs.dateAdded
             }
         if sidebarTab == .articles {
-            let safariEnabled = DefaultsEscapeHatch.bool(forKey: Prefs.Discovery.readingListSafari.name, default: true)
-            let chromeEnabled = DefaultsEscapeHatch.bool(forKey: Prefs.Discovery.readingListChrome.name, default: true)
-            let braveEnabled = DefaultsEscapeHatch.bool(forKey: Prefs.Discovery.readingListBrave.name, default: true)
+            let browsers = enabledSidebarReadingListBrowsers
             tabItems = tabItems.filter { article in
                 switch article.discoveryOrigin {
-                case .safari: return safariEnabled
-                case .chrome: return chromeEnabled
-                case .brave: return braveEnabled
+                case .safari: return browsers.contains(.safari)
+                case .chrome: return browsers.contains(.chrome)
+                case .brave: return browsers.contains(.brave)
                 default: return true
                 }
             }
@@ -204,6 +203,13 @@ extension StudioViewModel {
         sidebarSearchQuery.isScoped ? [] : sidebarStore.contentSearchMatchIDs
     }
 
+    private var enabledSidebarReadingListBrowsers: Set<ReadingListBrowser> {
+        Set(readingListPreferences.compactMap { browser, preference in
+            let enabled = preference.storedObject as? Bool ?? inheritedReadingListChoices[browser.enabledPreference.name] ?? true
+            return enabled ? browser : nil
+        })
+    }
+
     var currentSidebarFilterCacheKey: SidebarFilterCacheKey {
         SidebarFilterCacheKey(
             tab: sidebarTab,
@@ -215,6 +221,7 @@ extension StudioViewModel {
             cardFilter: sourceCardFilter,
             sourceCardCoverageRevision: sourceCardFilter == .all ? 0 : sourceCardCoverageRevision,
             articleOriginFilter: articleOriginFilter,
+            readingListBrowsers: sidebarTab == .articles ? enabledSidebarReadingListBrowsers : nil,
             meetingProviderFilter: meetingProviderFilter,
             selectedBookKind: selectedBookKind,
             contentSearchRevision: sidebarStore.contentSearchRevision,

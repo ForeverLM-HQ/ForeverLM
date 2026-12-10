@@ -43,7 +43,7 @@ An assistant reads the quarter's plan with `get_plan` (`create: true` makes it f
 
 ## On iPhone and iPad
 
-**Plan** is in the Space's list, under All: the year's quarters, with arrows in the list's header to step through years, and a tap on a quarter to open its plan, made from the same template the first time. A plan you write on the iPhone is the same Page as on your Mac. Planning with the chat is on the Mac.
+Open **Space → Plan** and use the arrows to step through years. Tap a quarter to open its plan Page, or tap its chevron to inspect objectives, set Goals, and tick weekly deliverables. Your edits sync to the same plan Page and Goals on your Mac. Calendar planning and planning with the chat are available on the Mac.
 
 ## On Apple Watch
 

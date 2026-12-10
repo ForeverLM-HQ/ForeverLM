@@ -182,8 +182,8 @@ extension KnowledgeStore {
     /// due date. Finished ones are included for `recentlyDoneSince`, so a
     /// learner sees what they just finished leave the list rather than vanish.
     func loadAssignedToMe(recentlyDoneSince: Date? = nil) throws -> [AssignedTask] {
-        let columns = Self.notebookTaskColumns
-            .split(separator: ",")
+        let taskColumns = Self.notebookTaskColumns.split(separator: ",")
+        let columns = taskColumns
             .map { "pt." + $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .joined(separator: ", ")
         var result: [AssignedTask] = []
@@ -208,13 +208,15 @@ extension KnowledgeStore {
                 sqlite3_bind_null(stmt, 2)
             }
         }) { stmt in
-            guard let task = self.readNotebookTaskRow(stmt), let teamName = self.string(stmt, 17) else { return }
+            let firstJoinedColumn = taskColumns.count
+            guard let task = self.readNotebookTaskRow(stmt),
+                  let teamName = self.string(stmt, firstJoinedColumn) else { return }
             result.append(AssignedTask(
                 task: task,
                 teamName: teamName,
-                sourceTitle: self.string(stmt, 18),
-                sourceType: self.string(stmt, 19).flatMap(StudioSourceType.init(rawValue:)),
-                artifactTitle: self.string(stmt, 20)
+                sourceTitle: self.string(stmt, firstJoinedColumn + 1),
+                sourceType: self.string(stmt, firstJoinedColumn + 2).flatMap(StudioSourceType.init(rawValue:)),
+                artifactTitle: self.string(stmt, firstJoinedColumn + 3)
             ))
         }
         return result

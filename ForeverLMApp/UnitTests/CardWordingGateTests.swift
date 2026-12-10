@@ -79,7 +79,7 @@ struct CardWordingGateTests {
         #expect(AITask.advancedTasks.contains(.cardWordingCheck))
     }
 
-    @Test("A card the chat saves is checked on the chat's model: the registry follows the session, and only the card tools use it")
+    @Test("Only tools that run a model follow the chat’s model")
     func chatRequestedModel() {
         let chat = AITaskConfig(provider: .openRouter, apiKey: "key", model: "anthropic/claude-opus-5-5", taskLabel: "chat")
         #expect(ChatRequestedModel.config(forSession: "chat-a") == nil)
@@ -89,7 +89,9 @@ struct CardWordingGateTests {
         #expect(ChatRequestedModel.config(forSession: nil) == nil)
         ChatRequestedModel.set(nil, forSession: "chat-a")
         #expect(ChatRequestedModel.config(forSession: "chat-a") == nil)
-        #expect(ChatRequestedModel.toolNames.contains("save_card_drafts"))
+        #expect(!ChatRequestedModel.toolNames.contains("save_card_drafts"))
+        #expect(!ChatRequestedModel.toolNames.contains("update_card"))
+        #expect(ChatRequestedModel.toolNames.contains("draft_cards"))
         #expect(!ChatRequestedModel.toolNames.contains("get_due_cards"))
         // A figure the chat looks at is read on the chat's model too.
         #expect(ChatRequestedModel.toolNames.contains("inspect_paper_figure"))
@@ -159,6 +161,23 @@ struct CardWordingGateTests {
                 answersMayChange: true, usage: usage, backend: down
             )
         }
+    }
+
+    @Test("An image-occlusion draft keeps its coordinates and needs no wording model")
+    func maskedDraft() async throws {
+        let picture = try #require(MemoryCardImage(target: "foreverlm://image/src-1/page/2"))
+        let masks = [PaperFigureRect(x: 0.1, y: 0.2, width: 0.25, height: 0.3)]
+        let draft = Flashcard(id: "masked", front: "What are these parts?", back: "Parts A and B.",
+                              frontImages: [picture.withMasks(masks)])
+        let roundTrip = FlashcardDeck.readBack(draft)
+        #expect(roundTrip == draft)
+        let backend = CannedCardWording(failure: CardWordingGate.Unavailable(message: "No model."))
+        let result = try await CardWordingGate.screen(
+            drafts: [draft], sourceTitle: "Example", usage: .init(id: "src-1", type: "paper", title: "Example"),
+            backend: backend
+        )
+        #expect(result.passed == [draft])
+        #expect(backend.checks.isEmpty)
     }
 
     @Test("A face's visualization is never read by the check, and a reworded face keeps it as written")

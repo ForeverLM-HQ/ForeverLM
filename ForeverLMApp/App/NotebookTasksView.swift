@@ -1,13 +1,11 @@
 import SwiftUI
-import UniformTypeIdentifiers
 
 // MARK: - Board
 
 /// A Notebook's task board: To do, In progress, the learner's own lists and
 /// Done as columns of cards, each card a task row. A card is dragged to
 /// another column, or to another place in its column, or moved from its
-/// menu. A column is dragged by its header to another place in the row. A
-/// card is added at the foot of any column but
+/// menu. A card is added at the foot of any column but
 /// Done, and New list at the end of the row adds a list. Past three columns
 /// the board scrolls sideways. In a team Notebook the tasks can be handed to a
 /// member; a read-only team shows the board with every editing control
@@ -44,8 +42,6 @@ struct NotebookTasksBoardView: View {
     }
 
     private var lists: [NotebookTaskList] { vm.taskLists(for: goal.id) }
-    /// The lists with the built-in columns' places, which order the row.
-    private var columnEntries: [NotebookTaskList] { vm.boardColumnEntries(for: goal.id) }
 
     private var sections: [NotebookTaskBoard.Section] {
         let shown = NotebookTaskBoard.filtered(
@@ -55,7 +51,7 @@ struct NotebookTasksBoardView: View {
         )
         return NotebookTaskBoard.sections(
             NotebookTaskBoard.matching(NotebookTaskBoard.lensed(shown, lens, now: Date()), query: query),
-            lists: columnEntries
+            lists: lists
         )
     }
 
@@ -66,15 +62,11 @@ struct NotebookTasksBoardView: View {
             let newListRoom = isReadOnly ? 0 : Self.newListWidth + Self.columnGap
             let gaps = Self.columnGap * 2
             let columnWidth = max(Self.minimumColumnWidth, (proxy.size.width - horizontalPadding * 2 - gaps - newListRoom) / 3)
-            let sections = self.sections
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: Self.columnGap) {
-                    ForEach(Array(sections.enumerated()), id: \.element.column) { index, section in
+                    ForEach(sections, id: \.column) { section in
                         NotebookTaskColumn(
                             section: section,
-                            columnIndex: index,
-                            nextColumn: index + 1 < sections.count ? sections[index + 1].column : nil,
-                            columnCount: sections.count,
                             goal: goal,
                             lists: lists,
                             members: members,
@@ -83,10 +75,7 @@ struct NotebookTasksBoardView: View {
                             lens: lens,
                             addFocusRequest: addFocusRequest,
                             cardWidth: columnWidth - NotebookTaskColumn.padding * 2,
-                            add: { title in addTask(title, in: section.column) },
-                            moveColumn: { column, target in
-                                Task { await vm.moveNotebookBoardColumn(column, before: target, notebookID: goal.id) }
-                            }
+                            add: { title in addTask(title, in: section.column) }
                         )
                         // Leading, so a column can never spill to its left
                         // past the scroll view's start, out of reach.
@@ -137,15 +126,10 @@ struct NotebookTasksBoardView: View {
 }
 
 /// One column of the board: its name and count over its cards, the field that
-/// adds one, and the drop target a dragged card lands in. Its header drags the
-/// column itself, and a header dropped on it lands on the side the pointer is.
+/// adds one, and the drop target a dragged card lands in.
 private struct NotebookTaskColumn: View {
     @Environment(StudioViewModel.self) private var vm
     let section: NotebookTaskBoard.Section
-    /// Its place in the row, and the column to its right (nil when last).
-    let columnIndex: Int
-    let nextColumn: NotebookTaskBoard.Column?
-    let columnCount: Int
     let goal: LearningGoalRecord
     let lists: [NotebookTaskList]
     let members: [TeamMemberRecord]
@@ -156,17 +140,12 @@ private struct NotebookTaskColumn: View {
     /// The width every card is held to: the column's, less its padding.
     let cardWidth: CGFloat
     let add: (String) -> Void
-    /// Puts a column in front of another (nil: at the end of the row).
-    let moveColumn: (_ column: NotebookTaskBoard.Column, _ before: NotebookTaskBoard.Column?) -> Void
 
     static let padding: CGFloat = 10
 
     @State private var newTitle = ""
     @State private var frames: [String: CGRect] = [:]
     @State private var dropTarget: SpaceBoardDropTarget?
-    /// Which side of this column a dragged column would land on: true for
-    /// its left, false for its right, nil when no column hovers.
-    @State private var columnDropsBefore: Bool?
     @State private var renaming = false
     @State private var listTitle = ""
     @State private var confirmsDelete = false
@@ -177,10 +156,12 @@ private struct NotebookTaskColumn: View {
 
     private var status: NotebookTaskStatus { section.status }
     private var canAdd: Bool { section.column != .status(.done) && !isReadOnly }
+    private var listIndex: Int? { section.list.flatMap { list in lists.firstIndex { $0.id == list.id } } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            draggableHeader
+            header
+                .padding(.leading, 4)
 
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 8) {
@@ -210,43 +191,21 @@ private struct NotebookTaskColumn: View {
         // outermost target on macOS, so a target on each card would never
         // fire. The card under the pointer is found from the cards' frames.
         .coordinateSpace(name: Self.coordinateSpaceName)
-        // The same target takes a column dragged by its header: the
-        // columns are siblings, so each one hears it.
-        .onDrop(of: [.boardCard, .boardColumn], delegate: NotebookBoardColumnDropDelegate(
-            cards: SpaceBoardDropDelegate(
-                orderedIDs: section.tasks.map(\.id),
-                frames: frames,
-                isEnabled: !isReadOnly,
-                target: $dropTarget,
-                move: { taskID, beforeID in
-                    dropTarget = nil
-                    // In Today, a card dropped into To do is due today, so it
-                    // stays in the view it was dropped in.
-                    let dueTodayBy = lens == .today ? NotebookTaskBoard.dueDate(for: .today, now: Date()) : nil
-                    Task {
-                        await vm.moveNotebookTask(taskID, notebookID: goal.id, into: section.column, before: beforeID, dueTodayBy: dueTodayBy)
-                    }
-                }
-            ),
-            columnWidth: cardWidth + Self.padding * 2,
+        .onDrop(of: [.boardCard], delegate: SpaceBoardDropDelegate(
+            orderedIDs: section.tasks.map(\.id),
+            frames: frames,
             isEnabled: !isReadOnly,
-            dropsBefore: $columnDropsBefore,
-            move: { columnID, before in
-                columnDropsBefore = nil
-                moveColumn(NotebookTaskBoard.Column(id: columnID), before ? section.column : nextColumn)
+            target: $dropTarget,
+            move: { taskID, beforeID in
+                dropTarget = nil
+                // In Today, a card dropped into To do is due today, so it
+                // stays in the view it was dropped in.
+                let dueTodayBy = lens == .today ? NotebookTaskBoard.dueDate(for: .today, now: Date()) : nil
+                Task {
+                    await vm.moveNotebookTask(taskID, notebookID: goal.id, into: section.column, before: beforeID, dueTodayBy: dueTodayBy)
+                }
             }
         ))
-        // The line between two columns where a dragged column will land.
-        .overlay(alignment: columnDropsBefore == false ? .trailing : .leading) {
-            if let before = columnDropsBefore {
-                Capsule()
-                    .fill(Color.accentColor)
-                    .frame(width: 2)
-                    .padding(.vertical, 4)
-                    .offset(x: before ? -8 : 8)
-                    .accessibilityHidden(true)
-            }
-        }
         .onChange(of: addFocusRequest) { _, _ in
             if section.column == .status(.todo), canAdd { addFocused = true }
         }
@@ -259,30 +218,6 @@ private struct NotebookTaskColumn: View {
         // A card arriving or leaving ends any drop line still drawn.
         .onChange(of: section.tasks.map(\.id)) { _, _ in
             dropTarget = nil
-        }
-    }
-
-    /// The header, which drags the whole column unless the board is read-only
-    /// or the list's name is being edited.
-    @ViewBuilder
-    private var draggableHeader: some View {
-        if isReadOnly || renaming {
-            header.padding(.leading, 4)
-        } else {
-            header
-                .padding(.leading, 4)
-                .contentShape(Rectangle())
-                .onDrag {
-                    NotebookBoardColumnDropDelegate.dragProvider(columnID: section.column.id)
-                } preview: {
-                    Text(section.title)
-                        .zoomedSystemFont(size: 12, weight: .semibold)
-                        .lineLimit(1)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 8)
-                        .frame(width: 200, alignment: .leading)
-                        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-                }
         }
     }
 
@@ -319,15 +254,15 @@ private struct NotebookTaskColumn: View {
         .frame(minHeight: 20)
     }
 
-    /// A list's own menu: rename it, move it along the row, delete it.
+    /// A list's own menu: rename it, move it among the lists, delete it.
     private var listMenu: some View {
         Menu {
             Button("Rename", systemImage: "pencil") { startRename() }
             Divider()
             Button("Move Left", systemImage: "arrow.left") { moveList(by: -1) }
-                .disabled(columnIndex == 0)
+                .disabled(listIndex == nil || listIndex == 0)
             Button("Move Right", systemImage: "arrow.right") { moveList(by: 1) }
-                .disabled(columnIndex >= columnCount - 1)
+                .disabled(listIndex.map { $0 >= lists.count - 1 } ?? true)
             Divider()
             Button("Delete List", systemImage: "trash", role: .destructive) {
                 // A list that still holds cards asks first: its cards go with it.
@@ -440,68 +375,6 @@ private struct NotebookTaskColumn: View {
         add(title)
         // Stay in the field, so a list of cards can be typed one after another.
         addFocused = true
-    }
-}
-
-// MARK: - Dragging a column
-
-/// A column's one drop target, for a card and for a column dragged by its
-/// header. A card goes to the card delegate; a column lands in front of this
-/// column when the pointer is over its left half, else after it.
-private struct NotebookBoardColumnDropDelegate: DropDelegate {
-    let cards: SpaceBoardDropDelegate
-    let columnWidth: CGFloat
-    let isEnabled: Bool
-    @Binding var dropsBefore: Bool?
-    let move: @MainActor @Sendable (_ columnID: String, _ before: Bool) -> Void
-
-    /// What a header drags: its column's id, for this process only.
-    static func dragProvider(columnID: String) -> NSItemProvider {
-        let provider = NSItemProvider()
-        let data = Data(columnID.utf8)
-        provider.registerDataRepresentation(forTypeIdentifier: UTType.boardColumn.identifier, visibility: .ownProcess) { completion in
-            completion(data, nil)
-            return nil
-        }
-        return provider
-    }
-
-    private func carriesColumn(_ info: DropInfo) -> Bool { info.hasItemsConforming(to: [.boardColumn]) }
-    private func isBefore(_ info: DropInfo) -> Bool { info.location.x < columnWidth / 2 }
-    /// As for a card: a last update after the button came up draws no line.
-    private var isDragLive: Bool { NSEvent.pressedMouseButtons & 1 != 0 }
-
-    func validateDrop(info: DropInfo) -> Bool {
-        carriesColumn(info) ? isEnabled : cards.validateDrop(info: info)
-    }
-
-    func dropEntered(info: DropInfo) {
-        guard carriesColumn(info) else { return cards.dropEntered(info: info) }
-        dropsBefore = isDragLive ? isBefore(info) : nil
-    }
-
-    func dropUpdated(info: DropInfo) -> DropProposal? {
-        guard carriesColumn(info) else { return cards.dropUpdated(info: info) }
-        dropsBefore = isDragLive ? isBefore(info) : nil
-        return DropProposal(operation: .move)
-    }
-
-    func dropExited(info: DropInfo) {
-        dropsBefore = nil
-        cards.dropExited(info: info)
-    }
-
-    func performDrop(info: DropInfo) -> Bool {
-        guard carriesColumn(info) else { return cards.performDrop(info: info) }
-        let before = isBefore(info)
-        dropsBefore = nil
-        guard let provider = info.itemProviders(for: [.boardColumn]).first else { return false }
-        let move = move
-        provider.loadDataRepresentation(forTypeIdentifier: UTType.boardColumn.identifier) { data, _ in
-            guard let data, let columnID = String(data: data, encoding: .utf8) else { return }
-            Task { @MainActor in move(columnID, before) }
-        }
-        return true
     }
 }
 

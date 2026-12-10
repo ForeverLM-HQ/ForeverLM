@@ -47,7 +47,9 @@ struct MCPCalendarToolsTests {
         let activity = try #require(byName["get_day_activity"])
         let activityProperties = try #require(activity.inputSchema["properties"] as? [String: Any])
         #expect(activityProperties["include_chat_transcripts"] != nil)
-        #expect(activity.description.contains("primary evidence"))
+        for field in ["chat_transcripts", "sources_engaged", "get_source_content"] {
+            #expect(activity.description.contains(field))
+        }
         let bout = try #require(byName["start_learning_bout"])
         let boutProperties = try #require(bout.inputSchema["properties"] as? [String: Any])
         #expect(boutProperties["event_id"] != nil && boutProperties["block_id"] == nil)

@@ -442,7 +442,7 @@ struct GettingStartedTests {
         #expect(!center.isICloudFull)
     }
 
-    @Test("Background tasks stay blocked until credit consent, which follows the account")
+    @Test("Background tasks require consent and the learner's OpenRouter key")
     func backgroundConsentGatesEveryBackgroundTask() {
         // Full Disk Access opens Setup, then consent, both before any import.
         #expect(
@@ -453,7 +453,10 @@ struct GettingStartedTests {
         let task = AITask.transcriptFormatting
         let consentKey = KeychainService.backgroundAIUsageConsentKey
         let originalConsent = UserDefaults.standard.object(forKey: consentKey)
+        let originalKey = ManagedAI.ownKeyOverrideForTesting
+        ManagedAI.ownKeyOverrideForTesting = .some(.init(router: .openRouter, key: "fixture"))
         defer {
+            ManagedAI.ownKeyOverrideForTesting = originalKey
             if let originalConsent {
                 UserDefaults.standard.set(originalConsent, forKey: consentKey)
             } else {
@@ -465,13 +468,15 @@ struct GettingStartedTests {
         #expect(!KeychainService.isAIUsageAllowed(for: task))
         // Chat is initiated by a click, so it never waits on the acknowledgement.
         #expect(KeychainService.isAIUsageAllowed(for: .chat))
-        #expect(KeychainService.backgroundAIUnavailableMessage(for: task) != nil)
+        #expect(KeychainService.backgroundAIUnavailableMessage(for: task) == KeychainService.backgroundAIConsentMessage)
 
-        // Consent is the only switch: every background pass runs once it is given.
         KeychainService.hasConsentedToBackgroundAIUsage = true
         #expect(KeychainService.isAIUsageAllowed(for: task))
         #expect(KeychainService.isAIUsageAllowed(for: .paperBrowserAgent))
         #expect(KeychainService.backgroundAIUnavailableMessage(for: task) == nil)
+
+        ManagedAI.ownKeyOverrideForTesting = .some(nil)
+        #expect(KeychainService.backgroundAIUnavailableMessage(for: task) == KeychainService.emptyBalanceMessage)
 
         #expect(SyncedPreferenceKeys.isSynced(consentKey))
     }

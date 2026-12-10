@@ -153,6 +153,25 @@ final class MobileVoiceSurfaceRegressionUITests: XCTestCase {
         )
     }
 
+    // MARK: - Voice selection
+
+    func testVoiceCanBePickedWithoutLeavingTheSession() {
+        app.launchArguments = ["-foreverlm-uitest-voice-surface"]
+        app.launch()
+
+        let picker = app.buttons["voice.change"]
+        XCTAssertTrue(picker.waitForExistence(timeout: 20))
+        XCTAssertEqual(picker.value as? String, "Marin")
+        picker.tap()
+
+        let cedar = app.buttons["Cedar"]
+        XCTAssertTrue(cedar.waitForExistence(timeout: 5))
+        cedar.tap()
+
+        XCTAssertEqual(picker.value as? String, "Cedar")
+        XCTAssertTrue(app.buttons["voice.end"].isHittable)
+    }
+
     // MARK: - Error chrome
 
     /// A healthy session shows no error banner.

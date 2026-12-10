@@ -16,7 +16,7 @@ import SwiftUI
 /// ```
 @propertyWrapper
 struct PreferenceStorage<Value>: DynamicProperty {
-    @State private var observer: SyncedStorageObserver
+    @State private var subscription = SyncedStorageObserver.Subscription()
     fileprivate let name: String
     fileprivate let defaultValue: Value
     fileprivate let read: (Any?) -> Value?
@@ -32,41 +32,28 @@ struct PreferenceStorage<Value>: DynamicProperty {
         self.defaultValue = defaultValue
         self.read = read
         self.write = write
-        _observer = State(wrappedValue: SyncedStorageObserver(key: name))
     }
 
-    /// Called by SwiftUI before each body evaluation. Starts observing the
-    /// defaults only for the instance SwiftUI actually keeps.
-    func update() {
-        observer.startObservingIfNeeded()
+    @MainActor fileprivate var storedObject: Any? {
+        subscription.observer(for: name).storedObject
     }
 
-    /// What the defaults hold under the key now, read without subscribing.
-    fileprivate var storedObject: Any? { UserDefaults.standard.object(forKey: name) }
-
-    var wrappedValue: Value {
-        get {
-            // Reading the revision inside a body subscribes the view to this
-            // key's changes, and to nothing else in `UserDefaults`.
-            _ = observer.revision
-            return read(storedObject) ?? defaultValue
-        }
+    @MainActor var wrappedValue: Value {
+        get { read(storedObject) ?? defaultValue }
         nonmutating set {
             switch write(newValue) {
             case let .value(object):
-                UserDefaults.standard.set(object, forKey: name)
+                PreferenceStore.set(object, forKey: name)
             case .absent:
-                UserDefaults.standard.removeObject(forKey: name)
+                PreferenceStore.remove(forKey: name)
             case let .unencodable(error):
                 assertionFailure("Preference \(name) has no stored form: \(error)")
                 return
             }
-            PreferenceStore.mirrorExternalWrite(forKey: name)
-            observer.noteDefaultsChanged()
         }
     }
 
-    var projectedValue: Binding<Value> {
+    @MainActor var projectedValue: Binding<Value> {
         Binding(
             get: { wrappedValue },
             set: { wrappedValue = $0 }

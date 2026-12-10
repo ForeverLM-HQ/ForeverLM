@@ -905,7 +905,7 @@ enum MacArticleSpeechSettings {
     static func setAutomaticallyGenerates(_ enabled: Bool, sourceType: String) {
         guard let key = SourceAudioAutomation.automatableType(for: sourceType)?.key else { return }
         Preferences.set(enabled, for: key)
-        NotificationCenter.default.post(name: .automaticSourceAudioPreferencesChanged, object: nil)
+        notifyAutomaticAudioPreferencesChanged()
     }
 
     /// Account consent to let automatic audio use a priced voice. Synced, so a
@@ -917,7 +917,7 @@ enum MacArticleSpeechSettings {
 
     static func setAllowsPaidAutomaticVoices(_ allowed: Bool) {
         Preferences.set(allowed, for: Prefs.ReadAloud.autoGenerateAllowPaidVoices)
-        NotificationCenter.default.post(name: .automaticSourceAudioPreferencesChanged, object: nil)
+        notifyAutomaticAudioPreferencesChanged()
     }
 
     /// Whether automatic audio may run with the selected voice at all: an
@@ -941,7 +941,7 @@ enum MacArticleSpeechSettings {
     static func automaticAudioStartsWithoutConfirmation(
         kind: String,
         selection: AutomaticAudioSelection = .current,
-        defaults: UserDefaults = .standard
+        defaults: any PreferenceBacking = Preferences.storage
     ) -> Bool {
         SourceAudioAutomation.isEnabled(for: kind, defaults: defaults) && selection.isAllowed
     }
@@ -955,7 +955,15 @@ enum MacArticleSpeechSettings {
         let value = constraint.trimmingCharacters(in: .whitespacesAndNewlines)
         if value.isEmpty { Preferences.reset(key) }
         else { Preferences.set(value, for: key) }
-        NotificationCenter.default.post(name: .automaticSourceAudioPreferencesChanged, object: nil)
+        notifyAutomaticAudioPreferencesChanged()
+    }
+
+    private static func notifyAutomaticAudioPreferencesChanged() {
+        // Only preferences for this account can start or stop the Studio audio worker.
+        guard Preferences.binding.isStandard else { return }
+        Task { @MainActor in
+            NotificationCenter.default.post(name: .automaticSourceAudioPreferencesChanged, object: nil)
+        }
     }
 
     static var appleVoiceIdentifier: String? {

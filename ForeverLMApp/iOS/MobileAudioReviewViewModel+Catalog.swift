@@ -397,6 +397,19 @@ extension MobileAudioReviewViewModel {
             try await startCardOver(card, edit: edit, wording: wording)
             return
         }
+        if MobileCardEditWriter.masksChanged(card, edit) {
+            let face = MemoryCardFaceEdit(
+                back: edit.back, why: edit.why, frontImages: edit.frontImages, backImages: edit.backImages
+            )
+            let frontEdit = edit.front == wording ? nil : try MobileCardEditWriter.rewording(card, front: edit.front, wording: wording)
+            let frontChanged = edit.front != wording
+            try await MobileRecordWriter.required().transaction {
+                try $0.editCardFace(card.itemID, face: face)
+                if frontChanged { try $0.rewordCard(card.itemID, front: frontEdit) }
+            }
+            await refreshMemorySnapshot()
+            return
+        }
         let front = try MobileCardEditWriter.rewording(card, front: edit.front, wording: wording)
         try await MobileRecordWriter.required().transaction { try $0.rewordCard(card.itemID, front: front) }
         await refreshMemorySnapshot()

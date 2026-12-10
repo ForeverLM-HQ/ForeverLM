@@ -1297,12 +1297,21 @@ struct ScreenRecordNarrowedAnswerTests {
 
     @Test("get_mcp_status and get_sync_status say which Mac answered and, while recording, that it is narrowed")
     func statusSaysWhichMacAndWhetherNarrowed() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ScreenRecordModeTests_\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = MCPDataStore(dbPath: root.appendingPathComponent("knowledge.db").path)
+        let macIdentity = { MCPDataStore.MacIdentity(deviceID: "abcd2345", model: "Mac15,8", computerName: "Zara’s Mac") }
+        let iCloudAccount = { MCPDataStore.iCloudAccountStatus(syncs: false, userRecordName: nil, environment: "development") }
+        let syncHealth: () -> [String: Any] = { ["sync_generation": 2, "phase": "not_started"] }
+
         try await withCleanDefaults {
-            let store = MCPDataStore()
             if !ScreenRecordMode.isForcedByBuild {
-                let status = try payload(try await store.getMCPStatus(toolCount: 1))
+                let status = try payload(try await store.getMCPStatus(toolCount: 1, iCloudAccount: iCloudAccount, macIdentity: macIdentity))
                 let mac = try #require(status["answered_by"] as? [String: Any])
                 #expect(mac["app"] as? String == ForeverLMRuntimeIdentity.displayName)
+                #expect(mac["computer_name"] as? String == "Zara’s Mac")
                 #expect(mac["screen_record_mode"] == nil)
                 #expect(status["narrowed"] == nil)
             }
@@ -1310,11 +1319,15 @@ struct ScreenRecordNarrowedAnswerTests {
             ScreenRecordMode.recordAdminStatus(true)
             ScreenRecordMode.setEnabled(true)
             let note = try #require(MCPDataStore.screenRecordNarrowedNote)
-            let mcpStatus = try await store.getMCPStatus(toolCount: 1)
-            let syncStatus = try await store.getSyncStatus()
+            let mcpStatus = try await store.getMCPStatus(toolCount: 1, iCloudAccount: iCloudAccount, macIdentity: macIdentity)
+            let syncStatus = try await store.getSyncStatus(syncHealth: syncHealth, macIdentity: macIdentity)
+            let coverage = try #require(try payload(mcpStatus)["search_index"] as? [String: Any])
+            #expect(coverage["active_sources"] as? Int == 0)
+            #expect(try payload(syncStatus)["phase"] as? String == "not_started")
             for text in [mcpStatus, syncStatus] {
                 let status = try payload(text)
                 let mac = try #require(status["answered_by"] as? [String: Any])
+                #expect(mac["device_id"] as? String == "abcd2345")
                 #expect(mac["screen_record_mode"] as? Bool == true)
                 #expect(mac["computer_name"] == nil)
                 #expect(status["narrowed"] as? String == note)

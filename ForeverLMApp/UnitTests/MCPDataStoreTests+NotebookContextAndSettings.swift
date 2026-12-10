@@ -547,24 +547,34 @@ extension MCPDataStoreTests {
         #expect(action["enum"] as? [String] == ["convert", "ignore", "unignore"])
         #expect(resolve.description.contains("Ask the learner before converting"))
 
-        // The list answers this Mac's Zoom folders and never throws, whatever is in them.
+        let root = URL(fileURLWithPath: tmpPath).appendingPathComponent("Zoom")
+        let folder = root.appendingPathComponent("2026-01-01 09.00.00 Acme Lab")
+        let raw = folder.appendingPathComponent("recording.zoom")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data([1, 2, 3]).write(to: raw)
+        let older = Date(timeIntervalSinceNow: -3600)
+        for path in [raw, folder] {
+            try FileManager.default.setAttributes([.modificationDate: older], ofItemAtPath: path.path)
+        }
+        let roots = [root.path]
         let listed = try #require(
-            try JSONSerialization.jsonObject(with: Data(try await store.listUnconvertedZoomRecordings().utf8)) as? [String: Any]
+            try JSONSerialization.jsonObject(with: Data(try await store.listUnconvertedZoomRecordings(roots: roots).utf8)) as? [String: Any]
         )
         let recordings = try #require(listed["recordings"] as? [[String: Any]])
-        #expect(listed["count"] as? Int == recordings.count)
-        #expect(listed["folders"] is [String])
-        for row in recordings {
-            #expect(row["folder_path"] is String && row["title"] is String && row["started_at"] is String)
-            #expect(row["ignored"] is Bool)
-        }
+        #expect(listed["count"] as? Int == 1)
+        #expect(listed["folders"] as? [String] == roots)
+        let recording = try #require(recordings.first)
+        #expect(recording["folder_path"] as? String == folder.path)
+        #expect(recording["title"] as? String == "Acme Lab")
+        #expect(recording["raw_bytes"] as? Int == 3)
+        #expect(recording["ignored"] as? Bool == false)
 
         // A folder the scan did not list is refused before anything is opened or written,
         // whatever the action; so is an action the row does not have.
         let unknown = "/nowhere/2026-01-01 00.00.00 Nobody"
         for action in ["convert", "ignore", "unignore", "delete"] {
             await #expect(throws: MCPError.self) {
-                _ = try await store.resolveUnconvertedZoomRecording(folderPath: unknown, action: action)
+                _ = try await store.resolveUnconvertedZoomRecording(folderPath: unknown, action: action, roots: roots)
             }
         }
     }
@@ -578,24 +588,18 @@ extension MCPDataStoreTests {
     /// deterministically.
     @Test("get_automatic_audio_settings and set_automatic_audio_settings drive automatic audio")
     func automaticAudioSettingsToolsDriveTheTextToSpeechPane() async throws {
-        // The paid voice is priced by OpenRouter's catalog, which unit tests
-        // pin (`AudioPriceFixture`) rather than read.
+        let suite = "automatic-audio-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try await Preferences.$binding.withValue(PreferenceStorageBinding(backing: defaults)) {
+            try await verifyAutomaticAudioSettings(in: defaults)
+        }
+    }
+
+    private func verifyAutomaticAudioSettings(in defaults: UserDefaults) async throws {
         try await OpenRouterAudioPrices.$pinnedTable.withValue(AudioPriceFixture.table) {
             let (store, tmpPath) = try TestStores.mcp()
             defer { cleanup(tmpPath) }
-            let defaults = UserDefaults.standard
-            var keys = SourceAudioAutomation.automatable.map(\.preferenceKey)
-            keys += SourceAudioAutomation.automatableSourceTypes.compactMap {
-                SourceAudioAutomation.constraintPreferenceKey(for: $0)
-            }
-            keys.append(SourceAudioAutomation.paidVoiceConsentPreferenceKey)
-            let prior = keys.map { ($0, defaults.object(forKey: $0)) }
-            defer {
-                for (key, value) in prior {
-                    if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
-                }
-            }
-            for key in keys { defaults.removeObject(forKey: key) }
 
             let free = AutomaticAudioSelection(
                 provider: .openRouter, model: "deepgram/flux-tts:free", voice: "aura", allowsPaidVoices: false

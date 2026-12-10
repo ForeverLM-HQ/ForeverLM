@@ -147,45 +147,30 @@ final class MenuBarResidency {
 
 // MARK: - The menu bar item
 
-/// What the menu bar icon opens: one quiet line saying whether MCP is on,
-/// with a coloured dot, then Open ForeverLM and a real Quit.
+/// What the menu bar icon opens: whether assistants can reach the library from
+/// this Mac, Open ForeverLM, and a real Quit.
 struct ForeverLMMenuBarMenu: View {
     @Environment(\.openWindow) private var openWindow
     private var launcher: MCPServerLauncher { MCPServerLauncher.shared }
 
     var body: some View {
         let _ = MenuBarResidency.shared.adopt(openWindow)
-        let status = self.status
-        Label {
-            Text(status.text)
-        } icon: {
-            Image(nsImage: Self.dot(status.color))
-        }
+        Text(statusLine)
         Divider()
         Button("Open ForeverLM") { MenuBarResidency.shared.openForeverLM() }
+        Divider()
         Button("Quit ForeverLM") { MenuBarResidency.shared.quitCompletely() }
             .keyboardShortcut("q")
     }
 
-    private var status: (text: String, color: NSColor) {
+    private var statusLine: String {
         switch launcher.state {
-        case .running: return ("MCP active", .systemGreen)
-        case .servedElsewhere: return ("MCP active on your other Mac", .systemGreen)
-        case .starting, .settingUp: return ("MCP connecting…", .systemOrange)
-        case .failed: return ("MCP not connected", .systemRed)
-        case .idle: return ("MCP off", .systemGray)
+        case .running: return "MCP: assistants can reach your library"
+        case .starting, .settingUp: return "MCP: connecting…"
+        case .servedElsewhere: return "MCP: served by your other Mac"
+        case .failed: return "MCP: not connected"
+        case .idle: return "MCP: off"
         }
-    }
-
-    /// A small filled circle, not a template, so the menu keeps its colour.
-    private static func dot(_ color: NSColor) -> NSImage {
-        let image = NSImage(size: NSSize(width: 8, height: 8), flipped: false) { rect in
-            color.setFill()
-            NSBezierPath(ovalIn: rect).fill()
-            return true
-        }
-        image.isTemplate = false
-        return image
     }
 }
 
@@ -204,7 +189,7 @@ struct ForeverLMMenuBarLabel: View {
 /// ForeverLM running there and ⌥⌘Q quits it; with it off, ⌘Q quits.
 struct QuitToMenuBarMenuItem: View {
     @Environment(\.openWindow) private var openWindow
-    @PreferenceStorage(Prefs.MCP.keepInMenuBar) private var keepsInMenuBar: Bool
+    @AppStorage(Prefs.MCP.keepInMenuBar) private var keepsInMenuBar: Bool
 
     var body: some View {
         let _ = MenuBarResidency.shared.adopt(openWindow)

@@ -561,7 +561,11 @@ final class MCPDataStore {
 
     // MARK: - Server Status
 
-    func getMCPStatus(toolCount: Int) async throws -> String {
+    func getMCPStatus(
+        toolCount: Int,
+        iCloudAccount: () async -> [String: Any] = MCPDataStore.currentICloudAccountStatus,
+        macIdentity: () async -> MacIdentity = MacIdentity.current
+    ) async throws -> String {
         var payload: [String: Any] = [
             "status": "active",
             "server": "ForeverLM MCP",
@@ -574,18 +578,7 @@ final class MCPDataStore {
         // Which iCloud account this Mac's library syncs with, so a web page
         // reading another account's library is never relayed here
         // (MCPTools+ICloudAccount.swift).
-        let syncs = CloudRuntimeAvailability.isEnabled
-        let userRecordName = syncs ? await CloudKitAccountIdentity.shared.currentRecordName() : nil
-        payload["icloud_account"] = Self.iCloudAccountStatus(
-            syncs: syncs,
-            userRecordName: userRecordName,
-            environment: CloudRuntimeAvailability.containerEnvironment.rawValue
-        )
-        // Which Mac answered: two Macs on one Apple Account share the iCloud
-        // account above, and the relay serves whichever holds the tunnel
-        // (MCPTools+ICloudAccount.swift).
-        payload["answered_by"] = await Self.answeringMac()
-        if let note = Self.screenRecordNarrowedNote { payload["narrowed"] = note }
+        payload["icloud_account"] = await iCloudAccount()
 
         // Search-index coverage, so the "every source is searchable" invariant can be
         // checked rather than assumed. `pending` counts active sources whose text has
@@ -613,12 +606,18 @@ final class MCPDataStore {
             ]
         }
 
-        return try jsonString(payload)
+        let mac = await macIdentity()
+        return try identifiedStatus(payload, mac: mac)
     }
 
     /// iCloud sync health: the generation-2 coordinator's status (`generationTwoSyncStatus`).
-    func getSyncStatus() async throws -> String {
-        try await generationTwoSyncStatus()
+    func getSyncStatus(
+        syncHealth: () async -> [String: Any] = MCPDataStore.generationTwoSyncStatus,
+        macIdentity: () async -> MacIdentity = MacIdentity.current
+    ) async throws -> String {
+        let health = await syncHealth()
+        let mac = await macIdentity()
+        return try identifiedStatus(health, mac: mac)
     }
 
 }

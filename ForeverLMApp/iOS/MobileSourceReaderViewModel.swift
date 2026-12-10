@@ -158,7 +158,7 @@ final class MobileSourceReaderViewModel: ObservableObject {
     /// `readingPaperAsText`: a paper whose PDF cannot be had is built as a text document like any other
     /// source, over the PDF reading the view first asked for.
     func load(source: MobileCloudSource, catalog: [MobileCloudSource] = [], readingPaperAsText: Bool = false) async {
-        if self.source?.id == source.id, isReady, !readingPaperAsText { return }
+        if self.source?.id == source.id, self.source?.textRevision == source.textRevision, isReady, !readingPaperAsText { return }
         self.source = source
         // The view model cannot see Schedule state. Report one real end reach
         // per reader lifetime even for a source with only a readAt; the shared

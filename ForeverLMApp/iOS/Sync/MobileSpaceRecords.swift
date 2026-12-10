@@ -101,16 +101,25 @@ enum MobileSpaceReadModel {
         var pages: [MobileSpacePage] = []
         var organization = MobileSpaceOrganization()
         var teams: [MobileSpaceTeam] = []
+        var lists = SpaceLists()
+        var goals: [MobileSpaceGoal] = []
+        var libraryItems: [MobileSpaceLibraryItem] = []
     }
 
     static func snapshot(in replica: MobileReplica) throws -> Snapshot {
-        Snapshot(pages: try pages(in: replica), organization: try organization(in: replica.connection), teams: try teams(in: replica))
+        let structure = try MobileProjection.notebookStructure(in: replica)
+        return Snapshot(pages: try pages(in: replica, spaces: structure.spaces, notebookIDs: Set(structure.notebooks.map(\.notebookID))),
+                        organization: try organization(in: replica.connection),
+                        teams: teams(in: structure.spaces),
+                        lists: try lists(in: replica.connection),
+                        goals: try goals(in: replica.connection),
+                        libraryItems: try libraryItems(in: replica.connection, structure: structure))
     }
 
     /// The teams this phone holds, by name: the spaces whose root is a team's or a family's (§2.4, the Mac's
     /// `Team`), not a notebook or a page shared on its own. A team with no name yet is listed as Team.
-    static func teams(in replica: MobileReplica) throws -> [MobileSpaceTeam] {
-        try MobileProjection.spaces(in: replica)
+    static func teams(in spaces: [MobileProjection.Space]) -> [MobileSpaceTeam] {
+        spaces
             .filter { $0.kind == "team" || $0.kind == "family" }
             .map { space in
                 let name = space.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
@@ -131,17 +140,21 @@ enum MobileSpaceReadModel {
     /// record held in both is listed once, as theirs). With `ids`, only those. A page a member hid is
     /// kept, flagged; a mnemonic reading a notebook holds is listed there alone, unless it is in Trash
     /// (`isListedOnlyInItsNotebook`).
-    static func pages(in replica: MobileReplica, ids: Set<String>? = nil) throws -> [MobileSpacePage] {
+    static func pages(in replica: MobileReplica, ids: Set<String>? = nil, spaces: [MobileProjection.Space]? = nil,
+                      notebookIDs: Set<String>? = nil) throws -> [MobileSpacePage] {
         if ids?.isEmpty == true { return [] }
         let connection = replica.connection
-        let spaces = Dictionary(try MobileProjection.spaces(in: replica).map { ($0.zoneKey, $0) }, uniquingKeysWith: { first, _ in first })
+        let spaces = Dictionary(try (spaces ?? MobileProjection.spaces(in: replica)).map { ($0.zoneKey, $0) },
+                                uniquingKeysWith: { first, _ in first })
         let keys = [libraryKey] + spaces.keys.sorted()
         let marks = try MobileReadModels.Marks(in: connection)
-        var notebooks = Set<String>()
-        try connection.query("""
-            SELECT id FROM m_notebooks
-            WHERE (status IS NULL OR status NOT IN ('merged', 'moved')) AND COALESCE(merged_into, '') = '' AND COALESCE(moved_to, '') = ''
-        """, []) { notebooks.insert($0.text(0) ?? "") }
+        var notebooks = notebookIDs ?? []
+        if notebookIDs == nil {
+            try connection.query("""
+                SELECT id FROM m_notebooks
+                WHERE (status IS NULL OR status NOT IN ('merged', 'moved')) AND COALESCE(merged_into, '') = '' AND COALESCE(moved_to, '') = ''
+            """, []) { notebooks.insert($0.text(0) ?? "") }
+        }
 
         var seen = Set<String>()
         var pages: [MobileSpacePage] = []
@@ -174,11 +187,31 @@ enum MobileSpaceReadModel {
                 isDraft: row.integer(11) == 1, isTrashed: trashed, isHidden: marks.isHidden("art", id),
                 createdAt: created ?? edited ?? .distantPast, editedAt: edited ?? created ?? .distantPast, bodyRevision: row.text(10),
                 linkedURL: linkedURL, isDailyNote: teamID == nil && DailyNote.isDailyNoteID(id),
-                isEditableMarkdown: writable && linkedURL == nil && kind != MobileSpaceListing.readingKind
+                isEditableMarkdown: writable && linkedURL == nil && kind != MobileSpaceListing.readingKind && kind != "animation" && kind != "picture"
             ))
         }
         return MobileSpaceListing.sorted(pages, by: .created)
     }
+
+    private static func libraryItems(in connection: SQLiteConnection, structure: MobileProjection.LibraryStructure) throws -> [MobileSpaceLibraryItem] {
+        let items = structure.notebooks.compactMap { notebook -> MobileSpaceLibraryItem? in
+            guard !notebook.isArchived, !notebook.hidden, notebook.notebookID != NotebookTaskBoard.notebookID else { return nil }
+            return MobileSpaceLibraryItem(id: "nb:" + notebook.id, route: .notebook(notebook.notebookID), title: notebook.title,
+                                          symbol: "books.vertical", spaceID: notebook.space?.spaceID)
+        }
+        let spaces = Dictionary(uniqueKeysWithValues: structure.spaces.map { ($0.zoneKey, $0.spaceID) })
+        var courses: [MobileSpaceLibraryItem] = []
+        try connection.query("""
+            SELECT id, zone_key, title FROM m_courses WHERE status IS NOT 'archived' ORDER BY zone_key, id
+        """, []) { row in
+            guard let id = row.text(0), let zone = row.text(1), let title = row.text(2),
+                  zone == libraryKey || spaces[zone] != nil else { return }
+            courses.append(MobileSpaceLibraryItem(id: "course:\(zone)/\(id)", route: .course(id), title: title,
+                                                  symbol: "graduationcap", spaceID: spaces[zone]))
+        }
+        return (items + courses).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+    }
+
 }
 
 extension MobileProjection.Space {
@@ -366,4 +399,143 @@ extension MobileWrite {
         let name = [chosen ?? "", own ?? ""].first { !$0.isEmpty } ?? "Teammate"
         return MobilePageLiveRoom(spaceKey: key, pageID: id, name: name)
     }
+}
+
+struct MobileSpaceIdea: Identifiable, Equatable, Sendable {
+    let id: String
+    var title: String
+    var body: String
+}
+
+extension MobileSpaceReadModel {
+    static func goals(in connection: SQLiteConnection) throws -> [MobileSpaceGoal] {
+        var goals: [MobileSpaceGoal] = []
+        try connection.query("""
+            SELECT id, title, due_at, status FROM m_goals WHERE zone_key = ? AND status IS NOT 'archived'
+            ORDER BY due_at, id
+        """, [.text(libraryKey)]) { row in
+            guard let id = row.text(0), let title = row.text(1), let deadline = MobileReadModels.date(row.integer(2)) else { return }
+            goals.append(MobileSpaceGoal(id: id, title: title, deadline: deadline, isDone: row.text(3) == "done"))
+        }
+        return goals
+    }
+
+    static func lists(in connection: SQLiteConnection) throws -> SpaceLists {
+        let prefixes = [Prefs.Families.spaceList.prefix, Prefs.Families.spaceListItem.prefix]
+        let settings = try MobileProjection.settings(withPrefixes: prefixes, in: connection)
+        return SpaceLists(rows: settings.compactMapValues { MobileSettingValue.plist($0) })
+    }
+}
+
+extension MobileWrite {
+    func ideas(in listID: String) throws -> [MobileSpaceIdea] {
+        let lists = try MobileSpaceReadModel.lists(in: connection)
+        guard lists.list(listID) != nil else { throw MobileSpaceError.notFound }
+        let ids = lists.recordIDs(lists.memberships.keys.sorted(), in: listID)
+        return try ids.compactMap { try held(.idea, $0, in: Self.libraryKey) }.sorted {
+            ($0.fields["editedAt"]?.int64Value ?? 0, $0.id) > ($1.fields["editedAt"]?.int64Value ?? 0, $1.id)
+        }.compactMap { record in
+            guard let title = record.fields["title"]?.stringValue else { return nil }
+            return MobileSpaceIdea(id: record.id, title: title, body: record.fields["body"]?.stringValue ?? "")
+        }
+    }
+
+    mutating func makeIdeaList(name: String, spaceID: String?) throws -> String {
+        guard let name = SpaceLists.cleanedName(name) else { throw MobileSpaceError.invalidName }
+        let list = SpaceList(id: SpaceLists.newListID(), kind: .ideas, name: name, createdAt: now, updatedAt: now, trashedAt: nil)
+        if let spaceID {
+            guard try pageOrganization().space(spaceID) != nil else { throw MobileSpaceError.notFound }
+            try writePageRow(PageSpaces.membershipKey(pageID: list.id), spaceID)
+        }
+        try writePageRow(SpaceLists.listKey(listID: list.id), SpaceLists.rowValue(list))
+        return list.id
+    }
+
+    mutating func updateIdeaList(_ id: String, name: String? = nil, trashed: Bool? = nil) throws {
+        guard let list = try MobileSpaceReadModel.lists(in: connection).list(id) else { throw MobileSpaceError.notFound }
+        let name = name ?? list.name
+        guard let cleaned = SpaceLists.cleanedName(name) else { throw MobileSpaceError.invalidName }
+        let trashedAt: Date? = if let trashed { trashed ? now : nil } else { list.trashedAt }
+        guard cleaned != list.name || trashedAt != list.trashedAt else { return }
+        let updated = SpaceList(id: id, kind: list.kind, name: cleaned, createdAt: list.createdAt, updatedAt: now, trashedAt: trashedAt)
+        try writePageRow(SpaceLists.listKey(listID: id), SpaceLists.rowValue(updated))
+    }
+
+    mutating func deleteIdeaList(_ id: String) throws {
+        let lists = try MobileSpaceReadModel.lists(in: connection)
+        guard lists.list(id)?.isTrashed == true else { throw MobileSpaceError.notFound }
+        for membership in lists.itemRowsAfterDeleting(id) {
+            try writePageRow(SpaceLists.itemKey(recordID: membership.recordID), nil)
+        }
+        try writePageRow(PageSpaces.membershipKey(pageID: id), nil)
+        try writePageRow(PagePins.key(pageID: id), nil)
+        try writePageRow(SpaceLists.listKey(listID: id), nil)
+    }
+
+    mutating func saveIdea(_ draft: MobileSpaceIdea, original: MobileSpaceIdea?, listID: String) throws {
+        let lists = try MobileSpaceReadModel.lists(in: connection)
+        guard lists.list(listID)?.isTrashed == false else { throw MobileSpaceError.notFound }
+        guard let title = MobileSpaceListing.cleanedTitle(draft.title) else { throw MobileSpaceError.invalidName }
+        guard draft.body.utf8.count <= 16 * 1024 else { throw MobileSpaceError.refused("Idea notes can be at most 16 KB.") }
+        var patch = RecordPatch(.idea, id: draft.id)
+        if let original {
+            guard try held(.idea, draft.id, in: Self.libraryKey) != nil else { throw MobileSpaceError.notFound }
+            if draft.title != original.title { patch.changes["title"] = .value(.string(title)) }
+            if draft.body != original.body { patch.changes["body"] = .value(draft.body.isEmpty ? .null : .string(draft.body)) }
+        } else {
+            patch.changes = [
+                "kind": .value(.string("idea")),
+                "title": .value(.string(title)),
+                "body": .value(draft.body.isEmpty ? .null : .string(draft.body)),
+                "status": .value(.string("open")),
+                "createdAt": .value(SyncJSON(milliseconds)),
+                "madeBy": .value(.object(["route": .string("user")])),
+            ]
+            try writePageRow(SpaceLists.itemKey(recordID: draft.id), listID)
+        }
+        try write(patch, in: Self.libraryKey)
+    }
+}
+
+struct MobileSpaceGoal: Identifiable, Equatable, Sendable {
+    let id: String
+    var title: String
+    var deadline: Date
+    var isDone: Bool
+}
+
+extension MobileWrite {
+    mutating func savePlanGoal(_ draft: MobileSpaceGoal, original: MobileSpaceGoal?) throws {
+        guard let title = MobileSpaceListing.cleanedTitle(draft.title) else { throw MobileSpaceError.invalidName }
+        let calendar = PlanQuarter.gregorian()
+        let deadline = calendar.startOfDay(for: draft.deadline)
+        var patch = RecordPatch(.goal, id: draft.id)
+        if let original {
+            guard let held = try held(.goal, draft.id, in: Self.libraryKey), held.fields["status"]?.stringValue != "archived" else {
+                throw MobileSpaceError.notFound
+            }
+            if draft.title != original.title { patch.changes["title"] = .value(.string(title)) }
+            if draft.isDone != original.isDone { patch.changes["status"] = .value(.string(draft.isDone ? "done" : "active")) }
+        } else {
+            patch.changes["title"] = .value(.string(title))
+            patch.changes["status"] = .value(.string("active"))
+            patch.changes["createdAt"] = .value(SyncJSON(milliseconds))
+            patch.changes["startAt"] = .value(SyncJSON(SyncTime.milliseconds(calendar.startOfDay(for: now))))
+        }
+        if original?.deadline != draft.deadline {
+            guard deadline > calendar.startOfDay(for: now) else { throw MobileSpaceError.refused("Choose a future deadline.") }
+            patch.changes["dueAt"] = .value(SyncJSON(SyncTime.milliseconds(deadline)))
+        }
+        try write(patch, in: Self.libraryKey)
+    }
+}
+
+
+struct MobileSpaceLibraryItem: Identifiable, Equatable, Sendable {
+    let id: String
+    let route: MobileShellRoute
+    let title: String
+    let symbol: String
+    let spaceID: String?
+
 }

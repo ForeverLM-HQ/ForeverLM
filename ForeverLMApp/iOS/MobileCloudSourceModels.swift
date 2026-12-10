@@ -19,6 +19,8 @@ struct MobileCloudSource: Identifiable, Equatable, Sendable {
     /// Manifest/Siri fallbacks represent already-playable material and default
     /// to ready because they do not carry the Source payload.
     var state: String = "ready"
+    /// The preferred replica copy’s canonical text. A new revision invalidates open reader and chat content.
+    var textRevision: String?
     // Paper metadata from the synced StudioArticle payload. Defaulted so the
     // Siri/manifest fallback constructors — which have no payload to read —
     // stay valid; only the CloudKit catalog parse fills these in.

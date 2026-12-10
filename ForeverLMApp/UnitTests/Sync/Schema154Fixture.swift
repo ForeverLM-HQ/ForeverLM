@@ -3,12 +3,30 @@ import SQLite3
 import Testing
 @testable import ForeverLM
 
+/// Removes a test's temporary databases after its body returns and its connections have closed.
+/// A test that starts work on another connection waits for that work before returning.
+struct TemporaryStoreDirectory: TestTrait, SuiteTrait, TestScoping {
+    @TaskLocal static var root = FileManager.default.temporaryDirectory
+    var isRecursive: Bool { true }
+
+    func provideScope(for test: Test, testCase: Test.Case?, performing function: @Sendable () async throws -> Void) async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("StoreTests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer {
+            do { try FileManager.default.removeItem(at: directory) }
+            catch { Issue.record(error) }
+        }
+        try await Self.$root.withValue(directory, operation: function)
+    }
+}
+
 /// Stores for the tests that open a library from disk: a library made with today's code, either at the
 /// current schema or in the shape schema 174 released (the oldest this build migrates), which is
 /// today's shape with generation 1's tables back and stamped 174.
 enum Schema154Fixture {
     static func temporaryRoot(_ name: String) throws -> URL {
-        let root = FileManager.default.temporaryDirectory
+        let root = TemporaryStoreDirectory.root
             .appendingPathComponent("Schema154-\(name)-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         return root

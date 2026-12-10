@@ -162,6 +162,18 @@ final class MobileCardReviewSessionTests: XCTestCase {
         XCTAssertEqual(asked.first?.answer, "A guess")
         XCTAssertEqual(asked.first?.back, "Back due")
         XCTAssertEqual(session.sitting?.verdictRemembers, false, "Forgot is suggested")
+        XCTAssertEqual(session.sitting?.isBackVisible, false)
+        session.retryAttempt()
+        XCTAssertEqual(session.attemptDraft, "A guess")
+        XCTAssertTrue(cards.written.isEmpty)
+
+        XCTAssertTrue(session.showAnswer(attempt: "Revised guess"))
+        await session.waitForAnswerCheck()
+        XCTAssertEqual(asked.last?.answer, "Revised guess")
+        XCTAssertEqual(session.sitting?.isBackVisible, false)
+        session.showAnswerUnanswered()
+        XCTAssertEqual(session.sitting?.isBackVisible, true)
+        XCTAssertEqual(session.sitting?.attempt, "Revised guess")
         // The learner overrides it: Remembered is what is written.
         session.answer(remembered: true)
         await session.waitForWrites()

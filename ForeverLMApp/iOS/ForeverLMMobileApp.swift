@@ -75,6 +75,10 @@ struct ForeverLMMobileApp: App {
             }
             #endif
             .foreverlmWritingToolsDisabled()
+            .modifier(RealtimeVoiceResumePrompt(
+                isReady: hasCompletedInitialLoad && account.hasAccountAccess == true && !showsPreview,
+                resume: MobileRealtimeVoice.resume
+            ))
             .task {
                 await account.validateStoredSession()
             }
@@ -335,6 +339,7 @@ private extension View {
 private struct MobileVoiceSurfaceDebugPreview: View {
     @State private var isMicrophoneMuted = false
     @State private var isDismissed = false
+    @State private var voice = RealtimeVoiceDefaults.voice
 
     var body: some View {
         if showsOrbOnly {
@@ -386,7 +391,11 @@ private struct MobileVoiceSurfaceDebugPreview: View {
                 ),
                 identifierPrefix: "voice",
                 onToggleMute: { isMicrophoneMuted.toggle() },
-                onEnd: { isDismissed = true }
+                onEnd: { isDismissed = true },
+                additionalControl: AnyView(
+                    MobileVoicePicker(voice: voice, onPick: { voice = $0 })
+                        .disabled(previewPhase != .live)
+                )
             )
         }
     }

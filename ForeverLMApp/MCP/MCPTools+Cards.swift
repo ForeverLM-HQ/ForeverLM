@@ -80,6 +80,9 @@ extension MCPDataStore {
                 continue
             }
             let alsoFrom = try Self.cardSourceLinks(entry["also_from"], cardIndex: index, store: store, excluded: excluded) ?? []
+            let frontImages = try Self.cardImages(entry["front_images"], cardIndex: index, field: "front_images", store: store)
+            let backImages = try Self.cardImages(entry["back_images"], cardIndex: index, field: "back_images", store: store)
+            try Self.validateMaskedPictures(frontImages, backImages)
             let card = Flashcard.mint(
                 front: front,
                 back: back,
@@ -90,8 +93,8 @@ extension MCPDataStore {
                 seed: Self.trimmedOrNil(entry["seed"] as? String),
                 origin: .assistant,
                 isRequested: keptByDefault,
-                frontImages: try Self.cardImages(entry["front_images"], cardIndex: index, field: "front_images", store: store),
-                backImages: try Self.cardImages(entry["back_images"], cardIndex: index, field: "back_images", store: store),
+                frontImages: frontImages,
+                backImages: backImages,
                 alsoFrom: alsoFrom,
                 at: now
             )
@@ -103,41 +106,12 @@ extension MCPDataStore {
 
         // One deck per source: a source that cannot take cards (no text yet,
         // its deck still downloading) is named and the others are saved.
-        // Every card first passes the wording gate (`CardWordingGate`): one
-        // that points at its source unnamed is reworded once, or refused with
-        // the reason; a source whose cards could not be checked saves none.
+        // The calling assistant supplies the final wording; storage checks the source quotations.
         var saved: [(requestedID: String, title: String, result: MemoryCardDraftsSaved)] = []
         var failedSources: [[String: Any]] = []
-        var reworded: [String: [[String: Any]]] = [:]
-        var notStandalone: [String: [[String: Any]]] = [:]
-        let wording = CardWordingGate.backend()
         for sourceID in order {
             let title = sources[sourceID]?.title ?? sourceID
-            let given = bySource[sourceID] ?? []
-            let cards: [Flashcard]
-            do {
-                let screened = try await CardWordingGate.screen(
-                    drafts: given,
-                    sourceTitle: title,
-                    usage: AIUsageSource(id: sourceID, type: sources[sourceID]?.sourceType.rawValue ?? "source", title: title),
-                    backend: wording
-                )
-                cards = screened.passed
-                let before = Dictionary(given.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                reworded[sourceID] = screened.passed.compactMap { card in
-                    guard let was = before[card.id], was.front != card.front || was.back != card.back else { return nil }
-                    return ["card_id": card.id, "was": was.front, "front": card.front, "back": card.back]
-                }
-                notStandalone[sourceID] = screened.refused.map { ["front": $0.front, "reason": $0.reason] }
-            } catch {
-                failedSources.append([
-                    "source_id": sourceID,
-                    "source_title": title,
-                    "reason": "The cards' wording could not be checked, so none was saved. \(error.localizedDescription)",
-                ])
-                continue
-            }
-            guard !cards.isEmpty else { continue }
+            let cards = bySource[sourceID] ?? []
             do {
                 let result = try await notebookFileStorage.saveCardDrafts(cards, sourceID: sourceID, sourceTitle: title)
                 saved.append((sourceID, title, result))
@@ -180,16 +154,7 @@ extension MCPDataStore {
                     ["front": card.front, "reason": "A line of the back reads as a heading or as the card's own metadata (Source:, Seed:, …). Reword that line."]
                 }
             }
-            if let changed = reworded[requestedID], !changed.isEmpty { entry["reworded"] = changed }
-            if let refused = notStandalone[requestedID], !refused.isEmpty { entry["not_standalone"] = refused }
             return entry
-        }
-        // A source whose every card was refused for its wording has no saved
-        // entry; it is named all the same.
-        let savedIDs = Set(saved.map(\.requestedID))
-        let refusedOnly: [[String: Any]] = order.compactMap { sourceID in
-            guard !savedIDs.contains(sourceID), let refused = notStandalone[sourceID], !refused.isEmpty else { return nil }
-            return ["source_id": sourceID, "source_title": sources[sourceID]?.title ?? sourceID, "not_standalone": refused]
         }
         var payload: [String: Any] = [
             "saved_count": addedCount,
@@ -206,9 +171,6 @@ extension MCPDataStore {
         if !failedSources.isEmpty {
             payload["sources_not_saved"] = failedSources
         }
-        if !refusedOnly.isEmpty {
-            payload["not_standalone"] = refusedOnly
-        }
         // An overview's details, once every card is saved: by ref within the call, or by card_id.
         if !detailRequests.isEmpty {
             var savedIDs: [Int: String] = [:]
@@ -220,9 +182,6 @@ extension MCPDataStore {
             let links = await linkSavedCardDetails(detailRequests, refs: refs, savedIDs: savedIDs)
             if !links.linked.isEmpty { payload["details_linked"] = links.linked }
             if !links.notLinked.isEmpty { payload["details_not_linked"] = links.notLinked }
-        }
-        if reworded.values.contains(where: { !$0.isEmpty }) || notStandalone.values.contains(where: { !$0.isEmpty }) {
-            payload["wording_guidance"] = "A card is asked weeks later, away from its source: it never points at \u{201C}this lecture\u{201D}, \u{201C}the paper\u{201D} or \u{201C}the speaker\u{201D} without naming it. ForeverLM reworded the cards under reworded, and refused those under not_standalone; ask about the subject itself, or name the source."
         }
         return try jsonString(payload)
     }
@@ -310,12 +269,24 @@ extension MCPDataStore {
             if let text = entry as? String {
                 image = MemoryCardImage(reference: text)
             } else if let object = entry as? [String: Any], let target = object["target"] as? String {
-                image = MemoryCardImage(target: target, alt: object["alt"] as? String ?? "")
+                if let rawMasks = object["masks"] {
+                    let read = MemoryCardImage.readRubric([object]).first
+                    guard let rows = rawMasks as? [Any], !rows.isEmpty,
+                          let read, read.masks.count == rows.count else {
+                        throw MCPError.invalidInput("Nothing was saved. Card \(cardIndex)'s \(field)[\(imageIndex)] needs 1–\(MemoryCardImage.maximumMasks) valid picture rectangles [x, y, width, height] within the image.")
+                    }
+                    image = read
+                } else {
+                    image = MemoryCardImage(target: target, alt: object["alt"] as? String ?? "")
+                }
             } else {
                 image = nil
             }
             guard let image else {
                 throw MCPError.invalidInput("Nothing was saved. Card \(cardIndex)'s \(field)[\(imageIndex)] must be a source or generated ForeverLM image, as an image-tool Markdown line or {target, alt}, or a saved animation's foreverlm-site://<animation_id>/ address.")
+            }
+            if let object = entry as? [String: Any], object["prompts"] != nil, image.prompts.isEmpty {
+                throw MCPError.invalidInput("Nothing was saved. Picture prompts need an opening question and one nonempty question for each mask.")
             }
             if let animationID = image.animationID {
                 guard !images.contains(where: \.isAnimation) else {
@@ -349,6 +320,12 @@ extension MCPDataStore {
             images.append(image)
         }
         return images
+    }
+
+    private static func validateMaskedPictures(_ front: [MemoryCardImage], _ back: [MemoryCardImage]) throws {
+        guard (front + back).filter({ !$0.masks.isEmpty }).count <= 1 else {
+            throw MCPError.invalidInput("A card takes one picture with hidden regions. Pass all its regions on that picture.")
+        }
     }
 
     // MARK: list_cards
@@ -708,6 +685,7 @@ extension MCPDataStore {
                     } ?? card.face.backImages,
                     alsoFrom: try Self.cardSourceLinks(entry.alsoFrom, cardIndex: 0, store: store, excluded: excluded)
                 )
+                try Self.validateMaskedPictures(edit.frontImages, edit.backImages)
                 decisions.append(MemoryCardTriageDecision(card: card, action: .keepEdited(edit)))
             } else {
                 decisions.append(MemoryCardTriageDecision(card: card, action: .keep))
@@ -1106,8 +1084,8 @@ extension MCPDataStore {
         let startOverAsked = try Self.strictBoolArgument(rawStartOver, "start_over") ?? false
         let alwaysAsk = try Self.strictBoolArgument(rawAlwaysAsk, "always_ask")
         let retire = try Self.strictBoolArgument(rawRetire, "retire") ?? false
-        var front = rawFront.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-        var back = rawBack.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let front = rawFront.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        let back = rawBack.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         let why: [String]?
         if rawWhy == nil || rawWhy is NSNull {
             why = nil
@@ -1180,41 +1158,8 @@ extension MCPDataStore {
             throw MCPError.invalidInput("Nothing was changed. \(face.cardID) is retired, and a retired card is never asked.")
         }
 
+        try Self.validateMaskedPictures(frontImages ?? face.frontImages, backImages ?? face.backImages)
         let defaults = cardStateDefaults
-        // New words pass the wording gate (`CardWordingGate`) before they are
-        // written: words that point at the source unnamed are reworded once,
-        // or the change is refused with the reason. A new front alone may
-        // change only the front: the card's answer is its identity.
-        var rewordedByCheck = false
-        if front != nil || back != nil {
-            let sourceTitle = try listing.sourceIDs.first.flatMap { try store.loadSourceWithoutContent($0)?.title } ?? "its source"
-            let proposed = CardWordingCheck.Face(
-                front: front ?? MemoryCardEditWriter.wording(listing, defaults: defaults),
-                back: back ?? face.back,
-                sourceTitle: sourceTitle
-            )
-            let outcome: CardWordingCheck.Outcome
-            do {
-                outcome = try await CardWordingGate.screen(
-                    [proposed],
-                    answersMayChange: back != nil,
-                    usage: AIUsageSource(id: listing.sourceIDs.first ?? item.id, type: "memory_card", title: sourceTitle),
-                    backend: CardWordingGate.backend()
-                ).first ?? .passed
-            } catch {
-                throw MCPError.invalidInput("Nothing was changed. The card's wording could not be checked: \(error.localizedDescription)")
-            }
-            switch outcome {
-            case .passed:
-                break
-            case .reworded(let newFront, let newBack):
-                rewordedByCheck = true
-                if front != nil || newFront != proposed.front { front = newFront }
-                if back != nil { back = newBack }
-            case .failed(let reason):
-                throw MCPError.invalidInput("Nothing was changed. \(reason) Ask about the subject itself, or name the source.")
-            }
-        }
         // An edit changes the card in place, its schedule and answers kept; only an explicit
         // start_over makes a new card.
         let startsOver = startOverAsked
@@ -1258,9 +1203,6 @@ extension MCPDataStore {
         await PreferenceStore.flushPendingWrites()
         await MemoryCardStateStore.settled(defaults: defaults)
 
-        if rewordedByCheck {
-            changes.append("reworded by ForeverLM so it names what it is about rather than pointing at its source unnamed")
-        }
         var payload: [String: Any] = [
             "card_id": resultCardID,
             "item_id": resultItemID,
@@ -1288,12 +1230,11 @@ extension MCPDataStore {
 
 extension MCPDataStore {
     /// update_card on a card in Memory's To Check: its words and pictures change where it waits, and it
-    /// stays to check, for the learner to keep or skip. New words pass the wording gate first, as a
-    /// draft's do. Deciding it (start over, always ask, retire) is triage_cards' and the learner's.
+    /// stays to check, for the learner to keep or skip.
     func updateCardToCheck(
         cardID: String,
-        front rawFront: String?,
-        back rawBack: String?,
+        front: String?,
+        back: String?,
         why: [String]?,
         rawFrontImages: Any?,
         rawBackImages: Any?,
@@ -1310,7 +1251,7 @@ extension MCPDataStore {
         guard let draft else {
             // No draft Card under that id: a Memory pane may still hold it on screen, and pictures can be
             // held there for its Keep.
-            if rawFront == nil, rawBack == nil, why == nil, frontImages != nil || backImages != nil,
+            if front == nil, back == nil, why == nil, frontImages != nil || backImages != nil,
                await Self.holdPicturesOnCardToCheck(cardID: cardID, front: frontImages, back: backImages) {
                 return try jsonString([
                     "card_id": cardID,
@@ -1320,36 +1261,9 @@ extension MCPDataStore {
             }
             throw MCPError.notFound(notFound)
         }
+        try Self.validateMaskedPictures(frontImages ?? draft.frontImages, backImages ?? draft.backImages)
         guard !startOver, alwaysAsk == nil, !retire else {
             throw MCPError.invalidInput("Nothing was changed. \(cardID) is still to check: start_over, always_ask and retire are for kept cards. Keep or skip it with triage_cards, on the learner's word; its words and pictures can be edited here.")
-        }
-        var front = rawFront
-        var back = rawBack
-        var rewordedByCheck = false
-        if front != nil || back != nil {
-            let sourceTitle = try draft.sourceID.flatMap { try store.loadSourceWithoutContent($0)?.title } ?? "its source"
-            let proposed = CardWordingCheck.Face(front: front ?? draft.front, back: back ?? draft.back, sourceTitle: sourceTitle)
-            let outcome: CardWordingCheck.Outcome
-            do {
-                outcome = try await CardWordingGate.screen(
-                    [proposed],
-                    answersMayChange: back != nil,
-                    usage: AIUsageSource(id: draft.sourceID ?? cardID, type: "memory_card", title: sourceTitle),
-                    backend: CardWordingGate.backend()
-                ).first ?? .passed
-            } catch {
-                throw MCPError.invalidInput("Nothing was changed. The card's wording could not be checked: \(error.localizedDescription)")
-            }
-            switch outcome {
-            case .passed:
-                break
-            case .reworded(let newFront, let newBack):
-                rewordedByCheck = true
-                if front != nil || newFront != proposed.front { front = newFront }
-                if back != nil { back = newBack }
-            case .failed(let reason):
-                throw MCPError.invalidInput("Nothing was changed. \(reason) Ask about the subject itself, or name the source.")
-            }
         }
         // A Memory pane holding the card shows new pictures at once; the words it reads again below.
         if frontImages != nil || backImages != nil {
@@ -1369,12 +1283,11 @@ extension MCPDataStore {
         if let front, front != draft.front { changes.append("reworded") }
         if (back != nil && back != draft.back) || why != nil { changes.append("given a new answer") }
         if frontImages != nil || backImages != nil { changes.append("given new pictures") }
-        if rewordedByCheck {
-            changes.append("reworded by ForeverLM so it names what it is about rather than pointing at its source unnamed")
-        }
         let edited = changes.isEmpty ? "Nothing changed: the card already reads that way." : "The card was \(changes.joined(separator: "; "))."
         return try jsonString([
             "card_id": cardID,
+            "masked_regions": (frontImages ?? draft.frontImages).occludedPicture?.masks.count
+                ?? (backImages ?? draft.backImages).occludedPicture?.masks.count ?? 0,
             "still_to_check": true,
             "changed": !changes.isEmpty,
             "front": front ?? draft.front,

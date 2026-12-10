@@ -11,7 +11,7 @@ Find **Board** in the Space's sidebar, under Notebooks, or keep it on the icon s
 
 ## Lists
 
-**New list** at the end of the columns adds a list of your own; it sits between In progress and Done until you rearrange the columns. To rearrange them, drag any column, To do, In progress and Done included, by its name to another place in the row: a line shows where it will land. The order is saved with the Board, so it is the same on your other devices. A list's **⋯** menu renames it, moves it one column left or right, or deletes it. Deleting a list that still holds cards asks first, and its cards go with it. Once there are more columns than fit, the Board scrolls sideways. A notebook's Tasks board has the same lists, and a team notebook's lists are the whole team's.
+**New list** at the end of the columns adds a list of your own; it sits between In progress and Done. Its **⋯** menu renames it, moves it left or right among your lists, or deletes it. Deleting a list that still holds cards asks first, and its cards go with it. Once there are more columns than fit, the Board scrolls sideways. A notebook's Tasks board has the same lists, and a team notebook's lists are the whole team's.
 
 ## Cards
 
@@ -48,6 +48,12 @@ A card has a title, notes, an optional due date, and can point at a source or a 
 **Today** shows what belongs to today: cards in progress, cards due today or overdue, and cards you finished today. The count beside it is what is still open. A card you add or drop into To do while Today is showing is due today, so it stays in view. **All** shows every card.
 
 Search filters the cards by their title and notes, in either view.
+
+## On iPhone and iPad
+
+Open **Space → Board**. Tap a column name on a narrow screen or use the side-by-side columns when there is room. Tap **+** to add a card, tap a card to see its notes and links, and use **Edit** to change its text or due date. Touch and hold a card to move it, reorder it, or delete it. The Board's **⋯** menu adds a list.
+
+Cards, lists, due dates, completion and links sync with your Mac. The Mac also offers calendar sessions and **Chat About This**.
 
 ## Over MCP and on the web
 

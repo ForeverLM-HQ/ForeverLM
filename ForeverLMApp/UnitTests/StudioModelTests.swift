@@ -1534,10 +1534,15 @@ struct MeetingFolderImageTests {
 @Suite("Meeting icons")
 struct MeetingIconTests {
 
-    /// Three rows in the shape of OpenRouter's `GET /api/v1/images/models`
-    /// (checked 2026-09-27), plus the two kinds the catalog leaves out.
+    /// Rows in the shape of OpenRouter's `GET /api/v1/images/models`,
+    /// including the two kinds the catalog leaves out.
     private static let imageDirectory = Data("""
     {"data":[
+      {"id":"openai/gpt-image-2.6-flare","name":"OpenAI: GPT Image 2.6 Flare","created":1793750400,
+       "architecture":{"input_modalities":["text","image"],"output_modalities":["image"]},
+       "supported_parameters":{"aspect_ratio":{"type":"enum","values":["1:1","3:2","2:3","auto"]},
+         "quality":{"type":"enum","values":["auto","low","medium","high","xhigh","max"]},
+         "n":{"type":"range","min":1,"max":10},"input_references":{"type":"range","min":0,"max":16}}},
       {"id":"openai/gpt-image-1-mini","name":"OpenAI: GPT Image 1 Mini","created":1782264713,
        "description":"Cheaper sibling of [GPT Image 1](/openai/gpt-image-1).",
        "architecture":{"input_modalities":["text","image"],"output_modalities":["image"]},
@@ -1562,7 +1567,7 @@ struct MeetingIconTests {
     func directoryParses() throws {
         let models = try ImageGenerationCatalog.models(fromDirectory: Self.imageDirectory)
         // SVG-only and needs-a-picture models are left out.
-        #expect(models.map(\.id) == ["recraft/recraft-v4.1-flash", "meta/muse-image", "openai/gpt-image-1-mini"])
+        #expect(models.map(\.id) == ["openai/gpt-image-2.6-flare", "recraft/recraft-v4.1-flash", "meta/muse-image", "openai/gpt-image-1-mini"])
         let mini = try #require(models.first { $0.id == "openai/gpt-image-1-mini" })
         #expect(mini.name == "GPT Image 1 Mini")
         #expect(mini.maker == "OpenAI")
@@ -1582,9 +1587,11 @@ struct MeetingIconTests {
         #expect(ImageGenerationCatalog.canonicalID("gemini-3-pro-image") == "google/gemini-3-pro-image")
         #expect(ImageGenerationCatalog.canonicalID("recraft/recraft-v4") == "recraft/recraft-v4")
         #expect(ImageGenerationCatalog.resolvedModel(id: "gpt-image-1-mini", in: models).id == "openai/gpt-image-1-mini")
-        #expect(ImageGenerationCatalog.resolvedModel(id: nil, in: models).id == ImageGenerationCatalog.defaultModelID)
+        #expect(ImageGenerationCatalog.resolvedModel(id: nil, in: models).id == "openai/gpt-image-2.6-flare")
         // A model OpenRouter stopped listing falls back to the default.
         #expect(ImageGenerationCatalog.resolvedModel(id: "dall-e-2", in: models).id == ImageGenerationCatalog.defaultModelID)
+        let withoutMini = models.filter { $0.id != "openai/gpt-image-1-mini" }
+        #expect(ImageGenerationCatalog.resolvedModel(id: "gpt-image-1-mini", in: withoutMini).id == "openai/gpt-image-2.6-flare")
         // Before the directory arrives the choice is an unresolved stand-in,
         // never another model.
         let pending = ImageGenerationCatalog.resolvedModel(id: "gemini-3-pro-image", in: [])

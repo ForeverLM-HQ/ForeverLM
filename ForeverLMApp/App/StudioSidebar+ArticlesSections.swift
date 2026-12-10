@@ -14,7 +14,11 @@ extension StudioSidebar {
         let hasGroupedContent = (sidebar.sidebarTab == .meetings && !windowVM.filteredMeetingGroupNames.isEmpty)
             || (sidebar.sidebarTab == .books && !windowVM.filteredBookGroupNames.isEmpty)
             || (sidebar.sidebarTab == .videos && !windowVM.filteredVideoPlaylistGroupNames.isEmpty)
-        if windowVM.listsMeetingsByDate {
+        let query = sidebar.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !query.isEmpty && activeItems.isEmpty && !hasGroupedContent && processingVideos.isEmpty {
+            SpaceEmptyLine(systemImage: "magnifyingglass", text: "No results for “\(query)”")
+                .accessibilityIdentifier("library.search.noResults")
+        } else if windowVM.listsMeetingsByDate {
             // Every session in order, with the series it belongs to on the row.
             Section {
                 ForEach(activeItems) { article in

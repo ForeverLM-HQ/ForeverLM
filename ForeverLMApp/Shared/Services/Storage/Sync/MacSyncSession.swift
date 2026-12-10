@@ -192,8 +192,8 @@ actor MacSyncSession {
     /// database by account, not by bundle, so syncing there would download the seeded Dev library into
     /// what is meant to be a stranger's first launch.
     static var isEnabled: Bool {
-        ForeverLMRuntimeIdentity.libraryContainerIdentifier != nil
-            && !ForeverLMRuntimeIdentity.isFirstRun
+        // CKContainer traps if the identifier in Info.plist is absent from the signature.
+        CloudRuntimeAvailability.hasICloudContainerEntitlement && !ForeverLMRuntimeIdentity.isFirstRun
     }
 
     private let storage: StorageService
@@ -514,6 +514,12 @@ actor MacSyncSession {
         self.deviceID = deviceID
         // Rows this Mac wrote before it knew its sync device id take it (a day logged both ways is merged).
         try await store.onStore { try $0.claimOwnMemoryRows(deviceID: deviceID) }
+        // The replica still holds this Mac's last acknowledged records. Queue any missed migration
+        // writes before the first inbound apply, releasing the storage actor between indexed pages.
+        while try await store.onStore({ try $0.repairMigratedHighlightFlags() }) {
+            try Task.checkCancellation()
+            await Task.yield()
+        }
 
         try await setHold(true)
 

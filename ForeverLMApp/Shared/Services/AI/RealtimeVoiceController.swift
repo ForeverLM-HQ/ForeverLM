@@ -56,6 +56,8 @@ final class RealtimeVoiceController: ObservableObject {
     /// The one source a source conversation is about; nil for the assistant.
     var source: RealtimeVoiceSource? { brief?.source }
     @Published private(set) var opening: RealtimeVoiceOpening = .talk
+    @Published private(set) var voice = RealtimeVoiceDefaults.voice
+    @Published private(set) var isChangingVoice = false
     @Published var errorMessage: String?
     /// No OpenAI key yet: the one start failure the learner fixes in place, so
     /// the screen asks for the key instead of showing an error.
@@ -81,10 +83,11 @@ final class RealtimeVoiceController: ObservableObject {
         let startedAt: Date
         /// The answers the tutor graded (`record_answer`); empty for a talk.
         var answers: [RealtimeVoiceAnswerRecord] = []
+        let offerResume: Bool
     }
 
     /// Called once per conversation in which ForeverLM said anything, after it ends.
-    var onFinished: ((Finished) -> Void)?
+    var onFinished: ((Finished) async -> Void)?
 
     private let platformAudio: RealtimeVoicePlatformAudio
     private let readVoice: @Sendable () async -> String?
@@ -92,8 +95,9 @@ final class RealtimeVoiceController: ObservableObject {
     /// each start like the voice, so every call follows the latest.
     private let readQuizStyle: @Sendable () async -> String?
     private var quizStyleBlock = ""
-    /// Fixed for a whole conversation, reconnects included.
-    private var voice = RealtimeVoiceDefaults.voice
+    /// OpenAI fixes the voice for each call. Apply a new pick between turns
+    /// by opening a new call with the existing conversation's context.
+    private var pendingVoice: String?
     private var session: RealtimeVoiceSession?
     private var lifecycle = UUID()
     private var eventTask: Task<Void, Never>?
@@ -156,6 +160,7 @@ final class RealtimeVoiceController: ObservableObject {
     func start(
         title: String,
         opening: RealtimeVoiceOpening,
+        resumeContext: (@Sendable () async throws -> String)? = nil,
         load: @escaping @Sendable () async throws -> RealtimeVoiceSource
     ) async {
         await start(title: title, opening: opening, status: "Opening \u{201C}\(title)\u{201D}…") {
@@ -163,9 +168,12 @@ final class RealtimeVoiceController: ObservableObject {
             guard !loaded.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                 throw RealtimeVoiceStartError.noText(title)
             }
-            return await Task.detached(priority: .userInitiated) {
+            let brief = await Task.detached(priority: .userInitiated) {
                 RealtimeVoiceBrief.source(loaded, opening: opening)
             }.value
+            guard let resumeContext else { return brief }
+            let context = try await resumeContext()
+            return try brief.resuming(with: context, opening: opening)
         }
     }
 
@@ -189,6 +197,8 @@ final class RealtimeVoiceController: ObservableObject {
         queuedQuestions = []
         waitingQuestionCount = 0
         queuedNotices = []
+        pendingVoice = nil
+        isChangingVoice = false
         isLearnerSpeaking = false
         brief = nil
         transcript = []
@@ -238,29 +248,37 @@ final class RealtimeVoiceController: ObservableObject {
     }
 
     /// Ends the conversation and hands what was said to `onFinished`.
-    func end() async {
+    func end(offerResume: Bool = false) async {
         guard phase != .idle, phase != .ending else { return }
         phase = .ending
         statusText = "Ending…"
+        if speechPending, let itemID = currentOutputItemID,
+           let index = transcript.lastIndex(where: { $0.id == itemID }) {
+            transcript[index].wasInterrupted = true
+        }
         await tearDown()
-        phase = .idle
-        statusText = ""
         isTutorWorking = false
         microphoneLevel.set(0)
-        // The audio is free again: what a tool promised to play starts now.
-        await brief?.toolbox.conversationEnded()
-        guard let brief, let startedAt,
-              transcript.contains(where: { $0.role == .tutor && !$0.text.isEmpty }) else { return }
-        let sourceIDs = await brief.toolbox.openedSourceIDs()
-        let answers = await brief.toolbox.recordedAnswers()
-        onFinished?(Finished(
-            title: brief.title,
-            source: brief.source,
-            sourceIDs: sourceIDs,
-            turns: transcript.filter { !$0.text.isEmpty },
-            startedAt: startedAt,
-            answers: answers
-        ))
+        let finishedBrief = brief
+        if let finishedBrief, let startedAt,
+           transcript.contains(where: { $0.role == .tutor && !$0.text.isEmpty }) {
+            let sourceIDs = await finishedBrief.toolbox.openedSourceIDs()
+            let answers = await finishedBrief.toolbox.recordedAnswers()
+            await onFinished?(Finished(
+                title: finishedBrief.title,
+                source: finishedBrief.source,
+                sourceIDs: sourceIDs,
+                turns: transcript.filter { !$0.text.isEmpty },
+                startedAt: startedAt,
+                answers: answers,
+                offerResume: offerResume
+            ))
+        }
+        statusText = ""
+        phase = .idle
+        // A promised narration or replacement voice can take over once the
+        // controller is idle and the ended conversation has been saved.
+        await finishedBrief?.toolbox.conversationEnded()
     }
 
     /// A question or an answer the learner typed (the iPhone's typing field). It is asked at once when
@@ -299,6 +317,33 @@ final class RealtimeVoiceController: ObservableObject {
         if phase == .live, !isSpeaking, !responseInFlight {
             statusText = isMicrophoneMuted ? "Muted" : "Listening"
         }
+    }
+
+    func changeVoice(to picked: String, save: (String) async throws -> Void) async {
+        guard phase == .live, !isChangingVoice, picked != voice,
+              RealtimeVoiceDefaults.voices.contains(picked) else { return }
+        let conversation = activityID
+        isChangingVoice = true
+        do {
+            try await save(picked)
+        } catch {
+            guard activityID == conversation else { return }
+            isChangingVoice = false
+            if isActive { errorMessage = "Couldn't save the voice. \(error.localizedDescription)" }
+            return
+        }
+        guard activityID == conversation else { return }
+        if phase == .failed {
+            voice = picked
+            isChangingVoice = false
+            return
+        }
+        guard phase == .live || phase == .reconnecting else {
+            isChangingVoice = false
+            return
+        }
+        pendingVoice = picked
+        advanceIfQuiet()
     }
 
     private func begin() async {
@@ -355,7 +400,7 @@ final class RealtimeVoiceController: ObservableObject {
     /// Mints a secret with the whole session on it, opens the call, and starts
     /// the conversation: a fresh one with its kickoff, a resumed one with what
     /// ForeverLM had said.
-    private func connect(isResume: Bool, lifecycleID: UUID) async throws {
+    private func connect(isResume: Bool, voiceChanged: Bool = false, lifecycleID: UUID) async throws {
         guard let brief else { return }
         let configuration = OpenAIRealtimeWire.sessionConfiguration(
             instructions: brief.instructions + quizStyleBlock,
@@ -395,10 +440,13 @@ final class RealtimeVoiceController: ObservableObject {
             // Questions typed while the call was down are in the replay above.
             queuedQuestions = []
             waitingQuestionCount = 0
-            try session.createMessage(
-                role: "user",
-                text: opening == .gym ? RealtimeVoiceTutor.gymResumeNote : RealtimeVoiceTutor.resumeNote
-            )
+            let note: String
+            if voiceChanged {
+                note = RealtimeVoiceTutor.voiceChangeResumeNote
+            } else {
+                note = opening == .gym ? RealtimeVoiceTutor.gymResumeNote : RealtimeVoiceTutor.resumeNote
+            }
+            try session.createMessage(role: "user", text: note)
         } else {
             try session.createMessage(role: "user", text: brief.kickoff)
         }
@@ -477,7 +525,8 @@ final class RealtimeVoiceController: ObservableObject {
     private func scheduleRecovery(after message: String, status: String = "Reconnecting…") {
         guard phase == .live, recoveryTask == nil else { return }
         Self.logger.notice("Voice call reopening: \(message, privacy: .public)")
-        if let itemID = currentOutputItemID, let index = transcript.lastIndex(where: { $0.id == itemID }) {
+        if speechPending, let itemID = currentOutputItemID,
+           let index = transcript.lastIndex(where: { $0.id == itemID }) {
             transcript[index].wasInterrupted = true
         }
         phase = .reconnecting
@@ -490,6 +539,7 @@ final class RealtimeVoiceController: ObservableObject {
     private func recover() async {
         let id = UUID()
         lifecycle = id
+        var voiceChanged = false
         for (attempt, delay) in Self.recoveryDelays.enumerated() {
             eventTask?.cancel()
             eventTask = nil
@@ -499,9 +549,15 @@ final class RealtimeVoiceController: ObservableObject {
             if attempt > 0 { statusText = "Reconnecting (try \(attempt + 1))…" }
             try? await Task.sleep(for: .milliseconds(Int(delay * 1_000)))
             guard lifecycle == id, phase == .reconnecting else { return }
+            if let pendingVoice {
+                voice = pendingVoice
+                self.pendingVoice = nil
+                isChangingVoice = false
+                voiceChanged = true
+            }
             do {
                 devicesChangedWhileConnecting = false
-                try await connect(isResume: true, lifecycleID: id)
+                try await connect(isResume: true, voiceChanged: voiceChanged, lifecycleID: id)
                 guard lifecycle == id else { return }
                 recoveryTask = nil
                 phase = .live
@@ -704,6 +760,10 @@ final class RealtimeVoiceController: ObservableObject {
     /// quiet too. Otherwise the conversation waits for the learner.
     private func advanceIfQuiet() {
         guard phase == .live, let session, !isSpeaking, !responseInFlight, !awaitingToolReply, !endsAfterReply else {
+            return
+        }
+        if pendingVoice != nil, !speechPending, !isLearnerSpeaking, !isTutorWorking, !endsAfterToolReply {
+            scheduleRecovery(after: "the learner picked a new voice", status: "Changing voice…")
             return
         }
         do {

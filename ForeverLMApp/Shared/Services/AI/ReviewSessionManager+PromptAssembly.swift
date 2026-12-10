@@ -669,6 +669,7 @@ extension ReviewSessionManager {
 
             Tool-use rules:
             - Use app tools for durable app operations instead of describing manual UI steps. The learner is here precisely so they don't have to click through the app.
+            - \(Prompts.cardImageOcclusionRule)
             - Prefer read-before-write: inspect the relevant current state before planning or mutating it.
             - For Schedule changes, call get_schedule first unless fresh tool output in this turn already includes the needed goal/source/day IDs.
             - For a targeted paper, title, author, keyword, or topic lookup, call search_sources_semantic first — before any web search, and even when the question sounds external ("that Huberman episode on sleep", "that Nature paper"): the library holds podcasts, videos, articles, books and papers beyond what is attached to this chat. If a candidate is plausible but its excerpt is inconclusive, call get_source_content on that candidate before widening the search.

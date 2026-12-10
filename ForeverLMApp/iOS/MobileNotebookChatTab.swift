@@ -25,7 +25,28 @@ final class MobileNotebookChatSession: ObservableObject {
 
     /// What the current grounding was prepared for: the notebook and its
     /// ticked sources in order.
-    private var preparedKey: String?
+    struct GroundingKey: Equatable {
+        struct Source: Equatable {
+            let id: String
+            let title: String
+            let textRevision: String?
+            let wordCount: Int?
+            let isPaywalled: Bool
+        }
+        let notebookID: String
+        let title: String
+        let instructions: String?
+        let sources: [Source]
+
+        init(_ notebook: MobileCloudNotebook, _ ticked: [MobileCloudSource]) {
+            notebookID = notebook.id
+            title = notebook.title
+            instructions = notebook.instructions
+            sources = ticked.map { Source(id: $0.id, title: $0.title, textRevision: $0.textRevision,
+                                          wordCount: $0.wordCount, isPaywalled: $0.isPaywalled) }
+        }
+    }
+    private var preparedKey: GroundingKey?
     private var preparation: Task<Void, Never>?
     private var hasLoadedModels = false
 
@@ -35,7 +56,7 @@ final class MobileNotebookChatSession: ObservableObject {
     /// word count is not even downloaded, one whose text is missing is listed
     /// as such (`MobileNotebookChatGrounding`). Nothing is ever cut.
     func prepare(notebook: MobileCloudNotebook, ticked: [MobileCloudSource]) {
-        let key = ([notebook.id, notebook.title, notebook.instructions ?? ""] + ticked.map(\.id)).joined(separator: "\u{1F}")
+        let key = GroundingKey(notebook, ticked)
         guard key != preparedKey else { return }
         preparedKey = key
         preparation?.cancel()
@@ -60,7 +81,8 @@ final class MobileNotebookChatSession: ObservableObject {
     /// The voice conversation grounds a spoken notebook chat through here too.
     nonisolated static func ground(
         notebook: MobileCloudNotebook,
-        ticked: [MobileCloudSource]
+        ticked: [MobileCloudSource],
+        textStore: MobileCloudSourceTextStore = .shared
     ) async -> (context: MobileNotebookChatContext, plan: MobileNotebookChatGrounding.Plan)? {
         let budget = MobileNotebookChatGrounding.characterBudget
         var remaining = budget
@@ -81,7 +103,7 @@ final class MobileNotebookChatSession: ObservableObject {
                 continue
             }
             do {
-                let text = try await MobileCloudSourceTextStore.shared.loadSourceText(sourceID: source.id)
+                let text = try await textStore.loadSourceText(sourceID: source.id)
                 let count = text.count
                 candidates.append(.init(sourceID: source.id, characterCount: count))
                 if count <= remaining {
@@ -253,9 +275,9 @@ struct MobileNotebookChatTab: View {
         return board.chatSources(own: own, groups: vm.contextNotebookGroups(in: notebook))
     }
 
-    private var groundingKey: String {
-        guard selection.isLoaded else { return "unloaded" }
-        return ([notebook.id] + tickedSources.map(\.id)).joined(separator: "|")
+    private var groundingKey: MobileNotebookChatSession.GroundingKey? {
+        guard selection.isLoaded else { return nil }
+        return .init(notebook, tickedSources)
     }
 
     var body: some View {

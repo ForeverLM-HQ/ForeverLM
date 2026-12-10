@@ -36,9 +36,11 @@ You never have to wait for a reply to finish before saying the next thing. A mes
 
 ## The composer and the transcript
 
-The composer is a card at the foot of the chat, where it stays from the first message on. The notebook the chat works in and what it has read in (**N in context**) sit on a grey tray behind the card's top edge: click the notebook to open it, or the count to see and remove what is in context. The tray also names each source open beside the chat, such as a paper in the Reader or a video playing, because the chat sees what you have open: "this paper" or "what did he just say?" means it. In Web Studio that is the source in the Reader beside the chat, in the library or in a notebook; a window too narrow for both shows one at a time, so nothing is beside the chat there. To ask about something else, point at its name and click its **×**. The chat then leaves it out for as long as it stays open; close it and open it again, or start a new chat, and the chat sees it again. **+** on the left adds files, sources or Deep Research; the dark circle on the right sends, as Return does, and while a reply is being written it becomes Stop, a square. An empty chat shows its notebook or a greeting in the middle, with a few starting points just above the composer.
+The composer is a card at the foot of the chat, where it stays from the first message on. The notebook the chat works in and **N in context** sit on a grey tray above the card. Click the notebook to open it or the count to see and remove items in context. **+** on the left adds files, sources or open items, and offers Deep Research. The dark circle on the right sends, as Return does, and becomes a Stop button while the chat replies. An empty chat shows its notebook or a greeting, with a few starting points above the composer.
 
-Your messages sit on the right in a grey pill; point at one for **Copy**. When a reply used tools or thought first, a line above it says how long it worked ("Worked for 2m 17s"); click it to see the steps. Web Studio's chat looks the same.
+On the Mac, the chat’s **+** menu lists open items by title, including papers in the Reader, Pages and browser tabs. Pick an item to add it to **N in context** while it stays open. Turn on **Settings → Learning → Chat sees what’s open** to include open items automatically. If you remove an item with **×**, choose its title from **+** to bring it back while it is still open.
+
+Your messages sit on the right in a grey pill; point at one for **Copy**. When a reply used tools or thought first, a line above it says how long it worked ("Worked for 2m 17s"). Click it to see the steps. On the Mac, repeated source searches and loads share a row for each action, with a call count.
 
 ### What the composer does, as in Codex
 
@@ -258,6 +260,8 @@ button ends the run at any point, and the notes Page holds whatever was found so
 far.
 
 ## Voice input
+
+When you close a realtime conversation with the ForeverLM assistant or about a source, ForeverLM offers **Resume** the next time you open the app on that device. Resume starts a new call with the recent saved conversation as context.
 
 The Chat panel supports voice dictation for review answers. On the Mac, audio is recorded temporarily and transcribed after you stop by the speech-to-text model in **Settings → Voice → Speech to text**. The web library's composer does the same on that model: it records for up to five minutes, sends the recording once you stop, and puts the words in the composer. On the iPhone, Apple's on-device speech recognition hears you instead. Raw voice audio is not persisted.
 

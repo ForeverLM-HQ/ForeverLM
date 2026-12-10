@@ -1,12 +1,13 @@
 ---
 layout: doc
-title: Web Library
+title: Legacy web library
 ---
 
-# Web Library
+# Legacy web library
 
-> The web app is being rebuilt around notebooks and is not open to everyone
-> yet. Use the [ForeverLM Mac app](https://foreverlm.com/releases/ForeverLM.dmg).
+ForeverLM supports Mac, iPhone, and iPad. The old Web Studio sign-in can still appear at bookmarked addresses. Use the native app to work in your library. [Get ForeverLM](https://foreverlm.com/).
+
+::: details Archived Web Studio guide
 
 Sign in with the Apple Account that you use for ForeverLM. Web Studio reads and
 writes the same CloudKit records as the Mac and iPhone apps: your own library,
@@ -51,9 +52,7 @@ restores or deletes them). The search in All, Pages and a space finds a page
 by what it says as well as by its name; a page this browser has not read yet
 is fetched for the search in the background. A space's **⋯** moves it to
 **Trash**, where **Restore** brings it back with its pages; Trash keeps
-everything until you empty it. **New ▾** also makes an **Image** (a new chat
-with "Create an image of" typed) and a page from one of the learning
-templates, as on the Mac. The
+everything until you empty it. **New ▾** can also make a Page from a learning template. The
 rail's **Notebooks** comes back to All, and under it are your pinned notebooks
 and the six you worked in last, rather than every notebook. A chat's right-click
 has **Pin Chat**, **Rename**, **Mark as Unread**, Move to Notebook and **Delete**
@@ -61,8 +60,7 @@ has **Pin Chat**, **Rename**, **Mark as Unread**, Move to Notebook and **Delete*
 your pinned notebooks, the same pins your Mac shows, and dragging one onto
 another reorders them. A chat whose reply finished while you had another chat
 open shows a dot, as does a notebook holding one, until you open it; these
-dots are this browser's own. **Memory** starts a
-review of what is due in a chat; **Plugins** lists the plugins a browser can
+dots are this browser's own. **Plugins** lists the plugins a browser can
 reach (Google Drive, Slack, Linear, GitHub and Notion) with whether each is
 connected, and a plugin's page has its one action: **Manage** for the four read
 on the web, **Open Mac App** for Google Drive, whose folders are chosen on the
@@ -97,14 +95,8 @@ your Mac while it is open: it makes a team named after the notebook, moves the
 notebook into it and answers with the link. The first time you share, on any device, you confirm
 that you have the rights to share these sources.
 Studio's **Cards** reviews the notebook's kept cards one at a time: type
-your answer and press **Check** (Return), or **I don't know**; ForeverLM checks
-your answer against the card with your Card Answer Check model and says
-**Right**, **Partly** or **Not quite** with a line on what was missing. The
-check's grade is the dark button and Return takes it; the other says **I was
-right** or **I was wrong**, and what you choose is recorded, counted the way
-the Mac counts it. When the check cannot run, the card says so and you grade
-it yourself. It
-brings in new cards up to your **New cards each day** (Settings → General →
+your answer and press **Check** (Return) to see the back, then choose **Forgot** or **Remembered**.
+The review brings in new cards up to your **New cards each day** (Settings → General →
 Memory review on your Mac, 10 by default), counting those you began today in
 any notebook; the rest wait for another day, or for **Practice** once nothing
 is left for today.
@@ -116,13 +108,9 @@ question as a card, as on your Mac, and it comes back in the card review on its
 schedule. An answered question folds to one line saying when it comes back, and
 **Next Question** goes to the next one you have not answered.
 
-Studio makes things too. **Report** writes a briefing, a study guide,
-questions for a meeting, feedback on a document or a report of your own into a
-Page in the notebook, here in a notebook chat or on your Mac. Written here, each
-source is read whole when it fits: 24,000 characters a source, 32,000 in all.
-When a source is longer, the dialog names it and offers **Write on your Mac**,
-which reads every source whole; a report never reads part of a source. **Deep research** opens a chat that
-searches the web. A notebook's empty chat has a **Feynman Technique** chip that asks you to say what you know about the notebook, from memory, then asks about the gaps and fills them in, as on your Mac (see [Inside a notebook](/studio#inside-a-notebook)); reopened on either, it goes on asking. **Audio overview**, **Make cards**, **Mnemonic reading**,
+In a notebook’s Studio, **Report** asks your connected Mac to write a briefing,
+study guide, meeting questions, document feedback or a custom report as a Page.
+**Audio overview**, **Make cards**, **Mnemonic reading**,
 **Course** and **Explainer**, a source's **Walk through on your Mac**, and the Sources
 search's **By meaning** and **Web** are done by ForeverLM on your
 Mac while it is open and signed in to the same iCloud account: a paid one
@@ -138,21 +126,11 @@ playlists appear among your sources as collections you expand, with their chapte
 lectures in reading order. Planning your day and scheduling sources happen in
 the Mac app.
 
-The browser never holds your OpenRouter key and ForeverLM's servers carry no AI
-requests, so the web library cannot chat, dictate, draw or read aloud: its composer
-says to chat in ForeverLM on your Mac, where your key lives.
-The **+** at the left of the composer also offers Deep Research, on the chat's own model, with
-live web search and cited results. Citations into a video, podcast, or
-recording show the cited moment (`[2 · 12:34]`) and list it as a chip under the
-source, as on the Mac; a slide frame captured from a video lives only on the Mac
-that captured it, so Web Studio marks such a picture unavailable.
-The web library has no voice conversation. The Chat composer's microphone
-dictates: it records until you stop, for up to five minutes, then OpenRouter
-transcribes the recording on the Dictation model chosen on your Mac and the
-words land in the composer for you to send. The Reader's **Listen** reads a
-source aloud, and the pictures Chat draws come from the model in **Settings**
--> **Images**, which lists every image model OpenRouter serves. All three go
-through OpenRouter, as on the Mac, and are billed like the web's chat.
+Open a saved chat to read its answers and citations. For a new AI reply,
+dictation, generated pictures or AI narration, use a native app with your
+own key. The Reader’s **Listen** plays cached audio or uses the browser’s
+on-device speech. A citation into a recording opens the cited moment.
+Slide pictures captured on a Mac are available on that Mac.
 
 Reader progress, read state, notebook membership, and a notebook's ticks sync
 back through CloudKit. Add a URL or import a PDF, text, Markdown, HTML, RTF, or
@@ -229,3 +207,4 @@ The first load may take longer for a large library. The browser keeps an
 account-scoped local mirror and requests only CloudKit changes on later visits.
 Use the refresh button to sync immediately; returning to the tab also refreshes
 after a short cooldown.
+:::

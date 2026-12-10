@@ -148,10 +148,11 @@ enum MobileReadModels {
         // `Catalog` first: a source the learner holds and a space holds too is listed once, as theirs.
         try connection.query("""
             SELECT id, type, title, authors, venue, url, collection_id, collection_order, status, ingest_state, added_at,
-                   published_at, subtitle, doi, word_count, has_audio, page_start, page_count
+                   published_at, subtitle, doi, word_count, has_audio, page_start, page_count,
+                   (\(MobileTextIndex.currentHashSQL(source: "m_sources.id")))
             FROM m_sources WHERE zone_key IN (\(placeholders(keys.count))) AND (merged_into IS NULL OR merged_into = '')
             ORDER BY CASE zone_key WHEN ? THEN 0 ELSE 1 END, zone_key, added_at DESC, id
-        """, keys.map { .text($0) } + [.text(catalogKey)]) { row in
+        """, [.text(catalogKey)] + keys.map { .text($0) } + [.text(catalogKey)]) { row in
             let id = row.text(0) ?? ""
             guard !id.isEmpty, seen.insert(id).inserted else { return }
             let type = row.text(1) ?? "article"
@@ -162,6 +163,7 @@ enum MobileReadModels {
                 sourceType: type, dateAdded: date(row.integer(10)) ?? .distantPast, hasAudio: row.integer(15) == 1,
                 isArchived: row.text(8) == "archived"
             )
+            source.textRevision = row.text(18)
             source.state = state(ofIngest: ingest)
             source.isPaywalled = ingest == "paywalled"
             source.author = row.text(3)?.replacingOccurrences(of: "; ", with: ", ")

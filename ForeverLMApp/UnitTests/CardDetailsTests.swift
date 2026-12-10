@@ -75,12 +75,15 @@ struct CardDetailsTests {
     func zoomOutRestores() {
         let detail = card("detail")
         var sitting = MemoryCardSitting(key: "k", kind: .today, cards: [card("overview"), detail])
-        let shown = sitting.showAnswer(attempt: "my words")
+        let submitted = sitting.showAnswer(attempt: "my words")
+        let beforeReveal = sitting.zoomIn(to: detail)
+        #expect(!beforeReveal)
+        sitting.showAnswerUnanswered()
         let zoomed = sitting.zoomIn(to: detail)
-        #expect(shown && zoomed)
+        #expect(submitted && zoomed)
         sitting.zoomOut()
         #expect(sitting.cards.map(\.itemID) == ["overview", "detail"])
-        #expect(sitting.isAnswerShown && sitting.attempt == "my words" && sitting.zoom == nil)
+        #expect(sitting.isBackVisible && sitting.attempt == "my words" && sitting.zoom == nil)
         let removed = sitting.removeCurrent()
         #expect(removed != nil, "a kept card can be deleted once the zoom is closed")
     }

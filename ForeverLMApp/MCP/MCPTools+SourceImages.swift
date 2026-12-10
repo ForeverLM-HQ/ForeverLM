@@ -379,7 +379,8 @@ extension MCPDataStore {
                 sourceID: sourceID,
                 filePath: path,
                 figures: figures,
-                query: query ?? ""
+                query: query ?? "",
+                pageCrop: page == nil ? nil : crop
             )
         } catch let failure as SourceImageCatalog.Failure {
             return .failure(failure.message)

@@ -153,11 +153,8 @@ enum OpenAIRealtimeWire {
     /// do. OpenAI's far-field noise reduction cleans the microphone before turn
     /// detection and the model hear it, so road and room noise is not taken
     /// for speech: phones on a dashboard, car microphones and laptop
-    /// microphones are all far from the mouth. The learner's words are
-    /// transcribed by OpenAI on the same call (`gpt-4o-mini-transcribe`) only so
-    /// the saved chat holds what they said (2026-11-15: "it always just says
-    /// spoken"). The transcript is never shown while talking and the realtime
-    /// model still hears the audio itself, not this text.
+    /// microphones are all far from the mouth. The realtime model handles
+    /// the microphone audio directly throughout the conversation.
     static func sessionConfiguration(
         instructions: String,
         tools: [[String: Any]],
@@ -193,7 +190,6 @@ enum OpenAIRealtimeWire {
                     // server-VAD default and lets noise split spoken replies.
                     "turn_detection": turnDetection,
                     "noise_reduction": noiseReduction,
-                    "transcription": ["model": "gpt-4o-mini-transcribe"] as [String: Any],
                 ] as [String: Any],
                 "output": ["voice": voice],
             ] as [String: Any],

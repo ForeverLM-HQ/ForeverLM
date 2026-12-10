@@ -21,6 +21,7 @@ enum MobileSpaceLayout {
 /// Where the Space's screens open what the learner chose: on a phone the shell's stack, in the split
 /// view its columns.
 struct MobileSpaceNavigation {
+    var openRoute: (MobileShellRoute) -> Void = { _ in }
     var openPage: (String) -> Void = { _ in }
     var openPlace: (MobileSpacePlace) -> Void = { _ in }
     /// A page put away (Move to Trash, Delete Forever) leaves the screen that shows it.
@@ -33,6 +34,7 @@ extension MobileSpaceNavigation {
     /// The Space on a phone: each place and page pushed on the shell's stack.
     static func stack(_ path: Binding<[MobileShellRoute]>) -> MobileSpaceNavigation {
         MobileSpaceNavigation(
+            openRoute: { path.wrappedValue.append($0) },
             openPage: { id in path.wrappedValue.append(.page(id)) },
             openPlace: { place in path.wrappedValue.append(.space(place)) },
             closePage: { id in
@@ -79,19 +81,13 @@ struct MobileSpaceScreen: View {
     let place: MobileSpacePlace?
 
     var body: some View {
-        if place == .plan {
-            MobileSpaceAvailability {
-                MobilePlanList()
-            }
-        } else if let place {
-            MobileSpaceAvailability {
-                MobileSpacePlaceList(place: place)
-            }
-        } else {
-            MobileSpaceAvailability {
+        MobileSpaceAvailability {
+            if let place {
+                MobileSpacePlaceScreen(place: place)
+            } else {
                 MobileSpaceSidebar()
+                    .navigationTitle("Space")
             }
-            .navigationTitle("Space")
         }
     }
 }
@@ -181,7 +177,7 @@ struct MobileSpaceSidebar: View {
                 }
             }
         }
-        .searchable(text: $query, prompt: "Search pages")
+        .searchable(text: $query, prompt: "Search Space")
         .refreshable { await store.refresh() }
         .spaceActions(actions)
         .accessibilityIdentifier("space.sidebar")
@@ -285,15 +281,18 @@ struct MobileSpaceSidebar: View {
     @ViewBuilder
     private var searchResults: some View {
         let found = MobileSpaceListing.pages(in: .all, from: store.pages, organization: store.organization, query: query)
-        if found.isEmpty {
+            + MobileSpaceListing.pages(in: .images, from: store.pages, organization: store.organization, query: query)
+        let lists = store.lists.all.filter { !$0.isTrashed && $0.name.localizedCaseInsensitiveContains(query) }
+        let items = store.libraryItems.filter { $0.title.localizedCaseInsensitiveContains(query) }
+        if found.isEmpty && lists.isEmpty && items.isEmpty {
             ContentUnavailableView.search(text: query)
                 .listRowBackground(Color.clear)
         } else {
-            Section {
-                ForEach(found) { page in
-                    pageRow(page, identifier: "space.search.\(page.id)")
-                }
+            ForEach(found) { page in
+                pageRow(page, identifier: "space.search.\(page.id)")
             }
+            ForEach(lists) { MobileSpaceIdeaListRow(list: $0) }
+            ForEach(items) { MobileSpaceLibraryRow(item: $0) }
         }
     }
 }
@@ -316,12 +315,36 @@ struct MobileSpacePlaceList: View {
     @Environment(\.dismiss) private var dismiss
     @State private var actions = MobileSpaceActions()
     @State private var query = ""
+    @State private var makesIdeaList = false
     /// Which pages show their subpages: this device's, as the Mac's `space.pagesExpanded` is.
     @AppStorage(Prefs.Mobile.spacePagesExpanded) private var expandedRaw
     @AppStorage(Prefs.Mobile.spaceSort, default: MobileSpaceSort.standard.rawValue) private var sortRaw
 
     private var sort: MobileSpaceSort { MobileSpaceSort(rawValue: sortRaw) ?? .standard }
     private var title: String { MobileSpacePlaceTitle.title(place, store: store) }
+
+    private var ideaLists: [SpaceList] {
+        store.lists.all.filter { list in
+            let inPlace: Bool = switch place {
+            case .all: !list.isTrashed
+            case .trash: list.isTrashed
+            case .space(let id): !list.isTrashed && store.organization.spaceID(ofPage: list.id) == id
+            default: false
+            }
+            return inPlace && (query.isEmpty || list.name.localizedCaseInsensitiveContains(query))
+        }
+    }
+
+    private var libraryItems: [MobileSpaceLibraryItem] {
+        store.libraryItems.filter { item in
+            let inPlace: Bool = switch place {
+            case .all: true
+            case .team(let id): item.spaceID == id
+            default: false
+            }
+            return inPlace && (query.isEmpty || item.title.localizedCaseInsensitiveContains(query))
+        }
+    }
 
     var body: some View {
         let shown = MobileSpaceListing.pages(in: place, from: store.pages, organization: store.organization, query: query, sort: sort)
@@ -330,13 +353,17 @@ struct MobileSpacePlaceList: View {
                                                  expanded: MobileSpaceExpansion.ids(expandedRaw))
         // Every row keeps the chevron's column while any has one, so the tiles line up.
         let reservesDisclosure = nests && entries.contains { $0.hasChildren }
+        let ideas = ideaLists
+        let items = libraryItems
         List(selection: selection) {
             ForEach(entries) { entry in
                 row(entry, reservesDisclosure: reservesDisclosure)
             }
+            ForEach(ideas) { MobileSpaceIdeaListRow(list: $0) }
+            ForEach(items) { MobileSpaceLibraryRow(item: $0) }
         }
         .overlay {
-            if entries.isEmpty { emptyState }
+            if entries.isEmpty && ideas.isEmpty && items.isEmpty { emptyState }
         }
         .animation(.easeInOut(duration: 0.2), value: entries.map(\.id))
         .navigationTitle(title)
@@ -354,6 +381,13 @@ struct MobileSpacePlaceList: View {
                     .accessibilityLabel("New page")
                     .accessibilityIdentifier("space.list.newPage")
                 }
+            }
+        }
+        .sheet(isPresented: $makesIdeaList) {
+            MobileSpaceNameSheet(title: "New Ideas List", name: SpaceList.Kind.ideas.newName) { name in
+                let spaceID = place.pageSpaceID
+                let id = try await store.writeSpaceItems { try $0.makeIdeaList(name: name, spaceID: spaceID) }
+                navigation.openPlace(.list(id))
             }
         }
         .spaceActions(actions)
@@ -375,7 +409,7 @@ struct MobileSpacePlaceList: View {
     private var offersNewPage: Bool {
         switch place {
         case .all, .pages, .space: return true
-        case .plan, .sites, .drive, .trash, .team: return false
+        default: return false
         }
     }
 
@@ -423,6 +457,10 @@ struct MobileSpacePlaceList: View {
     /// and its place's pill hold them.
     private var listMenu: some View {
         Menu {
+            if place == .all || place.pageSpaceID != nil {
+                Button("New Ideas List", systemImage: "lightbulb") { makesIdeaList = true }
+            }
+
             Picker("Sort By", selection: $sortRaw) {
                 ForEach(MobileSpaceSort.allCases) { option in
                     Text(option.title).tag(option.rawValue)
@@ -464,8 +502,12 @@ struct MobileSpacePlaceList: View {
                 ContentUnavailableView("No Google Docs linked", systemImage: "externaldrive")
             case .sites:
                 ContentUnavailableView("No sites yet", systemImage: "globe")
-            case .plan:
-                ContentUnavailableView("No plans yet", systemImage: "target")
+            case .plan, .board, .notebooks, .list:
+                EmptyView()
+            case .animations:
+                ContentUnavailableView("No animations yet", systemImage: MobileSpacePlace.animations.symbolName)
+            case .images:
+                ContentUnavailableView("No synced images", systemImage: MobileSpacePlace.images.symbolName)
             case .team(let id):
                 ContentUnavailableView("Nothing shared with \(store.teams.first { $0.id == id }?.name ?? "this space") yet",
                                        systemImage: "person.2")
@@ -673,6 +715,8 @@ enum MobileSpaceKindStyle {
         case .page: return Color(red: 0.03, green: 0.54, blue: 0.93)
         case .googleDoc: return Color(red: 0.26, green: 0.52, blue: 0.96)
         case .site: return .teal
+        case .animation: return .orange
+        case .image: return .pink
         case .reading: return .purple
         }
     }
@@ -683,6 +727,8 @@ enum MobileSpaceKindStyle {
         case .page: return "doc.text.fill"
         case .googleDoc: return "doc.richtext"
         case .site: return "globe"
+        case .animation: return MobileSpacePlace.animations.symbolName
+        case .image: return MobileSpacePlace.images.symbolName
         case .reading: return "text.book.closed.fill"
         }
     }
@@ -742,65 +788,93 @@ struct MobileSpaceSplitView: View {
     var onClose: (() -> Void)?
     /// A link the Space does not open itself, followed under it.
     var onFollow: (MobileDeepLink) -> Void = { _ in }
+    var onOpenRoute: (MobileShellRoute) -> Void
 
     @Environment(MobileSpaceStore.self) private var store
     @State private var place: MobileSpacePlace?
     @State private var pageID: String?
 
     init(request: MobileSpaceCoverRequest = MobileSpaceCoverRequest(), onClose: (() -> Void)? = nil,
-         onFollow: @escaping (MobileDeepLink) -> Void = { _ in }) {
+         onFollow: @escaping (MobileDeepLink) -> Void = { _ in },
+         onOpenRoute: @escaping (MobileShellRoute) -> Void = { _ in }) {
         self.onClose = onClose
         self.onFollow = onFollow
+        self.onOpenRoute = onOpenRoute
         _place = State(initialValue: request.place)
         _pageID = State(initialValue: request.pageID)
     }
 
+    private var usesDetailForPlace: Bool {
+        switch place {
+        case .board, .notebooks, .list: return true
+        default: return false
+        }
+    }
+
     var body: some View {
-        NavigationSplitView {
-            MobileSpaceAvailability {
-                MobileSpaceSidebar(selection: $place)
-            }
-            .navigationTitle("Space")
-            .toolbar {
-                if let onClose {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button(action: onClose) {
-                            Image(systemName: "xmark")
-                        }
-                        .accessibilityLabel("Close")
-                        .accessibilityIdentifier("space.close")
+        Group {
+            if usesDetailForPlace, let place {
+                NavigationSplitView {
+                    sidebar
+                } detail: {
+                    MobileSpacePlaceScreen(place: place)
+                        .id(place)
+                }
+            } else {
+                NavigationSplitView {
+                    sidebar
+                } content: {
+                    if let place, store.isAvailable {
+                        MobileSpacePlaceScreen(place: place, selection: $pageID)
+                            .id(place)
+                    }
+                } detail: {
+                    if let pageID {
+                        MobileSpaceItemScreen(pageID: pageID)
+                            .id(pageID)
+                    } else {
+                        Text("No page open")
+                            .font(.body)
+                            .foregroundStyle(.tertiary)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }
-        } content: {
-            if place == .plan, store.isAvailable {
-                MobilePlanList(selection: $pageID)
-                    .id(MobileSpacePlace.plan)
-            } else if let place, store.isAvailable {
-                MobileSpacePlaceList(place: place, selection: $pageID)
-                    .id(place)
-            }
-        } detail: {
-            if let pageID {
-                MobilePageScreen(pageID: pageID)
-                    .id(pageID)
-            } else {
-                Text("No page open")
-                    .font(.body)
-                    .foregroundStyle(.tertiary)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
         }
         .environment(\.spaceNavigation, MobileSpaceNavigation(
+            openRoute: { route in
+                if case .page(let id) = route { open(id) } else { onOpenRoute(route) }
+            },
             openPage: { id in open(id) },
             openPlace: { next in place = next },
             closePage: { id in if pageID == id { pageID = nil } },
             replacePage: { _, next in open(next) }
         ))
         .environment(\.openURL, OpenURLAction { url in follow(url) })
+        .onChange(of: place) { _, _ in
+            if usesDetailForPlace { pageID = nil }
+        }
         .task {
             // Opened on a page (today's note from Home): its place is the one that lists it.
             if let pageID { open(pageID) }
+        }
+    }
+
+    private var sidebar: some View {
+        MobileSpaceAvailability {
+            MobileSpaceSidebar(selection: $place)
+        }
+        .navigationTitle("Space")
+        .toolbar {
+            if let onClose {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                    }
+                    .accessibilityLabel("Close")
+                    .accessibilityIdentifier("space.close")
+                }
+            }
         }
     }
 

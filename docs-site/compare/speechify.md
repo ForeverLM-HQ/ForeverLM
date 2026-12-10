@@ -18,7 +18,7 @@ The short version: choose Speechify when the voice reader itself is the product.
 | **Platforms** | Mac for the full library and reader; synced listening and voice interaction on iPhone | Web, Mac, Windows, iPhone, iPad, Android, Chrome, and Edge |
 | **What it reads** | Articles, papers, books, and transcript-only sources already organized in your ForeverLM library | Webpages, PDFs, documents, scans, and text imported from cloud drives |
 | **Voices** | Every speech model OpenRouter serves, from many makers; free ones cost nothing | Premium advertises 1,000+ voices in 60+ languages |
-| **Playback** | Pause, 15-second seek, 0.75–2x speed, cached audio, iCloud sync | Up to 1.5x on Free and 5x on Premium, with synchronized highlighting |
+| **Playback** | Pause, 15-second seek, 0.75–3x speed, cached audio, iCloud sync | Up to 1.5x on Free and 5x on Premium, with synchronized highlighting |
 | **AI conversation** | Source-grounded Chat inside the app, or Claude, ChatGPT, Gemini, and Grok through MCP | Premium AI summaries, chat, and a general voice assistant |
 | **After listening** | Put the source on Schedule, run a review, and keep the review linked to it | No learning schedule or source-linked active-recall history |
 | **Storage** | Source files and the library live locally and in your private iCloud container | Account-based cloud service with cloud-drive integrations |

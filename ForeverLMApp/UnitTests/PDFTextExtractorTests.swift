@@ -122,7 +122,7 @@ struct PDFTextExtractorTests {
         #expect(StudioViewModel.paperDestinationPath(preferred: preferred, source: preferred, fileManager: fm) == preferred)
     }
 
-    private static func makePDFData(title: String) throws -> Data {
+    private static func makePDFData(title: String, pages: [String] = [""]) throws -> Data {
         let data = NSMutableData()
         guard let consumer = CGDataConsumer(data: data as CFMutableData) else {
             throw NSError(domain: "PDFTextExtractorTests", code: 1)
@@ -132,10 +132,32 @@ struct PDFTextExtractorTests {
         guard let context = CGContext(consumer: consumer, mediaBox: &mediaBox, info as CFDictionary) else {
             throw NSError(domain: "PDFTextExtractorTests", code: 2)
         }
-        context.beginPDFPage(nil)
-        context.endPDFPage()
+        for text in pages {
+            context.beginPDFPage(nil)
+            if !text.isEmpty {
+                let attributed = NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 12)])
+                context.textPosition = CGPoint(x: 36, y: 700)
+                CTLineDraw(CTLineCreateWithAttributedString(attributed), context)
+            }
+            context.endPDFPage()
+        }
         context.closePDF()
         return data as Data
+    }
+
+    @Test("OCR preserves sparse embedded text and the position of each page")
+    func sparseTextSurvivesPartialRecognition() throws {
+        let pages = ["Cover note", "", "", "Final note"]
+        let document = try #require(PDFDocument(data: try Self.makePDFData(title: "Field notes", pages: pages)))
+        let text = PDFTextExtractor.text(from: document, pages: pages.indices, recognizePage: { page in
+            switch document.index(for: page) {
+            case 2: return "Words in the scan"
+            case 3: return "  "
+            default: return nil
+            }
+        })
+        #expect(text.components(separatedBy: "\u{000C}") == ["Cover note", "", "Words in the scan", "Final note"])
+        #expect(PDFTextExtractor.text(from: document, pages: 1..<2, recognizePage: { _ in nil }).isEmpty)
     }
 
     @Test("Structural figure labels map to their physical page captions")

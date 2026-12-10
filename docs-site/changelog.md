@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **ForeverLM stays in the menu bar, so assistants can still reach your library.** Closing the last window or pressing ⌘Q used to take the MCP connection down with the app. Now ForeverLM keeps running behind an ∞ icon in the menu bar, with no Dock icon: its menu says whether assistants can reach your library, opens ForeverLM again, and quits it for good (so does ⌥⌘Q). Turn it off in **Settings → MCP → Keep ForeverLM in the menu bar**, or from any assistant, to have ⌘Q quit as before. Each Mac decides for itself.
 - **The iPhone says it works with the Mac app.** The sign-in screen, the empty library (with a link to get ForeverLM for Mac), the Add Sources sheet and a source that has no text yet now say plainly that ForeverLM on your Mac adds your sources and prepares their text, and that they reach the phone through iCloud.
 - **The iPhone opens straight to Home on a first launch.** The full-screen "Get started while iCloud syncs" page is gone: the library arrives in the background, and the sync line above the player on every screen says how far it is.
 - **The iPhone asks which voice ForeverLM should speak in, once.** Before your first voice conversation, when no voice has been picked on any device, you choose one of the ten and tap **Start Talking**. It never asks in the car.

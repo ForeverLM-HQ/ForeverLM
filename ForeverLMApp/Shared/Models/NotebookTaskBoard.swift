@@ -1,36 +1,151 @@
 import Foundation
 
+enum NotebookTaskStatus: String, Codable, CaseIterable, Sendable, Equatable {
+    case todo
+    case doing
+    case done
+
+    var title: String {
+        switch self {
+        case .todo: return "To do"
+        case .doing: return "In progress"
+        case .done: return "Done"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .todo: return "circle"
+        case .doing: return "circle.lefthalf.filled"
+        case .done: return "checkmark.circle.fill"
+        }
+    }
+}
+
+/// A list a learner added to a Notebook's task Board, beside To do, In
+/// progress and Done (product owner, 2026-11-14: make a new list as well). It
+/// is an open list: its cards are not done, and the Board draws it between In
+/// progress and Done, in `orderKey` order. The lists travel on the Notebook's
+/// record (`boardLists`), so every member of a team sees the same columns.
+struct NotebookTaskList: Identifiable, Codable, Equatable, Sendable {
+    let id: String
+    let notebookID: String
+    var title: String
+    /// Fractional key (`FractionalIndex`): the lists' order on the Board.
+    var orderKey: String
+    let createdAt: Date
+
+    init(
+        id: String = "bl_" + UUID().uuidString.lowercased(),
+        notebookID: String,
+        title: String,
+        orderKey: String,
+        createdAt: Date = Date()
+    ) {
+        self.id = id
+        self.notebookID = notebookID
+        self.title = title
+        self.orderKey = orderKey
+        self.createdAt = createdAt
+    }
+}
+
+/// One unit of work inside a Notebook. Tasks exist on every Notebook; in a team
+/// Notebook they can be assigned to a member, and they travel in the Notebook's
+/// zone so every member sees the same board.
+struct NotebookTaskRecord: Identifiable, Codable, Equatable, Sendable {
+    let id: String
+    let notebookID: String
+    var teamID: String?
+    var title: String
+    var notes: String
+    var status: NotebookTaskStatus
+    /// The assignee's CloudKit user record name, matching `TeamMemberRecord`.
+    var assigneeRecordName: String?
+    /// Kept beside the record name so a task still reads well after a member
+    /// left and dropped out of the roster.
+    var assigneeDisplayName: String?
+    var dueAt: Date?
+    /// A source or Doc the task is about, when it is about one.
+    var sourceID: String?
+    var artifactID: String?
+    var sortOrder: Double
+    var createdByRecordName: String?
+    var createdByDisplayName: String?
+    let createdAt: Date
+    var updatedAt: Date
+    var completedAt: Date?
+    /// One of the Notebook's own Board lists (`NotebookTaskList`), when the
+    /// card sits in one: an open card, drawn in that list instead of its
+    /// status's column. A list the Notebook no longer holds reads as none.
+    var listID: String?
+    /// The chat this card was taken into (product owner, 2026-11-18: launch a
+    /// chat from a Board card and keep the link), by its review session id.
+    /// A chat that is not in this library reads as none.
+    var chatID: String?
+
+    init(
+        id: String = UUID().uuidString.lowercased(),
+        notebookID: String,
+        teamID: String? = nil,
+        title: String,
+        notes: String = "",
+        status: NotebookTaskStatus = .todo,
+        assigneeRecordName: String? = nil,
+        assigneeDisplayName: String? = nil,
+        dueAt: Date? = nil,
+        sourceID: String? = nil,
+        artifactID: String? = nil,
+        sortOrder: Double = 0,
+        createdByRecordName: String? = nil,
+        createdByDisplayName: String? = nil,
+        createdAt: Date = Date(),
+        updatedAt: Date = Date(),
+        completedAt: Date? = nil,
+        listID: String? = nil,
+        chatID: String? = nil
+    ) {
+        self.id = id
+        self.notebookID = notebookID
+        self.teamID = teamID
+        self.title = title
+        self.notes = notes
+        self.status = status
+        self.assigneeRecordName = assigneeRecordName
+        self.assigneeDisplayName = assigneeDisplayName
+        self.dueAt = dueAt
+        self.sourceID = sourceID
+        self.artifactID = artifactID
+        self.sortOrder = sortOrder
+        self.createdByRecordName = createdByRecordName
+        self.createdByDisplayName = createdByDisplayName
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.completedAt = completedAt
+        self.listID = listID
+        self.chatID = chatID
+    }
+
+    var isOverdue: Bool {
+        guard status != .done, let dueAt else { return false }
+        return dueAt < Date()
+    }
+}
+
+
 /// The arithmetic behind a Notebook's task board, kept apart from the view so
 /// it can be tested without one: how tasks group by status, which of them are
 /// the signed-in member's, what "overdue" means at a given moment, and the
 /// dates the due-date shortcuts stand for.
 enum NotebookTaskBoard {
+    static let notebookID = "proj_" + "personal:board:v1".sha256Hex
+    static let notebookTitle = "Board"
+
     /// A column of the board: one of the three statuses, or one of the
     /// Notebook's own lists.
     enum Column: Hashable {
         case status(NotebookTaskStatus)
         case list(String)
-
-        /// Its key in the Notebook's `boardLists` map, which is also what a
-        /// dragged column header carries: a list's own id, or a built-in
-        /// column's status (`todo`, `doing`, `done`).
-        var id: String {
-            switch self {
-            case .status(let status): return status.rawValue
-            case .list(let listID): return listID
-            }
-        }
-
-        init(id: String) {
-            self = NotebookTaskStatus(rawValue: id).map(Column.status) ?? .list(id)
-        }
-    }
-
-    /// A built-in column's new place, or a list's: the `boardLists` key it is
-    /// saved under and the order key it takes.
-    struct ColumnPlace: Equatable, Sendable {
-        let id: String
-        let orderKey: String
     }
 
     struct Section: Equatable {
@@ -61,61 +176,13 @@ enum NotebookTaskBoard {
         return .status(task.status)
     }
 
-    /// The board's columns in the order the learner put them (product owner,
-    /// 2026-12-03: reorder the Board's columns by dragging). Until a column
-    /// has been dragged it is To do, In progress, the Notebook's lists in
-    /// their order, then Done. A drag gives the three built-in columns places
-    /// of their own in `boardLists` (`NotebookTaskList.isColumnPlace`), and
-    /// from then on every column sorts by its key. The places count only when
-    /// all three are there: a drag always writes the three together.
-    static func columnOrder(lists: [NotebookTaskList]) -> [Column] {
-        let byKey: (NotebookTaskList, NotebookTaskList) -> Bool = { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
-        let own = lists.filter { !$0.isColumnPlace }.sorted(by: byKey)
-        let places = lists.filter(\.isColumnPlace)
-        guard Set(places.map(\.id)) == Set(NotebookTaskStatus.allCases.map(\.rawValue)) else {
-            return [.status(.todo), .status(.doing)] + own.map { .list($0.id) } + [.status(.done)]
-        }
-        return (own + places).sorted(by: byKey).map { Column(id: $0.id) }
-    }
-
-    /// The places that change when `column` is dragged in front of `target`
-    /// (nil: to the end of the row). Usually only the dragged column takes a
-    /// key, one between its new neighbours. The first drag, or neighbours
-    /// that share a key (two lists added at once on two devices), give every
-    /// column a fresh key in the new order, the built-in ones included, so
-    /// the order is saved whole. A drop where the column already is changes
-    /// nothing.
-    static func placesAfterMoving(_ column: Column, before target: Column?, lists: [NotebookTaskList]) throws -> [ColumnPlace] {
-        let order = columnOrder(lists: lists)
-        guard let from = order.firstIndex(of: column), column != target else { return [] }
-        var others = order
-        others.remove(at: from)
-        let to = target.flatMap { others.firstIndex(of: $0) } ?? others.count
-        guard to != from else { return [] }
-
-        let keys = Dictionary(lists.map { ($0.id, $0.orderKey) }, uniquingKeysWith: { first, _ in first })
-        let placed = NotebookTaskStatus.allCases.allSatisfy { keys[$0.rawValue] != nil }
-        let before = to > 0 ? keys[others[to - 1].id] : nil
-        let after = to < others.count ? keys[others[to].id] : nil
-        let bracketed = (to == 0 || before != nil) && (to == others.count || after != nil)
-            && (before.flatMap { b in after.map { b < $0 } } ?? true)
-        if placed, bracketed {
-            return [ColumnPlace(id: column.id, orderKey: try FractionalIndex.key(between: before, and: after))]
-        }
-        var ordered = others
-        ordered.insert(column, at: to)
-        let fresh = try FractionalIndex.keys(between: nil, and: nil, count: ordered.count)
-        return zip(ordered, fresh).compactMap { column, key in
-            keys[column.id] == key ? nil : ColumnPlace(id: column.id, orderKey: key)
-        }
-    }
-
-    /// One section per column in board order (`columnOrder`). Each is sorted by
+    /// One section per column in board order: To do, In progress, the
+    /// Notebook's lists in their order, then Done. Each is sorted by
     /// `sortOrder` with creation time breaking ties so two tasks added in a
     /// row keep the order they were typed in. Empty sections are kept: the
     /// board decides whether to draw them.
     static func sections(_ tasks: [NotebookTaskRecord], lists: [NotebookTaskList] = []) -> [Section] {
-        let ordered = lists.filter { !$0.isColumnPlace }
+        let ordered = lists.sorted { ($0.orderKey, $0.id) < ($1.orderKey, $1.id) }
         let listIDs = Set(ordered.map(\.id))
         func members(_ column: Column) -> [NotebookTaskRecord] {
             tasks
@@ -125,13 +192,10 @@ enum NotebookTaskBoard {
                     return $0.createdAt < $1.createdAt
                 }
         }
-        let byID = Dictionary(ordered.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return columnOrder(lists: lists).map { column in
-            if case .list(let listID) = column {
-                return Section(column: column, list: byID[listID], tasks: members(column))
-            }
-            return Section(column: column, tasks: members(column))
-        }
+        var sections = [NotebookTaskStatus.todo, .doing].map { Section(column: .status($0), tasks: members(.status($0))) }
+        sections += ordered.map { Section(column: .list($0.id), list: $0, tasks: members(.list($0.id))) }
+        sections.append(Section(column: .status(.done), tasks: members(.status(.done))))
+        return sections
     }
 
     /// The "Mine" filter. With no signed-in member to compare against (My
@@ -451,11 +515,4 @@ extension NotebookTaskBoard {
         case .page(let id): return task.sourceID == nil && task.artifactID == id
         }
     }
-}
-
-extension NotebookTaskList {
-    /// Whether this `boardLists` entry is a built-in column's place rather
-    /// than a list: its key is a status (`todo`, `doing`, `done`) and it has
-    /// no title (`NotebookTaskBoard.columnOrder`). A list's id is never one.
-    var isColumnPlace: Bool { NotebookTaskStatus(rawValue: id) != nil }
 }

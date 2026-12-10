@@ -8,6 +8,29 @@ import SQLite3
 @testable import ForeverLM
 
 extension ScheduleChatNavigationTests {
+    @Test("A fresh Studio window can open Library or Memory on its first click",
+          arguments: [StudioCenterTab.library, .memory])
+    func freshWindowOpensFirstPlace(_ tab: StudioCenterTab) throws {
+        let suite = "FreshStudioWindow-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        try Preferences.withStorage(defaults) {
+            let window = StudioWindowState()
+            let vm = makeViewModel()
+            vm.showSpaceInNewWindow(window)
+            let pane = try #require(window.centerTabGroups.groups.first)
+            #expect(window.centerTabGroups.groups.count == 1)
+            #expect(pane.openTabs == [.artifacts])
+            #expect(pane.tabs.count == StudioCenterTab.permanentTabs.count)
+            #expect(Set(pane.tabs) == Set(StudioCenterTab.permanentTabs))
+
+            if tab == .library { vm.openLibraryView(in: window) }
+            else { vm.openMemoryPane(in: window) }
+            #expect(window.centerTabGroups.groups[0].activeTab == tab)
+            #expect(window.centerTabGroups.groups[0].openTabs == [.artifacts, tab])
+        }
+    }
+
     @Test("research questions column codec round-trips")
     func researchQuestionsCodec() {
         // NULL means never-set (sync treats it as no-opinion); "[]" is an
@@ -17,6 +40,17 @@ extension ScheduleChatNavigationTests {
         let questions = ["How does GDF15 signal satiety?", "What limits mitochondrial uptake?"]
         let encoded = KnowledgeStore.encodeResearchQuestions(questions)
         #expect(KnowledgeStore.decodeResearchQuestions(encoded) == questions)
+    }
+
+    @Test("A restored window preserves its open places and removes a hidden beta from the strip")
+    func restoredWindowHidesBetaTabs() throws {
+        let saved = try #require(StudioCenterTabGroups.fromPersisted(["memory+|library*", "artifacts+|knowledgeMap*"]))
+        #expect(saved.withoutShowing([]).groups.map(\.openTabs) == [[.memory, .library], [.artifacts, .knowledgeMap]])
+        let hidden = saved.withoutShowing(BetaFeatures.canvasCenterTabs)
+        #expect(hidden.groups.map(\.activeTab) == [.library, .artifacts])
+        #expect(hidden.groups.map(\.openTabs) == [[.memory, .library], [.artifacts]])
+        #expect(hidden.groups.map(\.id) == saved.groups.map(\.id))
+        #expect(hidden.groups[1].tabs.contains(.knowledgeMap))
     }
 
     @Test("center tab groups reconcile to a full partition")

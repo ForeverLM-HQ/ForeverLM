@@ -65,11 +65,11 @@ the module's imports instead, so moving to it lets the build drop
 
 ## Build and test
 
-From `docs-site/`:
+From `docs-site/` in a checkout with the private website overlay:
 
 ```bash
 npm ci
-npm run website:check
+bash website/scripts/site.sh check
 ```
 
 The build compiles an optimized module, verifies its magic bytes, rejects any

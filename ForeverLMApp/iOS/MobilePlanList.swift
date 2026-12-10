@@ -16,21 +16,38 @@ struct MobilePlanList: View {
     @State private var actions = MobileSpaceActions()
     /// The year whose quarters are listed; nil for this year.
     @State private var shownYear: Int?
+    @State private var editingGoal: GoalEditor?
+    @State private var openQuarter: PlanQuarter?
 
     private var thisQuarter: PlanQuarter { PlanQuarter.containing(Date()) }
     private var year: Int { shownYear ?? thisQuarter.year }
 
     var body: some View {
         List {
-            Section {
-                ForEach(1...4, id: \.self) { number in
-                    row(PlanQuarter(year: year, quarter: number))
+            Section { stepper }
+            ForEach(1...4, id: \.self) { number in
+                let quarter = PlanQuarter(year: year, quarter: number)
+                Section {
+                    row(quarter)
+                    if openQuarter == quarter {
+                        MobileQuarterDetails(quarter: quarter) { goal in
+                            editingGoal = GoalEditor(draft: goal, original: goal)
+                        } add: { deadline in
+                            editingGoal = GoalEditor(draft: MobileSpaceGoal(
+                                id: UUID().uuidString.lowercased(), title: "", deadline: deadline, isDone: false))
+                        }
+                    }
                 }
-            } header: {
-                stepper
             }
         }
         .navigationTitle(MobileSpacePlace.plan.title)
+        .refreshable { await store.refresh() }
+        .sheet(item: $editingGoal) { entry in
+            MobilePlanGoalSheet(draft: entry.draft, isNew: entry.original == nil) { draft in
+                let original = entry.original
+                try await store.writeSpaceItems { try $0.savePlanGoal(draft, original: original) }
+            }
+        }
         .spaceActions(actions)
         .accessibilityIdentifier("space.list.plan")
     }
@@ -38,34 +55,44 @@ struct MobilePlanList: View {
     private func row(_ quarter: PlanQuarter) -> some View {
         let page = store.pages.first { $0.id == quarter.id }
         let isNow = quarter == thisQuarter
-        return Button {
-            actions.openPlan(quarter, store: store, navigation: navigation)
-        } label: {
-            HStack(spacing: 12) {
+        return HStack(spacing: 12) {
+            Button {
+                actions.openPlan(quarter, store: store, navigation: navigation)
+            } label: {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(quarter.title)
                         .font(.body.weight(isNow ? .semibold : .regular))
-                        .foregroundStyle(.primary)
-                    Text(quarter.rangeText())
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    Text(quarter.rangeText()).font(.footnote).foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 8)
-                if isNow {
-                    Text("Now")
-                        .font(.caption.weight(.medium))
-                        .foregroundStyle(Color.accentColor)
-                }
-                Text(page.map { MobileSpaceDateText.short($0.editedAt) } ?? "Not planned")
-                    .font(.footnote)
-                    .foregroundStyle(page == nil ? HierarchicalShapeStyle.tertiary : .secondary)
-                    .monospacedDigit()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
-            .contentShape(Rectangle())
+            .buttonStyle(.borderless)
+            .tint(.primary)
+            .accessibilityIdentifier("space.plan.\(quarter.key)")
+            if isNow {
+                Text("Now").font(.caption.weight(.medium)).foregroundStyle(Color.accentColor)
+            }
+            if let page {
+                Text(MobileSpaceDateText.short(page.editedAt)).font(.footnote).foregroundStyle(.secondary)
+            }
+            Button {
+                openQuarter = openQuarter == quarter ? nil : quarter
+            } label: {
+                Image(systemName: openQuarter == quarter ? "chevron.up" : "chevron.down")
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(openQuarter == quarter ? "Hide quarter details" : "Show quarter details")
+            .accessibilityIdentifier("space.plan.details.\(quarter.key)")
         }
-        .tint(.primary)
-        .listRowBackground(selection?.wrappedValue == quarter.id ? Color.accentColor.opacity(0.15) : nil)
-        .accessibilityIdentifier("space.plan.\(quarter.key)")
+        .listRowBackground(selection?.wrappedValue == page?.id && page != nil ? Color.accentColor.opacity(0.15) : nil)
+    }
+
+    private struct GoalEditor: Identifiable {
+        let draft: MobileSpaceGoal
+        var original: MobileSpaceGoal?
+        var id: String { draft.id }
     }
 
     /// ‹ 2026 ›, and a way back to this year.
@@ -100,5 +127,162 @@ struct MobilePlanList: View {
     private func step(_ count: Int) {
         let next = year + count
         shownYear = next == thisQuarter.year ? nil : next
+    }
+}
+
+private struct MobileQuarterDetails: View {
+    let quarter: PlanQuarter
+    let edit: (MobileSpaceGoal) -> Void
+    let add: (Date) -> Void
+    @Environment(MobileSpaceStore.self) private var store
+    @State private var markdown = ""
+    @State private var loadedRevision: String?
+    @State private var saving = false
+    @State private var failure: String?
+
+    private var revision: String? { store.pages.first { $0.id == quarter.id }?.bodyRevision }
+
+    private var firstDeadline: Date? {
+        let calendar = PlanQuarter.gregorian()
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: Date())),
+              let start = quarter.start(), let end = quarter.end(), tomorrow < end else { return nil }
+        return max(tomorrow, start)
+    }
+
+    var body: some View {
+        let objectives = PlanOutline.items(under: "Objectives", in: markdown)
+        let calendar = PlanQuarterWeeks.weekCalendar()
+        if let failure {
+            Text(failure).foregroundStyle(.secondary)
+        }
+        if !objectives.isEmpty {
+            DisclosureGroup("Objectives") {
+                ForEach(Array(objectives.enumerated()), id: \.offset) { _, objective in
+                    MobileSpaceInlineText(markdown: objective)
+                }
+            }
+        }
+        DisclosureGroup("Goals") {
+            ForEach(store.goals.filter { quarter.contains($0.deadline) }) { goal in
+                Button {
+                    edit(goal)
+                } label: {
+                    HStack {
+                        Image(systemName: goal.isDone ? "checkmark.circle.fill" : "circle")
+                        MobileSpaceInlineText(markdown: goal.title)
+                        Text(goal.deadline, format: .dateTime.month(.abbreviated).day()).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .buttonStyle(.borderless)
+                .tint(.primary)
+            }
+            if let firstDeadline {
+                Button("New Goal", systemImage: "plus") { add(firstDeadline) }
+                    .buttonStyle(.borderless)
+            }
+        }
+        DisclosureGroup("Weeks") {
+            ForEach(PlanQuarterWeeks.weekStarts(of: quarter, calendar: calendar), id: \.self) { monday in
+                DisclosureGroup(PlanWeekDeliverables.heading(for: monday, calendar: calendar)) {
+                    let deliverables = PlanWeekDeliverables.deliverables(for: monday, in: markdown, quarter: quarter,
+                                                                        objectiveNames: objectives, calendar: calendar)
+                    ForEach(Array(deliverables.enumerated()), id: \.offset) { _, deliverable in
+                        Button {
+                            toggle(deliverable, monday: monday, calendar: calendar)
+                        } label: {
+                            HStack {
+                                Image(systemName: deliverable.isDone ? "checkmark.circle.fill" : "circle")
+                                MobileSpaceInlineText(markdown: deliverable.text)
+                                if let due = deliverable.due { Text(due).font(.footnote).foregroundStyle(.secondary) }
+                            }
+                        }
+                        .tint(.primary)
+                        .buttonStyle(.borderless)
+                        .accessibilityValue(deliverable.isDone ? "Done" : "Open")
+                        .disabled(saving || loadedRevision != revision)
+                    }
+                    if deliverables.isEmpty { Text("No deliverables").foregroundStyle(.secondary) }
+                }
+            }
+        }
+        .task(id: revision) {
+            guard revision != nil else {
+                markdown = ""
+                loadedRevision = nil
+                failure = nil
+                return
+            }
+            do {
+                let body = try await store.body(of: quarter.id)
+                if !Task.isCancelled {
+                    markdown = body.markdown
+                    loadedRevision = body.revision
+                    failure = nil
+                }
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+
+    private func toggle(_ deliverable: PlanDeliverable, monday: Date, calendar: Calendar) {
+        guard !saving, let revision = loadedRevision,
+              let next = PlanWeekDeliverables.setting(deliverable, done: !deliverable.isDone, weekOf: monday,
+                                                       in: markdown, quarter: quarter, calendar: calendar) else { return }
+        Task {
+            saving = true
+            defer { saving = false }
+            do {
+                let saved = try await store.saveBody(next, of: quarter.id, expectedRevision: revision)
+                loadedRevision = saved
+                markdown = next
+                failure = nil
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+}
+
+private struct MobilePlanGoalSheet: View {
+    @State var draft: MobileSpaceGoal
+    let isNew: Bool
+    let save: (MobileSpaceGoal) async throws -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var saving = false
+    @State private var failure: String?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                TextField("Title", text: $draft.title)
+                DatePicker("Deadline", selection: $draft.deadline, displayedComponents: .date)
+                if !isNew { Toggle("Done", isOn: $draft.isDone) }
+                if let failure { Text(failure).foregroundStyle(.red) }
+            }
+            .navigationTitle(isNew ? "New Goal" : "Goal")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save") {
+                        Task {
+                            saving = true
+                            defer { saving = false }
+                            do {
+                                try await save(draft)
+                                dismiss()
+                            } catch {
+                                failure = error.localizedDescription
+                            }
+                        }
+                    }
+                    .disabled(MobileSpaceListing.cleanedTitle(draft.title) == nil)
+                }
+            }
+            .disabled(saving)
+        }
+        .interactiveDismissDisabled(saving)
     }
 }

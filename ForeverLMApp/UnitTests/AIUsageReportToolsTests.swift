@@ -242,10 +242,10 @@ struct AIUsageReportToolsTests {
         #expect((settings["settings_pane"] as? String)?.hasPrefix("Settings › Chat") == true)
         let backgroundText = try #require(settings["background_text"] as? [String: Any])
         #expect(backgroundText["is_shipped_default"] as? Bool == true)
-        #expect(backgroundText["model"] as? String == AIModelDefaults.defaultOpenRouter)
+        #expect(backgroundText["model"] as? String == AIModelDefaults.openRouterFreeRouter)
         #expect((backgroundText["provider"] as? [String: Any])?["id"] as? String == "openrouter")
         let backgroundMultimodal = try #require(settings["background_multimodal"] as? [String: Any])
-        #expect(backgroundMultimodal["model"] as? String == AIModelDefaults.visionOpenRouter)
+        #expect(backgroundMultimodal["model"] as? String == AIModelDefaults.openRouterFreeRouter)
         let defaultModel = try #require(settings["default_model"] as? [String: Any])
         #expect((defaultModel["model"] as? String)?.isEmpty == false)
         let tasks = try #require(settings["tasks"] as? [[String: Any]])
@@ -253,7 +253,7 @@ struct AIUsageReportToolsTests {
         let paperRow = try #require(tasks.first { $0["task"] as? String == task.rawValue })
         #expect(paperRow["follows"] as? String == "background_text")
         #expect(paperRow["display_name"] as? String == task.displayName)
-        #expect(paperRow["model"] as? String == AIModelDefaults.defaultOpenRouter)
+        #expect(paperRow["model"] as? String == AIModelDefaults.openRouterFreeRouter)
         #expect(paperRow["overridden"] == nil)
         #expect(paperRow["effort"] == nil)
         let meetingRow = try #require(tasks.first { $0["task"] as? String == AITask.meetingActionItems.rawValue })
@@ -297,7 +297,7 @@ struct AIUsageReportToolsTests {
         let followed = try await set("task model cleared", "task_model", taskID: task.rawValue)
         #expect(followed["changed"] as? [String] == ["task_model"])
         #expect(KeychainService.ownRoute(for: task) == nil)
-        #expect(selected(task) == [AIProvider.openRouter.rawValue, AIModelDefaults.defaultOpenRouter])
+        #expect(selected(task) == [AIProvider.openRouter.rawValue, AIModelDefaults.openRouterFreeRouter])
         // A task that reads images takes only a model that does, and an unknown or
         // chat-following task is refused; task_id belongs to task_model alone.
         await #expect(throws: MCPError.self) {

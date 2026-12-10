@@ -56,7 +56,7 @@ private final class CannedClipBackend: ExplainerVideoClipBackend, @unchecked Sen
         if let failAtCall, call == failAtCall {
             throw ManagedVideoGeneration.Failure.generationFailed("Prompt blocked.")
         }
-        return GeneratedVideoClip(data: Data("clip \(prompt.prefix(8))".utf8), durationSeconds: 8, costUSD: 0.8, requestID: "r\(call)")
+        return GeneratedVideoClip(data: Data("clip \(prompt.prefix(8))".utf8), durationSeconds: 8, costUSD: 0.8)
     }
 }
 
@@ -191,6 +191,68 @@ struct VideoOverviewImportTests {
 
 @Suite("Explainer Video")
 struct ExplainerVideoTests {
+    @Test("Video authorization covers submission, polling and download before transport")
+    func videoRequiresOwnKey() async throws {
+        let model = try fixtureVideoModel(VideoGenerationCatalog.defaultModelID)
+        ManagedAI.signedInOverrideForTesting = true
+        defer {
+            ManagedAI.signedInOverrideForTesting = nil
+            ManagedAI.ownKeyAllowedOverrideForTesting = nil
+            ManagedAI.ownKeyOverrideForTesting = nil
+        }
+        for code in ["no_own_key", "app_locked"] {
+            ManagedAI.ownKeyAllowedOverrideForTesting = code != "app_locked"
+            ManagedAI.ownKeyOverrideForTesting = code == "no_own_key" ? .some(nil) : .some(.init(router: .openRouter, key: "fixture"))
+            do {
+                _ = try await ManagedVideoGeneration.generateClip(
+                    prompt: "A blue circle", model: model, resolution: .hd, usageTask: "explainer_video",
+                    resolveModel: { _ in
+                        Issue.record("A refused request tried to fetch the model directory")
+                        throw URLError(.unsupportedURL)
+                    },
+                    send: { _ in
+                        Issue.record("A refused job tried to contact a server")
+                        throw URLError(.unsupportedURL)
+                    }
+                )
+                Issue.record("The job should have been refused before looking up the model")
+            } catch let error as ManagedAI.ServiceError {
+                #expect(error.code == code)
+            }
+        }
+        ManagedAI.ownKeyAllowedOverrideForTesting = true
+        let endpoint = ManagedVideoGeneration.openRouterVideosURL
+        let job = endpoint.appendingPathComponent("fixture-job")
+        let content = job.appendingPathComponent("content")
+        let bytes = Data("fixture video".utf8)
+        var contacted: [URL] = []
+        let clip = try await ManagedVideoGeneration.generateClip(
+            prompt: "A blue circle", model: model, resolution: .hd, usageTask: "explainer_video",
+            resolveModel: { $0 }, send: { request in
+                let url = try #require(request.url)
+                contacted.append(url)
+                #expect(url.host == "openrouter.ai")
+                #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer fixture")
+                let body: Data
+                switch (url, request.httpMethod) {
+                case (endpoint, "POST"):
+                    body = Data(#"{"id":"fixture-job","status":"queued"}"#.utf8)
+                case (job, "GET"):
+                    body = Data(#"{"id":"fixture-job","status":"completed","usage":{"cost":0}}"#.utf8)
+                case (content, "GET"):
+                    body = bytes
+                default:
+                    throw URLError(.unsupportedURL)
+                }
+                let response = try #require(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+                return (body, response)
+            }
+        )
+        #expect(contacted == [endpoint, job, content])
+        #expect(clip.data == bytes)
+        #expect(clip.costUSD == 0)
+    }
+
 
     @Test("a video's URL grammar carries its id and nothing else")
     func urlGrammar() {

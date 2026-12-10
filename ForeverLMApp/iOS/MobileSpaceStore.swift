@@ -43,6 +43,9 @@ final class MobileSpaceStore {
     private(set) var organization = MobileSpaceOrganization()
     /// The teams the phone holds, listed under Spaces after the learner's own.
     private(set) var teams: [MobileSpaceTeam] = []
+    private(set) var lists = SpaceLists()
+    private(set) var goals: [MobileSpaceGoal] = []
+    private(set) var libraryItems: [MobileSpaceLibraryItem] = []
     /// False until the phone's session runs.
     private(set) var isAvailable = false
     private(set) var isLoading = false
@@ -92,6 +95,9 @@ final class MobileSpaceStore {
             if !pages.isEmpty { pages = [] }
             if organization != MobileSpaceOrganization() { organization = MobileSpaceOrganization() }
             if !teams.isEmpty { teams = [] }
+            if lists != SpaceLists() { lists = SpaceLists() }
+            if !goals.isEmpty { goals = [] }
+            if !libraryItems.isEmpty { libraryItems = [] }
             return
         }
         isAvailable = true
@@ -109,6 +115,9 @@ final class MobileSpaceStore {
             if snapshot.pages != pages { pages = snapshot.pages }
             if snapshot.organization != organization { organization = snapshot.organization }
             if snapshot.teams != teams { teams = snapshot.teams }
+            if snapshot.lists != lists { lists = snapshot.lists }
+            if snapshot.goals != goals { goals = snapshot.goals }
+            if snapshot.libraryItems != libraryItems { libraryItems = snapshot.libraryItems }
         } catch {
             Self.logger.error("The Space could not be read: \(String(describing: error), privacy: .public)")
         }
@@ -510,5 +519,57 @@ final class MobileSpaceStore {
         case .refused(let reason): return MobileSpaceError.refused(reason)
         default: return error
         }
+    }
+}
+
+extension MobileSpaceStore {
+    func readBoard() async throws -> MobileBoardSnapshot {
+        try await act { backend in try await backend.writer.read { try $0.boardSnapshot() } }
+    }
+
+    func writeBoard(_ change: @escaping (inout MobileWrite) throws -> Void) async throws -> MobileBoardSnapshot {
+        try await act { backend in
+            try await backend.writer.transaction { writer in
+                try change(&writer)
+                return try writer.boardSnapshot()
+            }
+        }
+    }
+
+    func boardLinkOptions() async throws -> [MobileBoardLinkOption] {
+        try await act { backend in try await backend.writer.read { try $0.boardLinkOptions() } }
+    }
+}
+
+extension MobileSpaceStore {
+    func imageData(for id: String) async throws -> Data {
+        try await act { backend in
+            guard let held = try await backend.writer.read({ try $0.heldPage(id) }) else { throw MobileSpaceError.notFound }
+            guard let file = held.envelope.fields["body"].flatMap(FileRef.init(json:)) else { throw MobileSpaceError.notArrived }
+            if file.mime?.hasPrefix("image/") == true {
+                guard let satellite = try await backend.satellites.satellite(file, ownerZoneKey: held.zoneKey) else {
+                    throw MobileSpaceError.notArrived
+                }
+                return try await backend.satellites.data(satellite)
+            }
+            let package = try await Self.decodedBody(file, ownerZoneKey: held.zoneKey, satellites: backend.satellites)
+            guard let image = package.attachments.first(where: { $0.mimeType.hasPrefix("image/") }) else {
+                throw MobileSpaceError.refused("This page has no image attached.")
+            }
+            return image.data
+        }
+    }
+}
+
+extension MobileSpaceStore {
+    func ideas(in id: String) async throws -> [MobileSpaceIdea] {
+        try await act { backend in try await backend.writer.read { try $0.ideas(in: id) } }
+    }
+
+    func writeSpaceItems<T>(_ change: @escaping (inout MobileWrite) throws -> T) async throws -> T {
+        let result = try await act { backend in try await backend.writer.transaction(change) }
+        published += 1
+        await refresh()
+        return result
     }
 }

@@ -169,14 +169,24 @@ struct FlashcardDeck: Equatable, Sendable {
             if let draftedAt = card.draftedAt { meta.append("Drafted: \(draftedAt.formatted(Self.dateStyle))") }
             if let origin = card.origin { meta.append("Origin: \(origin.rawValue)") }
             if card.isRequested { meta.append("Requested: yes") }
-            meta.append(contentsOf: card.frontImages.map { "Front image: \($0.markdown)" })
-            meta.append(contentsOf: card.backImages.map { "Back image: \($0.markdown)" })
+            meta.append(contentsOf: card.frontImages.map { "Front image: \($0.markdown)\(maskComment(for: $0))" })
+            meta.append(contentsOf: card.backImages.map { "Back image: \($0.markdown)\(maskComment(for: $0))" })
             if !meta.isEmpty {
                 lines.append("")
                 lines.append(contentsOf: meta)
             }
         }
         return lines.joined(separator: "\n") + "\n"
+    }
+
+    private func maskComment(for image: MemoryCardImage) -> String {
+        guard let masks = image.syncObject["masks"] else { return "" }
+        var metadata = "\n<!-- image masks:\(String(decoding: masks.serialized(), as: UTF8.self)) -->"
+        if let prompts = image.syncObject["prompts"] {
+            let encoded = prompts.serialized().base64EncodedString()
+            metadata += "\n<!-- image prompts:\(encoded) -->"
+        }
+        return metadata
     }
 
     // MARK: Appending
@@ -468,6 +478,7 @@ private struct CardLines {
     var alsoFrom: [CardSourceLink] = []
     /// Once a card's metadata starts, later prose is no longer its back.
     private var inMetadata = false
+    private var lastImageIsFront = false
     /// Set once a line after the why is read, so a stray quote after it is
     /// not taken for more of the why.
     private var pastWhy = false
@@ -516,16 +527,42 @@ private struct CardLines {
         } else if let value = Self.value(of: "front image:", in: line, lower: lower) {
             if let image = MemoryCardImage(reference: value), frontImages.count < MemoryCard.maximumImagesPerFace {
                 frontImages.append(image)
+                lastImageIsFront = true
             }
             markMetadata()
         } else if let value = Self.value(of: "back image:", in: line, lower: lower) {
             if let image = MemoryCardImage(reference: value), backImages.count < MemoryCard.maximumImagesPerFace {
                 backImages.append(image)
+                lastImageIsFront = false
+            }
+            markMetadata()
+        } else if line.hasPrefix("<!-- image masks:"), line.hasSuffix(" -->") {
+            if let masks = try? SyncJSON(parsing: Data(line.dropFirst("<!-- image masks:".count).dropLast(4).utf8)) {
+                if lastImageIsFront, let picture = frontImages.last {
+                    frontImages[frontImages.count - 1] = Self.applying(masks, to: picture)
+                } else if !lastImageIsFront, let picture = backImages.last {
+                    backImages[backImages.count - 1] = Self.applying(masks, to: picture)
+                }
+            }
+            markMetadata()
+        } else if line.hasPrefix("<!-- image prompts:"), line.hasSuffix(" -->") {
+            let encoded = String(line.dropFirst("<!-- image prompts:".count).dropLast(4))
+            if let bytes = Data(base64Encoded: encoded),
+               let prompts = try? SyncJSON(parsing: bytes).arrayValue?.compactMap(\.stringValue) {
+                if lastImageIsFront, let picture = frontImages.last {
+                    frontImages[frontImages.count - 1] = picture.withPrompts(prompts)
+                } else if !lastImageIsFront, let picture = backImages.last {
+                    backImages[backImages.count - 1] = picture.withPrompts(prompts)
+                }
             }
             markMetadata()
         } else if !inMetadata {
             backLines.append(line)
         }
+    }
+
+    private static func applying(_ masks: SyncJSON, to picture: MemoryCardImage) -> MemoryCardImage {
+        MemoryCardImage.readSync(.object(["target": .string(picture.target), "alt": .string(picture.alt), "masks": masks])) ?? picture
     }
 
     private mutating func markMetadata() {

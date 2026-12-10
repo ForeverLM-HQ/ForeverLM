@@ -118,6 +118,37 @@ struct MemoryCardAnswerCheckTests {
         #expect(sitting.answerCheck == nil)
     }
 
+    @Test("A partial answer can be revised without revealing or recording it")
+    func retryBeforeReveal() throws {
+        var sitting = Self.sitting()
+        sitting.showAnswer(attempt: "First attempt")
+        let first = sitting.beginAnswerCheck()
+        let firstCheck = try #require(first)
+        let partial = MemoryCardSitting.AnswerCheck.judged(.init(verdict: .partly, note: "Missing details."))
+        sitting.settleAnswerCheck(partial, token: firstCheck.token)
+
+        #expect(!sitting.isBackVisible)
+        let draft = sitting.retryAttempt()
+        #expect(draft == "First attempt")
+        #expect(sitting.current?.itemID == "item-1")
+        #expect(sitting.recordedItemIDs.isEmpty)
+        #expect(sitting.answerCheck == nil)
+
+        sitting.showAnswer(attempt: "Revised attempt")
+        let second = sitting.beginAnswerCheck()
+        let secondCheck = try #require(second)
+        sitting.settleAnswerCheck(partial, token: firstCheck.token)
+        #expect(sitting.answerCheck == .checking)
+        sitting.settleAnswerCheck(partial, token: secondCheck.token)
+        #expect(!sitting.isBackVisible)
+
+        sitting.showAnswerUnanswered()
+        #expect(sitting.isBackVisible)
+        #expect(sitting.attempt == "Revised attempt")
+        #expect(sitting.answerCheck == partial)
+        #expect(!sitting.canRetryAttempt)
+    }
+
     @Test("Show Answer is never checked, and the learner's grade stands")
     func showAnswerIsNotChecked() {
         var sitting = Self.sitting()

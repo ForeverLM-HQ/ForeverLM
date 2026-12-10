@@ -164,18 +164,18 @@ struct ImageGenerationModel: Identifiable, Equatable, Sendable {
 /// The image models ForeverLM offers — every one OpenRouter's Image API
 /// serves that can draw from a prompt — and the prompts it draws with.
 enum ImageGenerationCatalog {
-    /// The cheapest of the well-known models, and ample for a 42-point icon:
-    /// the smallest thing the app buys, bought in batches of forty.
-    static let defaultModelID = "openai/gpt-image-1-mini"
+    /// OpenAI's fast image model. It succeeds GPT Image 1 Mini, which
+    /// OpenRouter retires on December 1, 2026.
+    static let defaultModelID = "openai/gpt-image-2.6-flare"
 
     /// Settings › Images' Suggested list: one model per maker, the best that
     /// is still affordable, as Settings › Chat suggests its own
     /// (`AIModelDefaults.suggestedChatModels`). Picked from OpenRouter's Image
-    /// API directory: OpenAI's speed tier of GPT Image 2.5,
+    /// API directory: OpenAI's speed tier of GPT Image 2.6,
     /// Nano Banana 2, Seedream 5.0 Lite at $0.035 a picture, FLUX.2 Pro at
     /// $0.03 a megapixel. A model OpenRouter stops serving drops off the list.
     static let suggestedModelIDs = [
-        "openai/gpt-image-2.5-flare",
+        defaultModelID,
         "google/gemini-3.1-flash-image",
         "x-ai/grok-imagine-image-2.0",
         "qwen/qwen-image-3",

@@ -15,7 +15,7 @@ struct RealtimeVoiceSource: Equatable, Sendable {
 }
 
 /// How the conversation opens. Either way the learner can steer it anywhere.
-enum RealtimeVoiceOpening: String, Equatable, Sendable {
+enum RealtimeVoiceOpening: String, Codable, Sendable {
     /// "What would you like to talk about?", then follow the learner.
     case talk
     /// Starts with the first question about the source.
@@ -29,6 +29,57 @@ enum RealtimeVoiceOpening: String, Equatable, Sendable {
     /// (docs/morning-routine-design.md): the learner explains the source from
     /// memory and the tutor, a curious student, probes and then fills gaps.
     case explain
+}
+
+/// A device-local pointer to a saved voice chat. The transcript stays in the
+/// library and is read only when the learner chooses to resume.
+struct RealtimeVoiceResume: Codable, Sendable {
+    let sessionID: String
+    let sourceID: String?
+    let notebookID: String?
+    let opening: RealtimeVoiceOpening
+
+    static var pending: Self? {
+        get {
+            guard let data = Preferences.value(Prefs.ReadAloud.voiceResume) else { return nil }
+            return try? PropertyListDecoder().decode(Self.self, from: data)
+        }
+        set {
+            Preferences.set(newValue.flatMap { try? PropertyListEncoder().encode($0) }, for: Prefs.ReadAloud.voiceResume)
+        }
+    }
+
+    enum Unavailable: LocalizedError {
+        case chat
+        case source
+
+        var errorDescription: String? {
+            switch self {
+            case .chat: return "The previous voice conversation is no longer available."
+            case .source: return "The source for the previous voice conversation is no longer available."
+            }
+        }
+    }
+
+    /// Replay only the end of the saved chat. The ledger's placeholder for
+    /// untranscribed speech is a marker, so the new call can ask for a recap.
+    static func context(from turns: [(role: RealtimeVoiceTurn.Role, text: String)]) -> String {
+        let budget = 12_000
+        var remaining = budget
+        var lines: [String] = []
+        for turn in turns.reversed() {
+            let text = turn.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, text != RealtimeExchangeLedger.openConversationQuestion else { continue }
+            let prefix = turn.role == .learner ? "Learner: " : "ForeverLM: "
+            let body = text == RealtimeVoiceTurn.spokenMark ? "[Spoke aloud]" : text
+            let available = remaining - prefix.count - 1
+            guard available > 0 else { break }
+            let line = prefix + String(body.suffix(available))
+            lines.append(line)
+            remaining -= line.count + 1
+        }
+        return lines.reversed().joined(separator: "\n")
+    }
 }
 
 /// One line of a voice conversation, as it is shown and saved.
@@ -294,6 +345,20 @@ struct RealtimeVoiceBrief: @unchecked Sendable {
     let toolbox: RealtimeVoiceToolbox
     /// The one source a source conversation is about; nil for the assistant.
     let source: RealtimeVoiceSource?
+
+    func resuming(with context: String, opening: RealtimeVoiceOpening) throws -> Self {
+        guard !context.isEmpty else { throw RealtimeVoiceResume.Unavailable.chat }
+        let kickoff = opening == .gym
+            ? "(The learner resumed the saved voice conversation. Continue the walkthrough from where it stopped and answer any unanswered typed question first.)"
+            : "(The learner resumed the saved voice conversation. Briefly pick up where it left off. If a spoken reply is missing and you need it to continue, ask the learner.)"
+        return Self(
+            title: title,
+            instructions: instructions + "\n\nPrevious voice conversation for context:\n" + context,
+            kickoff: kickoff,
+            toolbox: toolbox,
+            source: source
+        )
+    }
 
     static func source(_ source: RealtimeVoiceSource, opening: RealtimeVoiceOpening) -> RealtimeVoiceBrief {
         RealtimeVoiceBrief(
@@ -652,6 +717,8 @@ enum RealtimeVoiceTutor {
     /// Gym mode's resume: the learner cannot answer, so the walk-through just
     /// carries on.
     static let gymResumeNote = "(The call dropped and has just reconnected. Above is what you said before it dropped. Say in a few words that you're back, then carry on with the walk-through exactly where you left off; if a typed question above is still unanswered, answer it first.)"
+
+    static let voiceChangeResumeNote = "(The learner picked a new voice. Continue the same conversation where you left off, keeping the current topic, card, or question. If a learner question above is unanswered, answer it first. Keep any acknowledgment of the voice change brief.)"
 
     static func spokenKind(_ sourceType: String) -> String {
         switch sourceType.lowercased() {

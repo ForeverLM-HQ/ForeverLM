@@ -24,6 +24,7 @@ extension Prefs {
         static let localQwen3Instructions = AccountKey<String?>("macos.tts.local_qwen3.instructions")
         /// Voice mode's voice: one pick for the Mac, the iPhone and CarPlay.
         static let voiceModeVoice = AccountKey<String?>("voiceMode.voice", .phoneWritable)
+        static let voiceResume = DeviceKey<Data?>("voiceMode.resume", reason: "which saved voice chat this device offers to resume")
         static let autoGenerateArticles = AccountKey<Bool?>("readAloud.autoGenerate.articles", .phoneWritable)
         static let autoGeneratePapers = AccountKey<Bool?>("readAloud.autoGenerate.papers", .phoneWritable)
         static let autoGenerateBooks = AccountKey<Bool?>("readAloud.autoGenerate.books", .phoneWritable)
@@ -63,6 +64,7 @@ extension Prefs {
             openAIInstructions.erased,
             localQwen3Instructions.erased,
             voiceModeVoice.erased,
+            voiceResume.erased,
             autoGenerateArticles.erased,
             autoGeneratePapers.erased,
             autoGenerateBooks.erased,

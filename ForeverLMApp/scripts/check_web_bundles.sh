@@ -83,6 +83,9 @@ mkdir -p "${TMP}/docs-site/website/library/vendor/katex" \
          "${TMP}/docs-site/website/library/artifact-editor" \
          "${TMP}/docs-site/website/library/chat-renderer"
 
+# The editor and browser both use the shared merge in schema/js.
+ln -s "${ROOT}/schema" "${TMP}/schema" || exit 1
+
 # ArtifactEditor: also writes a copy for the website.
 name=ArtifactEditor
 if ! stage "${name}"; then

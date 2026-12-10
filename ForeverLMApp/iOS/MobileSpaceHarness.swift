@@ -99,7 +99,7 @@ struct MobileSpaceHarnessView: View {
                         case .space(let place):
                             MobileSpaceScreen(place: place)
                         case .page(let pageID), .doc(let pageID, _):
-                            MobilePageScreen(pageID: pageID)
+                            MobileSpaceItemScreen(pageID: pageID)
                                 .modifier(MobileSpaceHarnessSheet(pageID: pageID == initialPageID ? pageID : nil))
                         default:
                             Text("Not in the harness")
@@ -237,6 +237,17 @@ final class MobileSpaceHarnessLibrary {
         clock.now = Date().addingTimeInterval(-40 * day)
         let lab = try await store.createSpace(named: "🧪 Lab")
         let krebs = try await store.createPage(title: "Krebs cycle", markdown: Samples.krebs, spaceID: lab, parentID: nil, id: "harness-krebs")
+        if MobileSpaceHarness.isEnabled {
+            _ = try await store.writeBoard { writer in
+                try writer.saveBoardCard(NotebookTaskRecord(notebookID: NotebookTaskBoard.notebookID, title: "Map the energy cycle",
+                    notes: "Review [Krebs cycle](foreverlm://doc/harness-krebs) and note the two regulated steps."), editing: nil)
+                try writer.saveBoardCard(NotebookTaskRecord(notebookID: NotebookTaskBoard.notebookID, title: "Compare membrane models",
+                    status: .doing), editing: nil)
+                try writer.saveBoardCard(NotebookTaskRecord(notebookID: NotebookTaskBoard.notebookID, title: "Find a reference",
+                    status: .done), editing: nil)
+            }
+        }
+
         clock.now = Date().addingTimeInterval(-21 * day)
         let membranes = try await store.createPage(title: "Membranes", markdown: Samples.membranes, spaceID: nil, parentID: krebs.id,
                                                    id: "harness-membranes")

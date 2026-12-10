@@ -7,7 +7,6 @@
 - [Introduction](https://docs.foreverlm.com/index): Product overview and starting points.
 - [Why Quizzing?](https://docs.foreverlm.com/why-quizzing): Why retrieval and explanation improve learning.
 - [macOS App](https://docs.foreverlm.com/macos-app): Install and use the native Mac app.
-- [Web Library](https://docs.foreverlm.com/web-library): Access the synced library from the web.
 
 ## MCP Server
 

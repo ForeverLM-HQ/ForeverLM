@@ -142,13 +142,16 @@ struct MemoryCardWhyLine: View {
     let why: [String]
 
     var body: some View {
-        Text(why.joined(separator: " ").foldingMathSpans())
-            .font(MemoryCardMetrics.whyFont)
-            .lineSpacing(2)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .textSelection(.disabled)
-            .accessibilityLabel("Why: " + why.joined(separator: " ").foldingMathSpans())
+        let words = why.joined(separator: " ").foldingMathSpans()
+        VStack(alignment: .leading) {
+            Text(words)
+                .font(MemoryCardMetrics.whyFont)
+                .lineSpacing(2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Why: " + words)
     }
 }
 
@@ -159,6 +162,7 @@ struct MemoryCardWhyLine: View {
 /// card carry the verdict's suggestion; this line only says it.
 struct MemoryCardVerdictLine: View {
     let check: MemoryCardSitting.AnswerCheck
+    let showsNote: Bool
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -173,8 +177,15 @@ struct MemoryCardVerdictLine: View {
                 Image(systemName: Self.symbol(result.verdict))
                     .foregroundStyle(result.verdict == .right ? Color.primary : Color.orange)
                     .accessibilityHidden(true)
-                Text("\(Text(Self.word(result.verdict)).fontWeight(.semibold)) \(result.note)")
-                    .fixedSize(horizontal: false, vertical: true)
+                let verdict = Text(Self.word(result.verdict)).fontWeight(.semibold)
+                Group {
+                    if showsNote {
+                        Text("\(verdict) \(result.note)")
+                    } else {
+                        verdict
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
             case .failed(let line):
                 Image(systemName: "exclamationmark.triangle")
                     .foregroundStyle(.orange)
@@ -185,8 +196,7 @@ struct MemoryCardVerdictLine: View {
             }
         }
         .font(.callout)
-        .textSelection(.disabled)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("memory.cards.verdict")
     }
 
@@ -368,7 +378,7 @@ struct CardFaceText: View {
                     }
                 }
             }
-            .accessibilityElement(children: .combine)
+            .accessibilityElement(children: .contain)
         }
     }
 }
@@ -570,3 +580,240 @@ struct MemoryCardVisualizationWebView: UIViewRepresentable {
     }
 }
 #endif
+
+// MARK: - Image occlusion
+
+/// The overlay is attached to the fitted image itself, so offsets use its
+/// pixels' bounds even when the image is letterboxed by its container.
+struct MemoryCardMaskedPicture: View {
+    let picture: Image
+    let size: CGSize
+    let image: MemoryCardImage
+    var editing: Binding<[PaperFigureRect]>? = nil
+    var revealedAll = false
+    var revealFinished: (() -> Void)? = nil
+
+    @GestureState private var drawing: CGRect?
+    @State private var revealed = 0
+    @State private var started = false
+
+    private var masks: [PaperFigureRect] { editing?.wrappedValue ?? image.masks }
+
+    var body: some View {
+        if editing == nil, !revealedAll, !started, let opening = image.prompts.first {
+            VStack(alignment: .leading, spacing: 14) {
+                question(opening)
+                control("Continue to Figure") { started = true }
+            }
+        } else {
+            figure
+        }
+    }
+
+    private func question(_ words: String) -> some View {
+        CardFaceText(words)
+            .font(MemoryCardMetrics.frontFont)
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var figure: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            if editing == nil, !revealedAll, image.prompts.indices.contains(revealed + 1) {
+                question(image.prompts[revealed + 1])
+            }
+            picture.resizable()
+                .aspectRatio(size, contentMode: .fit)
+                .overlay {
+                    GeometryReader { geometry in
+                        let bounds = geometry.size
+                        ZStack(alignment: .topLeading) {
+                            ForEach(masks.indices, id: \.self) { index in
+                                if editing != nil || (!revealedAll && index >= revealed) {
+                                    let mask = masks[index]
+                                    Rectangle()
+                                        .fill(Color(white: 0.20))
+                                        .overlay {
+                                            if editing != nil || index == revealed {
+                                                Rectangle().strokeBorder(.white, lineWidth: 2)
+                                            }
+                                        }
+                                        .frame(width: mask.width * bounds.width, height: mask.height * bounds.height)
+                                        .offset(x: mask.x * bounds.width, y: mask.y * bounds.height)
+                                        .zIndex(index == revealed ? 1 : 0)
+                                }
+                            }
+                            if let drawing {
+                                Rectangle()
+                                    .fill(Color(white: 0.20))
+                                    .overlay { Rectangle().strokeBorder(.white, lineWidth: 2) }
+                                    .frame(width: drawing.width * bounds.width, height: drawing.height * bounds.height)
+                                    .offset(x: drawing.minX * bounds.width, y: drawing.minY * bounds.height)
+                                    .zIndex(2)
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .contentShape(Rectangle())
+                        .gesture(draw(in: bounds), including: editing == nil ? .none : .gesture)
+                        .accessibilityHidden(true)
+                    }
+                }
+                .clipped()
+                .accessibilityLabel(image.alt)
+            if editing != nil {
+                HStack {
+                    Text("Drag over the parts to hide.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    control("Undo Last") {
+                        if !masks.isEmpty { editing?.wrappedValue.removeLast() }
+                    }
+                    .disabled(masks.isEmpty)
+                    control("Clear All") { editing?.wrappedValue = [] }
+                        .disabled(masks.isEmpty)
+                }
+            } else if !revealedAll, revealed < masks.count {
+                control("Reveal Next") {
+                    revealed += 1
+                    if revealed == masks.count { revealFinished?() }
+                }
+                .accessibilityValue("\(revealed) of \(masks.count) revealed")
+                .accessibilityIdentifier("memory.cards.revealRegion")
+            }
+        }
+    }
+
+    private func control(_ title: String, action: @escaping () -> Void) -> some View {
+        Button(title, action: action)
+            #if os(macOS)
+            .buttonStyle(.hoverWash)
+            #else
+            .buttonStyle(MobileMemoryPillStyle(kind: .secondary))
+            #endif
+    }
+
+    private func draw(in size: CGSize) -> some Gesture {
+        DragGesture(minimumDistance: 4)
+            .updating($drawing) { value, state, _ in
+                guard masks.count < MemoryCardImage.maximumMasks else { return }
+                state = normalizedRect(from: value, in: size)
+            }
+            .onEnded { value in
+                guard let editing, masks.count < MemoryCardImage.maximumMasks,
+                      let rect = normalizedRect(from: value, in: size),
+                      rect.width * size.width >= 4, rect.height * size.height >= 4 else { return }
+                editing.wrappedValue.append(
+                    PaperFigureRect(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height)
+                )
+            }
+    }
+
+    private func normalizedRect(from drag: DragGesture.Value, in size: CGSize) -> CGRect? {
+        guard size.width > 0, size.height > 0 else { return nil }
+        let startX = min(1, max(0, drag.startLocation.x / size.width))
+        let startY = min(1, max(0, drag.startLocation.y / size.height))
+        let endX = min(1, max(0, drag.location.x / size.width))
+        let endY = min(1, max(0, drag.location.y / size.height))
+        return CGRect(x: min(startX, endX), y: min(startY, endY),
+                      width: abs(endX - startX), height: abs(endY - startY))
+    }
+}
+
+struct MemoryCardMaskPicker<Picture: View>: View {
+    @Binding var frontImages: [MemoryCardImage]
+    @Binding var backImages: [MemoryCardImage]
+    @ViewBuilder let picture: (MemoryCardImage, Binding<[PaperFigureRect]>) -> Picture
+
+    @State private var selection: Int?
+    @State private var masks: [PaperFigureRect] = []
+
+    private var images: [MemoryCardImage] { frontImages + backImages }
+    private var choices: [Int] { images.indices.filter { !images[$0].isAnimation } }
+
+    var body: some View {
+        if !choices.isEmpty {
+            Group {
+                if choices.count == 1, let index = choices.first {
+                    Button("Hide Regions") { select(index) }
+                    #if os(macOS)
+                    .buttonStyle(.hoverWash)
+                    #endif
+                } else {
+                    Menu("Hide Regions") {
+                        ForEach(choices, id: \.self) { index in
+                            Button("\(index + 1). \(images[index].alt)") { select(index) }
+                        }
+                    }
+                    #if os(macOS)
+                    .menuStyle(.borderlessButton)
+                    .hoverHighlight()
+                    #endif
+                }
+            }
+            .sheet(isPresented: Binding(get: { selection != nil }, set: { if !$0 { selection = nil } })) {
+                if let selection, images.indices.contains(selection) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        picture(images[selection], $masks)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        HStack {
+                            Spacer()
+                            Button("Cancel") { self.selection = nil }
+                                .keyboardShortcut(.cancelAction)
+                            Button("Done") { apply(at: selection) }
+                                .keyboardShortcut(.defaultAction)
+                        }
+                        #if os(macOS)
+                        .buttonStyle(.hoverWash)
+                        #endif
+                    }
+                    .textSelection(.disabled)
+                    .padding(24)
+                    #if os(macOS)
+                    .frame(width: 660, height: 530)
+                    #endif
+                }
+            }
+        }
+    }
+
+    private func select(_ index: Int) {
+        masks = images[index].masks
+        selection = index
+    }
+
+    private func apply(at index: Int) {
+        let updated = images.enumerated().map { offset, image in
+            if offset == index { return image.withMasks(masks) }
+            return masks.isEmpty ? image : image.withMasks([])
+        }
+        let frontCount = frontImages.count
+        frontImages = Array(updated.prefix(frontCount))
+        backImages = Array(updated.dropFirst(frontCount))
+        selection = nil
+    }
+}
+
+struct MemoryCardMissingMaskedPicture: View {
+    let shown: Bool
+    let face: (front: String, back: String)
+    let revealFinished: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Picture unavailable", systemImage: "photo.badge.exclamationmark")
+                .foregroundStyle(.secondary)
+            CardFaceText(CardVisualization.split(face.front).words)
+                .font(MemoryCardMetrics.frontFont)
+            if shown {
+                CardFaceText(CardVisualization.split(face.back).words)
+            } else {
+                Button("Show Text Answer", action: revealFinished)
+                    #if os(macOS)
+                    .buttonStyle(.hoverWash)
+                    #else
+                    .buttonStyle(MobileMemoryPillStyle(kind: .secondary))
+                    #endif
+            }
+        }
+    }
+}

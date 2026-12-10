@@ -22,11 +22,13 @@ actor MobileAnimationSiteStore {
     enum PageError: LocalizedError {
         case noAddress
         case noFiles
+        case siteNotArrived
 
         var errorDescription: String? {
             switch self {
             case .noAddress: return "This animation has no page to show yet."
             case .noFiles: return "This animation's files have not reached iCloud yet."
+            case .siteNotArrived: return "This site's files have not reached iCloud yet."
             }
         }
     }
@@ -55,6 +57,15 @@ actor MobileAnimationSiteStore {
     /// parameters: what a Memory card plays.
     func page(forAnimationID animationID: String) async throws -> Page {
         .local(try await siteAddress(animationID: animationID))
+    }
+
+    /// Opens the same local site package from the Space's Sites and Animations lists.
+    func page(forArtifactID id: String, isAnimation: Bool) async throws -> Page {
+        do {
+            return .local(try await siteAddress(animationID: id))
+        } catch is PageError where !isAnimation {
+            throw PageError.siteNotArrived
+        }
     }
 
     /// The animation's address, once its record is fetched and its files
@@ -220,7 +231,7 @@ struct MobileWalkthroughReferencedAnimation: View {
 /// The animation's page in a store of its own. Navigation stays on the
 /// animation — its own scheme and host — and links out, forms to elsewhere
 /// and popups go nowhere, as on the Mac.
-private struct MobileAnimationPageWebView: UIViewRepresentable {
+struct MobileAnimationPageWebView: UIViewRepresentable {
     let page: MobileAnimationSiteStore.Page
     /// A Memory card's player: the card player's policy (no network), and the
     /// page scrolls inside its frame, where a walk's stage does not.

@@ -40,10 +40,7 @@ struct BrowserPane: View {
         let workspace = workspace
         let activeTab = workspace.activeTab
         VStack(spacing: 0) {
-            if workspace.tabs.count > 1 {
-                BrowserTabStrip(workspace: workspace)
-                Divider()
-            }
+            BrowserTabStrip(workspace: workspace)
             if let activeTab {
                 ReaderFindBar(state: findState, prompt: "Find in page")
                 ZStack(alignment: .top) {
@@ -412,13 +409,15 @@ struct BrowserPane: View {
 
     private func submitAddress() {
         guard let url = BrowserWorkspace.resolveAddress(addressText) else { return }
-        if let tab = workspace.activeTab {
+        let tab: BrowserTab
+        if let activeTab = workspace.activeTab {
+            tab = activeTab
             workspace.load(url, in: tab)
         } else {
-            workspace.openTab(url: url)
+            tab = workspace.openTab(url: url)
         }
         addressFocused = false
-        addressText = BrowserWorkspace.displayAddress(for: url)
+        addressText = BrowserWorkspace.displayAddress(for: tab.requestedURL)
     }
 
     private func syncAddress(from tab: BrowserTab?) {
@@ -545,24 +544,99 @@ struct BrowserPane: View {
 private struct BrowserTabStrip: View {
     let workspace: BrowserWorkspace
 
+    private static let spacing: CGFloat = 4
+    private static let inset: CGFloat = 8
+
+    private struct ClosingLayout {
+        let tabWidth: CGFloat
+        let slotCount: Int
+        var emptyLeadingSlots = 0
+    }
+
+    @Environment(\.layoutDirection) private var layoutDirection
+    @State private var viewportWidth: CGFloat = 0
+    @State private var contentLeadingEdge: CGFloat = 0
+    @State private var pointerX: CGFloat?
+    @State private var closingLayout: ClosingLayout?
+    @Namespace private var viewport
+
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                ForEach(workspace.tabs) { tab in
+        let count = workspace.tabs.count
+        if count > 1 || (count == 1 && closingLayout != nil) {
+            strip(tabCount: count)
+            Divider()
+        }
+    }
+
+    private func strip(tabCount: Int) -> some View {
+        let availableWidth = viewportWidth - Self.inset * 2 - Self.spacing * CGFloat(tabCount - 1)
+        let tabWidth = closingLayout?.tabWidth ?? min(220, max(96, availableWidth / CGFloat(tabCount)))
+        let pitch = tabWidth + Self.spacing
+        let leadingWidth = CGFloat(closingLayout?.emptyLeadingSlots ?? 0) * pitch
+        let slotCount = max(closingLayout?.slotCount ?? tabCount, tabCount)
+        let pointerInTabs = pointerX.map { x in
+            let distance = layoutDirection == .leftToRight ? x - contentLeadingEdge : contentLeadingEdge - x
+            return distance - Self.inset - leadingWidth
+        }
+
+        return ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: Self.spacing) {
+                ForEach(Array(workspace.tabs.enumerated()), id: \.element.id) { index, tab in
+                    let start = CGFloat(index) * pitch
                     BrowserTabChip(
                         tab: tab,
                         profile: workspace.profile(for: tab),
                         isActive: tab.id == workspace.activeTabID,
+                        hovering: pointerInTabs.map { $0 >= start && $0 < start + tabWidth } ?? false,
+                        width: tabWidth,
                         select: { workspace.select(tab) },
-                        close: { workspace.close(tab) }
+                        close: { close(tab, tabWidth: tabWidth) }
                     )
                 }
             }
-            .padding(.horizontal, 8)
+            .padding(.leading, leadingWidth)
+            // Keep the scroll extent as tabs disappear so an overflowing strip
+            // cannot clamp its offset and move the close target mid-sequence.
+            .frame(minWidth: CGFloat(slotCount) * pitch - Self.spacing, alignment: .leading)
+            .padding(.horizontal, Self.inset)
             .padding(.vertical, 6)
+            .onGeometryChange(for: CGFloat.self) { [viewport, layoutDirection] proxy in
+                let frame = proxy.frame(in: .named(viewport))
+                return layoutDirection == .leftToRight ? frame.minX : frame.maxX
+            } action: {
+                contentLeadingEdge = $0
+            }
         }
+        .coordinateSpace(name: viewport)
         .background(Color(nsColor: .windowBackgroundColor))
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { viewportWidth = $0 }
+        .onContinuousHover { phase in
+            switch phase {
+            case .active(let point): pointerX = point.x
+            case .ended:
+                pointerX = nil
+                closingLayout = nil
+            }
+        }
+        .onChange(of: tabCount) { oldCount, newCount in
+            if newCount > oldCount { closingLayout = nil }
+        }
+        .onDisappear {
+            pointerX = nil
+            closingLayout = nil
+        }
         .accessibilityIdentifier("studio.browser.tabs")
+    }
+
+    private func close(_ tab: BrowserTab, tabWidth: CGFloat) {
+        if pointerX != nil, workspace.tabs.count > 1 {
+            var layout = closingLayout ?? ClosingLayout(tabWidth: tabWidth, slotCount: workspace.tabs.count)
+            // The right neighbour normally takes the same slot. At the end,
+            // shift the remaining tabs one slot right to bring in the left one.
+            if tab.id == workspace.tabs.last?.id { layout.emptyLeadingSlots += 1 }
+            closingLayout = layout
+        }
+        workspace.close(tab)
     }
 }
 
@@ -570,16 +644,17 @@ private struct BrowserTabChip: View {
     let tab: BrowserTab
     let profile: BrowserProfile
     let isActive: Bool
+    let hovering: Bool
+    let width: CGFloat
     let select: () -> Void
     let close: () -> Void
-
-    @State private var hovering = false
 
     var body: some View {
         HStack(spacing: 6) {
             if tab.isLoading {
                 ProgressView()
                     .controlSize(.mini)
+                    .frame(width: 16, height: 16)
             } else if tab.isDrivenByChat {
                 Image(systemName: "sparkles")
                     .font(.system(size: 9))
@@ -595,7 +670,7 @@ private struct BrowserTabChip: View {
                 .font(.callout)
                 .lineLimit(1)
                 .truncationMode(.tail)
-                .frame(maxWidth: 180, alignment: .leading)
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
             // A background tab's × is built only under the pointer, the hidden
             // glyph holding its place: a button at opacity 0 is still a live
             // control, and while an assistive app reads the screen SwiftUI
@@ -605,7 +680,7 @@ private struct BrowserTabChip: View {
                 Button(action: close) {
                     closeGlyph
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.hoverWash(cornerRadius: 4, inset: 0, opacity: 0.12))
                 .help("Close Tab")
             } else {
                 closeGlyph
@@ -615,6 +690,7 @@ private struct BrowserTabChip: View {
         .padding(.leading, 10)
         .padding(.trailing, 4)
         .padding(.vertical, 5)
+        .frame(width: width, height: 26)
         .background(
             RoundedRectangle(cornerRadius: StudioDesign.Radius.control, style: .continuous)
                 .fill(isActive
@@ -627,7 +703,6 @@ private struct BrowserTabChip: View {
         )
         .contentShape(Rectangle())
         .onTapGesture(perform: select)
-        .onHover { hovering = $0 }
         // The help goes below the combined element: above it, every child
         // carried it and the chip's help read three times over. The press is
         // the chip's own: combined, AXPress ran the Close button inside and

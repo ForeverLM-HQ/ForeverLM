@@ -53,15 +53,17 @@ struct MobileSourceReaderView: View {
     }
 
     private var readerBody: some View {
-        content
+        let current = audio.sourcesByID[source.id] ?? source
+        return content
             .navigationTitle(readingSource.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { readerToolbar }
             .toolbar(barsHidden ? .hidden : .automatic, for: .navigationBar, .bottomBar)
             .statusBarHidden(barsHidden)
+            .task(id: current.textRevision) {
+                await viewModel.load(source: current, catalog: audio.allSources, readingPaperAsText: paperReadsAsText)
+            }
             .task {
-                // The catalog is how an EPUB chapter finds the rest of its book.
-                await viewModel.load(source: source, catalog: audio.allSources)
                 let kind: SourceActivityKind = switch source.sourceType {
                 case "podcast": .listening
                 case "video": .watching

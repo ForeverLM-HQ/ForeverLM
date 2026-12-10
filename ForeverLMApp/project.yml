@@ -116,6 +116,21 @@ schemes:
         - ForeverLMMacUnitTests
         - ForeverLMMacUITests
 
+  # AppIntentsTesting links against AppIntentsTypeSupport on the host. Run this
+  # suite with a compatible Xcode/macOS pair, independently of ordinary UI tests.
+  ForeverLM Siri (macOS):
+    build:
+      targets:
+        ForeverLM_macOS: [test]
+        ForeverLMMacSiriUITests: [test]
+    test:
+      config: Debug
+      macroExpansion: ForeverLM_macOS
+      environmentVariables:
+        FOREVERLM_SIRI_TEST_APP_ID: "$(PRODUCT_BUNDLE_IDENTIFIER)"
+      targets:
+        - ForeverLMMacSiriUITests
+
   ForeverLM (iOS):
     build:
       targets:
@@ -445,6 +460,10 @@ targets:
       - iOS/MobileSpaceMenus.swift
       - iOS/MobilePageScreen.swift
       - iOS/MobileSpaceHarness.swift
+      - iOS/MobileSpaceBoard.swift
+      - iOS/MobileSpaceExtras.swift
+      - Shared/Models/NotebookTaskBoard.swift
+      - Shared/Models/SpaceLists.swift
       # Space › Plan: the quarters of a year, each opening its plan Page.
       - iOS/MobilePlanList.swift
       - Shared/Models/PageSpaces.swift
@@ -780,6 +799,7 @@ targets:
       - Shared/Sync/Core/Envelope.swift
       - Shared/Sync/Core/FieldMerge.swift
       - Shared/Sync/Core/FractionalIndex.swift
+      - Shared/Sync/Core/OrderKeyPlanner.swift
       - Shared/Sync/Core/MobileURLNormalizer.swift
       - Shared/Sync/Core/NotebookResolution.swift
       - Shared/Sync/Core/RecordNaming.swift
@@ -852,6 +872,7 @@ targets:
       # A card's Card under generation 2: the drafts To Check offers, Keep, Skip, Retire, a rewording, "always
       # ask it this way" and starting a card over (§3.5.22).
       - iOS/Sync/MobileCardRecords.swift
+      - iOS/Sync/MobileBoardRecords.swift
       # The Space's pages as Artifacts and their bodies, and the learner's grouping of pages as Settings (§3.5.15, §3.5.3).
       - iOS/Sync/MobileSpaceRecords.swift
       - path: iOS/Assets.xcassets
@@ -1088,7 +1109,9 @@ targets:
     type: bundle.ui-testing
     platform: macOS
     sources:
-      - UITests/macOS
+      - path: UITests/macOS
+        excludes:
+          - SiriAppIntentsUITests.swift
       - Shared/Utilities/AccessibilityIdentifiers.swift
     dependencies:
       - target: ForeverLM_macOS
@@ -1099,6 +1122,23 @@ targets:
         PRODUCT_MODULE_NAME: ForeverLMMacUITests
         GENERATE_INFOPLIST_FILE: "YES"
         TEST_HOST: ""
+        TEST_TARGET_NAME: ForeverLM_macOS
+      configs:
+        Debug:
+          CODE_SIGN_STYLE: Automatic
+          CODE_SIGN_IDENTITY: "Apple Development"
+
+  ForeverLMMacSiriUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - UITests/macOS/SiriAppIntentsUITests.swift
+    dependencies:
+      - target: ForeverLM_macOS
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.foreverlm.mac.siri-uitests
+        GENERATE_INFOPLIST_FILE: "YES"
         TEST_TARGET_NAME: ForeverLM_macOS
       configs:
         Debug:

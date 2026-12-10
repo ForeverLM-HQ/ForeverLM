@@ -213,6 +213,28 @@ struct ChatOpenPanesLeftOutTests {
         #expect(manager.onScreenSourcesLeftOut.isEmpty)
     }
 
+    @Test("Adding one open item leaves the other open items out of chat")
+    @MainActor
+    func addOneOpenItem() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ChatOpenPanesBringIn_\(UUID().uuidString)", isDirectory: true)
+        let manager = ReviewSessionManager(storage: StorageService(storeRoot: root))
+        manager.openPanesProvider = { Self.window }
+        manager.leaveOutOnScreenSource("src-talk")
+        manager.leaveOutOnScreenSource("src-paper")
+
+        let suite = "ChatOpenPanesBringIn-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        Preferences.withStorage(defaults) {
+            Preferences.set(false, for: Prefs.Studio.chatSeesWhatIsOpen)
+            manager.bringInOpenItem("src-paper")
+
+            #expect(manager.onScreenSourcesLeftOut == ["src-talk"])
+            #expect(manager.openPanesForThisChat()?.sourcesOnScreen.map(\.id) == ["src-paper"])
+            #expect(manager.openPanesForThisChat()?.openOnScreen.isEmpty == true)
+        }
+    }
+
     // MARK: - The card the Memory pane has in front of the learner
 
     private static let card = ChatContextAdditions.CardOnScreen(

@@ -8,7 +8,7 @@ import Foundation
 // `update_notebook_task` already read and write the Board for an MCP client.
 extension KnowledgeStore {
 
-    static let boardNotebookTitle = "Board"
+    static let boardNotebookTitle = NotebookTaskBoard.notebookTitle
 
     /// The Board's Notebook, created on first use. The fixed id makes a second
     /// device's creation the same record. `created` is true only for the call

@@ -187,6 +187,7 @@ struct VoiceSessionSurface: View {
     /// Drawn just above the controls while the conversation is not failed:
     /// the typing field on the iPhone.
     let accessory: AnyView?
+    let additionalControl: AnyView?
 
     init(
         state: VoiceSessionPresentationState,
@@ -196,7 +197,8 @@ struct VoiceSessionSurface: View {
         onToggleMute: (() -> Void)? = nil,
         onEnd: @escaping () -> Void,
         onDismissError: (() -> Void)? = nil,
-        accessory: AnyView? = nil
+        accessory: AnyView? = nil,
+        additionalControl: AnyView? = nil
     ) {
         self.state = state
         self.identifierPrefix = identifierPrefix
@@ -206,6 +208,7 @@ struct VoiceSessionSurface: View {
         self.onEnd = onEnd
         self.onDismissError = onDismissError
         self.accessory = accessory
+        self.additionalControl = additionalControl
     }
 
     var body: some View {
@@ -332,6 +335,10 @@ struct VoiceSessionSurface: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(state.isMicrophoneMuted ? "Unmute microphone" : "Mute microphone")
                     .accessibilityIdentifier("\(identifierPrefix).mute")
+                }
+
+                if state.phase != .failed, let additionalControl {
+                    additionalControl
                 }
 
                 Button(action: onEnd) {

@@ -24,7 +24,7 @@ enum MacRealtimeVoice {
             readQuizStyle: { QuizStyle.current }
         )
         controller.onFinished = { finished in
-            save(finished)
+            await save(finished)
         }
         return controller
     }()
@@ -42,7 +42,10 @@ enum MacRealtimeVoice {
     /// `bookCoverPath` is the book's cover when `article` is a chapter
     /// (`ReferenceCardArtwork.bookCoverPath(for:coverPaths:)`): the context card
     /// wears it, as every other surface that shows a chapter does.
-    static func start(article: StudioArticle, notebookID: String?, opening: RealtimeVoiceOpening, bookCoverPath: String? = nil) {
+    static func start(
+        article: StudioArticle, notebookID: String?, opening: RealtimeVoiceOpening, bookCoverPath: String? = nil,
+        resuming resume: RealtimeVoiceResume? = nil
+    ) {
         let id = article.id
         let artwork: SourceArtwork.Origin? = bookCoverPath.map { .file($0) } ?? SourceArtwork.origin(for: article)
         let title = article.title
@@ -53,16 +56,12 @@ enum MacRealtimeVoice {
             .joined(separator: " · ")
         Task {
             // One conversation at a time: a new start replaces the one under way.
-            if controller.isActive {
-                isReplacing = true
-                await controller.end()
-                isReplacing = false
-            }
+            guard await prepareToStart(replacing: resume == nil) else { return }
             currentContext = VoiceContextItem(id: id, title: title, subtitle: byline.isEmpty ? nil : byline, sourceType: sourceType, artwork: artwork)
             currentNotebookID = notebookID
             currentChatWriter = nil
             MacRealtimeVoicePanel.shared.show()
-            await controller.start(title: title, opening: opening) {
+            await controller.start(title: title, opening: opening, resumeContext: resumeContext(for: resume)) {
                 guard let text = await StorageService().loadSourceContent(id) else {
                     throw MacRealtimeVoiceError.noText(title)
                 }
@@ -83,19 +82,18 @@ enum MacRealtimeVoice {
     ///
     /// `voiceChangedTo` is the voice just asked for by voice
     /// (`RealtimeVoiceChange`), which the new conversation opens in.
-    static func startAssistant(voiceChangedTo newVoice: String? = nil) {
+    static func startAssistant(voiceChangedTo newVoice: String? = nil, resuming resume: RealtimeVoiceResume? = nil) {
         Task {
-            if controller.isActive {
-                isReplacing = true
-                await controller.end()
-                isReplacing = false
-            }
+            guard await prepareToStart(replacing: resume == nil) else { return }
             currentContext = nil
             currentNotebookID = nil
             currentChatWriter = nil
             MacRealtimeVoicePanel.shared.show()
-            await controller.start(title: RealtimeVoiceAssistant.title, status: "Getting your day together…") {
-                await MacRealtimeAssistant.brief(voiceChangedTo: newVoice)
+            await controller.start(title: RealtimeVoiceAssistant.title, status: resume == nil ? "Getting your day together…" : "Picking up the conversation…") {
+                let brief = await MacRealtimeAssistant.brief(voiceChangedTo: newVoice)
+                guard let resume else { return brief }
+                let context = try await loadResumeContext(resume)
+                return try brief.resuming(with: context, opening: .talk)
             }
         }
     }
@@ -109,11 +107,7 @@ enum MacRealtimeVoice {
         write: @escaping @MainActor (String) async -> Void
     ) {
         Task {
-            if controller.isActive {
-                isReplacing = true
-                await controller.end()
-                isReplacing = false
-            }
+            guard await prepareToStart() else { return }
             currentContext = nil
             currentNotebookID = nil
             currentChatWriter = write
@@ -127,13 +121,58 @@ enum MacRealtimeVoice {
 
     static var contextItem: VoiceContextItem? { currentContext }
 
+    private static func prepareToStart(replacing: Bool = true) async -> Bool {
+        guard controller.phase != .ending else { return false }
+        if controller.isActive {
+            guard replacing else { return false }
+            isReplacing = true
+            await controller.end()
+            isReplacing = false
+        }
+        RealtimeVoiceResume.pending = nil
+        return true
+    }
+
+    static func resume(_ resume: RealtimeVoiceResume) async {
+        guard let sourceID = resume.sourceID else {
+            startAssistant(resuming: resume)
+            return
+        }
+        do {
+            guard let article = try await StorageService().loadSourcesForExport(sourceIDs: [sourceID]).first else {
+                throw RealtimeVoiceResume.Unavailable.source
+            }
+            start(article: article, notebookID: resume.notebookID, opening: resume.opening, resuming: resume)
+        } catch {
+            guard await prepareToStart(replacing: false) else { return }
+            currentContext = nil
+            MacRealtimeVoicePanel.shared.show()
+            await controller.start(title: "Voice", status: "Picking up the conversation…") {
+                throw RealtimeVoiceResume.Unavailable.source
+            }
+        }
+    }
+
+    private static func resumeContext(for resume: RealtimeVoiceResume?) -> (@Sendable () async throws -> String)? {
+        guard let resume else { return nil }
+        return { try await loadResumeContext(resume) }
+    }
+
+    private nonisolated static func loadResumeContext(_ resume: RealtimeVoiceResume) async throws -> String {
+        let exchanges = try await StorageService().loadReviewSessionExchanges(sessionID: resume.sessionID)
+        let turns = exchanges.flatMap { exchange -> [(role: RealtimeVoiceTurn.Role, text: String)] in
+            [(.tutor, exchange.question), (.learner, exchange.userAnswer ?? ""), (.tutor, exchange.evaluation ?? "")]
+        }
+        return RealtimeVoiceResume.context(from: turns)
+    }
+
     /// Saved as a voice chat (`ChatKind.voice`, under a `mac-live-` id, which
     /// the classifier also reads as voice) through the same storage calls a
     /// typed chat uses, so it syncs like one. The answers the tutor graded
     /// (`record_answer`) are saved as a typed review's are: each exchange with
     /// what the learner said and its score, the session with the mean, and
     /// each source marked reviewed on the Schedule.
-    private static func save(_ finished: RealtimeVoiceController.Finished) {
+    private static func save(_ finished: RealtimeVoiceController.Finished) async {
         if let write = currentChatWriter {
             currentChatWriter = nil
             guard let note = RealtimeVoiceChatContinuation.note(
@@ -158,57 +197,61 @@ enum MacRealtimeVoice {
         let summary = gradedLine.map { said + " " + $0 } ?? said
         let sourceIDs = finished.sourceIDs
         let startedAt = finished.startedAt
-        Task {
+        do {
             let storage = StorageService()
             let sessionID = "mac-live-\(UUID().uuidString.lowercased())"
-            do {
-                try await storage.createReviewSession(
-                    id: sessionID,
-                    topic: topic,
-                    sourceIDs: sourceIDs,
-                    startedAt: startedAt,
-                    modelProvider: "OpenAI",
-                    modelID: RealtimeVoiceDefaults.model,
-                    goalID: notebookID,
-                    chatKind: .voice
-                )
-                for exchange in exchanges {
-                    if exchange.answer.isEmpty {
-                        try await storage.addReviewPrompt(
-                            sessionID: sessionID,
-                            question: exchange.question,
-                            sourceRefs: sourceIDs
-                        )
-                    } else {
-                        _ = try await storage.addReviewExchange(
-                            sessionID: sessionID,
-                            question: exchange.question,
-                            answer: exchange.answer,
-                            evaluation: exchange.gap.map { exchange.evaluation + "\n\nGap: " + $0 } ?? exchange.evaluation,
-                            score: exchange.score,
-                            knowledgeNote: "Recorded from voice mode on the Mac.",
-                            sourceRefs: sourceIDs,
-                            answeredAt: exchange.answeredAt
-                        )
-                    }
+            try await storage.createReviewSession(
+                id: sessionID,
+                topic: topic,
+                sourceIDs: sourceIDs,
+                startedAt: startedAt,
+                modelProvider: "OpenAI",
+                modelID: RealtimeVoiceDefaults.model,
+                goalID: notebookID,
+                chatKind: .voice
+            )
+            for exchange in exchanges {
+                if exchange.answer.isEmpty {
+                    try await storage.addReviewPrompt(
+                        sessionID: sessionID,
+                        question: exchange.question,
+                        sourceRefs: sourceIDs
+                    )
+                } else {
+                    _ = try await storage.addReviewExchange(
+                        sessionID: sessionID,
+                        question: exchange.question,
+                        answer: exchange.answer,
+                        evaluation: exchange.gap.map { exchange.evaluation + "\n\nGap: " + $0 } ?? exchange.evaluation,
+                        score: exchange.score,
+                        knowledgeNote: "Recorded from voice mode on the Mac.",
+                        sourceRefs: sourceIDs,
+                        answeredAt: exchange.answeredAt
+                    )
                 }
-                let endedAt = Date()
-                try await storage.completeReviewSession(
-                    sessionID: sessionID,
-                    overallScore: overallScore,
-                    summary: summary,
-                    endedAt: endedAt
-                )
-                // A graded voice review is a review of its sources, as a
-                // typed one is (`ReviewSessionManager.completeSession`).
-                if overallScore != nil {
-                    for sourceID in sourceIDs {
-                        try await storage.recordScheduledSourceReview(sourceID: sourceID, on: endedAt)
-                    }
-                }
-            } catch {
-                logger.error("Voice chat not saved: \(error.localizedDescription, privacy: .public)")
             }
+            let endedAt = Date()
+            try await storage.completeReviewSession(
+                sessionID: sessionID,
+                overallScore: overallScore,
+                summary: summary,
+                endedAt: endedAt
+            )
+            if finished.offerResume, controller.opening == .talk || controller.opening == .gym {
+                RealtimeVoiceResume.pending = RealtimeVoiceResume(
+                    sessionID: sessionID, sourceID: finished.source?.id,
+                    notebookID: notebookID, opening: controller.opening
+                )
+            }
+            // A graded voice review is a review of its sources, as a
+            // typed one is (`ReviewSessionManager.completeSession`).
+            if overallScore != nil {
+                for sourceID in sourceIDs {
+                    try await storage.recordScheduledSourceReview(sourceID: sourceID, on: endedAt)
+                }
+            }
+        } catch {
+            logger.error("Voice chat not saved: \(error.localizedDescription, privacy: .public)")
         }
     }
 }
@@ -568,13 +611,21 @@ final class MacRealtimeVoicePanel: NSObject, NSWindowDelegate {
     }
 
     func close() {
-        panel?.close()
+        guard let panel, windowShouldClose(panel) else { return }
+        panel.close()
     }
 
-    /// Closing the panel ends the conversation; the transcript is saved.
+    /// Finish saving before the panel disappears. The voice view closes it
+    /// once the controller returns to idle.
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        guard MacRealtimeVoice.controller.isActive else { return true }
+        guard MacRealtimeVoice.controller.phase != .ending else { return false }
+        Task { await MacRealtimeVoice.controller.end(offerResume: true) }
+        return false
+    }
+
     func windowWillClose(_ notification: Notification) {
         panel = nil
-        Task { await MacRealtimeVoice.controller.end() }
     }
 }
 

@@ -171,7 +171,7 @@ enum TeamContentIdentity {
     /// whose tasks it draws as columns. The same id on every device, so two
     /// Macs opening the Board at once make one Notebook, not two. Not a
     /// team's: a team's tasks stay on the Notebook they belong to.
-    static let personalBoardNotebookID = "proj_" + hex("personal:board:v1")
+    static let personalBoardNotebookID = NotebookTaskBoard.notebookID
 
     /// The notebook "Make Study Notebook" makes for a course
     /// (`KnowledgeStore.makeStudyNotebook`). Not a team copy, but the same
@@ -271,138 +271,6 @@ struct CourseTeamCopy: Sendable, Equatable {
     let id: String
     var carriedSources: CarriedTeamSources
     var itemsLeftOut: Int
-}
-
-enum NotebookTaskStatus: String, Codable, CaseIterable, Sendable, Equatable {
-    case todo
-    case doing
-    case done
-
-    var title: String {
-        switch self {
-        case .todo: return "To do"
-        case .doing: return "In progress"
-        case .done: return "Done"
-        }
-    }
-
-    var symbolName: String {
-        switch self {
-        case .todo: return "circle"
-        case .doing: return "circle.lefthalf.filled"
-        case .done: return "checkmark.circle.fill"
-        }
-    }
-}
-
-/// A list a learner added to a Notebook's task Board, beside To do, In
-/// progress and Done (product owner, 2026-11-14: make a new list as well). It
-/// is an open list: its cards are not done, and the Board draws it between In
-/// progress and Done, in `orderKey` order. The lists travel on the Notebook's
-/// record (`boardLists`), so every member of a team sees the same columns.
-struct NotebookTaskList: Identifiable, Codable, Equatable, Sendable {
-    let id: String
-    let notebookID: String
-    var title: String
-    /// Fractional key (`FractionalIndex`): the lists' order on the Board.
-    var orderKey: String
-    let createdAt: Date
-
-    init(
-        id: String = "bl_" + UUID().uuidString.lowercased(),
-        notebookID: String,
-        title: String,
-        orderKey: String,
-        createdAt: Date = Date()
-    ) {
-        self.id = id
-        self.notebookID = notebookID
-        self.title = title
-        self.orderKey = orderKey
-        self.createdAt = createdAt
-    }
-}
-
-/// One unit of work inside a Notebook. Tasks exist on every Notebook; in a team
-/// Notebook they can be assigned to a member, and they travel in the Notebook's
-/// zone so every member sees the same board.
-struct NotebookTaskRecord: Identifiable, Codable, Equatable, Sendable {
-    let id: String
-    let notebookID: String
-    var teamID: String?
-    var title: String
-    var notes: String
-    var status: NotebookTaskStatus
-    /// The assignee's CloudKit user record name, matching `TeamMemberRecord`.
-    var assigneeRecordName: String?
-    /// Kept beside the record name so a task still reads well after a member
-    /// left and dropped out of the roster.
-    var assigneeDisplayName: String?
-    var dueAt: Date?
-    /// A source or Doc the task is about, when it is about one.
-    var sourceID: String?
-    var artifactID: String?
-    var sortOrder: Double
-    var createdByRecordName: String?
-    var createdByDisplayName: String?
-    let createdAt: Date
-    var updatedAt: Date
-    var completedAt: Date?
-    /// One of the Notebook's own Board lists (`NotebookTaskList`), when the
-    /// card sits in one: an open card, drawn in that list instead of its
-    /// status's column. A list the Notebook no longer holds reads as none.
-    var listID: String?
-    /// The chat this card was taken into (product owner, 2026-11-18: launch a
-    /// chat from a Board card and keep the link), by its review session id.
-    /// A chat that is not in this library reads as none.
-    var chatID: String?
-
-    init(
-        id: String = UUID().uuidString.lowercased(),
-        notebookID: String,
-        teamID: String? = nil,
-        title: String,
-        notes: String = "",
-        status: NotebookTaskStatus = .todo,
-        assigneeRecordName: String? = nil,
-        assigneeDisplayName: String? = nil,
-        dueAt: Date? = nil,
-        sourceID: String? = nil,
-        artifactID: String? = nil,
-        sortOrder: Double = 0,
-        createdByRecordName: String? = nil,
-        createdByDisplayName: String? = nil,
-        createdAt: Date = Date(),
-        updatedAt: Date = Date(),
-        completedAt: Date? = nil,
-        listID: String? = nil,
-        chatID: String? = nil
-    ) {
-        self.id = id
-        self.notebookID = notebookID
-        self.teamID = teamID
-        self.title = title
-        self.notes = notes
-        self.status = status
-        self.assigneeRecordName = assigneeRecordName
-        self.assigneeDisplayName = assigneeDisplayName
-        self.dueAt = dueAt
-        self.sourceID = sourceID
-        self.artifactID = artifactID
-        self.sortOrder = sortOrder
-        self.createdByRecordName = createdByRecordName
-        self.createdByDisplayName = createdByDisplayName
-        self.createdAt = createdAt
-        self.updatedAt = updatedAt
-        self.completedAt = completedAt
-        self.listID = listID
-        self.chatID = chatID
-    }
-
-    var isOverdue: Bool {
-        guard status != .done, let dueAt else { return false }
-        return dueAt < Date()
-    }
 }
 
 // MARK: - Share requests

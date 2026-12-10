@@ -152,7 +152,15 @@ struct ChatContextAdditionsTests {
         #expect(!contents.contains("<reader_selection_context>"))
     }
 
-    @Test("A message sent beside a Reader carries the window's on-screen sources; a chat with no window carries nothing")
+    @MainActor
+    private func withOnScreenPreferences(_ check: () -> Void) {
+        let suite = "ChatContextAdditions-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        Preferences.withStorage(defaults, check)
+    }
+
+    @Test("An open Reader enters the message when the learner enables Chat sees what's open")
     @MainActor
     func managerWritesTheWindowIntoTheMessage() {
         let panes = ChatOpenPanes(windows: [
@@ -163,9 +171,15 @@ struct ChatContextAdditionsTests {
                 )])),
             ]),
         ])
-        let stored = ReviewSessionManager.onScreenContextForTesting(openPanes: panes, referenceContext: nil)
-        #expect(ChatContextAdditions.parse(contextContent: stored).onScreen == [articleOnScreen])
-        #expect(ReviewSessionManager.onScreenContextForTesting(openPanes: nil, referenceContext: "> p") == "> p")
+        withOnScreenPreferences {
+            let omitted = ReviewSessionManager.onScreenContextForTesting(openPanes: panes, referenceContext: "> p")
+            #expect(omitted == "> p")
+
+            Preferences.set(true, for: Prefs.Studio.chatSeesWhatIsOpen)
+            let stored = ReviewSessionManager.onScreenContextForTesting(openPanes: panes, referenceContext: nil)
+            #expect(ChatContextAdditions.parse(contextContent: stored).onScreen == [articleOnScreen])
+            #expect(ReviewSessionManager.onScreenContextForTesting(openPanes: nil, referenceContext: "> p") == "> p")
+        }
     }
 
     @Test("A source left out with its chip's × rides no message; one still open beside it does")
@@ -181,15 +195,18 @@ struct ChatContextAdditionsTests {
                 alsoOnScreen: [.source(id: paper.id, title: paper.title, kind: "paper", position: nil)]
             ),
         ])
-        let stored = ReviewSessionManager.onScreenContextForTesting(
-            openPanes: panes, referenceContext: "> p", leftOut: [articleOnScreen.id]
-        )
-        #expect(ChatContextAdditions.parse(contextContent: stored).onScreen == [paper])
-        #expect(ChatContextAdditions.parse(contextContent: stored).remainder == "> p")
-        // Everything left out: the message carries what it carried anyway, and no mark.
-        #expect(ReviewSessionManager.onScreenContextForTesting(
-            openPanes: panes, referenceContext: "> p", leftOut: [articleOnScreen.id, paper.id]
-        ) == "> p")
+        withOnScreenPreferences {
+            Preferences.set(true, for: Prefs.Studio.chatSeesWhatIsOpen)
+            let stored = ReviewSessionManager.onScreenContextForTesting(
+                openPanes: panes, referenceContext: "> p", leftOut: [articleOnScreen.id]
+            )
+            #expect(ChatContextAdditions.parse(contextContent: stored).onScreen == [paper])
+            #expect(ChatContextAdditions.parse(contextContent: stored).remainder == "> p")
+            // Everything left out: the message carries what it carried anyway, and no mark.
+            #expect(ReviewSessionManager.onScreenContextForTesting(
+                openPanes: panes, referenceContext: "> p", leftOut: [articleOnScreen.id, paper.id]
+            ) == "> p")
+        }
     }
 
     // MARK: - What the transcript says
