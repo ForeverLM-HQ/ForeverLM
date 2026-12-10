@@ -503,7 +503,11 @@ struct MemoryPane: View {
     // MARK: To check
 
     private var toCheckSection: some View {
-        MemoryCardsToCheckView(cards: snapshot.toCheck, hasLoaded: hasLoaded)
+        MemoryCardsToCheckView(
+            scope: scope,
+            cards: hasLoaded ? snapshot.toCheck : nil,
+            loadError: loadError
+        )
             // Another scope is another sitting: its count starts over.
             .id(scopeTag)
     }
@@ -866,8 +870,8 @@ struct MemoryCardEditorSheet: View {
             front: $front,
             back: $back,
             why: $why,
-            frontImages: frontImages,
-            backImages: backImages,
+            frontImages: $frontImages,
+            backImages: $backImages,
             removeFrontImage: { frontImages.remove(at: $0) },
             removeBackImage: { backImages.remove(at: $0) },
             primaryTitle: "Save",
