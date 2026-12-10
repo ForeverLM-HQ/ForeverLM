@@ -206,7 +206,7 @@ struct ArticleQueueManagementTests {
         #expect(vm.sidebarTab(listing: courseVideo) == .videos)
     }
 
-    @Test("course material has no Sources tab and no knowledge family")
+    @Test("course material has no Sources tab and no family")
     func courseMaterialHasNoTab() {
         let vm = makeViewModel()
         let lesson = makeArticle(url: "foreverlm://course/c1/lesson/1", title: "Lesson 1", sourceType: .course, parentGroup: "c1")
@@ -215,11 +215,6 @@ struct ArticleQueueManagementTests {
 
         #expect(vm.sidebarTab(listing: lesson) == nil)
         #expect(StudioSidebarTab.knowledgeTab(for: lesson) == nil)
-        // No family can keep it from search and chat. Asked for the set
-        // rather than set on the view model: `excludedKnowledgeTabs` persists
-        // to UserDefaults.standard, which every MCP suite running beside this
-        // one reads, and "every family excluded" failed 59 of their tests.
-        #expect(vm.isSourceIncludedInKnowledge(lesson, excludedTabs: Set(StudioSidebarTab.allCases)))
     }
 
     private func makeReadyVideo(_ index: Int, parentGroup: String? = nil) -> StudioArticle {

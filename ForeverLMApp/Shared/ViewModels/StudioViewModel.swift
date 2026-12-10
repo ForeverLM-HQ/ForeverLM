@@ -1649,48 +1649,6 @@ class StudioViewModel {
         tabOrder.filter { !hiddenTabs.contains($0) }
     }
 
-    /// Source families excluded from library-wide search and AI discovery.
-    /// Records stay stored and their tabs remain independently pinnable, so a
-    /// learner can keep a manually browsable plugin archive out of ambient
-    /// knowledge results without losing it or changing the Sources panel.
-    var excludedKnowledgeTabs: Set<StudioSidebarTab> = StudioSidebarTab.excludedKnowledgeTabs() {
-        didSet {
-            Preferences.set(
-                Array(excludedKnowledgeTabs.map(\.rawValue)).sorted(),
-                for: Prefs.Studio.excludedKnowledgeSourceTabs
-            )
-            sourceSearchResults.removeAll()
-            readerSearchBestMatches.removeAll()
-            hasSearchedSources = false
-            let retainedContextIDs = contextSourceIds.filter { id in
-                guard let article = articlesById[id] else { return false }
-                return isSourceIncludedInKnowledge(article)
-            }
-            if retainedContextIDs != contextSourceIds {
-                contextSourceIds = retainedContextIDs
-            }
-        }
-    }
-
-    /// Whether a source is part of what chat, search and reviews may draw on.
-    /// Two things decide it: the per-tab knowledge exclusion, and a hidden
-    /// podcast show or YouTube channel, which mutes its episodes for the AI as
-    /// well as the list unless one is unhidden on its own. Hiding a single
-    /// source is purely visual (product owner, 2026-09-11): a hidden episode, paper
-    /// or book leaves the sources list and nothing else, so `isSourceHidden`
-    /// is deliberately not consulted here — the sidebar applies it on its own.
-    func isSourceIncludedInKnowledge(_ article: StudioArticle) -> Bool {
-        isSourceIncludedInKnowledge(article, excludedTabs: excludedKnowledgeTabs)
-    }
-
-    /// The same answer for a given exclusion set, so a caller can ask what a
-    /// family switch would do without writing the persisted preference that
-    /// `excludedKnowledgeTabs` keeps in UserDefaults and the synced store.
-    func isSourceIncludedInKnowledge(_ article: StudioArticle, excludedTabs: Set<StudioSidebarTab>) -> Bool {
-        !isSourceCollectionHidden(article)
-            && StudioSidebarTab.knowledgeTab(for: article).map(excludedTabs.contains) != true
-    }
-
     /// Move a tab from one position to another in the tab bar.
     func reorderTab(from source: StudioSidebarTab, to destination: StudioSidebarTab) {
         guard source != destination,

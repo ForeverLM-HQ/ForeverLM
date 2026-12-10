@@ -216,49 +216,27 @@ extension KnowledgeStore {
     }
 
     /// Whether a tool that opens one named source may read it: the ambient
-    /// boundary (`knowledgeSearchExcludedSourceIDs`) keeps a family out of what
-    /// search and discovery surface on their own, but a source the learner put
-    /// into a chat is named, and the chat works with it fully, as Claude or
-    /// Codex does with a file handed to them.
+    /// boundary (`knowledgeSearchExcludedSourceIDs`) keeps a source out of
+    /// what search and discovery surface on their own, but a source the
+    /// learner put into a chat is named, and the chat works with it fully, as
+    /// Claude or Codex does with a file handed to them.
     static func isBlockedFromOpening(_ id: String, excluded: Set<String>) -> Bool {
         excluded.contains(id) && !ChatNamedSources.shared.contains(id)
     }
 
     /// Source ids that must not participate in ambient search or AI discovery.
-    /// Two things draw this boundary: the per-family knowledge preference, and
-    /// a hidden podcast show or YouTube channel (`is_collection_hidden`), whose
-    /// episodes are muted for the AI as well as the list unless one carries a
-    /// visible override. Hiding a single source is presentation state like tab
-    /// pinning (product owner, 2026-09-11: "make hide purely visual", then "the shows
-    /// that are hidden … remain hidden; … unhide specific episodes"), so
-    /// `is_hidden` is deliberately not read here.
     ///
-    /// Screen record mode (`ScreenRecordScope`, admin only) draws a third
-    /// line: while it is on, every source outside the recording Notebook that
-    /// was added before the take is excluded too. This is the one boundary
-    /// every library-reading MCP tool and the app's own source search already
-    /// consult, so a filmed connector take sees the same subset as the window.
-    func knowledgeSearchExcludedSourceIDs(
-        excludedTabs: Set<StudioSidebarTab> = StudioSidebarTab.excludedKnowledgeTabs(),
-        includeArchived: Bool = false
-    ) throws -> Set<String> {
-        var excluded = try screenRecordExcludedSourceIDs(scope: screenRecordScope())
-        let statusClause = includeArchived ? "" : " WHERE status = 'active'"
-        try queryBind("""
-            SELECT id, source_type, COALESCE(url, ''), is_collection_hidden
-            FROM source_projection\(statusClause)
-        """, bind: { _ in }) { stmt in
-            guard let id = self.string(stmt, 0),
-                  let rawType = self.string(stmt, 1),
-                  let sourceType = StudioSourceType(rawValue: rawType) else { return }
-            let url = self.string(stmt, 2) ?? ""
-            let collectionHidden = sqlite3_column_int(stmt, 3) != 0
-            let tab = StudioSidebarTab.knowledgeTab(sourceType: sourceType, url: url)
-            if collectionHidden || tab.map(excludedTabs.contains) == true {
-                excluded.insert(id)
-            }
-        }
-        return excluded
+    /// Nothing in the library is kept from the AI (product owner, 2026-12-10:
+    /// "nothing I think should be hidden from AI; then we should just delete
+    /// it"). Hiding a source, a podcast show or a YouTube channel only tidies
+    /// a list: every tool still reads it. The one line drawn here is screen
+    /// record mode (`ScreenRecordScope`, admin only): while it is on, every
+    /// source outside the recording Notebook that was added before the take is
+    /// excluded, so a filmed connector take sees the same subset as the window.
+    /// This is the boundary every library-reading MCP tool and the app's own
+    /// source search consult.
+    func knowledgeSearchExcludedSourceIDs() throws -> Set<String> {
+        try screenRecordExcludedSourceIDs(scope: screenRecordScope())
     }
 
     /// Sources whose search index is missing or out of date — the indexer's work list.
@@ -948,9 +926,9 @@ extension KnowledgeStore {
 
 
 /// Sources the learner named in a chat (dropped, uploaded, picked), for as long
-/// as the app runs. The per-family "kept from AI" switch does not refuse these
-/// when a tool opens or edits them by id; it still keeps the family out of
-/// search, lists and discovery. In memory only: a relaunch asks the chat again.
+/// as the app runs. Screen record mode's boundary does not refuse these when a
+/// tool opens or edits them by id; it still keeps them out of search, lists and
+/// discovery. In memory only: a relaunch asks the chat again.
 final class ChatNamedSources: @unchecked Sendable {
     static let shared = ChatNamedSources()
     private let lock = AppLock()

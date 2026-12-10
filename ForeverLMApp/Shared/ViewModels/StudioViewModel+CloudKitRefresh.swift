@@ -421,10 +421,6 @@ extension StudioViewModel {
             let tabs = Set(raw.compactMap { StudioSidebarTab.fromPersistedRawValue($0) })
             if tabs != autoUnpinnedIntegrationTabs { autoUnpinnedIntegrationTabs = tabs }
         }
-        if let raw = Preferences.value(Prefs.Studio.excludedKnowledgeSourceTabs) {
-            let tabs = Set(raw.compactMap { StudioSidebarTab.fromPersistedRawValue($0) })
-            if tabs != excludedKnowledgeTabs { excludedKnowledgeTabs = tabs }
-        }
         if let raw = Preferences.value(Prefs.Studio.tabOrder) {
             // Reconcile before comparing: a synced order that names only some of
             // the tabs is an arrangement, not a membership list, and adopting it

@@ -933,7 +933,7 @@ private struct ICloudStorageUsageRow: View {
     }
 }
 
-/// Controls source-family knowledge participation and Sources-panel presentation.
+/// Where links open, which reading lists import, and where Zoom transcripts come from.
 private struct SourcesSettingsDetailView: View {
     @Environment(StudioViewModel.self) private var vm
     @State private var zoomFolder = StudioViewModel.zoomLocalTranscriptCustomFolder
@@ -945,22 +945,6 @@ private struct SourcesSettingsDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {
-                SettingsSection(
-                    title: "Search & AI",
-                    description: "Which kinds of source search and the AI draw on. Pin or unpin a tab from the tab bar itself."
-                ) {
-                    SettingsCard {
-                        VStack(alignment: .leading, spacing: 0) {
-                            ForEach(Array(vm.tabOrder.enumerated()), id: \.element) { index, tab in
-                                if index > 0 {
-                                    Divider()
-                                }
-                                sourceTabRow(tab)
-                            }
-                        }
-                    }
-                }
-
                 linksSection
 
                 readingListsSection
@@ -1179,34 +1163,6 @@ private struct SourcesSettingsDetailView: View {
         zoomFolder = path
         zoomFolderContents = nil
         vm.zoomLocalTranscriptFolderDidChange()
-    }
-
-    private func sourceTabRow(_ tab: StudioSidebarTab) -> some View {
-        HStack(spacing: 10) {
-            SidebarTabIcon(tab: tab, showLabel: false, colorfulIcon: true)
-                .frame(width: 22, height: 22)
-            Text(tab.rawValue)
-            Spacer(minLength: 8)
-            Toggle("Include \(tab.rawValue) in search and AI", isOn: knowledgeBinding(for: tab))
-                .labelsHidden()
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .accessibilityLabel("Include \(tab.rawValue) in search and AI")
-        }
-        .padding(.vertical, 6)
-    }
-
-    private func knowledgeBinding(for tab: StudioSidebarTab) -> Binding<Bool> {
-        Binding(
-            get: { !vm.excludedKnowledgeTabs.contains(tab) },
-            set: { included in
-                if included {
-                    vm.excludedKnowledgeTabs.remove(tab)
-                } else {
-                    vm.excludedKnowledgeTabs.insert(tab)
-                }
-            }
-        )
     }
 }
 

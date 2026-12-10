@@ -219,7 +219,6 @@ extension KnowledgeStore {
                 SELECT id, title, source_type
                 FROM source_projection
                 WHERE status = 'active'
-                  AND is_collection_hidden = 0
                   AND id IN (\(placeholders))
             """, bind: { stmt in
                 for (index, id) in chunk.enumerated() { bind(stmt, index + 1, id) }
@@ -282,7 +281,6 @@ extension KnowledgeStore {
                 GROUP BY source_id
             ) depth ON depth.source_id = sp.id
             WHERE sp.status = 'active'
-              AND sp.is_collection_hidden = 0
               AND octet_length(sc.content) > 0
         """) { stmt in
             guard let id = self.string(stmt, 0) else { return }

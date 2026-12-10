@@ -177,8 +177,7 @@ extension StudioViewModel {
             linked: notebookContextNotebooks(notebook),
             selection: notebookChatSelection(notebook.id)
         ) { id in
-            guard let article = self.articlesById[id] else { return false }
-            return self.isSourceIncludedInKnowledge(article)
+            self.articlesById[id] != nil
         }
         return tally.map { (inChat: $0.ticked, total: $0.total) }
     }
@@ -254,13 +253,10 @@ extension StudioViewModel {
     }
 
     /// "8 of 12": the ticked sources and the chat pool, both counting only
-    /// sources a chat could read (present in the library and in knowledge).
+    /// sources a chat could read (present in the library).
     /// A context notebook's sources count while it is in the chats.
     func notebookChatTally(_ notebook: LearningGoalRecord) -> (inChat: Int, total: Int) {
-        let readable = notebookChatPool(notebook).filter { id in
-            guard let article = articlesById[id] else { return false }
-            return isSourceIncludedInKnowledge(article)
-        }
+        let readable = notebookChatPool(notebook).filter { articlesById[$0] != nil }
         let excluded = notebookChatExclusions[notebook.id] ?? []
         return (readable.filter { !excluded.contains($0) }.count, readable.count)
     }
@@ -271,10 +267,7 @@ extension StudioViewModel {
     /// (the Reader, a drop) replaced it since, and that choice stands.
     @discardableResult
     func followNotebookSelection(from old: [String], to new: [String]) -> Bool {
-        let previous = orderedUniqueSourceIDs(old).filter { id in
-            guard let article = articlesById[id] else { return false }
-            return isSourceIncludedInKnowledge(article)
-        }
+        let previous = orderedUniqueSourceIDs(old).filter { articlesById[$0] != nil }
         let held = Set(contextSourceIds)
         guard previous.allSatisfy(held.contains) else { return false }
         let previousSet = Set(previous)

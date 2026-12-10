@@ -59,10 +59,10 @@ extension MCPDataStore {
             explicitNotebook = try resolveMCPChatHome(notebookID: rawNotebookID, store: knowledgeStore())
         }
         let explicitSourceIDs = sanitizedSourceIDs(([sourceID].compactMap { $0 }) + requestedSourceIDs)
-        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs()
         if let excludedSourceID = explicitSourceIDs.first(where: { excludedSourceIDs.contains($0) }) {
             throw MCPError.invalidInput(
-                "source_id \(excludedSourceID) is excluded from knowledge search and AI in ForeverLM Settings."
+                "source_id \(excludedSourceID) is off screen while screen record mode is on."
             )
         }
         if let explicitNotebook {
@@ -140,7 +140,7 @@ extension MCPDataStore {
             if let existingOperationSession {
                 if let excludedSourceID = existingOperationSession.sourceIDs.first(where: { excludedSourceIDs.contains($0) }) {
                     throw MCPError.invalidInput(
-                        "source_id \(excludedSourceID) is excluded from knowledge search and AI in ForeverLM Settings."
+                        "source_id \(excludedSourceID) is off screen while screen record mode is on."
                     )
                 }
                 sourceIDs = existingOperationSession.sourceIDs

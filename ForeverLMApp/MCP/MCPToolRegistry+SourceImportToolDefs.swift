@@ -149,7 +149,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "set_visibility",
-                description: "Hide or show something in Studio's lists. `target` says what: `source` (one source by `source_id`), `podcast_show` or `youtube_channel` (every episode or video by its show or channel name in `name`), or `course`, `video_playlist` or `meeting` (a group by its course name, playlist id or meeting group name in `name`). A hidden source or group is visual only: it leaves the lists and stays in knowledge for chat, search and reviews. A hidden show or channel is muted: its episodes or videos also leave chat, search and reviews. `force_visible` (target `source` only, instead of `hidden`) brings back one podcast episode or YouTube video whose show or channel is muted, or with false removes that override. Stopping a show's future imports is set_podcast_show_import_blocked.",
+                description: "Hide or show something in Studio's lists. `target` says what: `source` (one source by `source_id`), `podcast_show` or `youtube_channel` (every episode or video by its show or channel name in `name`), or `course`, `video_playlist` or `meeting` (a group by its course name, playlist id or meeting group name in `name`). Hiding is visual only: a hidden source, group, show or channel leaves the lists, and chat, search, reviews and every tool still read it. Nothing in the library is kept from the AI; a source the learner does not want read is removed instead. `force_visible` (target `source` only, instead of `hidden`) shows one podcast episode or YouTube video in the lists while its show or channel is hidden, or with false removes that override. Stopping a show's future imports is set_podcast_show_import_blocked.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -157,7 +157,7 @@ extension MCPToolRegistry {
                         "source_id": ["type": "string", "description": "The source ID, for target source."],
                         "name": ["type": "string", "description": "Show name, channel name, course name, video-playlist id or meeting group name, as Studio shows it, for every other target."],
                         "hidden": ["type": "boolean", "description": "true to hide, false to show again."],
-                        "force_visible": ["type": "boolean", "description": "Target source only: true to show this episode or video while its show or channel is muted, false to remove that override."],
+                        "force_visible": ["type": "boolean", "description": "Target source only: true to show this episode or video in the lists while its show or channel is hidden, false to remove that override."],
                     ],
                     "required": ["target"],
                 ]

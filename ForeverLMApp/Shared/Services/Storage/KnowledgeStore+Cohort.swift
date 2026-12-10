@@ -74,7 +74,6 @@ extension KnowledgeStore {
                 GROUP BY source_id
             ) marks ON marks.source_id = sp.id
             WHERE sp.status = 'active'
-              AND sp.is_collection_hidden = 0
               AND octet_length(sc.content) > 0
               -- An audio overview's script retells its notebook's sources:
               -- hearing it is not a source to review, and its ideas would
@@ -304,7 +303,7 @@ extension KnowledgeStore {
             FROM source_activity_days sad
             JOIN source_projection sp ON sp.id = sad.source_id
             WHERE sad.last_activity_at >= ? AND sad.last_activity_at <= ?
-              AND sp.status = 'active' AND sp.is_collection_hidden = 0
+              AND sp.status = 'active'
             GROUP BY sp.id
         """, bind: { stmt in
             sqlite3_bind_int64(stmt, 1, listenMask)

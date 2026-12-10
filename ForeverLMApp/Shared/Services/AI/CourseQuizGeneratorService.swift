@@ -160,11 +160,11 @@ struct CourseQuizGeneratorService: Sendable {
             uniquingKeysWith: { first, _ in first }
         )
 
-        // A reading's pages ride a source unit, and a source kept from AI is
-        // never quizzed on (docs/textbook-readings-design.md).
+        // A reading's pages ride a source unit, and a source off screen while
+        // recording is never quizzed on (docs/textbook-readings-design.md).
         let hasReadings = items.contains { $0.role == .reading }
         let units = hasReadings ? try await storage.loadCourseSourceUnits() : [:]
-        let excluded = hasReadings ? try await storage.knowledgeBoundaryExcludedSourceIDs() : []
+        let excluded = hasReadings ? try await storage.knowledgeSearchExcludedSourceIDs() : []
 
         var parts: [CourseQuizPart] = []
         var subjects: [String: StudioArticle] = [:]

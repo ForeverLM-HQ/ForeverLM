@@ -186,7 +186,6 @@ extension MCPToolRegistry {
         case "set_source_settings":
             return try await store.setSourceSettings(
                 family: arguments["family"] as? String ?? "",
-                includeInSearchAndAI: arguments["include_in_search_and_ai"] as? Bool,
                 pinned: arguments["pinned"] as? Bool
             )
         case "set_connector_auto_import":

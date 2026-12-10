@@ -653,9 +653,9 @@ struct CardDraftingSkip: Equatable, Sendable {
     let sourceID: String
     let title: String
     let reason: String
-    /// Kept from AI (a muted tab, a hidden collection, outside Screen record
-    /// mode's take): the app's sheet names it, an assistant hears only its id.
-    var isKeptFromAI = false
+    /// Outside Screen record mode's take: the app's sheet names it, an
+    /// assistant hears only its id.
+    var isOffScreen = false
 }
 
 // MARK: - Fitting the window

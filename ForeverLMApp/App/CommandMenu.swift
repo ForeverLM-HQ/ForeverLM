@@ -569,7 +569,7 @@ struct CommandMenuPanel: View {
     }
 
     private var searchableSources: [StudioArticle] {
-        vm.articles.filter { vm.isSourceIncludedInKnowledge($0) && !vm.isSourceHidden($0) }
+        vm.articles.filter { !vm.isSourceHidden($0) }
     }
 
     private func sourceCommand(_ article: StudioArticle, matchedByIndex: Bool) -> ShellCommand {

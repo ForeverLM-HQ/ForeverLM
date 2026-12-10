@@ -9,7 +9,7 @@ extension MCPDataStore {
     func listSources() throws -> String {
         // Lists every source family participating in ambient knowledge. Notebook
         // scope is explicit: resolve its ID, then pass it to list_notebook_sources.
-        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs()
         return try withDB { db in
             let rows = try query(db, """
                 SELECT id, url, title, domain, date_added, word_count, state,
@@ -150,7 +150,7 @@ extension MCPDataStore {
         case "youtube", "video": sourceTypes = [StudioSourceType.video.rawValue]
         default: throw MCPError.invalidInput("kind must be podcast, youtube, or all.")
         }
-        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs()
         let rows: [[String: Any]] = try withDB { db in
             try query(db, """
                 SELECT id, source_type, domain, date_added
@@ -243,9 +243,9 @@ extension MCPDataStore {
         guard !names.isEmpty else {
             throw MCPError.invalidInput("No podcast show, YouTube channel or meeting series is named like '\(wanted)'. Call list_shows for show and channel names, or list_meeting_groups for meeting series.")
         }
-        // The knowledge boundary every library tool draws: a muted show's
-        // episodes and the families kept from AI in Settings are not in scope.
-        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        // The boundary every library tool draws: sources off screen while
+        // recording are not in scope. A hidden show is in scope like any other.
+        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs()
         let ids = Set(names.flatMap { byName[$0]?.compactMap { $0.1 } ?? [] }).subtracting(excludedSourceIDs)
         return (names.sorted { $0.localizedStandardCompare($1) == .orderedAscending }, ids)
     }
@@ -350,7 +350,7 @@ extension MCPDataStore {
             (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         }
         let needle = text(journal).isEmpty ? nil : text(journal)
-        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs()
         let rows: [[String: Any]] = try withDB { db in
             try query(db, """
                 SELECT sp.id, sp.title, sp.source_type, sp.journal, sp.published_year,
@@ -451,7 +451,7 @@ extension MCPDataStore {
         sourceTypeFamily: [String],
         includeArchived: Bool
     ) throws -> [[String: Any]] {
-        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs()
         var predicates: [String] = []
         var params: [Any] = []
         if !includeArchived { predicates.append("sp.status = 'active'") }
@@ -542,9 +542,9 @@ extension MCPDataStore {
         guard let resolvedSourceID = try knowledgeStore().resolveSourceID(forLinkToken: sourceID) else {
             return ("Source not found. Search the library again and use the returned source.", nil)
         }
-        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs()
         guard !KnowledgeStore.isBlockedFromOpening(resolvedSourceID, excluded: excludedSourceIDs) else {
-            return ("Source is excluded from knowledge search and AI in ForeverLM Settings. Include its source family there before loading it.", nil)
+            return ("Source is off screen while screen record mode is on; turn screen record mode off to load it.", nil)
         }
         let response: String = try withDB { db in
             let rows = try query(db, """
@@ -885,13 +885,12 @@ extension MCPDataStore {
         throw MCPError.invalidInput("Unknown source family: \(trimmed). One of: \(choices).")
     }
 
-    /// The Settings › Sources pane as stored: the same four preferences the
-    /// pane's switches read and write, loaded from `UserDefaults` the way
+    /// The Studio tab bar's source families as stored: the preferences pinning
+    /// and unpinning a tab read and write, loaded from `UserDefaults` the way
     /// `StudioViewModel` seeds them.
     struct SourceFamilySettings {
         var order: [StudioSidebarTab]
         var hidden: Set<StudioSidebarTab>
-        var excludedFromKnowledge: Set<StudioSidebarTab>
         var autoUnpinnedIntegrationTabs: Set<StudioSidebarTab>
 
         static func load(from defaults: UserDefaults = .standard) -> SourceFamilySettings {
@@ -902,7 +901,6 @@ extension MCPDataStore {
             return SourceFamilySettings(
                 order: StudioSidebarTab.reconciledOrder(rawOrder.compactMap(StudioSidebarTab.fromPersistedRawValue)),
                 hidden: tabs(Prefs.Studio.hiddenTabs.name),
-                excludedFromKnowledge: StudioSidebarTab.excludedKnowledgeTabs(in: defaults),
                 autoUnpinnedIntegrationTabs: tabs(Prefs.Studio.integrationTabsUnpinnedByDefault.name)
             )
         }
@@ -919,7 +917,6 @@ extension MCPDataStore {
             [
                 "family": MCPDataStore.sourceFamilyID(tab),
                 "label": tab.rawValue,
-                "include_in_search_and_ai": !excludedFromKnowledge.contains(tab),
                 "pinned": !hidden.contains(tab),
                 "can_unpin": canUnpin(tab),
             ]
@@ -927,7 +924,7 @@ extension MCPDataStore {
 
         func payload() -> [String: Any] {
             [
-                "settings_pane": "Settings › Sources",
+                "where": "the Studio tab bar",
                 "families": order.map(row),
                 "tab_order": order.map(MCPDataStore.sourceFamilyID),
                 "reach": "account",
@@ -1122,15 +1119,14 @@ extension MCPDataStore {
         }
     }
 
-    /// Settings › Sources, read: every family's Search & AI and Tab switches.
+    /// The tab bar's source families, read: each family's pinned state.
     func getSourceSettings() throws -> String {
         try jsonString(Self.SourceFamilySettings.load().payload())
     }
 
-    /// Settings › Sources, written: exactly what flipping the pane's switches
-    /// does. `include_in_search_and_ai` is the per-family knowledge boundary
-    /// (`StudioViewModel.excludedKnowledgeTabs`); `pinned` is whether the
-    /// family's tab is on the tab bar (`hiddenTabs`, through `showTab` /
+    /// The tab bar's source families, written: exactly what pinning or
+    /// unpinning a tab does. `pinned` is whether the family's tab is on the
+    /// tab bar (`hiddenTabs`, through `showTab` /
     /// `hideTab`, whose one rule — the bar keeps at least one tab — holds here
     /// too). Writes go through `PreferenceStore`, so the choice reaches the
     /// defaults the app reads, the `user_preferences` row that survives a
@@ -1138,31 +1134,13 @@ extension MCPDataStore {
     /// pending write is flushed before the `foreverLMDataDidChange` post
     /// re-reads preferences into the open window, so the store cannot hand
     /// back the old value.
-    func setSourceSettings(family: String, includeInSearchAndAI: Bool?, pinned: Bool?) async throws -> String {
+    func setSourceSettings(family: String, pinned: Bool?) async throws -> String {
         let tab = try Self.sourceFamilyTab(family)
-        guard includeInSearchAndAI != nil || pinned != nil else {
-            throw MCPError.invalidInput(
-                "Pass include_in_search_and_ai, pinned, or both; nothing to change for \(Self.sourceFamilyID(tab))."
-            )
+        guard pinned != nil else {
+            throw MCPError.invalidInput("Pass pinned; nothing to change for \(Self.sourceFamilyID(tab)).")
         }
         var settings = Self.SourceFamilySettings.load()
         var changed: [String] = []
-
-        if let includeInSearchAndAI {
-            let wasIncluded = !settings.excludedFromKnowledge.contains(tab)
-            if includeInSearchAndAI != wasIncluded {
-                if includeInSearchAndAI {
-                    settings.excludedFromKnowledge.remove(tab)
-                } else {
-                    settings.excludedFromKnowledge.insert(tab)
-                }
-                Preferences.set(
-                    settings.excludedFromKnowledge.map(\.rawValue).sorted(),
-                    for: Prefs.Studio.excludedKnowledgeSourceTabs
-                )
-                changed.append("include_in_search_and_ai")
-            }
-        }
 
         if let pinned {
             let wasPinned = !settings.hidden.contains(tab)
@@ -1196,7 +1174,7 @@ extension MCPDataStore {
         var payload = settings.row(tab)
         payload["updated"] = !changed.isEmpty
         payload["changed"] = changed
-        payload["settings_pane"] = "Settings › Sources"
+        payload["where"] = "the Studio tab bar"
         payload["reach"] = "account"
         return try jsonString(payload)
     }
@@ -1447,7 +1425,7 @@ extension MCPDataStore {
             return "No ForeverLM window is open. What a window holds is never an implicit MCP default: resolve a Notebook the learner names with list_notebooks."
         }
         let store = try knowledgeStore()
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         var lines = [
             windows.count == 1
                 ? "One ForeverLM window is open. What it holds is never an implicit MCP default: pass notebook_id explicitly to Notebook tools."
@@ -1480,7 +1458,7 @@ extension MCPDataStore {
     }
 
     func formatAppContext(sourceIDs: [String], heading: String, maxCharsPerSource: Int? = nil) throws -> String {
-        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs()
         let ids = sanitizedSourceIDs(sourceIDs).filter { !excludedSourceIDs.contains($0) }
         guard !ids.isEmpty else { return "\(heading):\n- No sources." }
 

@@ -47,7 +47,7 @@ enum SourceLevelsError: LocalizedError, Equatable {
     /// The model's answer was not the JSON asked for, or held no gist.
     case unreadableAnswer(String)
     case notInLibrary(String)
-    case keptFromAI
+    case offScreen
 
     var errorDescription: String? {
         switch self {
@@ -61,8 +61,8 @@ enum SourceLevelsError: LocalizedError, Equatable {
             return "The model's answer could not be read as levels (\(detail)). Try again, or choose another Background text model."
         case .notInLibrary(let id):
             return "No library source answers to \(id)."
-        case .keptFromAI:
-            return "This source is kept from AI in Settings, so no levels are written for it."
+        case .offScreen:
+            return "This source is off screen while screen record mode is on, so no levels are written for it."
         }
     }
 
@@ -795,8 +795,8 @@ enum SourceLevelsWriter {
         guard let article = try await storage.loadSourceWithoutContent(sourceID) else {
             throw SourceLevelsError.notInLibrary(sourceID)
         }
-        let excluded = try await storage.knowledgeSearchExcludedSourceIDs(includeArchived: true)
-        guard !KnowledgeStore.isBlockedFromOpening(sourceID, excluded: excluded) else { throw SourceLevelsError.keptFromAI }
+        let excluded = try await storage.knowledgeSearchExcludedSourceIDs()
+        guard !KnowledgeStore.isBlockedFromOpening(sourceID, excluded: excluded) else { throw SourceLevelsError.offScreen }
         let text = await storage.loadSourceContent(sourceID) ?? ""
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw SourceLevelsError.noText(article.title)

@@ -405,9 +405,7 @@ struct TextbookReadingTests {
         #expect(request.courseTitle == "Mitochondrial Bioenergetics")
         #expect(request.lectures.map(\.title) == ["Ion transport", "Respirometry"])
         #expect(request.context.aboutYou == "A physicist new to biology.")
-        if !StudioSidebarTab.excludedKnowledgeTabs().contains(.videos) {
-            #expect(request.lectures[0].material.contains("adenine nucleotide translocator"))
-        }
+        #expect(request.lectures[0].material.contains("adenine nucleotide translocator"))
         let message = AIService.textbookReadingUserMessage(request)
         #expect(message.contains("Where they are coming from, in their words: A physicist new to biology."))
         #expect(message.contains("c8s2 8.2 The Principal Mitochondrial Transport Protein Family"))

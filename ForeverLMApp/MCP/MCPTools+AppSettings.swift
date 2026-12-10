@@ -176,7 +176,7 @@ extension MCPDataStore {
     /// Panes with a pair of their own; `get_app_settings` points at them so a
     /// caller never concludes a pane is unreachable.
     static let dedicatedSettingsTools: [[String: String]] = [
-        ["pane": "Sources › Search & AI", "read": "get_source_settings", "write": "set_source_settings"],
+        ["pane": "The Studio tab bar's pinned source families", "read": "get_source_settings", "write": "set_source_settings"],
         ["pane": "Learning › Day", "read": "get_day_settings", "write": "set_day_settings"],
         ["pane": "Background › Memory review", "read": "get_memory_review_settings", "write": "set_memory_review_settings"],
         ["pane": "Background › Models (Text-only, Multimodal, Tasks), a card's ⋯ for its host; Data & Privacy", "read": "get_ai_task_settings", "write": "set_ai_task_settings"],

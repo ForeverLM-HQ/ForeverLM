@@ -31,7 +31,7 @@ extension MCPDataStore {
             throw MCPError.notFound("No Goal, Notebook or Idea with id \(homeID) is in the library. Use list_goals, list_notebooks or list_ideas; if the aim is none of these yet, create it first — create_idea when it has no date, create_learning_goal when it has one.")
         }
         let focus = rawFocus.flatMap { ResearchDirection.normalizedText($0, limit: 1_000) }
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         let formatter = KnowledgeStore.iso8601Formatter
 
         var home: [String: Any] = ["kind": homeKind.rawValue, "id": homeID]
@@ -211,7 +211,7 @@ extension MCPDataStore {
             throw MCPError.invalidInput(error.localizedDescription)
         }
         let store = try knowledgeStore()
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         let works: [[String: Any]] = try result.works.map { work in
             var row: [String: Any] = ["title": work.title]
             if let authors = work.authors { row["authors"] = authors }
@@ -344,7 +344,7 @@ extension MCPDataStore {
             throw MCPError.notFound("No Goal, Notebook or Idea with id \(homeID) is in the library.")
         }
         let directions = try store.loadResearchDirections(homeID: homeID, statuses: statuses)
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         let formatter = KnowledgeStore.iso8601Formatter
         var homeTitles: [String: String?] = [:]
         func homeTitle(_ direction: ResearchDirection) throws -> String? {

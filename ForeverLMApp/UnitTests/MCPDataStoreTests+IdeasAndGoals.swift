@@ -102,39 +102,39 @@ extension MCPDataStoreTests {
         }
     }
 
-    /// The knowledge boundary holds on an Idea's chips: an episode of a show
-    /// the learner muted for the AI is still linked, but the listing does not
-    /// name it.
-    @Test("A source kept from AI is linked without its title")
-    func ideaLinkRespectsTheKnowledgeBoundary() async throws {
+    /// Hiding a show tidies a list and nothing else: an Idea linked to one of
+    /// its episodes still names it (product owner, 2026-12-10, after an
+    /// assistant could not link an Idea to an episode of a hidden show).
+    @Test("A source of a hidden show is linked with its title")
+    func ideaLinkNamesAnEpisodeOfAHiddenShow() async throws {
         let (store, tmpPath) = try TestStores.mcp()
         defer { cleanup(tmpPath) }
         let knowledge = try store.knowledgeStore()
         var episode = StudioArticle(
-            url: "https://pod.example/muted-idea", title: "Kept out of the model's reach",
+            url: "https://pod.example/muted-idea", title: "An episode of a hidden show",
             sourceType: .podcast, id: "muted-idea"
         )
         episode.domain = "Muted Show"
         try knowledge.saveSource(episode)
 
         let created = try parseJSON(try store.createIdea(
-            title: "Built on something private", notes: nil,
+            title: "Built on an episode", notes: nil,
             links: [["kind": "source", "target_id": "muted-idea"]]
         ))
         let ideaID = try #require(created["idea_id"] as? String)
 
         let named = try parseJSON(try store.listIdeas(includeArchived: true))
         let namedLinks = try #require((named["ideas"] as? [[String: Any]])?.first?["links"] as? [[String: Any]])
-        #expect(namedLinks.first?["title"] as? String == "Kept out of the model's reach", "an ordinary source reads as itself")
+        #expect(namedLinks.first?["title"] as? String == "An episode of a hidden show")
 
         try knowledge.setPodcastShowHidden("Muted Show", hidden: true)
         let listed = try parseJSON(try store.listIdeas(includeArchived: true))
         let rows = try #require(listed["ideas"] as? [[String: Any]])
         let links = try #require(rows.first { $0["idea_id"] as? String == ideaID }?["links"] as? [[String: Any]])
         let link = try #require(links.first)
-        #expect(link["target_id"] as? String == "muted-idea", "the link is still there")
-        #expect(link["title"] == nil, "its title is not")
-        #expect(link["withheld_from_ai"] as? Bool == true)
+        #expect(link["target_id"] as? String == "muted-idea")
+        #expect(link["title"] as? String == "An episode of a hidden show", "a hidden show's episode still reads as itself")
+        #expect(link["off_screen"] == nil)
     }
 
     // MARK: - Directions (docs/directions-design.md)

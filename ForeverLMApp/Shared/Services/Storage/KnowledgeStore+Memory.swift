@@ -772,8 +772,8 @@ extension KnowledgeStore {
     }
 
     /// The anchor half of every "may this item be asked" query: the item has at
-    /// least one anchor, and every anchor names a source the library has, active
-    /// and not in a hidden collection, inside `sourceIDs` when given. Binds one
+    /// least one anchor, and every anchor names a source the library has, active,
+    /// inside `sourceIDs` when given. Binds one
     /// parameter per id in `sourceIDs`, in order.
     private func reviewableMemoryAnchorPredicate(sourceIDs: [String]?) -> String {
         if let sourceIDs {
@@ -799,7 +799,6 @@ extension KnowledgeStore {
                           FROM source_projection available_source
                           WHERE available_source.id = anchor_unavailable.source_id
                             AND available_source.status = 'active'
-                            AND available_source.is_collection_hidden = 0
                       )
                 )
             """
@@ -819,7 +818,6 @@ extension KnowledgeStore {
                           FROM source_projection available_source
                           WHERE available_source.id = anchor_missing.source_id
                             AND available_source.status = 'active'
-                            AND available_source.is_collection_hidden = 0
                       )
                 )
             """

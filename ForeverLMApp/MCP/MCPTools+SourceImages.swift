@@ -58,7 +58,7 @@ extension MCPDataStore {
         guard let resolvedID = try await notebookFileStorage.resolveSourceID(forLinkToken: requestedID) else {
             return .notFound
         }
-        let excluded = try await notebookFileStorage.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try await notebookFileStorage.knowledgeSearchExcludedSourceIDs()
         guard !KnowledgeStore.isBlockedFromOpening(resolvedID, excluded: excluded) else { return .excluded }
         guard let article = try await notebookFileStorage.loadPersistedSources(ids: [resolvedID]).first else {
             return .notFound
@@ -67,7 +67,7 @@ extension MCPDataStore {
     }
 
     private static let excludedSourceMessage =
-        "Error: this source is excluded from knowledge search and AI in ForeverLM Settings › Sources. Include its source family there before showing its pictures."
+        "Error: this source is off screen while screen record mode is on; turn screen record mode off to show its pictures."
 
     private static func requestedID(from arguments: [String: Any]) -> String? {
         let value = (arguments["source_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)

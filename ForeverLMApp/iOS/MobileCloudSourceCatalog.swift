@@ -420,13 +420,11 @@ actor MobileCloudSourceCatalog {
                 sourceType: source.sourceType,
                 dateAdded: source.dateAdded,
                 readAt: source.readAt,
-                // Hiding one source is a list state, not a knowledge state, so
-                // it stays reviewable; a hidden show or channel mutes its
-                // episodes for the review as well.
+                // Hiding a source, a show or a channel is a list state, not a
+                // knowledge state, so it stays reviewable.
                 // An audio overview's script retells its notebook's sources,
                 // which are what is reviewed (the Mac's `cohortCandidates`).
                 isAvailable: !source.isArchived
-                    && !MobileSourceVisibility.isCollectionHidden(source, collections: collections)
                     && source.state == "ready"
                     && !TextToSpeechPreparationPolicy.isAudioOverviewScript(url: source.url ?? ""),
                 wordCount: source.wordCount,
@@ -504,14 +502,13 @@ actor MobileCloudSourceCatalog {
         )
     }
 
-    /// The library sources a card may stand on here: listed, not archived,
-    /// and not an episode of a hidden show or channel. A source hidden by
-    /// itself stays reviewable.
+    /// The library sources a card may stand on here: listed and not archived.
+    /// A hidden source, show or channel stays reviewable.
     private static func availableSourceIDs(in inputs: MemoryInputs) -> Set<String> {
         Set(
             inputs.sources
                 .filter(Self.isAvailableInMobileLibrary)
-                .filter { !$0.isArchived && !MobileSourceVisibility.isCollectionHidden($0, collections: inputs.collections) }
+                .filter { !$0.isArchived }
                 .map(\.id)
         )
     }

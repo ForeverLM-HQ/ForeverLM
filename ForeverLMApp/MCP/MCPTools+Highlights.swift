@@ -70,7 +70,7 @@ extension MCPDataStore {
             Self.maxHighlightSearchLimit
         )
         let colorFilter = try validatedHighlightColor(color)
-        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try knowledgeStore().knowledgeSearchExcludedSourceIDs()
 
         var conditions: [String] = []
         var params: [Any] = []
@@ -113,8 +113,8 @@ extension MCPDataStore {
             """, params: params)
         }
 
-        // Sources the learner excluded from knowledge search and AI are excluded
-        // here too: their notes are their content. Over-fetch by the exclusion
+        // Sources off screen while recording are excluded here too: their
+        // notes are their content. Over-fetch by the exclusion
         // count above so filtering cannot silently return a short page.
         let visible = rows
             .filter { row in
@@ -414,10 +414,10 @@ extension MCPDataStore {
         guard let resolvedID = try store.resolveSourceID(forLinkToken: trimmed) else {
             throw MCPError.notFound("Source not found: \(trimmed). Search the library again and use the returned source.")
         }
-        let excludedSourceIDs = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try store.knowledgeSearchExcludedSourceIDs()
         guard !KnowledgeStore.isBlockedFromOpening(resolvedID, excluded: excludedSourceIDs) else {
             throw MCPError.invalidInput(
-                "Source is excluded from knowledge search and AI in ForeverLM Settings. Include its source family there before reading or marking it."
+                "Source is off screen while screen record mode is on; turn screen record mode off to read or mark it."
             )
         }
         let title: String = try withDB { db in

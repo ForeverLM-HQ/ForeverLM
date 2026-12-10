@@ -7,7 +7,7 @@ import OSLog
 // this is the half that reads the library and calls the model. Retrieval first:
 // for each card, the other sources' passages nearest its question and answer,
 // from the library's own hybrid search restricted to the sources asked about, so
-// a source kept from AI never gives one. Then one judging call per dozen cards
+// a source off screen while recording never gives one. Then one judging call per dozen cards
 // on the learner's Card Drafting route.
 //
 // Linking is an addition to a card, never a condition of it: a card with no

@@ -1156,7 +1156,7 @@
       "videos.resolution": {"type": "string", "mcp": {"tool": "set_app_setting", "setting": "videos.resolution"}, "doc": "The resolution every scene is filmed at, one the model offers."},
       "studio.hiddenTabs": {"type": "array", "mcp": {"tool": "set_source_settings", "argument": "pinned", "derived": true}, "doc": "Source families taken off the tab bar (StudioSidebarTab raw values)."},
       "studio.tabOrder": {"type": "array", "mcp": {"tool": "set_app_setting", "setting": "sources.tab_order"}, "doc": "The source tab bar's order (strings)."},
-      "studio.excludedKnowledgeSourceTabs": {"type": "array", "mcp": {"tool": "set_source_settings", "argument": "include_in_search_and_ai", "derived": true}, "doc": "Source families left out of search and AI (strings)."},
+      "studio.excludedKnowledgeSourceTabs": {"type": "array", "retired": true, "doc": "Retired 2026-12-10: the source families once left out of search and AI (strings). Nothing in the library is kept from the AI any more, so nothing reads or writes this; kept so the synced row stays known."},
       "studio.centerTabGroups.v1": {"type": "array", "mcp": {"tool": "set_app_setting", "setting": "window.center_tab_groups"}, "doc": "The center pane's tab groups (strings)."},
       "studio.chatOrder": {"type": "array", "mcp": {"tool": "set_app_setting", "setting": "window.chat_order"}, "doc": "The chats' order in the rail (strings)."},
       "studio.expandedPanel": {"type": "string", "mcp": {"tool": "set_app_setting", "setting": "window.expanded_panel"}, "doc": "Which Studio panel is expanded (StudioExpandedPanel); absent is none."},

@@ -889,26 +889,8 @@ struct HideSourcesTests {
 @MainActor
 struct KnowledgeInclusionHidingTests {
 
-    @Test("A source hidden by itself stays in knowledge")
-    func hiddenSourceStaysInKnowledge() async {
-        let vm = makeViewModel()
-        var episode = makeArticle(url: "https://pod.example/ep", title: "Episode", sourceType: .podcast)
-        episode.domain = "Open Show"
-        let paper = makeArticle(url: "https://doi.org/10.1/x", title: "Paper", sourceType: .paper)
-        try? await vm.storage.saveSource(episode)
-        try? await vm.storage.saveSource(paper)
-        vm.articles = [episode, paper]
-
-        await vm.hideSources([episode.id, paper.id])
-
-        #expect(vm.articles.allSatisfy { $0.isHidden })
-        #expect(vm.isSourceIncludedInKnowledge(vm.articles[0]))
-        #expect(vm.isSourceIncludedInKnowledge(vm.articles[1]))
-        #expect(!vm.isSourceCollectionHidden(vm.articles[0]))
-    }
-
-    @Test("An episode of a hidden show leaves knowledge until it is unhidden on its own")
-    func hiddenShowMutesEpisodesExceptOverrides() {
+    @Test("An episode of a hidden show leaves the list until it is unhidden on its own")
+    func hiddenShowHidesEpisodesExceptOverrides() {
         let vm = makeViewModel()
         var muted = makeArticle(url: "https://pod.example/1", title: "Muted", sourceType: .podcast)
         muted.domain = "Muted Show"
@@ -920,15 +902,11 @@ struct KnowledgeInclusionHidingTests {
         vm.hiddenPodcastShows = ["Muted Show"]
         vm.visiblePodcastEpisodeOverrideIDs = [unhidden.id]
 
-        #expect(vm.isSourceCollectionHidden(muted))
-        #expect(!vm.isSourceIncludedInKnowledge(muted))
+        // Hiding tidies the list and nothing else (product owner, 2026-12-10):
+        // the chat, search and every tool still read all three.
         #expect(vm.isSourceHidden(muted))
-
-        #expect(!vm.isSourceCollectionHidden(unhidden))
-        #expect(vm.isSourceIncludedInKnowledge(unhidden))
         #expect(!vm.isSourceHidden(unhidden))
-
-        #expect(vm.isSourceIncludedInKnowledge(other))
+        #expect(!vm.isSourceHidden(other))
     }
 }
 

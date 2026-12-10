@@ -99,7 +99,7 @@ extension MCPDataStore {
             throw MCPError.invalidInput(ReviewSessionManager.sourceNotInLibraryMessage(requested))
         case .excluded:
             throw MCPError.invalidInput(
-                "This source is excluded from knowledge search and AI in ForeverLM Settings › Sources. Include its source family there first."
+                "This source is off screen while screen record mode is on; turn screen record mode off to reach it."
             )
         }
     }
@@ -884,7 +884,7 @@ extension MCPDataStore {
         let citations = walkthrough.steps.flatMap(\.cites)
         guard !citations.isEmpty else { return [:] }
         let store = try knowledgeStore()
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         var held: [String: String] = [:]
         for citation in citations where held[citation.identityKey] == nil {
             var match: String?

@@ -1942,6 +1942,16 @@ On the Mac, Chat can run Python when an answer is a matter of computing: a stati
 - **Kept apart from your Mac.** A script runs in a macOS sandbox: it can write only to its own folder, has no network, and cannot read your Documents, Desktop, Downloads, iCloud Drive, ForeverLM's library, mail, keys or other app data. It starts with a bare environment, so it sees none of your accounts' settings. A script stops after 60 seconds unless Chat asks for longer (five minutes at most), and **Stop** ends it at once. A Mac without the system's sandbox tool runs no code.
 - **Mac only.** The iPhone and Web Studio have no code tool.
 
+## Reading your Mac and GitHub
+
+On the Mac, Chat can work with what is on your disk outside the library, the way a coding assistant does: ask it about a repository in `~/Developer`, a folder of notes or a log file, and it lists the folder, reads the files and searches their text. In a git repository it reads the history too (`log`, `diff`, `show`, `blame`, branches and tags), so "what changed in this project this week?" or "show me this file as it was two commits ago" work. Each read is a step in the reply's "Worked for" line.
+
+- **GitHub as you.** When the [GitHub CLI](https://cli.github.com) (`gh`) is installed and signed in on this Mac, Chat reads GitHub through it: every repository your own account can see, private ones included, with their files, commits, issues, pull requests and CI runs. The GitHub plugin reaches only the repositories the ForeverLM GitHub App is installed on; Chat uses `gh` when the plugin cannot reach one. Install it with `brew install gh` and sign in with `gh auth login` in Terminal.
+- **Changes wait for you.** Chat can also create or edit a file and run a shell command (build a project, run its tests, commit with git), but each one waits on a card above the composer showing the exact command, or the file with the lines removed and added. **Allow** runs it once, **Deny** tells Chat no, and **Allow file changes in this chat** or **Allow commands in this chat** stops asking for that kind until you start a new chat. **Stop** counts as Deny. Its own git and `gh` reads change nothing; a commit or push goes through a command you allow.
+- **Credentials stay out.** SSH and GPG keys, keychains, cloud and GitHub tokens, `.env` files, browser profiles, mail and messages are never read, even when you ask, because a page Chat reads could try to steer it there.
+- **macOS asks first.** The first time Chat reads Documents, Desktop or Downloads, macOS asks whether ForeverLM may; a folder you refuse stays closed until you allow it in System Settings › Privacy & Security.
+- **Mac only.** The iPhone and Web Studio cannot read your disk.
+
 ## Going through a source in the Reader
 
 On the Mac, Chat shows you what it means in the source itself. Ask it to explain a paper's key points, and it opens the paper in the Reader beside the chat, whether the paper is attached to the chat or one it just found in your library. It then outlines the passage its reply is about. An article or a book chapter shown as text is scrolled to the passage, which flashes. Chat takes one place a reply and offers the next, so the page beside the chat is the one being explained. Other places a reply names are citations, and clicking one takes the Reader there. A figure Chat explains is shown under its step in the chat instead ([Figures Chat looks at](#figures-chat-looks-at)); ask where a figure is in the paper and Chat outlines it on its page. The Web Library's chat does the same in the Reader beside it, in a notebook or in your library: it opens the source and marks the passage it is explaining, or opens the PDF at the page a figure is on, though it cannot outline the figure on the page. A citation that quotes a passage opens the Reader there and marks it too. In a window too narrow to show the Reader beside the chat, the chat leaves the Reader closed.
@@ -3761,12 +3771,12 @@ choosing the closest match. `get_mcp_status` says which Mac that is.
 
 ## Settings
 
-Settings › Sources › **Search & AI** in the Mac app, per source family, and whether each family's tab is pinned. **Search & AI** is the knowledge boundary: a family switched off stays in the library but is left out of chat, semantic and keyword search, reviews, and every library tool above. **Tab** is whether the family's tab is pinned to the Studio tab bar; the tab bar pins it, and Settings has no switch for it. Hiding a single source is visual only and is not a setting here. Both tools need the Mac open and connected; the choice syncs to the learner's other devices.
+Whether each source family's tab is pinned to the Studio tab bar. Every family is read by chat, search, reviews and every library tool above: nothing in the library is kept from the AI, and hiding a source, a show or a channel only tidies a list. Both tools need the Mac open and connected; the choice syncs to the learner's other devices.
 
 | Tool | Parameters | Description |
 |---|---|---|
-| `get_source_settings` | — | Every family (`articles`, `papers`, `books`, `courses`, `meetings`, `podcasts`, `youtube`, `x`) with `include_in_search_and_ai`, `pinned` and `can_unpin`, in the learner's tab order. |
-| `set_source_settings` | `family`, `include_in_search_and_ai?`, `pinned?` | Flip one family's switches. Pass one or both. Unpinning the last pinned family is refused: the tab bar keeps at least one. Returns the family's row and `changed`. |
+| `get_source_settings` | — | Every family (`articles`, `papers`, `books`, `courses`, `meetings`, `podcasts`, `youtube`, `x`) with `pinned` and `can_unpin`, in the learner's tab order. |
+| `set_source_settings` | `family`, `pinned` | Pin one family's tab to the tab bar or take it off. Unpinning the last pinned family is refused: the tab bar keeps at least one. Returns the family's row and `changed`. |
 
 Settings › General › **Memory review** in the Mac app. The budget, the day's new cards, background card drafting and its corner card, and the switches follow the account; the hour and the receipts are the Mac's. Both tools need the Mac open and connected.
 
@@ -4326,7 +4336,7 @@ Changing, hiding and removing what is already in the library.
 | `update_source` | `source_id`, `title?`, `author?`, `source_type?`, `journal?`, `published_year?`, `doi?`, `parent_group?`, `content?`, `is_paywalled?` | Change a source's details: title, author, type, a paper's venue, year and DOI, the course, book or series it is filed under, its text, or its paywall mark. |
 | `move_source_type` | `source_id`, `new_type` | Reclassify a source, such as an article that is really a paper. |
 | `set_source_read` | `source_id`, `read?` | The Reader's **Mark as Read** for a web article, paper or video (Mark as Watched for a video); other types are refused. Unread clears the stamp, and a video's watch progress with it. The Schedule's completion is separate (`set_source_completion`). |
-| `set_visibility` | `target`, `source_id?`, `name?`, `hidden?`, `force_visible?` | Hide something from the Studio's lists, or show it again. `target` is `source` (with `source_id`), `podcast_show` or `youtube_channel` (with the show or channel `name`), or `course`, `video_playlist` or `meeting` (with the group's `name`). A hidden source or group stays in chat, search and reviews; a muted show or channel leaves them too. `force_visible`, for a source, shows one episode or video of a muted show or channel, or with false stops showing it. |
+| `set_visibility` | `target`, `source_id?`, `name?`, `hidden?`, `force_visible?` | Hide something from the Studio's lists, or show it again. `target` is `source` (with `source_id`), `podcast_show` or `youtube_channel` (with the show or channel `name`), or `course`, `video_playlist` or `meeting` (with the group's `name`). Hiding is visual only: a hidden source, group, show or channel stays in chat, search, reviews and every tool. `force_visible`, for a source, shows one episode or video of a hidden show or channel in the lists, or with false stops showing it. |
 | `set_source_paywall_status` | `source_id`, `is_paywalled` | Mark an article, paper or unclassified source paywalled, or clear the mark, so the app stops retrying it and offers the paywall recovery options. |
 | `list_source_actions` | `source_id` | What can be done to a source, matching its row's menu; actions that need the screen, such as showing it in Finder, are reported as unavailable here. |
 | `refetch_source_content` | `source_id` | Fetch a source's text again from its address and clear an error. An article is refreshed as **Refresh from Website** does it, and kept only when the site returned at least as much text as the saved copy, so a paywall preview never replaces it; a podcast episode's transcript is fetched from Apple Podcasts again, in the background. |
@@ -4352,9 +4362,9 @@ Changing, hiding and removing what is already in the library.
 
 A podcast episode's transcript comes from Apple Podcasts. These tools match
 episodes, find a transcript on YouTube when Apple has none, and decide which
-shows and channels are seen. A muted show or channel leaves the lists and is
-left out of chat, search, reviews and the library tools, except an episode or
-video shown on its own.
+shows and channels are seen. A hidden show or channel leaves the lists, except
+an episode or video shown on its own, and stays in chat, search, reviews and
+the library tools.
 
 | Tool | Parameters | Description |
 |---|---|---|
@@ -6727,6 +6737,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A site added from a folder can be updated from it.** A site is a copy of the folder's files, so work on the folder afterwards did not show in ForeverLM. **Update from Folder** in the site's header menu reads the folder again and replaces the site's files; ForeverLM remembers the folder on that Mac, so later updates ask nothing. A site added before this asks for its folder once.
 - **ForeverLM stays in the menu bar, so assistants can still reach your library.** Closing the last window or pressing ⌘Q used to take the MCP connection down with the app. Now ForeverLM keeps running behind an ∞ icon in the menu bar, with no Dock icon: its menu says whether assistants can reach your library, opens ForeverLM again, and quits it for good (so does ⌥⌘Q). Turn it off in **Settings → MCP → Keep ForeverLM in the menu bar**, or from any assistant, to have ⌘Q quit as before. Each Mac decides for itself.
 - **The iPhone says it works with the Mac app.** The sign-in screen, the empty library (with a link to get ForeverLM for Mac), the Add Sources sheet and a source that has no text yet now say plainly that ForeverLM on your Mac adds your sources and prepares their text, and that they reach the phone through iCloud.
 - **The iPhone opens straight to Home on a first launch.** The full-screen "Get started while iCloud syncs" page is gone: the library arrives in the background, and the sync line above the player on every screen says how far it is.

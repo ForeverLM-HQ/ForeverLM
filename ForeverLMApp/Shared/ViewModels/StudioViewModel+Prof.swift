@@ -374,7 +374,7 @@ extension StudioViewModel {
         let listed = Set(picks.flatMap(\.sourceIDs))
         let since = Calendar.current.date(byAdding: .day, value: -Prof.addedWindowDays, to: now) ?? now
         briefing.added = articles
-            .filter { $0.dateAdded >= since && !listed.contains($0.id) && !$0.isHidden && $0.archivedAt == nil && isSourceIncludedInKnowledge($0) }
+            .filter { $0.dateAdded >= since && !listed.contains($0.id) && !isSourceHidden($0) && $0.archivedAt == nil }
             .sorted { $0.dateAdded > $1.dateAdded }
             .prefix(Prof.linesPerSection)
             .map { Prof.Briefing.Line(id: $0.id, title: displayTitle(for: $0), note: Prof.addedNote($0.dateAdded, now: now)) }
@@ -777,8 +777,7 @@ extension StudioViewModel {
         let failed = skippingFailed ? Set(AutomaticCardDraftingFailures.recent(now: now).map(\.sourceID)) : []
         var candidates: [ProfDraftCandidate] = []
         for row in coverage.withoutCards where row.dateAdded >= since && !failed.contains(row.id) {
-            guard let article = articlesById[row.id], !article.isHidden, article.archivedAt == nil,
-                  isSourceIncludedInKnowledge(article),
+            guard let article = articlesById[row.id], !isSourceHidden(article), article.archivedAt == nil,
                   !CardDraftingCoordinator.shared.isDrafting(row.id) else { continue }
             if await CardDraftingService.shared.isDrafting(row.id) { continue }
             candidates.append(ProfDraftCandidate(row: row, goal: goalBySource[row.id]))

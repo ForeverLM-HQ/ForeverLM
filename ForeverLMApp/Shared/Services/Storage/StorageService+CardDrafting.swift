@@ -21,14 +21,14 @@ extension StorageService {
     /// Reads `requestedID` for drafting. A team's copy is read as the
     /// learner's own source at its address when they hold one, which is
     /// where its cards are drafted (`saveCardDrafts`). Left out, with the
-    /// reason: a source not in the library, one kept from AI or archived, a
+    /// reason: a source not in the library, one archived or off screen while recording, a
     /// spoken script ForeverLM wrote, and one with no text yet.
     ///
     /// - Parameters:
     ///   - decks: every source's draft deck, read once for the request
     ///     (`loadCardDrafts`).
     ///   - excludedSourceIDs: the knowledge boundary
-    ///     (`knowledgeSearchExcludedSourceIDs(includeArchived: true)`).
+    ///     (`knowledgeSearchExcludedSourceIDs()`).
     ///   - stateDefaults: where generation 1's `cards.state.<deckID>` rows
     ///     are read (`cardDeckStates`; generation 2 reads the Card rows).
     ///   - reach: what of the source drafting may use (`CardDraftingReach`):
@@ -55,10 +55,10 @@ extension StorageService {
             source = ownSource
         }
         guard source.status == .active else {
-            return .skipped(CardDraftingSkip(sourceID: requestedID, title: requested.title, reason: "It is kept from AI or archived."))
+            return .skipped(CardDraftingSkip(sourceID: requestedID, title: requested.title, reason: "It is archived, or off screen while screen record mode is on."))
         }
         guard !excludedSourceIDs.contains(sourceID), !excludedSourceIDs.contains(requestedID) else {
-            return .skipped(CardDraftingSkip(sourceID: requestedID, title: requested.title, reason: "It is kept from AI or archived.", isKeptFromAI: true))
+            return .skipped(CardDraftingSkip(sourceID: requestedID, title: requested.title, reason: "It is archived, or off screen while screen record mode is on.", isOffScreen: true))
         }
         if TextToSpeechPreparationPolicy.isSpokenScript(url: source.url) {
             return .skipped(CardDraftingSkip(sourceID: requestedID, title: requested.title, reason: "It is a spoken script ForeverLM wrote."))
@@ -173,8 +173,8 @@ extension StorageService {
 
     /// The decided cards of a notebook's sources, as exemplars for drafting
     /// the cards of `except`: the same notebook's taste, after a source's
-    /// own. A source kept from AI (`excludedSourceIDs`, the knowledge
-    /// boundary) lends none: its cards are words of it. Nil `notebookID` reads
+    /// own. A source off screen while recording (`excludedSourceIDs`)
+    /// lends none: its cards are words of it. Nil `notebookID` reads
     /// none.
     func cardDraftingNotebookExemplars(
         notebookID: String?,
@@ -264,7 +264,7 @@ extension StorageService {
             deckSourceIDs = Set(decks.compactMap { MemoryCard.sourceID(fromDraftDeckID: $0.id) ?? $0.sourceIDs.first })
             createdToday = AutomaticCardDrafting.decksCreatedToday(decks.map(\.createdAt), now: now, calendar: calendar)
         }
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         let wideChatSourceIDs = AutomaticCardDrafting.wideChatSourceIDs(try store.chatDiscussions(now: now), now: now)
         let cohort = try store.cohortCandidates(now: now).filter { candidate in
             candidate.sourceType != ReviewableChat.sourceType
@@ -346,7 +346,7 @@ extension StorageService {
     }
 
     /// Covered means a draft deck on the source or any Memory item anchored
-    /// on it. Left out: a team's copy, a source kept from AI or archived, a
+    /// on it. Left out: a team's copy, a source archived or off screen while recording, a
     /// spoken script ForeverLM wrote, one still fetching or failed, a
     /// paywalled one, and one with no text.
     func sourcesWithoutCards(now: Date = Date(), calendar: Calendar = .current) throws -> UncoveredSources {
@@ -383,7 +383,7 @@ extension StorageService {
 
     private func readSourceCardCoverage() throws -> SourceCardCoverage {
         let store = try notebookFilesKnowledgeStore()
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         let sources = try store.loadSourcesWithoutContent().filter {
             $0.teamID == nil && $0.status == .active && $0.state == .ready && !$0.hasPaywallMarker
                 && ($0.wordCount.map { $0 > 0 } ?? true)

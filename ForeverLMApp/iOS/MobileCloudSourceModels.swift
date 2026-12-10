@@ -765,29 +765,6 @@ struct MobileCatalogCollections: Equatable, Sendable {
 /// the per-source flag, whole podcast shows (minus per-episode visible
 /// overrides), hidden courses, and hidden meeting series.
 enum MobileSourceVisibility {
-    /// A source whose whole feed is hidden — an episode of a hidden show or a
-    /// video of a hidden channel — with no visible override of its own. These
-    /// leave the memory review too; a source hidden by itself does not, because
-    /// hiding one source is visual only (product owner, 2026-09-11). Mirrors the Mac's
-    /// `isSourceCollectionHidden` and `source_projection.is_collection_hidden`.
-    static func isCollectionHidden(_ source: MobileCloudSource, collections: MobileCatalogCollections) -> Bool {
-        if source.sourceType == "podcast",
-           let show = source.subtitle,
-           collections.hiddenPodcastShowNames.contains(show),
-           !source.visiblePodcastEpisodeOverride {
-            return true
-        }
-        if source.sourceType == "video",
-           let channel = source.subtitle,
-           collections.hiddenYouTubeChannelNames.contains(where: {
-               $0.localizedCaseInsensitiveCompare(channel) == .orderedSame
-           }),
-           !source.visibleYouTubeVideoOverride {
-            return true
-        }
-        return false
-    }
-
     static func isHidden(_ source: MobileCloudSource, collections: MobileCatalogCollections) -> Bool {
         if source.isHidden { return true }
         if source.sourceType == "podcast",

@@ -349,7 +349,7 @@ struct InternalReviewPanelContent: View {
         } else {
             sources = vm.contextSourceArticles
         }
-        return sources.filter { vm.isSourceIncludedInKnowledge($0) }
+        return sources
     }
 
     /// Whether this chat still reads its notebook's ticked sources live: it
@@ -505,10 +505,7 @@ struct InternalReviewPanelContent: View {
     /// count. What the chat has read in stays the "in context" chip's job.
     var notebookSelectionSummary: String? {
         guard let notebook = linkedResearchNotebook else { return nil }
-        let pool = vm.notebookChatPool(notebook).filter { id in
-            guard let article = vm.articlesById[id] else { return false }
-            return vm.isSourceIncludedInKnowledge(article)
-        }
+        let pool = vm.notebookChatPool(notebook).filter { vm.articlesById[$0] != nil }
         let held = Set(reviewSources.map(\.id))
         let inChat = pool.filter(held.contains).count
         guard !pool.isEmpty, inChat < pool.count else { return nil }

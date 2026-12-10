@@ -179,7 +179,7 @@ extension StorageService {
     }
 
     /// The chapters the reading planner may offer, in reading order: active,
-    /// not hidden, and not kept from AI (`knowledgeSearchExcludedSourceIDs`).
+    /// and on screen while recording (`knowledgeSearchExcludedSourceIDs`).
     func textbookChapterSources(bookID: String) throws -> [(sourceID: String, title: String, sortIndex: Int?)] {
         try ensureStoreExists()
         let store = try knowledgeStore()
@@ -187,17 +187,11 @@ extension StorageService {
         return try store.bookChapterSourceIDs(bookID: bookID).filter { !excluded.contains($0.sourceID) }
     }
 
-    /// Sources the learner keeps from AI, which no planner reads.
-    func knowledgeBoundaryExcludedSourceIDs() throws -> Set<String> {
+    /// The sources no ambient search or planner reads: those off screen while
+    /// screen record mode is on (`KnowledgeStore.knowledgeSearchExcludedSourceIDs`).
+    func knowledgeSearchExcludedSourceIDs() throws -> Set<String> {
         try ensureStoreExists()
         return try knowledgeStore().knowledgeSearchExcludedSourceIDs()
-    }
-
-    /// The same boundary with archived sources counted too, as a tool that
-    /// opens one source by id asks it.
-    func knowledgeSearchExcludedSourceIDs(includeArchived: Bool) throws -> Set<String> {
-        try ensureStoreExists()
-        return try knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: includeArchived)
     }
 
     func loadCourseSourceUnits() throws -> [String: SourceUnit] {

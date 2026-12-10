@@ -30,7 +30,6 @@ struct PreferenceKeyAliasTests {
         (Prefs.ReadAloud.openRouterVoice.name, ArticleSpeechSelection.syncedVoiceKey),
         (Prefs.ReadAloud.autoGenerateAllowPaidVoices.name, SourceAudioAutomation.paidVoiceConsentPreferenceKey),
         (Prefs.Imaging.drawNotebookCoversAutomatic.name, MacImageGenerationSettings.automaticForNewNotebooksKey),
-        (Prefs.Studio.excludedKnowledgeSourceTabs.name, StudioSidebarTab.knowledgeExclusionPreferenceKey),
         (Prefs.Studio.chatOrder.name, StudioViewModel.chatOrderPreferenceKey),
         (Prefs.Studio.pinnedNotebooks.name, NotebookPins.preferenceKey),
         (Prefs.Studio.integrationTabUnpinDefaultsApplied.name, StudioSidebarTab.integrationUnpinAppliedPreferenceKey),

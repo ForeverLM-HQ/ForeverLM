@@ -9,6 +9,9 @@ extension Prefs {
         /// Studio source participation, layout, and display.
         static let hiddenTabs = AccountKey<[String]?>("studio.hiddenTabs")
         static let tabOrder = AccountKey<[String]?>("studio.tabOrder")
+        /// Retired 2026-12-10 with the "Include in search and AI" switches:
+        /// nothing in the library is kept from the AI, so nothing reads or
+        /// writes it. Kept so the synced row stays known.
         static let excludedKnowledgeSourceTabs = AccountKey<[String]?>("studio.excludedKnowledgeSourceTabs")
         static let centerTabGroups = AccountKey<[String]?>("studio.centerTabGroups.v1")
         static let courseOrder = AccountKey<[String]?>("studio.courseOrder")

@@ -529,7 +529,6 @@ extension InternalReviewPanelContent {
 
     @MainActor
     func startReview(with articles: [StudioArticle], topic: String) async {
-        let articles = articles.filter { vm.isSourceIncludedInKnowledge($0) }
         guard !articles.isEmpty else {
             speech.speak("I could not find readable sources for that review.")
             return

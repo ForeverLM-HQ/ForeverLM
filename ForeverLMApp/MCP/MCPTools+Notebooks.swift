@@ -220,7 +220,7 @@ extension MCPDataStore {
     /// every source the chat discussed (`KnowledgeStore.chatDiscussedSourceIDs`: the one
     /// it was opened on and those its turns link), in the order it took them up, then
     /// those it read without linking (`loaded_source_ids`). Each once, not already
-    /// given, active and outside a hidden show or channel (`persistedMCPSourceIDs`).
+    /// given, and active (`persistedMCPSourceIDs`).
     /// None is left out for a cap (product owner, 2026-10-17: "Add every source the chat
     /// linked or read, with no cap"); discovery steers from the first
     /// `companionDiscoverySeedLimit` of them on its own (`runCompanionDiscovery`).
@@ -772,7 +772,7 @@ extension MCPDataStore {
         let stored = NotebookChatContext.stored(next, own: context.own, linked: context.linked)
         context.selection = NotebookChatContext.Selection(excluded: Set(stored.excluded), contextNotebookIDs: Set(stored.contextNotebookIDs))
         await storeNotebookChatSelection(context, notebookID: goal.id)
-        let hidden = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let hidden = try store.knowledgeSearchExcludedSourceIDs()
         let visible = NotebookChatContext.chatPool(own: context.own, linked: context.linked, selection: context.selection)
             .filter { !hidden.contains($0) }
         let inChat = NotebookChatSelection.chatSourceIDs(pool: visible, excluded: context.selection.excluded)
@@ -808,7 +808,7 @@ extension MCPDataStore {
     func listNotebookSources(notebookID: String?) throws -> String {
         let store = try knowledgeStore()
         let goal = try resolveMCPNotebookGoal(notebookID: notebookID, store: store)
-        let hidden = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let hidden = try store.knowledgeSearchExcludedSourceIDs()
         let context = notebookChatContext(goal: goal, store: store)
         let selection = context.selection
         var itemsBySourceID = Dictionary(

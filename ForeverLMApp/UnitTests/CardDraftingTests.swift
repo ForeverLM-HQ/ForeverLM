@@ -944,7 +944,7 @@ struct MakeCardsViewModelTests {
         #expect(vm.pendingReviewChatDraft == nil, "no chat is asked to draft them")
         #expect(vm.toastMessage == "These sources have no text to write a card from")
 
-        #expect(MakeMnemonicReadingSheet.clause("It is kept from AI or archived.") == "it is kept from AI or archived")
+        #expect(MakeMnemonicReadingSheet.clause("It is archived, or off screen while screen record mode is on.") == "it is archived, or off screen while screen record mode is on")
         #expect(MakeMnemonicReadingSheet.clause("It is a spoken script ForeverLM wrote.") == "it is a spoken script ForeverLM wrote")
     }
 }

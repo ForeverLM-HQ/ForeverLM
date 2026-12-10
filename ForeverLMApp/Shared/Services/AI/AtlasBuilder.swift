@@ -319,8 +319,8 @@ enum AtlasBuilder {
 
     /// Up to `sourceLimit` sources for `query` (the scope's first, ranked,
     /// then the rest of the scope, then the whole library), and their best
-    /// passages, read from the stored text. The knowledge policy's
-    /// exclusions (kept from AI, hidden, off screen while recording) apply.
+    /// passages, read from the stored text. Sources off screen
+    /// while recording are left out.
     static func retrieve(
         query: String,
         scopeSourceIDs: [String],
@@ -354,7 +354,7 @@ enum AtlasBuilder {
                 restrictedTo: Set(scopeSourceIDs)
             )
             take(hits.map(\.sourceId))
-            let excluded = try await storage.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+            let excluded = try await storage.knowledgeSearchExcludedSourceIDs()
             take(scopeSourceIDs.filter { !excluded.contains($0) })
         }
         if chosen.count < sourceLimit {

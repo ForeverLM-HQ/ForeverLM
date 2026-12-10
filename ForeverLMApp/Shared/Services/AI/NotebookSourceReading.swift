@@ -114,7 +114,7 @@ enum NotebookSourceLoader {
     // MARK: Load
 
     /// Reads the notebook and every selected source's text and ideas. Sources
-    /// with no text, spoken scripts, and sources kept from AI are set aside
+    /// with no text, spoken scripts, and sources off screen while recording are set aside
     /// with the reason. `sourceIDs` must all be the notebook's own; a caller
     /// may name any source the notebook holds, ticked or not.
     static func load(
@@ -138,7 +138,7 @@ enum NotebookSourceLoader {
             selected = tickedSourceIDs(pool: pool, notebookID: notebookID)
         }
 
-        let excluded = try await storage.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try await storage.knowledgeSearchExcludedSourceIDs()
         var candidates: [NotebookSourceSet.Candidate] = []
         var skipped: [NotebookSourceSet.Skipped] = []
         let ideasBySource = try await storage.loadSourceIdeas(sourceIDs: selected)
@@ -153,7 +153,7 @@ enum NotebookSourceLoader {
                 continue
             }
             if excluded.contains(id) {
-                skipped.append(.init(sourceID: id, title: source.title, reason: "It is kept from AI or archived."))
+                skipped.append(.init(sourceID: id, title: source.title, reason: "It is archived, or off screen while screen record mode is on."))
                 continue
             }
             // The text as stored is what idea extraction hashed; only the

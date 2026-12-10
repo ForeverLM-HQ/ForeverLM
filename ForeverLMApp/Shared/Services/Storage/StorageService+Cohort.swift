@@ -205,7 +205,7 @@ extension StorageService {
             notebooksBySource: notebooks,
             titles: try store.visibleSourceTitles(sourceIDs: inAnotherNotebook),
             ideasBySource: try store.loadSourceIdeas(sourceIDs: inAnotherNotebook),
-            excluded: try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+            excluded: try store.knowledgeSearchExcludedSourceIDs()
         )
     }
 

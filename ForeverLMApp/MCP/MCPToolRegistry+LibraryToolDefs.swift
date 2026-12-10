@@ -307,20 +307,19 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "get_source_settings",
-                description: "Read Settings › Sources: for every source family (articles, papers, books, courses, meetings, podcasts, youtube, x) whether it takes part in search and AI — chat, semantic and keyword search, reviews and the MCP library tools — and whether its tab is pinned to the Studio tab bar, in the learner's tab order. This is the per-family knowledge boundary; hiding a single source is visual only and is not part of it.",
+                description: "Read the Studio tab bar's source families (articles, papers, books, courses, meetings, podcasts, youtube, x): whether each family's tab is pinned, in the learner's tab order. Every family is read by chat, search, reviews and the MCP library tools; nothing in the library is kept from the AI, and hiding a source, a show or a channel only tidies a list.",
                 inputSchema: ["type": "object", "properties": [:] as [String: Any], "required": [] as [String]]
             ),
             MCPToolDef(
                 name: "set_source_settings",
-                description: "Change Settings › Sources for one source family, exactly as flipping its switches in the pane does. include_in_search_and_ai decides whether the family is part of what chat, search, reviews and the MCP library tools may draw on — false keeps a whole family away from the AI while its sources stay in the library and its tab stays pinnable. pinned puts the family's tab on the Studio tab bar or takes it off; the bar keeps at least one pinned family, so unpinning the last one is refused. Pass one switch or both. The choice follows the learner's account to their other devices.",
+                description: "Pin a source family's tab to the Studio tab bar or take it off, exactly as the tab bar does. The bar keeps at least one pinned family, so unpinning the last one is refused. The choice follows the learner's account to their other devices.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
                         "family": ["type": "string", "enum": MCPDataStore.sourceFamilyIDs, "description": "The source family, as get_source_settings lists it."],
-                        "include_in_search_and_ai": ["type": "boolean", "description": "true: the family takes part in search, chat, reviews and the MCP library tools. false: it is left out of all of them."],
                         "pinned": ["type": "boolean", "description": "true: the family's tab is on the Studio tab bar. false: it is taken off the bar; refused for the last pinned family."],
                     ],
-                    "required": ["family"],
+                    "required": ["family", "pinned"],
                 ]
             ),
             MCPToolDef(

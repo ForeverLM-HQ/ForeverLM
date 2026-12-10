@@ -56,9 +56,9 @@ struct MnemonicReadingSkip: Equatable, Sendable {
     let sourceID: String
     let title: String
     let reason: String
-    /// Kept from AI or archived: the app's sheet names it, an assistant hears
+    /// Off screen while recording: the app's sheet names it, an assistant hears
     /// only its id (as `CardDraftingSkip`).
-    var isKeptFromAI = false
+    var isOffScreen = false
 }
 
 /// Everything a request reads before anything is planned or spent.
@@ -592,10 +592,10 @@ enum MnemonicReadingWriter {
 
     /// Reads every source the request names, in its order, with the reading
     /// it writes into when it names one. A source left out says why: not in
-    /// the library, kept from AI or archived, a spoken script ForeverLM
+    /// the library, archived or off screen while recording, a spoken script ForeverLM
     /// wrote, no text yet. Writes nothing.
     static func load(_ request: MnemonicReadingRequest, storage: StorageService) async throws -> MnemonicReadingMaterials {
-        let excluded = try await storage.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try await storage.knowledgeSearchExcludedSourceIDs()
         var existing: MnemonicReading?
         var existingTitle: String?
         if let readingID = request.readingID {
@@ -619,7 +619,7 @@ enum MnemonicReadingWriter {
             }
             if excluded.contains(id) {
                 // Its title never names the reading, which an assistant reads.
-                skipped.append(MnemonicReadingSkip(sourceID: id, title: article.title, reason: "It is kept from AI or archived.", isKeptFromAI: true))
+                skipped.append(MnemonicReadingSkip(sourceID: id, title: article.title, reason: "It is archived, or off screen while screen record mode is on.", isOffScreen: true))
                 continue
             }
             articles.append(article)

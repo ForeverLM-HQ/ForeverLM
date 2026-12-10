@@ -301,7 +301,7 @@ extension StudioViewModel {
                 activities: activities,
                 chatSources: chatSources,
                 highlightCounts: marks.mapValues(\.count),
-                isEligible: { id in articlesById[id].map(isSourceIncludedInKnowledge) ?? false },
+                isEligible: { id in articlesById[id] != nil },
                 title: { id in articlesById[id]?.title ?? "" }
             )
             guard !ranked.sources.isEmpty else { continue }
@@ -373,7 +373,7 @@ extension StudioViewModel {
         guard let yesterday = calendar.date(byAdding: .day, value: -1, to: today) else { return [] }
         func eligible(_ id: String) -> Bool {
             guard let article = articlesById[id] else { return false }
-            return isSourceIncludedInKnowledge(article) && !TeachBack.isFrontOrBackMatter(article.title)
+            return !TeachBack.isFrontOrBackMatter(article.title)
         }
         var inputs = MorningPickRule.Inputs()
         // What was taken in since yesterday, the sources with passages marked

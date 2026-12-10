@@ -353,7 +353,6 @@ extension InternalReviewPanelContent {
             let articles = pending.cohort.sources
                 .map(\.sourceID)
                 .compactMap { vm.articlesById[$0] }
-                .filter { vm.isSourceIncludedInKnowledge($0) }
             await manager.startMemoryReview(pending, articles: articles)
             await vm.loadReviewSessionLinks()
             return
@@ -483,7 +482,6 @@ extension InternalReviewPanelContent {
             vm.pendingCompanionReview = nil
             let articles = pending.sourceIDs
                 .compactMap { vm.articlesById[$0] }
-                .filter { vm.isSourceIncludedInKnowledge($0) }
             guard !articles.isEmpty else { return }
             guard !manager.isSearching, !manager.isGenerating else { return }
             if manager.sessionActive || !manager.chatMessages.isEmpty {
@@ -598,7 +596,7 @@ extension InternalReviewPanelContent {
     @MainActor
     func openSessionFromHistory(_ session: ReviewSessionRecord) async {
         guard session.isLocalMCPSession else { return }
-        let sources = vm.linkedSources(for: session).filter { vm.isSourceIncludedInKnowledge($0) }
+        let sources = vm.linkedSources(for: session)
         if acceptsGlobalNavigationRequests {
             readsNotebookTicksLive = false
             vm.setContextSources(session.sourceIDs)

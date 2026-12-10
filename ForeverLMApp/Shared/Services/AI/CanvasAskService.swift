@@ -328,7 +328,7 @@ enum CanvasAskService {
 
     /// A Bridge's candidates: the library's best matches for the cards' words,
     /// leaving out the asked sources, their Ideas' evidence, what the learner
-    /// set aside, what is kept from AI, and anything the Canvas cannot draw.
+    /// set aside, what is off screen while recording, and anything the Canvas cannot draw.
     private static func addCandidates(
         to context: inout Context,
         snapshot: Snapshot,
@@ -342,7 +342,7 @@ enum CanvasAskService {
             guard let item = KnowledgeMap.ItemRef(ref), item.kind == .source else { return nil }
             return item.id
         })
-        let keptFromAI = try await storage.knowledgeBoundaryExcludedSourceIDs()
+        let offScreen = try await storage.knowledgeSearchExcludedSourceIDs()
         let hits = await storage.searchSources(
             queryText: query,
             queryVector: vector,
@@ -353,7 +353,7 @@ enum CanvasAskService {
         for hit in hits where picked.count < maximumCandidates {
             let id = hit.sourceId
             guard !asked.contains(id), !evidence.contains(id), !snapshot.setAsideSourceIDs.contains(id),
-                  !keptFromAI.contains(id), snapshot.nodes[KnowledgeMap.ItemRef(kind: .source, id: id).description] != nil,
+                  !offScreen.contains(id), snapshot.nodes[KnowledgeMap.ItemRef(kind: .source, id: id).description] != nil,
                   seen.insert(id).inserted else { continue }
             picked.append((id, hit.bestChunkId))
         }

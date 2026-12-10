@@ -40,7 +40,7 @@ extension MCPDataStore {
         // Every source first: an id the library does not hold refuses the
         // whole call, before anything is written.
         let store = try knowledgeStore()
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         var sources: [String: StudioArticle] = [:]
         var unknown: [String] = []
         for entry in rawCards {
@@ -227,8 +227,8 @@ extension MCPDataStore {
     }
 
     /// A card's sources as an assistant reads them: each with its title and
-    /// the passage the card stands on there. A source kept from AI is left
-    /// out, with its passage.
+    /// the passage the card stands on there. A source off screen while
+    /// recording is left out, with its passage.
     static func cardSourcesPayload(
         _ links: [CardSourceLink],
         titles: [String: String],
@@ -346,7 +346,7 @@ extension MCPDataStore {
             scope = nil
         }
         let onlySource = Self.trimmedOrNil(sourceID)
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         let snapshot = try await notebookFileStorage.memoryCardReviewSnapshot(
             now: Date(),
             budgetMinutes: nil,
@@ -481,7 +481,7 @@ extension MCPDataStore {
         notebookID: String?
     ) async throws -> String {
         let store = try knowledgeStore()
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         var front: String
         var back: String
         var own: Set<String> = []
@@ -643,7 +643,7 @@ extension MCPDataStore {
         }
 
         let store = try knowledgeStore()
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         let snapshot = try await notebookFileStorage.memoryCardReviewSnapshot(
             now: Date(),
             budgetMinutes: nil,
@@ -766,7 +766,7 @@ extension MCPDataStore {
             includesToCheck: false,
             stateDefaults: cardStateDefaults
         )
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         let defaults = cardStateDefaults
         var dealt: [(entry: MemoryCardQueue.Entry, card: MemoryCardSitting.Card)] = []
         for entry in snapshot.today.entries where !entry.item.sources.contains(where: { excluded.contains($0.sourceID) }) {
@@ -1001,7 +1001,7 @@ extension MCPDataStore {
                 "\(item.id) is a memory item with no card to ask. memory_review lists such items, and end_review_session records their answers."
             )
         }
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         guard !item.sources.contains(where: { excluded.contains($0.sourceID) }) else {
             throw MCPError.notFound("\(face.cardID) stands on a source the library no longer shows, so it is not asked.")
         }

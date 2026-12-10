@@ -35,7 +35,7 @@ extension MCPDataStore {
             guard !notebook.isArchived else {
                 throw MCPError.invalidInput("Notebook \"\(notebook.title)\" is archived. Restore it with update_notebook before searching for its sources.")
             }
-            let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+            let excluded = try store.knowledgeSearchExcludedSourceIDs()
             let ids: [String]
             if let rawSourceIDs {
                 let wanted = sanitizedSourceIDs(rawSourceIDs)
@@ -135,7 +135,7 @@ extension MCPDataStore {
         store: KnowledgeStore,
         notebook: LearningGoalRecord
     ) throws -> (String) -> [String: Any] {
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         let members = Set(notebook.approvedSourceIDs)
         let teamID = notebook.teamID
         return { url in

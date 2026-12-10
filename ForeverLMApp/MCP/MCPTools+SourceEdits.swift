@@ -237,7 +237,7 @@ extension MCPDataStore {
         if article.sourceType == .podcast {
             lines.append("- set_visibility (target podcast_show, name '\(article.domain)'): mute or unmute the show")
             lines.append("- set_podcast_show_import_blocked: stop importing show '\(article.domain)' entirely, or let it back in")
-            lines.append("- set_visibility (target source, force_visible): show this episode while its show is muted")
+            lines.append("- set_visibility (target source, force_visible): show this episode in the lists while its show is hidden")
         }
 
         if article.sourceType == .video {
@@ -248,7 +248,7 @@ extension MCPDataStore {
             lines.append("- scan_video_for_cited_papers: read this video's slides for cited papers (catch-up for videos ingested before slide scanning existed)")
             if article.isYouTubeURL {
                 lines.append("- set_visibility (target youtube_channel, name '\(article.domain)'): mute or unmute the channel")
-                lines.append("- set_visibility (target source, force_visible): show this video while its channel is muted")
+                lines.append("- set_visibility (target source, force_visible): show this video in the lists while its channel is hidden")
             }
         }
 

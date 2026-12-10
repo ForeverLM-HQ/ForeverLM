@@ -432,15 +432,14 @@ extension MCPDataStoreTests {
         #expect(toolNames.contains("forget_source_activity"))
     }
 
-    @Test("get_source_settings and set_source_settings are Settings › Sources")
-    func sourceSettingsToolsDriveTheSourcesPane() async throws {
+    @Test("get_source_settings and set_source_settings pin and unpin the tab bar's source families")
+    func sourceSettingsToolsDriveTheTabBar() async throws {
         let (store, tmpPath) = try TestStores.mcp()
         defer { cleanup(tmpPath) }
         let defaults = UserDefaults.standard
         let hiddenKey = "studio.hiddenTabs"
-        let knowledgeKey = StudioSidebarTab.knowledgeExclusionPreferenceKey
         let autoUnpinnedKey = StudioSidebarTab.autoUnpinnedIntegrationTabsPreferenceKey
-        let keys = [hiddenKey, knowledgeKey, autoUnpinnedKey, "studio.tabOrder"]
+        let keys = [hiddenKey, autoUnpinnedKey, "studio.tabOrder"]
         let prior = keys.map { ($0, defaults.object(forKey: $0)) }
         defer {
             for (key, value) in prior {
@@ -449,7 +448,7 @@ extension MCPDataStoreTests {
         }
         for key in keys { defaults.removeObject(forKey: key) }
         // A library as Studio leaves a new one: the integration tabs off the
-        // bar by Studio's own hand, everything in knowledge.
+        // bar by Studio's own hand.
         defaults.set(["Meetings", "X"], forKey: hiddenKey)
         defaults.set(["Meetings", "X"], forKey: autoUnpinnedKey)
 
@@ -459,63 +458,42 @@ extension MCPDataStoreTests {
             return Dictionary(uniqueKeysWithValues: families.map { ($0["family"] as! String, $0) })
         }
 
-        // Read: one row per family, both switches as the pane shows them.
+        // Read: one row per family, pinned as the tab bar shows it.
         let initial = try rows(try store.getSourceSettings())
         #expect(initial.count == StudioSidebarTab.allCases.count)
-        #expect(initial["podcasts"]?["include_in_search_and_ai"] as? Bool == true)
+        #expect(initial["podcasts"]?["include_in_search_and_ai"] == nil, "nothing in the library is kept from the AI")
         #expect(initial["podcasts"]?["pinned"] as? Bool == true)
         #expect(initial["meetings"]?["pinned"] as? Bool == false)
         #expect(initial["youtube"]?["label"] as? String == "YouTube")
 
-        // Search & AI off for podcasts: the knowledge boundary every library
-        // tool draws now excludes a podcast episode, and nothing else moved.
-        let kstore = try store.knowledgeStore()
-        try Self.seedReadySource(kstore, id: "ep-1", url: "https://pod.example/ep1", title: "Episode 1", sourceType: .podcast)
-        try Self.seedReadySource(kstore, id: "web-1", url: "https://example.org/mito", title: "Mitochondria explained", sourceType: .article)
-        let excluded = try await store.setSourceSettings(family: "podcasts", includeInSearchAndAI: false, pinned: nil)
-        let excludedJSON = try #require(try JSONSerialization.jsonObject(with: Data(excluded.utf8)) as? [String: Any])
-        #expect(excludedJSON["updated"] as? Bool == true)
-        #expect(excludedJSON["include_in_search_and_ai"] as? Bool == false)
-        #expect(excludedJSON["pinned"] as? Bool == true)
-        #expect(defaults.stringArray(forKey: knowledgeKey) == ["Podcasts"])
-        let boundary = try kstore.knowledgeSearchExcludedSourceIDs(includeArchived: true)
-        #expect(boundary.contains("ep-1"))
-        #expect(!boundary.contains("web-1"))
-        #expect(defaults.stringArray(forKey: hiddenKey) == ["Meetings", "X"])
-
-        // Back on, by the label the pane shows rather than the id.
-        _ = try await store.setSourceSettings(family: "Podcasts", includeInSearchAndAI: true, pinned: nil)
-        #expect(defaults.stringArray(forKey: knowledgeKey) == [])
-        #expect(try kstore.knowledgeSearchExcludedSourceIDs(includeArchived: true).isEmpty)
-
         // Pin Meetings back: the tab leaves the hidden set, and Studio's record
         // that the unpin was its own is dropped, exactly as showTab does.
-        _ = try await store.setSourceSettings(family: "meetings", includeInSearchAndAI: nil, pinned: true)
+        _ = try await store.setSourceSettings(family: "meetings", pinned: true)
         #expect(defaults.stringArray(forKey: hiddenKey) == ["X"])
         #expect(defaults.stringArray(forKey: autoUnpinnedKey) == ["X"])
 
         // Unpin YouTube, by its pre-rename stored name.
-        _ = try await store.setSourceSettings(family: "Videos", includeInSearchAndAI: nil, pinned: false)
+        _ = try await store.setSourceSettings(family: "Videos", pinned: false)
         #expect(defaults.stringArray(forKey: hiddenKey) == ["X", "YouTube"])
 
         // A no-op write reports nothing changed and writes nothing.
-        let same = try await store.setSourceSettings(family: "youtube", includeInSearchAndAI: nil, pinned: false)
+        let same = try await store.setSourceSettings(family: "youtube", pinned: false)
         let sameJSON = try #require(try JSONSerialization.jsonObject(with: Data(same.utf8)) as? [String: Any])
         #expect(sameJSON["updated"] as? Bool == false)
 
         // The tab bar keeps at least one pinned family.
         defaults.set(StudioSidebarTab.allCases.filter { $0 != .papers }.map(\.rawValue), forKey: hiddenKey)
         await #expect(throws: MCPError.self) {
-            _ = try await store.setSourceSettings(family: "papers", includeInSearchAndAI: nil, pinned: false)
+            _ = try await store.setSourceSettings(family: "papers", pinned: false)
         }
         #expect(try rows(try store.getSourceSettings())["papers"]?["can_unpin"] as? Bool == false)
 
         // Unknown family, and a call that changes nothing, are refused.
         await #expect(throws: MCPError.self) {
-            _ = try await store.setSourceSettings(family: "slack", includeInSearchAndAI: false, pinned: nil)
+            _ = try await store.setSourceSettings(family: "slack", pinned: true)
         }
         await #expect(throws: MCPError.self) {
-            _ = try await store.setSourceSettings(family: "papers", includeInSearchAndAI: nil, pinned: nil)
+            _ = try await store.setSourceSettings(family: "papers", pinned: nil)
         }
 
         // Registered, and the schema's family enum is the reader's ids.

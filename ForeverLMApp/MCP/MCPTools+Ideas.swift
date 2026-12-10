@@ -34,7 +34,7 @@ extension MCPDataStore {
                 notebookIDs: screenRecordNotebookIDs(linkedTo: NotebookMembership.filingNotebookIDs(of: idea), parents: parents)
             )
         }
-        let excludedSourceIDs = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try store.knowledgeSearchExcludedSourceIDs()
         let formatter = KnowledgeStore.iso8601Formatter
 
         let rows: [[String: Any]] = try ideas.map { idea in
@@ -269,8 +269,8 @@ extension MCPDataStore {
     }
 
     /// One link as the listing reports it: its kind, what it points at, and
-    /// that record's title when this library still holds it and the learner
-    /// has not kept it from AI.
+    /// that record's title when this library still holds it and it is not
+    /// off screen while recording.
     private func ideaLinkPayload(
         _ link: IdeaLink,
         store: KnowledgeStore,
@@ -285,7 +285,7 @@ extension MCPDataStore {
         switch link.kind {
         case .source:
             if excludedSourceIDs.contains(link.targetID) {
-                payload["withheld_from_ai"] = true
+                payload["off_screen"] = true
             } else if let source = try store.loadSourceForSync(link.targetID) {
                 payload["title"] = source.title
                 payload["source_type"] = source.sourceType.rawValue

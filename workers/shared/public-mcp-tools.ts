@@ -692,8 +692,8 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // that predates the tool — an additive tool must not break older clients.
   "search_sources_keyword",
   // Listing a show's episodes or an author's papers reads the Mac's own
-  // source metadata, hidden shows and AI-excluded families already dropped;
-  // the hosted account has no copy of that boundary to filter with.
+  // source metadata, inside its screen record boundary; the hosted account
+  // has no copy of that boundary to filter with.
   "list_shows",
   "filter_sources",
   // The paywall mark and the journal each paper was read with are the Mac's

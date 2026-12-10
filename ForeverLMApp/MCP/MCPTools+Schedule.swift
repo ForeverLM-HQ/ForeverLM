@@ -1146,7 +1146,7 @@ extension MCPDataStore {
             ? requestedLimit
             : min(requestedLimit + excludedSourceIDs.count, 400)
         if showScope != nil, restrictedSourceIDs?.isEmpty != false {
-            return "No searchable source of \(showScope?.names.map { "'\($0)'" }.joined(separator: " or ") ?? "that show") matches these filters: the show may be hidden, kept from AI in Settings, archived, or outside this Notebook."
+            return "No searchable source of \(showScope?.names.map { "'\($0)'" }.joined(separator: " or ") ?? "that show") matches these filters: the show may be archived, outside this Notebook, or off screen while screen record mode is on."
         }
         let ranked: [SourceSearchHit]
         if trimmedQuery.isEmpty {
@@ -1411,7 +1411,7 @@ extension MCPDataStore {
         if let showScope {
             restrictedSourceIDs = restrictedSourceIDs.map { $0.intersection(showScope.sourceIDs) } ?? showScope.sourceIDs
             guard restrictedSourceIDs?.isEmpty == false else {
-                return "No source of \(showScope.names.joined(separator: " or ")) is searchable here: the show is hidden, kept from AI in Settings, or outside this Notebook."
+                return "No source of \(showScope.names.joined(separator: " or ")) is searchable here: the show is outside this Notebook, or off screen while screen record mode is on."
             }
         }
         var namedSourceIDs: [String] = []
@@ -1439,7 +1439,7 @@ extension MCPDataStore {
         // families the learner keeps away from AI in Settings are not part of
         // the sweep. Hidden sources are (hiding is visual only); archived
         // sources are already out by status.
-        let excludedSourceIDs = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excludedSourceIDs = try store.knowledgeSearchExcludedSourceIDs()
         let (matches, truncated) = try store.sourcesContainingKeywords(
             terms,
             matchAll: matchAll,

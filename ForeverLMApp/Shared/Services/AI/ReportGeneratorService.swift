@@ -212,7 +212,7 @@ enum ReportGenerationError: LocalizedError, Equatable {
     case subjectNotInNotebook(String)
     case subjectHasNoText(String)
     /// The source named as the feedback's document was set aside when the
-    /// notebook was read, with the reason (no text yet, kept from AI).
+    /// notebook was read, with the reason (no text yet, off screen while recording).
     case subjectSetAside(title: String, reason: String)
     /// The document a feedback report is about does not fit the window
     /// whole; it is the one thing the writer must read whole.

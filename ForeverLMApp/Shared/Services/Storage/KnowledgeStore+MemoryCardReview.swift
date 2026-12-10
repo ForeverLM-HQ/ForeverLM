@@ -257,7 +257,7 @@ extension KnowledgeStore {
     }
 
     /// Which of `sourceIDs` a draft deck's cards may be offered for: sources
-    /// in the library (active, not hidden with their collection) and, in
+    /// in the library (active) and, in
     /// screen record mode, on screen — what an item's anchors must be for the
     /// item to be dealt (`reviewableMemoryItems`).
     func memoryCardDraftSourcesAvailable(_ sourceIDs: Set<String>) throws -> Set<String> {
@@ -268,7 +268,7 @@ extension KnowledgeStore {
         var available = Set<String>()
         try queryBind("""
             SELECT id FROM source_projection
-            WHERE status = 'active' AND is_collection_hidden = 0 AND id IN (\(placeholders))
+            WHERE status = 'active' AND id IN (\(placeholders))
         """, bind: { statement in
             for (index, id) in ids.enumerated() {
                 self.bind(statement, index + 1, id)

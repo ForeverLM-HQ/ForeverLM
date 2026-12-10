@@ -1252,7 +1252,6 @@ extension InternalReviewPanelContent {
     private func notebookArticlesForGuideChat(_ notebook: LearningGoalRecord, toStart what: String) -> [StudioArticle]? {
         let readable = vm.notebookChatPool(notebook)
             .compactMap { vm.articlesById[$0] }
-            .filter { vm.isSourceIncludedInKnowledge($0) }
         let unticked = vm.notebookChatExclusions[notebook.id] ?? []
         let notebookArticles = readable.filter { !unticked.contains($0.id) }
         guard !notebookArticles.isEmpty else {

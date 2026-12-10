@@ -363,7 +363,7 @@ struct AudioOverviewGeneratorService: Sendable {
 
     /// Reads the notebook and every selected source's text and ideas
     /// (`NotebookSourceLoader.load`). Sources with no text, spoken scripts,
-    /// and sources kept from AI are set aside with the reason. `sourceIDs`
+    /// and sources off screen while recording are set aside with the reason. `sourceIDs`
     /// must all be the notebook's own.
     func load(notebookID: String, sourceIDs: [String]? = nil) async throws -> AudioOverviewNotebook {
         do {

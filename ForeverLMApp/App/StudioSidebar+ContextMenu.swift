@@ -1283,7 +1283,7 @@ extension StudioSidebar {
                 } label: {
                     Label("Hide \(channel)", systemImage: "eye.slash")
                 }
-                .help("Hides every video from this channel and keeps them out of chat, search and reviews. Unhide one video from Hidden Items to bring it back.")
+                .help("Hides every video from this channel in the lists. Chat, search and reviews still read them. Unhide one video from Hidden Items to bring it back.")
             }
         }
 
@@ -1339,7 +1339,7 @@ extension StudioSidebar {
             } label: {
                 Label("Hide \(article.domain)", systemImage: "eye.slash")
             }
-            .help("Hides every episode of this show and keeps them out of chat, search and reviews. Unhide one episode from Hidden Items to bring it back.")
+            .help("Hides every episode of this show in the lists. Chat, search and reviews still read them. Unhide one episode from Hidden Items to bring it back.")
             Button(role: .destructive) {
                 Task { await vm.removeAllFromPodcast(article.domain) }
             } label: {

@@ -2245,8 +2245,6 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
     case videos = "YouTube"
     case xPosts = "X"
 
-    static let knowledgeExclusionPreferenceKey = Prefs.Studio.excludedKnowledgeSourceTabs.name
-
     /// Restores tabs saved before the Videos → YouTube rename, and before the
     /// Google Drive, Read AI and Zoom tabs were folded back into one Meetings
     /// tab. "Courses" names no tab since courses moved to their own pane
@@ -2263,8 +2261,7 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
         return StudioSidebarTab(rawValue: raw)
     }
 
-    /// The source family that owns a record for library-wide search and AI discovery.
-    /// This is intentionally independent of whether that family's tab is pinned.
+    /// The source family a record belongs to: the Sources tab that lists it.
     /// Course material — a generated lesson, a course's own PDF — belongs to no
     /// family: it has no tab, lives on its course's page, and is searched with
     /// the rest of the library (courses-design.md).
@@ -2292,13 +2289,6 @@ enum StudioSidebarTab: String, CaseIterable, Codable {
 
     static func knowledgeTab(for article: StudioArticle) -> StudioSidebarTab? {
         knowledgeTab(sourceType: article.sourceType, url: article.url)
-    }
-
-    static func excludedKnowledgeTabs(in defaults: UserDefaults = .standard) -> Set<StudioSidebarTab> {
-        Set(
-            (defaults.stringArray(forKey: Prefs.Studio.excludedKnowledgeSourceTabs.name) ?? [])
-                .compactMap { fromPersistedRawValue($0) }
-        )
     }
 
     /// Completes a persisted tab order so it names every case exactly once.

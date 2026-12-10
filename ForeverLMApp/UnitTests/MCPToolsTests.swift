@@ -1510,7 +1510,7 @@ struct MCPDataStoreTests {
         #expect(try store.removePluginSources(label: "  ").hasPrefix("Error:"))
     }
 
-    @Test("Knowledge exclusions follow source-family policy; hiding is visual and excludes nothing")
+    @Test("Nothing is kept from AI: a hidden source or a hidden show excludes nothing")
     func knowledgeSearchExcludedSourceIDs() throws {
         let (store, tmpPath) = try TestStores.mcp()
         defer { cleanup(tmpPath) }
@@ -1524,77 +1524,24 @@ struct MCPDataStoreTests {
             sourceType: "meeting",
             discoveryOrigin: DiscoveryOrigin.readAI.rawValue
         )
-        try insertSource(
-            dbPath: dbPath,
-            id: "drive",
-            title: "Drive meeting",
-            content: "meeting notes",
-            sourceType: "meeting",
-            discoveryOrigin: DiscoveryOrigin.googleDriveMeetings.rawValue
-        )
-        try insertSource(
-            dbPath: dbPath,
-            id: "zoom",
-            title: "Zoom recording",
-            content: "recording transcript",
-            sourceType: "meeting",
-            discoveryOrigin: DiscoveryOrigin.zoom.rawValue,
-            url: "https://example.zoom.us/rec/share/abc"
-        )
         try insertSource(dbPath: dbPath, id: "hidden", title: "Hidden", content: "private notes")
 
         let knowledgeStore = try store.knowledgeStore()
         try knowledgeStore.setSourceHidden("hidden", hidden: true)
-        let excluded = try knowledgeStore.knowledgeSearchExcludedSourceIDs(excludedTabs: [.meetings])
 
-        // Meetings is one knowledge family across every provider, so excluding
-        // it excludes the Drive and Zoom sessions as well as the Read AI one.
-        //
-        // This is a deliberate narrowing. The split tabs allowed "exclude Read
-        // AI meetings from AI discovery but keep Drive meetings", because the
-        // exclusion preference is keyed by tab and provider decided the tab.
-        // One tab makes it all-or-nothing. Getting that back means a
-        // provider-level preference of its own, which is the honest shape for a
-        // provider-level policy — not a side effect of which tab a session sat in.
-        #expect(excluded.contains("read-ai"))
-        #expect(excluded.contains("drive"))
-        #expect(excluded.contains("zoom"))
-        // Hiding takes a source off the sources list and nowhere else
-        // (product owner, 2026-09-11): it stays in knowledge.
-        #expect(!excluded.contains("hidden"))
-
-        // And with Meetings included, no provider's meetings are excluded.
-        let meetingsIncluded = try knowledgeStore.knowledgeSearchExcludedSourceIDs(excludedTabs: [.videos])
-        #expect(!meetingsIncluded.contains("read-ai"))
-        #expect(!meetingsIncluded.contains("drive"))
-        #expect(!meetingsIncluded.contains("zoom"))
-        #expect(!meetingsIncluded.contains("hidden"))
-        // And with nothing excluded, nothing is excluded — hidden or not.
-        #expect(try knowledgeStore.knowledgeSearchExcludedSourceIDs(excludedTabs: []).isEmpty)
-
-        // A hidden show is the exception: its episodes are muted for the AI
-        // too, except one the learner unhid on its own. A show that is merely
-        // hidden episode by episode is not.
-        var muted = StudioArticle(url: "https://pod.example/muted-1", title: "Muted episode", sourceType: .podcast, id: "muted-1")
+        // Hiding tidies a list and nothing else (product owner, 2026-12-10:
+        // "hidden just means hidden from view so it doesn't clutter up the
+        // view"). A hidden show's episodes are read like any other.
+        var muted = StudioArticle(url: "https://pod.example/muted-1", title: "Episode of a hidden show", sourceType: .podcast, id: "muted-1")
         muted.domain = "Muted Show"
-        var unhidden = StudioArticle(url: "https://pod.example/muted-2", title: "Unhidden episode", sourceType: .podcast, id: "muted-2")
-        unhidden.domain = "Muted Show"
-        var loose = StudioArticle(url: "https://pod.example/loose", title: "Hidden by itself", sourceType: .podcast, id: "loose-hidden")
-        loose.domain = "Open Show"
-        for episode in [muted, unhidden, loose] {
-            try knowledgeStore.saveSource(episode)
-        }
+        try knowledgeStore.saveSource(muted)
         try knowledgeStore.setPodcastShowHidden("Muted Show", hidden: true)
-        try knowledgeStore.setPodcastEpisodeVisibleOverride("muted-2", visible: true)
-        try knowledgeStore.setSourceHidden("loose-hidden", hidden: true)
-        let mutedShow = try knowledgeStore.knowledgeSearchExcludedSourceIDs(excludedTabs: [])
-        #expect(mutedShow == ["muted-1"])
-        try knowledgeStore.setPodcastShowHidden("Muted Show", hidden: false)
-        #expect(try knowledgeStore.knowledgeSearchExcludedSourceIDs(excludedTabs: []).isEmpty)
+
+        #expect(try knowledgeStore.knowledgeSearchExcludedSourceIDs().isEmpty)
     }
 
-    @Test("Keyword search still sees hidden sources; an excluded family is skipped and its cap counts only what it shows")
-    func keywordSearchSeesHiddenSourcesAndSkipsExcludedFamilies() throws {
+    @Test("Keyword search still sees hidden sources")
+    func keywordSearchSeesHiddenSources() throws {
         let (store, tmpPath) = try TestStores.mcp()
         defer { cleanup(tmpPath) }
         let dbPath = URL(fileURLWithPath: tmpPath).appendingPathComponent("knowledge.db").path
@@ -1618,29 +1565,6 @@ struct MCPDataStoreTests {
         let articles = try store.searchSourcesKeyword(keywords: ["Alzheimer"], sourceType: "article")
         #expect(articles.contains("hidden-lecture"))
 
-        // A source family excluded from knowledge in Settings is the boundary
-        // that still applies, and an excluded row must not consume the page:
-        // two visible matches fit a cap of two exactly, so the answer is
-        // complete, not "2+".
-        let defaults = UserDefaults.standard
-        let key = StudioSidebarTab.knowledgeExclusionPreferenceKey
-        let priorExclusion = defaults.stringArray(forKey: key)
-        defer {
-            if let priorExclusion { defaults.set(priorExclusion, forKey: key) } else { defaults.removeObject(forKey: key) }
-        }
-        defaults.set([StudioSidebarTab.articles.rawValue], forKey: key)
-        #expect(try store.knowledgeStore().knowledgeSearchExcludedSourceIDs(includeArchived: true) == ["hidden-lecture"])
-        let page = try store.searchSourcesKeyword(keywords: ["Alzheimer"], limit: 2)
-        #expect(page.contains("paper-a"))
-        #expect(page.contains("paper-b"))
-        #expect(!page.contains("hidden-lecture"))
-        #expect(page.contains("2 sources"))
-        #expect(!page.contains("2+"))
-
-        // And a cap of one is honestly truncated by the visible remainder.
-        let one = try store.searchSourcesKeyword(keywords: ["Alzheimer"], limit: 1)
-        #expect(one.contains("1+ sources"))
-        #expect(!one.contains("hidden-lecture"))
     }
 
     @Test("The article family covers manually added and unclassified web pages")

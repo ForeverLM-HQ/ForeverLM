@@ -762,7 +762,6 @@ extension InternalReviewPanelContent {
         var seen = Set<String>()
         for id in manager.memoryReviewMaterialInPlanOrder where seen.insert(id).inserted {
             if let article = attachedByID[id] ?? vm.articlesById[id] {
-                guard vm.isSourceIncludedInKnowledge(article) else { continue }
                 // Screen record mode (admin only): only the sources the take
                 // may show. A morning's review is prepared from the whole
                 // library, and its strip named the learner's own papers.

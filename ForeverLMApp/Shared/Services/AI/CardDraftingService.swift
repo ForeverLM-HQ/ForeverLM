@@ -63,7 +63,7 @@ actor CardDraftingService {
         stateDefaults: UserDefaults = .standard
     ) async throws -> CardDraftingMaterials {
         let decks = try await storage.loadCardDrafts()
-        let excluded = try await storage.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try await storage.knowledgeSearchExcludedSourceIDs()
         var sources: [CardDraftingSource] = []
         var skipped: [CardDraftingSkip] = []
         for sourceID in request.sourceIDs {

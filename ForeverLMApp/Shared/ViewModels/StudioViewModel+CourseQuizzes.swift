@@ -532,7 +532,7 @@ extension StudioViewModel {
 
         let excluded: Set<String>
         do {
-            excluded = try await storage.knowledgeBoundaryExcludedSourceIDs()
+            excluded = try await storage.knowledgeSearchExcludedSourceIDs()
         } catch {
             logger.error("Quiz \(quiz.id, privacy: .public): planned readings left out, the AI boundary could not be read: \(error.localizedDescription, privacy: .public)")
             return []

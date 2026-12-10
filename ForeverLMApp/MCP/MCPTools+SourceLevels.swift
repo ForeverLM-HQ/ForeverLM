@@ -69,9 +69,9 @@ extension MCPDataStore {
         guard let article = try await storage.loadSourceWithoutContent(sourceID) else {
             throw MCPError.notFound("No library source answers to \(sourceID). Pass a source_id as list_sources or a search returns it.")
         }
-        let excluded = try await storage.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try await storage.knowledgeSearchExcludedSourceIDs()
         guard !KnowledgeStore.isBlockedFromOpening(sourceID, excluded: excluded) else {
-            throw MCPError.invalidInput("Source is excluded from knowledge search and AI in ForeverLM Settings. Include its source family there before reading it.")
+            throw MCPError.invalidInput("Source is off screen while screen record mode is on; turn screen record mode off to read it.")
         }
         var state = try await storage.sourceLevelsState(sourceID: sourceID)
         var wroteNow = false

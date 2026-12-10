@@ -486,8 +486,8 @@ extension StudioViewModel {
 
     /// The passages that bear on `searches`: for each, its sources' best
     /// passages for its query (`StorageService.searchSources`, the hybrid
-    /// search, restricted to them, so a source kept from AI never gives
-    /// one), cut from each source's stored text to about 600 characters
+    /// search, restricted to them, so a source off screen while recording
+    /// never gives one), cut from each source's stored text to about 600 characters
     /// around what matched. At most `limit` in all, shared across the
     /// searches so each gives some.
     func situatedPassages(_ searches: [KnowledgeMapPassageSearch], limit: Int = 4) async -> [SituatedPassage] {
@@ -537,7 +537,7 @@ extension StudioViewModel {
             // Each source's best passage first, the best source first.
             for hit in hits { await take(hit.sourceId, chunkID: hit.bestChunkId) }
             // Room left: the next nearest passages of the sources the search
-            // found (never another source, so one kept from AI stays out).
+            // found (never another source, so one off screen while recording stays out).
             if taken < share, let vector {
                 let found = Set(hits.map(\.sourceId))
                 for chunk in await storage.findSimilarSourceChunks(queryVector: vector, topK: 200) where found.contains(chunk.sourceId) {

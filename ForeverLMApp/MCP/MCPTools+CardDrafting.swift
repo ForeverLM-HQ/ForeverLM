@@ -209,7 +209,7 @@ extension MCPDataStore {
         ]
         if !plan.skipped.isEmpty {
             payload["left_out"] = plan.skipped.map {
-                ["source_id": $0.sourceID, "title": $0.isKeptFromAI ? NSNull() : $0.title as Any, "reason": $0.reason] as [String: Any]
+                ["source_id": $0.sourceID, "title": $0.isOffScreen ? NSNull() : $0.title as Any, "reason": $0.reason] as [String: Any]
             }
         }
         if !plan.sampledTitles.isEmpty {
@@ -264,7 +264,7 @@ extension MCPDataStore {
                         return row
                     }
                     if !result.skipped.isEmpty {
-                        entry["left_out"] = result.skipped.map { ["source_id": $0.sourceID, "title": $0.isKeptFromAI ? NSNull() : $0.title as Any, "reason": $0.reason] as [String: Any] }
+                        entry["left_out"] = result.skipped.map { ["source_id": $0.sourceID, "title": $0.isOffScreen ? NSNull() : $0.title as Any, "reason": $0.reason] as [String: Any] }
                     }
                 }
                 entries.append(entry)

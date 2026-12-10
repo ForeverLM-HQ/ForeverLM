@@ -136,7 +136,7 @@ extension MCPDataStore {
         let library = try store.loadSourcesWithoutContent()
         let byID = Dictionary(library.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let titles = Dictionary(library.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
-        let excluded = try store.knowledgeSearchExcludedSourceIDs(includeArchived: true)
+        let excluded = try store.knowledgeSearchExcludedSourceIDs()
         let chapters = try bookChapterRows()
         let chaptersByBook = Dictionary(grouping: chapters, by: \.bookID)
 

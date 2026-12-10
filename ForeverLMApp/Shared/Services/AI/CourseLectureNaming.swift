@@ -313,7 +313,7 @@ struct CourseLectureNamingService: Sendable {
     private func briefs(for lectures: [CourseSession]) async throws -> [CourseLectureNamingBrief] {
         let lectureIDs = Set(lectures.map(\.id))
         let items = try await storage.loadCourseLectureItems().filter { lectureIDs.contains($0.lectureId) }
-        let excluded = try await storage.knowledgeBoundaryExcludedSourceIDs()
+        let excluded = try await storage.knowledgeSearchExcludedSourceIDs()
         let itemsByLecture = Dictionary(grouping: items, by: \.lectureId)
         let sources = Dictionary(
             try await storage.loadPersistedSources(ids: Array(Set(items.compactMap(\.sourceId)))).map { ($0.id, $0) },

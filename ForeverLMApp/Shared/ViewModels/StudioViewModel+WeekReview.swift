@@ -35,7 +35,7 @@ extension StudioViewModel {
         func span(_ activity: DayActivity) -> Int { max(0, activity.endMinute - activity.startMinute) }
         func eligible(_ id: String) -> Bool {
             guard !id.hasPrefix("external-reader:"), let article = articlesById[id] else { return false }
-            return isSourceIncludedInKnowledge(article) && !TeachBack.isFrontOrBackMatter(article.title)
+            return !TeachBack.isFrontOrBackMatter(article.title)
         }
 
         // Sources: time read, heard or watched, and the passages marked.

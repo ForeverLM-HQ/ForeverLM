@@ -1499,8 +1499,7 @@ extension MCPDataStore {
         )
         var rankings: [(ids: [String], weight: Float)] = [(topicHits.map(\.sourceId), 1)]
         if !seeds.isEmpty {
-            // The sources search never reads (a hidden show's episodes, a tab kept from
-            // AI) stay out of the seeds' rankings as they stay out of the topic's.
+            // The sources search never reads (off screen while recording) stay out of the seeds' rankings as they stay out of the topic's.
             let seedRankings = try SourceSearchEngine.moreLikeThis(
                 sourceIDs: seeds,
                 limit: rankingLimit,
@@ -1652,7 +1651,6 @@ extension MCPDataStore {
                 FROM source_projection
                 WHERE id IN (\(placeholders))
                   AND status = 'active'
-                  AND is_collection_hidden = 0
                 """,
                 params: ids
             )

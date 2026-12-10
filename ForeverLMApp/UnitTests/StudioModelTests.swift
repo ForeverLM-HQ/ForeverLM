@@ -1423,33 +1423,15 @@ struct StudioSidebarTabTests {
         #expect(!StudioSidebarTab.articles.requiresIntegrationSetup)
     }
 
-    @Test("Knowledge families distinguish plugin content from tab presentation")
+    @Test("A source's family is the Sources tab that lists it")
     func knowledgeFamilies() {
         #expect(StudioSidebarTab.knowledgeTab(sourceType: .article, url: "https://example.com") == .articles)
-        // Every meeting is one family for AI discovery, whatever provider it
-        // came from — so excluding meetings is one preference, not two.
+        // Every meeting is one family, whatever provider it came from.
         #expect(StudioSidebarTab.knowledgeTab(sourceType: .meeting, url: "") == .meetings)
         // Including a recording still stored as a video by an older build or by
         // Web Studio, which can only record the broad type.
         #expect(StudioSidebarTab.knowledgeTab(sourceType: .video, url: "https://example.zoom.us/rec/share/abc") == .meetings)
         #expect(StudioSidebarTab.knowledgeTab(sourceType: .video, url: "https://youtube.com/watch?v=abc") == .videos)
-    }
-
-    @Test("Knowledge exclusions persist independently of pinned tabs")
-    func knowledgeExclusionPreference() throws {
-        let suiteName = "StudioSidebarTabTests.\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suiteName))
-        defer { defaults.removePersistentDomain(forName: suiteName) }
-
-        defaults.set([StudioSidebarTab.videos.rawValue, StudioSidebarTab.meetings.rawValue], forKey: StudioSidebarTab.knowledgeExclusionPreferenceKey)
-        #expect(StudioSidebarTab.excludedKnowledgeTabs(in: defaults) == [.videos, .meetings])
-        // A library that excluded any of the three old provider tabs still
-        // excludes meetings after the merge.
-        defaults.set(["Read AI"], forKey: StudioSidebarTab.knowledgeExclusionPreferenceKey)
-        #expect(StudioSidebarTab.excludedKnowledgeTabs(in: defaults) == [.meetings])
-        defaults.set(["Zoom"], forKey: StudioSidebarTab.knowledgeExclusionPreferenceKey)
-        #expect(StudioSidebarTab.excludedKnowledgeTabs(in: defaults) == [.meetings])
-        #expect(defaults.stringArray(forKey: "studio.hiddenTabs") == nil)
     }
 }
 

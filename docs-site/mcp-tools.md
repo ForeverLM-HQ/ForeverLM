@@ -46,12 +46,12 @@ choosing the closest match. `get_mcp_status` says which Mac that is.
 
 ## Settings
 
-Settings › Sources › **Search & AI** in the Mac app, per source family, and whether each family's tab is pinned. **Search & AI** is the knowledge boundary: a family switched off stays in the library but is left out of chat, semantic and keyword search, reviews, and every library tool above. **Tab** is whether the family's tab is pinned to the Studio tab bar; the tab bar pins it, and Settings has no switch for it. Hiding a single source is visual only and is not a setting here. Both tools need the Mac open and connected; the choice syncs to the learner's other devices.
+Whether each source family's tab is pinned to the Studio tab bar. Every family is read by chat, search, reviews and every library tool above: nothing in the library is kept from the AI, and hiding a source, a show or a channel only tidies a list. Both tools need the Mac open and connected; the choice syncs to the learner's other devices.
 
 | Tool | Parameters | Description |
 |---|---|---|
-| `get_source_settings` | — | Every family (`articles`, `papers`, `books`, `courses`, `meetings`, `podcasts`, `youtube`, `x`) with `include_in_search_and_ai`, `pinned` and `can_unpin`, in the learner's tab order. |
-| `set_source_settings` | `family`, `include_in_search_and_ai?`, `pinned?` | Flip one family's switches. Pass one or both. Unpinning the last pinned family is refused: the tab bar keeps at least one. Returns the family's row and `changed`. |
+| `get_source_settings` | — | Every family (`articles`, `papers`, `books`, `courses`, `meetings`, `podcasts`, `youtube`, `x`) with `pinned` and `can_unpin`, in the learner's tab order. |
+| `set_source_settings` | `family`, `pinned` | Pin one family's tab to the tab bar or take it off. Unpinning the last pinned family is refused: the tab bar keeps at least one. Returns the family's row and `changed`. |
 
 Settings › General › **Memory review** in the Mac app. The budget, the day's new cards, background card drafting and its corner card, and the switches follow the account; the hour and the receipts are the Mac's. Both tools need the Mac open and connected.
 
@@ -611,7 +611,7 @@ Changing, hiding and removing what is already in the library.
 | `update_source` | `source_id`, `title?`, `author?`, `source_type?`, `journal?`, `published_year?`, `doi?`, `parent_group?`, `content?`, `is_paywalled?` | Change a source's details: title, author, type, a paper's venue, year and DOI, the course, book or series it is filed under, its text, or its paywall mark. |
 | `move_source_type` | `source_id`, `new_type` | Reclassify a source, such as an article that is really a paper. |
 | `set_source_read` | `source_id`, `read?` | The Reader's **Mark as Read** for a web article, paper or video (Mark as Watched for a video); other types are refused. Unread clears the stamp, and a video's watch progress with it. The Schedule's completion is separate (`set_source_completion`). |
-| `set_visibility` | `target`, `source_id?`, `name?`, `hidden?`, `force_visible?` | Hide something from the Studio's lists, or show it again. `target` is `source` (with `source_id`), `podcast_show` or `youtube_channel` (with the show or channel `name`), or `course`, `video_playlist` or `meeting` (with the group's `name`). A hidden source or group stays in chat, search and reviews; a muted show or channel leaves them too. `force_visible`, for a source, shows one episode or video of a muted show or channel, or with false stops showing it. |
+| `set_visibility` | `target`, `source_id?`, `name?`, `hidden?`, `force_visible?` | Hide something from the Studio's lists, or show it again. `target` is `source` (with `source_id`), `podcast_show` or `youtube_channel` (with the show or channel `name`), or `course`, `video_playlist` or `meeting` (with the group's `name`). Hiding is visual only: a hidden source, group, show or channel stays in chat, search, reviews and every tool. `force_visible`, for a source, shows one episode or video of a hidden show or channel in the lists, or with false stops showing it. |
 | `set_source_paywall_status` | `source_id`, `is_paywalled` | Mark an article, paper or unclassified source paywalled, or clear the mark, so the app stops retrying it and offers the paywall recovery options. |
 | `list_source_actions` | `source_id` | What can be done to a source, matching its row's menu; actions that need the screen, such as showing it in Finder, are reported as unavailable here. |
 | `refetch_source_content` | `source_id` | Fetch a source's text again from its address and clear an error. An article is refreshed as **Refresh from Website** does it, and kept only when the site returned at least as much text as the saved copy, so a paywall preview never replaces it; a podcast episode's transcript is fetched from Apple Podcasts again, in the background. |
@@ -637,9 +637,9 @@ Changing, hiding and removing what is already in the library.
 
 A podcast episode's transcript comes from Apple Podcasts. These tools match
 episodes, find a transcript on YouTube when Apple has none, and decide which
-shows and channels are seen. A muted show or channel leaves the lists and is
-left out of chat, search, reviews and the library tools, except an episode or
-video shown on its own.
+shows and channels are seen. A hidden show or channel leaves the lists, except
+an episode or video shown on its own, and stays in chat, search, reviews and
+the library tools.
 
 | Tool | Parameters | Description |
 |---|---|---|

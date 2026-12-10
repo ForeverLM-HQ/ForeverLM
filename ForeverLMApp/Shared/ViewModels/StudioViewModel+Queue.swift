@@ -2061,25 +2061,6 @@ extension StudioViewModel {
         return hiddenPodcastShows.contains(article.domain) && !visiblePodcastEpisodeOverrideIDs.contains(article.id)
     }
 
-    /// A source whose whole feed the learner hid: a podcast episode of a hidden
-    /// show, or a YouTube video of a hidden channel, with no visible override
-    /// of its own. Unlike a source hidden by itself, these leave knowledge too
-    /// (product owner, 2026-09-11): a hidden show stays out of chat, search and
-    /// reviews, and unhiding one episode brings that episode back into both.
-    /// Mirrors `is_collection_hidden` on `source_projection`.
-    func isSourceCollectionHidden(_ article: StudioArticle) -> Bool {
-        if article.sourceType == .podcast {
-            return hiddenPodcastShows.contains(article.domain)
-                && !visiblePodcastEpisodeOverrideIDs.contains(article.id)
-        }
-        if article.sourceType == .video,
-           let channel = videoChannelName(for: article) {
-            return isYouTubeChannelHidden(channel)
-                && !visibleYouTubeVideoOverrideIDs.contains(article.id)
-        }
-        return false
-    }
-
     func isSourceHidden(_ article: StudioArticle) -> Bool {
         if article.isHidden { return true }
         if article.sourceType == .podcast {

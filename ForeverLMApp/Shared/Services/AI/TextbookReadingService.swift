@@ -196,7 +196,7 @@ struct TextbookReadingService: Sendable {
     ) async throws -> [TextbookLectureBrief] {
         let lectureIDs = Set(lectures.map(\.id))
         let items = try await storage.loadCourseLectureItems().filter { lectureIDs.contains($0.lectureId) }
-        let excluded = try await storage.knowledgeBoundaryExcludedSourceIDs()
+        let excluded = try await storage.knowledgeSearchExcludedSourceIDs()
         let itemsByLecture = Dictionary(grouping: items, by: \.lectureId)
         var textByLecture: [String: String] = [:]
         for lecture in lectures {

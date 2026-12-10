@@ -925,9 +925,7 @@ struct StudioView: View {
         // here keeps the runner free of any dependency on the view model.
         ScheduledTaskRunner.shared.articleProvider = { [weak vm] sourceIDs in
             guard let vm else { return [] }
-            return sourceIDs
-                .compactMap { vm.articlesById[$0] }
-                .filter { vm.isSourceIncludedInKnowledge($0) }
+            return sourceIDs.compactMap { vm.articlesById[$0] }
         }
         ScheduledTaskRunner.shared.notebookLookup = { [weak vm] goalID in
             vm?.notebook(id: goalID) != nil

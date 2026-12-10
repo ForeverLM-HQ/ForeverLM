@@ -338,7 +338,7 @@ extension MCPDataStore {
         ]
         if !plan.skipped.isEmpty {
             payload["left_out"] = plan.skipped.map {
-                ["source_id": $0.sourceID, "title": $0.isKeptFromAI ? NSNull() : $0.title as Any, "reason": $0.reason] as [String: Any]
+                ["source_id": $0.sourceID, "title": $0.isOffScreen ? NSNull() : $0.title as Any, "reason": $0.reason] as [String: Any]
             }
         }
         return payload

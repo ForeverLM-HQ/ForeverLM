@@ -1005,7 +1005,7 @@ The Setting record keys (§3.5.3): one record per key, account scope in Library 
 | `videos.resolution` | string | account | `set_app_setting` videos.resolution | The resolution every scene is filmed at, one the model offers. |
 | `studio.hiddenTabs` | array | account | `set_source_settings` pinned (derived) | Source families taken off the tab bar (StudioSidebarTab raw values). |
 | `studio.tabOrder` | array | account | `set_app_setting` sources.tab_order | The source tab bar's order (strings). |
-| `studio.excludedKnowledgeSourceTabs` | array | account | `set_source_settings` include_in_search_and_ai (derived) | Source families left out of search and AI (strings). |
+| `studio.excludedKnowledgeSourceTabs` | array | account |  | Retired 2026-12-10: the source families once left out of search and AI (strings). Nothing in the library is kept from the AI any more, so nothing reads or writes this; kept so the synced row stays known. Retired. |
 | `studio.centerTabGroups.v1` | array | account | `set_app_setting` window.center_tab_groups | The center pane's tab groups (strings). |
 | `studio.chatOrder` | array | account | `set_app_setting` window.chat_order | The chats' order in the rail (strings). |
 | `studio.expandedPanel` | string | account | `set_app_setting` window.expanded_panel | Which Studio panel is expanded (StudioExpandedPanel); absent is none. |
