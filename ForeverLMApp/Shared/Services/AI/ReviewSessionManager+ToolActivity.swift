@@ -156,6 +156,9 @@ extension ReviewSessionManager {
         if toolName == ChatCode.toolName {
             return ChatCode.activityDetail(arguments: arguments)
         }
+        if ChatLocalComputer.isTool(toolName) {
+            return ChatLocalComputer.activityDetail(toolName: toolName, arguments: arguments)
+        }
         if ChatBrowsing.isBrowserTool(toolName) {
             let detail = ChatBrowsing.activityDetail(toolName: toolName, arguments: arguments)
             return toolName == "browser_open" ? webPageDetail(detail) : detail

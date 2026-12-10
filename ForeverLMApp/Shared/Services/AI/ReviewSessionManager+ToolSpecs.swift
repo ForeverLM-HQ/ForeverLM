@@ -1088,6 +1088,12 @@ extension ReviewSessionManager {
             specs.append(ChatCode.toolSpec())
         }
 
+        // The Mac outside the library: folders, files, git and GitHub as the
+        // learner's own gh sees it, for the same two kinds of chat.
+        if localComputer != nil, sessionPromptKind == .agent || sessionPromptKind == .deepResearch {
+            specs.append(contentsOf: ChatLocalComputer.toolSpecs())
+        }
+
         if appToolExecutor != nil {
             // The chat's own tools win over an MCP tool of the same name. A tool
             // with an MCP twin (inspect_paper_figure) would be sent twice, and

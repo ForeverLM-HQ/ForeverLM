@@ -158,6 +158,11 @@ final class ReviewSessionManager {
     /// code tool.
     @ObservationIgnored let codeRunner: ChatCodeRunner?
 
+    /// How this chat reads the learner's Mac outside the library: folders,
+    /// files, git and the GitHub CLI (`ChatLocalComputer`). Nil where there is
+    /// no Mac to read; the tools are then not offered.
+    @ObservationIgnored let localComputer: ChatLocalComputerRunner?
+
     /// Names the chat's working folder until the chat has a session id.
     @ObservationIgnored let codeFallbackKey = UUID().uuidString
     var sessionID: String?
@@ -550,13 +555,15 @@ final class ReviewSessionManager {
         appToolDefinitions: @escaping () -> [AppToolDefinition] = { [] },
         appToolExecutor: ((String, [String: Any], String?) async -> AppToolResult)? = nil,
         browserAgent: ChatBrowserAgent? = nil,
-        codeRunner: ChatCodeRunner? = nil
+        codeRunner: ChatCodeRunner? = nil,
+        localComputer: ChatLocalComputerRunner? = nil
     ) {
         self.storage = storage
         self.appToolDefinitions = appToolDefinitions
         self.appToolExecutor = appToolExecutor
         self.browserAgent = browserAgent
         self.codeRunner = codeRunner
+        self.localComputer = localComputer
         // A "sign in" error shown while signed out (a chat or a review tried AI first) is
         // stale the moment a sign-in stores a session, so it is cleared then.
         sessionObserver = NotificationCenter.default.addObserver(

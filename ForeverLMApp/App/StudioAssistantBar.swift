@@ -48,7 +48,9 @@ enum StudioAssistantSession {
             // Each chat drives a Browser tab of its own (`ChatBrowsing`).
             browserAgent: StudioChatBrowserAgent(),
             // Each chat runs Python in a working folder of its own (`ChatCode`).
-            codeRunner: StudioChatCodeRunner()
+            codeRunner: StudioChatCodeRunner(),
+            // Each chat reads the Mac outside the library (`ChatLocalComputer`).
+            localComputer: StudioChatLocalComputer()
         )
     }
 

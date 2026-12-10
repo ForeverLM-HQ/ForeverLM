@@ -1602,6 +1602,18 @@ extension ReviewSessionManager {
                         text: ran.text,
                         isError: ran.isError
                     ))
+                case _ where ChatLocalComputer.isTool(call.name):
+                    let activityID = appendToolActivity(
+                        for: AppToolCall(name: call.name, arguments: call.arguments)
+                    )
+                    let read = await runLocalComputerTool(name: call.name, arguments: call.arguments)
+                    completeToolActivity(activityID, result: read)
+                    results.append(AIToolResultPayload(
+                        callID: call.id,
+                        toolName: call.name,
+                        text: read.text,
+                        isError: read.isError
+                    ))
                 case TeachBack.toolName:
                     let activityID = appendToolActivity(
                         for: AppToolCall(name: call.name, arguments: call.arguments)

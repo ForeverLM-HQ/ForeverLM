@@ -531,6 +531,7 @@ extension ReviewSessionManager {
         webSearch: WebSearchAccess = .unavailable,
         browserAgent: ChatBrowserAgent? = nil,
         codeRunner: ChatCodeRunner? = nil,
+        localComputer: ChatLocalComputerRunner? = nil,
         openPanes: ChatOpenPanes? = nil,
         pointsReader: Bool = false,
         opensTeachBack: Bool = false
@@ -540,7 +541,8 @@ extension ReviewSessionManager {
             appToolDefinitions: { appTools },
             appToolExecutor: { _, _, _ in AppToolResult(text: "", isError: false) },
             browserAgent: browserAgent,
-            codeRunner: codeRunner
+            codeRunner: codeRunner,
+            localComputer: localComputer
         )
         manager.sessionPromptKind = mode.sessionPromptKindForAutomaticStart
         manager.notebookSourceScopeID = nonEmptyTrimmed(notebookScopeID)

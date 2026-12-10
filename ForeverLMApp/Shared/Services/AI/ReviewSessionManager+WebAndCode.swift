@@ -22,6 +22,22 @@ extension ReviewSessionManager {
         return AppToolResult(text: formatted.text, isError: formatted.isError)
     }
 
+    /// Run one of the chat's local computer tools (`ChatLocalComputer`): a
+    /// folder, a file, a search, git or the GitHub CLI on the learner's Mac.
+    func runLocalComputerTool(name: String, arguments: [String: Any]) async -> AppToolResult {
+        guard let localComputer else {
+            return AppToolResult(text: "Error: This chat cannot read the learner's computer.", isError: true)
+        }
+        let request: ChatLocalComputer.Request
+        do {
+            request = try ChatLocalComputer.parse(toolName: name, arguments: arguments)
+        } catch {
+            return AppToolResult(text: "Error: \(error.localizedDescription)", isError: true)
+        }
+        let outcome = await localComputer.run(request)
+        return AppToolResult(text: outcome.text, isError: outcome.isError)
+    }
+
     /// Keeps the pictures a script saved, off the main actor. A script that
     /// rewrites one file on every call stores a new image each time: the
     /// answer shows the one from this run.

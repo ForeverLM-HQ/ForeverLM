@@ -275,6 +275,8 @@ extension ReviewSessionManager {
                 case "request_web_search": return "Prepared web search"
                 case "fetch_web_page": return "Read web page"
                 case ChatCode.toolName: return ChatCode.activityTitle
+                case _ where ChatLocalComputer.isTool(toolName):
+                    return ChatLocalComputer.activityTitle(toolName: toolName) ?? toolName
                 case _ where ChatBrowsing.isBrowserTool(toolName):
                     return ChatBrowsing.activityTitle(toolName: toolName) ?? toolName
                 case "web_search": return "Searched the web"
