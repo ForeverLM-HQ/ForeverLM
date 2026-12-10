@@ -91,10 +91,16 @@ final class BackgroundWorkMonitor: ObservableObject {
 
     @Published private(set) var items: [BackgroundWorkItem] = []
     @Published private(set) var finished: [FinishedNarration] = []
-    /// Steps the learner stopped, on this Mac or another, until they resume them.
+    /// Steps the learner stopped that this Mac still lists, until they resume
+    /// them or clear the row. A cleared row stays stopped; it is `dismissedHeld`.
     @Published private(set) var stopped: [AIInFlightCalls.StoppedStep] = []
+    /// Stopped steps whose row this Mac has cleared. Resume is in the Stop menu.
+    @Published private(set) var dismissedHeld: [AIInFlightCalls.StoppedStep] = []
 
     private var timer: Timer?
+    /// Step ids hidden from the Stopped list on this Mac.
+    private var dismissedStopped: Set<String> = []
+    private var didLoadDismissals = false
     private var removalObserver: NSObjectProtocol?
     /// When each narration was first seen running, for how long it has taken
     /// and how long is left: the speech service records no start of its own
@@ -124,6 +130,7 @@ final class BackgroundWorkMonitor: ObservableObject {
     }
 
     func refresh() {
+        loadDismissalsIfNeeded()
         // A stop made on another Mac refuses what starts here next; what was
         // already running here is cancelled now.
         AIInFlightCalls.shared.cancelInFlightOfStoppedSteps()
@@ -132,7 +139,53 @@ final class BackgroundWorkMonitor: ObservableObject {
         let ended = Self.collectFinished()
         if ended != finished { finished = ended }
         let held = AIInFlightCalls.shared.stoppedSteps
-        if held != stopped { stopped = held }
+        let retained = Self.retainedDismissals(dismissedStopped, held: Set(held.map(\.step)))
+        if retained != dismissedStopped {
+            dismissedStopped = retained
+            persistDismissals()
+        }
+        let visible = Self.shownStopped(held, dismissed: dismissedStopped)
+        if visible != stopped { stopped = visible }
+        let hidden = held.filter { dismissedStopped.contains($0.step) }
+        if hidden != dismissedHeld { dismissedHeld = hidden }
+    }
+
+    /// Rows still shown under Stopped. A dismissal hides the row on this Mac;
+    /// the step stays stopped until Resume.
+    nonisolated static func shownStopped(
+        _ held: [AIInFlightCalls.StoppedStep],
+        dismissed: Set<String>
+    ) -> [AIInFlightCalls.StoppedStep] {
+        held.filter { !dismissed.contains($0.step) }
+    }
+
+    /// Dismissals for steps that are no longer stopped are dropped, so the
+    /// next stop of that step shows a row again.
+    nonisolated static func retainedDismissals(_ dismissed: Set<String>, held: Set<String>) -> Set<String> {
+        dismissed.intersection(held)
+    }
+
+    private func loadDismissalsIfNeeded() {
+        guard !didLoadDismissals else { return }
+        didLoadDismissals = true
+        dismissedStopped = Set(Preferences.value(Prefs.Spend.dismissedStoppedSteps) ?? [])
+    }
+
+    private func persistDismissals() {
+        if dismissedStopped.isEmpty {
+            Preferences.reset(Prefs.Spend.dismissedStoppedSteps)
+        } else {
+            Preferences.set(dismissedStopped.sorted(), for: Prefs.Spend.dismissedStoppedSteps)
+        }
+    }
+
+    /// Hides a stopped row. The step stays stopped on every Mac until Resume.
+    func dismiss(_ step: AIInFlightCalls.StoppedStep) {
+        loadDismissalsIfNeeded()
+        guard !dismissedStopped.contains(step.step) else { return }
+        dismissedStopped.insert(step.step)
+        persistDismissals()
+        refresh()
     }
 
     /// Holds a step that runs on its own, whether or not it is running now
@@ -140,6 +193,9 @@ final class BackgroundWorkMonitor: ObservableObject {
     /// needed"): a step only lists while a request is in flight, so between
     /// requests its row and its Stop are not there to press.
     func stop(step: String) {
+        // A stop the learner just made shows its row, even if an older one was cleared.
+        loadDismissalsIfNeeded()
+        if dismissedStopped.remove(step) != nil { persistDismissals() }
         if step == AutomaticAudioStep.step {
             AutomaticSourceAudioGenerationService.shared.stopFromBackgroundWork()
         } else {
@@ -150,7 +206,7 @@ final class BackgroundWorkMonitor: ObservableObject {
 
     /// Steps that run on their own and are not held now, by name, for the Stop menu.
     var stoppableSteps: [AIInFlightCalls.StoppedStep] {
-        let held = Set(stopped.map(\.step))
+        let held = Set(stopped.map(\.step)).union(dismissedHeld.map(\.step))
         return AIInFlightCalls.backgroundSteps
             .filter { !held.contains($0) }
             .map { AIInFlightCalls.StoppedStep(step: $0) }
@@ -657,6 +713,12 @@ struct BackgroundWorkList: View {
             ForEach(monitor.stoppableSteps) { step in
                 Button(step.name) { monitor.stop(step: step.step) }
             }
+            if !monitor.dismissedHeld.isEmpty {
+                Divider()
+                ForEach(monitor.dismissedHeld) { step in
+                    Button("Resume \(step.name)") { monitor.resume(step) }
+                }
+            }
         } label: {
             Text("Stop a Background Task")
                 .font(.system(size: 11.5, weight: .medium))
@@ -664,7 +726,7 @@ struct BackgroundWorkList: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.visible)
         .fixedSize()
-        .help("Hold a task that runs on its own, whether or not it is running now")
+        .help("Hold a task that runs on its own, or resume one cleared from this list")
         .accessibilityIdentifier("rail.backgroundWork.stopMenu")
     }
 
@@ -683,7 +745,7 @@ struct BackgroundWorkList: View {
     }
 
     /// A step the learner stopped: it waits, on every Mac of the account,
-    /// until they resume it here.
+    /// until they resume it. ✕ clears the row on this Mac and leaves the stop.
     private func stoppedRow(_ step: AIInFlightCalls.StoppedStep) -> some View {
         HStack(alignment: .center, spacing: 8) {
             Image(systemName: "pause.circle")
@@ -705,6 +767,17 @@ struct BackgroundWorkList: View {
             .help("Let \(step.name) run again")
             .accessibilityLabel("Resume \(step.name)")
             .accessibilityIdentifier("rail.backgroundWork.resume")
+            Button { monitor.dismiss(step) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.hoverWash(cornerRadius: 5, inset: 0))
+            .help("Clear \(step.name) from this list. It stays stopped until you resume it")
+            .accessibilityLabel("Dismiss \(step.name)")
+            .accessibilityIdentifier("rail.backgroundWork.dismissStopped")
         }
     }
 

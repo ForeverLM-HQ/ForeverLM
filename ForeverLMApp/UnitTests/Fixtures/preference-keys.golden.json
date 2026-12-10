@@ -247,6 +247,12 @@
       "traits": []
     },
     {
+      "name": "aiSpend.dismissedStoppedSteps",
+      "reason": "Stopped rows this Mac has cleared from Running now; the stop itself still syncs",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "aiSpend.stoppedSteps",
       "scope": "account",
       "synced": true,

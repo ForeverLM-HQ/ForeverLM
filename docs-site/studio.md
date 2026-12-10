@@ -242,8 +242,9 @@ notebook's cover, each with **✕** to stop it. A chat you are typing in is not
 listed; it has its own Stop. Stopping a step stops it for every source, since
 its queue would otherwise move on to the next one. A step that runs on its
 own, and automatic audio, then waits under **Stopped**, on every Mac of your
-account, until you press **Resume**; what you ask for yourself, such as
-Listen, still runs. A step you asked for, such as a report, is only stopped,
+account, until you press **Resume**. **✕** on that row clears it from the
+list; the step stays stopped, and **Stop a Background Task** still offers
+**Resume** for it. What you ask for yourself, such as Listen, still runs. A step you asked for, such as a report, is only stopped,
 and asking again runs it.
 
 Beside a chat or the Reader, outside a notebook, a sidebar joins the strip:

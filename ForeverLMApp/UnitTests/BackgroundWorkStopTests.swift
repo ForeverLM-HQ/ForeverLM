@@ -253,6 +253,19 @@ struct BackgroundWorkStopTests {
         #expect(!AIInFlightCalls.staysStopped("doc_image"))
         #expect(!AIInFlightCalls.staysStopped(""))
     }
+
+    @Test("Clearing a stopped row hides it until that step is stopped again")
+    func clearingAStoppedRowHidesItUntilTheNextStop() {
+        let paper = AIInFlightCalls.StoppedStep(step: AITask.paperReferenceExtraction.rawValue)
+        let cover = AIInFlightCalls.StoppedStep(step: "notebook_cover")
+        let held = [paper, cover]
+        let cleared: Set<String> = [paper.step]
+        #expect(BackgroundWorkMonitor.shownStopped(held, dismissed: cleared).map(\.step) == [cover.step])
+        #expect(BackgroundWorkMonitor.retainedDismissals(cleared, held: Set(held.map(\.step))) == cleared)
+        // Once the step is no longer stopped, the clearance is forgotten, so the next stop lists it.
+        #expect(BackgroundWorkMonitor.retainedDismissals(cleared, held: [cover.step]) == [cover.step])
+        #expect(BackgroundWorkMonitor.retainedDismissals(cleared, held: []).isEmpty)
+    }
 }
 
 private final class Flag: @unchecked Sendable {
