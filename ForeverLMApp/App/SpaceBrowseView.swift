@@ -1925,6 +1925,7 @@ struct SpaceBrowseView: View {
                     Task { await vm.attachDocToChat(artifact.id) }
                 }
                 KnowledgeMapAddToCanvasMenu(refs: ["doc:\(artifact.id)"])
+                KnowledgeMapLayOutSiteMenu(artifact: artifact)
                 if let linkedURL = artifact.linkedURL, let url = URL(string: linkedURL), url.scheme?.hasPrefix("http") == true {
                     Button("Open in Browser", systemImage: "safari") { NSWorkspace.shared.open(url) }
                 }

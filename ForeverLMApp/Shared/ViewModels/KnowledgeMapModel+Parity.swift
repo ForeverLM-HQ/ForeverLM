@@ -754,6 +754,26 @@ extension KnowledgeMapModel {
         return nodes
     }
 
+    /// The figures of the library's sites as cards: each photographed from
+    /// its page, as wide as any card and as tall as its picture (a clip's
+    /// shape, `KnowledgeMap.clipHeight`), named by the question it answers,
+    /// with its site under it. They wait on the shore under their site's name.
+    nonisolated static func figureNodes(_ figures: [KnowledgeMapFigureCard], aspects: [String: Double]) -> [KnowledgeMapNode] {
+        figures.map { figure in
+            let ref = figure.ref
+            return KnowledgeMapNode(
+                ref: ref,
+                kind: "figure",
+                type: "figure",
+                title: figure.question,
+                sub: figure.isDue ? figure.siteTitle + " · due to recall" : figure.siteTitle,
+                detail: [],
+                shore: figure.siteTitle,
+                h: KnowledgeMap.clipHeight(aspect: aspects[ref].flatMap { $0 > 0 ? $0 : nil })
+            )
+        }
+    }
+
     /// What a chat card says under its title: the start of its summary when
     /// it has one, else the day it began.
     nonisolated static func chatSubtitle(_ chat: ReviewSessionRecord) -> String {

@@ -348,6 +348,34 @@ final class KnowledgeMapModel {
     /// the folder's stamp and `picturesRevision` it was read at, and the cards.
     @ObservationIgnored var pictureLibrary: (stamp: Int, revision: Int, cards: [KnowledgeMapPictureCard])?
 
+    // MARK: Site figures
+
+    /// The figures the library's ForeverLM sites mark, by ref
+    /// (`figure:<artifactID>/<page>#<id>`), as last read
+    /// (`StudioViewModel.knowledgeMapFigureCards`).
+    @ObservationIgnored var figureCards: [String: KnowledgeMapFigureCard] = [:]
+    /// The sites as last read for their figures: a stamp of which sites and
+    /// when each was written, and the cards. Read again when the stamp moves.
+    @ObservationIgnored var figureLibrary: (stamp: String, cards: [KnowledgeMapFigureCard])?
+    /// Each figure card's width over its height, by ref, from its photograph
+    /// (`KnowledgeMapFigurePictures`); 0 once photographed and not found on
+    /// its page. Kept across rebuilds: a figure's shape is its picture's.
+    @ObservationIgnored var figureAspects: [String: Double] = [:]
+    /// Moves when a figure's shape is first learned, so the cards are built
+    /// again at their real height (`StudioViewModel.knowledgeMapContentSignature`).
+    private(set) var figureShapesRevision = 0
+
+    /// Records the shapes of photographed figures; moves
+    /// `figureShapesRevision` when any changed.
+    func noteFigureAspects(_ aspects: [String: Double]) {
+        var changed = false
+        for (ref, aspect) in aspects where figureAspects[ref] != aspect {
+            figureAspects[ref] = aspect
+            changed = true
+        }
+        if changed { figureShapesRevision &+= 1 }
+    }
+
     // MARK: Faces
 
     /// The written faces of the drawn source cards, by ref
@@ -833,6 +861,9 @@ final class KnowledgeMapModel {
         }
         if ref.hasPrefix("picture:") {
             return KnowledgeMap.pictureHeight(aspect: pictureAspects[ref].flatMap { $0 > 0 ? $0 : nil })
+        }
+        if ref.hasPrefix("figure:") {
+            return KnowledgeMap.clipHeight(aspect: figureAspects[ref].flatMap { $0 > 0 ? $0 : nil })
         }
         if let item = KnowledgeMap.ItemRef(ref), item.kind == .source,
            layout.placements[ref]?.page != nil, let face = pageFaces[item.id], face.pageCount > 0 {
@@ -1424,9 +1455,11 @@ final class KnowledgeMapModel {
         pages: [KnowledgeMapPageCard] = [],
         captions: [String: String] = [:],
         canvases: [KnowledgeMapCanvas] = [],
-        pictures: [KnowledgeMapPictureCard] = []
+        pictures: [KnowledgeMapPictureCard] = [],
+        figures: [KnowledgeMapFigureCard] = []
     ) {
         clipCaptions = captions
+        figureCards = Dictionary(figures.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
         // A canvas holds no shortcut to itself.
         let otherCanvases = canvases.filter { $0.id != mapID }
         pictureAspects = Dictionary(
@@ -1448,6 +1481,8 @@ final class KnowledgeMapModel {
             captions: captions,
             canvases: otherCanvases,
             pictures: pictures,
+            figures: figures,
+            figureAspects: figureAspects,
             pageFaces: pageFaces,
             facesWhenPlaced: facesWhenPlaced(articles)
         )
@@ -1519,6 +1554,8 @@ final class KnowledgeMapModel {
         captions: [String: String] = [:],
         canvases: [KnowledgeMapCanvas] = [],
         pictures: [KnowledgeMapPictureCard] = [],
+        figures: [KnowledgeMapFigureCard] = [],
+        figureAspects: [String: Double] = [:],
         pageFaces: [String: KnowledgeMapPageFace] = [:],
         facesWhenPlaced: Set<String> = []
     ) -> KnowledgeMapContent {
@@ -1605,6 +1642,7 @@ final class KnowledgeMapModel {
         }
 
         nodes += shortcutNodes(chats: chats, canvases: canvases, pictures: pictures, notebookTitles: notebookTitles)
+        nodes += figureNodes(figures, aspects: figureAspects)
 
         // Clips cut out of the shown sources' pages: as wide as any card and as
         // tall as the picture, named by the figure they hold, with the

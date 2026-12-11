@@ -243,6 +243,15 @@ final class ArtifactPagePhotographer {
 
     private init() {}
 
+    /// How long after a figure is scrolled to the top before it is measured
+    /// and photographed: a page that fades figures in as they scroll into
+    /// view has drawn them by then.
+    static let figureSettleMilliseconds = 450
+    /// The room round a figure in its photograph, in points.
+    static let figureMargin: CGFloat = 8
+    /// The tallest a figure is photographed; a taller one is cut at this.
+    static let tallestFigure: CGFloat = 2400
+
     func image(for request: ArtifactPreviewStore.Request) async -> NSImage? {
         switch request {
         case .file(let path):
@@ -325,6 +334,182 @@ final class ArtifactPagePhotographer {
     }
 }
 
+// MARK: - Figures
+
+extension ArtifactPagePhotographer {
+    /// Photographs the elements `elementIDs` names on one page of a library
+    /// site (`foreverlm-site://<siteID>/<page>`), loading the page once: each
+    /// is scrolled to the top, given a moment to draw, and photographed with
+    /// a small margin, by element id. An id the page does not hold, or one
+    /// that draws nothing, is left out; nothing at all when the page does
+    /// not load. The page is shown as it is (no `?recall=`), so no figure is
+    /// blacked out.
+    func figures(url: URL, elementIDs: [String]) async -> [String: NSImage] {
+        let ids = elementIDs.filter(LocalSiteServing.isFigureID)
+        guard !ids.isEmpty else { return [:] }
+        let configuration = WKWebViewConfiguration()
+        SharedWebKit.applySharedProcessPool(to: configuration)
+        // A library site signs in to nothing: no cookie jar of the reader's.
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        LocalSiteSchemeHandler.install(on: configuration)
+        let webView = WKWebView(frame: CGRect(origin: .zero, size: Self.viewportSize), configuration: configuration)
+        webView.customUserAgent = SharedWebKit.desktopSafariUserAgent
+        let loader = PageLoadObserver()
+        webView.navigationDelegate = loader
+        webView.uiDelegate = loader
+        ArtifactPreviewHostWindow.shared.host(webView)
+        defer { ArtifactPreviewHostWindow.shared.release(webView) }
+
+        let request = URLRequest(url: url)
+        let loaded = await withTaskGroup(of: Bool.self) { group -> Bool in
+            group.addTask { @MainActor in await loader.finished(loading: request, in: webView) }
+            group.addTask {
+                try? await Task.sleep(for: Self.loadTimeout)
+                return false
+            }
+            let first = await group.next() ?? false
+            group.cancelAll()
+            return first
+        }
+        guard loaded else { return [:] }
+        try? await Task.sleep(for: Self.settleDelay)
+
+        var images: [String: NSImage] = [:]
+        for id in ids {
+            if Task.isCancelled { break }
+            guard var box = await measureFigure(id, in: webView) else { continue }
+            // A figure taller than the view: the view grows to hold it (the
+            // page lays out again at the new height, so it is measured again).
+            let needed = min(Self.tallestFigure, (box.maxY + Self.figureMargin * 2).rounded(.up))
+            if needed > webView.bounds.height {
+                ArtifactPreviewHostWindow.shared.makeRoom(height: needed)
+                webView.setFrameSize(NSSize(width: Self.viewportSize.width, height: needed))
+                guard let again = await measureFigure(id, in: webView) else { continue }
+                box = again
+            }
+            let bounds = webView.bounds
+            let rect = box
+                .insetBy(dx: -Self.figureMargin, dy: -Self.figureMargin)
+                .intersection(bounds)
+            guard rect.width > 8, rect.height > 8 else { continue }
+            let snapshot = WKSnapshotConfiguration()
+            snapshot.rect = rect
+            snapshot.afterScreenUpdates = true
+            if let image = try? await webView.takeSnapshot(configuration: snapshot) {
+                images[id] = image
+            }
+        }
+        return images
+    }
+
+    /// Scrolls the element to the top of the view (its margin still in
+    /// view above it), waits for it to draw, and
+    /// returns its box in the view; nil when the page has no such element or
+    /// it takes no room.
+    private func measureFigure(_ id: String, in webView: WKWebView) async -> CGRect? {
+        let body = """
+        const el = document.getElementById(id) || document.querySelector('[data-recall-id="' + CSS.escape(id) + '"]');
+        if (!el) return [];
+        el.scrollIntoView({ block: 'start', inline: 'nearest' });
+        window.scrollBy(0, -margin);
+        await new Promise(done => setTimeout(done, ms));
+        const r = el.getBoundingClientRect();
+        return [r.left, r.top, r.width, r.height];
+        """
+        guard let numbers = (try? await webView.callAsyncJavaScript(
+            body,
+            arguments: ["id": id, "ms": Self.figureSettleMilliseconds, "margin": Double(Self.figureMargin)],
+            in: nil,
+            contentWorld: .defaultClient
+        )) as? [NSNumber], numbers.count == 4 else { return nil }
+        let rect = CGRect(
+            x: numbers[0].doubleValue, y: numbers[1].doubleValue,
+            width: numbers[2].doubleValue, height: numbers[3].doubleValue
+        )
+        return rect.width >= 1 && rect.height >= 1 ? rect : nil
+    }
+}
+
+/// The photographs of site figures the Canvas draws as cards
+/// (`KnowledgeMapFigureCard`): each made once per revision of its site and
+/// kept in `ThumbnailDiskCache`, so a canvas reopened draws its figures from
+/// JPEGs without loading a page. A page's figures are photographed together
+/// from one load of the page, and a page asked for twice while it is being
+/// photographed is photographed once.
+@MainActor
+final class KnowledgeMapFigurePictures {
+    static let shared = KnowledgeMapFigurePictures()
+
+    private var images: [String: NSImage] = [:]
+    /// Figures looked for on their page and not found there, by cache key:
+    /// not photographed again until their site changes.
+    private var missing: Set<String> = []
+    private var pagesUnderWay: [String: Task<Void, Never>] = [:]
+
+    private init() {}
+
+    nonisolated static func cacheKey(_ figure: KnowledgeMapFigureCard) -> String {
+        "site-figure:v1:\(figure.artifactID):\(figure.revision):\(figure.page)#\(figure.figureID)"
+    }
+
+    /// The photograph of each figure of `figures` there is one of, by ref:
+    /// from memory, else the disk, else photographed from its page now. A
+    /// figure its page does not hold is left out.
+    func pictures(for figures: [KnowledgeMapFigureCard]) async -> [String: NSImage] {
+        var result: [String: NSImage] = [:]
+        var wanted: [KnowledgeMapFigureCard] = []
+        for figure in figures {
+            let key = Self.cacheKey(figure)
+            if let image = images[key] ?? ThumbnailDiskCache.shared.cachedImage(for: key) {
+                images[key] = image
+                result[figure.ref] = image
+            } else if !missing.contains(key) {
+                wanted.append(figure)
+            }
+        }
+        // One load per page: its figures together.
+        let byPage = Dictionary(grouping: wanted) { "\($0.siteID)|\($0.revision)|\($0.page)" }
+        for (pageKey, group) in byPage.sorted(by: { $0.key < $1.key }) {
+            if let underWay = pagesUnderWay[pageKey] {
+                await underWay.value
+            } else {
+                let task = Task { @MainActor in await self.photograph(group) }
+                pagesUnderWay[pageKey] = task
+                await task.value
+                pagesUnderWay[pageKey] = nil
+            }
+            for figure in group {
+                if let image = images[Self.cacheKey(figure)] { result[figure.ref] = image }
+            }
+        }
+        return result
+    }
+
+    private func photograph(_ group: [KnowledgeMapFigureCard]) async {
+        guard let first = group.first,
+              let url = URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)") else { return }
+        let shot = await ArtifactPagePhotographer.shared.figures(url: url, elementIDs: group.map(\.figureID))
+        for figure in group {
+            let key = Self.cacheKey(figure)
+            if let image = shot[figure.figureID] {
+                images[key] = image
+                ThumbnailDiskCache.shared.store(image, for: key)
+            } else {
+                missing.insert(key)
+            }
+        }
+    }
+
+    /// A photograph's width over its height.
+    nonisolated static func aspect(of image: NSImage) -> Double? {
+        let size = image.size
+        guard size.width > 0, size.height > 0 else { return nil }
+        return Double(size.width / size.height)
+    }
+}
+
 // MARK: - Host window
 
 /// A transparent, mouse-transparent window at the main screen's corner that
@@ -352,6 +537,15 @@ final class ArtifactPreviewHostWindow {
         if !window.isVisible {
             window.orderBack(nil)
         }
+    }
+
+    /// Makes the window at least `height` tall, so a web view grown to hold
+    /// a tall figure is still wholly on it (a part off the window does not
+    /// draw). It does not shrink again: it is invisible either way.
+    func makeRoom(height: CGFloat) {
+        guard let window, window.frame.height < height else { return }
+        window.setContentSize(NSSize(width: max(window.frame.width, ArtifactPagePhotographer.viewportSize.width), height: height))
+        window.contentView?.frame = NSRect(origin: .zero, size: window.contentRect(forFrameRect: window.frame).size)
     }
 
     func release(_ webView: WKWebView) {

@@ -117,6 +117,14 @@ struct KnowledgeMapCanvasMenu {
                     canvas.call("editIdea", KnowledgeMapCanvasView.Coordinator.jsString(ref))
                 })
             }
+            // A site of the learner's: its figures as cards beside it, framed
+            // by a region named after it.
+            if let doc = items.first, doc.kind == .doc,
+               let site = vm.knowledgeMapFigureSites.first(where: { $0.id == doc.id }) {
+                menu.addItem(item("Lay Out Figures") {
+                    vm.task(in: windowState) { await vm.layOutSiteFigures(site, on: model, includingSite: false) }
+                })
+            }
             menu.addItem(.separator())
         }
 

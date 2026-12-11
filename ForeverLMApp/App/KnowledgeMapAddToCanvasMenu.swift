@@ -46,6 +46,42 @@ struct KnowledgeMapAddToCanvasMenu: View {
     }
 }
 
+/// **Lay Out on Canvas ▸**, beside Add to Canvas on a site's menus: the same
+/// canvases, and choosing one opens it with the site's card followed by its
+/// figures (each element a page marks with an id and `data-recall`) set down
+/// as cards in a region named after the site
+/// (`StudioViewModel.layOutSiteOnCanvas`). Only for the learner's own
+/// ForeverLM sites, whose pages are on this Mac.
+struct KnowledgeMapLayOutSiteMenu: View {
+    @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+    let artifact: ArtifactRecord
+
+    var body: some View {
+        if vm.listsCanvases, !vm.isActiveLibraryReadOnly,
+           vm.knowledgeMapFigureSites.contains(where: { $0.id == artifact.id }) {
+            let canvases = vm.inWindow(windowState) { vm.canvasesToAddTo }
+            let artifactID = artifact.id
+            let title = artifact.title
+            Menu {
+                ForEach(canvases) { canvas in
+                    Button(canvas.name) {
+                        vm.task(in: windowState) { await vm.layOutSiteOnCanvas(artifactID: artifactID, canvasID: canvas.id, in: windowState) }
+                    }
+                }
+                if !canvases.isEmpty { Divider() }
+                Button("New Canvas…") {
+                    KnowledgeMapCanvasNamePrompt.ask(startingWith: KnowledgeMapCanvases.cleanedName(title)) { name in
+                        vm.task(in: windowState) { await vm.layOutSiteOnNewCanvas(artifactID: artifactID, named: name, in: windowState) }
+                    }
+                }
+            } label: {
+                Label("Lay Out on Canvas", systemImage: "square.grid.3x2")
+            }
+        }
+    }
+}
+
 /// The name a **New Canvas…** asks for: a name field over the window, filled
 /// with the card's title when it is one card.
 @MainActor

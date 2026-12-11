@@ -73,7 +73,175 @@ extension StudioViewModel {
             // library changed: the shortcut and picture cards.
             "\(knowledgeMapShortcutCanvases(for: knowledgeMap).map { "\($0.id)\($0.name)\($0.cardCount)\($0.regionCount)" }.joined().hashValue)",
             "\(knowledgeMap.picturesRevision)",
+            // A site written or graded (its figures and which are due), and a
+            // figure's shape learned from its photograph.
+            "\(knowledgeMapFigureSites.map { "\($0.id)\(Int($0.updatedAt.timeIntervalSince1970))" }.joined().hashValue)",
+            "\(siteRecallGeneration)",
+            "\(knowledgeMap.figureShapesRevision)",
         ].joined(separator: "|")
+    }
+
+    /// The sites whose figures can be cards: the learner's own ForeverLM
+    /// sites, not archived, whose files are on this Mac. A team's copy is not
+    /// among them (its files are in the team library, which the page server
+    /// does not serve), and neither is a Codex site or a Claude artifact.
+    var knowledgeMapFigureSites: [ArtifactRecord] {
+        guard activeTeamID == nil else { return [] }
+        return artifacts.filter { artifact in
+            artifact.archivedAt == nil && artifact.teamID == nil && artifact.linkedKind == .foreverlmSite
+                && LinkedPage.localSiteID(fromURLString: artifact.linkedURL) != nil
+        }
+    }
+
+    /// The figures the sites mark (`data-recall` and an id) as cards, each
+    /// site's pages read off the main actor, the start page first. The sites
+    /// are read again only when one was added, written or graded since.
+    private func knowledgeMapFigureCards(for map: KnowledgeMapModel) async -> [KnowledgeMapFigureCard] {
+        let sites = knowledgeMapFigureSites
+        let stamp = sites.map { "\($0.id):\(Int($0.updatedAt.timeIntervalSince1970))" }.joined(separator: ",") + "|\(siteRecallGeneration)"
+        if let library = map.figureLibrary, library.stamp == stamp { return library.cards }
+        let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        let now = Date()
+        let wanted: [(record: ArtifactRecord, siteID: String, folder: URL, state: SiteRecallState)] = sites.compactMap { site in
+            guard let siteID = LinkedPage.localSiteID(fromURLString: site.linkedURL) else { return nil }
+            let folder = root
+                .appendingPathComponent("Artifacts", isDirectory: true)
+                .appendingPathComponent(siteID, isDirectory: true)
+                .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
+            return (site, siteID, folder, SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key(site.id))))
+        }
+        let cards: [KnowledgeMapFigureCard] = await Task.detached(priority: .utility) {
+            var cards: [KnowledgeMapFigureCard] = []
+            for site in wanted {
+                let title = site.record.title.isEmpty ? "Untitled site" : site.record.title
+                for (page, figures) in SiteRecallFigures.figuresByPage(inSite: site.folder) {
+                    for figure in figures {
+                        cards.append(KnowledgeMapFigureCard(
+                            artifactID: site.record.id,
+                            siteID: site.siteID,
+                            siteTitle: title,
+                            revision: Int(site.record.updatedAt.timeIntervalSince1970),
+                            page: page,
+                            figureID: figure.id,
+                            question: figure.question,
+                            // Called due only once graded: a figure never
+                            // reviewed is due everywhere, which says nothing.
+                            isDue: site.state.entries[figure.key] != nil && site.state.isDue(figure, at: now)
+                        ))
+                    }
+                }
+            }
+            return cards
+        }.value
+        map.figureLibrary = (stamp: stamp, cards: cards)
+        return cards
+    }
+
+    /// A site's figures in the order the site shows them, as cards.
+    func knowledgeMapFigures(ofSite artifactID: String, on map: KnowledgeMapModel) -> [KnowledgeMapFigureCard] {
+        (map.figureLibrary?.cards ?? []).filter { $0.artifactID == artifactID }
+    }
+
+    /// Where a figure is on the web: its site's loopback address at its page,
+    /// scrolled to it (`#<id>`).
+    func knowledgeMapFigureAddress(_ figure: KnowledgeMapFigureCard) -> URL? {
+        URL(string: LocalSiteWebAddress.url(artifactID: figure.siteID).absoluteString + figure.page + "#" + figure.figureID)
+    }
+
+    // MARK: Lay Out on Canvas
+
+    /// **Lay Out on Canvas ▸ <canvas>** for a site: opens that canvas in the
+    /// window and sets the site down on it as its card followed by its
+    /// figures, in the order the site shows them, framed by a region named
+    /// after the site (`layOutSiteFigures`). Only the learner's own ForeverLM
+    /// sites, whose pages are on this Mac.
+    func layOutSiteOnCanvas(artifactID: String, canvasID: String, in windowState: StudioWindowState?) async {
+        guard listsCanvases, !isActiveLibraryReadOnly else { return }
+        guard let site = knowledgeMapFigureSites.first(where: { $0.id == artifactID }) else {
+            showToast("Only a site of yours made in ForeverLM can be laid out on a canvas")
+            return
+        }
+        let window = windowState ?? activeWindowState
+        openCanvas(canvasID, in: window)
+        await layOutSiteFigures(site, on: knowledgeMap(in: window), includingSite: true)
+    }
+
+    /// **New Canvas…** under Lay Out on Canvas: a canvas named after the site
+    /// with the site laid out on it.
+    func layOutSiteOnNewCanvas(artifactID: String, named name: String, in windowState: StudioWindowState?) async {
+        guard listsCanvases, !isActiveLibraryReadOnly else { return }
+        let canvas = createCanvas(named: name)
+        await layOutSiteOnCanvas(artifactID: artifactID, canvasID: canvas.id, in: windowState)
+    }
+
+    /// Sets a site's figures down on `map` (and the site's own card first
+    /// when `includingSite`) as one block framed by a region named after the
+    /// site, in free space: near the middle of the view, or to the right of
+    /// the site's card when it is on the canvas and not part of the block
+    /// (the Canvas's own Lay Out Figures). The figures are photographed
+    /// first, so each is set down as tall as it is drawn and none covers
+    /// another. One edit, which Undo takes back. A figure already on the
+    /// canvas stays where it is; when all are, the view flies to them.
+    func layOutSiteFigures(_ site: ArtifactRecord, on map: KnowledgeMapModel, includingSite: Bool) async {
+        let title = site.title.isEmpty ? "Untitled site" : site.title
+        let siteRef = KnowledgeMap.ItemRef(kind: .doc, id: site.id).description
+        await refreshKnowledgeMapContent(for: map)
+        let figures = knowledgeMapFigures(ofSite: site.id, on: map)
+        guard !figures.isEmpty else {
+            if includingSite, map.layout.placements[siteRef] == nil, map.nodesByRef[siteRef] != nil {
+                map.placeBlock([siteRef], near: map.arrivalCenter())
+                map.send(.focus(refs: [siteRef], regionID: nil))
+            }
+            showToast("\(title) marks no figures to lay out. A page marks one with an id and data-recall.")
+            return
+        }
+        #if os(macOS)
+        if figures.contains(where: { map.figureAspects[$0.ref] == nil }) {
+            showToast("Laying out \(title)…")
+            let pictures = await KnowledgeMapFigurePictures.shared.pictures(for: figures)
+            var aspects: [String: Double] = [:]
+            for figure in figures {
+                aspects[figure.ref] = pictures[figure.ref].flatMap(KnowledgeMapFigurePictures.aspect(of:)) ?? 0
+            }
+            map.noteFigureAspects(aspects)
+            await refreshKnowledgeMapContent(for: map)
+        }
+        #endif
+        let refs = (includingSite ? [siteRef] : []) + figures.map(\.ref)
+        let fresh = refs.filter { map.layout.placements[$0] == nil && map.nodesByRef[$0] != nil }
+        guard !fresh.isEmpty else {
+            map.send(.focus(refs: figures.map(\.ref), regionID: nil))
+            showToast("\(title) is already laid out on this canvas")
+            return
+        }
+        var near = map.arrivalCenter()
+        if !includingSite, let spot = map.layout.placements[siteRef] {
+            near = KnowledgeMapArranging.Spot(
+                x: spot.x + map.cardWidth(of: siteRef) + 60 + KnowledgeMap.cardWidth * 1.5,
+                y: spot.y + KnowledgeMap.cardHeight
+            )
+        }
+        let regionID = map.placeBlock(fresh, near: near, regionName: title)
+        map.send(.focus(refs: fresh, regionID: regionID))
+    }
+
+    /// A figure card's double-click: its site in the Browser pane, at the
+    /// figure's page and scrolled to it, in the tab already showing the site
+    /// when there is one; `beside` keeps the Canvas on screen next to it (Open
+    /// Beside). A figure whose site has gone opens nothing and says so.
+    func openKnowledgeMapFigure(_ ref: String, in windowState: StudioWindowState, beside: Bool = false) {
+        guard let figure = knowledgeMap(in: windowState).figureCards[ref] ?? knowledgeMap.figureCards[ref],
+              let url = knowledgeMapFigureAddress(figure) else {
+            showToast("That figure's site is no longer in your library")
+            return
+        }
+        if beside {
+            revealCenterTab(.browser, beside: .knowledgeMap, in: windowState)
+        } else {
+            activateCenterTab(.browser, in: windowState)
+        }
+        browserOpenRequest = BrowserOpenRequest(url: url, windowID: windowState.id, reusesSiteTab: true, goesToAddress: true)
+        SpaceRecents.shared.note(.artifact, id: figure.artifactID)
     }
 
     /// The other canvases the open one can hold a shortcut card to: those the
@@ -199,6 +367,9 @@ extension StudioViewModel {
         for picture in pictures {
             if let path = picture.path { origins[picture.ref] = .file(path) }
         }
+        // The figures the library's sites mark: photographed from their pages
+        // by the Canvas itself (`KnowledgeMapFigurePictures`), not from here.
+        let figures = await knowledgeMapFigureCards(for: knowledgeMap)
         knowledgeMap.artworkOrigins = origins
         if knowledgeMap.clipPicture == nil {
             knowledgeMap.clipPicture = { [weak self] clip in await self?.knowledgeMapClipPicture(clip) }
@@ -222,7 +393,8 @@ extension StudioViewModel {
             },
             captions: captions,
             canvases: knowledgeMapShortcutCanvases(for: knowledgeMap),
-            pictures: pictures
+            pictures: pictures,
+            figures: figures
         )
         knowledgeMap.linkNotebookRegions()
         knowledgeMap.takeUntickedOffFrames(notebookChatExclusions)
@@ -402,6 +574,8 @@ extension StudioViewModel {
         case .picture:
             windowState.spaceDestinationKey = SpaceDestination.images.key
             openArtifactsInReader(in: windowState)
+        case .figure:
+            openKnowledgeMapFigure(ref, in: windowState)
         }
     }
 

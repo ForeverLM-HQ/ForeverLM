@@ -75,7 +75,7 @@ extension KnowledgeMapLayout.Placement {
         case .idea:
             copy.plain = style.plain.applied(to: plain).flatMap { $0 ? true : nil }
             copy.answered = style.answered.applied(to: answered).flatMap { $0 ? true : nil }
-        case .doc, .clip, .page, .canvas, .chat, .picture:
+        case .doc, .clip, .page, .canvas, .chat, .picture, .figure:
             copy.annotation = style.annotation.applied(to: annotation).flatMap(KnowledgeMap.annotation(from:))
         }
         return copy

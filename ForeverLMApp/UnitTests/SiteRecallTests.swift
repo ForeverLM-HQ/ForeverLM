@@ -110,4 +110,51 @@ struct SiteRecallTests {
         #expect(LocalSiteServing.recallBridgeScript.contains("window.webkit.messageHandlers.foreverlmRecall"))
         #expect(LocalSiteServing.recallBridgeScript.contains("['got', 'partly', 'missed']"))
     }
+
+    // MARK: Figures as Canvas cards (docs/knowledge-map-design.md, "Site figures on the Canvas")
+
+    @Test("A figure's ref carries its site, page and element id, and parses back; other kinds have no figure parts")
+    func figureRef() throws {
+        let ref = KnowledgeMap.figureRef(artifactID: "A1B2", page: "coral/index.html", figureID: "mask-strip")
+        #expect(ref == "figure:A1B2/coral/index.html#mask-strip")
+        let item = try #require(KnowledgeMap.ItemRef(ref))
+        #expect(item.kind == .figure)
+        let parts = try #require(item.figureParts)
+        #expect(parts.artifactID == "A1B2")
+        #expect(parts.page == "coral/index.html")
+        #expect(parts.figureID == "mask-strip")
+        #expect(KnowledgeMap.ItemRef("figure:A1B2/index.html")?.figureParts == nil)
+        #expect(KnowledgeMap.ItemRef("figure:A1B2#x")?.figureParts == nil)
+        #expect(KnowledgeMap.ItemRef("page:src:3")?.figureParts == nil)
+    }
+
+    @Test("A site's figures read start page first, each page's in page order; pages that mark none are left out")
+    func figuresByPage() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("site-figures-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("foreverlm", isDirectory: true), withIntermediateDirectories: true)
+        try Data("<div id=\"z\" data-recall=\"Z?\"></div><div id=\"y\" data-recall=\"Y?\"></div>".utf8).write(to: folder.appendingPathComponent("index.html"))
+        try Data("<div id=\"a\" data-recall=\"A?\"></div>".utf8).write(to: folder.appendingPathComponent("about.html"))
+        try Data("<p>No figures.</p>".utf8).write(to: folder.appendingPathComponent("credits.html"))
+        try Data("<div id=\"c\" data-recall=\"C?\"></div>".utf8).write(to: folder.appendingPathComponent("foreverlm/cards.html"))
+        let read = SiteRecallFigures.figuresByPage(inSite: folder)
+        #expect(read.map(\.page) == ["index.html", "about.html"])
+        #expect(read.first?.figures.map(\.id) == ["z", "y"])
+    }
+
+    @Test("Figure cards are as tall as a clip of their picture, named by their question, with their site under it")
+    func figureNodes() {
+        let figure = KnowledgeMapFigureCard(
+            artifactID: "A1", siteID: "s1", siteTitle: "Neubauer 1997", revision: 1,
+            page: "index.html", figureID: "pcr-atp", question: "What did PCr/ATP predict?", isDue: true
+        )
+        let unknown = KnowledgeMapModel.figureNodes([figure], aspects: [:])
+        #expect(unknown.first?.kind == "figure")
+        #expect(unknown.first?.title == "What did PCr/ATP predict?")
+        #expect(unknown.first?.sub == "Neubauer 1997 · due to recall")
+        #expect(unknown.first?.h == KnowledgeMap.clipHeight(aspect: nil))
+        let wide = KnowledgeMapModel.figureNodes([figure], aspects: [figure.ref: 2])
+        #expect(wide.first?.h == KnowledgeMap.clipHeight(aspect: 2))
+        #expect(figure.siteRef == "doc:A1")
+    }
 }

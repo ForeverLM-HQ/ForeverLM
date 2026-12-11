@@ -306,6 +306,11 @@ enum AtlasBuilder {
             case .chat:
                 // A chat is about the sources it was held over.
                 studio.reviewSessionLinks.first { $0.id == ref.id }?.sourceIDs.forEach(add)
+            case .figure:
+                // A site's figure: the sources its site was made from.
+                if let parts = ref.figureParts, let artifact = studio.artifacts.first(where: { $0.id == parts.artifactID }) {
+                    artifact.sourceIDs.forEach(add)
+                }
             case .canvas, .picture:
                 // A shortcut to another canvas and a picture hold no source.
                 break

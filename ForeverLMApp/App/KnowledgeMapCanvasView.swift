@@ -196,6 +196,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 // picture just placed for its own.
                 sendPagePictures()
                 sendPlacedPictures()
+                sendFigurePictures()
             }
             if pushedLens != model.lensRevision {
                 pushedLens = model.lensRevision
@@ -251,6 +252,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         private func sendThumbnails() {
             sendClipPictures()
             sendPlacedPictures()
+            sendFigurePictures()
             let placed = Set(model.layout.placements.keys)
             let pending = model.artworkOrigins
                 .filter { !sentThumbnails.contains($0.key) && sentPictures[$0.key] == nil }
@@ -312,6 +314,43 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                     }
                 }
                 if !batch.isEmpty { self?.pushThumbnails(batch) }
+            }
+        }
+
+        /// Each placed figure of a site, photographed from its page
+        /// (`KnowledgeMapFigurePictures`, which keeps the photographs on disk),
+        /// sent whole, and its shape told to the model so the card is drawn
+        /// as tall as its figure. Sent again when its site is republished
+        /// (the cache key carries the site's revision).
+        private var sentFigures: Set<String> = []
+        private var figureTask: Task<Void, Never>?
+
+        private func sendFigurePictures() {
+            let pending = model.layout.placements.keys
+                .filter { $0.hasPrefix("figure:") }
+                .compactMap { model.figureCards[$0] }
+                .filter { !sentFigures.contains(KnowledgeMapFigurePictures.cacheKey($0)) }
+                .sorted { ($0.artifactID, $0.page, $0.figureID) < ($1.artifactID, $1.page, $1.figureID) }
+            guard !pending.isEmpty else { return }
+            sentFigures.formUnion(pending.map(KnowledgeMapFigurePictures.cacheKey))
+            let previous = figureTask
+            figureTask = Task { [weak self] in
+                // One after another: each may load a page.
+                await previous?.value
+                let pictures = await KnowledgeMapFigurePictures.shared.pictures(for: pending)
+                guard let self, !Task.isCancelled else { return }
+                var batch: [String: String] = [:]
+                var aspects: [String: Double] = [:]
+                for figure in pending {
+                    guard let image = pictures[figure.ref] else {
+                        aspects[figure.ref] = 0
+                        continue
+                    }
+                    aspects[figure.ref] = KnowledgeMapFigurePictures.aspect(of: image) ?? 0
+                    if let dataURL = SourceArtwork.jpegDataURL(from: image, quality: 0.9) { batch[figure.ref] = dataURL }
+                }
+                if !batch.isEmpty { self.pushThumbnails(batch) }
+                self.model.noteFigureAspects(aspects)
             }
         }
 

@@ -466,6 +466,7 @@ struct BrowserPane: View {
         if request.reusesSiteTab,
            let open = workspace.tabs.first(where: { BrowserSiteAddress.sameSite($0.url ?? $0.requestedURL, request.url) }) {
             workspace.select(open)
+            if request.goesToAddress { workspace.load(request.url, in: open) }
         } else {
             workspace.openTab(url: request.url, profileID: request.profileID ?? BrowserWorkspace.newTabProfileID)
         }

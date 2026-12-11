@@ -81,13 +81,13 @@
     book: '#BA7517', meeting: '#888780', course: '#639922', xPost: '#5F5E5A',
     idea: '#EF9F27', other: '#888780', clip: '#D4537E', page: '#5B6B7F',
     doc: '#5F5E5A', site: '#0F6E56', animation: '#7F77DD', audio: '#993556', reading: '#BA7517',
-    picture: '#8E6BBF', chat: '#5AC8FA', canvas: '#7F77DD',
+    picture: '#8E6BBF', chat: '#5AC8FA', canvas: '#7F77DD', figure: '#0F6E56',
   }
   const TYPE_NAMES = {
     paper: 'Paper', article: 'Article', podcast: 'Podcast', video: 'Video', book: 'Book',
     meeting: 'Meeting', course: 'Course', xPost: 'Post', other: 'Source',
     doc: 'Page', site: 'Site', animation: 'Animation', audio: 'Audio overview', reading: 'Reading', clip: 'Clip', page: 'Page',
-    picture: 'Picture', chat: 'Chat', canvas: 'Canvas',
+    picture: 'Picture', chat: 'Chat', canvas: 'Canvas', figure: 'Figure',
   }
   const TOOL_KEYS = { v: 'select', h: 'hand', c: 'circle', r: 'region', a: 'connect', n: 'note' }
   const REGION_TINTS = ['#7F77DD', '#1D9E75', '#D85A30', '#D4537E', '#BA7517', '#378ADD', '#639922', '#888780']
@@ -1272,7 +1272,7 @@
     // picture) and the room for the words about it.
     function footOf(node, width) {
       let foot = 0
-      if (node.kind === 'clip' || node.kind === 'page') foot = CLIP_FOOT + (node.caption ? CAPTION_ROOM : 0)
+      if (node.kind === 'clip' || node.kind === 'page' || node.kind === 'figure') foot = CLIP_FOOT + (node.caption ? CAPTION_ROOM : 0)
       else if (isPageFace(node)) foot = PAGE_FOOT
       return foot + (isFoldedCard(node) ? 0 : annotationHeight(annotationOf(node), width == null ? cardW(node) : width))
     }
@@ -1286,7 +1286,7 @@
       const node = state.byRef.get(h.id)
       const p = state.placements[h.id]
       const [w0, h0] = [cardW(node), cardH(node)]
-      const aspect = node.kind === 'clip' || node.kind === 'page' || node.kind === 'picture' || isPageFace(node)
+      const aspect = node.kind === 'clip' || node.kind === 'page' || node.kind === 'picture' || node.kind === 'figure' || isPageFace(node)
       state.drag = { kind: 'resizeCard', ref: h.id, dir: h.dir, px, py, x: p.x, y: p.y, w: w0, h: h0, was: Object.assign({}, p), aspect, ratio: aspect ? (h0 - footOf(node)) / w0 : 0, moved: false }
     }
     // The resize under way, for the pointer at world offset (dx, dy).
@@ -2444,7 +2444,9 @@
     // proposals instead: at the ghost's spot ({x, y, lifted}), as a placed
     // card, never selected, hovered or marked.
     function drawNode(node, L, W, H, allowShadow, ghost) {
-      if (node.kind === 'clip' || node.kind === 'page' || node.kind === 'picture') return drawClip(node, L, W, H, allowShadow, ghost)
+      // A site's figure is drawn as a clip is: its photograph, whole, over a
+      // foot with the question it answers and its site.
+      if (node.kind === 'clip' || node.kind === 'page' || node.kind === 'picture' || node.kind === 'figure') return drawClip(node, L, W, H, allowShadow, ghost)
       // A mind map's node (or a proposed one) and a paper shown as a page have their own faces.
       if (ghost && ghost.tree) return drawTreeNode(node, L, W, H, { role: ghost.tree.role, tint: ghost.tree.tint, w: ghost.tree.w, h: ghost.tree.h, ghost })
       const mind = ghost ? null : mindInfo(node)
@@ -5548,8 +5550,8 @@
       const c = state.colors
       const el = document.createElement('div')
       el.className = 'map-editor map-note-editor'
-      // A page, a clip and a page face are white in either theme.
-      const white = node.kind === 'clip' || node.kind === 'page' || isPageFace(node)
+      // A page, a clip, a site's figure and a page face are white in either theme.
+      const white = node.kind === 'clip' || node.kind === 'page' || node.kind === 'figure' || isPageFace(node)
       el.style.background = white ? '#ffffff' : c.card
       el.style.color = white ? '#1d1d1f' : c.text
       el.style.fontFamily = state.font

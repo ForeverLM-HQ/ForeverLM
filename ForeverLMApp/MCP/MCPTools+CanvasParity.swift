@@ -22,7 +22,7 @@ extension MCPToolRegistry {
             [
                 "type": "array",
                 "items": ["type": "string"],
-                "description": "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id>, idea:<idea_id>, canvas:<canvas_id>, chat:<session_id>, picture:<image_id>, clip:<id> or page:<source_id>:<n>. A bare source, Doc or Idea id is accepted too.",
+                "description": "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id>, idea:<idea_id>, canvas:<canvas_id>, chat:<session_id>, picture:<image_id>, clip:<id>, page:<source_id>:<n> or figure:<site_id>/<page>#<element_id>. A bare source, Doc or Idea id is accepted too.",
                 "minItems": minimum,
                 "maxItems": maximum,
             ]
@@ -338,6 +338,12 @@ extension MCPDataStore {
             case .canvas: card["canvas_id"] = item.id
             case .chat: card["session_id"] = item.id
             case .picture: card["image_id"] = item.id
+            case .figure:
+                if let parts = item.figureParts {
+                    card["site_id"] = parts.artifactID
+                    card["page"] = parts.page
+                    card["figure_id"] = parts.figureID
+                }
             case .source, .doc, .idea, .clip, .page: break
             }
         }

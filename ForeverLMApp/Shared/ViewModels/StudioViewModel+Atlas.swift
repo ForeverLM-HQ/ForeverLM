@@ -213,6 +213,8 @@ extension StudioViewModel {
             // A shortcut to a canvas, a chat and a picture are not sources:
             // they name no paper for the search to read.
             case .canvas, .chat, .picture: return nil
+            // A site's figure names its site.
+            case .figure: return ref.figureParts.flatMap { parts in artifacts.first { $0.id == parts.artifactID }?.title }
             }
         }
         guard !titles.isEmpty else { return nil }

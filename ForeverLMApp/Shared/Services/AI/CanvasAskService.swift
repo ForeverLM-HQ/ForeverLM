@@ -270,7 +270,7 @@ enum CanvasAskService {
             var card = Card(id: "c\(index + 1)", item: item)
             let id = KnowledgeMap.ItemRef(item.ref)?.id ?? ""
             switch item.kind {
-            case .clip, .page, .canvas, .chat, .picture:
+            case .clip, .page, .canvas, .chat, .picture, .figure:
                 // A clip reads as its name (the figure it holds) and the
                 // learner's note on it, which ride on the card; a page as
                 // its number and the paper it is a page of; a shortcut to a
@@ -486,7 +486,7 @@ enum CanvasAskService {
                 entry["sentence"] = item.title
                 if let note = item.note?.trimmingCharacters(in: .whitespacesAndNewlines), !note.isEmpty { entry["note"] = note }
                 if !card.evidenceTitles.isEmpty { entry["evidence"] = card.evidenceTitles }
-            case .source, .doc, .clip, .page, .canvas, .chat, .picture:
+            case .source, .doc, .clip, .page, .canvas, .chat, .picture, .figure:
                 entry["title"] = item.title
                 entry["type"] = item.type
                 if !item.byline.isEmpty { entry["byline"] = item.byline }

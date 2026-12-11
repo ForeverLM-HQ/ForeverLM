@@ -294,6 +294,20 @@ extension SiteRecallFigures {
         at now: Date,
         calendar: Calendar = .current
     ) -> [SiteRecallDue] {
+        var result: [SiteRecallDue] = []
+        for (page, marked) in figuresByPage(inSite: siteDirectory) {
+            let dueIDs = state.due(marked, at: now, calendar: calendar).map(\.id)
+            guard !dueIDs.isEmpty else { continue }
+            result.append(SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueIDs, figureCount: marked.count))
+        }
+        return result
+    }
+
+    /// Every page of one site folder that marks figures, in path order, with
+    /// its figures in page order: every `.html` file but ForeverLM's own
+    /// `foreverlm/` ones and hidden ones. Reads the files; call it off the
+    /// main actor.
+    static func figuresByPage(inSite siteDirectory: URL) -> [(page: String, figures: [SiteRecallFigure])] {
         guard let walker = FileManager.default.enumerator(atPath: siteDirectory.path) else { return [] }
         var pages: [String] = []
         while let relative = walker.nextObject() as? String {
@@ -303,14 +317,13 @@ extension SiteRecallFigures {
             }
             if relative.lowercased().hasSuffix(".html") { pages.append(relative) }
         }
-        var result: [SiteRecallDue] = []
-        for page in pages.sorted() {
+        var result: [(page: String, figures: [SiteRecallFigure])] = []
+        // The start page first, as a reader meets the site.
+        for page in pages.sorted(by: { ($0 == SiteFilePath.entryFile ? 0 : 1, $0) < ($1 == SiteFilePath.entryFile ? 0 : 1, $1) }) {
             guard let data = FileManager.default.contents(atPath: siteDirectory.appendingPathComponent(page).path),
                   let html = String(data: data, encoding: .utf8) else { continue }
             let marked = figures(inHTML: html, page: page)
-            let dueIDs = state.due(marked, at: now, calendar: calendar).map(\.id)
-            guard !dueIDs.isEmpty else { continue }
-            result.append(SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueIDs, figureCount: marked.count))
+            if !marked.isEmpty { result.append((page, marked)) }
         }
         return result
     }

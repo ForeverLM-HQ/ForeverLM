@@ -17,7 +17,9 @@ import CoreGraphics
 /// a PDF page in the Reader, `ReaderClip`), `page:<sourceID>:<n>` (one
 /// rendered page of a PDF source, drawn from the PDF itself, never saved),
 /// `canvas:<canvasID>` (a shortcut card to another canvas), `chat:<sessionID>`
-/// (a chat) or `picture:<imageID>` (an image from the Images library).
+/// (a chat), `picture:<imageID>` (an image from the Images library) or
+/// `figure:<artifactID>/<page>#<elementID>` (one figure a ForeverLM site marks
+/// for recall, photographed from the page).
 /// The layout is one synced preference row per canvas (`map.layout.<mapID>`),
 /// merged entry by entry when two Macs changed it before syncing. The row is
 /// the canvas: it also carries its name, when it was made and whether it is
@@ -163,6 +165,11 @@ enum KnowledgeMap {
         ItemRef(kind: .page, id: "\(sourceID):\(page)").description
     }
 
+    /// The ref of one figure of a site: `figure:<artifactID>/<page>#<elementID>`.
+    static func figureRef(artifactID: String, page: String, figureID: String) -> String {
+        ItemRef(kind: .figure, id: "\(artifactID)/\(page)#\(figureID)").description
+    }
+
     /// The pages `spec` names within `pageCount`: "3", "2-5", "1,4,7-9" or
     /// "all", one-based, in order, each once, clamped to the document. Nil
     /// for a spec that names no page of it.
@@ -242,6 +249,11 @@ enum KnowledgeMap {
         case chat
         /// An image from the Images library: `picture:<imageID>`.
         case picture
+        /// One figure of a ForeverLM site, by the site's artifact id, the page
+        /// it is on and its element id: `figure:<artifactID>/<page>#<elementID>`
+        /// (`KnowledgeMapFigureCard`). The page marks it with `data-recall`, so
+        /// the figure is a unit of the site's own recall too (`SiteRecall`).
+        case figure
     }
 
     struct ItemRef: Hashable, Codable, Sendable, CustomStringConvertible {
@@ -254,7 +266,8 @@ enum KnowledgeMap {
         }
 
         /// Parses `source:<id>`, `doc:<id>`, `idea:<id>`, `clip:<id>`,
-        /// `page:<sourceID>:<n>`, `canvas:<id>`, `chat:<id>` or `picture:<id>`;
+        /// `page:<sourceID>:<n>`, `canvas:<id>`, `chat:<id>`, `picture:<id>` or
+        /// `figure:<artifactID>/<page>#<elementID>`;
         /// anything else is nil (a `region:<id>` is an arrow's end, not a card).
         init?(_ raw: String) {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -276,6 +289,19 @@ enum KnowledgeMap {
                   let page = Int(id[id.index(after: colon)...]), page >= 1 else { return nil }
             let sourceID = String(id[..<colon])
             return sourceID.isEmpty ? nil : (sourceID, page)
+        }
+
+        /// For a figure card, the site's artifact id, the page the figure is on
+        /// (its path inside the site) and its element id; nil for every other
+        /// kind. An artifact id holds no `/` and a page path no `#`, so the
+        /// first `/` and the last `#` divide it.
+        var figureParts: (artifactID: String, page: String, figureID: String)? {
+            guard kind == .figure, let slash = id.firstIndex(of: "/"), let hash = id.lastIndex(of: "#"), slash < hash else { return nil }
+            let artifactID = String(id[..<slash])
+            let page = String(id[id.index(after: slash)..<hash])
+            let figureID = String(id[id.index(after: hash)...])
+            guard !artifactID.isEmpty, !page.isEmpty, !figureID.isEmpty else { return nil }
+            return (artifactID, page, figureID)
         }
 
         init(from decoder: Decoder) throws {
@@ -1092,7 +1118,7 @@ extension KnowledgeMapLens: Encodable {
 /// One card as the renderer receives it: its faces at each zoom level.
 struct KnowledgeMapNode: Encodable, Equatable, Sendable {
     /// `source:<id>`, `doc:<id>`, `idea:<id>`, `clip:<id>`, `page:<id>:<n>`,
-    /// `canvas:<id>`, `chat:<id>` or `picture:<id>`.
+    /// `canvas:<id>`, `chat:<id>`, `picture:<id>` or `figure:<id>/<page>#<id>`.
     var ref: String
     var kind: String
     /// What tints its dot: a source's type (`paper`, `podcast`…), a made
@@ -1157,6 +1183,35 @@ struct KnowledgeMapPictureCard: Equatable, Sendable {
     var path: String?
 
     var ref: String { KnowledgeMap.ItemRef(kind: .picture, id: imageID).description }
+}
+
+/// One figure a ForeverLM site marks for recall (`data-recall` and an id, as
+/// `SiteRecallFigures` reads them), as the Canvas draws it: the figure
+/// photographed from its page, the question it answers as its name and the
+/// site as its byline. The site's sentences stay on the site; on the plane
+/// the figure is the unit, so figures from different sites can sit side by
+/// side and be joined by arrows.
+struct KnowledgeMapFigureCard: Equatable, Sendable {
+    /// The site's record (`ArtifactRecord.id`): what `doc:<id>` names.
+    var artifactID: String
+    /// The folder the site's files are served from
+    /// (`LinkedPage.localSiteID`): what its addresses name.
+    var siteID: String
+    var siteTitle: String
+    /// When the site was last written, in whole seconds: a republished site
+    /// is photographed again.
+    var revision: Int
+    /// The page it is on, as a path inside the site, and its element id.
+    var page: String
+    var figureID: String
+    /// What the figure answers (`data-recall`).
+    var question: String
+    /// Whether its recall is due: it was graded before and its day has
+    /// come. A figure never reviewed is not called due on its card.
+    var isDue: Bool = false
+
+    var ref: String { KnowledgeMap.figureRef(artifactID: artifactID, page: page, figureID: figureID) }
+    var siteRef: String { KnowledgeMap.ItemRef(kind: .doc, id: artifactID).description }
 }
 
 /// A computed relation the renderer draws from a focused card: two items

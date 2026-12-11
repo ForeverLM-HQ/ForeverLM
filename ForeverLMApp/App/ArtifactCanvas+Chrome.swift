@@ -324,6 +324,7 @@ extension ArtifactCanvas {
                 openNewWindow: { openWindow(id: "studio") }
             )
             KnowledgeMapAddToCanvasMenu(refs: ["doc:\(artifact.id)"])
+            KnowledgeMapLayOutSiteMenu(artifact: artifact)
             Button {
                 linkedDoc.exportRefreshGeneration += 1
             } label: {
@@ -652,6 +653,7 @@ extension ArtifactCanvas {
             )
             ArtifactNotebooksMenu(artifact: artifact)
             KnowledgeMapAddToCanvasMenu(refs: ["doc:\(artifact.id)"])
+            KnowledgeMapLayOutSiteMenu(artifact: artifact)
             KnowledgeMapOnCanvasesSection(ref: "doc:\(artifact.id)", windowState: windowState)
             ShareWithTeamMenu { teamID in
                 Task {
@@ -1031,6 +1033,7 @@ extension ArtifactCanvas {
         }
         ArtifactNotebooksMenu(artifact: artifact)
         KnowledgeMapAddToCanvasMenu(refs: ["doc:\(artifact.id)"])
+        KnowledgeMapLayOutSiteMenu(artifact: artifact)
         KnowledgeMapOnCanvasesSection(ref: "doc:\(artifact.id)", windowState: windowState)
         PageSpaceMenu(page: artifact)
         // A team copy needs no publishing and no reader list, so this sits

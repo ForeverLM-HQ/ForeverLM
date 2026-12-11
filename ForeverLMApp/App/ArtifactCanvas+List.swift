@@ -257,6 +257,7 @@ extension ArtifactCanvas {
         }
         ArtifactNotebooksMenu(artifact: artifact)
         KnowledgeMapAddToCanvasMenu(refs: ["doc:\(artifact.id)"])
+        KnowledgeMapLayOutSiteMenu(artifact: artifact)
         KnowledgeMapOnCanvasesSection(ref: "doc:\(artifact.id)", windowState: windowState)
         ShareWithTeamMenu { teamID in
             Task { await vm.shareArtifact(artifact.id, withTeam: teamID) }

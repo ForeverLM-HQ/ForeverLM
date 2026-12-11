@@ -1294,6 +1294,10 @@ struct BrowserOpenRequest: Equatable {
     /// comes forward rather than a second one opening
     /// (`BrowserSiteAddress.sameSite`).
     var reusesSiteTab = false
+    /// With `reusesSiteTab`, the tab that comes forward is also sent to
+    /// `url`: a figure of the site opened from the Canvas, at its page and
+    /// scrolled to it, in the tab already showing the site.
+    var goesToAddress = false
     let token = UUID()
 }
 

@@ -56,6 +56,8 @@ extension StudioViewModel {
             requestReaderPassage(nil, page: knowledgeMap(in: windowState).layout.placements[ref]?.page, for: canonicalSourceID(item.id), in: windowState)
         } else if item.kind == .doc {
             revealArtifact(item.id, in: windowState, beside: .knowledgeMap)
+        } else if item.kind == .figure {
+            openKnowledgeMapFigure(ref, in: windowState, beside: true)
         } else if item.kind == .idea {
             // The Ideas pane beside the Canvas, with this Idea's editor up
             // (`IdeasPane` answers the request).
