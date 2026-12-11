@@ -124,6 +124,44 @@ extension StudioViewModel {
         activateCenterTab(.browser)
     }
 
+    /// Where a site opens in the Browser pane, as Codex opens one in its
+    /// in-app browser (product owner, 2026-12-11: "make sure that sites in
+    /// foreverlm are just opened in a browser window? like in codex"): a
+    /// ForeverLM site at its address on this Mac, served live from the
+    /// library; a Codex site or a Claude artifact at its own address. Nil for
+    /// anything else, and for a site that keeps the Sites pane: a team's copy
+    /// (its files are in the team's library, which the address does not
+    /// serve), and one Memory's Review is opening at its figures, whose
+    /// grades come back through the pane's recall bridge.
+    func siteBrowserAddress(for record: ArtifactRecord) -> URL? {
+        guard record.isLinked, let kind = record.linkedKind, kind.section == .sites,
+              siteRecallRequest?.artifactID != record.id else { return nil }
+        if kind == .foreverlmSite {
+            guard record.teamID == nil, activeTeamID == nil,
+                  let siteID = LinkedPage.localSiteID(fromURLString: record.linkedURL) else { return nil }
+            return LocalSiteWebAddress.url(artifactID: siteID)
+        }
+        return record.linkedURL.flatMap(URL.init(string:))
+    }
+
+    /// A site in the Browser pane, in the tab that already shows it when
+    /// there is one; false when the record is not a site that opens there.
+    @discardableResult
+    func openSiteInBrowser(_ record: ArtifactRecord, in destinationWindowState: StudioWindowState? = nil) -> Bool {
+        guard let url = siteBrowserAddress(for: record) else { return false }
+        let destination = destinationWindowState ?? activeWindowState
+        activateCenterTab(.browser, in: destination)
+        browserOpenRequest = BrowserOpenRequest(
+            url: url,
+            profileID: record.linkedKind == .foreverlmSite ? nil : LinkedPageProfiles.shared.profile(for: record.id, in: BrowserProfileStore.shared).id,
+            windowID: destination.id,
+            reusesSiteTab: true
+        )
+        // The Space's recents list it the way they list a page opened there.
+        SpaceRecents.shared.note(.artifact, id: record.id)
+        return true
+    }
+
     /// Opens a page in the Browser pane, in a new tab. The Library profile
     /// unless a profile is named, so a page saved from the tab lands where
     /// the readers can use its cookies.
@@ -157,6 +195,9 @@ extension StudioViewModel {
     /// are clicking").
     func revealArtifact(_ artifactID: String, in destinationWindowState: StudioWindowState? = nil, beside companion: StudioCenterTab? = nil, pane: UUID? = nil) {
         let destination = destinationWindowState ?? activeWindowState
+        if let record = artifacts.first(where: { $0.id == artifactID }), openSiteInBrowser(record, in: destination) {
+            return
+        }
         let section = artifactSection(of: artifactID)
         if section == .docs {
             let scope = docsCanvasScope(for: artifactID, in: destination)

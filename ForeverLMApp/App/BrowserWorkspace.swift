@@ -191,6 +191,9 @@ final class BrowserTab: Identifiable {
     /// The strip marks it, and it renders in the chat's hidden host while no
     /// pane shows it.
     var isDrivenByChat = false
+    /// Ask for changes is on: the site's page is picking an element
+    /// (`BrowserSitePage`). A new page ends it.
+    private(set) var isPickingElement = false
 
     @ObservationIgnored private(set) var webView: WKWebView?
     @ObservationIgnored fileprivate var controller: BrowserTabController?
@@ -212,6 +215,23 @@ final class BrowserTab: Identifiable {
     fileprivate func attach(_ webView: WKWebView, controller: BrowserTabController) {
         self.webView = webView
         self.controller = controller
+    }
+
+    /// Ask for changes on or off, carried into the page's own world.
+    func setPickingElement(_ on: Bool) {
+        guard isPickingElement != on else { return }
+        isPickingElement = on
+        webView?.evaluateJavaScript(
+            "window.__foreverlmSitePick && window.__foreverlmSitePick(\(on ? "true" : "false"));",
+            in: nil,
+            in: LinkedDocWebView.selectionContentWorld,
+            completionHandler: nil
+        )
+    }
+
+    /// The page ended picking (a pick sent, Escape) or a new page began.
+    func pickingEnded() {
+        isPickingElement = false
     }
 
     /// See `BrowserTabController.fetchPaperPDFFromPage`.
@@ -477,6 +497,9 @@ final class BrowserWorkspace {
             // so this is the one place the script and handler are installed.
             BrowserPasskeySupport.installReporting(in: configuration.userContentController, workspace: self)
         }
+        // A library site's page gets the site pane's selection bar and
+        // element picker; every other page runs nothing of ours.
+        BrowserSitePage.install(in: configuration.userContentController, for: tab)
         let webView = makeWebView(configuration: configuration, for: tab)
         if let url = tab.requestedURL ?? tab.url {
             webView.load(URLRequest(url: url))
@@ -1414,6 +1437,18 @@ extension BrowserTabController: WKNavigationDelegate {
         preferences: WKWebpagePreferences
     ) async -> (WKNavigationActionPolicy, WKWebpagePreferences) {
         let isMainFrame = navigationAction.targetFrame?.isMainFrame != false
+        // A site's link to a source (`foreverlm://source/…`, or the web form
+        // assistants write) opens the Reader beside the Browser, as it does
+        // in the site pane, never another ForeverLM through macOS.
+        if let url = navigationAction.request.url, isMainFrame,
+           let link = ChatMarkdownView.sourceLink(from: url), let vm = AppModelBridge.studio {
+            Task { @MainActor in
+                _ = await vm.openLinkedSourceInReader(
+                    link.sourceID, at: link.seconds, passage: link.passage, page: link.page, figure: link.figure, beside: .browser
+                )
+            }
+            return (.cancel, preferences)
+        }
         if isMainFrame {
             navigationOriginURL = webView.url
             if navigationAction.navigationType == .linkActivated || navigationAction.navigationType == .formSubmitted {
@@ -1499,6 +1534,7 @@ extension BrowserTabController: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         tab?.loadErrorMessage = nil
+        tab?.pickingEnded()
         // A sign-in page that fails a passkey usually lands on another page
         // of the same site; the notice outlives that, not a move elsewhere.
         if let asked = tab?.passkeyRequestURL, asked.host?.lowercased() != webView.url?.host?.lowercased() {

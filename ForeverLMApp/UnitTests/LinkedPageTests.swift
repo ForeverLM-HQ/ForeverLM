@@ -454,6 +454,33 @@ struct LinkedPageTests {
         #expect(script.components(separatedBy: "data-action=\"change\"").count == 2, "an element is never offered Change")
     }
 
+    @Test("A site's page in the Browser is named by its library address")
+    func browserSitePage() {
+        let port = LocalSiteWebAddress.port
+        let page = URL(string: "http://127.0.0.1:\(port)/ab12-cd/results.html#dose")!
+        #expect(BrowserSitePage.siteID(of: page) == "ab12-cd")
+        #expect(BrowserSitePage.siteID(of: URL(string: "http://127.0.0.1:\(port &+ 1)/ab12-cd/")!) == nil, "another ForeverLM's site server")
+        #expect(BrowserSitePage.siteID(of: URL(string: "https://example.com/ab12-cd/")!) == nil)
+
+        let payload = BrowserSitePage.libraryPayload(["type": "addToChat", "text": "Words", "href": page.absoluteString])
+        #expect(payload?["href"] as? String == "foreverlm-site://ab12-cd/results.html#dose")
+        guard let payload, case .addToChat(let selection) = LinkedPageSelectionMessage(body: payload) else {
+            Issue.record("Expected a chat handoff from the Browser")
+            return
+        }
+        #expect(selection.locationLabel == "/results.html#dose", "the same route the site pane reports")
+        #expect(BrowserSitePage.libraryPayload(["type": "copy", "text": "Words", "href": "https://example.com/"]) == nil)
+
+        #expect(BrowserSitePage.script.contains("location.port === '\(port)'"))
+        #expect(BrowserSitePage.script.contains("window.__foreverlmSitePick = function"))
+        #expect(!BrowserSitePage.script.contains("data-action=\"change\""), "a change goes through the chat here")
+
+        #expect(BrowserSiteAddress.sameSite(page, URL(string: "http://127.0.0.1:\(port)/ab12-cd/")!), "one site, whatever its page")
+        #expect(!BrowserSiteAddress.sameSite(page, URL(string: "http://127.0.0.1:\(port)/ef34/")!))
+        #expect(BrowserSiteAddress.sameSite(URL(string: "https://x.chatgpt.site/?a=1")!, URL(string: "https://x.chatgpt.site/")!))
+        #expect(!BrowserSiteAddress.sameSite(URL(string: "https://x.chatgpt.site/a")!, URL(string: "https://x.chatgpt.site/b")!))
+    }
+
     @Test("A failed load says why; a cancelled or downloaded one says nothing")
     func loadFailureNotices() {
         let timedOut = NSError(

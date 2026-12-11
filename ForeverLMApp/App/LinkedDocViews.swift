@@ -409,41 +409,7 @@ struct LinkedDocView: View {
     /// attach the Site by identity, so Chat can read the current files and
     /// save the fix back into the same site.
     private func addSelectionToChat(_ selection: LinkedPageSelection) {
-        Task {
-            do {
-                let picture = await Self.chatPicture(of: selection)
-                let snapshot = try await vm.artifactMarkdown(artifact.id)
-                let citedSourceIDs = vm.sourceIDsReferencedByNotepadMarkdown(selection.context)
-                vm.requestNotepadChat(
-                    noteTitle: artifact.title,
-                    sectionTitle: selection.locationLabel,
-                    selectedText: selection.text,
-                    sourceIDs: citedSourceIDs,
-                    artifactID: artifact.id,
-                    artifactRevision: snapshot.revision,
-                    artifactNotebookID: artifact.homeNotebookID,
-                    selectionRange: nil,
-                    contextExcerpt: selection.context,
-                    artifactAttachment: ChatDocAttachment(snapshot: snapshot),
-                    imageAttachments: picture.map { [$0] } ?? [],
-                    draft: selection.asksToExplain ? LinkedPageSelection.explainDraft : nil,
-                    originSection: .sites
-                )
-            } catch {
-                vm.errorMessage = error.localizedDescription
-            }
-        }
-    }
-
-    /// A picked element's picture, prepared for the chat's tray off the main
-    /// actor; nil for words, or when the picture could not be read.
-    private static func chatPicture(of selection: LinkedPageSelection) async -> ChatImageAttachment? {
-        guard let data = selection.picture else { return nil }
-        let firstLine = selection.text.split(whereSeparator: \.isNewline).first.map { String($0.prefix(40)) } ?? ""
-        let name = firstLine.isEmpty || firstLine.hasPrefix("<") ? "Selected element" : firstLine
-        return await Task.detached(priority: .userInitiated) {
-            (try? ChatImagePreparation.prepare(data)).map { ChatImageAttachment(prepared: $0, name: name) }
-        }.value
+        vm.addSiteSelectionToChat(selection, of: artifact)
     }
 
     /// The Browser pane on this page's address, in this page's profile: sign
@@ -747,6 +713,51 @@ struct LinkedPageSelection: Equatable {
         components.query = nil
         return components.url
     }
+}
+
+extension StudioViewModel {
+    /// A site's selected words or picked element, to a fresh chat beside the
+    /// site with the site attached, so the chat can read and change its files
+    /// — from the site pane and from the Browser pane alike (`beside`).
+    func addSiteSelectionToChat(_ selection: LinkedPageSelection, of artifact: ArtifactRecord, beside: StudioCenterTab? = nil) {
+        Task {
+            do {
+                let picture = await Self.chatPicture(of: selection)
+                let snapshot = try await artifactMarkdown(artifact.id)
+                let citedSourceIDs = sourceIDsReferencedByNotepadMarkdown(selection.context)
+                requestNotepadChat(
+                    noteTitle: artifact.title,
+                    sectionTitle: selection.locationLabel,
+                    selectedText: selection.text,
+                    sourceIDs: citedSourceIDs,
+                    artifactID: artifact.id,
+                    artifactRevision: snapshot.revision,
+                    artifactNotebookID: artifact.homeNotebookID,
+                    selectionRange: nil,
+                    contextExcerpt: selection.context,
+                    artifactAttachment: ChatDocAttachment(snapshot: snapshot),
+                    imageAttachments: picture.map { [$0] } ?? [],
+                    draft: selection.asksToExplain ? LinkedPageSelection.explainDraft : nil,
+                    originSection: .sites,
+                    beside: beside
+                )
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// A picked element's picture, prepared for the chat's tray off the main
+    /// actor; nil for words, or when the picture could not be read.
+    private static func chatPicture(of selection: LinkedPageSelection) async -> ChatImageAttachment? {
+        guard let data = selection.picture else { return nil }
+        let firstLine = selection.text.split(whereSeparator: \.isNewline).first.map { String($0.prefix(40)) } ?? ""
+        let name = firstLine.isEmpty || firstLine.hasPrefix("<") ? "Selected element" : firstLine
+        return await Task.detached(priority: .userInitiated) {
+            (try? ChatImagePreparation.prepare(data)).map { ChatImageAttachment(prepared: $0, name: name) }
+        }.value
+    }
+
 }
 
 /// A selection the learner pressed Change on, identified for the sheet.

@@ -487,7 +487,7 @@ struct CrossWindowStudioDropTests {
         #expect(vm.artifactRevealRequest?.artifactID == "doc-1")
     }
 
-    @Test("A site comes forward in Sites, a doc in Docs, and each rail row asks its own index")
+    @Test("A site opens in the Browser, a doc in Docs, and each rail row asks its own index")
     func sitesAndDocsAreSeparateSections() {
         let restoreLayout = capturedCenterTabLayout()
         defer { restoreLayout() }
@@ -525,10 +525,13 @@ struct CrossWindowStudioDropTests {
         #expect(vm.artifactSection(of: "site-1") == .sites)
         #expect(vm.artifactSection(of: "unknown") == .docs)
 
+        // A site opens in the Browser, at its own address, as Codex opens one
+        // (product owner, 2026-12-11); its tab is reused when it is open.
         vm.revealArtifact("site-1")
-        #expect(vm.activeCenterTabs.contains(.sites))
-        #expect(vm.artifactRevealRequest?.artifactID == "site-1")
-        #expect(vm.artifactRevealRequest?.section == .sites)
+        #expect(vm.activeCenterTabs.contains(.browser))
+        #expect(vm.browserOpenRequest?.url.absoluteString == "https://techbio.learner-1234.chatgpt.site/")
+        #expect(vm.browserOpenRequest?.reusesSiteTab == true)
+        #expect(vm.artifactRevealRequest?.artifactID != "site-1")
 
         vm.revealArtifact("gdoc-1")
         #expect(vm.activeCenterTabs.contains(.notepad))

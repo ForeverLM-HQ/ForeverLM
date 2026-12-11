@@ -447,7 +447,19 @@ struct ArtifactCanvas: View {
             .onDisappear {
                 windowState.artifactsOnScreen[screenKey] = nil
             }
-            .onChange(of: selectedArtifactID, initial: true) { _, artifactID in
+            .onChange(of: selectedArtifactID, initial: true) { previousID, artifactID in
+                // A site opens in the Browser pane, as Codex opens one in its
+                // browser (`StudioViewModel.siteBrowserAddress(for:)`), by any
+                // route that picks it here — a row, a card, the Space's
+                // recents, Open Beside, a restored window — and this canvas
+                // keeps what it showed.
+                if let artifactID, let record = vm.artifacts.first(where: { $0.id == artifactID }),
+                   vm.openSiteInBrowser(record, in: windowState) {
+                    let previous = previousID.flatMap { id in vm.artifacts.first { $0.id == id } }
+                    let keepsPrevious = previous.map { $0.id != artifactID && vm.siteBrowserAddress(for: $0) == nil } ?? false
+                    selectedArtifactID = keepsPrevious ? previousID : nil
+                    return
+                }
                 // The replacement editor publishes its own caret state once it
                 // is ready. Until then, never show formatting inherited from the
                 // doc that was just closed or deliver one of its queued presses.

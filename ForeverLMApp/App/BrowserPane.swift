@@ -167,6 +167,10 @@ struct BrowserPane: View {
             }
             .accessibilityIdentifier("studio.browser.forward")
 
+            if let tab, BrowserSitePage.siteID(of: tab.url) != nil {
+                askForChangesButton(tab: tab, compact: compact)
+            }
+
             addressField(workspace: workspace, tab: tab, compact: compact)
 
             if let url = addablePageURL(for: tab) {
@@ -190,6 +194,33 @@ struct BrowserPane: View {
 
             moreMenu(workspace: workspace, tab: tab)
         }
+    }
+
+    /// Ask for changes, on a ForeverLM site's page: Codex's element picker.
+    /// The page outlines the element under the pointer; a click picks it and
+    /// its bar takes it to the chat (Add to Chat, Explain) or the clipboard.
+    private func askForChangesButton(tab: BrowserTab, compact: Bool) -> some View {
+        Button {
+            tab.setPickingElement(!tab.isPickingElement)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "cursorarrow.rays")
+                if !compact { Text("Ask for changes") }
+            }
+            .fixedSize()
+            .padding(.horizontal, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(tab.isPickingElement ? Color.accentColor.opacity(0.16) : Color.clear)
+            )
+        }
+        .buttonStyle(.hoverWash)
+        .help(tab.isPickingElement
+              ? "Stop selecting (Esc)"
+              : "Click an element of this site to ask about it, have it explained or have it changed in the chat")
+        .accessibilityLabel("Ask for changes")
+        .accessibilityAddTraits(tab.isPickingElement ? .isSelected : [])
+        .accessibilityIdentifier("studio.browser.askForChanges")
     }
 
     private func navigationButton(
@@ -432,7 +463,12 @@ struct BrowserPane: View {
         guard sidePaneID == nil, let request = vm.browserOpenRequest,
               vm.isRequestTarget(request.windowID, windowState) else { return }
         vm.browserOpenRequest = nil
-        workspace.openTab(url: request.url, profileID: request.profileID ?? BrowserWorkspace.newTabProfileID)
+        if request.reusesSiteTab,
+           let open = workspace.tabs.first(where: { BrowserSiteAddress.sameSite($0.url ?? $0.requestedURL, request.url) }) {
+            workspace.select(open)
+        } else {
+            workspace.openTab(url: request.url, profileID: request.profileID ?? BrowserWorkspace.newTabProfileID)
+        }
         addressFocused = false
     }
 

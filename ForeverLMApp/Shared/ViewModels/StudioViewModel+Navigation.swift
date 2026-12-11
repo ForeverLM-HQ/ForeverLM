@@ -1147,7 +1147,8 @@ extension StudioViewModel {
         artifactAttachment: ChatDocAttachment? = nil,
         imageAttachments: [ChatImageAttachment] = [],
         draft: String? = nil,
-        originSection: ArtifactSection = .docs
+        originSection: ArtifactSection = .docs,
+        beside besideTab: StudioCenterTab? = nil
     ) {
         let selection = Self.notepadSelectionRequest(
             noteTitle: noteTitle,
@@ -1170,7 +1171,7 @@ extension StudioViewModel {
         // A live session reads its sources from the session itself, so
         // replacing the idle pool cannot disturb one in progress.
         setContextSources(sourceIDs)
-        revealChat(beside: originSection.centerTab)
+        revealChat(beside: besideTab ?? originSection.centerTab)
         // A doc that lives in a Notebook hands its chat that Notebook too, so the
         // Notebook's instructions and research questions frame the question the
         // same way they frame a chat opened from the Notebook itself. Linking

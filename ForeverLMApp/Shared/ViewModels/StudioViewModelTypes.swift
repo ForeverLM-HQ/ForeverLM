@@ -1290,6 +1290,10 @@ struct BrowserOpenRequest: Equatable {
     var profileID: UUID? = nil
     /// The window whose Browser opens it: the one it was asked in.
     var windowID: UUID? = nil
+    /// A site opened from the library: the tab already showing that site
+    /// comes forward rather than a second one opening
+    /// (`BrowserSiteAddress.sameSite`).
+    var reusesSiteTab = false
     let token = UUID()
 }
 
