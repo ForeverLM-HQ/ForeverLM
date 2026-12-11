@@ -252,6 +252,7 @@ enum Prompts {
     figure, outlined; page=N for a PDF page; q=<words> for a passage; t=1:35 for a moment in a video or podcast. \
     For example [Explore the figure in ForeverLM →](https://foreverlm.com/open/source/<source_id>?figure=3). \
     Pages saved into ForeverLM (save_site, save_animation, Docs) open either form.
+    - A site in the library has an address on this Mac, http://127.0.0.1:<port>/<site_id>/ (save_site's local_url,     and what the site's Copy Link copies), which shows it live from the library in any browser there, the in-app     browser of Codex or ChatGPT included; open_url (https://foreverlm.com/open/site/<site_id>) opens it in ForeverLM.     Give the learner both after a save. A pasted link of either kind names that site to read_site_file,     replace_site_text and save_site.
     - Every assistant-started ForeverLM operation that can spend money has a $3 default ceiling. Never pass a larger \
     approved_spend_usd unless the learner has seen the estimate or published maximum for this operation and explicitly \
     approved that total. If a run stops at its ceiling, keep its completed work and ask before continuing.

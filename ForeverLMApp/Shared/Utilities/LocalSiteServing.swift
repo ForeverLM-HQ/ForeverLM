@@ -214,3 +214,56 @@ enum LocalSiteServing {
         return start..<(end + 1)
     }
 }
+
+/// A site kept in the library at a web address on this Mac,
+/// `http://127.0.0.1:<port>/<site-id>/`, served live from the library by the
+/// app (`LocalSiteHTTPServer`), so it opens in any browser here — the in-app
+/// browser of Codex or ChatGPT included — with the library's copy the only
+/// one (product owner, 2026-12-11: "i have a site here in foreverlm; i want to
+/// open it in codex and paste a link in the in-app browser"). The same address
+/// names the site to ForeverLM's MCP site tools, so one link both shows the
+/// site and asks a chat to change it.
+///
+/// The listener binds 127.0.0.1 only, on a port of its own (the MCP loopback
+/// port + 100), and serves the pages under the same sandbox policy as
+/// `foreverlm-site://`: scripts run in an opaque origin.
+enum LocalSiteWebAddress {
+    static var port: UInt16 { ForeverLMRuntimeIdentity.mcpLoopbackPort + 100 }
+    static let loopbackHosts: Set<String> = ["127.0.0.1", "localhost"]
+
+    /// The address of a site's start page.
+    static func url(artifactID: String) -> URL {
+        URL(string: "http://127.0.0.1:\(port)/\(artifactID.lowercased())/")!
+    }
+
+    /// The site a loopback address names (any ForeverLM port, so a link
+    /// copied from the Dev app still names its site), or nil.
+    static func siteID(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == "http",
+              let host = url.host?.lowercased(), loopbackHosts.contains(host) else { return nil }
+        guard let first = url.pathComponents.first(where: { $0 != "/" }) else { return nil }
+        return LocalSiteServing.siteID(from: URL(string: "\(LocalSiteServing.scheme)://\(first.lowercased())/") ?? url)
+    }
+
+    /// The library address a loopback request path stands for:
+    /// `/<id>/about.html` → `foreverlm-site://<id>/about.html`. Nil when the
+    /// path names no site.
+    static func libraryURL(forPath path: String, query: String) -> URL? {
+        let parts = path.split(separator: "/", maxSplits: 1, omittingEmptySubsequences: true)
+        guard let first = parts.first else { return nil }
+        let id = String(first).lowercased()
+        let rest = parts.count > 1 ? String(parts[1]) : ""
+        var address = "\(LocalSiteServing.scheme)://\(id)/\(rest)"
+        if !query.isEmpty { address += "?\(query)" }
+        guard let url = URL(string: address), LocalSiteServing.siteID(from: url) == id else { return nil }
+        return url
+    }
+
+    /// Whether a request's `Host` names this Mac's loopback at `port`. A page
+    /// that rebinds its own hostname to 127.0.0.1 still sends that hostname,
+    /// so it is refused.
+    static func isLoopbackHost(_ hostHeader: String?, port: UInt16) -> Bool {
+        guard let value = hostHeader?.lowercased() else { return false }
+        return loopbackHosts.contains { value == "\($0):\(port)" }
+    }
+}

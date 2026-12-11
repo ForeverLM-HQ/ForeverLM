@@ -1431,11 +1431,14 @@ struct SpacePageRowMenuItems: View {
     }
 }
 
-/// **Copy Link** for a site kept in the library: its `foreverlm-site://<id>/`
-/// address, which ForeverLM's MCP site tools (`read_site_file`,
-/// `replace_site_text`, `save_site`) take as the site, so "fix this site:
-/// <link>" in Claude or ChatGPT reaches it (product owner, 2026-12-11: "an
-/// easy way to link to a foreverlm site"). The site has no web address.
+/// **Copy Link** for a site kept in the library: its address on this Mac,
+/// `http://127.0.0.1:<port>/<id>/` (`LocalSiteWebAddress`), which opens the
+/// site live from the library in any browser here, Codex's and ChatGPT's
+/// in-app browsers included, and which ForeverLM's MCP site tools
+/// (`read_site_file`, `replace_site_text`, `save_site`) take as the site, so
+/// "fix this site: <link>" reaches it (product owner, 2026-12-11: "i have a
+/// site here in foreverlm; i want to open it in codex and paste a link in the
+/// in-app browser").
 struct LibrarySiteCopyLinkItem: View {
     @Environment(StudioViewModel.self) private var vm
     let artifact: ArtifactRecord
@@ -1448,10 +1451,10 @@ struct LibrarySiteCopyLinkItem: View {
         if let siteID = LinkedPage.localSiteID(fromURLString: artifact.linkedURL) {
             Button("Copy Link", systemImage: "link") {
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(LinkedPage.localSiteURL(artifactID: siteID).absoluteString, forType: .string)
+                NSPasteboard.general.setString(LocalSiteWebAddress.url(artifactID: siteID).absoluteString, forType: .string)
                 vm.showToast("Link copied")
             }
-            .help("This site's address in your library, to paste into Claude or another chat connected to ForeverLM")
+            .help("This site's address on this Mac: paste it into a browser such as Codex's or ChatGPT's to open it, or into a chat connected to ForeverLM to change it")
         }
     }
 }

@@ -145,5 +145,7 @@ files inline as `files: [{path, content}]`. `index.html` at the root is required
   tells you which ones it kept.
 - **Changing one page later** means passing that page alone; `read_site_file` lists and reads what is
   stored. For a small wording fix, `replace_site_text`.
-- Tell the user the site's title and where it is (Library → Sites), and say plainly which numbers are
-  the sources' and which ones you drew.
+- Tell the user the site's title and where it is (Library → Sites), and give them its two links from
+  the result: `local_url` (`http://127.0.0.1:…/<site_id>/`) opens it live in any browser on their Mac,
+  the in-app browser of Codex or ChatGPT included, and `open_url` opens it in ForeverLM. Say plainly
+  which numbers are the sources' and which ones you drew.

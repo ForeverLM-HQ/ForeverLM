@@ -175,8 +175,14 @@ struct ContentView: View {
         // for a link, or `open -a ForeverLM https://…` — opens in the Browser
         // pane, straight at the destination.
         // The web form of a source link (`https://foreverlm.com/open/source/<id>`)
-        // is the source itself, not a page to browse.
+        // is the source itself, not a page to browse; the web form of a site,
+        // Doc or Notebook link (`…/open/site/<id>`) is that page.
         let isWebSourceLink = SourceLinkWebForm.sourceID(from: url) != nil
+        if url.scheme?.lowercased() == "https", let entity = StudioEntityLink.parse(url) {
+            StudioWorkspaceWindowCoordinator.shared.bringActiveWindowForward()
+            Task { await vm.open(entity) }
+            return
+        }
         if !isWebSourceLink, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
             vm.openInBrowser(url)
             return

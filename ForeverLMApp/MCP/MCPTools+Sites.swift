@@ -394,12 +394,15 @@ extension MCPDataStore {
     }
 
 
-    /// The record id in a `foreverlm-site://` address, or the argument itself
-    /// trimmed. Never nil for non-empty input. Shared with the animation tools.
+    /// The record id in a `foreverlm-site://` address, in the site's address
+    /// on this Mac (`http://127.0.0.1:<port>/<id>/`, what Copy Link copies),
+    /// or the argument itself trimmed. Never nil for non-empty input. Shared
+    /// with the animation tools.
     static func siteHandle(_ raw: String) -> String? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         if let url = URL(string: text), let id = LinkedPage.localSiteID(from: url) { return id }
+        if let url = URL(string: text), let id = LocalSiteWebAddress.siteID(from: url) { return id }
         return text
     }
 
@@ -657,6 +660,7 @@ extension MCPDataStore {
         if !saved.removed.isEmpty {
             message += "Removed: \(saved.removed.joined(separator: ", ")). "
         }
+        message += "Give the learner its two links: \(LocalSiteWebAddress.url(artifactID: saved.artifact.id).absoluteString) shows it in any browser on this Mac, Codex's or ChatGPT's in-app browser included, live from the library; \(Self.openURL(saved)) opens it in ForeverLM. "
         message += "To change it again, call \(tool) with \(noun == "animation" ? "animation" : "site") \"\(saved.artifact.id)\" and only the files that change; the rest are kept. read_site_file lists or reads its files."
         if !saved.sourceCards.cards.isEmpty {
             let sources = Set(saved.sourceCards.cards.values.map(\.sourceID)).count
@@ -675,11 +679,20 @@ extension MCPDataStore {
         return message
     }
 
+    /// The web address that opens the saved site (or animation) in the Mac
+    /// app from any chat, Codex, Claude or ChatGPT: those make only web
+    /// addresses clickable (`StudioEntityLink.webAddress`).
+    static func openURL(_ saved: SiteSave) -> String {
+        StudioEntityLink.webAddress(kind: saved.artifact.kind == .animation ? "doc" : "site", id: saved.artifact.id)
+    }
+
     func savePayload(_ saved: SiteSave) -> [String: Any] {
         var payload: [String: Any] = [
             "status": saved.created ? "saved" : "updated",
             "site_id": saved.artifact.id,
             "url": saved.artifact.linkedURL ?? LinkedPage.localSiteURL(artifactID: saved.artifact.id).absoluteString,
+            "open_url": Self.openURL(saved),
+            "local_url": LocalSiteWebAddress.url(artifactID: saved.artifact.id).absoluteString,
             "title": saved.artifact.title,
             "files": saved.files.count,
             "file_paths": saved.files.map(\.path),

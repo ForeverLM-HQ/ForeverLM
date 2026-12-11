@@ -630,19 +630,36 @@ enum StudioEntityLink: Equatable, Hashable, Sendable {
             guard components.count >= 2 else { return nil }
             kind = components[0].lowercased()
             rawID = components[1]
+        } else if scheme == "https", SourceLinkWebForm.hosts.contains(host) {
+            // The web form a page outside the app links with,
+            // https://foreverlm.com/open/<kind>/<id> (`webAddress`).
+            let components = url.pathComponents.filter { $0 != "/" }
+            guard components.count == 3, components[0] == "open" else { return nil }
+            kind = components[1].lowercased()
+            rawID = components[2]
         } else {
             return nil
         }
         guard let id = rawID?.removingPercentEncoding?.trimmingCharacters(in: .whitespacesAndNewlines),
               !id.isEmpty else { return nil }
         switch kind {
-        case "doc": return .doc(id)
+        // A site or an animation is a library page like a Doc.
+        case "doc", "site": return .doc(id)
         case "notebook", "project": return .notebook(id)
         case "chat": return .chat(id)
         case "quiz": return .quiz(id)
         case "idea": return .idea(id)
         default: return nil
         }
+    }
+
+    /// The web form of a link to a library page or a Notebook,
+    /// `https://foreverlm.com/open/<kind>/<id>`: what a chat outside the app
+    /// (Codex, Claude, ChatGPT) can make clickable, where a `foreverlm://`
+    /// address is not. The page at that address hands it to the Mac app.
+    /// `kind` is `site`, `doc` or `notebook`.
+    static func webAddress(kind: String, id: String) -> String {
+        "https://foreverlm.com/open/\(kind)/\(encode(id))"
     }
 
     static func parse(destination: String) -> StudioEntityLink? {

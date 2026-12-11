@@ -54,6 +54,69 @@ struct SourceLinkFigureAndWebFormTests {
     }
 }
 
+@Suite("Library sites at a loopback address")
+struct LocalSiteWebAddressTests {
+    @Test("The address names the site, and maps to its library address")
+    func addressRoundTrips() throws {
+        let url = LocalSiteWebAddress.url(artifactID: "AB12-cd")
+        #expect(url.absoluteString == "http://127.0.0.1:\(LocalSiteWebAddress.port)/ab12-cd/")
+        #expect(LocalSiteWebAddress.siteID(from: url) == "ab12-cd")
+        #expect(LocalSiteWebAddress.siteID(from: try #require(URL(string: "http://localhost:8623/ab12-cd/about.html"))) == "ab12-cd")
+        #expect(LocalSiteWebAddress.siteID(from: try #require(URL(string: "https://example.com/ab12-cd/"))) == nil)
+        #expect(LocalSiteWebAddress.libraryURL(forPath: "/ab12-cd/", query: "")?.absoluteString == "foreverlm-site://ab12-cd/")
+        #expect(LocalSiteWebAddress.libraryURL(forPath: "/ab12-cd/pages/about.html", query: "recall=f1")?.absoluteString
+            == "foreverlm-site://ab12-cd/pages/about.html?recall=f1")
+        #expect(LocalSiteWebAddress.libraryURL(forPath: "/", query: "") == nil)
+        #expect(LocalSiteWebAddress.libraryURL(forPath: "/a..b/", query: "") == nil)
+        #expect(MCPDataStore.siteHandle("http://127.0.0.1:8622/ab12-cd/") == "ab12-cd")
+    }
+
+    @Test("Only a loopback Host is answered, a bare site folder gets its slash, and pages are sandboxed")
+    func serverAnswers() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("local-site-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let site = LocalSiteSchemeHandler.siteDirectory(artifactID: "ab12-cd", contentRoot: root)
+        try FileManager.default.createDirectory(at: site, withIntermediateDirectories: true)
+        try Data("<h1>Atlas</h1>".utf8).write(to: site.appendingPathComponent("index.html"))
+        let port: UInt16 = 8622
+        func get(_ path: String, host: String = "127.0.0.1:8622", method: String = "GET") -> HTTPResponse {
+            LocalSiteHTTPServer.response(
+                to: HTTPRequest(method: method, path: path, queryString: "", headers: ["host": host], body: Data()),
+                port: port,
+                contentRoot: root
+            )
+        }
+
+        let page = get("/ab12-cd/")
+        #expect(page.status == 200)
+        #expect(String(decoding: page.body, as: UTF8.self) == "<h1>Atlas</h1>")
+        #expect(page.headers["Content-Security-Policy"] == LocalSiteServing.contentSecurityPolicy)
+        #expect(get("/ab12-cd/", host: "localhost:8622").status == 200)
+
+        #expect(get("/ab12-cd/", host: "evil.example:8622").status == 421)
+        #expect(get("/ab12-cd/", host: "127.0.0.1:9999").status == 421)
+        #expect(get("/ab12-cd/", method: "POST").status == 405)
+        #expect(get("/ab12-cd/missing.html").status == 404)
+        #expect(get("/").status == 404)
+
+        let bare = get("/AB12-cd")
+        #expect(bare.status == 301)
+        #expect(bare.headers["Location"] == "/ab12-cd/")
+        #expect(get("/ab12-cd/", method: "HEAD").body.isEmpty)
+    }
+
+    @Test("The web form of a site, Doc or Notebook link is that page")
+    func webFormEntityLinks() {
+        #expect(StudioEntityLink.parse(destination: "https://foreverlm.com/open/site/ab12") == .doc("ab12"))
+        #expect(StudioEntityLink.parse(destination: "https://www.foreverlm.com/open/doc/d1") == .doc("d1"))
+        #expect(StudioEntityLink.parse(destination: "https://foreverlm.com/open/notebook/n1") == .notebook("n1"))
+        #expect(StudioEntityLink.parse(destination: "foreverlm://site/ab12") == .doc("ab12"))
+        #expect(StudioEntityLink.parse(destination: "https://foreverlm.com/open/source/s1") == nil)
+        #expect(StudioEntityLink.parse(destination: "https://foreverlm.com/docs/ab12") == nil)
+        #expect(StudioEntityLink.webAddress(kind: "site", id: "ab 12") == "https://foreverlm.com/open/site/ab%2012")
+    }
+}
+
 @Suite("Source link page anchor")
 struct SourceLinkPageAnchorTests {
     @Test("A positive whole number is a page; anything else is none")

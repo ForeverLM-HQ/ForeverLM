@@ -77,12 +77,14 @@ struct HTTPResponse {
         )
     }
 
-    private static func statusText(for code: Int) -> String {
+    static func statusText(for code: Int) -> String {
         switch code {
         case 200: return "OK"
         case 201: return "Created"
         case 202: return "Accepted"
         case 204: return "No Content"
+        case 206: return "Partial Content"
+        case 301: return "Moved Permanently"
         case 302: return "Found"
         case 400: return "Bad Request"
         case 401: return "Unauthorized"
@@ -90,6 +92,7 @@ struct HTTPResponse {
         case 404: return "Not Found"
         case 405: return "Method Not Allowed"
         case 413: return "Payload Too Large"
+        case 421: return "Misdirected Request"
         case 429: return "Too Many Requests"
         case 431: return "Request Header Fields Too Large"
         case 500: return "Internal Server Error"
@@ -354,6 +357,104 @@ final class MCPHTTPServer: @unchecked Sendable {
         String(value.unicodeScalars.filter { scalar in
             scalar.value >= 0x20 && scalar.value != 0x7F
         })
+    }
+}
+
+// MARK: - Library sites on this Mac
+
+/// Serves the sites kept in the library at
+/// `http://127.0.0.1:<LocalSiteWebAddress.port>/<site-id>/…`, live from the
+/// library's files, so a site opens in any browser on this Mac — the in-app
+/// browser of Codex or ChatGPT included — with no copy of its own. Its own
+/// listener and port, apart from the MCP loopback (`/mcp-url`), so a page has
+/// nothing else at its origin; every page is served under the sandbox policy
+/// the app's `foreverlm-site://` pages get (scripts in an opaque origin). GET
+/// and HEAD only, and only for a request whose `Host` is this Mac's loopback.
+@MainActor
+final class LocalSiteHTTPServer {
+    static let shared = LocalSiteHTTPServer()
+
+    private var server: MCPHTTPServer?
+    private let logger = Logger(subsystem: "ForeverLM", category: "LocalSiteHTTPServer")
+
+    /// Starts the listener once; a port already in use is logged, and the
+    /// sites still open in the app.
+    func start() {
+        guard server == nil else { return }
+        let port = LocalSiteWebAddress.port
+        let contentRoot = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        let http = MCPHTTPServer()
+        http.route("*", "/") { request in
+            Self.response(to: request, port: port, contentRoot: contentRoot)
+        }
+        do {
+            try http.start(port: port)
+            server = http
+        } catch {
+            logger.warning("Library site listener failed to start on \(port): \(error.localizedDescription)")
+        }
+    }
+
+    nonisolated static func response(to request: HTTPRequest, port: UInt16, contentRoot: URL) -> HTTPResponse {
+        guard LocalSiteWebAddress.isLoopbackHost(request.headers["host"], port: port) else {
+            return page("This address only answers on this Mac.", status: 421)
+        }
+        guard request.method == "GET" || request.method == "HEAD" else {
+            var refused = page("A library site is read with GET.", status: 405)
+            refused.headers["Allow"] = "GET, HEAD"
+            return refused
+        }
+        let segments = request.path.split(separator: "/", omittingEmptySubsequences: true)
+        // `/<id>` without its slash: the page's relative links need the folder.
+        if segments.count == 1, !request.path.hasSuffix("/") {
+            var moved = page("", status: 301)
+            let query = request.queryString.isEmpty ? "" : "?\(request.queryString)"
+            moved.headers["Location"] = "/\(segments[0].lowercased())/\(query)"
+            return moved
+        }
+        guard let address = LocalSiteWebAddress.libraryURL(forPath: request.path, query: request.queryString) else {
+            return page("Name a site: copy its link from the site's menu in ForeverLM.", status: 404)
+        }
+        var urlRequest = URLRequest(url: address)
+        if let range = request.headers["range"] { urlRequest.setValue(range, forHTTPHeaderField: "Range") }
+        let answer = LocalSiteServing.answer(
+            for: urlRequest,
+            missingPage: "This site has no such page on this Mac. A site saved on another device arrives with iCloud sync."
+        ) { artifactID in
+            // `LocalSiteSchemeHandler.siteDirectory`, which is main-actor bound.
+            contentRoot
+                .appendingPathComponent("Artifacts", isDirectory: true)
+                .appendingPathComponent(artifactID, isDirectory: true)
+                .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
+        }
+        let http = answer.response as? HTTPURLResponse
+        var headers: [String: String] = [:]
+        for (key, value) in http?.allHeaderFields ?? [:] {
+            if let key = key as? String, let value = value as? String, key.lowercased() != "content-length" {
+                headers[key] = value
+            }
+        }
+        headers["Referrer-Policy"] = "no-referrer"
+        let status = http?.statusCode ?? 200
+        return HTTPResponse(
+            status: status,
+            statusText: HTTPResponse.statusText(for: status),
+            headers: headers,
+            body: request.method == "HEAD" ? Data() : answer.body
+        )
+    }
+
+    nonisolated private static func page(_ text: String, status: Int) -> HTTPResponse {
+        HTTPResponse(
+            status: status,
+            statusText: HTTPResponse.statusText(for: status),
+            headers: [
+                "Content-Type": "text/html; charset=utf-8",
+                "Content-Security-Policy": LocalSiteServing.contentSecurityPolicy,
+                "X-Content-Type-Options": "nosniff",
+            ],
+            body: Data("<!doctype html><title>ForeverLM</title><p>\(text)</p>".utf8)
+        )
     }
 }
 

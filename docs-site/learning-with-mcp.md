@@ -36,6 +36,12 @@ https://foreverlm.com/open/source/<source_id>?figure=3
 
 Connected assistants write these links on their own. The page at that address hands the link to ForeverLM, and your browser may ask once whether to open the app. The same links work in sites and Docs saved in ForeverLM.
 
+### Open a site in Codex or ChatGPT
+
+A site in your library has an address on your Mac. Choose **Copy Link** in the site's menu and you get something like `http://127.0.0.1:8622/<site_id>/`. Paste it into the in-app browser of Codex or ChatGPT, or any browser on that Mac, and the site opens straight from your library. There is no second copy: change the site in ForeverLM and reload to see it. Paste the same link into a connected chat ("fix the chart on this site: …") and the assistant edits that site. The address works while ForeverLM is running, including when it is only in the menu bar.
+
+To open a site in ForeverLM itself from a link, use `https://foreverlm.com/open/site/<site_id>`.
+
 ## Review sessions
 
 The idea is simple: explain a concept from scratch, as if teaching it. If you can't explain it simply, you don't understand it yet.
