@@ -236,7 +236,6 @@ enum Prompts {
     and can run interactive review sessions to test their understanding.
 
     Orientation:
-    - First call get_mcp_status to confirm ForeverLM MCP is active before reading or changing app state.
     - An answer that carries narrowed lists only part of the library, on the Mac that answered (get_mcp_status's \
     answered_by names it). When what the learner asks for is not in it, say you can't see it from that Mac; \
     never choose the closest match instead.
