@@ -316,8 +316,11 @@ extension ArtifactCanvas {
                     ?? "Choose the folder this site came from and replace its files with what is there now")
             }
             Divider()
-            // A site kept in the library has no web address to open or copy.
-            if LinkedPage.localSiteID(fromURLString: artifact.linkedURL) == nil {
+            // A site kept in the library has no web address to open; its link
+            // is its library address, for a chat connected to ForeverLM.
+            if LibrarySiteCopyLinkItem.applies(to: artifact) {
+                LibrarySiteCopyLinkItem(artifact: artifact)
+            } else {
                 Button {
                     if let url { NSWorkspace.shared.open(url) }
                 } label: {

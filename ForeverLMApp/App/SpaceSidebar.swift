@@ -1422,8 +1422,37 @@ struct SpacePageRowMenuItems: View {
             SpacePageSharingItems(artifact: artifact)
             Divider()
         }
+        if LibrarySiteCopyLinkItem.applies(to: artifact) {
+            LibrarySiteCopyLinkItem(artifact: artifact)
+            Divider()
+        }
         OtherWindowMenuItem(artifact.teamID != nil && vm.activeTeamID == nil
                             ? .teamArtifact(artifact.id) : .doc(artifact.id))
+    }
+}
+
+/// **Copy Link** for a site kept in the library: its `foreverlm-site://<id>/`
+/// address, which ForeverLM's MCP site tools (`read_site_file`,
+/// `replace_site_text`, `save_site`) take as the site, so "fix this site:
+/// <link>" in Claude or ChatGPT reaches it (product owner, 2026-12-11: "an
+/// easy way to link to a foreverlm site"). The site has no web address.
+struct LibrarySiteCopyLinkItem: View {
+    @Environment(StudioViewModel.self) private var vm
+    let artifact: ArtifactRecord
+
+    static func applies(to artifact: ArtifactRecord) -> Bool {
+        LinkedPage.localSiteID(fromURLString: artifact.linkedURL) != nil
+    }
+
+    var body: some View {
+        if let siteID = LinkedPage.localSiteID(fromURLString: artifact.linkedURL) {
+            Button("Copy Link", systemImage: "link") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(LinkedPage.localSiteURL(artifactID: siteID).absoluteString, forType: .string)
+                vm.showToast("Link copied")
+            }
+            .help("This site's address in your library, to paste into Claude or another chat connected to ForeverLM")
+        }
     }
 }
 
