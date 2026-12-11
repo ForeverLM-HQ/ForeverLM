@@ -1145,6 +1145,7 @@ extension StudioViewModel {
         selectionRange: Range<Int>?,
         contextExcerpt: String?,
         artifactAttachment: ChatDocAttachment? = nil,
+        imageAttachments: [ChatImageAttachment] = [],
         draft: String? = nil,
         originSection: ArtifactSection = .docs
     ) {
@@ -1159,6 +1160,7 @@ extension StudioViewModel {
             selectionRange: selectionRange,
             contextExcerpt: contextExcerpt,
             artifactAttachment: artifactAttachment,
+            imageAttachments: imageAttachments,
             originSection: originSection
         )
         // Set rather than add. The chat pane's pool outlives the conversation
@@ -1207,6 +1209,7 @@ extension StudioViewModel {
         selectionRange: Range<Int>?,
         contextExcerpt: String?,
         artifactAttachment: ChatDocAttachment? = nil,
+        imageAttachments: [ChatImageAttachment] = [],
         originSection: ArtifactSection = .docs
     ) -> ReaderSelectionExplanationRequest? {
         let cleanedText = cleanedReaderSelection(selectedText)
@@ -1226,7 +1229,8 @@ extension StudioViewModel {
             selectionRange: selectionRange,
             contextExcerpt: contextExcerpt,
             artifactAttachment: artifactAttachment,
-            sectionTitle: section
+            sectionTitle: section,
+            imageAttachments: imageAttachments
         )
     }
 

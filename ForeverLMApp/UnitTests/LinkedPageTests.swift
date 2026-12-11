@@ -407,6 +407,53 @@ struct LinkedPageTests {
         #expect(change.pageURL?.absoluteString == "foreverlm-site://atlas/")
     }
 
+    @Test("A picked element carries its words, its HTML and where it sat")
+    func pickedElementHandoff() {
+        guard case .addToChat(let element) = LinkedPageSelectionMessage(body: [
+            "type": "addToChat",
+            "element": true,
+            "text": "Dose response",
+            "context": "<figure id=\"dose\"><svg></svg><figcaption>Dose response</figcaption></figure>",
+            "sectionTitle": "Results",
+            "href": "foreverlm-site://atlas/results.html",
+            "rect": ["x": 12, "y": 40.5, "width": 320, "height": 180],
+        ]) else {
+            Issue.record("Expected a chat handoff for the element")
+            return
+        }
+        #expect(element.isElement)
+        #expect(element.elementRect == CGRect(x: 12, y: 40.5, width: 320, height: 180))
+        #expect(!element.asksToExplain)
+        let prompt = element.portablePrompt(siteTitle: "Atlas")
+        #expect(prompt.contains("Selected element:"))
+        #expect(prompt.contains("Element HTML:\n<figure id=\"dose\">"))
+
+        guard case .addToChat(let explained) = LinkedPageSelectionMessage(body: [
+            "type": "explain",
+            "element": true,
+            "text": "<svg.chart>",
+            "rect": ["x": 0, "y": 0, "width": 0, "height": 10],
+        ]) else {
+            Issue.record("Explain is a chat handoff with the request typed")
+            return
+        }
+        #expect(explained.asksToExplain)
+        #expect(explained.elementRect == nil, "an element with no size has no picture")
+
+        guard case .addToChat(let words) = LinkedPageSelectionMessage(body: ["type": "addToChat", "text": "Words"]) else {
+            Issue.record("Expected a chat handoff")
+            return
+        }
+        #expect(!words.isElement && words.elementRect == nil)
+        #expect(words.portablePrompt(siteTitle: "Atlas").contains("Selected content:"))
+
+        let script = LinkedDocWebView.selectionCalloutScript(canChange: true)
+        #expect(script.contains("window.__foreverlmSitePick = function"))
+        #expect(script.contains("data-pick=\"explain\">Explain</button>"))
+        #expect(script.contains("type: 'pickEnded'"))
+        #expect(script.components(separatedBy: "data-action=\"change\"").count == 2, "an element is never offered Change")
+    }
+
     @Test("A failed load says why; a cancelled or downloaded one says nothing")
     func loadFailureNotices() {
         let timedOut = NSError(

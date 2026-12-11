@@ -167,6 +167,10 @@ extension ArtifactCanvas {
             Spacer(minLength: 8)
             if let selectedArtifact, showsPage, !selectedArtifact.isLinked, !selectedArtifact.isMnemonicReading {
                 docControls(for: selectedArtifact, tier: tier)
+            } else if let selectedArtifact, selectedArtifact.linkedKind == .foreverlmSite {
+                // A ForeverLM site is one page we serve: a Claude artifact or a
+                // Codex site draws its content in frames of its own.
+                pickElementButton
             }
         }
         // Clearance for the traffic lights and for the chrome overlaying the
@@ -206,6 +210,29 @@ extension ArtifactCanvas {
                 }
             }
         }
+    }
+
+    /// Select, on a ForeverLM site: pick an element of the page —
+    /// a chart, a figure, a card, a heading — and take it to the chat, to
+    /// ask about it, have it explained or have it changed, as ChatGPT's and
+    /// Codex's element pickers do (product owner, 2026-12-11). The page
+    /// draws the outline and the bar (`LinkedDocWebView.selectionCalloutScript`).
+    private var pickElementButton: some View {
+        Button {
+            linkedDoc.isPickingElement.toggle()
+        } label: {
+            chromeChipLabel("Select", systemImage: "cursorarrow.rays", prominent: linkedDoc.isPickingElement)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(linkedDoc.isPickingElement ? Color.accentColor.opacity(0.16) : Color.clear)
+                )
+        }
+        .buttonStyle(.hoverWash)
+        .help(linkedDoc.isPickingElement
+              ? "Stop selecting (Esc)"
+              : "Click an element of the page to add it to the chat, have it explained, or copy it")
+        .accessibilityLabel("Select an element")
+        .accessibilityAddTraits(linkedDoc.isPickingElement ? .isSelected : [])
     }
 
     /// The page menu's label: the record's mark and a chevron, ChatGPT's
