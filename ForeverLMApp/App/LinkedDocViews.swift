@@ -1587,6 +1587,74 @@ struct LinkedDocWebView: NSViewRepresentable {
       }, true);
       window.addEventListener('scroll', function () { if (picking) { redraw(); } }, { passive: true, capture: true });
       window.addEventListener('resize', function () { if (picking) { redraw(); } }, { passive: true });
+
+      // A link to one of the site's own pictures shows the picture over the
+      // page, an image viewer's popup, rather than a tab of its own (product
+      // owner, 2026-12-11). A page that handles the click itself keeps it;
+      // Cmd-click still opens the picture apart. A click, Escape or the ×
+      // closes it.
+      var IMAGE_PATH = /[.](png|jpe?g|gif|webp|avif|svg|bmp)$/i;
+      var viewerHost = null;
+      var viewerImage = null;
+
+      function imageLink(target) {
+        var anchor = target && target.closest ? target.closest('a[href]') : null;
+        if (!anchor || anchor.hasAttribute('download')) { return null; }
+        if (anchor.protocol !== location.protocol || anchor.host !== location.host) { return null; }
+        return IMAGE_PATH.test(anchor.pathname || '') ? anchor : null;
+      }
+
+      function closeViewer() {
+        if (viewerHost) { viewerHost.style.display = 'none'; }
+        if (viewerImage) { viewerImage.removeAttribute('src'); }
+      }
+
+      function showViewer(source, label) {
+        if (!viewerHost || !viewerHost.isConnected) {
+          viewerHost = document.createElement('div');
+          viewerHost.setAttribute('data-foreverlm-site-lightbox', '');
+          viewerHost.style.cssText = 'position:fixed;inset:0;margin:0;padding:0;border:0;z-index:2147483647;display:none;';
+          var root = viewerHost.attachShadow({ mode: 'closed' });
+          root.innerHTML =
+            '<style>:host{all:initial}' +
+            '.backdrop{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(12,14,18,.82);cursor:zoom-out;' +
+            'animation:fade .14s ease-out}@keyframes fade{from{opacity:0}to{opacity:1}}' +
+            'img{max-width:calc(100vw - 64px);max-height:calc(100vh - 64px);object-fit:contain;border-radius:6px;background:#fff;' +
+            'box-shadow:0 12px 40px rgba(0,0,0,.45)}' +
+            'button{all:unset;position:fixed;top:14px;right:16px;width:30px;height:30px;border-radius:15px;display:flex;align-items:center;justify-content:center;' +
+            'font:600 18px -apple-system,BlinkMacSystemFont,system-ui,sans-serif;color:#fff;background:rgba(255,255,255,.16);cursor:default}' +
+            'button:hover{background:rgba(255,255,255,.28)}</style>' +
+            '<div class="backdrop"><img alt=""><button type="button" aria-label="Close">&times;</button></div>';
+          viewerImage = root.querySelector('img');
+          root.querySelector('.backdrop').addEventListener('click', function (event) {
+            event.preventDefault();
+            event.stopPropagation();
+            closeViewer();
+          });
+          (document.body || document.documentElement).appendChild(viewerHost);
+        }
+        viewerImage.alt = label || '';
+        viewerImage.src = source;
+        viewerHost.style.display = 'block';
+      }
+
+      window.addEventListener('click', function (event) {
+        if (picking || event.defaultPrevented || event.button !== 0
+            || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) { return; }
+        if (viewerHost && (event.composedPath ? event.composedPath() : []).indexOf(viewerHost) !== -1) { return; }
+        var anchor = imageLink(event.target);
+        if (!anchor) { return; }
+        event.preventDefault();
+        var picture = anchor.querySelector('img');
+        showViewer(anchor.href, (picture && picture.alt) || anchor.getAttribute('title') || '');
+      });
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && viewerHost && viewerHost.style.display !== 'none') {
+          event.preventDefault();
+          event.stopPropagation();
+          closeViewer();
+        }
+      }, true);
     })();
     """
     }

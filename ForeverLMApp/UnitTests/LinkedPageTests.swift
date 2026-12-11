@@ -451,6 +451,8 @@ struct LinkedPageTests {
         #expect(script.contains("window.__foreverlmSitePick = function"))
         #expect(script.contains("data-pick=\"explain\">Explain</button>"))
         #expect(script.contains("type: 'pickEnded'"))
+        #expect(script.contains("data-foreverlm-site-lightbox"), "a link to the site's own picture opens it over the page")
+        #expect(script.contains("event.defaultPrevented"), "a page that handles the click itself keeps it")
         #expect(script.components(separatedBy: "data-action=\"change\"").count == 2, "an element is never offered Change")
     }
 
