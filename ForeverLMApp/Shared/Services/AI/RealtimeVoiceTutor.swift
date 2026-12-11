@@ -345,6 +345,8 @@ struct RealtimeVoiceBrief: @unchecked Sendable {
     let toolbox: RealtimeVoiceToolbox
     /// The one source a source conversation is about; nil for the assistant.
     let source: RealtimeVoiceSource?
+    /// How quickly turns go and how hard the model thinks before speaking.
+    var pace: RealtimeVoicePace = .discussion
 
     func resuming(with context: String, opening: RealtimeVoiceOpening) throws -> Self {
         guard !context.isEmpty else { throw RealtimeVoiceResume.Unavailable.chat }
@@ -356,7 +358,8 @@ struct RealtimeVoiceBrief: @unchecked Sendable {
             instructions: instructions + "\n\nPrevious voice conversation for context:\n" + context,
             kickoff: kickoff,
             toolbox: toolbox,
-            source: source
+            source: source,
+            pace: pace
         )
     }
 
@@ -366,7 +369,8 @@ struct RealtimeVoiceBrief: @unchecked Sendable {
             instructions: RealtimeVoiceTutor.instructions(for: source, opening: opening),
             kickoff: RealtimeVoiceTutor.kickoffMessage(for: opening),
             toolbox: RealtimeVoiceSourceToolbox(source: source),
-            source: source
+            source: source,
+            pace: .source(opening: opening)
         )
     }
 }
@@ -414,7 +418,7 @@ final class RealtimeVoiceSourceToolbox: RealtimeVoiceToolbox, @unchecked Sendabl
 enum RealtimeVoiceTutor {
     /// About 40k tokens of source text go straight into the instructions, well
     /// inside gpt-realtime-2.1's 128k window with room for a long conversation;
-    /// the whole session is minted over HTTPS, and OpenAI echoes it back once
+    /// the whole session is sent over HTTPS with the offer, and OpenAI echoes it back once
     /// over the call's data channel, which carries up to about 256 KB a message.
     /// Longer sources keep their opening there and are searched for the rest.
     static let inlineTextBudget = 150_000

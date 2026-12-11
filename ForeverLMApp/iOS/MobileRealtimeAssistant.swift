@@ -74,7 +74,8 @@ enum MobileRealtimeAssistant {
                 voiceChangedTo: newVoice
             ),
             toolbox: toolbox,
-            source: nil
+            source: nil,
+            pace: .assistant
         )
     }
 
@@ -92,6 +93,7 @@ enum MobileRealtimeAssistant {
 
     final class Toolbox: RealtimeVoiceToolbox, @unchecked Sendable {
         private let opened = RealtimeVoiceOpenedSources()
+        private let sources = RealtimeVoiceSourcePrefetch { await Toolbox.loadSource($0) }
         private let catalog = MobileCloudSourceCatalog.shared
         /// Where the conversation runs, for the one a voice change starts.
         var setting: RealtimeVoiceAssistant.Setting = .phone
@@ -363,22 +365,30 @@ enum MobileRealtimeAssistant {
 
         private func searchLibrary(_ query: String) async -> String {
             let now = Date()
-            return RealtimeVoiceLibrarySearch.toolOutput(
-                RealtimeVoiceLibrarySearch.rank(query, in: await libraryItems(now: now), now: now),
-                now: now
-            )
+            let found = RealtimeVoiceLibrarySearch.rank(query, in: await libraryItems(now: now), now: now)
+            // The first match is nearly always the one opened next, and its
+            // text may have to come from iCloud: start reading it now.
+            if let first = found.first { sources.prefetch(first.id) }
+            return RealtimeVoiceLibrarySearch.toolOutput(found, now: now)
         }
 
         private func openSource(_ id: String) async -> String {
-            guard let source = await catalog.currentSources().first(where: { $0.id == id }) else {
-                return #"{"error":"No source with that id. Use search_library to find it."}"#
+            switch await sources.load(id) {
+            case .source(let source): return opened.open(source)
+            case .refusal(let answer): return answer
+            }
+        }
+
+        private static func loadSource(_ id: String) async -> RealtimeVoiceSourcePrefetch.Loaded {
+            guard let source = await MobileCloudSourceCatalog.shared.currentSources().first(where: { $0.id == id }) else {
+                return .refusal(#"{"error":"No source with that id. Use search_library to find it."}"#)
             }
             do {
                 let text = try await MobileCloudSourceTextStore.shared.loadSourceText(sourceID: id)
                 guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                    return #"{"error":"This source has no text on the iPhone yet. Say so: its text arrives once the Mac has prepared it."}"#
+                    return .refusal(#"{"error":"This source has no text on the iPhone yet. Say so: its text arrives once the Mac has prepared it."}"#)
                 }
-                return opened.open(RealtimeVoiceSource(
+                return .source(RealtimeVoiceSource(
                     id: source.id,
                     title: source.title,
                     sourceType: source.sourceType,
@@ -387,8 +397,8 @@ enum MobileRealtimeAssistant {
                     reviewGuide: nil
                 ))
             } catch {
-                logger.error("open_source failed: \(error.localizedDescription, privacy: .public)")
-                return #"{"error":"The source's text could not be read on the iPhone right now."}"#
+                MobileRealtimeAssistant.logger.error("open_source failed: \(error.localizedDescription, privacy: .public)")
+                return .refusal(#"{"error":"The source's text could not be read on the iPhone right now."}"#)
             }
         }
 

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 @testable import ForeverLM
 
 /// The model-free parts of voice mode (`RealtimeVoiceTutor.swift`,
@@ -123,29 +124,42 @@ struct RealtimeVoiceTutorTests {
         #expect(!RealtimeVoiceServerErrorDisposition.isBenign("Rate limit reached"))
     }
 
-    @Test("The session is minted with the voice, tools, patient semantic turn detection, far-field noise reduction, and no transcription")
+    @Test("The session opens with the voice, tools, semantic turn detection paced to the conversation, far-field noise reduction, and no transcription")
     func sessionConfiguration() throws {
         let configuration = OpenAIRealtimeWire.sessionConfiguration(
             instructions: "Be brief.",
             tools: [RealtimeVoiceTutor.endTool],
-            voice: "cedar"
+            voice: "cedar",
+            pace: .recall
         )
         let json = try #require(String(data: JSONSerialization.data(withJSONObject: configuration, options: [.sortedKeys]), encoding: .utf8))
         #expect(json.contains(#""voice":"cedar""#))
-        // A pause to think is not the end of an answer, and road noise is not speech.
+        // A pause to recall is not the end of an answer, and road noise is not speech.
         #expect(json.contains(#""type":"semantic_vad""#))
         #expect(json.contains(#""eagerness":"low""#))
+        #expect(json.contains(#""reasoning":{"effort":"low"}"#))
         #expect(!json.contains("server_vad") && !json.contains("silence_duration_ms"))
         #expect(json.contains(#""noise_reduction":{"type":"far_field"}"#))
         #expect(json.contains(#""interrupt_response":true"#))
         #expect(json.contains(#""retention_ratio":0.8"#))
         #expect(!json.contains("transcription"))
-        // The proxy sets the type and the model.
+        // The call adds the type and the model.
         #expect(configuration["type"] == nil && configuration["model"] == nil)
         let body = try RealtimeSessionJSON(configuration)
         let encoded = try #require(String(data: JSONEncoder().encode(body), encoding: .utf8))
         #expect(encoded.contains(#""create_response":true"#))
         #expect(encoded.contains(#""eagerness":"low""#))
+
+        // Ordinary talk waits up to four seconds through a pause, and the
+        // assistant thinks the least before it speaks.
+        let talk = try #require(String(data: JSONSerialization.data(withJSONObject: OpenAIRealtimeWire.sessionConfiguration(
+            instructions: "Be brief.", tools: [], voice: "cedar", pace: .discussion
+        ), options: [.sortedKeys]), encoding: .utf8))
+        #expect(talk.contains(#""eagerness":"auto""#) && talk.contains(#""effort":"low""#))
+        let assistant = try #require(String(data: JSONSerialization.data(withJSONObject: OpenAIRealtimeWire.sessionConfiguration(
+            instructions: "Be brief.", tools: [], voice: "cedar", pace: .assistant
+        ), options: [.sortedKeys]), encoding: .utf8))
+        #expect(assistant.contains(#""eagerness":"auto""#) && assistant.contains(#""effort":"minimal""#))
 
         let typedOnly = OpenAIRealtimeWire.sessionConfiguration(
             instructions: "Answer typed questions.",
@@ -888,20 +902,63 @@ struct RealtimeVoiceOwnKeyTests {
         #expect(ManagedAI.ownOpenAIVoiceKeyCheckResult(statusCode: 500) == nil)
     }
 
-    @Test("The mint body is the proxy's: the app's session under type and model, a two-minute secret")
-    func mintBody() throws {
-        let body = ManagedAI.ownKeyRealtimeMintBody(
+    @Test("The call is placed in one request: the offer and the session, under type and model, as multipart")
+    func callRequest() throws {
+        let session = ManagedAI.realtimeCallSession(
             model: "gpt-realtime-2.1",
             session: ["instructions": "Be brief.", "type": "transcription", "model": "other"]
         )
-        let session = try #require(body["session"] as? [String: Any])
         #expect(session["type"] as? String == "realtime")
         #expect(session["model"] as? String == "gpt-realtime-2.1")
         #expect(session["instructions"] as? String == "Be brief.")
-        let expiry = try #require(body["expires_after"] as? [String: Any])
-        #expect(expiry["anchor"] as? String == "created_at")
-        #expect(expiry["seconds"] as? Int == 120)
-        #expect(JSONSerialization.isValidJSONObject(body))
+
+        let body = try OpenAIRealtimeWire.callsRequestBody(sdp: "v=0\r\no=- 1 2 IN IP4 127.0.0.1\r\n", session: session, boundary: "b0")
+        let text = try #require(String(data: body, encoding: .utf8))
+        #expect(text.hasPrefix("--b0\r\nContent-Disposition: form-data; name=\"sdp\"\r\n\r\nv=0\r\no=- 1 2 IN IP4 127.0.0.1\r\n\r\n"))
+        #expect(text.contains("--b0\r\nContent-Disposition: form-data; name=\"session\"\r\n\r\n{"))
+        #expect(text.contains(#""model":"gpt-realtime-2.1""#))
+        #expect(text.hasSuffix("\r\n--b0--\r\n"))
+
+        // A refused key is the one refusal the learner can fix.
+        #expect(ManagedAI.realtimeCallRefusal(status: 401, detail: nil).code == "own_openai_key_rejected")
+        #expect(ManagedAI.realtimeCallRefusal(status: 500, detail: "Busy.").message.contains("Busy."))
+    }
+
+    @Test("A card review started mid-call moves only turn detection and reasoning to the recall pace")
+    func paceUpdate() throws {
+        #expect(RealtimeVoicePace.source(opening: .quiz) == .recall)
+        #expect(RealtimeVoicePace.source(opening: .talk) == .discussion)
+        #expect(RealtimeVoicePace.recallToolNames.contains(RealtimeVoiceCardReview.dueCardsToolName))
+        #expect(!RealtimeVoicePace.recallToolNames.contains(RealtimeVoiceCardReview.gradeCardToolName))
+        let payload = OpenAIRealtimeWire.paceUpdatePayload(.recall)
+        let json = try #require(String(data: JSONSerialization.data(withJSONObject: payload, options: [.sortedKeys]), encoding: .utf8))
+        #expect(json.contains(#""type":"session.update""#))
+        #expect(json.contains(#""eagerness":"low""#) && json.contains(#""effort":"low""#))
+        #expect(!json.contains("instructions") && !json.contains("tools"))
+    }
+
+    @Test("A source read ahead is handed to open_source once, and one that could not be read is tried again")
+    func sourcePrefetch() async {
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let prefetch = RealtimeVoiceSourcePrefetch { id in
+            let attempt = reads.withLock { count -> Int in count += 1; return count }
+            if id == "missing" { return .refusal("no \(attempt)") }
+            return .source(RealtimeVoiceSource(id: id, title: "T", sourceType: "paper", byline: nil, text: "Text.", reviewGuide: nil))
+        }
+        prefetch.prefetch("a")
+        if case .source(let source) = await prefetch.load("a") {
+            #expect(source.id == "a")
+        } else {
+            Issue.record("the prefetched source should load")
+        }
+        _ = await prefetch.load("a")
+        #expect(reads.withLock { $0 } == 1)
+        _ = await prefetch.load("missing")
+        if case .refusal(let answer) = await prefetch.load("missing") {
+            #expect(answer == "no 3")
+        } else {
+            Issue.record("a missing source is refused")
+        }
     }
 
     @Test("A reply's list price matches the proxy's rates, and an unknown model has none")

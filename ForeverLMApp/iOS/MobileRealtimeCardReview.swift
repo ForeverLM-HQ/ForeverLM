@@ -24,7 +24,8 @@ enum MobileRealtimeCardReview {
             ),
             kickoff: RealtimeVoiceCardReview.kickoff(cardCount: dealt.dueToday),
             toolbox: Toolbox(cards: cards),
-            source: nil
+            source: nil,
+            pace: .recall
         )
     }
 

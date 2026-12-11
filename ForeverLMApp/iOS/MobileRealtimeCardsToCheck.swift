@@ -26,7 +26,9 @@ enum MobileRealtimeCardsToCheck {
             ),
             kickoff: RealtimeVoiceCardsToCheck.kickoff(waiting: dealt.waiting),
             toolbox: Toolbox(tools: tools),
-            source: nil
+            source: nil,
+            // Each card is asked before it is judged.
+            pace: .recall
         )
     }
 

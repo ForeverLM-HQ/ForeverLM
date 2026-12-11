@@ -103,10 +103,16 @@ final class RealtimeVoiceController: ObservableObject {
     private var eventTask: Task<Void, Never>?
     private var recoveryTask: Task<Void, Never>?
     private var hasAudio = false
-    /// The model the proxy minted the call for; usage is recorded under it.
+    /// The microphone and audio coming up while the brief is read
+    /// (`startPreparingAudio`); nil once they are up or none were asked for.
+    private var audioPreparation: Task<Void, Error>?
+    /// The model the call was placed with; usage is recorded under it.
     private var activeModel = RealtimeVoiceDefaults.model
-    /// Whether the live session runs on the learner's own OpenAI key.
-    private var activePaidByOwnKey = false
+    /// When each step of the call happened, for the log.
+    private var timings = RealtimeVoiceTimings()
+    /// The pace the live call runs at: the brief's, until a tool starts the
+    /// learner recalling (`RealtimeVoicePace.recallToolNames`).
+    private var livePace: RealtimeVoicePace = .discussion
     /// One AI Usage row per conversation: every reply's usage carries this.
     private var activityID = "voice-\(UUID().uuidString.lowercased())"
 
@@ -206,22 +212,32 @@ final class RealtimeVoiceController: ObservableObject {
         needsOwnKey = false
         startedAt = Date()
         activityID = "voice-\(UUID().uuidString.lowercased())"
+        timings = RealtimeVoiceTimings()
         phase = .connecting
         statusText = status
+        // The microphone and audio come up while the brief is read, not after:
+        // on the Mac a Bluetooth headset takes 0.7 to 3 seconds to settle in
+        // its call mode (`MacCallMicrophoneHold`), and the brief reads the
+        // library. With no key the screen asks for one first and nothing
+        // opens yet.
+        if await Self.hasOwnKey() { startPreparingAudio() }
         let loaded: RealtimeVoiceBrief
         do {
             loaded = try await load()
         } catch {
             guard lifecycle == id else { return }
+            await settleAudioPreparation()
             fail(error.localizedDescription)
             return
         }
+        timings.mark(.briefReady)
         let chosenVoice = RealtimeVoiceDefaults.resolvedVoice(await readVoice())
         let quizStyle = await readQuizStyle()
         guard lifecycle == id else { return }
         voice = chosenVoice
         quizStyleBlock = QuizStylePrompt.block(quizStyle) ?? ""
         brief = loaded
+        livePace = loaded.pace
         loaded.toolbox.setNoticeHandler { [weak self] notice in
             Task { @MainActor in self?.post(notice, lifecycle: id) }
         }
@@ -358,9 +374,7 @@ final class RealtimeVoiceController: ObservableObject {
 
         // Voice mode runs on the learner's own OpenAI key alone (product owner,
         // 2026-11-15), so with none the screen asks for it before anything else.
-        let hasKey = await Task.detached(priority: .userInitiated) {
-            ManagedAI.ownOpenAIVoiceKey != nil
-        }.value
+        let hasKey = await Self.hasOwnKey()
         guard lifecycle == id else { return }
         guard hasKey else {
             needsOwnKey = true
@@ -370,18 +384,9 @@ final class RealtimeVoiceController: ObservableObject {
         }
 
         do {
-            if !hasAudio {
-                try await platformAudio.prepare(
-                    usesMicrophone: opening != .gym,
-                    onPreempted: { [weak self] in
-                        Task { @MainActor in await self?.end() }
-                    },
-                    onDevicesChanged: { [weak self] in
-                        Task { @MainActor in self?.audioDevicesChanged() }
-                    }
-                )
-                hasAudio = true
-            }
+            if !hasAudio { startPreparingAudio() }
+            try await waitForAudio()
+            timings.mark(.audioReady)
             guard lifecycle == id else { return }
             devicesChangedWhileConnecting = false
             try await connect(isResume: !transcript.isEmpty, lifecycleID: id)
@@ -393,26 +398,28 @@ final class RealtimeVoiceController: ObservableObject {
         guard lifecycle == id else { return }
         phase = .live
         if statusText == "Connecting…" { statusText = "Listening" }
+        timings.mark(.callOpen)
         Self.logger.info("Voice live: \(self.brief?.source?.id ?? "assistant", privacy: .public)")
         reopenIfDevicesChangedWhileConnecting()
     }
 
-    /// Mints a secret with the whole session on it, opens the call, and starts
-    /// the conversation: a fresh one with its kickoff, a resumed one with what
+    /// Places the call with the whole session on it and starts the
+    /// conversation: a fresh one with its kickoff, a resumed one with what
     /// ForeverLM had said.
     private func connect(isResume: Bool, voiceChanged: Bool = false, lifecycleID: UUID) async throws {
         guard let brief else { return }
+        let instructions = brief.instructions + quizStyleBlock
         let configuration = OpenAIRealtimeWire.sessionConfiguration(
-            instructions: brief.instructions + quizStyleBlock,
+            instructions: instructions,
             tools: brief.toolbox.toolDefinitions + [RealtimeVoiceTutor.endTool]
                 + (opening == .gym ? [RealtimeVoiceTutor.finishWalkthroughTool] : []),
             voice: voice,
+            pace: livePace == .recall ? .recall : brief.pace,
             typedOnly: opening == .gym
         )
-        let secret = try await ManagedAI.mintRealtimeVoiceSecret(session: configuration)
-        guard lifecycle == lifecycleID else { return }
-        activeModel = secret.model
-        activePaidByOwnKey = secret.paidByOwnKey
+        let call = try ManagedAI.realtimeVoiceCall()
+        activeModel = call.model
+        timings.instructionCharacters = instructions.count
         let level = microphoneLevel
         let session = RealtimeVoiceSession(onMicrophoneLevel: { [weak self] value in
             Task { @MainActor in
@@ -421,7 +428,8 @@ final class RealtimeVoiceController: ObservableObject {
             }
         })
         let stream = try await session.connect(
-            secret: secret.value,
+            call: call,
+            session: ManagedAI.realtimeCallSession(model: call.model, session: configuration),
             includesMicrophone: opening != .gym,
             microphoneMuted: isMicrophoneMuted
         )
@@ -451,6 +459,46 @@ final class RealtimeVoiceController: ObservableObject {
             try session.createMessage(role: "user", text: brief.kickoff)
         }
         try session.createResponse()
+        timings.mark(.replyRequested)
+    }
+
+    private static func hasOwnKey() async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            ManagedAI.ownOpenAIVoiceKey != nil
+        }.value
+    }
+
+    /// Brings the microphone and audio up in the background, once.
+    private func startPreparingAudio() {
+        guard !hasAudio, audioPreparation == nil else { return }
+        let usesMicrophone = opening != .gym
+        audioPreparation = Task { @MainActor [weak self] in
+            guard let self else { return }
+            try await self.platformAudio.prepare(
+                usesMicrophone: usesMicrophone,
+                onPreempted: { [weak self] in
+                    Task { @MainActor in await self?.end() }
+                },
+                onDevicesChanged: { [weak self] in
+                    Task { @MainActor in self?.audioDevicesChanged() }
+                }
+            )
+            self.hasAudio = true
+        }
+    }
+
+    /// Waits for audio coming up in the background; throws its failure (no
+    /// microphone access).
+    private func waitForAudio() async throws {
+        guard let pending = audioPreparation else { return }
+        defer { audioPreparation = nil }
+        try await pending.value
+    }
+
+    /// Waits for audio coming up in the background, whatever came of it, so
+    /// a conversation that ends first still lets go of what it brought up.
+    private func settleAudioPreparation() async {
+        try? await waitForAudio()
     }
 
     private func tearDown() async {
@@ -463,6 +511,7 @@ final class RealtimeVoiceController: ObservableObject {
         endFallbackTask = nil
         session?.close()
         session = nil
+        await settleAudioPreparation()
         if hasAudio {
             hasAudio = false
             await platformAudio.finish()
@@ -638,6 +687,7 @@ final class RealtimeVoiceController: ObservableObject {
 
         case .speechStopped(let itemID):
             isLearnerSpeaking = false
+            timings.learnerStopped()
             transcript.append(RealtimeVoiceTurn(
                 id: itemID.isEmpty ? "learner-\(UUID().uuidString)" : itemID,
                 role: .learner,
@@ -648,6 +698,7 @@ final class RealtimeVoiceController: ObservableObject {
 
         case .responseCreated:
             responseInFlight = true
+            timings.mark(.replyCreated)
             // The reply that says a narration is starting has begun: the
             // conversation ends when it has played, as after a goodbye.
             if awaitingToolReply, endsAfterToolReply {
@@ -669,6 +720,10 @@ final class RealtimeVoiceController: ObservableObject {
             isSpeaking = true
             isTutorWorking = false
             statusText = "Speaking"
+            timings.mark(.replyAudible)
+            if let line = timings.takeReport() {
+                Self.logger.notice("\(line, privacy: .public)")
+            }
 
         case .outputAudioStopped, .outputAudioCleared:
             isSpeaking = false
@@ -715,8 +770,7 @@ final class RealtimeVoiceController: ObservableObject {
                     usage,
                     model: activeModel,
                     sourceTitle: brief?.source?.title ?? title,
-                    activityID: activityID,
-                    paidByOwnKey: activePaidByOwnKey
+                    activityID: activityID
                 )
             }
             if status == "failed" {
@@ -797,7 +851,11 @@ final class RealtimeVoiceController: ObservableObject {
             asksForReply = false
         } else if let toolbox = brief?.toolbox {
             isTutorWorking = true
+            let clock = ContinuousClock()
+            let began = clock.now
             output = await toolbox.run(name: name, argumentsJSON: argumentsJSON)
+            Self.logger.notice("Voice timing: tool \(name, privacy: .public) took \(RealtimeVoiceTimings.milliseconds(clock.now - began)) ms, \(output.utf8.count) bytes")
+            timings.toolAnswered()
             if name == RealtimeVoiceListen.toolName, RealtimeVoiceListen.isStarting(output) {
                 endsAfterToolReply = true
             }
@@ -810,6 +868,12 @@ final class RealtimeVoiceController: ObservableObject {
             output = #"{"error":"Unknown tool."}"#
         }
         guard let session else { return }
+        if RealtimeVoicePace.recallToolNames.contains(name), livePace != .recall, opening != .gym {
+            // The learner is about to recall answers: a pause to think must
+            // not end their turn for the rest of this call (and a reopened one).
+            livePace = .recall
+            try? session.updatePace(.recall)
+        }
         if asksForReply { awaitingToolReply = true }
         do {
             try session.createFunctionOutput(callID: callID, output: output)
@@ -832,5 +896,84 @@ enum RealtimeVoiceStartError: LocalizedError {
         case .noText(let title):
             return "\u{201C}\(title)\u{201D} has no text on this device yet, so there is nothing to talk about."
         }
+    }
+}
+
+/// When each step of a voice call happened, written to the unified log as
+/// "Voice timing: …" lines (`log show --predicate 'category == "RealtimeVoice"'`),
+/// so the next slow call says where its time went instead of being guessed:
+/// for a start, reading the brief, bringing the audio up, placing the call,
+/// and the first word; for each turn, from the learner's last word to the
+/// reply being made and to it being heard.
+struct RealtimeVoiceTimings {
+    enum Step: Equatable {
+        case briefReady
+        case audioReady
+        case callOpen
+        case replyRequested
+        case replyCreated
+        case replyAudible
+    }
+
+    private let clock = ContinuousClock()
+    private let started: ContinuousClock.Instant
+    private var marks: [Step: ContinuousClock.Instant] = [:]
+    /// The opening's report has been written; reports after it are turns.
+    private var reportedStart = false
+    private var learnerStoppedAt: ContinuousClock.Instant?
+    private var toolsInTurn = 0
+    /// The size of the instructions the call opened with.
+    var instructionCharacters = 0
+
+    init() {
+        started = clock.now
+    }
+
+    mutating func mark(_ step: Step) {
+        if step == .replyCreated, marks[.replyCreated] != nil { return }
+        marks[step] = clock.now
+    }
+
+    mutating func learnerStopped() {
+        learnerStoppedAt = clock.now
+        marks[.replyCreated] = nil
+        toolsInTurn = 0
+    }
+
+    mutating func toolAnswered() {
+        toolsInTurn += 1
+    }
+
+    /// The line for the reply that just became audible, once: the opening's
+    /// (from the tap) the first time, then each turn's (from the learner's
+    /// last word). Nil for a reply no learner turn asked for (a tool's
+    /// follow-up whose turn was already reported, a notice).
+    mutating func takeReport() -> String? {
+        guard let audible = marks[.replyAudible] else { return nil }
+        defer {
+            marks[.replyAudible] = nil
+            marks[.replyCreated] = nil
+        }
+        func ms(_ from: ContinuousClock.Instant?, _ to: ContinuousClock.Instant?) -> String {
+            guard let from, let to else { return "?" }
+            return "\(Self.milliseconds(to - from))"
+        }
+        if !reportedStart {
+            reportedStart = true
+            return "Voice timing: start \(ms(started, audible)) ms to the first word"
+                + " (brief \(ms(started, marks[.briefReady])), audio \(ms(started, marks[.audioReady])),"
+                + " call open \(ms(started, marks[.callOpen])), reply made \(ms(marks[.replyRequested], marks[.replyCreated])),"
+                + " heard \(ms(marks[.replyRequested], audible)) after asking; instructions \(instructionCharacters) chars)"
+        }
+        guard let stopped = learnerStoppedAt else { return nil }
+        learnerStoppedAt = nil
+        let tools = toolsInTurn == 0 ? "" : ", \(toolsInTurn) tool call\(toolsInTurn == 1 ? "" : "s")"
+        return "Voice timing: turn \(ms(stopped, audible)) ms from the learner's last word to the reply heard"
+            + " (reply made \(ms(stopped, marks[.replyCreated]))\(tools))"
+    }
+
+    static func milliseconds(_ duration: Duration) -> Int {
+        let parts = duration.components
+        return Int(parts.seconds * 1_000 + parts.attoseconds / 1_000_000_000_000_000)
     }
 }

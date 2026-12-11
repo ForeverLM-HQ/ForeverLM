@@ -4,18 +4,15 @@ import os
 private let realtimeVoiceUsageLogger = Logger(subsystem: "com.foreverlm", category: "RealtimeVoiceUsage")
 
 extension ManagedAI {
-    /// A short-lived OpenAI Realtime credential, minted with the conversation's
-    /// whole session on it. It only has to open the call; the call outlives it.
-    struct RealtimeVoiceSecret: Sendable {
-        let value: String
-        let expiresAt: Date
+    /// What a voice call is placed with: the learner's own OpenAI key and the
+    /// model. The key is already on this device and is OpenAI's to bill, so
+    /// the call is placed with it directly (`RealtimeVoiceSession.connect`),
+    /// session and offer in one request, with no client secret minted first:
+    /// that was a whole round trip, carrying the whole session, before the
+    /// call could even be offered.
+    struct RealtimeVoiceCall: Sendable {
+        let apiKey: String
         let model: String
-        /// Voice sessions left in this account's rolling day, nil when unlimited
-        /// or when the learner's own key opened the session.
-        let sessionsLeftToday: Int?
-        /// Opened on the learner's own OpenAI key (`ownOpenAIVoiceKey`), so
-        /// OpenAI bills them and ForeverLM's ledger is not asked.
-        var paidByOwnKey = false
     }
 
     // MARK: - The learner's own OpenAI key for voice mode
@@ -110,79 +107,42 @@ extension ManagedAI {
         }
     }
 
-    /// What `POST /v1/realtime/client_secrets` takes when the app mints on
-    /// the learner's key: the proxy's own body (`mintOpenAIRealtimeSecret` in
-    /// workers/ai-proxy): the session as the app built it under type and
-    /// model, and a two-minute secret.
-    static func ownKeyRealtimeMintBody(model: String, session: [String: Any]) -> [String: Any] {
+    /// The session as `POST /v1/realtime/calls` takes it: the app's session
+    /// (`OpenAIRealtimeWire.sessionConfiguration`) under type and model.
+    static func realtimeCallSession(model: String, session: [String: Any]) -> [String: Any] {
         var configured = session
         configured["type"] = "realtime"
         configured["model"] = model
-        return [
-            "expires_after": ["anchor": "created_at", "seconds": 120],
-            "session": configured,
-        ]
+        return configured
     }
 
-    /// Mints the session's secret straight with OpenAI on the learner's key.
-    private static func mintRealtimeVoiceSecretOnOwnKey(
-        _ key: String,
-        model: String,
-        session: [String: Any]
-    ) async throws -> RealtimeVoiceSecret {
-        var request = URLRequest(url: URL(string: "https://api.openai.com/v1/realtime/client_secrets")!)
-        request.httpMethod = "POST"
-        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.timeoutInterval = 30
-        request.httpBody = try JSONSerialization.data(withJSONObject: ownKeyRealtimeMintBody(model: model, session: session))
-        let (data, response) = try await URLSession.shared.data(for: request)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
-        let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        guard (200..<300).contains(status) else {
-            if status == 401 || status == 403 {
-                throw ServiceError(
-                    code: "own_openai_key_rejected",
-                    message: "OpenAI didn't accept your OpenAI key for voice mode. Replace or remove it in Settings, under API keys."
-                )
-            }
-            let detail = ((json?["error"] as? [String: Any])?["message"] as? String)
-                .map { " \($0)" } ?? ""
-            throw ServiceError(
-                code: "upstream_error",
-                message: "OpenAI couldn't start a voice session on your key (HTTP \(status)).\(detail)"
-            )
-        }
-        guard let value = json?["value"] as? String, !value.isEmpty else {
-            throw ServiceError(code: "bad_response", message: "OpenAI sent no session key. Try again.")
-        }
-        let expiresAt = (json?["expires_at"] as? NSNumber)?.doubleValue ?? Date().addingTimeInterval(120).timeIntervalSince1970
-        return RealtimeVoiceSecret(
-            value: value,
-            expiresAt: Date(timeIntervalSince1970: expiresAt),
-            model: model,
-            sessionsLeftToday: nil,
-            paidByOwnKey: true
-        )
-    }
-
-    /// A Realtime client secret for the session, minted straight with OpenAI on
-    /// the learner's own OpenAI key. Voice mode runs on that key alone
-    /// (product owner, 2026-11-15: realtime voice requires the learner's own
-    /// OpenAI key); ForeverLM's server mints nothing and sees nothing.
-    /// `session` is OpenAI's session object without its type and model
-    /// (`OpenAIRealtimeWire.sessionConfiguration`).
-    static func mintRealtimeVoiceSecret(
-        model: String = RealtimeVoiceDefaults.model,
-        session: [String: Any]
-    ) async throws -> RealtimeVoiceSecret {
+    /// The key and model a voice call is placed with. Voice mode runs on the
+    /// learner's own OpenAI key alone (product owner, 2026-11-15: realtime
+    /// voice requires the learner's own OpenAI key); ForeverLM's server places
+    /// nothing and sees nothing.
+    static func realtimeVoiceCall(model: String = RealtimeVoiceDefaults.model) throws -> RealtimeVoiceCall {
         guard let ownKey = ownOpenAIVoiceKey else {
             throw ServiceError(
                 code: "no_openai_key",
                 message: "Voice mode runs on your own OpenAI key. Add it in Settings, then try again."
             )
         }
-        return try await mintRealtimeVoiceSecretOnOwnKey(ownKey, model: model, session: session)
+        return RealtimeVoiceCall(apiKey: ownKey, model: model)
+    }
+
+    /// What OpenAI refusing to place a call means to the learner. A refused
+    /// key is the one they can fix, in Settings.
+    static func realtimeCallRefusal(status: Int, detail: String?) -> ServiceError {
+        if status == 401 || status == 403 {
+            return ServiceError(
+                code: "own_openai_key_rejected",
+                message: "OpenAI didn't accept your OpenAI key for voice mode. Replace or remove it in Settings, under API keys."
+            )
+        }
+        return ServiceError(
+            code: "upstream_error",
+            message: "OpenAI couldn't start a voice session on your key (HTTP \(status))." + (detail.map { " \($0)" } ?? "")
+        )
     }
 
     /// Keeps one reply's tokens in the Mac's own usage ledger as an own-key

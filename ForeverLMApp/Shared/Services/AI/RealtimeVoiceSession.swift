@@ -6,17 +6,18 @@ import OSLog
 import WebRTC
 
 /// One voice conversation's connection to OpenAI Realtime, over WebRTC, the way
-/// OpenAI's guide connects a phone or desktop client
-/// (developers.openai.com/api/docs/guides/voice-webrtc):
+/// OpenAI's guide connects a client (developers.openai.com/api/docs/guides/voice-webrtc):
 ///
-/// 1. The proxy mints a client secret with the whole session configured on it
-///    (`ManagedAI.mintRealtimeVoiceSecret`): instructions, voice, tools, turn
-///    detection. Nothing large ever crosses the data channel, whose messages
-///    are capped near 256 KB.
-/// 2. The microphone is added as a local audio track and the `oai-events`
+/// 1. The microphone is added as a local audio track and the `oai-events`
 ///    data channel is created, before the offer.
-/// 3. The offer's SDP is posted to `https://api.openai.com/v1/realtime/calls`
-///    with the secret; the answer's SDP comes back as the body.
+/// 2. The offer's SDP and the whole session (instructions, voice, tools, turn
+///    detection) are posted together to `https://api.openai.com/v1/realtime/calls`
+///    with the learner's own key, as one multipart request: the guide's
+///    "unified interface". The answer's SDP comes back as the body. No client
+///    secret is minted first; the key is the learner's and already on this
+///    device, so that was only a round trip more before the first word.
+///    Nothing large ever crosses the data channel, whose messages are capped
+///    near 256 KB.
 ///
 /// The model's voice then arrives as a remote audio track that WebRTC plays on
 /// its own. The server buffers that audio, so it knows what has been heard and
@@ -83,9 +84,12 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
     // MARK: - Connecting
 
     /// Opens the call and returns its events once the data channel is open.
-    /// Throws when OpenAI refuses the offer or the channel does not open.
+    /// `session` is OpenAI's session object with its type and model
+    /// (`ManagedAI.realtimeCallSession`). Throws when OpenAI refuses the offer
+    /// or the channel does not open.
     func connect(
-        secret: String,
+        call: ManagedAI.RealtimeVoiceCall,
+        session: [String: Any],
         includesMicrophone: Bool,
         microphoneMuted: Bool
     ) async throws -> AsyncStream<RealtimeVoiceServerEvent> {
@@ -145,7 +149,7 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
         do {
             let offer = try await Self.offer(peerConnection)
             try await Self.setLocalDescription(offer, on: peerConnection)
-            let answer = try await Self.exchange(offer: offer.sdp, secret: secret)
+            let answer = try await Self.exchange(offer: offer.sdp, session: session, apiKey: call.apiKey)
             try await Self.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer), on: peerConnection)
             try await waitUntilOpen(timeout: .seconds(20))
         } catch {
@@ -157,13 +161,14 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
         return stream
     }
 
-    /// The SDP answer for an offer, from OpenAI's calls endpoint.
-    private static func exchange(offer sdp: String, secret: String) async throws -> String {
+    /// The SDP answer for an offer and its session, from OpenAI's calls endpoint.
+    private static func exchange(offer sdp: String, session: [String: Any], apiKey: String) async throws -> String {
+        let boundary = "foreverlm-\(UUID().uuidString.lowercased())"
         var request = URLRequest(url: callsURL, timeoutInterval: 20)
         request.httpMethod = "POST"
-        request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
-        request.setValue("application/sdp", forHTTPHeaderField: "Content-Type")
-        request.httpBody = Data(sdp.utf8)
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try OpenAIRealtimeWire.callsRequestBody(sdp: sdp, session: session, boundary: boundary)
         let (data, response) = try await URLSession.shared.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let body = String(data: data, encoding: .utf8) ?? ""
@@ -171,7 +176,10 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
             let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
                 .flatMap { ($0["error"] as? [String: Any])?["message"] as? String }
             logger.error("Realtime calls endpoint answered \(status): \(message ?? body.prefix(200).description, privacy: .public)")
-            throw RealtimeVoiceSessionError.serverRejected(message ?? "OpenAI could not open the voice call (\(status)).")
+            if (200..<300).contains(status) {
+                throw RealtimeVoiceSessionError.serverRejected("OpenAI could not open the voice call.")
+            }
+            throw ManagedAI.realtimeCallRefusal(status: status, detail: message)
         }
         return body
     }
@@ -249,6 +257,10 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
 
     func createMessage(role: String, text: String) throws {
         try send(OpenAIRealtimeWire.messagePayload(role: role, text: text))
+    }
+
+    func updatePace(_ pace: RealtimeVoicePace) throws {
+        try send(OpenAIRealtimeWire.paceUpdatePayload(pace))
     }
 
     func createFunctionOutput(callID: String, output: String) throws {

@@ -4,9 +4,9 @@ import Foundation
 // It came back on 2026-11-07 (product owner, 2026-11-07: "now we actually have
 // free API credits from OpenAI as part of our plan ... we should 100% implement
 // the real-time voice mode again"). Since 2026-11-15 it runs on the learner's
-// own OpenAI key alone (`ManagedAI.ownOpenAIVoiceKey`): the app mints the
-// short-lived client secret straight with OpenAI on it
-// (`ManagedAI.mintRealtimeVoiceSecret`), and the learner pays OpenAI. This is the one
+// own OpenAI key alone (`ManagedAI.ownOpenAIVoiceKey`): the app places the
+// call straight with OpenAI on it (`ManagedAI.realtimeVoiceCall`,
+// `RealtimeVoiceSession.connect`), and the learner pays OpenAI. This is the one
 // model route that does not go through OpenRouter, which serves no
 // speech-to-speech model.
 //
@@ -138,41 +138,84 @@ enum RealtimeVoiceServerErrorDisposition {
     }
 }
 
+/// How quickly a conversation moves, which sets how long turn detection
+/// waits through a pause and how hard the model thinks before it speaks.
+/// Both cost time on every turn, so each is spent only where it pays.
+enum RealtimeVoicePace: Equatable, Sendable {
+    /// The assistant: plans, calendars, finding and opening sources. Quick
+    /// turns, and the least thinking before a reply.
+    case assistant
+    /// Talking a source through: quick turns, but the model still judges the
+    /// answers it records (`record_answer`).
+    case discussion
+    /// The learner recalls answers (a quiz, a card review, a memory check):
+    /// turn detection waits up to eight seconds through a pause to think.
+    case recall
+
+    /// semantic_vad's eagerness. OpenAI's longest waits: low 8 s, auto (the
+    /// same as medium) 4 s, high 2 s.
+    var eagerness: String {
+        switch self {
+        case .assistant, .discussion: return "auto"
+        case .recall: return "low"
+        }
+    }
+
+    /// `reasoning.effort`. OpenAI's default is low; minimal answers soonest.
+    var reasoningEffort: String {
+        switch self {
+        case .assistant: return "minimal"
+        case .discussion, .recall: return "low"
+        }
+    }
+
+    /// A source conversation's pace by how it opens.
+    static func source(opening: RealtimeVoiceOpening) -> Self {
+        opening == .quiz ? .recall : .discussion
+    }
+
+    /// Tools that start the learner recalling answers in a conversation that
+    /// did not open on it (the iPhone assistant's card review, Check Cards):
+    /// the call moves to `recall` for the rest of it.
+    static let recallToolNames: Set<String> = [
+        RealtimeVoiceCardReview.dueCardsToolName,
+        RealtimeVoiceCardReview.cardsByDateToolName,
+        RealtimeVoiceCardReview.reviewedCardsToolName,
+        RealtimeVoiceCardsToCheck.listToolName,
+    ]
+}
+
 /// OpenAI Realtime's payloads and server-event decoding.
 enum OpenAIRealtimeWire {
-    /// The session the proxy mints the client secret with (its type and model
-    /// are the proxy's). Turn detection is OpenAI's semantic VAD at low
-    /// eagerness, which "will let the user take their time to speak": it ends
-    /// the learner's turn when what they said sounds finished, waiting up to
-    /// eight seconds through a pause, instead of after half a second of
-    /// silence. A learner recalling a card's answer pauses to think, and server
-    /// VAD at 500 ms answered the first half of their answer and was then cut
-    /// off by the second (a car review, 2026-11-11: 13 of 33 spoken turns got
-    /// no reply, most replies stopped mid-sentence). The learner can still
-    /// interrupt; over WebRTC the server stops and trims the reply when they
-    /// do. OpenAI's far-field noise reduction cleans the microphone before turn
-    /// detection and the model hear it, so road and room noise is not taken
-    /// for speech: phones on a dashboard, car microphones and laptop
-    /// microphones are all far from the mouth. The realtime model handles
-    /// the microphone audio directly throughout the conversation.
+    /// The session a call opens with (its type and model are added where the
+    /// call is placed, `ManagedAI.realtimeVoiceCall`). Turn detection is
+    /// OpenAI's semantic VAD: it ends the learner's turn when what they said
+    /// sounds finished, instead of after a fixed silence. How long it waits
+    /// through a pause follows the conversation's pace
+    /// (`RealtimeVoicePace`): up to eight seconds where the learner recalls an
+    /// answer, up to four in ordinary talk. A learner recalling a card's answer
+    /// pauses to think, and server VAD at 500 ms answered the first half of
+    /// their answer and was then cut off by the second (a car review,
+    /// 2026-11-11: 13 of 33 spoken turns got no reply, most replies stopped
+    /// mid-sentence). The learner can still interrupt; over WebRTC the server
+    /// stops and trims the reply when they do. OpenAI's far-field noise
+    /// reduction cleans the microphone before turn detection and the model
+    /// hear it, so road and room noise is not taken for speech: phones on a
+    /// dashboard, car microphones and laptop microphones are all far from the
+    /// mouth. The realtime model handles the microphone audio directly
+    /// throughout the conversation.
     static func sessionConfiguration(
         instructions: String,
         tools: [[String: Any]],
         voice: String,
+        pace: RealtimeVoicePace = .discussion,
         typedOnly: Bool = false
     ) -> [String: Any] {
         // Foundation can bridge a Swift `Double` through its binary expansion
         // when serializing an untyped dictionary, and OpenAI constrains decimal
         // precision on these fields, so they are exact decimal numbers.
         let retentionRatio = NSDecimalNumber(mantissa: 8, exponent: -1, isNegative: false)
-        let turnDetection: Any = typedOnly
-            ? NSNull()
-            : [
-                "type": "semantic_vad",
-                "eagerness": "low",
-                "create_response": true,
-                "interrupt_response": true,
-            ] as [String: Any]
+        let turnDetection: Any = typedOnly ? NSNull() : Self.turnDetection(pace: pace)
         let noiseReduction: Any = typedOnly ? NSNull() : ["type": "far_field"]
         return [
             "output_modalities": ["audio"],
@@ -193,8 +236,33 @@ enum OpenAIRealtimeWire {
                 ] as [String: Any],
                 "output": ["voice": voice],
             ] as [String: Any],
+            "reasoning": ["effort": pace.reasoningEffort],
             "tools": tools,
             "tool_choice": "auto",
+        ]
+    }
+
+    /// The turn detection the session opens with (`sessionConfiguration`).
+    static func turnDetection(pace: RealtimeVoicePace) -> [String: Any] {
+        [
+            "type": "semantic_vad",
+            "eagerness": pace.eagerness,
+            "create_response": true,
+            "interrupt_response": true,
+        ]
+    }
+
+    /// Moves a live call to another pace: its turn detection and reasoning,
+    /// nothing else, so the instructions and tools (and the prompt cache they
+    /// make) are left as they are.
+    static func paceUpdatePayload(_ pace: RealtimeVoicePace) -> [String: Any] {
+        [
+            "type": "session.update",
+            "session": [
+                "type": "realtime",
+                "audio": ["input": ["turn_detection": turnDetection(pace: pace)]],
+                "reasoning": ["effort": pace.reasoningEffort],
+            ] as [String: Any],
         ]
     }
 
@@ -296,6 +364,22 @@ enum OpenAIRealtimeWire {
         guard (json["type"] as? String) == "error",
               let error = json["error"] as? [String: Any] else { return nil }
         return error["event_id"] as? String
+    }
+
+    /// `POST /v1/realtime/calls`'s multipart body: the offer as `sdp`, the
+    /// session (with its type and model) as `session`, a JSON string.
+    static func callsRequestBody(sdp: String, session: [String: Any], boundary: String) throws -> Data {
+        let sessionData = try JSONSerialization.data(withJSONObject: session, options: [.sortedKeys])
+        var body = Data()
+        func part(_ name: String, _ value: Data) {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n".utf8))
+            body.append(value)
+            body.append(Data("\r\n".utf8))
+        }
+        part("sdp", Data(sdp.utf8))
+        part("session", sessionData)
+        body.append(Data("--\(boundary)--\r\n".utf8))
+        return body
     }
 
     static func encodedText(_ payload: [String: Any]) throws -> String {

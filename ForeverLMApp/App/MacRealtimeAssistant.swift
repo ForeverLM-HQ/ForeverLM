@@ -36,6 +36,9 @@ enum MacRealtimeAssistant {
         voiceChangedTo newVoice: String? = nil
     ) async -> RealtimeVoiceBrief {
         let toolbox = Toolbox()
+        // The library is read for search_library while the brief is put
+        // together and the call is placed, not when the learner first asks.
+        toolbox.prefetchLibrary()
         async let plan = toolbox.mcp("get_plan", [:])
         async let calendar = toolbox.mcp("get_calendar_events", ["days": 7])
         async let goals = toolbox.goalsText()
@@ -57,17 +60,23 @@ enum MacRealtimeAssistant {
             instructions = RealtimeVoiceAssistant.instructions(sections: sections, setting: .mac)
             kickoff = RealtimeVoiceAssistant.kickoff(setting: .mac, voiceChangedTo: newVoice)
         }
+        instructions += "\n\n" + Toolbox.appToolIndex()
         return RealtimeVoiceBrief(
             title: chat.map { $0.title.isEmpty ? RealtimeVoiceAssistant.title : $0.title } ?? RealtimeVoiceAssistant.title,
             instructions: instructions,
             kickoff: kickoff,
             toolbox: toolbox,
-            source: nil
+            source: nil,
+            pace: .assistant
         )
     }
 
     final class Toolbox: RealtimeVoiceToolbox, @unchecked Sendable {
         private let opened = RealtimeVoiceOpenedSources()
+        private let sources = RealtimeVoiceSourcePrefetch { await Toolbox.loadSource($0) }
+        private let libraryLock = AppLock()
+        /// The library as search_library ranks it, read once a conversation.
+        private var library: Task<[RealtimeVoiceLibraryItem], Never>?
         private let noticeLock = AppLock()
         private var noticeHandler: (@Sendable (String) -> Void)?
 
@@ -258,9 +267,9 @@ enum MacRealtimeAssistant {
         }
 
         func goalsText() async -> String {
-            let goals = await mcp("list_goals", ["include_completed": false])
-            let notebooks = await mcp("list_notebooks", ["include_completed": false])
-            return "Goals:\n\(goals)\n\nNotebooks:\n\(notebooks)"
+            async let goals = mcp("list_goals", ["include_completed": false])
+            async let notebooks = mcp("list_notebooks", ["include_completed": false])
+            return await "Goals:\n\(goals)\n\nNotebooks:\n\(notebooks)"
         }
 
         func recentText() async -> String {
@@ -275,7 +284,21 @@ enum MacRealtimeAssistant {
             return await "Today:\n\(todayActivity)\n\nYesterday:\n\(yesterdayActivity)\n\nChats:\n\(String(chats.prefix(4_000)))"
         }
 
-        private func searchLibrary(_ query: String) async -> String {
+        /// Starts reading the library for search_library, once.
+        func prefetchLibrary() {
+            _ = libraryItems()
+        }
+
+        private func libraryItems() -> Task<[RealtimeVoiceLibraryItem], Never> {
+            libraryLock.withLock {
+                if let library { return library }
+                let task = Task(priority: .userInitiated) { await Self.readLibrary() }
+                library = task
+                return task
+            }
+        }
+
+        private static func readLibrary() async -> [RealtimeVoiceLibraryItem] {
             let storage = StorageService()
             let sources: [StudioArticle]
             do {
@@ -291,7 +314,7 @@ enum MacRealtimeAssistant {
                 MacRealtimeAssistant.logger.error("Reading the meeting groups for a voice search failed: \(error.localizedDescription, privacy: .public)")
                 meetingGroups = [:]
             }
-            let items = sources.map { article in
+            return sources.map { article in
                 RealtimeVoiceLibraryItem(
                     id: article.id,
                     title: article.title,
@@ -299,10 +322,16 @@ enum MacRealtimeAssistant {
                     byline: [article.author, article.journal].compactMap { $0 }.joined(separator: " · "),
                     addedAt: article.dateAdded,
                     lastAttentionAt: nil,
-                    group: article.sourceType == .meeting ? Self.meetingSeriesTitle(article.parentGroup, in: meetingGroups) : nil
+                    group: article.sourceType == .meeting ? meetingSeriesTitle(article.parentGroup, in: meetingGroups) : nil
                 )
             }
-            return RealtimeVoiceLibrarySearch.toolOutput(RealtimeVoiceLibrarySearch.rank(query, in: items))
+        }
+
+        private func searchLibrary(_ query: String) async -> String {
+            let found = RealtimeVoiceLibrarySearch.rank(query, in: await libraryItems().value)
+            // The first match is nearly always the one opened next.
+            if let first = found.first { sources.prefetch(first.id) }
+            return RealtimeVoiceLibrarySearch.toolOutput(found)
         }
 
         /// A meeting's series by name, following a series merged into another.
@@ -340,6 +369,41 @@ enum MacRealtimeAssistant {
                         .flatMap { String(data: $0, encoding: .utf8) } ?? "{}"
                     return ReviewSessionManager.AppToolDefinition(name: tool.name, description: tool.description, inputSchemaJSON: schema)
                 }
+        }
+
+        /// Every read tool `use_app_tool` reaches, a line each with its
+        /// parameters (* when required), in the instructions. Without it each
+        /// one cost two tool calls, each a turn of its own: find_app_tools to
+        /// learn the name, then use_app_tool. With it the model calls
+        /// use_app_tool straight away, and asks find_app_tools only for a
+        /// tool's full description. About 4k tokens, read once and then from
+        /// the prompt cache.
+        static func appToolIndex(catalog: [ReviewSessionManager.AppToolDefinition] = appToolCatalog()) -> String {
+            let lines = catalog.sorted { $0.name < $1.name }.map { tool -> String in
+                let schema = (try? JSONSerialization.jsonObject(with: Data(tool.inputSchemaJSON.utf8))) as? [String: Any] ?? [:]
+                let required = Set(schema["required"] as? [String] ?? [])
+                let parameters = ((schema["properties"] as? [String: Any]) ?? [:]).keys.sorted()
+                    .map { required.contains($0) ? "\($0)*" : $0 }
+                    .joined(separator: ", ")
+                return "- \(tool.name)(\(parameters)): \(appToolSummary(tool.description))"
+            }
+            return """
+            ForeverLM's other read tools, for use_app_tool (name, parameters with * when required, what it does). \
+            Call use_app_tool with the name and arguments straight away when the line says enough; call \
+            find_app_tools first only when you need a tool's full description or a parameter's exact values.
+            \(lines.joined(separator: "\n"))
+            """
+        }
+
+        /// A tool description's first sentence, at most 100 characters.
+        static func appToolSummary(_ description: String) -> String {
+            let text = description.trimmingCharacters(in: .whitespacesAndNewlines)
+            var sentence = text
+            if let end = text.range(of: #"[.!?](\s|$)"#, options: .regularExpression) {
+                sentence = String(text[..<end.lowerBound])
+            }
+            guard sentence.count > 100 else { return sentence }
+            return String(sentence.prefix(99)).trimmingCharacters(in: .whitespaces) + "…"
         }
 
         static func findAppTools(_ query: String, catalog: [ReviewSessionManager.AppToolDefinition] = appToolCatalog()) -> String {
@@ -382,6 +446,13 @@ enum MacRealtimeAssistant {
         }
 
         private func openSource(_ id: String) async -> String {
+            switch await sources.load(id) {
+            case .source(let source): return opened.open(source)
+            case .refusal(let answer): return answer
+            }
+        }
+
+        private static func loadSource(_ id: String) async -> RealtimeVoiceSourcePrefetch.Loaded {
             let storage = StorageService()
             let loaded: StudioArticle?
             do {
@@ -391,14 +462,14 @@ enum MacRealtimeAssistant {
                 loaded = nil
             }
             guard let article = loaded else {
-                return #"{"error":"No source with that id. Use search_library to find it."}"#
+                return .refusal(#"{"error":"No source with that id. Use search_library to find it."}"#)
             }
             guard let text = await storage.loadSourceContent(id),
                   !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                return #"{"error":"This source has no text yet; it may still be importing."}"#
+                return .refusal(#"{"error":"This source has no text yet; it may still be importing."}"#)
             }
             let byline = [article.author, article.journal].compactMap { $0 }.joined(separator: " · ")
-            return opened.open(RealtimeVoiceSource(
+            return .source(RealtimeVoiceSource(
                 id: article.id,
                 title: article.title,
                 sourceType: article.sourceType.rawValue,

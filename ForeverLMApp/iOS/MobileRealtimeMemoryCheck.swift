@@ -29,21 +29,25 @@ enum MobileRealtimeMemoryCheck {
         }
     }
 
-    static func brief(now: Date = Date()) async throws -> RealtimeVoiceBrief {
-        let cards = MobileRealtimeCardTools(scope: .allNotebooks)
-        let dealt = await cards.deal(limit: RealtimeVoiceCardReview.cardsInInstructions)
-
-        var review: MobileMemoryReviewRecord?
-        var problem: String?
+    /// Today's memory review, found or prepared, or why it could not be had.
+    private static func todaysReview(now: Date) async -> (MobileMemoryReviewRecord?, String?) {
         do {
-            review = try await MobileMemoryReviewStore.shared.fetch(sessionID: MemoryReviewSession.sessionID(for: now))
-            if review == nil {
-                review = try await MobileMemoryReviewPreparer.shared.prepare(now: now)
+            if let found = try await MobileMemoryReviewStore.shared.fetch(sessionID: MemoryReviewSession.sessionID(for: now)) {
+                return (found, nil)
             }
+            return (try await MobileMemoryReviewPreparer.shared.prepare(now: now), nil)
         } catch {
             logger.error("Memory check without the review: \(error.localizedDescription, privacy: .public)")
-            problem = error.localizedDescription
+            return (nil, error.localizedDescription)
         }
+    }
+
+    static func brief(now: Date = Date()) async throws -> RealtimeVoiceBrief {
+        let cards = MobileRealtimeCardTools(scope: .allNotebooks)
+        // Today's review is looked up (or prepared) while the cards are dealt.
+        async let lookup = todaysReview(now: now)
+        let dealt = await cards.deal(limit: RealtimeVoiceCardReview.cardsInInstructions)
+        let (review, problem) = await lookup
 
         guard let review, let briefing = review.briefing, !briefing.isEmpty else {
             guard !dealt.cards.isEmpty else { throw NothingToCheck(reason: problem) }
@@ -59,7 +63,8 @@ enum MobileRealtimeMemoryCheck {
                 ) + "\n\n" + note,
                 kickoff: RealtimeVoiceCardReview.kickoff(cardCount: dealt.dueToday),
                 toolbox: MobileRealtimeCardReview.Toolbox(cards: cards),
-                source: nil
+                source: nil,
+                pace: .recall
             )
         }
 
@@ -91,7 +96,8 @@ enum MobileRealtimeMemoryCheck {
                 resumingReview: review.exchanges.contains(where: \.isAnswered)
             ),
             toolbox: toolbox,
-            source: nil
+            source: nil,
+            pace: .recall
         )
     }
 

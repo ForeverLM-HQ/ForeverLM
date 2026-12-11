@@ -73,7 +73,8 @@ enum RealtimeVoiceAssistant {
         open_source reads a session's transcript and notes, so you can talk about it or quiz them on it.
         - Everything else in ForeverLM is yours to read too: a notebook's sources and notes, Pages, cards, \
         courses, highlights, ideas, open questions, past chats, canvases and more. Call find_app_tools with a few \
-        words for what you need, then use_app_tool with the name and arguments it gave. Never tell the learner \
+        words for what you need, then use_app_tool with the name and arguments it gave (when a list of these tools \
+        is given below, call use_app_tool straight away). Never tell the learner \
         you cannot reach something before you have looked this way. These tools only read.
         - Work you hand off: start_background_task gives a task to a typed chat that runs in the background with \
         every tool ForeverLM's chat has. It can pull up and read sources, search the literature (and the web, with \
@@ -274,6 +275,54 @@ final class RealtimeVoiceOpenedSources: @unchecked Sendable {
             return #"{"error":"No source is open yet. Call open_source first."}"#
         }
         return RealtimeVoicePassageSearch.toolOutput(query: query, passages: opened.passages)
+    }
+}
+
+/// A source's text read ahead of `open_source`. The assistant nearly always
+/// opens what `search_library` found first, and reading it can take a while
+/// (the iPhone may fetch it from iCloud), so the read starts as soon as the
+/// search answers, while the model is still saying what it found. Nothing
+/// counts as opened until `open_source` is called. A source that could not be
+/// read is not remembered, so asking again tries again.
+final class RealtimeVoiceSourcePrefetch: @unchecked Sendable {
+    enum Loaded: Sendable {
+        case source(RealtimeVoiceSource)
+        /// The tool's answer when the source cannot be opened.
+        case refusal(String)
+    }
+
+    typealias Loader = @Sendable (String) async -> Loaded
+
+    private let loader: Loader
+    private let reads = OSAllocatedUnfairLock(initialState: [String: Task<Loaded, Never>]())
+
+    init(loader: @escaping Loader) {
+        self.loader = loader
+    }
+
+    /// Starts reading a source the model is likely to open.
+    func prefetch(_ id: String) {
+        _ = task(for: id)
+    }
+
+    /// The source, from a read already under way or a new one.
+    func load(_ id: String) async -> Loaded {
+        let loaded = await task(for: id).value
+        if case .refusal = loaded {
+            reads.withLock { _ = $0.removeValue(forKey: id) }
+        }
+        return loaded
+    }
+
+    private func task(for rawID: String) -> Task<Loaded, Never> {
+        let id = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let loader = loader
+        return reads.withLock { reads in
+            if let running = reads[id] { return running }
+            let task = Task(priority: .userInitiated) { await loader(id) }
+            reads[id] = task
+            return task
+        }
     }
 }
 
