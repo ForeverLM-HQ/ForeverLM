@@ -34,7 +34,7 @@ https://foreverlm.com/open/source/<source_id>?figure=3
 | `q=the proton gradient` | the source at that passage |
 | `t=1:35` | a video or podcast at that moment |
 
-Connected assistants write these links on their own. The page at that address hands the link to ForeverLM, and your browser may ask once whether to open the app. The same links work in sites and Docs saved in ForeverLM.
+Connected assistants write these links on their own. Clicked in a Mac app, such as the ChatGPT or Claude app or Mail, the link opens ForeverLM directly, without going through your browser. Clicked in a browser, it opens a page that hands the link to ForeverLM and then closes itself; your browser may ask once whether to open the app. The same links work in sites and Docs saved in ForeverLM.
 
 ### Open a site in Codex or ChatGPT
 

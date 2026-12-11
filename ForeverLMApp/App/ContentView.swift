@@ -67,6 +67,16 @@ struct ContentView: View {
                     }
                 }
                 .onOpenURL(perform: handleOpenURL)
+                // A universal link: https://foreverlm.com/open/… clicked in a
+                // native app (ChatGPT, Claude, Mail) opens here directly, with
+                // no browser tab in between, once the release is signed with
+                // the Associated Domains claim (build_dmg.sh) and the site
+                // serves its apple-app-site-association. macOS hands it over
+                // as a browsing-web activity, not an opened URL.
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    guard let url = activity.webpageURL else { return }
+                    handleOpenURL(url)
+                }
                 // A link from outside — a doc's address from Codex, a chat or
                 // the Terminal — lands in a window that is already open. Left
                 // to itself, SwiftUI answers a URL with a new window whenever
@@ -171,6 +181,8 @@ struct ContentView: View {
     }
 
     private func handleOpenURL(_ url: URL) {
+        // A universal link can reach both handlers above; open it once.
+        guard IncomingLinkOnce.shouldOpen(url) else { return }
         // A web address handed to the app — ForeverLM chosen as the browser
         // for a link, or `open -a ForeverLM https://…` — opens in the Browser
         // pane, straight at the destination.
@@ -472,3 +484,16 @@ private func captureMainWindowPNG(to path: String) {
     try? png.write(to: URL(fileURLWithPath: path))
 }
 #endif
+
+/// The same link arriving twice in a moment, as a universal link may (an
+/// opened URL and a browsing-web activity), opens once.
+@MainActor
+enum IncomingLinkOnce {
+    private static var last: (url: URL, at: Date)?
+
+    static func shouldOpen(_ url: URL, now: Date = Date()) -> Bool {
+        if let last, last.url == url, now.timeIntervalSince(last.at) < 2 { return false }
+        last = (url, now)
+        return true
+    }
+}
