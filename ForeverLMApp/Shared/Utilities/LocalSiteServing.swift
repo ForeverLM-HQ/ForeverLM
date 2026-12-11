@@ -245,6 +245,24 @@ enum LocalSiteWebAddress {
         return LocalSiteServing.siteID(from: URL(string: "\(LocalSiteServing.scheme)://\(first.lowercased())/") ?? url)
     }
 
+    /// The loopback address of a library site's file:
+    /// `foreverlm-site://<id>/scan.webp` → `http://127.0.0.1:<port>/<id>/scan.webp`,
+    /// query and fragment kept. A site's link that opens "in a new window"
+    /// goes there, where a browser can show it; nothing outside this app
+    /// reads `foreverlm-site://`. Nil for any other address.
+    static func webURL(forLibraryURL url: URL) -> URL? {
+        guard let id = LocalSiteServing.siteID(from: url),
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return nil }
+        let path = components.percentEncodedPath
+        components.scheme = "http"
+        components.host = "127.0.0.1"
+        components.port = Int(port)
+        components.user = nil
+        components.password = nil
+        components.percentEncodedPath = "/\(id)" + (path.hasPrefix("/") ? path : "/" + path)
+        return components.url
+    }
+
     /// The library address a loopback request path stands for:
     /// `/<id>/about.html` → `foreverlm-site://<id>/about.html`. Nil when the
     /// path names no site.

@@ -56,6 +56,20 @@ struct SourceLinkFigureAndWebFormTests {
 
 @Suite("Library sites at a loopback address")
 struct LocalSiteWebAddressTests {
+    @Test("A site's own file opened in a new window has a browser address")
+    func libraryFileWebAddress() {
+        let port = LocalSiteWebAddress.port
+        #expect(LocalSiteWebAddress.webURL(forLibraryURL: URL(string: "foreverlm-site://8f07ba95-5323/scan.webp")!)?.absoluteString
+                == "http://127.0.0.1:\(port)/8f07ba95-5323/scan.webp")
+        #expect(LocalSiteWebAddress.webURL(forLibraryURL: URL(string: "foreverlm-site://ab12/pages/a%20b.html?x=1#fig")!)?.absoluteString
+                == "http://127.0.0.1:\(port)/ab12/pages/a%20b.html?x=1#fig")
+        #expect(LocalSiteWebAddress.webURL(forLibraryURL: URL(string: "foreverlm-site://ab12")!)?.absoluteString
+                == "http://127.0.0.1:\(port)/ab12/")
+        #expect(LocalSiteWebAddress.webURL(forLibraryURL: URL(string: "https://example.com/scan.webp")!) == nil)
+        let back = LocalSiteWebAddress.webURL(forLibraryURL: URL(string: "foreverlm-site://ab12/scan.webp")!)!
+        #expect(LocalSiteWebAddress.libraryURL(forPath: back.path, query: "")?.absoluteString == "foreverlm-site://ab12/scan.webp")
+    }
+
     @Test("The address names the site, and maps to its library address")
     func addressRoundTrips() throws {
         let url = LocalSiteWebAddress.url(artifactID: "AB12-cd")

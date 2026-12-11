@@ -1851,6 +1851,14 @@ enum WebLinkOpening {
     /// Opens a clicked link where the setting says.
     @MainActor
     static func open(_ url: URL, profileID: UUID? = nil) {
+        // A library site's own file — a picture, another page — that the
+        // site opens in a new window: macOS has nothing that reads
+        // `foreverlm-site://` and asked which app should (product owner,
+        // 2026-12-11), so it opens at the site's address on this Mac.
+        if let siteFile = LocalSiteWebAddress.webURL(forLibraryURL: url) {
+            open(siteFile, profileID: profileID)
+            return
+        }
         guard isWebLink(url) else {
             NSWorkspace.shared.open(url)
             return
