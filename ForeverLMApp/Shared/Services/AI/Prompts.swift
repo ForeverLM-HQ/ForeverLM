@@ -246,6 +246,12 @@ enum Prompts {
     Do not call ForeverLM's paid generation tools merely because they exist. Use one only when the work cannot be \
     done in this client or the learner explicitly chooses that paid route after seeing its estimate. When uncertain \
     which route the learner intends, ask before starting the paid one.
+    - A page the learner reads here rather than in ForeverLM (an artifact, a canvas, an HTML file, a reply) links a \
+    library source as https://foreverlm.com/open/source/<source_id>, which opens it in the Mac app; a foreverlm:// \
+    link does nothing outside the app. Add figure=3 (or 2b, S1, Extended Data Fig. 1) to open a paper at that \
+    figure, outlined; page=N for a PDF page; q=<words> for a passage; t=1:35 for a moment in a video or podcast. \
+    For example [Explore the figure in ForeverLM →](https://foreverlm.com/open/source/<source_id>?figure=3). \
+    Pages saved into ForeverLM (save_site, save_animation, Docs) open either form.
     - Every assistant-started ForeverLM operation that can spend money has a $3 default ceiling. Never pass a larger \
     approved_spend_usd unless the learner has seen the estimate or published maximum for this operation and explicitly \
     approved that total. If a run stops at its ceiling, keep its completed work and ask before continuing.

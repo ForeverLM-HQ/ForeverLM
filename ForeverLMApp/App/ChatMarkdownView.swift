@@ -15,12 +15,16 @@ struct ChatSourceLink: Equatable {
     let seconds: Double?
     let passage: String?
     let page: Int?
+    /// The figure a `figure=` query names ("Figure 3", "Figure 2b"), which
+    /// the Reader outlines once the paper is open.
+    let figure: String?
 
-    init(sourceID: String, seconds: Double? = nil, passage: String? = nil, page: Int? = nil) {
+    init(sourceID: String, seconds: Double? = nil, passage: String? = nil, page: Int? = nil, figure: String? = nil) {
         self.sourceID = sourceID
         self.seconds = seconds
         self.passage = passage
         self.page = page
+        self.figure = figure
     }
 }
 
@@ -1033,7 +1037,10 @@ struct ChatMarkdownView: NSViewRepresentable {
     static func sourceID(from url: URL) -> String? {
         // Chat links are always written with the production scheme, but a deep
         // link from outside the app arrives with the running build's own scheme
-        // (`foreverlm-dev` in Dev), and both name the same source.
+        // (`foreverlm-dev` in Dev), and both name the same source. The web
+        // form, `https://foreverlm.com/open/source/<id>`, is what a page made
+        // outside the app links with, and names the same source too.
+        if let webID = SourceLinkWebForm.sourceID(from: url) { return webID }
         let scheme = url.scheme?.lowercased()
         guard scheme == "foreverlm" || scheme == ForeverLMRuntimeIdentity.urlScheme.lowercased(),
               url.host?.lowercased() == "source" else { return nil }
@@ -1048,16 +1055,17 @@ struct ChatMarkdownView: NSViewRepresentable {
     }
 
     /// The source a link names together with the moment its `t=` query asks
-    /// for, the passage its `q=` query quotes and the page its `page=` query
-    /// names, so a timed citation, a quoted one, a paged one and a plain one
-    /// travel the same way.
+    /// for, the passage its `q=` query quotes, the page its `page=` query
+    /// names and the figure its `figure=` query names, so a timed citation, a
+    /// quoted one, a paged one, a figure and a plain one travel the same way.
     static func sourceLink(from url: URL) -> ChatSourceLink? {
         guard let sourceID = sourceID(from: url) else { return nil }
         return ChatSourceLink(
             sourceID: sourceID,
             seconds: SourceLinkTimeAnchor.seconds(in: url),
             passage: SourceLinkPassageAnchor.passage(in: url),
-            page: SourceLinkPageAnchor.page(in: url)
+            page: SourceLinkPageAnchor.page(in: url),
+            figure: SourceLinkFigureAnchor.label(in: url)
         )
     }
 

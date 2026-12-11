@@ -109,7 +109,7 @@ extension InternalReviewPanelContent {
             },
             openSource: { link in
                 Task {
-                    await vm.openLinkedSourceInReader(link.sourceID, at: link.seconds, passage: link.passage, page: link.page)
+                    await vm.openLinkedSourceInReader(link.sourceID, at: link.seconds, passage: link.passage, page: link.page, figure: link.figure)
                 }
             },
             openWebURL: { url, title in

@@ -132,6 +132,7 @@ extension StudioViewModel {
         at seconds: Double? = nil,
         passage: String? = nil,
         page: Int? = nil,
+        figure: String? = nil,
         beside companion: StudioCenterTab = .chat
     ) async -> String? {
         let token = sourceID.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -218,7 +219,41 @@ extension StudioViewModel {
         // "no actual click on anything should ever open the thing in the
         // other ForeverLM window").
         await showLinkedSourceInReader(article, at: seconds, passage: passage, page: page, beside: companion)
+        if let figure {
+            await outlineLinkedFigure(figure, of: article.id)
+        }
         return article.id
+    }
+
+    /// A link's `figure=`: the figure outlined in the Reader that just opened
+    /// the paper, as a clip's double-click outlines its box. The figure is
+    /// looked up in the paper's figure index the way a chat's "Figure 2b" is;
+    /// a panel the analysis measured is outlined alone. A figure the index
+    /// does not hold leaves the paper open where the link put it and says so.
+    func outlineLinkedFigure(_ label: String, of sourceID: String) async {
+        let figures = await loggedLookup("a linked figure") { try await storage.paperFigures(sourceID: sourceID) } ?? []
+        guard let record = PaperWalkthroughGeneratorService.figureRecord(labelled: label, in: figures) else {
+            showToast("\(label) is not in this paper's figures")
+            return
+        }
+        let labelsOnPage = Set(figures.filter { $0.pageIndex == record.pageIndex }.map { $0.figureLabel.lowercased() })
+        var rect = record.analysis?.figureRect.flatMap { $0.isValid ? $0 : nil }
+        if let panel = SourceLinkFigureAnchor.panel(of: label),
+           let panelRect = record.analysis?.panels.first(where: { $0.label.lowercased() == panel })?.rect,
+           panelRect.isValid {
+            rect = panelRect
+        }
+        focusWalkthrough(
+            .figure(
+                pageIndex: record.pageIndex,
+                rect: rect,
+                caption: record.caption,
+                sharesPageWithOtherFigures: labelsOnPage.count > 1
+            ),
+            stepID: "link:\(sourceID):\(record.id)",
+            for: sourceID,
+            in: activeWindowState
+        )
     }
 
     /// A chat about to point at a figure of `sourceID` opens it first: the

@@ -541,6 +541,64 @@ enum SourceLinkPageAnchor {
     }
 }
 
+/// The `figure=` query of a source link: the figure of a paper the link
+/// points at, which the Reader opens on and outlines. It is written the way
+/// the paper prints it, with or without the word: `3`, `2b`, `S1`,
+/// `Figure 3`, `Fig. 2b`, `Extended Data Fig. 1`. A bare number (or `S` and
+/// a number) gets the word, so it meets the figure index's labels.
+enum SourceLinkFigureAnchor {
+    static let queryItemName = "figure"
+
+    static func label(from value: String?) -> String? {
+        guard let value else { return nil }
+        let text = value
+            .replacingOccurrences(of: "+", with: " ")
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
+        guard !text.isEmpty, text.count <= 60 else { return nil }
+        if text.range(of: #"^[Ss]?\d{1,3}[A-Za-z]{0,2}$"#, options: .regularExpression) != nil {
+            return "Figure \(text)"
+        }
+        return text
+    }
+
+    /// The figure carried by a source URL, or nil when it names none.
+    static func label(in url: URL) -> String? {
+        label(from: URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?
+            .first(where: { $0.name == queryItemName })?
+            .value)
+    }
+
+    /// The panel letter at the end of a label ("Figure 2b" → "b"), nil when
+    /// the label names the whole figure.
+    static func panel(of label: String) -> String? {
+        guard let range = label.range(of: #"\d([A-Za-z])$"#, options: .regularExpression) else { return nil }
+        return String(label[range].suffix(1)).lowercased()
+    }
+}
+
+/// The web form of a source link, `https://foreverlm.com/open/source/<id>`,
+/// for a page that lives outside the app: an artifact in Claude, a canvas in
+/// ChatGPT, an email. Those surfaces make only web addresses clickable, so
+/// the page at that address hands the link to the app as
+/// `foreverlm://source/<id>` with the same `page`, `q`, `t` and `figure`.
+/// Inside the app the web form is read as the source link it stands for.
+enum SourceLinkWebForm {
+    static let hosts: Set<String> = ["foreverlm.com", "www.foreverlm.com"]
+
+    /// The source id the web form names, or nil for any other address.
+    static func sourceID(from url: URL) -> String? {
+        guard url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(), hosts.contains(host) else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard parts.count == 3, parts[0] == "open", parts[1] == "source" else { return nil }
+        let id = (parts[2].removingPercentEncoding ?? parts[2])
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return id.isEmpty ? nil : id
+    }
+}
+
 enum PodcastSpeakerNameInference {
     struct Turn: Equatable {
         let speakerID: String

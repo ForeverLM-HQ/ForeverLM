@@ -6,6 +6,54 @@ import Testing
 import WebKit
 @testable import ForeverLM
 
+@Suite("Source link figure anchor and web form")
+struct SourceLinkFigureAndWebFormTests {
+    @Test("A bare figure number gets the word; a printed label is kept as written")
+    func figureLabels() {
+        #expect(SourceLinkFigureAnchor.label(from: "3") == "Figure 3")
+        #expect(SourceLinkFigureAnchor.label(from: "2b") == "Figure 2b")
+        #expect(SourceLinkFigureAnchor.label(from: "S1") == "Figure S1")
+        #expect(SourceLinkFigureAnchor.label(from: "Fig. 2b") == "Fig. 2b")
+        #expect(SourceLinkFigureAnchor.label(from: "Extended+Data+Fig.+1") == "Extended Data Fig. 1")
+        #expect(SourceLinkFigureAnchor.label(from: "  ") == nil)
+        #expect(SourceLinkFigureAnchor.label(from: nil) == nil)
+        #expect(SourceLinkFigureAnchor.panel(of: "Figure 2b") == "b")
+        #expect(SourceLinkFigureAnchor.panel(of: "Figure 2") == nil)
+        #expect(SourceLinkFigureAnchor.panel(of: "Extended Data Fig. 1") == nil)
+    }
+
+    @Test("The web form names the same source as the app's link, with its anchors")
+    func webFormIsASourceLink() throws {
+        let web = try #require(URL(string: "https://foreverlm.com/open/source/src_abc?figure=2b&page=4"))
+        let link = try #require(ChatMarkdownView.sourceLink(from: web))
+        #expect(link.sourceID == "src_abc")
+        #expect(link.figure == "Figure 2b")
+        #expect(link.page == 4)
+
+        let www = try #require(URL(string: "https://www.foreverlm.com/open/source/src_abc/"))
+        #expect(ChatMarkdownView.sourceID(from: www) == "src_abc")
+
+        let app = try #require(URL(string: "foreverlm://source/src_abc?figure=3"))
+        #expect(ChatMarkdownView.sourceLink(from: app)?.figure == "Figure 3")
+    }
+
+    @Test("Other foreverlm.com addresses, and the web form over http or another host, are not source links")
+    func otherAddressesAreNot() throws {
+        for address in [
+            "https://foreverlm.com/",
+            "https://foreverlm.com/open/source/",
+            "https://foreverlm.com/open/doc/doc_1",
+            "https://foreverlm.com/open/source/a/b",
+            "http://foreverlm.com/open/source/src_abc",
+            "https://evil.example/open/source/src_abc",
+            "https://docs.foreverlm.com/open/source/src_abc",
+        ] {
+            let url = try #require(URL(string: address))
+            #expect(SourceLinkWebForm.sourceID(from: url) == nil, "\(address)")
+        }
+    }
+}
+
 @Suite("Source link page anchor")
 struct SourceLinkPageAnchorTests {
     @Test("A positive whole number is a page; anything else is none")

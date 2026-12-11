@@ -189,6 +189,7 @@ struct LinkedDocView: View {
                                 at: link.seconds,
                                 passage: link.passage,
                                 page: link.page,
+                                figure: link.figure,
                                 beside: artifact.section.centerTab
                             )
                         }
@@ -904,9 +905,19 @@ struct LinkedDocWebView: NSViewRepresentable {
         var url;
         try { url = new URL(raw, location.href); } catch (_) { return null; }
         var scheme = url.protocol.toLowerCase();
-        if (scheme !== 'foreverlm:' && scheme !== 'foreverlm-dev:') { return null; }
-        if (url.hostname.toLowerCase() !== 'source') { return null; }
-        var token = url.pathname.replace(/^\\/+/, '').split('/')[0] || '';
+        var token;
+        // The web form a page made outside the app links with,
+        // https://foreverlm.com/open/source/<id>, names the same source.
+        var host = url.hostname.toLowerCase();
+        var webParts = url.pathname.split('/').filter(function (part) { return part; });
+        if (scheme === 'https:' && (host === 'foreverlm.com' || host === 'www.foreverlm.com')
+            && webParts.length === 3 && webParts[0] === 'open' && webParts[1] === 'source') {
+          token = webParts[2];
+        } else {
+          if (scheme !== 'foreverlm:' && scheme !== 'foreverlm-dev:') { return null; }
+          if (host !== 'source') { return null; }
+          token = url.pathname.replace(/^\\/+/, '').split('/')[0] || '';
+        }
         try { token = decodeURIComponent(token); } catch (_) {}
         token = token.trim();
         return token ? { token: token, href: url.href } : null;

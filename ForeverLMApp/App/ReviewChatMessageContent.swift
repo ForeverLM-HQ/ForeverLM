@@ -191,7 +191,8 @@ struct ReviewChatMessageContent: View {
                     onOpenSource: { link in
                         Task {
                             await vm.openLinkedSourceInReader(
-                                link.sourceID, at: link.seconds, passage: link.passage, page: link.page
+                                link.sourceID, at: link.seconds, passage: link.passage, page: link.page,
+                                figure: link.figure
                             )
                         }
                     },

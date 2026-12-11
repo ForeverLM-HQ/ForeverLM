@@ -174,11 +174,14 @@ struct ContentView: View {
         // A web address handed to the app — ForeverLM chosen as the browser
         // for a link, or `open -a ForeverLM https://…` — opens in the Browser
         // pane, straight at the destination.
-        if let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
+        // The web form of a source link (`https://foreverlm.com/open/source/<id>`)
+        // is the source itself, not a page to browse.
+        let isWebSourceLink = SourceLinkWebForm.sourceID(from: url) != nil
+        if !isWebSourceLink, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
             vm.openInBrowser(url)
             return
         }
-        guard url.scheme?.lowercased() == ForeverLMRuntimeIdentity.urlScheme else { return }
+        guard isWebSourceLink || url.scheme?.lowercased() == ForeverLMRuntimeIdentity.urlScheme else { return }
 
         // A web sign-in that continued in a browser tab ends here.
         if AppleIdentityToken.handleWebCallback(url) { return }
@@ -265,7 +268,9 @@ struct ContentView: View {
         // click. Deliberately leaves chat context and the Chat panel
         // alone: these links are mostly clicked from inside the assistant
         // chat, and the conversation must survive the navigation.
-        let action = SourceLinkAction(url: url)
+        // The web form opens a source and nothing more: an action rides only
+        // on the app's own scheme.
+        let action = isWebSourceLink ? nil : SourceLinkAction(url: url)
         StudioWorkspaceWindowCoordinator.shared.bringActiveWindowForward()
         Task {
             // An action runs only on the source the link resolved to: a link
@@ -273,7 +278,7 @@ struct ContentView: View {
             // its action on whatever the Reader had selected (security audit,
             // 2026-11-12). One that spends money asks first.
             guard let resolvedSourceID = await vm.openLinkedSourceInReader(
-                sourceID, at: link.seconds, passage: link.passage, page: link.page
+                sourceID, at: link.seconds, passage: link.passage, page: link.page, figure: link.figure
             ), let action else { return }
             if action.spendsMoney {
                 let title = vm.articlesById[resolvedSourceID]?.title ?? "this source"

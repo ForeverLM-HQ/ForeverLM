@@ -19,6 +19,23 @@ The simplest starting point: ask your AI assistant what you've been reading.
 
 Ask about "the notebook I have open" and your AI uses `get_app_context`, which names the notebook in each ForeverLM window, frontmost first, and reads the frontmost one's sources. Or let it search with `search_sources_semantic` to find relevant sources by topic, or `search_sources_keyword` to sweep the library for every mention of an exact word.
 
+### Links back into ForeverLM
+
+A page your assistant makes for you — an artifact in Claude, a canvas in ChatGPT, a reply — can link straight into your library, such as **Explore the figure in ForeverLM →**. Clicking one opens the source in the Mac app's Reader. The link looks like this:
+
+```
+https://foreverlm.com/open/source/<source_id>?figure=3
+```
+
+| Add | To open |
+| --- | --- |
+| `figure=3` (or `2b`, `S1`, `Extended Data Fig. 1`) | a paper at that figure, outlined |
+| `page=12` | a PDF at that page |
+| `q=the proton gradient` | the source at that passage |
+| `t=1:35` | a video or podcast at that moment |
+
+Connected assistants write these links on their own. The page at that address hands the link to ForeverLM, and your browser may ask once whether to open the app. The same links work in sites and Docs saved in ForeverLM.
+
 ## Review sessions
 
 The idea is simple: explain a concept from scratch, as if teaching it. If you can't explain it simply, you don't understand it yet.

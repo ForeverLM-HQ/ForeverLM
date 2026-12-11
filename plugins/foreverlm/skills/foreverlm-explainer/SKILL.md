@@ -133,6 +133,13 @@ files inline as `files: [{path, content}]`. `index.html` at the root is required
 - **Link the library's own sources** as `foreverlm://source/<source_id>`. The app finds them and draws
   its own banner card with their covers — never draw your own, and never hand-write anything under
   `foreverlm/`, which is regenerated on every save.
+- **Point into a source from the prose** with the web form,
+  `https://foreverlm.com/open/source/<source_id>`, plus `figure=3` (or `2b`, `S1`) to open a paper at
+  that figure outlined, `page=N`, `q=<words>` or `t=1:35`:
+  `<a href="https://foreverlm.com/open/source/<source_id>?figure=3">Explore the figure in ForeverLM →</a>`.
+  It opens the Mac app from the draft the user reads here (an artifact or a canvas, where a
+  `foreverlm://` link does nothing) and from the saved site alike. Keep `foreverlm://source/<id>`
+  for the standalone links that become banner cards.
 - **A big site goes in several calls.** Create it with `index.html`, the stylesheet and the scripts,
   then republish the remaining pages a couple at a time: a save keeps every file it does not name, and
   tells you which ones it kept.
