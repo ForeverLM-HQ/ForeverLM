@@ -17,6 +17,11 @@ import WebKit
 /// away before its turn leaves the line, so the cards on screen go first. A
 /// page that fails or takes too long is left with its kind's glyph for the
 /// rest of the session rather than retried on every scroll.
+///
+/// A record's newest picture is also kept under a key of its own
+/// (`earlierKey(id:)`), so a site re-saved since its card was last drawn
+/// shows that picture at once while its new one is made, instead of its
+/// glyph: agents re-save sites all day, and every save is a new revision.
 @MainActor
 @Observable
 final class ArtifactPreviewStore {
@@ -37,7 +42,10 @@ final class ArtifactPreviewStore {
 
     private var failed: Set<String> = []
     private var queued: Set<String> = []
-    private var queue: [(key: String, request: Request)] = []
+    /// Keys whose card shows an earlier revision's picture while this
+    /// revision's is made.
+    private var showingEarlier: Set<String> = []
+    private var queue: [(key: String, earlierKey: String?, request: Request)] = []
     private var running = 0
     private var excerptLoads: Set<String> = []
 
@@ -75,6 +83,12 @@ final class ArtifactPreviewStore {
         "artifact-preview:v1:\(id):\(Int(updatedAt.timeIntervalSince1970))"
     }
 
+    /// Where a record's newest picture is kept whatever its revision, for
+    /// the card to show while a newer one is made.
+    nonisolated static func earlierKey(id: String) -> String {
+        "artifact-preview:latest:v1:\(id)"
+    }
+
     // MARK: Pictures
 
     /// The picture for `key`, if one is ready. Reads only, so a card may ask
@@ -87,15 +101,29 @@ final class ArtifactPreviewStore {
 
     /// Asks for `key`'s picture to be made from `request` if it is not ready,
     /// failed or already waiting. Returns at once; the card redraws when
-    /// `images` gains the key.
-    func request(_ request: Request, for key: String) {
-        guard images[key] == nil, !failed.contains(key), !queued.contains(key) else { return }
-        if let cached = diskCache.cachedImage(for: key) {
-            images[key] = cached
-            return
+    /// `images` gains the key. With `earlierKey`, a picture kept there (an
+    /// earlier revision's) is shown under `key` until the new one is made,
+    /// and the new one is kept there too.
+    func request(_ request: Request, for key: String, earlierKey: String? = nil) {
+        let waitingOnNewer = showingEarlier.contains(key)
+        guard images[key] == nil || waitingOnNewer, !failed.contains(key), !queued.contains(key) else { return }
+        if !waitingOnNewer {
+            if let cached = diskCache.cachedImage(for: key) {
+                images[key] = cached
+                // A picture made before earlier pictures were kept: keep it
+                // now, so the next revision has one to show.
+                if let earlierKey, !FileManager.default.fileExists(atPath: diskCache.cacheFileURL(for: earlierKey).path) {
+                    diskCache.store(cached, for: earlierKey)
+                }
+                return
+            }
+            if let earlierKey, let earlier = diskCache.cachedImage(for: earlierKey) {
+                images[key] = earlier
+                showingEarlier.insert(key)
+            }
         }
         queued.insert(key)
-        queue.append((key, request))
+        queue.append((key, earlierKey, request))
         drain()
     }
 
@@ -119,8 +147,13 @@ final class ArtifactPreviewStore {
                 self.queued.remove(job.key)
                 if let image {
                     self.images[job.key] = image
+                    self.showingEarlier.remove(job.key)
                     self.diskCache.store(image, for: job.key)
+                    if let earlierKey = job.earlierKey {
+                        self.diskCache.store(image, for: earlierKey)
+                    }
                 } else {
+                    // The earlier picture, if one is showing, stays.
                     self.failed.insert(job.key)
                 }
                 self.drain()

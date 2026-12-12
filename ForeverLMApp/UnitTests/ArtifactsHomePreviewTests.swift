@@ -113,6 +113,35 @@ struct ArtifactsHomePreviewTests {
         try await waitUntil { FileManager.default.fileExists(atPath: disk.cacheFileURL(for: "k1").path) }
     }
 
+    @Test("A re-saved record shows its earlier picture until the new one is made")
+    @MainActor
+    func earlierPictureShowsWhileNewOneIsMade() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("artifact-previews-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let disk = ThumbnailDiskCache(cacheDirectory: directory)
+        let gate = Gate()
+        let store = ArtifactPreviewStore(diskCache: disk) { request in
+            guard case .page(let url, _) = request else { return nil }
+            if url.path == "/v2" { await gate.wait() }
+            let width: CGFloat = url.path == "/v1" ? 10 : 20
+            return NSImage(size: NSSize(width: width, height: 10), flipped: false) { rect in
+                NSColor.blue.setFill()
+                rect.fill()
+                return true
+            }
+        }
+        let earlier = ArtifactPreviewStore.earlierKey(id: "s1")
+        store.request(.page(url: URL(string: "https://ok.example/v1")!, kind: nil), for: "r1", earlierKey: earlier)
+        try await waitUntil { FileManager.default.fileExists(atPath: disk.cacheFileURL(for: earlier).path) }
+
+        // Revision two: the first picture shows at once, the new one replaces it.
+        store.request(.page(url: URL(string: "https://ok.example/v2")!, kind: nil), for: "r2", earlierKey: earlier)
+        #expect(store.image(for: "r2") != nil)
+        await gate.open()
+        try await waitUntil { store.image(for: "r2").map { abs($0.size.width - 20) < 0.5 } ?? false }
+    }
+
     @Test("Pictures are made several at once, never more than the limit")
     @MainActor
     func storeMakesSeveralAtOnce() async throws {
@@ -160,6 +189,20 @@ struct ArtifactsHomePreviewTests {
         // Back on screen, it is asked for again.
         store.request(second, for: "w2")
         try await waitUntil { store.image(for: "w2") != nil }
+    }
+
+    private actor Gate {
+        private var isOpen = false
+        private var waiters: [CheckedContinuation<Void, Never>] = []
+        func wait() async {
+            if isOpen { return }
+            await withCheckedContinuation { waiters.append($0) }
+        }
+        func open() {
+            isOpen = true
+            waiters.forEach { $0.resume() }
+            waiters = []
+        }
     }
 
     private actor Gauge {

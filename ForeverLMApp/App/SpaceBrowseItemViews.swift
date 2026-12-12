@@ -311,7 +311,7 @@ private struct SpaceItemPicture: View {
                     linkedURL: artifact.linkedURL,
                     linkedKind: artifact.linkedKind
                 ) {
-                    previews.request(request, for: previewKey)
+                    previews.request(request, for: previewKey, earlierKey: ArtifactPreviewStore.earlierKey(id: item.id))
                 }
             }
             .onDisappear { previews.withdraw(previewKey) }
