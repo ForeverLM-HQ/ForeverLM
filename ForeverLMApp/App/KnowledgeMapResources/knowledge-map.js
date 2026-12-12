@@ -172,6 +172,10 @@
       summaries: { clusters: {}, regions: {} },
       // Each source's picture (a cover, a PDF's first page, artwork), by ref, as the Mac sends them.
       thumbs: new Map(),
+      // Figures played in place (`node.live`): where each figure card's
+      // picture was drawn this frame, on screen; the live views open, by
+      // ref; and each figure's width on its page (`setLiveWidths`).
+      liveSpots: new Map(), live: new Map(), liveWidths: new Map(),
       // Series stacks: the ones the learner fanned out, the layout worked out
       // for the current placements, and the fold pills drawn this frame.
       openStacks: new Set(), stackCache: null, stackPills: [],
@@ -964,6 +968,7 @@
       state.edgePills = []
       state.pageHits = []
       state.questionHits = []
+      state.liveSpots.clear()
       layoutFan(L)
       // Cards sliding to their spots move the ends of the arrows bundled between them.
       const sliding = state.moves.size > 0
@@ -1189,6 +1194,7 @@
         if (to) drawConnectTarget(to)
       }
       if (state.exporting) return
+      positionLive()
       drawMinimap()
       positionEditor()
       positionEdgeBar()
@@ -1196,6 +1202,106 @@
       reportCamera()
       if (state.review) postReviewAnchor(false)
     }
+
+    // ---- Figures played in place
+    //
+    // A figure card of a site (`node.live`, its page from the Mac's site
+    // server with only that element shown, `?figure=<id>`) plays in place:
+    // a frame of the page sits exactly over the card's picture and moves and
+    // scales with the plane. The picture stays drawn under it, so the frame
+    // fades in over the same image once its page has loaded. A frame opens
+    // for the card chosen alone, and for the largest figures drawn big on
+    // screen, at most LIVE_MAX at once; it closes (and the figure stops) as
+    // the card leaves the screen or shrinks. Only the chosen card's frame
+    // takes the pointer (to press a figure's buttons or drag its slider);
+    // the others let the plane be panned and their cards picked through
+    // them. Inside, the page reports the figure's height (`foreverlmLive`)
+    // so the frame shows all of it.
+    const LIVE_MAX = 3
+    // How wide a picture must be drawn, in screen points, before it plays
+    // on its own; a frame already open closes only below LIVE_KEEP_W, so a
+    // zoom hovering at the edge does not reload it. The chosen card plays
+    // from LIVE_PICK_W.
+    const LIVE_MIN_W = 280, LIVE_KEEP_W = 220, LIVE_PICK_W = 120
+    // A page's width when the Mac photographed it (`ArtifactPagePhotographer.viewportSize`).
+    const LIVE_PAGE_W = 1120
+    let liveLayer = null
+
+    function positionLive() {
+      const W = viewW(), H = viewH()
+      const picked = state.selection.size === 1 ? [...state.selection][0] : null
+      const off = !!(state.view || state.lens || state.review || state.lifting)
+      const want = []
+      if (!off) {
+        for (const [ref, r] of state.liveSpots) {
+          if (r.x >= W || r.y >= H || r.x + r.w <= 0 || r.y + r.h <= 0) continue
+          const big = Math.max(r.w, r.h)
+          const min = ref === picked ? LIVE_PICK_W : state.live.has(ref) ? LIVE_KEEP_W : LIVE_MIN_W
+          if (big >= min) want.push([ref, r])
+        }
+        want.sort((a, b) => (b[0] === picked) - (a[0] === picked) || b[1].w * b[1].h - a[1].w * a[1].h)
+        want.length = Math.min(want.length, LIVE_MAX)
+      }
+      const keep = new Set(want.map(([ref]) => ref))
+      for (const [ref, v] of state.live) {
+        if (keep.has(ref)) continue
+        v.wrap.remove()
+        state.live.delete(ref)
+      }
+      if (!want.length) return
+      if (!liveLayer) {
+        liveLayer = document.createElement('div')
+        liveLayer.className = 'km-live-layer'
+        canvas.after(liveLayer)
+      }
+      liveLayer.style.left = canvas.offsetLeft + 'px'
+      liveLayer.style.top = canvas.offsetTop + 'px'
+      const carrying = !!(state.drag && state.drag.kind !== 'pan')
+      for (const [ref, r] of want) {
+        const node = state.byRef.get(ref)
+        let v = state.live.get(ref)
+        if (v && v.url !== node.live) { v.wrap.remove(); state.live.delete(ref); v = null }
+        if (!v) {
+          const wrap = document.createElement('div')
+          wrap.className = 'km-live'
+          const frame = document.createElement('iframe')
+          frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock')
+          frame.setAttribute('scrolling', 'no')
+          frame.setAttribute('aria-label', node.title || 'Figure')
+          v = { wrap, frame, url: node.live, h: 0, whole: /[?&]figure=@page\b/.test(node.live) }
+          frame.addEventListener('load', () => { v.loaded = true; wrap.classList.add('ready') })
+          frame.src = node.live
+          wrap.appendChild(frame)
+          liveLayer.appendChild(wrap)
+          state.live.set(ref, v)
+        }
+        // The page is laid out as wide as the Mac photographed it, so the
+        // figure reflows as it did then, and scaled to the picture.
+        const pageW = state.liveWidths.get(ref) || (v.whole ? LIVE_PAGE_W : 600)
+        const pageH = v.whole || !v.h ? pageW * r.h / r.w : v.h
+        const k = Math.min(r.w / pageW, r.h / pageH)
+        const dx = (r.w - pageW * k) / 2, dy = (r.h - pageH * k) / 2
+        v.wrap.style.transform = 'translate(' + r.x + 'px,' + r.y + 'px)'
+        v.wrap.style.width = r.w + 'px'
+        v.wrap.style.height = r.h + 'px'
+        v.wrap.style.borderRadius = r.r + 'px'
+        v.wrap.style.pointerEvents = ref === picked && !carrying ? 'auto' : 'none'
+        v.frame.style.width = pageW + 'px'
+        v.frame.style.height = pageH + 'px'
+        v.frame.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + k + ')'
+      }
+    }
+
+    // A live page tells its frame how tall its figure is.
+    window.addEventListener('message', event => {
+      const d = event.data && event.data.foreverlmLive
+      if (!d || typeof d.h !== 'number') return
+      for (const v of state.live.values()) {
+        if (v.frame.contentWindow !== event.source) continue
+        const h = Math.max(20, Math.min(4000, Math.ceil(d.h)))
+        if (h !== v.h) { v.h = h; redraw() }
+      }
+    })
 
     // ---- Handles
     //
@@ -2015,6 +2121,11 @@
         ctx.save(); roundRect(x, y, w, hb - foot, radius); ctx.clip()
         ctx.drawImage(img, bx + (bw - iw) / 2, by + (bh - ih) / 2, iw, ih)
         ctx.restore()
+        // A figure that plays: its live view goes over this picture
+        // (`positionLive`), unless the card is dimmed or carried.
+        if (node.live && !ghost && alpha >= 0.99 && !lift) {
+          state.liveSpots.set(node.ref, { x: bx + (bw - iw) / 2, y: by + (bh - ih) / 2, w: iw, h: ih, r: Math.max(2, 6 * s) })
+        }
       } else if (bw > 2 && bh > 2) {
         ctx.fillStyle = withAlpha(TYPE_TINTS[node.type] || TYPE_TINTS.clip, 0.08)
         roundRect(bx, by, bw, bh, Math.max(2, 6 * s)); ctx.fill()
@@ -6961,6 +7072,19 @@
       // The model's summaries of clusters and regions, by notebook name and
       // region id: {short, long}. Drawn under a cluster's name, marked as
       // ForeverLM's, never in place of the learner's words.
+      // Each figure's width on its page, in points, as the Mac photographed
+      // it ({ref: width}): the width its live view lays the page out at.
+      setLiveWidths(widths) {
+        for (const [ref, w] of Object.entries(widths || {})) {
+          if (w > 0) state.liveWidths.set(ref, w)
+          else state.liveWidths.delete(ref)
+        }
+        redraw()
+      },
+      // The figures playing in place now, for checks in the harness.
+      liveFigures() {
+        return [...state.live].map(([ref, v]) => ({ ref, url: v.url, loaded: !!v.loaded, h: v.h, interactive: v.wrap.style.pointerEvents === 'auto' }))
+      },
       // Pictures as the Mac renders them: {ref: data URL}, merged in batches.
       setThumbnails(thumbs) {
         for (const [ref, src] of Object.entries(thumbs || {})) {

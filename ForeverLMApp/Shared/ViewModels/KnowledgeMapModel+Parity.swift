@@ -769,7 +769,8 @@ extension KnowledgeMapModel {
                 sub: figure.isDue ? figure.siteTitle + " · due to recall" : figure.siteTitle,
                 detail: [],
                 shore: figure.siteTitle,
-                h: KnowledgeMap.clipHeight(aspect: aspects[ref].flatMap { $0 > 0 ? $0 : nil })
+                h: KnowledgeMap.clipHeight(aspect: aspects[ref].flatMap { $0 > 0 ? $0 : nil }),
+                live: figure.liveAddress
             )
         }
     }

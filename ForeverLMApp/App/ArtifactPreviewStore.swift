@@ -343,9 +343,10 @@ extension ArtifactPagePhotographer {
     /// a small margin, by element id. An id the page does not hold, or one
     /// that draws nothing, is left out; nothing at all when the page does
     /// not load. The page is shown as it is (no `?recall=`), so no figure is
-    /// blacked out.
+    /// blacked out. `KnowledgeMap.wholePageFigureID` photographs the page's
+    /// first screen, from its top.
     func figures(url: URL, elementIDs: [String]) async -> [String: NSImage] {
-        let ids = elementIDs.filter(LocalSiteServing.isFigureID)
+        let ids = elementIDs.filter { $0 == KnowledgeMap.wholePageFigureID || LocalSiteServing.isFigureID($0) }
         guard !ids.isEmpty else { return [:] }
         let configuration = WKWebViewConfiguration()
         SharedWebKit.applySharedProcessPool(to: configuration)
@@ -382,8 +383,9 @@ extension ArtifactPagePhotographer {
             guard var box = await measureFigure(id, in: webView) else { continue }
             // A figure taller than the view: the view grows to hold it (the
             // page lays out again at the new height, so it is measured again).
+            // A whole page is its first screen, as photographed from its top.
             let needed = min(Self.tallestFigure, (box.maxY + Self.figureMargin * 2).rounded(.up))
-            if needed > webView.bounds.height {
+            if id != KnowledgeMap.wholePageFigureID, needed > webView.bounds.height {
                 ArtifactPreviewHostWindow.shared.makeRoom(height: needed)
                 webView.setFrameSize(NSSize(width: Self.viewportSize.width, height: needed))
                 guard let again = await measureFigure(id, in: webView) else { continue }
@@ -410,6 +412,12 @@ extension ArtifactPagePhotographer {
     /// it takes no room.
     private func measureFigure(_ id: String, in webView: WKWebView) async -> CGRect? {
         let body = """
+        if (id === whole) {
+          window.scrollTo(0, 0);
+          await new Promise(done => setTimeout(done, ms));
+          const h = Math.min(window.innerHeight, document.documentElement.scrollHeight);
+          return [margin, margin, window.innerWidth - margin * 2, h - margin * 2];
+        }
         const el = document.getElementById(id) || document.querySelector('[data-recall-id="' + CSS.escape(id) + '"]');
         if (!el) return [];
         el.scrollIntoView({ block: 'start', inline: 'nearest' });
@@ -420,7 +428,7 @@ extension ArtifactPagePhotographer {
         """
         guard let numbers = (try? await webView.callAsyncJavaScript(
             body,
-            arguments: ["id": id, "ms": Self.figureSettleMilliseconds, "margin": Double(Self.figureMargin)],
+            arguments: ["id": id, "ms": Self.figureSettleMilliseconds, "margin": Double(Self.figureMargin), "whole": KnowledgeMap.wholePageFigureID],
             in: nil,
             contentWorld: .defaultClient
         )) as? [NSNumber], numbers.count == 4 else { return nil }

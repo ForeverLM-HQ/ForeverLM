@@ -64,6 +64,18 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         configuration.websiteDataStore = .nonPersistent()
         SharedWebKit.applySharedProcessPool(to: configuration)
         SharedWebKit.disableSystemWritingTools(on: configuration)
+        // A site's figure plays in place over its card: the renderer frames
+        // its page from the site server, shown alone (`?figure=<id>`) and
+        // sized to the card (`LocalSiteServing.canvasLiveScript`). Both
+        // scripts do nothing in a frame whose address names no figure, the
+        // Canvas page itself included.
+        LocalSiteSchemeHandler.install(on: configuration)
+        configuration.mediaTypesRequiringUserActionForPlayback = .audio
+        for source in [LocalSiteServing.figureFocusScript, LocalSiteServing.canvasLiveScript] {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
+            )
+        }
         let webView = KnowledgeMapWebView(frame: .zero, configuration: configuration)
         webView.onDrop = onDrop
         webView.setValue(false, forKey: "drawsBackground")
@@ -341,14 +353,19 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 guard let self, !Task.isCancelled else { return }
                 var batch: [String: String] = [:]
                 var aspects: [String: Double] = [:]
+                var widths: [String: Double] = [:]
                 for figure in pending {
                     guard let image = pictures[figure.ref] else {
                         aspects[figure.ref] = 0
                         continue
                     }
                     aspects[figure.ref] = KnowledgeMapFigurePictures.aspect(of: image) ?? 0
+                    // The width its page laid it out at: its live view lays
+                    // the page out as wide, so it reflows as photographed.
+                    widths[figure.ref] = Double(image.size.width)
                     if let dataURL = SourceArtwork.jpegDataURL(from: image, quality: 0.9) { batch[figure.ref] = dataURL }
                 }
+                if !widths.isEmpty { self.call("setLiveWidths", self.json(widths)) }
                 if !batch.isEmpty { self.pushThumbnails(batch) }
                 self.model.noteFigureAspects(aspects)
             }

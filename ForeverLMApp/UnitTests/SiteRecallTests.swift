@@ -157,4 +157,32 @@ struct SiteRecallTests {
         #expect(wide.first?.h == KnowledgeMap.clipHeight(aspect: 2))
         #expect(figure.siteRef == "doc:A1")
     }
+
+    @Test("data-canvas marks a Canvas card that recall never asks: its caption, or its id in words; recall alone reads none of them")
+    func canvasMarks() {
+        let html = """
+        <div id="spin" data-canvas="The CK shuttle, turning"></div>
+        <svg id="krebs-cycle_flow" data-canvas></svg>
+        <figure id="bars" data-recall="What did PCr/ATP predict?" data-canvas="ignored"></figure>
+        <div data-canvas="No id"></div>
+        """
+        let both = SiteRecallFigures.figures(inHTML: html, page: "index.html", canvasMarks: true)
+        #expect(both.map(\.id) == ["spin", "krebs-cycle_flow", "bars"])
+        #expect(both.map(\.recalls) == [false, false, true])
+        #expect(both.map(\.question) == ["The CK shuttle, turning", "Krebs cycle flow", "What did PCr/ATP predict?"])
+        #expect(SiteRecallFigures.figures(inHTML: html, page: "index.html").map(\.id) == ["bars"])
+    }
+
+    @Test("A figure plays in place from the site server with only it shown; an animation's whole page asks for no element")
+    func liveAddress() {
+        let figure = KnowledgeMapFigureCard(artifactID: "A1", siteID: "s1", siteTitle: "S", revision: 1, page: "deep dive/index.html", figureID: "spin", question: "q")
+        #expect(figure.liveAddress == "foreverlm-site://s1/deep%20dive/index.html?figure=spin")
+        #expect(KnowledgeMapModel.figureNodes([figure], aspects: [:]).first?.live == figure.liveAddress)
+        let whole = KnowledgeMapFigureCard(artifactID: "A2", siteID: "s2", siteTitle: "Krebs", revision: 1, page: "index.html", figureID: KnowledgeMap.wholePageFigureID, question: "Krebs")
+        #expect(whole.isWholePage)
+        #expect(whole.liveAddress == "foreverlm-site://s2/index.html?figure=@page")
+        #expect(KnowledgeMap.ItemRef(whole.ref)?.figureParts?.figureID == "@page")
+        #expect(!LocalSiteServing.isFigureID(KnowledgeMap.wholePageFigureID))
+        #expect(LocalSiteServing.canvasLiveScript.contains("foreverlmLive"))
+    }
 }

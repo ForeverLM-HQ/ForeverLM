@@ -165,6 +165,11 @@ enum KnowledgeMap {
         ItemRef(kind: .page, id: "\(sourceID):\(page)").description
     }
 
+    /// The figure id that names a whole page rather than an element of it:
+    /// an animation that marks no figures is one card, its start page. No
+    /// element id can be it (`LocalSiteServing.isFigureID` refuses `@`).
+    static let wholePageFigureID = "@page"
+
     /// The ref of one figure of a site: `figure:<artifactID>/<page>#<elementID>`.
     static func figureRef(artifactID: String, page: String, figureID: String) -> String {
         ItemRef(kind: .figure, id: "\(artifactID)/\(page)#\(figureID)").description
@@ -1164,6 +1169,10 @@ struct KnowledgeMapNode: Encodable, Equatable, Sendable {
     /// True for a source the learner has read (`StudioArticle.isRead`): the
     /// page draws a small tick on its corner. Nil for any other.
     var read: Bool? = nil
+    /// A figure card's live address (`KnowledgeMapFigureCard.liveAddress`):
+    /// the renderer plays it in place over its picture when the card is
+    /// chosen or drawn large. Nil for any other card.
+    var live: String? = nil
 }
 
 /// One page of a PDF source that is a card on a canvas: its ref and the
@@ -1204,13 +1213,24 @@ struct KnowledgeMapFigureCard: Equatable, Sendable {
     /// The page it is on, as a path inside the site, and its element id.
     var page: String
     var figureID: String
-    /// What the figure answers (`data-recall`).
+    /// What the figure answers (`data-recall`), or its caption when it is
+    /// marked `data-canvas` alone, or the animation's title for a whole page.
     var question: String
     /// Whether its recall is due: it was graded before and its day has
     /// come. A figure never reviewed is not called due on its card.
     var isDue: Bool = false
 
     var ref: String { KnowledgeMap.figureRef(artifactID: artifactID, page: page, figureID: figureID) }
+    var isWholePage: Bool { figureID == KnowledgeMap.wholePageFigureID }
+    /// Where the Canvas plays it in place (`KnowledgeMapNode.live`): the
+    /// page from this Mac's site server with only this element shown
+    /// (`?figure=<id>`, `LocalSiteServing.figureFocusScript`), or, for an
+    /// animation that marks no figures, the whole page (`?figure=@page`,
+    /// which that script leaves whole).
+    var liveAddress: String {
+        let page = page.split(separator: "/").map { String($0).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? String($0) }.joined(separator: "/")
+        return "\(LocalSiteServing.scheme)://\(siteID)/\(page)?\(LocalSiteServing.figureQueryName)=\(figureID)"
+    }
     var siteRef: String { KnowledgeMap.ItemRef(kind: .doc, id: artifactID).description }
 }
 

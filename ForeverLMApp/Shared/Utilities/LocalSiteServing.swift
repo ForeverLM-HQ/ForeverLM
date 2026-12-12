@@ -129,6 +129,44 @@ enum LocalSiteServing {
     })();
     """
 
+    /// Run at document end, after `figureFocusScript`, in every frame of the
+    /// Canvas, where a site's figure plays in place over its card
+    /// (`knowledge-map.js`, `positionLive`). Only in a frame whose address
+    /// asks for a figure: the page keeps the figure's margin as the Mac's
+    /// photograph of it did (8 points), never scrolls, and tells the Canvas
+    /// how tall the figure is now (`{foreverlmLive: {h}}`), again whenever it
+    /// grows or shrinks, so the frame shows all of it. A whole page
+    /// (`figure=@page`) is shown from its top, as photographed.
+    static let canvasLiveScript = """
+    (function () {
+      if (window === window.top) return;
+      var id = new URLSearchParams(location.search).get('\(figureQueryName)');
+      if (!id) return;
+      var root = document.documentElement;
+      function start() {
+        if (!document.body) return;
+        root.style.setProperty('overflow', 'hidden', 'important');
+        var el = root.hasAttribute('data-foreverlm-figure')
+          ? (document.getElementById(id) || document.querySelector('[data-recall-id="' + id + '"]'))
+          : null;
+        if (!el) { window.scrollTo(0, 0); return; }
+        document.body.style.setProperty('padding', '8px', 'important');
+        window.dispatchEvent(new Event('resize'));
+        var last = 0;
+        function report() {
+          var h = Math.ceil(el.getBoundingClientRect().bottom + window.scrollY + 8);
+          if (h === last || h < 1) return;
+          last = h;
+          try { window.parent.postMessage({ foreverlmLive: { h: h } }, '*'); } catch (e) {}
+        }
+        report();
+        if (window.ResizeObserver) new ResizeObserver(report).observe(el);
+        window.addEventListener('load', report);
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
+    })();
+    """
+
     /// The record a local site address names, lowercased as WebKit hands a
     /// host back; nil for any other address.
     static func siteID(from url: URL) -> String? {

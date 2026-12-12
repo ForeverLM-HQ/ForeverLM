@@ -455,7 +455,7 @@
           "items" : {
             "properties" : {
               "item_ids" : {
-                "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall, as figure:<site_id>/index.html#atp-curve; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+                "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
                 "items" : {
                   "type" : "string"
                 },
@@ -482,7 +482,7 @@
           "items" : {
             "properties" : {
               "item_ids" : {
-                "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall, as figure:<site_id>/index.html#atp-curve; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+                "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
                 "items" : {
                   "type" : "string"
                 },
@@ -1331,7 +1331,7 @@
           "type" : "number"
         },
         "item_ids" : {
-          "description" : "create: the cards to draw it around or set down inside it. Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall, as figure:<site_id>/index.html#atp-curve; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+          "description" : "create: the cards to draw it around or set down inside it. Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
           "items" : {
             "type" : "string"
           },
@@ -3414,7 +3414,7 @@
     "inputSchema" : {
       "properties" : {
         "item_ids" : {
-          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall, as figure:<site_id>/index.html#atp-curve; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
           "items" : {
             "type" : "string"
           },
@@ -7349,7 +7349,7 @@
           "type" : "number"
         },
         "item_ids" : {
-          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall, as figure:<site_id>/index.html#atp-curve; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
           "items" : {
             "type" : "string"
           },
@@ -11298,7 +11298,7 @@
     "inputSchema" : {
       "properties" : {
         "item_ids" : {
-          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall, as figure:<site_id>/index.html#atp-curve; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
           "items" : {
             "type" : "string"
           },

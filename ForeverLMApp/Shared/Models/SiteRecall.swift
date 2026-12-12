@@ -39,6 +39,10 @@ struct SiteRecallFigure: Hashable, Sendable {
     let page: String
     let id: String
     let question: String
+    /// False for an element marked `data-canvas` alone: a Canvas card (an
+    /// animation, a diagram) that recall never asks about. `question` is then
+    /// its caption.
+    var recalls: Bool = true
 
     var key: String { SiteRecallState.entryKey(page: page, figureID: id) }
 }
@@ -208,8 +212,15 @@ enum SiteRecallFigures {
     /// element carrying `data-recall` and an id (`id`, or `data-recall-id`)
     /// that `LocalSiteServing.isFigureID` accepts. A figure with an empty
     /// question asks what it shows. An id marked twice counts once.
-    static func figures(inHTML html: String, page: String) -> [SiteRecallFigure] {
-        guard let tag = try? NSRegularExpression(pattern: #"<[A-Za-z][A-Za-z0-9-]*\s[^>]*\bdata-recall\s*=[^>]*>"#) else { return [] }
+    ///
+    /// With `canvasMarks`, also every element carrying `data-canvas` and an
+    /// id: something the site shows that belongs on the Canvas but is no
+    /// recall question (an animation, a diagram to step through), its
+    /// caption the attribute's value, or its id in words when empty. An
+    /// element marked both ways is a recall figure.
+    static func figures(inHTML html: String, page: String, canvasMarks: Bool = false) -> [SiteRecallFigure] {
+        let marks = canvasMarks ? #"data-(?:recall\s*=|canvas\b)"# : #"data-recall\s*="#
+        guard let tag = try? NSRegularExpression(pattern: #"<[A-Za-z][A-Za-z0-9-]*\s[^>]*\b"# + marks + #"[^>]*>"#) else { return [] }
         let text = html as NSString
         var seen = Set<String>()
         var figures: [SiteRecallFigure] = []
@@ -217,12 +228,30 @@ enum SiteRecallFigures {
             let element = text.substring(with: match.range)
             guard let id = attribute("id", in: element) ?? attribute("data-recall-id", in: element),
                   LocalSiteServing.isFigureID(id), seen.insert(id).inserted else { continue }
-            let question = decodeEntities(attribute("data-recall", in: element) ?? "")
-                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            figures.append(SiteRecallFigure(page: page, id: id, question: question.isEmpty ? defaultQuestion : question))
+            if let recall = attribute("data-recall", in: element) {
+                let question = oneLine(decodeEntities(recall))
+                figures.append(SiteRecallFigure(page: page, id: id, question: question.isEmpty ? defaultQuestion : question))
+            } else {
+                let caption = oneLine(decodeEntities(attribute("data-canvas", in: element) ?? ""))
+                figures.append(SiteRecallFigure(page: page, id: id, question: caption.isEmpty ? words(ofID: id) : caption, recalls: false))
+            }
         }
         return figures
+    }
+
+    private static func oneLine(_ text: String) -> String {
+        text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// An id as words, for a `data-canvas` element with no caption:
+    /// `krebs-cycle_flow` reads "Krebs cycle flow".
+    static func words(ofID id: String) -> String {
+        let spaced = id.replacingOccurrences(of: #"[-_]+"#, with: " ", options: .regularExpression)
+            .replacingOccurrences(of: #"([a-z])([A-Z])"#, with: "$1 $2", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+            .lowercased()
+        return spaced.prefix(1).uppercased() + spaced.dropFirst()
     }
 
     static let defaultQuestion = "What does this figure show?"
@@ -305,9 +334,10 @@ extension SiteRecallFigures {
 
     /// Every page of one site folder that marks figures, in path order, with
     /// its figures in page order: every `.html` file but ForeverLM's own
-    /// `foreverlm/` ones and hidden ones. Reads the files; call it off the
-    /// main actor.
-    static func figuresByPage(inSite siteDirectory: URL) -> [(page: String, figures: [SiteRecallFigure])] {
+    /// `foreverlm/` ones and hidden ones. With `canvasMarks`, `data-canvas`
+    /// elements too (`figures(inHTML:page:canvasMarks:)`). Reads the files;
+    /// call it off the main actor.
+    static func figuresByPage(inSite siteDirectory: URL, canvasMarks: Bool = false) -> [(page: String, figures: [SiteRecallFigure])] {
         guard let walker = FileManager.default.enumerator(atPath: siteDirectory.path) else { return [] }
         var pages: [String] = []
         while let relative = walker.nextObject() as? String {
@@ -322,7 +352,7 @@ extension SiteRecallFigures {
         for page in pages.sorted(by: { ($0 == SiteFilePath.entryFile ? 0 : 1, $0) < ($1 == SiteFilePath.entryFile ? 0 : 1, $1) }) {
             guard let data = FileManager.default.contents(atPath: siteDirectory.appendingPathComponent(page).path),
                   let html = String(data: data, encoding: .utf8) else { continue }
-            let marked = figures(inHTML: html, page: page)
+            let marked = figures(inHTML: html, page: page, canvasMarks: canvasMarks)
             if !marked.isEmpty { result.append((page, marked)) }
         }
         return result

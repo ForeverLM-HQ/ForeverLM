@@ -93,9 +93,11 @@ extension StudioViewModel {
         }
     }
 
-    /// The figures the sites mark (`data-recall` and an id) as cards, each
-    /// site's pages read off the main actor, the start page first. The sites
-    /// are read again only when one was added, written or graded since.
+    /// The figures the sites mark (`data-recall` or `data-canvas`, and an
+    /// id) as cards, each site's pages read off the main actor, the start
+    /// page first. An animation that marks none is one card, its start page
+    /// whole (`KnowledgeMap.wholePageFigureID`). The sites are read again
+    /// only when one was added, written or graded since.
     private func knowledgeMapFigureCards(for map: KnowledgeMapModel) async -> [KnowledgeMapFigureCard] {
         let sites = knowledgeMapFigureSites
         let stamp = sites.map { "\($0.id):\(Int($0.updatedAt.timeIntervalSince1970))" }.joined(separator: ",") + "|\(siteRecallGeneration)"
@@ -113,8 +115,13 @@ extension StudioViewModel {
         let cards: [KnowledgeMapFigureCard] = await Task.detached(priority: .utility) {
             var cards: [KnowledgeMapFigureCard] = []
             for site in wanted {
-                let title = site.record.title.isEmpty ? "Untitled site" : site.record.title
-                for (page, figures) in SiteRecallFigures.figuresByPage(inSite: site.folder) {
+                let title = site.record.title.isEmpty ? (site.record.isAnimation ? "Untitled animation" : "Untitled site") : site.record.title
+                var marked = SiteRecallFigures.figuresByPage(inSite: site.folder, canvasMarks: true)
+                if marked.isEmpty, site.record.isAnimation,
+                   FileManager.default.fileExists(atPath: site.folder.appendingPathComponent(SiteFilePath.entryFile).path) {
+                    marked = [(SiteFilePath.entryFile, [SiteRecallFigure(page: SiteFilePath.entryFile, id: KnowledgeMap.wholePageFigureID, question: title, recalls: false)])]
+                }
+                for (page, figures) in marked {
                     for figure in figures {
                         cards.append(KnowledgeMapFigureCard(
                             artifactID: site.record.id,
@@ -126,7 +133,7 @@ extension StudioViewModel {
                             question: figure.question,
                             // Called due only once graded: a figure never
                             // reviewed is due everywhere, which says nothing.
-                            isDue: site.state.entries[figure.key] != nil && site.state.isDue(figure, at: now)
+                            isDue: figure.recalls && site.state.entries[figure.key] != nil && site.state.isDue(figure, at: now)
                         ))
                     }
                 }
@@ -145,7 +152,7 @@ extension StudioViewModel {
     /// Where a figure is on the web: its site's loopback address at its page,
     /// scrolled to it (`#<id>`).
     func knowledgeMapFigureAddress(_ figure: KnowledgeMapFigureCard) -> URL? {
-        URL(string: LocalSiteWebAddress.url(artifactID: figure.siteID).absoluteString + figure.page + "#" + figure.figureID)
+        URL(string: LocalSiteWebAddress.url(artifactID: figure.siteID).absoluteString + figure.page + (figure.isWholePage ? "" : "#" + figure.figureID))
     }
 
     // MARK: Lay Out on Canvas

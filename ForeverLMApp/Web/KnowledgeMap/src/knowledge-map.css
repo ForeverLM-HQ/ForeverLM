@@ -157,3 +157,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--map-bg
   box-shadow: 0 8px 24px var(--map-shadow), 0 1px 3px var(--map-shadow);
   cursor: pointer; touch-action: none;
 }
+
+/* Figures played in place over their pictures (`positionLive`). */
+.km-live-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; pointer-events: none; }
+.km-live { position: absolute; left: 0; top: 0; overflow: hidden; background: #fff; opacity: 0; transition: opacity 0.18s ease; transform-origin: 0 0; }
+.km-live.ready { opacity: 1; }
+.km-live iframe { position: absolute; left: 0; top: 0; border: 0; background: #fff; transform-origin: 0 0; }
