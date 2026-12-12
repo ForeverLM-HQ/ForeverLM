@@ -2775,6 +2775,23 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Get a meeting recording for local playback or slide inspection on the Mac running ForeverLM. Uses the existing local or offline copy, or downloads from Google Drive into the playback cache. Returns source_id, file_path and size_bytes only, even for large videos. The path is local to that Mac and cached files may expire. Retry with the same source_id after a timeout to reuse the transfer. No transcription or AI charges.",
+    "inputSchema" : {
+      "properties" : {
+        "source_id" : {
+          "description" : "Meeting session source id (from get_meeting_group) that has a recording artifact.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "source_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "download_meeting_recording",
+    "readOnlyHint" : true
+  },
+  {
     "description" : "Bulk-download missing PDFs for paper sources that need one — the MCP equivalent of Studio's 'Try Papers Needing Attention'. Selects papers with no local PDF, an http(s) landing URL, and no paywall marker, resolves the PDF (direct, then open-access fallback), extracts text and metadata, and marks the source ready. Paywall-shaped failures are marked paywalled so they stop being retried; transient failures are left unchanged and reported with source IDs, never faked. Call again to continue past `limit`. Paid assistant work has a $3 per-operation ceiling by default. To continue beyond it, show the learner the estimate, obtain explicit approval, and pass that total as approved_spend_usd.",
     "inputSchema" : {
       "properties" : {

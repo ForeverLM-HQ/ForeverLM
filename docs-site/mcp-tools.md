@@ -885,6 +885,7 @@ app's own records, so every tool here needs an active Mac.
 | `get_meeting_group` | `group_id` | One series with its sessions' source ids and their artifacts. |
 | `import_meeting_transcript_files` | `folder_path`, `group_title`, `source?` | Import sessions from JSON files on the Mac (title, start time, transcript, notes, chat, link), such as an export from Read AI; sessions already imported are skipped. |
 | `attach_meeting_artifact` | `source_id`, `file_path`, `kind?` | Add a text file on the Mac (a transcript, notes, a chat log) to a session as a section of its own; the same kind again replaces it. |
+| `download_meeting_recording` | `source_id` | Get a session's recording on the Mac running ForeverLM. Returns `source_id`, `file_path` and `size_bytes`. Large videos stay on the Mac. A retry uses the same download or cached file. |
 | `transcribe_meeting_recording` | `source_id`, `approved_spend_usd?` | Transcribe a session's recording from Drive with speech-to-text and attach the transcript. A long recording takes minutes; `cancel_ai_work` stops it. |
 | `merge_meeting_groups` | `source_group_id`, `target_group_id` | Merge one series into another, as dropping a meeting folder onto another does; the old id keeps resolving. |
 | `set_meeting_folder_image` | `group_id`, `image_url?` | **Set Folder Image…**: a series' own logo in the sidebar; without `image_url`, the default icon again. A web address follows the learner's account; a file path shows only on this Mac. |

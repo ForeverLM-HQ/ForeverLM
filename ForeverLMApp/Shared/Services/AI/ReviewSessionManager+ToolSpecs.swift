@@ -236,6 +236,7 @@ extension ReviewSessionManager {
         "list_images", "get_image", "generate_image", "save_image", "rename_image", "delete_image",
         // Meeting import and grouping.
         "list_meeting_groups", "get_meeting_group", "attach_meeting_artifact",
+        "download_meeting_recording",
         "import_meeting_transcript_files", "transcribe_meeting_recording",
         "rename_group",
         // Podcast matching and episode visibility.

@@ -170,6 +170,10 @@ extension MCPToolRegistry {
                 filePath: arguments["file_path"] as? String ?? "",
                 kindString: arguments["kind"] as? String
             )
+        case "download_meeting_recording":
+            return try await store.downloadMeetingRecording(
+                sourceID: arguments["source_id"] as? String ?? ""
+            )
         case "transcribe_meeting_recording":
             return try await store.transcribeMeetingRecording(
                 sourceID: arguments["source_id"] as? String ?? ""

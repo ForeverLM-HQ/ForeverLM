@@ -342,6 +342,17 @@ extension MCPToolRegistry {
                 ]
             ),
             MCPToolDef(
+                name: "download_meeting_recording",
+                description: "Get a meeting recording for local playback or slide inspection on the Mac running ForeverLM. Uses the existing local or offline copy, or downloads from Google Drive into the playback cache. Returns source_id, file_path and size_bytes only, even for large videos. The path is local to that Mac and cached files may expire. Retry with the same source_id after a timeout to reuse the transfer. No transcription or AI charges.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "source_id": ["type": "string", "description": "Meeting session source id (from get_meeting_group) that has a recording artifact."],
+                    ],
+                    "required": ["source_id"],
+                ]
+            ),
+            MCPToolDef(
                 name: "transcribe_meeting_recording",
                 description: "Transcribe a meeting session's recording with managed OpenAI speech-to-text and attach the transcript to the session. Downloads the recording from Drive, splits long audio into bounded sequential chunks, and sends them through ForeverLM's managed proxy; the OpenAI key stays server-side. Use get_meeting_group to find session source ids. A long recording takes minutes; cancel_ai_work stops it.",
                 inputSchema: [

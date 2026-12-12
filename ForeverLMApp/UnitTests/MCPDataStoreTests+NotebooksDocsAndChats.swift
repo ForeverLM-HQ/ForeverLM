@@ -861,6 +861,70 @@ extension MCPDataStoreTests {
         #expect(throws: (any Error).self) { _ = try store.setSourceRead(sourceID: unplayed.id, read: true) }
     }
 
+    @Test("Meeting downloads return only local metadata, even above the connector's size limit")
+    func downloadLargeMeetingRecording() async throws {
+        let (store, knowledge, directory) = try TestStores.mcpWithKnowledge()
+        defer { cleanup(directory.path) }
+        let registry = MCPToolRegistry(store: store)
+        let name = "download_meeting_recording"
+        let tool = try #require(registry.tools.first { $0.name == name })
+        let properties = try #require(tool.inputSchema["properties"] as? [String: Any])
+        #expect(properties.keys.sorted() == ["source_id"])
+        #expect(!MCPToolRegistry.paidWorkToolNames.contains(name))
+
+        let group = "Journal Club"
+        try knowledge.saveMeetingGroup(name: group, metadata: MeetingMetadata())
+        let url = "meeting://club/1"
+        _ = try store.addSource(
+            url: url, title: group, sourceType: "meeting", content: "Notes",
+            parentGroup: group, author: nil
+        )
+        let id = try sourceID(in: store, url: url)
+        await #expect(throws: MeetingTranscriptError.self) {
+            _ = try await store.downloadMeetingRecording(sourceID: id)
+        }
+
+        let file = directory.appendingPathComponent("Club session.mp4")
+        try Data().write(to: file)
+        try knowledge.saveMeetingArtifact(MeetingArtifact(
+            sourceId: id, groupId: group, kind: .recording, title: "Recording", localFilePath: file.path
+        ))
+        await #expect(throws: MCPError.self) {
+            _ = try await store.downloadMeetingRecording(sourceID: id)
+        }
+
+        // Grow a sparse file without allocating the video in memory or on disk.
+        let bytes = 900 * 1024 * 1024
+        let handle = try FileHandle(forWritingTo: file)
+        try handle.truncate(atOffset: UInt64(bytes))
+        try handle.close()
+        let response = await registry.callTool(
+            name: name, arguments: ["source_id": " \(id) "], access: .internalFullAccess
+        )
+        let result = try #require(JSONSerialization.jsonObject(with: Data(response.utf8)) as? [String: Any])
+        #expect(result.keys.sorted() == ["file_path", "size_bytes", "source_id"])
+        #expect(result["source_id"] as? String == id)
+        #expect(result["file_path"] as? String == file.path)
+        #expect(result["size_bytes"] as? Int == bytes)
+        #expect(try knowledge.loadMeetingArtifacts(sourceID: id).map(\.kind) == [.recording])
+    }
+
+    @Test("Meeting downloads require an existing meeting session")
+    func rejectInvalidMeetingDownloads() async throws {
+        let (store, path) = try TestStores.mcp()
+        defer { cleanup(path) }
+        let url = "https://example.org/article"
+        _ = try store.addSource(
+            url: url, title: "An article", sourceType: "article", content: "Text",
+            parentGroup: nil, author: nil
+        )
+        for id in ["  ", "missing", try sourceID(in: store, url: url)] {
+            await #expect(throws: MCPError.self) {
+                _ = try await store.downloadMeetingRecording(sourceID: id)
+            }
+        }
+    }
+
     @Test("MCP merges meeting series and deletes one with its sessions")
     func mcpMergesAndDeletesMeetingGroups() async throws {
         let (store, tmpPath) = try TestStores.mcp()

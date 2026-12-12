@@ -1963,6 +1963,36 @@ extension MCPDataStore {
     }
 
 
+    /// Resolve the same file as the meeting player. A slow Drive transfer shares
+    /// the player's task and holds no store gate. Only metadata crosses MCP.
+    func downloadMeetingRecording(sourceID: String) async throws -> String {
+        let id = sourceID.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else {
+            throw MCPError.invalidInput("Provide a meeting session source_id from get_meeting_group.")
+        }
+        guard let source = try await notebookFileStorage.loadSourceWithoutContent(id) else {
+            throw MCPError.notFound("Source not found: \(id)")
+        }
+        guard source.sourceType == .meeting else {
+            throw MCPError.invalidInput("download_meeting_recording requires a meeting session. Use get_meeting_group to find its source_id.")
+        }
+
+        let file = try await ReviewSessionManager.meetingRecordingURL(for: id, storage: notebookFileStorage)
+        let size = try await Task.detached(priority: .utility) {
+            let values = try file.resourceValues(forKeys: [.isRegularFileKey, .isReadableKey, .fileSizeKey])
+            guard values.isRegularFile == true, values.isReadable == true,
+                  let bytes = values.fileSize, bytes > 0 else {
+                throw MCPError.notFound("The session's recording is empty or unreadable on this Mac.")
+            }
+            return bytes
+        }.value
+        return try jsonString([
+            "source_id": id,
+            "file_path": file.path,
+            "size_bytes": size,
+        ] as [String: Any])
+    }
+
     /// Transcribe a meeting session's recording through managed OpenAI STT and
     /// attach the resulting text as the session's transcript artifact.
     ///

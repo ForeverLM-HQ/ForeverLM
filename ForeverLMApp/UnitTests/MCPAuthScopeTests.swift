@@ -99,6 +99,7 @@ struct MCPAuthScopeTests {
         #expect(names.contains("read_slack_thread"))
         #expect(names.contains("search_slack_messages"))
         #expect(MCPToolRegistry.storeGateExemptToolNames == [
+            "download_meeting_recording",
             "get_knowledge_map", "apply_map_lens", "clear_map_lens", "focus_map",
             "place_on_canvas", "take_off_canvas",
             "canvas_region", "canvas_arrow",

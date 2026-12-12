@@ -569,6 +569,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         "get_mcp_status", "get_sync_status", "get_connector_inbox", "list_sources", "list_courses", "get_course", "get_lecture_papers",
         "get_course_quiz",
         "get_source_content", "list_source_actions",
+        "download_meeting_recording",
         "inspect_paper_figure", "show_source_image",
         "get_walkthrough", "list_walkthroughs",
         "list_source_highlights", "search_source_highlights",
@@ -657,6 +658,9 @@ final class MCPToolRegistry: @unchecked Sendable {
     static let storeGateWaitSeconds: TimeInterval = 90
 
     static let storeGateExemptToolNames: Set<String> = [
+        // The storage actor reads the session and its artifacts. Drive can
+        // then take minutes without occupying the shared library connection.
+        "download_meeting_recording",
         // The Map lives in the Studio view model on the main actor; its one
         // library read (the cards' first highlights) goes through the storage
         // actor. Its edits write the learner's layout row through the
@@ -924,6 +928,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         "list_notion_databases",
         "get_notion_database",
         "query_notion_database",
+        "download_meeting_recording",
         "transcribe_meeting_recording",
         "attach_meeting_artifact",
         "import_meeting_transcript_files",

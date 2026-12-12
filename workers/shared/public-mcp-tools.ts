@@ -74,6 +74,7 @@ const openWorld = new Set([
   "generate_source_audio",
   "add_source",
   "recheck_paywalled_papers",
+  "download_meeting_recording",
   "transcribe_meeting_recording",
   // Reaches outside the library: the live web, a provider, or a connected
   // account. create_x_post publishes to X in the learner's own name.
@@ -308,10 +309,11 @@ function title(name: string): string {
 
 /// Registry reads with an effect the directories count (OpenAI's tool scan,
 /// 2026-11-08): screenshot_canvas saves its PNG under Exports/,
-/// inspect_paper_figure renders and keeps the figure's crop, and
+/// inspect_paper_figure renders and keeps the figure's crop,
+/// download_meeting_recording can cache a Drive file on the Mac, and
 /// find_card_sources spends on an embedding of the card's words. Not read-only
 /// here also keeps them off the hosted-mirror fallback.
-const leavesAFile = new Set(["screenshot_canvas", "inspect_paper_figure", "find_card_sources"]);
+const leavesAFile = new Set(["screenshot_canvas", "inspect_paper_figure", "download_meeting_recording", "find_card_sources"]);
 
 /// Mac tools only the ForeverLM view inside an assistant calls (MCP Apps
 /// `visibility: ["app"]`): the host hides them from its model. browse_library
@@ -660,6 +662,8 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // Rechecking can use the reader's authenticated publisher session and then
   // files the recovered PDF through the app's canonical paper importer.
   "recheck_paywalled_papers",
+  // Only the Mac can return a usable path in its local playback cache.
+  "download_meeting_recording",
   // Transcription downloads the recording, extracts audio, and chunks it with
   // AVFoundation before any provider call. That media work is on-device by
   // construction, so the hosted CloudKit account cannot stand in for a Mac.
