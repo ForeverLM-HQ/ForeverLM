@@ -183,7 +183,7 @@ struct SourceReaderToolbarIdentity: View {
     /// to the chat beside it. Nil while the reader has browsed off to a page
     /// that is not in the library.
     var draggableSource: StudioArticle? = nil
-    /// Whether a chat is on screen to drop the source into. The title drags
+    /// Whether a chat is on screen to drop the source into. The icon drags
     /// either way; while a chat is showing, a grip at its head says so, while
     /// the pointer is over the line (Quiet chrome, docs/ui-design.md:
     /// it is not drawn whenever a chat is on screen).
@@ -203,20 +203,18 @@ struct SourceReaderToolbarIdentity: View {
 
             HStack(spacing: 6) {
                 if density.showsSourceIcon, let sourceSystemImage {
+                    // The icon is the source's drag handle, the way a document
+                    // window's proxy icon is; the words beside it select.
                     Image(systemName: sourceSystemImage)
                         .foregroundStyle(.secondary)
+                        .overlay {
+                            SourceReaderTitleDragHandle(source: draggableSource, title: title)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        }
                 }
 
                 titleView
                     .layoutPriority(1)
-            }
-            // Over the icon and words only, not the full-width frame below: the
-            // rest of the header stays titlebar, so the window still moves by it.
-            // It is there for a page the library does not hold too, without the
-            // drag, for its right-click Copy Title.
-            .overlay {
-                SourceReaderTitleDragHandle(source: draggableSource, title: title)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .layoutPriority(1)
         }
@@ -243,18 +241,121 @@ struct SourceReaderToolbarIdentity: View {
         }
     }
 
+    /// A library item's title can be selected and copied like any text. It is
+    /// an AppKit field rather than a selectable `Text` because the header hangs
+    /// into the titlebar band, where a press on SwiftUI text is read as a
+    /// window move (see `SourceReaderSelectableTitle`). Right-click still
+    /// offers Copy Title for the whole of it.
     private var titleText: some View {
-        Text(title)
-            .font(.subheadline.weight(.medium))
-            .lineLimit(1)
-            .truncationMode(.tail)
+        SourceReaderSelectableTitle(title: title)
+            .overlay {
+                SourceReaderTitleDragHandle(source: nil, title: title)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+    }
+}
+
+/// The reader title as text the learner can select: drag across it, double-
+/// click a word, ⌘C. A one-line, non-editable `NSTextField` that truncates at
+/// the tail like the `Text` it replaced.
+///
+/// Like `SourceReaderTitleDragHandle`, it routes its own left presses: in the
+/// titlebar band AppKit hit-tests a press to the hosting view and starts a
+/// window move, so a local monitor hands a press inside the field to the field
+/// itself, whose field editor then tracks the selection. The rest of the
+/// header stays titlebar, so the window still moves by it.
+struct SourceReaderSelectableTitle: NSViewRepresentable {
+    let title: String
+
+    @Environment(\.uiZoomScale) private var uiZoomScale
+
+    func makeNSView(context: Context) -> SourceReaderTitleField {
+        let field = SourceReaderTitleField(labelWithString: title)
+        field.isSelectable = true
+        field.isEditable = false
+        field.allowsEditingTextAttributes = false
+        field.lineBreakMode = .byTruncatingTail
+        field.maximumNumberOfLines = 1
+        field.cell?.usesSingleLineMode = true
+        field.cell?.truncatesLastVisibleLine = true
+        field.textColor = .labelColor
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setContentHuggingPriority(.required, for: .vertical)
+        update(field)
+        return field
+    }
+
+    func updateNSView(_ field: SourceReaderTitleField, context: Context) {
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: field)
+        update(field)
+    }
+
+    func sizeThatFits(
+        _ proposal: ProposedViewSize,
+        nsView field: SourceReaderTitleField,
+        context: Context
+    ) -> CGSize? {
+        let natural = field.intrinsicContentSize
+        let width = proposal.width.map { min($0, ceil(natural.width)) } ?? ceil(natural.width)
+        return CGSize(width: max(0, width), height: ceil(natural.height))
+    }
+
+    private func update(_ field: SourceReaderTitleField) {
+        // `.subheadline.weight(.medium)`, scaled by the window's UI zoom as
+        // the SwiftUI text styles are.
+        let size = NSFont.preferredFont(forTextStyle: .subheadline).pointSize * uiZoomScale
+        let font = NSFont.systemFont(ofSize: size, weight: .medium)
+        if field.font != font { field.font = font }
+        // Leave a selection alone while the learner holds it; a new title
+        // (another source) replaces it.
+        if field.stringValue != title { field.stringValue = title }
+        field.toolTip = title
+    }
+}
+
+final class SourceReaderTitleField: NSTextField {
+    private static let registeredFields = NSHashTable<SourceReaderTitleField>.weakObjects()
+    private static var mouseDownMonitor: Any?
+
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            Self.registeredFields.remove(self)
+        } else {
+            Self.registeredFields.add(self)
+            Self.installMouseDownMonitorIfNeeded()
+        }
+    }
+
+    /// A plain left press inside a field goes to the field; a right- or
+    /// control-click is left to the Copy Title router, and everything else
+    /// stays ordinary titlebar.
+    private static func installMouseDownMonitorIfNeeded() {
+        guard mouseDownMonitor == nil else { return }
+        mouseDownMonitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { event in
+            guard let eventWindow = event.window,
+                  !event.modifierFlags.contains(.control)
+            else { return event }
+            let point = event.locationInWindow
+            guard let field = registeredFields.allObjects.first(where: { field in
+                field.window === eventWindow
+                    && !field.isHiddenOrHasHiddenAncestor
+                    && field.convert(field.bounds, to: nil).contains(point)
+            }) else { return event }
+            field.mouseDown(with: event)
+            return nil
+        }
     }
 }
 
 /// The grip that drags the source on screen into the chat beside it: six dots
 /// at the head of the reader's title, shown only while a chat is on screen to
 /// take it, and in the docked Reader only while the pointer is over the title
-/// line. The title drags the same way; the grip is what says it can.
+/// line. The source icon beside the title drags the same way; the title
+/// itself selects.
 struct SourceReaderChatDragIcon: View {
     let source: StudioArticle
     let title: String
@@ -298,8 +399,10 @@ extension StudioWindowState {
     }
 }
 
-/// The reader title as a drag handle for the source it names, the way a
-/// document window's proxy icon is one.
+/// The reader's source icon as a drag handle for the source it names, the way
+/// a document window's proxy icon is one. Over the title it only answers the
+/// right-click (with no source), since the title's words select
+/// (`SourceReaderSelectableTitle`).
 ///
 /// It has to be AppKit for the same reason the center and source-type tabs
 /// are (see `StudioCenterTabDragHandle`): the toolbar hangs into the titlebar
@@ -309,8 +412,7 @@ extension StudioWindowState {
 /// `.studioArticle` transfer and the `.studioSourceID` — which every in-app
 /// source destination already takes, the chat's `StudioDropCatcher` included.
 /// A still click does nothing, a double-click keeps the titlebar's own
-/// double-click action, and a right- or control-click opens Copy Title: a
-/// drag handle's words cannot be selected the way other text can.
+/// double-click action, and a right- or control-click opens Copy Title.
 ///
 /// With no source (a page the library does not hold) it only answers the
 /// right-click, and every left press stays ordinary titlebar.
@@ -457,15 +559,14 @@ final class SourceReaderTitleDragHandleView: NSView, NSDraggingSource {
             }
     }
 
-    /// Own a press only where the title drags, so another page's title stays
+    /// Own a press only where the icon drags, so another page's icon stays
     /// ordinary titlebar. A right- or control-click never gets this far: the
     /// router above takes it first and opens Copy Title.
     override func hitTest(_ point: NSPoint) -> NSView? {
         source == nil ? nil : super.hitTest(point)
     }
 
-    /// The title's one context command. Its words cannot be selected — a
-    /// press on them starts the drag — so this is how they are copied.
+    /// The title's one context command: the whole title, without selecting it.
     private func showTitleMenu(with event: NSEvent) {
         let menu = NSMenu()
         menu.autoenablesItems = false
