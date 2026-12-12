@@ -142,6 +142,44 @@ struct ArtifactsHomePreviewTests {
         try await waitUntil { store.image(for: "r2").map { abs($0.size.width - 20) < 0.5 } ?? false }
     }
 
+    @Test("A library site saved just now is photographed before its card asks, behind waiting cards")
+    @MainActor
+    func savedSiteIsPreparedBehindCards() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("artifact-previews-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let calls = Calls()
+        let store = ArtifactPreviewStore(diskCache: ThumbnailDiskCache(cacheDirectory: directory), maximumConcurrent: 1) { request in
+            await calls.record(request)
+            try? await Task.sleep(for: .milliseconds(30))
+            return NSImage(size: NSSize(width: 4, height: 4))
+        }
+        let now = Date()
+        func site(_ id: String, updatedAt: Date, url: String? = nil) -> ArtifactRecord {
+            ArtifactRecord(
+                id: id, title: id, homeNotebookID: nil, linkedNotebookIDs: [], isDraft: false,
+                linkedURL: url ?? "foreverlm-site://\(id)/", teamID: nil, kind: nil, sourceIDs: [],
+                createdAt: updatedAt, updatedAt: updatedAt
+            )
+        }
+        let old = site("old", updatedAt: now.addingTimeInterval(-86_400))
+        let unchanged = site("same", updatedAt: now.addingTimeInterval(-60))
+        let saved = site("saved", updatedAt: now)
+        let web = site("web", updatedAt: now, url: "https://example.com/page")
+
+        // A card already waiting goes first; the save's job waits behind it.
+        let busy = ArtifactPreviewStore.Request.page(url: URL(string: "https://ok.example/busy")!, kind: nil)
+        let card = ArtifactPreviewStore.Request.page(url: URL(string: "https://ok.example/card")!, kind: nil)
+        store.request(busy, for: "busy")
+        store.prepare(changedFrom: [unchanged], to: [old, unchanged, saved, web], now: now)
+        store.request(card, for: "card")
+
+        let savedKey = ArtifactPreviewStore.cacheKey(id: "saved", updatedAt: now)
+        try await waitUntil { store.image(for: savedKey) != nil }
+        let made = await calls.requests
+        #expect(made == [busy, card, .page(url: URL(string: "foreverlm-site://saved/")!, kind: .foreverlmSite)])
+    }
+
     @Test("Pictures are made several at once, never more than the limit")
     @MainActor
     func storeMakesSeveralAtOnce() async throws {

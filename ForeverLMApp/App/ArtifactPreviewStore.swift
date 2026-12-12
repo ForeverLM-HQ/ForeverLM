@@ -22,6 +22,10 @@ import WebKit
 /// (`earlierKey(id:)`), so a site re-saved since its card was last drawn
 /// shows that picture at once while its new one is made, instead of its
 /// glyph: agents re-save sites all day, and every save is a new revision.
+///
+/// A library site saved while the app runs is photographed straight away,
+/// behind any card waiting on screen (`prepare(changedFrom:to:)`), so its
+/// card is drawn from a JPEG by the time the learner looks.
 @MainActor
 @Observable
 final class ArtifactPreviewStore {
@@ -45,7 +49,15 @@ final class ArtifactPreviewStore {
     /// Keys whose card shows an earlier revision's picture while this
     /// revision's is made.
     private var showingEarlier: Set<String> = []
-    private var queue: [(key: String, earlierKey: String?, request: Request)] = []
+    private struct Job {
+        let key: String
+        let earlierKey: String?
+        let request: Request
+        /// Made because its record changed, not because a card is waiting:
+        /// every card's job goes ahead of it.
+        var isBackground: Bool
+    }
+    private var queue: [Job] = []
     private var running = 0
     private var excerptLoads: Set<String> = []
 
@@ -57,11 +69,19 @@ final class ArtifactPreviewStore {
     private let maximumConcurrent: Int
 
     static let defaultMaximumConcurrent = 4
+    /// Whether saves are photographed ahead of their cards. Off for the app's
+    /// own store under unit tests, whose view models save sites with no Space
+    /// to show them.
+    private let preparesAfterSaves: Bool
 
     private init() {
         self.diskCache = .shared
         self.snapshotter = { await ArtifactPagePhotographer.shared.image(for: $0) }
         self.maximumConcurrent = Self.defaultMaximumConcurrent
+        let environment = ProcessInfo.processInfo.environment
+        self.preparesAfterSaves = environment["XCTestConfigurationFilePath"] == nil
+            && environment["XCTestBundlePath"] == nil
+            && NSClassFromString("XCTestCase") == nil
     }
 
     /// Test-only: a store with its own cache directory and picture maker.
@@ -73,6 +93,7 @@ final class ArtifactPreviewStore {
         self.diskCache = diskCache
         self.snapshotter = snapshotter
         self.maximumConcurrent = max(1, maximumConcurrent)
+        self.preparesAfterSaves = true
     }
 
     // MARK: Keys
@@ -106,7 +127,16 @@ final class ArtifactPreviewStore {
     /// and the new one is kept there too.
     func request(_ request: Request, for key: String, earlierKey: String? = nil) {
         let waitingOnNewer = showingEarlier.contains(key)
-        guard images[key] == nil || waitingOnNewer, !failed.contains(key), !queued.contains(key) else { return }
+        guard images[key] == nil || waitingOnNewer, !failed.contains(key) else { return }
+        if queued.contains(key) {
+            // Waiting in the background line: its card is on screen now.
+            if let index = queue.firstIndex(where: { $0.key == key && $0.isBackground }) {
+                var job = queue.remove(at: index)
+                job.isBackground = false
+                enqueue(job)
+            }
+            return
+        }
         if !waitingOnNewer {
             if let cached = diskCache.cachedImage(for: key) {
                 images[key] = cached
@@ -123,15 +153,59 @@ final class ArtifactPreviewStore {
             }
         }
         queued.insert(key)
-        queue.append((key, earlierKey, request))
+        enqueue(Job(key: key, earlierKey: earlierKey, request: request, isBackground: false))
         drain()
+    }
+
+    /// How recently a record must have changed to be photographed before its
+    /// card asks: a save made while the app runs, not every record a reload
+    /// or a team switch lists again.
+    static let preparationWindow: TimeInterval = 15 * 60
+
+    /// Photographs, behind every card waiting on screen, each library site in
+    /// `current` that is new or changed since `previous` and was saved in the
+    /// last `preparationWindow`, so its card has its picture by the time it
+    /// is drawn. A site on the web is left for its card: loading it costs the
+    /// network and may need a sign-in.
+    func prepare(changedFrom previous: [ArtifactRecord], to current: [ArtifactRecord], now: Date = Date()) {
+        guard preparesAfterSaves else { return }
+        let before = Dictionary(previous.map { ($0.id, $0.updatedAt) }, uniquingKeysWith: { first, _ in first })
+        var added = false
+        for artifact in current {
+            guard before[artifact.id] != artifact.updatedAt,
+                  now.timeIntervalSince(artifact.updatedAt) < Self.preparationWindow,
+                  !artifact.isArchived,
+                  artifact.linkedKind == .foreverlmSite,
+                  let linkedURL = artifact.linkedURL,
+                  let url = URL(string: linkedURL) else { continue }
+            let key = Self.cacheKey(id: artifact.id, updatedAt: artifact.updatedAt)
+            guard images[key] == nil, !failed.contains(key), !queued.contains(key),
+                  !FileManager.default.fileExists(atPath: diskCache.cacheFileURL(for: key).path) else { continue }
+            queued.insert(key)
+            queue.append(Job(
+                key: key,
+                earlierKey: Self.earlierKey(id: artifact.id),
+                request: .page(url: url, kind: .foreverlmSite),
+                isBackground: true
+            ))
+            added = true
+        }
+        if added { drain() }
+    }
+
+    /// A card's job goes behind the other cards' and ahead of every
+    /// background one.
+    private func enqueue(_ job: Job) {
+        let index = queue.firstIndex(where: \.isBackground) ?? queue.endIndex
+        queue.insert(job, at: index)
     }
 
     /// Takes `key` out of the line if its picture has not been started: its
     /// card left the screen, and the cards still on it should not wait
     /// behind it. The card asks again when it comes back.
     func withdraw(_ key: String) {
-        guard let index = queue.firstIndex(where: { $0.key == key }) else { return }
+        // A background job stays: it was asked for by the save, not the card.
+        guard let index = queue.firstIndex(where: { $0.key == key && !$0.isBackground }) else { return }
         queue.remove(at: index)
         queued.remove(key)
     }

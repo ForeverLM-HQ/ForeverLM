@@ -1039,7 +1039,15 @@ class StudioViewModel {
     @ObservationIgnored var notebookFilesLastRefreshAt: [String: Date] = [:]
     /// Canonical Markdown artifacts are global; Notebook membership is carried
     /// on each record and never creates per-Notebook copies.
-    var artifacts: [ArtifactRecord] = []
+    var artifacts: [ArtifactRecord] = [] {
+        didSet {
+            #if os(macOS)
+            // A site saved while the app runs is photographed now, so its
+            // card in Space has its picture before it is drawn.
+            ArtifactPreviewStore.shared.prepare(changedFrom: oldValue, to: artifacts)
+            #endif
+        }
+    }
     /// A site to open at the page for recalling its due figures
     /// (`openSiteRecall`); the site's pane takes it and clears it.
     var siteRecallRequest: SiteRecallRequest?
