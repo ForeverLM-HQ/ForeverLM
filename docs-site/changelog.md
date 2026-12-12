@@ -32,6 +32,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.11 (build 360) — 2026-12-12
+
+**Highlights:**
+- **A source's title in the Reader can be selected and copied.** Drag across the title at the top of the Reader, or double-click a word, then press ⌘C. To drag the source into a chat, drag the small icon in front of the title (or the grip that shows while a chat is open).
+
+- **A source's title in the Reader can be selected and copied.** Drag across the title at the top of the Reader, or double-click a word, then press ⌘C. To drag the source into a chat, drag the small icon in front of the title (or the grip that shows while a chat is open).
+- **Figures and animations play on the Canvas.** A figure card from a site now runs where it sits, a live frame of just that element that moves and scales with the Canvas; click the card to use its buttons and sliders.
+- **A site's card in Space shows its picture at once.** A site saved or changed by an agent is photographed as soon as it is saved, and a re-saved site keeps its last picture until the new one is ready, where both used to show a globe for a few seconds.
+- **Large meeting recordings reach MCP clients.** A Drive recording too big to send is downloaded once to this Mac, and the tool returns the local file to play or transcribe.
+
 ## 1.1.10 (build 359) — 2026-12-11
 
 **Highlights:**
