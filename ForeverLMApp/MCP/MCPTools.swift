@@ -369,10 +369,11 @@ final class MCPToolRegistry: @unchecked Sendable {
         // tool execution: a tool that writes holds it alone, a tool that only
         // reads shares it with every other reader. Non-store work inside a tool
         // deliberately shares that correctness boundary. Two kinds of tool are
-        // left out: those that never touch the cached connection, and the long
+        // left out: those that use independent connections and the long
         // paid ones that take the gate themselves around each stretch that
         // does, so their model calls hold nothing.
-        let holdsStoreGate = !Self.storeGateExemptToolNames.contains(name)
+        let holdsStoreGate = !Self.sourceSnapshotToolNames.contains(name)
+            && !Self.storeGateExemptToolNames.contains(name)
             && !Self.selfGatedToolNames.contains(name)
             && !Self.settingsParityToolNames.contains(name)
         let gateMode = Self.storeGateMode(for: name)
@@ -382,7 +383,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         // bare "could not be loaded".
         if holdsStoreGate, !(await store.acquireToolOperation(gateMode, timeout: Self.storeGateWaitSeconds)) {
             return ToolCallOutcome(
-                text: "Error: \(name) could not start: the library is busy with another write that has run for over \(Int(Self.storeGateWaitSeconds)) seconds. Nothing was done. Try \(name) again in a minute.",
+                text: "Error: \(name) could not start: the library was busy for \(Int(Self.storeGateWaitSeconds)) seconds. Nothing was done. Try again after the current operation finishes.",
                 isError: true
             )
         }
@@ -637,6 +638,16 @@ final class MCPToolRegistry: @unchecked Sendable {
         "get_source_audio_status",
     ]
 
+    /// Leave room for a response inside the hosted relay's 60-second deadline.
+    static let storeGateWaitSeconds: TimeInterval = 15
+
+    /// These reads use their own read-only connection in executeTool. The
+    /// chat activity for get_source_content is recorded by the storage actor.
+    static let sourceSnapshotToolNames: Set<String> = [
+        "list_sources", "filter_sources", "list_shows", "list_paywalled_sources",
+        "get_source_content", "search_sources_keyword",
+    ]
+
     /// Tools the dispatcher runs without the store gate, because nothing they
     /// run touches the cached connection.
     ///
@@ -654,9 +665,6 @@ final class MCPToolRegistry: @unchecked Sendable {
     /// not milliseconds — and the library query it ends with opens a connection
     /// of its own. A Linear read is the same round trip and touches the store
     /// not at all; so is a GitHub read, and so is a Notion read.
-    /// Longest a call waits for the store gate before it answers "busy".
-    static let storeGateWaitSeconds: TimeInterval = 90
-
     static let storeGateExemptToolNames: Set<String> = [
         // The storage actor reads the session and its artifacts. Drive can
         // then take minutes without occupying the shared library connection.
@@ -816,7 +824,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         "discover_sources",
         // Asks CloudKit which iCloud account this Mac syncs with, up to 4 s on
         // the first call for an account, holding nothing, then reads the
-        // search index's coverage in one shared stretch. It writes nothing.
+        // search index's coverage on its own read-only snapshot.
         "get_mcp_status",
     ]
 

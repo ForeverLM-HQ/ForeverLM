@@ -212,7 +212,23 @@ final class MCPDataStore {
         return String(path.dropFirst(root.count + 1))
     }
 
+    // Keep source visibility, alias resolution and the final content query
+    // on the same committed snapshot, including callers that mix the typed
+    // store and withDB. A different library must never inherit this reader.
+    @TaskLocal private static var sourceReader: KnowledgeStore?
+
+    private var currentSourceReader: KnowledgeStore? {
+        guard let reader = Self.sourceReader, reader.dbPath == knowledgeDBPath else { return nil }
+        return reader
+    }
+
+    func withSourceSnapshot<T>(_ read: () async throws -> T) async throws -> T {
+        let reader = try KnowledgeStore(readOnlySnapshotAt: knowledgeDBPath)
+        return try await Self.$sourceReader.withValue(reader, operation: read)
+    }
+
     func knowledgeStore() throws -> KnowledgeStore {
+        if let reader = currentSourceReader { return reader }
         storeLock.lock()
         defer { storeLock.unlock() }
         if let cachedStore {
@@ -471,6 +487,7 @@ final class MCPDataStore {
     // MARK: - SQLite Helper
 
     func withDB<T>(_ block: (OpaquePointer) throws -> T) throws -> T {
+        if let db = currentSourceReader?.db { return try block(db) }
         var db: OpaquePointer?
         let rc = sqlite3_open_v2(knowledgeDBPath, &db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
         guard rc == SQLITE_OK, let db else {
@@ -584,13 +601,12 @@ final class MCPDataStore {
         // checked rather than assumed. `pending` counts active sources whose text has
         // changed since it was indexed, or that were never indexed at all; it drains in
         // the background and should settle at 0.
-        // In a shared stretch of its own (`selfGatedToolNames`), so the wait
-        // on CloudKit above never holds the gate.
+        // Health must still answer during a long write. Take the coverage
+        // snapshot after the CloudKit wait so no read transaction spans it.
         let indexCoverage: (activeSources: Int, indexedSources: Int, ftsRows: Int, chunkVectors: Int)?
         do {
-            indexCoverage = try await withStoreGate(.shared, {
-                try knowledgeStore().indexCoverage(model: StorageService.sourceEmbeddingModel)
-            })
+            indexCoverage = try KnowledgeStore(readOnlySnapshotAt: knowledgeDBPath)
+                .indexCoverage(model: StorageService.sourceEmbeddingModel)
         } catch {
             logger.error("Reading the search index coverage failed: \(error.localizedDescription, privacy: .public)")
             indexCoverage = nil

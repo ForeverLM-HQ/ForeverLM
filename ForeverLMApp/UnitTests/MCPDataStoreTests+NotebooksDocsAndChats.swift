@@ -99,8 +99,8 @@ extension MCPDataStoreTests {
         #expect(signedOut["syncs_with_icloud"] as? Bool == false)
         #expect(signedOut["user_record_name"] == nil)
         // The first lookup for an account can wait on CloudKit for seconds:
-        // the call holds the store gate only for its index read, never for
-        // that wait.
+        // the call reads index coverage separately on a committed snapshot
+        // and never holds the writer gate.
         #expect(MCPToolRegistry.selfGatedToolNames.contains("get_mcp_status"))
     }
 

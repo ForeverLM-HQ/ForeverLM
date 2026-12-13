@@ -101,6 +101,26 @@ final class KnowledgeStore: @unchecked Sendable {
         }
     }
 
+    /// An independent reader of an already-opened library. Its first SELECT
+    /// pins one committed WAL snapshot for all following queries. Opening a
+    /// reader never creates, migrates or acquires a write lock on the library.
+    /// Close by releasing this short-lived store at the end of the read.
+    init(readOnlySnapshotAt path: String) throws {
+        dbPath = path
+        contentDirectory = URL(fileURLWithPath: path).deletingLastPathComponent()
+        startupPreferenceSnapshot = [:]
+        currentHome = NSHomeDirectory()
+        var handle: OpaquePointer?
+        let rc = sqlite3_open_v2(path, &handle, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, nil)
+        guard rc == SQLITE_OK, let handle else {
+            if let handle { sqlite3_close(handle) }
+            throw KnowledgeStoreError.openFailed(rc)
+        }
+        db = handle
+        sqlite3_busy_timeout(handle, 5_000)
+        try exec("BEGIN DEFERRED")
+    }
+
     /// In-memory initializer for unit tests. Opens an empty `:memory:` database and
     /// installs the current schema.
     init(inMemory: Bool) throws {

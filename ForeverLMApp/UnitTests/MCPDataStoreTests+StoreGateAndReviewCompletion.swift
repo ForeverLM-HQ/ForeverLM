@@ -10,6 +10,85 @@ import SQLite3
 #if os(macOS)
 
 extension MCPDataStoreTests {
+    @Test("Status and source discovery finish during an exclusive write and see only committed rows")
+    func sourceReadsDuringExclusiveWrite() async throws {
+        let (store, writer, directory) = try TestStores.mcpWithKnowledge()
+        defer { cleanup(directory.path) }
+        try insertSource(dbPath: store.knowledgeDBPath, id: "snapshot-source",
+                         title: "Committed fixture", content: "Example transcript")
+        let registry = MCPToolRegistry(store: store)
+        await store.acquireToolOperation(.exclusive)
+        try writer.exec("BEGIN IMMEDIATE")
+        try writer.exec("UPDATE articles SET title = 'Uncommitted fixture' WHERE source_id = 'snapshot-source'")
+
+        // Bound the regression case. Always release the gate before joining a
+        // read that could have been waiting behind the writer.
+        let done = MCPTestSignal()
+        let read = Task {
+            let status = try await store.getMCPStatus(toolCount: 1, iCloudAccount: { [:] })
+            let listing = await registry.callToolDetailed(name: "filter_sources", arguments: ["text": "fixture"])
+            let transcript = await registry.callToolDetailed(
+                name: "get_source_content", arguments: ["source_id": "snapshot-source"]
+            )
+            await done.signal()
+            return (status, listing, transcript)
+        }
+        for _ in 0..<400 {
+            if await done.hasSignaled { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let answered = await done.hasSignaled
+        try writer.exec("COMMIT")
+        await store.releaseToolOperation()
+        let (status, listing, transcript) = try await read.value
+        #expect(!transcript.isError)
+        #expect(transcript.text.contains("Example transcript"))
+        #expect(transcript.text.contains("Committed fixture"))
+        // After COMMIT the activity write can finish on the other connection.
+        for _ in 0..<200 {
+            if try scalarInt(dbPath: store.knowledgeDBPath,
+                             "SELECT COUNT(*) FROM source_activity_days WHERE source_id = 'snapshot-source'") == 1 { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(try scalarInt(dbPath: store.knowledgeDBPath,
+                              "SELECT COUNT(*) FROM source_activity_days WHERE source_id = 'snapshot-source'") == 1)
+        #expect(answered)
+        #expect(status.contains("search_index"))
+        #expect(!listing.isError)
+        #expect(listing.text.contains("Committed fixture"))
+        #expect(!listing.text.contains("Uncommitted fixture"))
+        let fresh = await registry.callToolDetailed(name: "filter_sources", arguments: ["text": "fixture"])
+        #expect(fresh.text.contains("Uncommitted fixture"))
+    }
+
+    @Test("Source snapshot reads share a read-only view and never escape to the cached writer")
+    func sourceSnapshotIsolation() async throws {
+        let (store, writer, directory) = try TestStores.mcpWithKnowledge()
+        defer { cleanup(directory.path) }
+        try insertSource(dbPath: store.knowledgeDBPath, id: "sample-source",
+                         title: "First edition", content: "Text")
+        try await store.withSourceSnapshot {
+            let reader = try store.knowledgeStore()
+            #expect(reader !== writer)
+            #expect(try reader.resolveSourceID(forLinkToken: "sample-source") == "sample-source")
+            try writer.exec("UPDATE articles SET title = 'Second edition' WHERE source_id = 'sample-source'")
+            let title = try store.withDB { db in
+                try store.query(db, "SELECT title FROM articles WHERE source_id = 'sample-source'").first?["title"] as? String
+            }
+            #expect(title == "First edition")
+            #expect(throws: KnowledgeStoreError.self) {
+                try reader.exec("UPDATE articles SET title = 'Invalid' WHERE source_id = 'sample-source'")
+            }
+        }
+        let restored = try store.knowledgeStore()
+        #expect(restored === writer)
+        #expect(try store.getSourceContent("sample-source").contains("Second edition"))
+        for name in MCPToolRegistry.sourceSnapshotToolNames {
+            #expect(MCPToolRegistry.isReadOnlyTool(name))
+        }
+        #expect(MCPToolRegistry.storeGateWaitSeconds < 60)
+    }
+
     @Test("Read-only tools share the store gate; a writer holds it alone, in arrival order")
     func storeGateSharesReadsAndSerializesWrites() async throws {
         let (store, tmpPath) = try TestStores.mcp()

@@ -13,6 +13,15 @@ extension MCPToolRegistry {
     ]
 
     func executeTool(name: String, arguments: [String: Any], hostSessionID: String? = nil, access: MCPAccessContext = .internalFullAccess) async -> String {
+        if Self.sourceSnapshotToolNames.contains(name) {
+            do {
+                return try await store.withSourceSnapshot {
+                    await self.executeToolUnstyled(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access)
+                }
+            } catch {
+                return "Error: Could not open a read-only library snapshot for \(name): \(error.localizedDescription)"
+            }
+        }
         let result = await executeToolUnstyled(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access)
         guard Self.quizStyleToolNames.contains(name) else { return result }
         let style = await MainActor.run { QuizStyle.current }

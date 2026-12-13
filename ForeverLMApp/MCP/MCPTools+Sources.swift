@@ -1,4 +1,5 @@
 import Foundation
+import OSLog
 import ApplicationServices
 import PDFKit
 
@@ -516,19 +517,31 @@ extension MCPDataStore {
         try loadSourceContentResponse(sourceID).response
     }
 
-    /// `get_source_content` as an assistant calls it: the text, and today's chat
-    /// activity for the source. The tool shares the store gate as a reader, so
-    /// its one write goes through the storage actor's own connection. Run as a
-    /// transaction on the cached connection, a second reader's call at the same
-    /// moment began its own inside it and failed.
+    /// Keep ordinary activity updates visible to the next call. A slow Schedule
+    /// write must not hold up an already loaded transcript. Let the storage
+    /// actor finish it once, without inheriting the read transaction.
     func getSourceContent(_ sourceID: String, recordChatActivity: Bool) async throws -> String {
         let loaded = try loadSourceContentResponse(sourceID)
         if recordChatActivity, let resolvedSourceID = loaded.resolvedSourceID {
-            _ = try await notebookFileStorage.recordScheduledSourceActivity(
-                sourceID: resolvedSourceID,
-                on: Date(),
-                kind: .chat
-            )
+            let (completion, signal) = AsyncStream<Void>.makeStream()
+            let now = Date()
+            Task.detached { [notebookFileStorage, logger] in
+                defer { signal.finish() }
+                do {
+                    _ = try await notebookFileStorage.recordScheduledSourceActivity(
+                        sourceID: resolvedSourceID, on: now, kind: .chat
+                    )
+                } catch {
+                    logger.error("Recording chat activity failed: \(error.localizedDescription, privacy: .private)")
+                }
+            }
+            let deadline = Task {
+                try await Task.sleep(for: .seconds(1))
+                signal.finish()
+            }
+            defer { deadline.cancel() }
+            var iterator = completion.makeAsyncIterator()
+            _ = await iterator.next()
         }
         return loaded.response
     }
