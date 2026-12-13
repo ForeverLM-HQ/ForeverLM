@@ -35,10 +35,14 @@ import OSLog
 ///   build declares can ever look up.
 /// - Keys whose last reader is gone (`retiredKeys`, `retiredPrefixes`).
 ///
-/// **How.** One `CFPreferencesSetMultiple` removes them all: no
-/// `UserDefaults.didChangeNotification` per key, whose main-queue observers
-/// would each make the main thread read the domain again, a thousand times
-/// over.
+/// **How.** `CFPreferencesSetValue(key, nil)` per key, off the main actor.
+/// Not `CFPreferencesSetMultiple`'s remove list: on 2026-12-13 (macOS 27) it
+/// removed nothing from cfprefsd while this process's own cache, and so the
+/// recheck below, said every key was gone. That is how the done-mark came to
+/// sit beside 1,092 stale frames. Per-key removal, checked with `defaults
+/// export` from another process, does take; the KVO the writes leave pending
+/// is delivered coalesced at the next read, and once a domain is clean there
+/// is nothing to remove.
 ///
 /// **Every launch, not once.** It used to stop for good once a completion
 /// mark was set. On 2026-12-13 the production domain held the mark and all
@@ -118,9 +122,10 @@ enum RetiredDefaultsCleanup {
             (CFPreferencesCopyKeyList(applicationID, user, host) as? [String] ?? []).filter(isRetired)
         }
         let retired = retiredKeysHeld()
-        if !retired.isEmpty {
-            CFPreferencesSetMultiple(nil, retired as CFArray, applicationID, user, host)
+        for key in retired {
+            CFPreferencesSetValue(key as CFString, nil, applicationID, user, host)
         }
+        if !retired.isEmpty { CFPreferencesSynchronize(applicationID, user, host) }
         let left = retired.isEmpty ? 0 : retiredKeysHeld().count
         guard left == 0 else {
             logger.error("Could not remove \(left, privacy: .public) retired preference keys; trying again at the next launch")
