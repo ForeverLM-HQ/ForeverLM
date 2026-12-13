@@ -405,25 +405,26 @@ extension StudioViewModel {
     /// Fetch og:image for articles that have no artworkURL.
     /// Runs in background, batched to avoid flooding the network.
     func backfillMissingArtwork(onlyIds: Set<String>? = nil) async {
-        // Fix invalid artwork URLs: strip relative paths (e.g. /static/...) that slipped
-        // in from external sources. They can't load and block the backfill from retrying.
-        let invalidArtworkIDs = articles.compactMap { article -> String? in
-            guard let art = article.artworkURL, !art.hasPrefix("http") else { return nil }
-            return article.id
+        // Every write to `articles` re-syncs the whole library store, so the
+        // repairs below change a copy and land in one write (2026-12-13: one
+        // write per YouTube thumbnail froze the main thread 1.3-1.6 s).
+        var repaired = articles
+        var changed = false
+        for i in repaired.indices {
+            // Strip relative artwork paths (e.g. /static/...) that slipped in from
+            // external sources. They can't load and block the backfill from retrying.
+            if let art = repaired[i].artworkURL, !art.hasPrefix("http") {
+                repaired[i].artworkURL = nil
+                changed = true
+            }
+            // YouTube video thumbnails: a deterministic URL from the video ID, no fetch.
+            guard repaired[i].artworkURL == nil,
+                  let thumb = repaired[i].youtubeThumbnailURL else { continue }
+            guard onlyIds.map({ $0.contains(repaired[i].id) }) ?? true else { continue }
+            repaired[i].artworkURL = thumb
+            changed = true
         }
-
-        for articleID in invalidArtworkIDs {
-            guard let idx = articles.firstIndex(where: { $0.id == articleID }) else { continue }
-            articles[idx].artworkURL = nil
-        }
-
-        // Backfill YouTube video thumbnails (deterministic URL from video ID, no fetch needed)
-        for i in articles.indices {
-            guard articles[i].artworkURL == nil,
-                  let thumb = articles[i].youtubeThumbnailURL else { continue }
-            guard onlyIds.map({ $0.contains(articles[i].id) }) ?? true else { continue }
-            articles[i].artworkURL = thumb
-        }
+        if changed { articles = repaired }
 
         let snapshot = articles
         let candidates = snapshot.compactMap { article -> ArtworkBackfillCandidate? in
@@ -435,11 +436,16 @@ extension StudioViewModel {
         guard !candidates.isEmpty else { return }
 
         let results = await Self.fetchArtworkBackfillResults(for: Array(candidates.prefix(20)))
+        guard !results.isEmpty else { return }
+        var fetched = articles
+        var fetchedChanged = false
         for result in results {
-            guard let idx = articles.firstIndex(where: { $0.id == result.id }) else { continue }
-            guard articles[idx].artworkURL != result.artworkURL else { continue }
-            articles[idx].artworkURL = result.artworkURL
+            guard let idx = fetched.firstIndex(where: { $0.id == result.id }) else { continue }
+            guard fetched[idx].artworkURL != result.artworkURL else { continue }
+            fetched[idx].artworkURL = result.artworkURL
+            fetchedChanged = true
         }
+        if fetchedChanged { articles = fetched }
     }
 
     /// A row asks for its picture as it scrolls into view. Answers are not

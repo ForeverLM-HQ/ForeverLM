@@ -578,14 +578,23 @@ enum StudioKeptPaneTabs {
             return
         }
         guard !view.isHidden else { return }
-        if let window = view.window,
-           let responder = window.firstResponder as? NSView,
-           responder === view || responder.isDescendant(of: view) {
-            window.makeFirstResponder(nil)
-        }
         hiddenHere.add(view)
         view.isHidden = true
         if suspendsMedia { setMediaSuspended(true, in: view) }
+        // Never change the first responder here: `apply` runs inside
+        // SwiftUI's update (`updateNSView`, mid layout). A WKWebView giving up
+        // first responder makes the input method wait on an XPC reply in a
+        // nested run loop, which re-enters SwiftUI's graph update and spun the
+        // main thread for 30 s+ (2026-12-13: Library clicked with the Browser
+        // tab focused behind it). Resign on the next turn instead, if the view
+        // is still hidden by us and still holds focus.
+        DispatchQueue.main.async { [weak view] in
+            guard let view, hiddenHere.contains(view), view.isHidden,
+                  let window = view.window,
+                  let responder = window.firstResponder as? NSView,
+                  responder === view || responder.isDescendant(of: view) else { return }
+            window.makeFirstResponder(nil)
+        }
     }
 
     @MainActor
