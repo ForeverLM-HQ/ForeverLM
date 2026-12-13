@@ -187,15 +187,17 @@ extension StudioViewModel {
                         self.courseLectureItemsByLectureId[lecture.id] = nil
                     }
                 }
-                for index in self.articles.indices where self.articles[index].parentGroup == name {
-                    self.articles[index].parentGroup = nil
-                }
                 // Course material the deleted course was the only home for is
                 // hidden with it, and the sidebar's hidden menu is where it
-                // can be brought back from.
+                // can be brought back from. One `articles` write for both.
                 let hidden = Set(hiddenSourceIDs)
-                for index in self.articles.indices where hidden.contains(self.articles[index].id) {
-                    self.articles[index].isHidden = true
+                self.batchArticles { rows in
+                    for index in rows.indices where rows[index].parentGroup == name {
+                        rows[index].parentGroup = nil
+                    }
+                    for index in rows.indices where hidden.contains(rows[index].id) {
+                        rows[index].isHidden = true
+                    }
                 }
             }
         )

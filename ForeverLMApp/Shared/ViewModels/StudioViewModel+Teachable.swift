@@ -82,13 +82,21 @@ extension StudioViewModel {
     func transcribeTeachableLectures(_ articleIds: [String]) async {
         for (index, articleId) in articleIds.enumerated() {
             guard !Task.isCancelled else {
-                for skipped in articleIds[index...] {
-                    guard let idx = articles.firstIndex(where: { $0.id == skipped }),
-                          articles[idx].content == nil else { continue }
-                    articles[idx].state = .error
-                    articles[idx].errorMessage = Self.teachableTranscriptStoppedMessage
+                // Every unreached lecture is marked in one write, then each is saved.
+                let stopped: [StudioArticle] = batchArticles { rows in
+                    var marked: [StudioArticle] = []
+                    for skipped in articleIds[index...] {
+                        guard let idx = rows.firstIndex(where: { $0.id == skipped }),
+                              rows[idx].content == nil else { continue }
+                        rows[idx].state = .error
+                        rows[idx].errorMessage = Self.teachableTranscriptStoppedMessage
+                        marked.append(rows[idx])
+                    }
+                    return marked
+                }
+                for article in stopped {
                     do {
-                        try await storage.saveSource(articles[idx])
+                        try await storage.saveSource(article)
                     } catch {
                         logger.error("saveSource failed: \(error.localizedDescription, privacy: .public)")
                     }

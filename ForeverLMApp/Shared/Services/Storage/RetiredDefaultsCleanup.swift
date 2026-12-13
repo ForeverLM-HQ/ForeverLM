@@ -1,8 +1,8 @@
 import Foundation
 import OSLog
 
-/// Keys this Mac's preferences hold that nothing reads any more, removed once,
-/// at launch, after the windows are up and off the main actor.
+/// Keys this Mac's preferences hold that nothing reads any more, removed at
+/// every launch, after the windows are up and off the main actor.
 ///
 /// **Why it matters.** CFPreferences keeps the whole domain in one dictionary,
 /// and after every defaults write the next read re-merges it and diffs it for
@@ -38,12 +38,18 @@ import OSLog
 /// **How.** One `CFPreferencesSetMultiple` removes them all: no
 /// `UserDefaults.didChangeNotification` per key, whose main-queue observers
 /// would each make the main thread read the domain again, a thousand times
-/// over. The completion mark is written only once a second listing finds
-/// nothing retired left, so a removal cfprefsd refused is tried again at the
-/// next launch, and a launch after a finished one costs one read.
+/// over.
+///
+/// **Every launch, not once.** It used to stop for good once a completion
+/// mark was set. On 2026-12-13 the production domain held the mark and all
+/// 1,092 type-named frames again (2.5 MB), and every defaults write froze the
+/// main thread 0.5-1 s diffing them (`_CFPrefsDeliverPendingKVONotifications`
+/// in the stall samples). So each launch lists the domain (one key-list read,
+/// off the main actor) and removes whatever retired key is there, however
+/// it got back. The mark is still written, as a record that a run finished.
 enum RetiredDefaultsCleanup {
-    /// Set once the domain holds nothing retired. To retire another key, add
-    /// it below and bump the version; the next launch removes it.
+    /// Written when a run leaves nothing retired behind; a record only, never
+    /// a reason to skip the next run. To retire another key, add it below.
     static let completionKey = Prefs.Lifecycle.retiredDefaultsCleanupDone.name
     /// The AppKit autosave families whose names SwiftUI built from a scene's
     /// type: a window's frame, and the subview frames of a split view in it.
@@ -103,12 +109,11 @@ enum RetiredDefaultsCleanup {
 
     /// Removes every retired key `applicationID`'s own domain holds (the
     /// current user's, any host: where `UserDefaults` writes), then marks the
-    /// domain done. Returns how many keys went; 0 once marked.
+    /// domain done. Returns how many keys went; 0 when none was there.
     @discardableResult
     static func removeRetiredKeysIfNeeded(applicationID: CFString) -> Int {
         let user = kCFPreferencesCurrentUser
         let host = kCFPreferencesAnyHost
-        if (CFPreferencesCopyAppValue(completionKey as CFString, applicationID) as? Bool) == true { return 0 }
         func retiredKeysHeld() -> [String] {
             (CFPreferencesCopyKeyList(applicationID, user, host) as? [String] ?? []).filter(isRetired)
         }
@@ -121,7 +126,9 @@ enum RetiredDefaultsCleanup {
             logger.error("Could not remove \(left, privacy: .public) retired preference keys; trying again at the next launch")
             return retired.count - left
         }
-        CFPreferencesSetValue(completionKey as CFString, kCFBooleanTrue, applicationID, user, host)
+        if (CFPreferencesCopyAppValue(completionKey as CFString, applicationID) as? Bool) != true {
+            CFPreferencesSetValue(completionKey as CFString, kCFBooleanTrue, applicationID, user, host)
+        }
         if !retired.isEmpty {
             logger.notice("Removed \(retired.count, privacy: .public) preference keys nothing reads any more")
         }

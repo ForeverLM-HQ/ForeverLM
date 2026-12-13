@@ -638,9 +638,11 @@ extension StudioViewModel {
             "Named the channel of \(updatedByID.count) of \(candidates.count) video(s); \(unavailable) unavailable on YouTube, \(failed) lookup(s) failed"
         )
         guard !updatedByID.isEmpty else { return }
-        for idx in articles.indices {
-            if let updated = updatedByID[articles[idx].id] {
-                articles[idx] = updated
+        batchArticles { rows in
+            for idx in rows.indices {
+                if let updated = updatedByID[rows[idx].id] {
+                    rows[idx] = updated
+                }
             }
         }
     }

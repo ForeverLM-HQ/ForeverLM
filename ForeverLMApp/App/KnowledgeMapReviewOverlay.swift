@@ -625,8 +625,19 @@ private struct KnowledgeMapReviewKeys: NSViewRepresentable {
         override var acceptsFirstResponder: Bool { true }
 
         override func viewWillMove(toWindow newWindow: NSWindow?) {
-            if newWindow == nil, let window, window.firstResponder === self {
-                window.makeFirstResponder(canvasResponder)
+            // Removal happens inside SwiftUI's update; giving a web page the
+            // keyboard there can wait on its input method in a nested run loop
+            // that re-enters SwiftUI (the 2026-12-13 Library beachball). AppKit
+            // hands the window the keyboard as this view leaves; the page gets
+            // it back on the next turn, if nothing else took it meanwhile.
+            if newWindow == nil, let window, window.firstResponder === self,
+               let canvas = canvasResponder as? NSView {
+                DispatchQueue.main.async { [weak window, weak canvas] in
+                    guard let window, let canvas, canvas.window === window,
+                          !canvas.isHiddenOrHasHiddenAncestor,
+                          window.firstResponder === window else { return }
+                    window.makeFirstResponder(canvas)
+                }
             }
             super.viewWillMove(toWindow: newWindow)
         }

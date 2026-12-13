@@ -428,6 +428,7 @@ extension StudioViewModel {
         guard !lookups.isEmpty else { return 0 }
 
         var resolved = 0
+        var recordedPatches: [String: PaperMetadataBackfillPatch] = [:]
         for articleId in candidates.map(\.id) {
             guard let published = lookups[articleId],
                   let original = articles.first(where: { $0.id == articleId }) else { continue }
@@ -454,14 +455,21 @@ extension StudioViewModel {
                 logger.error("Failed to record published version for \(articleId): \(error.localizedDescription)")
                 continue
             }
-            if let writeIdx = articles.firstIndex(where: { $0.id == articleId }) {
-                var current = articles[writeIdx]
-                if patch.apply(to: &current) {
-                    articles[writeIdx] = current
-                }
-            }
+            recordedPatches[articleId] = patch
             resolved += 1
             logger.info("Preprint \(articleId) resolved to published DOI \(published.publishedDOI)")
+        }
+        // The recorded patches land on the live rows in one `articles` write.
+        if !recordedPatches.isEmpty {
+            batchArticles { rows in
+                for idx in rows.indices {
+                    guard let patch = recordedPatches[rows[idx].id] else { continue }
+                    var current = rows[idx]
+                    if patch.apply(to: &current) {
+                        rows[idx] = current
+                    }
+                }
+            }
         }
         return resolved
     }

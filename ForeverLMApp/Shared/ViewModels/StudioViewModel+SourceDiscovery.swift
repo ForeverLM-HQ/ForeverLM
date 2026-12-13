@@ -974,16 +974,21 @@ extension StudioViewModel {
                 logger.info("Left \(candidate.id, privacy: .public) for next launch: \(failure, privacy: .public)")
                 continue
             }
-            guard let idx = articles.firstIndex(where: { $0.id == candidate.id }) else { continue }
+            guard articles.contains(where: { $0.id == candidate.id }) else { continue }
             await storage.clearSourceDerivedData(candidate.id)
-            articles[idx].content = nil
-            articles[idx].wordCount = 0
-            articles[idx].localFilePath = nil
-            articles[idx].state = .error
-            articles[idx].errorMessage = reason == Self.securityCheckReason
-                ? Self.securityChallengeFailureMessage
-                : "\(Self.clearedNonArticlePrefix) \(reason), not the article. Open it to read it again."
-            await persistSource(articles[idx], context: "Clear a saved page that was not the article", showErrorToast: false)
+            // Re-found after the await, and the five fields land in one write.
+            guard let cleared = batchArticles({ rows -> StudioArticle? in
+                guard let idx = rows.firstIndex(where: { $0.id == candidate.id }) else { return nil }
+                rows[idx].content = nil
+                rows[idx].wordCount = 0
+                rows[idx].localFilePath = nil
+                rows[idx].state = .error
+                rows[idx].errorMessage = reason == Self.securityCheckReason
+                    ? Self.securityChallengeFailureMessage
+                    : "\(Self.clearedNonArticlePrefix) \(reason), not the article. Open it to read it again."
+                return rows[idx]
+            }) else { continue }
+            await persistSource(cleared, context: "Clear a saved page that was not the article", showErrorToast: false)
             logger.info("Cleared \(candidate.id, privacy: .public), which held \(reason, privacy: .public): \(String(describing: outcome), privacy: .public)")
         }
     }
@@ -1071,14 +1076,19 @@ extension StudioViewModel {
         // Once a launch: a fetch that brings the other's text again must not
         // start another read.
         guard sameTextRereadIDs.insert(articleId).inserted,
-              let idx = articles.firstIndex(where: { $0.id == articleId }) else { return }
+              articles.contains(where: { $0.id == articleId }) else { return }
         await storage.clearSourceDerivedData(articleId)
-        articles[idx].content = nil
-        articles[idx].wordCount = 0
-        articles[idx].localFilePath = nil
-        articles[idx].state = .queued
-        articles[idx].errorMessage = nil
-        await persistSource(articles[idx], context: "Clear another article's text", showErrorToast: false)
+        // Re-found after the await, and the five fields land in one write.
+        guard let cleared = batchArticles({ rows -> StudioArticle? in
+            guard let idx = rows.firstIndex(where: { $0.id == articleId }) else { return nil }
+            rows[idx].content = nil
+            rows[idx].wordCount = 0
+            rows[idx].localFilePath = nil
+            rows[idx].state = .queued
+            rows[idx].errorMessage = nil
+            return rows[idx]
+        }) else { return }
+        await persistSource(cleared, context: "Clear another article's text", showErrorToast: false)
         await fetchContent(for: articleId)
         if let after = articles.firstIndex(where: { $0.id == articleId }), articles[after].state == .error {
             articles[after].errorMessage = "Its saved page was “\(othersTitle)”. Open it to read it again."
@@ -1484,9 +1494,11 @@ extension StudioViewModel {
         }
 
         if !updatedByID.isEmpty {
-            for i in articles.indices {
-                if let updated = updatedByID[articles[i].id] {
-                    articles[i] = updated
+            batchArticles { rows in
+                for i in rows.indices {
+                    if let updated = updatedByID[rows[i].id] {
+                        rows[i] = updated
+                    }
                 }
             }
         }
@@ -2600,21 +2612,30 @@ extension StudioViewModel {
     /// listened and followed episodes for a sync), so it never walks the whole
     /// library; a row that is already right costs nothing.
     func alignUnplayedPodcastDates(with episodes: [PodcastEpisodeMetadata]) async {
-        var indexByKey: [String: Int] = [:]
-        for (index, article) in articles.enumerated() where article.sourceType == .podcast {
-            indexByKey[Self.sourceURLIdentityKey(article.url)] = index
+        // Every row moves in one write, then each is saved: a write per
+        // episode rebuilt the library's indexes hundreds of times on the main thread.
+        let redated: [(article: StudioArticle, title: String)] = batchArticles { rows in
+            var indexByKey: [String: Int] = [:]
+            for (index, article) in rows.enumerated() where article.sourceType == .podcast {
+                indexByKey[Self.sourceURLIdentityKey(article.url)] = index
+            }
+            var changed: [(article: StudioArticle, title: String)] = []
+            for episode in episodes {
+                guard let url = SourceDiscovery.podcastEpisodeURL(for: episode),
+                      let index = indexByKey[Self.sourceURLIdentityKey(url)],
+                      let date = Self.alignedDateAdded(existing: rows[index], episode: episode) else { continue }
+                rows[index].dateAdded = date
+                changed.append((rows[index], episode.episodeTitle))
+            }
+            return changed
         }
         var moved = 0
-        for episode in episodes {
-            guard let url = SourceDiscovery.podcastEpisodeURL(for: episode),
-                  let index = indexByKey[Self.sourceURLIdentityKey(url)],
-                  let date = Self.alignedDateAdded(existing: articles[index], episode: episode) else { continue }
-            articles[index].dateAdded = date
+        for (article, title) in redated {
             do {
-                try await storage.saveSource(articles[index])
+                try await storage.saveSource(article)
                 moved += 1
             } catch {
-                logger.warning("Could not re-date \(episode.episodeTitle): \(error.localizedDescription)")
+                logger.warning("Could not re-date \(title): \(error.localizedDescription)")
             }
         }
         if moved > 0 {
@@ -2639,21 +2660,29 @@ extension StudioViewModel {
     /// shows a bare icon. Bounded by the discovered set, like the re-dating
     /// above; a row that already has a cover costs nothing.
     func fillMissingPodcastArtwork(with episodes: [PodcastEpisodeMetadata]) async {
-        var indexByKey: [String: Int] = [:]
-        for (index, article) in articles.enumerated() where article.sourceType == .podcast {
-            indexByKey[Self.sourceURLIdentityKey(article.url)] = index
+        // One write for every cover, then each row is saved (see the re-dating above).
+        let covered: [(article: StudioArticle, title: String)] = batchArticles { rows in
+            var indexByKey: [String: Int] = [:]
+            for (index, article) in rows.enumerated() where article.sourceType == .podcast {
+                indexByKey[Self.sourceURLIdentityKey(article.url)] = index
+            }
+            var changed: [(article: StudioArticle, title: String)] = []
+            for episode in episodes {
+                guard let url = SourceDiscovery.podcastEpisodeURL(for: episode),
+                      let index = indexByKey[Self.sourceURLIdentityKey(url)],
+                      let artwork = Self.filledArtworkURL(existing: rows[index], episode: episode) else { continue }
+                rows[index].artworkURL = artwork
+                changed.append((rows[index], episode.episodeTitle))
+            }
+            return changed
         }
         var filled = 0
-        for episode in episodes {
-            guard let url = SourceDiscovery.podcastEpisodeURL(for: episode),
-                  let index = indexByKey[Self.sourceURLIdentityKey(url)],
-                  let artwork = Self.filledArtworkURL(existing: articles[index], episode: episode) else { continue }
-            articles[index].artworkURL = artwork
+        for (article, title) in covered {
             do {
-                try await storage.saveSource(articles[index])
+                try await storage.saveSource(article)
                 filled += 1
             } catch {
-                logger.warning("Could not save the cover of \(episode.episodeTitle): \(error.localizedDescription)")
+                logger.warning("Could not save the cover of \(title): \(error.localizedDescription)")
             }
         }
         if filled > 0 {

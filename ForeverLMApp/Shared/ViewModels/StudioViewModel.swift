@@ -354,6 +354,29 @@ class StudioViewModel {
         }
     }
 
+    /// Changes `articles` in one write, however many rows `change` touches.
+    ///
+    /// Each write to `articles` — `articles[i].x = y` included — copies the
+    /// whole array for `oldValue`, compares every row, and rebuilds the store's
+    /// whole-library indexes (`didSet` above): tens of milliseconds on a large
+    /// library. A loop that writes row by row pays that per row, which is how
+    /// a thumbnail pass froze the main thread 1.3-1.6 s (2026-12-13). Any loop
+    /// over sources that changes more than one row goes through here.
+    ///
+    /// When `change` leaves every row as it was, nothing is written, so
+    /// nothing re-renders.
+    @discardableResult
+    func batchArticles<Result>(_ change: (inout [StudioArticle]) throws -> Result) rethrows -> Result {
+        var working = articles
+        let result = try change(&working)
+        // Untouched, the copy still shares the array's storage: no write.
+        let untouched = working.withUnsafeBufferPointer { new in
+            articles.withUnsafeBufferPointer { old in new.baseAddress == old.baseAddress && new.count == old.count }
+        }
+        if !untouched { articles = working }
+        return result
+    }
+
     /// One-shot guard for `resolveSuppressedDuplicatePapers()`.
     @ObservationIgnored var didResolveSuppressedDuplicatePapers = false
     /// Whether this launch has taken preprints' published DOIs out of their work keys.

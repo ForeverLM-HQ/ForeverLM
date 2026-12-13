@@ -19,6 +19,12 @@ call in code that runs on the main thread:
     main-queue notification closures anywhere, and a `Task { }` started from
     main code (it inherits the main actor).
 
+It also fails on a first-responder change made synchronously from code that
+AppKit or SwiftUI runs mid-update (`updateNSView`, `makeNSView`,
+`viewWillMove(toWindow:)`, `layout`, …), directly or through our functions:
+a web view giving up the keyboard waits on its input method in a nested run
+loop that re-enters SwiftUI (a 30 s beachball on 2026-12-13).
+
 A blocking call is one that waits for something else: `DispatchQueue.main.sync`,
 `.wait()` on a semaphore, group or condition, `waitUntilExit()`,
 `waitUntilAllOperationsAreFinished()`, `Thread.sleep`, `sleep`/`usleep`,
@@ -334,6 +340,106 @@ for p in files:
             for m in SLOW.finditer(s, a, e + 1):
                 if not inside(m.start(), skip):
                     slow.add(f"{tree.rel(p)}:{tree.line_of(p, m.start())}  {m.group(0).strip()}")
+
+# ---------------------------------------------------------------- focus changes inside a view update
+#
+# A first-responder change made while SwiftUI or AppKit is updating views can
+# itself wait: a WKWebView giving up the keyboard asks the input method over
+# XPC in a nested run loop, and that loop re-enters SwiftUI's update. On
+# 2026-12-13 hiding a focused Browser tab from `updateNSView` spun the main
+# thread for 30 s+ (StudioKeptPaneTabs.apply). So code that AppKit or SwiftUI
+# calls mid-update never changes the first responder synchronously, directly
+# or through our own functions; it does so from `DispatchQueue.main.async`.
+
+FOCUS = re.compile(r'(?<!super)\.\s*(?:makeFirstResponder\s*\(|becomeFirstResponder\s*\(\s*\)|resignFirstResponder\s*\(\s*\))'
+                   r'|(?<![\w.])makeFirstResponder\s*\(')
+UPDATE_ROOTS = {'makeNSView', 'updateNSView', 'dismantleNSView', 'makeUIView', 'updateUIView', 'dismantleUIView',
+                'makeNSViewController', 'updateNSViewController', 'makeUIViewController', 'updateUIViewController',
+                'sizeThatFits', 'viewWillMove', 'viewDidMoveToWindow', 'viewWillMoveToWindow',
+                'viewDidMoveToSuperview', 'layout', 'layoutSubviews'}
+focus_hits = {p: [m for m in FOCUS.finditer(texts[p])] for p in files}
+focuses, focus_why = {}, {}
+for i, f in enumerate(funcs):
+    if f['is_async']:
+        continue
+    p = f['file']
+    skip = within(later_spans[p], f['start'], f['end']) + within(off_spans[p], f['start'], f['end']) + [
+        (funcs[k]['start'], funcs[k]['end']) for k in funcs_in[p] if f['start'] < funcs[k]['start'] and funcs[k]['end'] <= f['end']]
+    for m in focus_hits[p]:
+        if f['start'] <= m.start() <= f['end'] and not inside(m.start(), skip):
+            ln = tree.line_of(p, m.start())
+            if not tree.waived(p, ln, WAIVER):
+                focuses[i], focus_why[i] = True, ('direct', m.group(0).strip(), ln)
+                break
+types_in = defaultdict(list)
+for t in types:
+    types_in[t['file']].append(t)
+_owner = {}
+
+
+def owner_type(j):
+    if j not in _owner:
+        f, best = funcs[j], None
+        for t in types_in[f['file']]:
+            if t['start'] < f['decl'] < t['end'] and (best is None or t['start'] > best['start']):
+                best = t
+        _owner[j] = best['name'] if best else None
+    return _owner[j]
+
+
+QUALIFIED = re.compile(r'\b([A-Z]\w*)\s*\.\s*$')
+
+
+def focus_resolve(name, p, called, pos):
+    """`Type.member(…)` is that type's member, however common its name;
+    anything else resolves as swift_scan.py says."""
+    q = QUALIFIED.search(texts[p], max(0, pos - 60), pos)
+    if q and q.group(1) != 'Self':
+        return [j for j in tree.by_name.get(name, ()) if owner_type(j) == q.group(1)]
+    return tree.resolve(name, p, called)
+
+
+frontier = set(focuses)
+while frontier:
+    pattern = name_pattern({funcs[j]['name'] for j in frontier})
+    found = set()
+    for i, f in enumerate(funcs):
+        if i in focuses or f['is_async']:
+            continue
+        p, s = f['file'], texts[f['file']]
+        if not pattern.search(s, f['start'], f['end'] + 1):
+            continue
+        skip = within(later_spans[p], f['start'], f['end']) + within(off_spans[p], f['start'], f['end'])
+        for name, called, pos in sorted(tree.references(p, f['start'], f['end'] + 1, f['decl'],
+                                                        with_positions=True, skip=skip), key=lambda r: r[2]):
+            if tree.waived(p, tree.line_of(p, pos), WAIVER):
+                continue
+            hit = next((j for j in focus_resolve(name, p, called, pos)
+                        if j != i and j in focuses and not funcs[j]['is_async']), None)
+            if hit is not None:
+                focuses[i], focus_why[i] = True, ('via', hit, tree.line_of(p, pos))
+                found.add(i)
+                break
+    frontier = found
+
+
+def focus_chain(j, depth=0):
+    f = funcs[j]
+    here = f"{f['name']} ({os.path.basename(f['file'])}:{f['line']})"
+    w = focus_why.get(j)
+    if w is None or depth > 8:
+        return [here]
+    if w[0] == 'direct':
+        return [here, f"{w[1]} at line {w[2]}"]
+    return [here] + focus_chain(w[1], depth + 1)
+
+
+for i in focuses:
+    f = funcs[i]
+    if f['name'] in UPDATE_ROOTS and f['main']:
+        errors.add(f"{f['file']}:{f['line']}: error: {f['name']} runs inside a view update and changes the first "
+                   f"responder there ({' -> '.join(focus_chain(i))}); a web view giving up the keyboard can re-enter "
+                   f"SwiftUI and beachball. Move the change into DispatchQueue.main.async (scripts/check_main_thread_blocking.py)")
 
 for x in sorted(errors):
     print(x)

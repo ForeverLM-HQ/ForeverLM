@@ -1934,16 +1934,24 @@ struct ArtifactMarkdownEditorView: NSViewRepresentable {
         /// it, so what is typed after New Page (or opening an empty daily note)
         /// lands on the page rather than nowhere until the page is clicked.
         private func focusIfEmpty(in webView: WKWebView) {
-            guard isEditable,
-                  latestSwiftMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-            // Never from a field being typed in (the title, a search), nor from
-            // a list being arrowed through, which would lose its place at the
-            // first empty page or daily note it passed.
-            let responder = webView.window?.firstResponder
-            if let field = responder as? NSTextView, field.isFieldEditor { return }
-            if responder is NSTableView || responder is NSCollectionView { return }
-            webView.window?.makeFirstResponder(webView)
-            webView.evaluateJavaScript("window.foreverLMArtifactEditor.focus();")
+            // Called from `update`, inside SwiftUI's view update: a first
+            // responder change there can resign another web view, whose input
+            // method waits on XPC in a nested run loop that re-enters SwiftUI
+            // (the 2026-12-13 Library beachball, `StudioKeptPaneTabs.apply`).
+            // So the focus moves on the next main-queue turn, if it still should.
+            DispatchQueue.main.async { [weak self, weak webView] in
+                guard let self, let webView, webView.window != nil, !webView.isHiddenOrHasHiddenAncestor,
+                      self.isEditable,
+                      self.latestSwiftMarkdown.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+                // Never from a field being typed in (the title, a search), nor from
+                // a list being arrowed through, which would lose its place at the
+                // first empty page or daily note it passed.
+                let responder = webView.window?.firstResponder
+                if let field = responder as? NSTextView, field.isFieldEditor { return }
+                if responder is NSTableView || responder is NSCollectionView { return }
+                webView.window?.makeFirstResponder(webView)
+                webView.evaluateJavaScript("window.foreverLMArtifactEditor.focus();")
+            }
         }
 
         private func markReady(in webView: WKWebView) {

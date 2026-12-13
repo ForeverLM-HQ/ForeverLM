@@ -107,15 +107,18 @@ struct RetiredDefaultsCleanupTests {
         }
     }
 
-    @Test("Once done, a domain is not listed again, and a run on a clean domain removes nothing")
-    func runsOnce() throws {
+    @Test("A retired key that comes back after a finished run goes at the next, and a clean domain loses nothing")
+    func runsEveryLaunch() throws {
         try withSuite { defaults, suite in
             seed(defaults)
             #expect(RetiredDefaultsCleanup.removeRetiredKeysIfNeeded(applicationID: suite as CFString) > 0)
-            // Marked done: a key that looks retired written later is not looked for.
+            #expect(defaults.bool(forKey: RetiredDefaultsCleanup.completionKey))
+            // Marked done, yet a retired key written later is still removed:
+            // the mark never stops a run (2026-12-13, 1,092 frames came back).
             defaults.set("x", forKey: Self.typeNamedFrameShapes[1])
+            #expect(RetiredDefaultsCleanup.removeRetiredKeysIfNeeded(applicationID: suite as CFString) == 1)
+            #expect(defaults.object(forKey: Self.typeNamedFrameShapes[1]) == nil)
             #expect(RetiredDefaultsCleanup.removeRetiredKeysIfNeeded(applicationID: suite as CFString) == 0)
-            #expect(defaults.string(forKey: Self.typeNamedFrameShapes[1]) == "x")
         }
         try withSuite { defaults, suite in
             for key in Self.currentFrameKeys + Self.liveKeys { defaults.set("kept", forKey: key) }

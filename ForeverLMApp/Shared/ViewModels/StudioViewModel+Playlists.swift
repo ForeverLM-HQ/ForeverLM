@@ -1092,8 +1092,11 @@ extension StudioViewModel {
                       let noteIdx = articles.firstIndex(where: { $0.id == noteMatch.id }) else { continue }
 
                 let groupId = articles[lectureIdx].id
-                articles[lectureIdx].lectureGroupId = groupId
-                articles[noteIdx].lectureGroupId = groupId
+                // Both rows in one write.
+                batchArticles { rows in
+                    rows[lectureIdx].lectureGroupId = groupId
+                    rows[noteIdx].lectureGroupId = groupId
+                }
                 if let lecture = courseLectures(for: courseName).first(where: { lecture in
                     courseLectureItems(for: lecture.id).contains { $0.sourceId == articles[lectureIdx].id }
                 }) {
@@ -1145,13 +1148,18 @@ extension StudioViewModel {
                       courseLectureItems(for: lecture.id).contains { $0.sourceId == video.id }
                   }) else { continue }
 
-            if let noteIndex = articles.firstIndex(where: { $0.id == note.id }) {
-                articles[noteIndex].lectureGroupId = video.id
-                matchedArticles.append(articles[noteIndex])
-            }
-            if let videoIndex = articles.firstIndex(where: { $0.id == video.id }) {
-                articles[videoIndex].lectureGroupId = video.id
-                matchedArticles.append(articles[videoIndex])
+            // Both rows in one write.
+            matchedArticles += batchArticles { rows in
+                var paired: [StudioArticle] = []
+                if let noteIndex = rows.firstIndex(where: { $0.id == note.id }) {
+                    rows[noteIndex].lectureGroupId = video.id
+                    paired.append(rows[noteIndex])
+                }
+                if let videoIndex = rows.firstIndex(where: { $0.id == video.id }) {
+                    rows[videoIndex].lectureGroupId = video.id
+                    paired.append(rows[videoIndex])
+                }
+                return paired
             }
             await moveArticle(note.id, toLecture: videoLecture.id, inCourse: courseName)
             matchCount += 1

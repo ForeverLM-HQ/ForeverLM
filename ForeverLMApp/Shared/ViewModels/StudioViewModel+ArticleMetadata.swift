@@ -219,10 +219,13 @@ extension StudioViewModel {
             .map { ($0.id, $0.parentGroup) })
         bookTitles[groupName] = value
 
-        for idx in articles.indices where ids.contains(articles[idx].id) {
-            articles[idx].parentGroup = groupName
-            if articles[idx].title.hasPrefix(oldTitle) {
-                articles[idx].title = value + articles[idx].title.dropFirst(oldTitle.count)
+        // One `articles` write for every chapter.
+        batchArticles { rows in
+            for idx in rows.indices where ids.contains(rows[idx].id) {
+                rows[idx].parentGroup = groupName
+                if rows[idx].title.hasPrefix(oldTitle) {
+                    rows[idx].title = value + rows[idx].title.dropFirst(oldTitle.count)
+                }
             }
         }
 
@@ -238,12 +241,14 @@ extension StudioViewModel {
         } catch {
             logger.error("Failed to rename book: \(error.localizedDescription)")
             bookTitles[groupName] = oldTitle
-            for idx in articles.indices where ids.contains(articles[idx].id) {
-                if let oldParentGroup = oldParentGroups[articles[idx].id] {
-                    articles[idx].parentGroup = oldParentGroup
-                }
-                if articles[idx].title.hasPrefix(value) {
-                    articles[idx].title = oldTitle + articles[idx].title.dropFirst(value.count)
+            batchArticles { rows in
+                for idx in rows.indices where ids.contains(rows[idx].id) {
+                    if let oldParentGroup = oldParentGroups[rows[idx].id] {
+                        rows[idx].parentGroup = oldParentGroup
+                    }
+                    if rows[idx].title.hasPrefix(value) {
+                        rows[idx].title = oldTitle + rows[idx].title.dropFirst(value.count)
+                    }
                 }
             }
             errorMessage = error.localizedDescription

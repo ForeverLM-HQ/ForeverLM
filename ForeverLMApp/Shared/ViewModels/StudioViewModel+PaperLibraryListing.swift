@@ -276,14 +276,19 @@ extension StudioViewModel {
         didResolveSuppressedDuplicatePapers = true
         let ids = suppressedDuplicatePaperIDs()
         guard !ids.isEmpty else { return }
+        var hiddenIDs = Set<String>()
         for id in ids {
             do {
                 try await storage.setSourceHidden(id, hidden: true)
-                if let idx = articles.firstIndex(where: { $0.id == id }) {
-                    articles[idx].isHidden = true
-                }
+                hiddenIDs.insert(id)
             } catch {
                 logger.error("Could not hide duplicate paper \(id): \(error.localizedDescription)")
+            }
+        }
+        // One `articles` write for every paper hidden.
+        batchArticles { rows in
+            for idx in rows.indices where hiddenIDs.contains(rows[idx].id) {
+                rows[idx].isHidden = true
             }
         }
         logger.info("Hid \(ids.count) duplicate papers the sidebar was suppressing")

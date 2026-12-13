@@ -531,14 +531,18 @@ extension StudioViewModel {
 
         let classifications = await aiService.batchClassifySourceTypeMap(items: candidates, config: config)
 
-        for candidate in candidates {
-            let idx = candidate.index
-            guard idx < articles.count else { continue }
-            if let classified = classifications[idx] {
-                Self.applyClassifiedSourceType(classified, to: &articles[idx])
-                logger.info("Classified as \(self.articles[idx].sourceType.rawValue): \(self.articles[idx].title)")
-            } else if articles[idx].sourceType == .unclassified {
-                articles[idx].sourceType = .article
+        // One write for the whole run: each `articles` write re-indexes the library.
+        batchArticles { rows in
+            for candidate in candidates {
+                let idx = candidate.index
+                guard idx < rows.count else { continue }
+                if let classified = classifications[idx] {
+                    Self.applyClassifiedSourceType(classified, to: &rows[idx])
+                    let row = rows[idx]
+                    logger.info("Classified as \(row.sourceType.rawValue): \(row.title)")
+                } else if rows[idx].sourceType == .unclassified {
+                    rows[idx].sourceType = .article
+                }
             }
         }
 
@@ -565,18 +569,23 @@ extension StudioViewModel {
     /// comfort: it scans in-memory `articles`, so archived sources were never
     /// reachable and stayed mislabeled regardless.
     func repairMisclassifiedBookSources() async {
-        var repaired: [StudioArticle] = []
-        for idx in articles.indices {
-            guard articles[idx].sourceType == .book else { continue }
-            guard Self.looksLikeScholarlyPaper(url: articles[idx].url) else { continue }
+        // One write for the whole run: each `articles` write re-indexes the library.
+        let repaired: [StudioArticle] = batchArticles { rows in
+            var changed: [StudioArticle] = []
+            for idx in rows.indices {
+                guard rows[idx].sourceType == .book else { continue }
+                guard Self.looksLikeScholarlyPaper(url: rows[idx].url) else { continue }
 
-            articles[idx].sourceType = .paper
-            articles[idx].prepareForPaperMetadataExtraction()
-            if articles[idx].parentGroup == articles[idx].id {
-                articles[idx].parentGroup = nil
+                rows[idx].sourceType = .paper
+                rows[idx].prepareForPaperMetadataExtraction()
+                if rows[idx].parentGroup == rows[idx].id {
+                    rows[idx].parentGroup = nil
+                }
+                let row = rows[idx]
+                changed.append(row)
+                logger.info("Reclassified mislabeled book as paper: \(row.title)")
             }
-            repaired.append(articles[idx])
-            logger.info("Reclassified mislabeled book as paper: \(self.articles[idx].title)")
+            return changed
         }
         guard !repaired.isEmpty else { return }
         do {
@@ -1888,19 +1897,21 @@ extension StudioViewModel {
         let gate = identity ?? PaperPDFIdentityGate(article: original)
         for (attempt, alternative) in alternatives.enumerated() {
             guard let idx2 = articles.firstIndex(where: { $0.id == articleId }) else { return true }
-            articles[idx2] = original
+            // Built on a copy so the row lands in one `articles` write.
+            var candidate = original
             // What an earlier candidate saved goes too (`SourceEdits`).
-            if attempt > 0 { articles[idx2].edits.noteAll() }
-            articles[idx2].url = alternative.replacementURL
-            articles[idx2].domain = alternative.sourceName
-            articles[idx2].content = nil
-            articles[idx2].wordCount = nil
-            articles[idx2].localFilePath = nil
-            articles[idx2].isPaywalled = false
-            articles[idx2].errorMessage = nil
+            if attempt > 0 { candidate.edits.noteAll() }
+            candidate.url = alternative.replacementURL
+            candidate.domain = alternative.sourceName
+            candidate.content = nil
+            candidate.wordCount = nil
+            candidate.localFilePath = nil
+            candidate.isPaywalled = false
+            candidate.errorMessage = nil
             if userInitiated {
-                articles[idx2].state = .fetching
+                candidate.state = .fetching
             }
+            articles[idx2] = candidate
             logger.info("Trying paper OA candidate: \(oldURL) → \(alternative.replacementURL)")
 
             let result = await download(gate)
@@ -1915,11 +1926,12 @@ extension StudioViewModel {
         }
 
         guard let idx3 = articles.firstIndex(where: { $0.id == articleId }) else { return true }
-        articles[idx3] = original
         // A candidate's own steps may have saved its address or state on the
         // row; putting the original back changes them again, and a save writes
         // only what its copy changed (`SourceEdits`).
-        articles[idx3].edits.noteAll()
+        var restored = original
+        restored.edits.noteAll()
+        articles[idx3] = restored
         if markFailure {
             var failed = articles[idx3]
             failed.state = .error
@@ -2327,8 +2339,10 @@ extension StudioViewModel {
                 hiddenPodcastShows.remove(trimmed)
                 let revealedIDs = Set(revealed)
                 hiddenPodcastEpisodeIDs.subtract(revealedIDs)
-                for index in articles.indices where revealedIDs.contains(articles[index].id) {
-                    articles[index].isHidden = false
+                batchArticles { rows in
+                    for index in rows.indices where revealedIDs.contains(rows[index].id) {
+                        rows[index].isHidden = false
+                    }
                 }
             }
             if !silently {
@@ -2370,8 +2384,10 @@ extension StudioViewModel {
         guard !revealed.isEmpty else { return }
         let revealedIDs = Set(revealed)
         hiddenPodcastEpisodeIDs.subtract(revealedIDs)
-        for index in articles.indices where revealedIDs.contains(articles[index].id) {
-            articles[index].isHidden = false
+        batchArticles { rows in
+            for index in rows.indices where revealedIDs.contains(rows[index].id) {
+                rows[index].isHidden = false
+            }
         }
         showToast(revealed.count == 1 ? "Unhid 1 episode" : "Unhid \(revealed.count) episodes")
         let needsCover = articles.contains { revealedIDs.contains($0.id) && $0.artworkURL == nil }
@@ -2484,8 +2500,10 @@ extension StudioViewModel {
         do {
             let refreshedSchedule = try await storage.loadScheduledSources()
             let completedIDs = Set(sourceIDs)
-            for index in articles.indices where completedIDs.contains(articles[index].id) && articles[index].readAt == nil {
-                articles[index].readAt = completedAt
+            batchArticles { rows in
+                for index in rows.indices where completedIDs.contains(rows[index].id) && rows[index].readAt == nil {
+                    rows[index].readAt = completedAt
+                }
             }
             scheduledSources = refreshedSchedule
         } catch {
@@ -2778,10 +2796,12 @@ extension StudioViewModel {
     /// mirror that durable state in memory.
     func reflectScheduleCompletionReadState(for sourceIDs: [String]) {
         let now = Date()
-        for sourceID in sourceIDs {
-            guard let index = articles.firstIndex(where: { $0.id == sourceID }),
-                  articles[index].readAt == nil else { continue }
-            articles[index].readAt = now
+        batchArticles { rows in
+            for sourceID in sourceIDs {
+                guard let index = rows.firstIndex(where: { $0.id == sourceID }),
+                      rows[index].readAt == nil else { continue }
+                rows[index].readAt = now
+            }
         }
     }
 
@@ -2828,9 +2848,11 @@ extension StudioViewModel {
             if let id = present.first { await setSourceHidden(id, hidden: true) }
             return
         }
-        for id in present {
-            if let index = articles.firstIndex(where: { $0.id == id }) {
-                articles[index].isHidden = true
+        batchArticles { rows in
+            for id in present {
+                if let index = rows.firstIndex(where: { $0.id == id }) {
+                    rows[index].isHidden = true
+                }
             }
         }
         deselectSourcesInEveryWindow(present)
@@ -2846,9 +2868,11 @@ extension StudioViewModel {
                 written.append(id)
             }
         } catch {
-            for id in present where !written.contains(id) {
-                if let index = articles.firstIndex(where: { $0.id == id }) {
-                    articles[index].isHidden = false
+            batchArticles { rows in
+                for id in present where !written.contains(id) {
+                    if let index = rows.firstIndex(where: { $0.id == id }) {
+                        rows[index].isHidden = false
+                    }
                 }
             }
             errorMessage = error.localizedDescription
@@ -2864,9 +2888,11 @@ extension StudioViewModel {
             if let id = present.first { await setSourceHidden(id, hidden: false) }
             return
         }
-        for id in present {
-            if let index = articles.firstIndex(where: { $0.id == id }) {
-                articles[index].isHidden = false
+        batchArticles { rows in
+            for id in present {
+                if let index = rows.firstIndex(where: { $0.id == id }) {
+                    rows[index].isHidden = false
+                }
             }
         }
         showToast("Unhid \(present.count) sources")
@@ -2877,9 +2903,11 @@ extension StudioViewModel {
                 written.append(id)
             }
         } catch {
-            for id in present where !written.contains(id) {
-                if let index = articles.firstIndex(where: { $0.id == id }) {
-                    articles[index].isHidden = true
+            batchArticles { rows in
+                for id in present where !written.contains(id) {
+                    if let index = rows.firstIndex(where: { $0.id == id }) {
+                        rows[index].isHidden = true
+                    }
                 }
             }
             errorMessage = error.localizedDescription
@@ -2902,9 +2930,11 @@ extension StudioViewModel {
 
         // All chapters flip together, before the per-chapter writes: the book
         // vanishing one row at a time as each write drained looked broken.
-        for id in ids {
-            if let index = articles.firstIndex(where: { $0.id == id }) {
-                articles[index].isHidden = hidden
+        batchArticles { rows in
+            for id in ids {
+                if let index = rows.firstIndex(where: { $0.id == id }) {
+                    rows[index].isHidden = hidden
+                }
             }
         }
         if hidden {
@@ -2923,9 +2953,11 @@ extension StudioViewModel {
                 try await storage.setSourceHidden(id, hidden: hidden)
             }
         } catch {
-            for id in ids {
-                if let index = articles.firstIndex(where: { $0.id == id }) {
-                    articles[index].isHidden = !hidden
+            batchArticles { rows in
+                for id in ids {
+                    if let index = rows.firstIndex(where: { $0.id == id }) {
+                        rows[index].isHidden = !hidden
+                    }
                 }
             }
             errorMessage = error.localizedDescription

@@ -30,23 +30,29 @@ extension StudioViewModel {
 
         // Every selected row disappears with the click; the writes drain
         // behind it. Awaiting the storage actor per source made a multi-select
-        // removal vanish one row at a time.
-        for article in removed {
-            if let index = articles.firstIndex(where: { $0.id == article.id }) {
-                articles[index].isHidden = true
+        // removal vanish one row at a time. One `articles` write for them all.
+        batchArticles { rows in
+            for index in rows.indices where removingIDs.contains(rows[index].id) {
+                rows[index].isHidden = true
             }
         }
         var pendingIDs = Set<String>()
+        var failedIDs = Set<String>()
         for article in removed {
             do {
                 try await storage.setSourceHidden(article.id, hidden: true)
                 pendingIDs.insert(article.id)
             } catch {
-                if let index = articles.firstIndex(where: { $0.id == article.id }) {
-                    articles[index].isHidden = priorHiddenStates[article.id] ?? false
-                }
+                failedIDs.insert(article.id)
                 logger.error("Failed to remove source \(article.id): \(error.localizedDescription)")
                 showToast("Removing “\(article.title)” failed: \(error.localizedDescription)")
+            }
+        }
+        if !failedIDs.isEmpty {
+            batchArticles { rows in
+                for index in rows.indices where failedIDs.contains(rows[index].id) {
+                    rows[index].isHidden = priorHiddenStates[rows[index].id] ?? false
+                }
             }
         }
 
@@ -72,12 +78,15 @@ extension StudioViewModel {
                     let wasHidden = priorHiddenStates[id] ?? false
                     do {
                         try await self.storage.setSourceHidden(id, hidden: wasHidden)
-                        if let index = self.articles.firstIndex(where: { $0.id == id }) {
-                            self.articles[index].isHidden = wasHidden
-                        }
                         restoredIDs.insert(id)
                     } catch {
                         self.logger.error("Failed to undo source removal \(id): \(error.localizedDescription)")
+                    }
+                }
+                // The rows come back together, in one `articles` write.
+                self.batchArticles { rows in
+                    for index in rows.indices where restoredIDs.contains(rows[index].id) {
+                        rows[index].isHidden = priorHiddenStates[rows[index].id] ?? false
                     }
                 }
                 if restoredIDs == pendingIDs {
@@ -90,6 +99,7 @@ extension StudioViewModel {
             commit: { [weak self] in
                 guard let self else { return }
                 var committedIDs = Set<String>()
+                var keptIDs = Set<String>()
                 for article in pendingArticles {
                     do {
                         try await self.storage.dismissSources([article])
@@ -107,14 +117,18 @@ extension StudioViewModel {
                         } catch {
                             self.logger.error("setSourceHidden failed: \(error.localizedDescription, privacy: .public)")
                         }
-                        if let index = self.articles.firstIndex(where: { $0.id == article.id }) {
-                            self.articles[index].isHidden = wasHidden
-                        }
+                        keptIDs.insert(article.id)
                         self.logger.error("Failed to finalize source removal \(article.id): \(error.localizedDescription)")
                         self.showToast("Removing “\(article.title)” failed: \(error.localizedDescription)")
                     }
                 }
-                self.articles.removeAll { committedIDs.contains($0.id) }
+                // Kept rows unhide and committed rows leave in one `articles` write.
+                self.batchArticles { rows in
+                    for index in rows.indices where keptIDs.contains(rows[index].id) {
+                        rows[index].isHidden = priorHiddenStates[rows[index].id] ?? false
+                    }
+                    rows.removeAll { committedIDs.contains($0.id) }
+                }
             }
         )
     }
@@ -197,12 +211,15 @@ extension StudioViewModel {
         for id in ids {
             do {
                 try await storage.setSourceHidden(id, hidden: true)
-                if let index = articles.firstIndex(where: { $0.id == id }) {
-                    articles[index].isHidden = true
-                }
                 hiddenIDs.insert(id)
             } catch {
                 logger.error("Failed to hide book chapter \(id): \(error.localizedDescription)")
+            }
+        }
+        // The chapters hide together, in one `articles` write.
+        batchArticles { rows in
+            for index in rows.indices where hiddenIDs.contains(rows[index].id) {
+                rows[index].isHidden = true
             }
         }
         if hiddenIDs.count != ids.count {
@@ -229,12 +246,14 @@ extension StudioViewModel {
                     let wasHidden = priorHiddenStates[id] ?? false
                     do {
                         try await self.storage.setSourceHidden(id, hidden: wasHidden)
-                        if let index = self.articles.firstIndex(where: { $0.id == id }) {
-                            self.articles[index].isHidden = wasHidden
-                        }
                         restoredIDs.insert(id)
                     } catch {
                         self.logger.error("Failed to undo book removal \(id): \(error.localizedDescription)")
+                    }
+                }
+                self.batchArticles { rows in
+                    for index in rows.indices where restoredIDs.contains(rows[index].id) {
+                        rows[index].isHidden = priorHiddenStates[rows[index].id] ?? false
                     }
                 }
                 if restoredIDs == hiddenIDs {
@@ -270,8 +289,10 @@ extension StudioViewModel {
                         } catch {
                             self.logger.error("setSourceHidden failed: \(error.localizedDescription, privacy: .public)")
                         }
-                        if let index = self.articles.firstIndex(where: { $0.id == id }) {
-                            self.articles[index].isHidden = wasHidden
+                    }
+                    self.batchArticles { rows in
+                        for index in rows.indices where hiddenIDs.contains(rows[index].id) {
+                            rows[index].isHidden = priorHiddenStates[rows[index].id] ?? false
                         }
                     }
                     self.logger.error("Failed to finalize book removal \(groupName): \(error.localizedDescription)")
@@ -346,9 +367,10 @@ extension StudioViewModel {
         do {
             try await storage.updateBookSortOrder(ordering)
             // Update local articles array
-            for (id, index) in ordering {
-                if let idx = articles.firstIndex(where: { $0.id == id }) {
-                    articles[idx].courseSortIndex = index
+            let sortIndexByID = Dictionary(ordering, uniquingKeysWith: { first, _ in first })
+            batchArticles { rows in
+                for idx in rows.indices {
+                    if let index = sortIndexByID[rows[idx].id] { rows[idx].courseSortIndex = index }
                 }
             }
         } catch {
