@@ -32,6 +32,11 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.14 (build 363) — 2026-12-13
+
+**Highlights:**
+- **Mac beta updates use standard app permissions.** This fixes a packaging issue that prevented smaller updates for build 362.
+
 ## 1.1.13 (build 362) — 2026-12-13
 
 **Highlights:**
