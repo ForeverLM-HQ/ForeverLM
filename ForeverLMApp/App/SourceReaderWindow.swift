@@ -60,11 +60,6 @@ struct SourceReaderWindow: View {
         return navigated
     }
 
-    /// Whether the shared speech service is narrating the source on screen.
-    private func isNarrating(_ article: StudioArticle) -> Bool {
-        speech.isNarrating(article.id)
-    }
-
     var body: some View {
         let article = currentArticle
         ZStack(alignment: .bottomTrailing) {
@@ -323,6 +318,12 @@ struct SourceReaderWindow: View {
         .toolbar {
             readerWindowToolbar(for: displayedArticle)
         }
+        // Detached readers have no strip. Keep the same corner and player.
+        .overlay(alignment: .bottomLeading) {
+            ReaderListeningButton(speech: speech, articles: [displayedArticle])
+                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 7))
+                .padding(12)
+        }
         .onChange(of: article.id) { _, _ in
             findState.resetForDocumentChange()
             navigatedChapterID = nil
@@ -344,9 +345,6 @@ struct SourceReaderWindow: View {
                 kind: vm.automaticActivityKind(for: displayedArticle)
             )
         }
-        // A narration Listen made, landing while this window still shows its
-        // source, plays; Listen is off the toolbar once it is no longer being
-        // made, so nothing there is mounted to take it.
         .onChange(of: speech.madeNarrationSourceID) { _, sourceID in
             guard sourceID == displayedArticle.id else { return }
             speech.takeMadeNarration(displayedArticle)
@@ -425,11 +423,8 @@ struct SourceReaderWindow: View {
                 )
             }
         }
-        // Quiet chrome (docs/ui-design.md): navigation, Add to
-        // Sources, Listen while it prepares or plays, and the ⋯, which holds
-        // Listen and Contents the rest of the time.
         ToolbarItemGroup(placement: .primaryAction) {
-            if !isNarrating(article) && showsBrowserNavigation(article) {
+            if showsBrowserNavigation(article) {
                 ReaderNavigationButton(
                     systemImage: "chevron.left",
                     help: "Go back",
@@ -458,29 +453,7 @@ struct SourceReaderWindow: View {
                 }
             }
 
-            // Transport only once playback owns this source. While preparation
-            // runs, `ArticleSpeechControls` is what acknowledges the click, with
-            // a spinner, the current step, and a cancel — three disabled
-            // transport buttons in its place read as a dead click. Idle, it
-            // draws nothing: Listen is the ⋯ menu's.
-            if speech.activeArticleID == article.id {
-                ArticleSpeechTransportControls(speech: speech)
-            } else {
-                ArticleSpeechControls(
-                    speech: speech,
-                    article: article,
-                    showsTitle: false,
-                    showsListenWhenIdle: false
-                )
-            }
-
             readerOverflowMenu(for: article)
-        }
-
-        if isNarrating(displayedArticle), speech.showsToolbarProgress {
-            ToolbarItem(placement: .status) {
-                ArticleSpeechToolbarProgress(speech: speech)
-            }
         }
     }
 
@@ -562,10 +535,6 @@ struct SourceReaderWindow: View {
     /// primary interface.
     private func readerOverflowMenu(for article: StudioArticle) -> some View {
         Menu {
-            // The source's own actions first, in the docked Reader's order;
-            // Listen and Contents are menu items here, not toolbar buttons
-            // (Quiet chrome, docs/ui-design.md).
-            ArticleSpeechListenMenuItem(speech: speech, article: article)
             RealtimeVoiceMenuItems(article: article, notebookID: nil)
             ExplainerMenuItems(article: article)
             ReaderLevelsMenuItem(article: article, state: readerPanels.levels)
@@ -627,23 +596,7 @@ struct SourceReaderWindow: View {
 
             Divider()
 
-            if isNarrating(article) {
-                Button {
-                    speech.stop()
-                } label: {
-                    Label("Stop Listening", systemImage: "stop.fill")
-                }
-
-                Button {
-                    TextToSpeechSettingsNavigation.open()
-                } label: {
-                    Label("Text to Speech Settings", systemImage: "gearshape")
-                }
-
-                ArticleSpeechListeningOverflowItems(speech: speech, sourceID: article.id)
-
-                Divider()
-            } else {
+            if speech.preparingArticleID != article.id {
                 ArticleSpeechCacheDeleteMenuItem(sourceID: article.id, speech: speech)
             }
 

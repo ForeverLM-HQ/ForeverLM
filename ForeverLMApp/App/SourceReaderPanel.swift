@@ -201,13 +201,6 @@ struct SourceReaderPanel: View {
         return vm.readerNavigationRevision(for: article.id)
     }
 
-    /// Whether the shared speech service is narrating the source this panel shows.
-    /// Anything else — audio a pop-out window drives, or a chapter the listener has
-    /// since navigated away from — is not this reader's to display or control.
-    private func isNarrating(_ article: StudioArticle) -> Bool {
-        speech.isNarrating(article.id)
-    }
-
     private func isSameBookChapterSwitch(from oldId: String?, to newId: String?) -> Bool {
         guard let chapters = sameBookChapters(from: oldId, to: newId) else { return false }
         // Cached-only: this runs from .onChange on the main actor, where a cold
@@ -424,6 +417,10 @@ struct SourceReaderPanel: View {
                 .onChange(of: youtubeWatchPageURL) { _, pageURL in
                     followWatchPageToSavedVideo(pageURL, from: article)
                 }
+                .onChange(of: speech.madeNarrationSourceID) { _, sourceID in
+                    guard let sourceID, sourceID == readerSourceIDOnScreen else { return }
+                    speech.takeMadeNarration(article)
+                }
                 .onChange(of: speech.finishedListeningArticleID) { _, finishedID in
                     guard let finishedID,
                           let finished = vm.articles.first(where: { $0.id == finishedID }),
@@ -630,7 +627,6 @@ struct SourceReaderPanel: View {
             )
         } actions: { density in
             SourceReaderToolbarActions(
-                speech: speech,
                 density: density,
                 article: article,
                 isSavedSource: !isDisplayingExternalPage,
@@ -665,7 +661,7 @@ struct SourceReaderPanel: View {
         )
         // Every control on this row is a titlebar-band control, not a SwiftUI
         // `Button`: in the band a `Button` neither hovers nor clicks. Shared
-        // controls (Listen, Cards to check) read this to pick the right one.
+        // controls (Cards to check) read this to pick the right one.
         .environment(\.studioTitlebarBandControls, true)
         .task(id: "\(article.id)#\(vm.readerWalkthroughRevision)#\(isDisplayingExternalPage)") {
             guard !isDisplayingExternalPage, PaperWalkthroughGeneratorService.canPlayWalkthrough(article) else {
@@ -947,10 +943,6 @@ struct SourceReaderPanel: View {
     private func readerOverflowMenuItems(for article: StudioArticle) -> some View {
         let isSavedSource = !isDisplayingExternalPage
         return Group {
-            // What the bar carried until Quiet chrome, first and together.
-            // Each comes back to the bar only while it is under way: Listen
-            // preparing or playing, a walk or cards being written, cards
-            // waiting to be checked.
             if isSavedSource {
                 ArticleSpeechListenMenuItem(speech: speech, article: article)
                 RealtimeVoiceMenuItems(article: article, notebookID: windowState.notebook?.notebookID)
@@ -1082,23 +1074,7 @@ struct SourceReaderPanel: View {
                 }
             }
 
-            if isSavedSource && isNarrating(article) {
-                Divider()
-
-                Button {
-                    speech.stop()
-                } label: {
-                    Label("Stop Listening", systemImage: "stop.fill")
-                }
-
-                Button {
-                    TextToSpeechSettingsNavigation.open()
-                } label: {
-                    Label("Text to Speech Settings", systemImage: "gearshape")
-                }
-
-                ArticleSpeechListeningOverflowItems(speech: speech, sourceID: article.id)
-            } else if isSavedSource {
+            if isSavedSource && speech.preparingArticleID != article.id {
                 ArticleSpeechCacheDeleteMenuItem(sourceID: article.id, speech: speech)
             }
         }

@@ -16,30 +16,27 @@ extension ArticleSpeechService {
     /// has it plays it. A run already being made in the background (the
     /// source's Generate Audio, an assistant's queue) is waited for.
     ///
-    /// The Reader's control knows whether the narration is there and says so
-    /// in `hasNarration`; a caller that does not (a context menu) leaves it
-    /// nil and the check runs off the main actor first.
-    func listen(to article: StudioArticle, hasNarration: Bool? = nil) {
-        guard let hasNarration else {
-            let sourceID = article.id
-            Task { [weak self] in
-                let found = await Task.detached(priority: .userInitiated) {
-                    ArticleSpeechAudioCache.hasCachedAudio(sourceID: sourceID)
-                }.value
-                self?.listen(to: article, hasNarration: found)
-            }
+    /// Only a background run needs the extra cache probe. Otherwise both
+    /// cached and new audio start with the same immediate preparation state.
+    func listen(to article: StudioArticle) {
+        let sourceID = article.id
+        guard isMakingNarration(sourceID) else {
+            startTextToSpeech(article: article)
             return
         }
-        let state = SourceNarrationState(
-            hasNarration: hasNarration,
-            isMaking: isMakingNarration(article.id),
-            progress: backgroundGenerationProgress[article.id]
-        )
-        switch state.listenAction() {
-        case .play:
-            startTextToSpeech(article: article)
-        case .wait:
-            break
+        Task { [weak self] in
+            let found = await Task.detached(priority: .userInitiated) {
+                ArticleSpeechAudioCache.hasCachedAudio(sourceID: sourceID)
+            }.value
+            guard let self else { return }
+            let state = SourceNarrationState(
+                hasNarration: found,
+                isMaking: self.isMakingNarration(sourceID),
+                progress: self.backgroundGenerationProgress[sourceID]
+            )
+            if state.listenAction() == .play {
+                self.startTextToSpeech(article: article)
+            }
         }
     }
 

@@ -144,266 +144,6 @@ enum ArticleSpeechCacheDeletion {
     }
 }
 
-struct ArticleSpeechCancelGenerationButton: View {
-    @ObservedObject var speech: ArticleSpeechService
-    var onCancel: (() -> Void)? = nil
-    /// Shown while local UI is preparing text-to-speech before generation state is published.
-    var forceVisible = false
-
-    private var isVisible: Bool {
-        forceVisible || speech.isGeneratingAudio || speech.isWaitingForFirstChunk
-    }
-
-    var body: some View {
-        if isVisible {
-            ReaderToolbarButton(
-                help: "Cancel audio generation",
-                controlSize: 22,
-                washInset: 3
-            ) {
-                speech.stop()
-                onCancel?()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-}
-
-struct ArticleSpeechControls: View {
-    @ObservedObject var speech: ArticleSpeechService
-    @ObservedObject private var audioQueue = SourceAudioGenerationQueue.shared
-    let article: StudioArticle
-    var showsTitle = true
-    /// Compact reader toolbars retain the preparation spinner and stop action
-    /// but move the potentially long status string out of the constrained row.
-    var showsPreparationStatus = true
-    /// False on the Reader's bars, where Listen is state, not a command
-    /// (Quiet chrome, docs/ui-design.md): the control draws
-    /// nothing until Listen is preparing, making a narration or playing, and
-    /// the ⋯ menu's `ArticleSpeechListenMenuItem` starts it. A host that hides
-    /// it plays a narration that lands while it is hidden itself
-    /// (`ArticleSpeechService.takeMadeNarration`), since nothing here is
-    /// mounted to take it.
-    var showsListenWhenIdle = true
-
-    /// Whether the source's narration is there, read off the main actor on
-    /// appearing and whenever the audio cache says it changed.
-    @State private var hasNarration = false
-
-    private var isActive: Bool {
-        speech.activeArticleID == article.id
-    }
-
-    /// Making covers every way a narration gets started: this control's
-    /// Listen, the source's Generate Audio, an assistant's queue.
-    private var narrationState: SourceNarrationState {
-        SourceNarrationState(
-            hasNarration: hasNarration,
-            isMaking: speech.isMakingNarration(article.id)
-                || audioQueue.activeSourceIDs.contains(article.id),
-            progress: speech.backgroundGenerationProgress[article.id]
-        )
-    }
-
-    var body: some View {
-        Group {
-            if ArticleSpeechContent.canAttemptRead(article),
-               showsListenWhenIdle || speech.hasListeningUnderWay(for: article.id) {
-                HStack(spacing: 4) {
-                    if speech.preparingArticleID == article.id || (isActive && speech.isWaitingForFirstChunk) {
-                        ProgressView()
-                            .controlSize(.small)
-                            .frame(width: 16, height: 16)
-                        if showsPreparationStatus {
-                            Text(speech.preparationStatus ?? "Preparing audio…")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
-                                .accessibilityIdentifier("reader.listenPreparing")
-                        }
-                        ArticleSpeechCancelGenerationButton(speech: speech, forceVisible: true)
-                    } else if !isActive, narrationState.isMaking {
-                        makingNarration
-                    } else if showsTitle {
-                        Button(action: toggleListening) { menuLabel }
-                            .buttonStyle(.hoverWash(inset: -3))
-                            .help(listenHelp)
-                            .accessibilityLabel(listenHelp)
-                    } else {
-                        // The icon-only form otherwise announces its SF
-                        // Symbol, "Volume High", to VoiceOver and to
-                        // anything driving the app by accessibility name;
-                        // `help` doubles as its accessibility label.
-                        ReaderToolbarButton(
-                            help: listenHelp,
-                            accessibilityIdentifier: "reader.listen",
-                            action: toggleListening
-                        ) {
-                            menuLabel
-                        }
-                    }
-                }
-            }
-        }
-        .task(id: article.id) { await refreshNarration() }
-        .onReceive(NotificationCenter.default.publisher(for: ArticleSpeechAudioCache.statusDidChangeNotification)) { notification in
-            guard notification.object as? String == article.id else { return }
-            Task { await refreshNarration() }
-        }
-        // A narration Listen made lands while this control still shows its
-        // source: Listen has turned into Play, and it starts at once, unless
-        // the learner has since put something else on.
-        .onChange(of: speech.madeNarrationSourceID) { _, sourceID in
-            guard sourceID == article.id, speech.takeMadeNarration(article) else { return }
-            hasNarration = true
-        }
-    }
-
-    /// "Making narration, this takes a while", how far it has got, and Stop.
-    /// What Listen shows in place of a live player: the narration is made in
-    /// the background and keeps going if the learner leaves.
-    private var makingNarration: some View {
-        let state = narrationState
-        return HStack(spacing: 4) {
-            Group {
-                if let fraction = state.fraction {
-                    ProgressView(value: fraction)
-                        .progressViewStyle(.circular)
-                } else {
-                    ProgressView()
-                }
-            }
-            .controlSize(.small)
-            .frame(width: 16, height: 16)
-            if showsPreparationStatus, let line = state.statusLine(stage: speech.narrationStages[article.id]) {
-                Text(line)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    // Selectable text cannot carry its own AX label on macOS; see
-                    // AGENTS.md, "Text that speaks for itself".
-                    .textSelection(.disabled)
-                    .accessibilityLabel(SourceNarrationState.makingLine)
-                    .accessibilityValue(state.fraction.map { "\(Int(($0 * 100).rounded())) percent" } ?? "")
-                    .accessibilityIdentifier("reader.narrationMaking")
-            }
-            ReaderToolbarButton(
-                help: "Stop making the narration",
-                accessibilityLabel: "Stop making narration",
-                accessibilityIdentifier: "reader.narrationStop",
-                controlSize: 22,
-                washInset: 3
-            ) {
-                speech.stopMakingNarration(sourceID: article.id)
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.caption2.weight(.semibold))
-                    .foregroundStyle(.secondary)
-            }
-        }
-        // A group of its own: on a plain container the help replaced the
-        // Stop button's.
-        .accessibilityElement(children: .contain)
-        .help(state.statusLine(stage: speech.narrationStages[article.id]).map { "\($0). \(SourceNarrationState.makingHelp)" }
-              ?? SourceNarrationState.makingHelp)
-    }
-
-    private var listenHelp: String {
-        if isActive {
-            return speech.isPaused ? "Resume listening" : "Pause listening"
-        }
-        switch narrationState.listenAction() {
-        case .play: return hasNarration ? "Play the narration" : "Listen to this source"
-        case .wait: return SourceNarrationState.makingHelp
-        }
-    }
-
-    private func toggleListening() {
-        if isActive {
-            speech.pauseOrResume()
-        } else {
-            speech.listen(to: article, hasNarration: hasNarration)
-        }
-    }
-
-    private func refreshNarration() async {
-        let sourceID = article.id
-        let found = await Task.detached(priority: .userInitiated) {
-            ArticleSpeechAudioCache.hasCachedAudio(sourceID: sourceID)
-        }.value
-        guard !Task.isCancelled else { return }
-        hasNarration = found
-    }
-
-    @ViewBuilder
-    private var menuLabel: some View {
-        let playsNarration = !isActive && hasNarration
-        let filled = isActive && !speech.isPaused
-        if showsTitle {
-            Label(
-                isActive ? "Listening" : (hasNarration ? "Play" : "Listen"),
-                systemImage: playsNarration ? "play.fill" : (filled ? "speaker.wave.2.fill" : "speaker.wave.2")
-            )
-                .labelStyle(.titleAndIcon)
-                .font(.caption)
-        } else {
-            Image(systemName: playsNarration ? "play.fill" : (filled ? "speaker.wave.2.fill" : "speaker.wave.2"))
-        }
-    }
-}
-
-struct ArticleSpeechTransportControls: View {
-    @ObservedObject var speech: ArticleSpeechService
-
-    var body: some View {
-        Button {
-            speech.skipBackward()
-        } label: {
-            Image(systemName: "gobackward.15")
-        }
-        .buttonStyle(.hoverWash(inset: -3))
-        .disabled(!speech.canSeek)
-        .help("Back 15 seconds")
-
-        Button {
-            speech.pauseOrResume()
-        } label: {
-            if speech.isWaitingForFirstChunk {
-                ProgressView()
-                    .controlSize(.small)
-                    .frame(width: 16, height: 16)
-            } else {
-                Image(systemName: speech.isPaused ? "play.fill" : "pause.fill")
-            }
-        }
-        .buttonStyle(.hoverWash(inset: -3))
-        .disabled(!speech.isPlaying || speech.isWaitingForFirstChunk)
-        .help(speech.isPaused ? "Resume text to speech" : "Pause text to speech")
-
-        Button {
-            speech.skipForward()
-        } label: {
-            Image(systemName: "goforward.15")
-        }
-        .buttonStyle(.hoverWash(inset: -3))
-        .disabled(!speech.canSeek)
-        .help("Forward 15 seconds")
-
-        Button {
-            speech.cycleSpeed()
-        } label: {
-            Text(MacArticleSpeechSpeed.label(for: speech.speed))
-                .font(.caption.monospacedDigit())
-                .frame(minWidth: 30)
-        }
-        .buttonStyle(.hoverWash(inset: -3))
-        .help("Playback speed")
-    }
-}
-
 /// What the strip's Listening icon says on hover and to VoiceOver: what the
 /// audio is doing, then the source's title.
 enum StudioListeningLine {
@@ -416,47 +156,200 @@ enum StudioListeningLine {
     }
 }
 
-/// The strip's icon while a source is narrated or being prepared for it, and
-/// the player it opens (product owner, 2026-11-27, of the bar along the foot
-/// of both his windows: "maybe it should just be here in the bottom left; as
-/// something that i can click and then see more details for"). Listening is
-/// the app's, not one window's, so every window's strip carries the icon, as
-/// it carries the bell: one small icon each, where the bar was a whole second
-/// player in every window. The Reader's toolbar keeps its own Listen control.
+/// The player belongs to the whole app. A new narration, however, can only
+/// come from a saved source visible in the window where Listen was clicked.
+struct StudioListeningOptions {
+    struct Choice: Identifiable {
+        enum State { case ready, making, waitingForText }
+        let article: StudioArticle
+        let state: State
+        var id: String { article.id }
+    }
+
+    let playingID: String?
+    let choices: [Choice]
+
+    init(articles: [StudioArticle], playingID: String?, isMaking: (String) -> Bool) {
+        self.playingID = playingID
+        choices = articles.compactMap { article in
+            guard article.id != playingID else { return nil }
+            if ArticleSpeechContent.canAttemptRead(article) {
+                return Choice(article: article, state: isMaking(article.id) ? .making : .ready)
+            }
+            guard article.sourceType == .paper, article.cachedHasUsablePDF else { return nil }
+            return Choice(article: article, state: .waitingForText)
+        }
+    }
+
+    @MainActor
+    init(articles: [StudioArticle], speech: ArticleSpeechService, queue: SourceAudioGenerationQueue) {
+        self.init(articles: articles, playingID: speech.narratingArticleID) { id in
+            speech.isMakingNarration(id) || queue.item(for: id)?.status.isActive == true
+        }
+    }
+
+    var isVisible: Bool { playingID != nil || !choices.isEmpty }
+
+    /// A single click starts an unambiguous source. Never interrupt another
+    /// session (including a paused one), or guess between two open readers.
+    var startOnClick: StudioArticle? {
+        guard playingID == nil, choices.count == 1, choices[0].state == .ready else { return nil }
+        return choices[0].article
+    }
+}
+
+/// The strip stays put when the sidebar folds. Use the readers' own record
+/// of what is visible, including side readers but excluding tabs behind others.
 struct StudioListeningButton: View {
     @Environment(StudioViewModel.self) private var vm
-    @ObservedObject private var speech = ArticleSpeechService.shared
+    @Environment(StudioWindowState.self) private var windowState
+
+    var body: some View {
+        let articles = windowState.readerSourceIDsOnScreen.compactMap { vm.articlesById[$0] }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        ReaderListeningButton(speech: .shared, articles: articles)
+    }
+}
+
+/// One speaker for both Listen and the player. Keeping the same button
+/// mounted through preparation, playback and pause keeps the popover anchored.
+struct ReaderListeningButton: View {
+    @Environment(StudioViewModel.self) private var vm
+    @ObservedObject var speech: ArticleSpeechService
+    let articles: [StudioArticle]
+    @ObservedObject private var audioQueue = SourceAudioGenerationQueue.shared
     @State private var isShowingPlayer = false
 
     var body: some View {
-        if speech.isVisible, let sourceID = speech.narratingArticleID {
-            let line = StudioListeningLine.text(
-                title: speech.nowPlayingTitle,
-                preparationStatus: speech.preparationStatus,
-                isPreparing: speech.preparingArticleID != nil,
-                isPaused: speech.isPaused
-            )
+        let options = StudioListeningOptions(articles: articles, speech: speech, queue: audioQueue)
+        if options.isVisible {
+            let line = label(for: options)
             Button {
+                if !isShowingPlayer, let article = options.startOnClick {
+                    speech.listen(to: article)
+                }
                 isShowingPlayer.toggle()
             } label: {
-                RailGlyph(systemImage: speech.isPaused ? "speaker" : "speaker.wave.2")
-                    .contentShape(Rectangle())
+                RailGlyph(
+                    systemImage: speech.isPaused ? "speaker" : "speaker.wave.2",
+                    isSelected: options.playingID != nil || isShowingPlayer
+                )
+                .contentShape(Rectangle())
             }
             .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
-            .railTooltip(line)
+            // A quick click can beat the delayed tooltip. Keep it off the player.
+            .railTooltip(isShowingPlayer ? "" : line)
             .accessibilityLabel(line)
-            .accessibilityHint("Shows the player")
+            .accessibilityHint(options.startOnClick == nil ? "Shows the player" : "Starts listening and shows the player")
             .accessibilityIdentifier("rail.listening")
             .popover(isPresented: $isShowingPlayer, arrowEdge: .trailing) {
-                StudioAudiobookPlayer(
-                    speech: speech,
-                    sourceID: sourceID,
-                    afterOpeningSource: { isShowingPlayer = false }
-                )
+                VStack(spacing: 0) {
+                    if let sourceID = options.playingID {
+                        StudioAudiobookPlayer(
+                            speech: speech,
+                            sourceID: sourceID,
+                            afterOpeningSource: { isShowingPlayer = false }
+                        )
+                    }
+                    if !options.choices.isEmpty {
+                        if options.playingID != nil { Divider() }
+                        VStack(alignment: .leading, spacing: 4) {
+                            ForEach(options.choices) { choice in
+                                sourceRow(choice)
+                            }
+                        }
+                        .padding(12)
+                    }
+                }
                 .frame(width: 340)
                 .environment(vm)
             }
+            .onChange(of: options.playingID) { _, id in
+                if id == nil { isShowingPlayer = false }
+            }
+            .onDisappear { isShowingPlayer = false }
             .transition(.opacity)
+        }
+    }
+
+    private func label(for options: StudioListeningOptions) -> String {
+        if options.playingID != nil {
+            return StudioListeningLine.text(
+                title: speech.nowPlayingTitle,
+                preparationStatus: speech.preparationStatus,
+                isPreparing: speech.preparingArticleID != nil || speech.isWaitingForFirstChunk,
+                isPaused: speech.isPaused
+            )
+        }
+        guard options.choices.count == 1, let choice = options.choices.first else {
+            return "Choose a source to listen to"
+        }
+        switch choice.state {
+        case .ready: return "Listen · \(vm.standaloneTitle(for: choice.article))"
+        case .waitingForText: return "Listen (text not ready)"
+        case .making: return narrationStatus(for: choice.id)
+        }
+    }
+
+    private func narrationState(for sourceID: String) -> SourceNarrationState {
+        SourceNarrationState(
+            hasNarration: false,
+            isMaking: true,
+            progress: speech.backgroundGenerationProgress[sourceID]
+        )
+    }
+
+    private func narrationStatus(for sourceID: String) -> String {
+        narrationState(for: sourceID).statusLine(stage: speech.narrationStages[sourceID])
+            ?? SourceNarrationState.makingLine
+    }
+
+    @ViewBuilder
+    private func sourceRow(_ choice: StudioListeningOptions.Choice) -> some View {
+        let title = vm.standaloneTitle(for: choice.article)
+        if choice.state == .making {
+            HStack {
+                ProgressView(value: narrationState(for: choice.id).fraction)
+                    .progressViewStyle(.circular)
+                    .controlSize(.small)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title)
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(narrationStatus(for: choice.id))
+                        .font(.caption.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("reader.narrationMaking")
+                }
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .help(SourceNarrationState.makingHelp)
+                Button {
+                    speech.stopMakingNarration(sourceID: choice.id)
+                } label: {
+                    Image(systemName: "xmark").frame(width: 24, height: 24).contentShape(Rectangle())
+                }
+                .buttonStyle(.hoverWash)
+                .help("Stop making narration")
+                .accessibilityLabel("Stop making narration")
+                .accessibilityIdentifier("reader.narrationStop")
+            }
+        } else {
+            Button {
+                speech.listen(to: choice.article)
+            } label: {
+                HStack {
+                    Image(systemName: "speaker.wave.2")
+                    Text(choice.state == .ready ? "Listen · \(title)" : "Text not ready · \(title)")
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(6)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.hoverWash)
+            .disabled(choice.state == .waitingForText)
         }
     }
 }
@@ -587,11 +480,8 @@ struct StudioAudiobookPlayer: View {
 
 /// The popover's player, laid out as a Now Playing card: the title (which
 /// opens the source) with Settings and Stop beside it, a full-width scrubber,
-/// then one row of plain buttons — speed, transport, sleep timer. Nothing in
-/// it opens a menu (product owner, 2026-11-28, of the ⋯ menu holding a Sleep
-/// Timer submenu: "not with these nested buttons"; "the sleep timer can just
-/// be a regular button"). The Reader's toolbar keeps the sections list and
-/// Delete Cached Audio.
+/// then one row of plain buttons — speed, transport, sleep timer.
+/// The title row also opens a paper's section index when available.
 private struct ArticleSpeechMiniPlayer: View {
     @ObservedObject var speech: ArticleSpeechService
     let sourceID: String
@@ -613,6 +503,9 @@ private struct ArticleSpeechMiniPlayer: View {
 
                 Spacer(minLength: 8)
 
+                if speech.canSeek && !speech.narrationSections.isEmpty {
+                    ArticleSpeechSectionsMenu(speech: speech)
+                }
                 headerButton(systemImage: "gearshape", help: "Text to Speech Settings") {
                     TextToSpeechSettingsNavigation.open()
                 }
@@ -623,12 +516,14 @@ private struct ArticleSpeechMiniPlayer: View {
 
             progress
 
-            ZStack {
-                transport
-                HStack {
-                    speedButton
-                    Spacer(minLength: 0)
-                    sleepTimerButton
+            if speech.preparingArticleID == nil && !speech.isWaitingForFirstChunk {
+                ZStack {
+                    transport
+                    HStack {
+                        speedButton
+                        Spacer(minLength: 0)
+                        sleepTimerButton
+                    }
                 }
             }
 
@@ -645,14 +540,13 @@ private struct ArticleSpeechMiniPlayer: View {
     private var progress: some View {
         if speech.canSeek && !speech.isGeneratingAudio {
             ArticleSpeechPopoverScrubber(speech: speech)
-        } else if speech.isLoadingCachedPlayback || speech.isBufferingNextChunk {
+        } else if speech.isLoadingCachedPlayback || speech.isWaitingForFirstChunk || speech.isBufferingNextChunk {
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.small)
                     .frame(width: 14, height: 14)
-                Text(speech.isLoadingCachedPlayback
-                    ? (speech.preparationStatus ?? "Loading audio…")
-                    : "Buffering…")
+                Text(speech.isBufferingNextChunk ? "Buffering…" : (speech.preparationStatus ?? "Loading audio…"))
+                    .accessibilityIdentifier("reader.listenPreparing")
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -682,20 +576,13 @@ private struct ArticleSpeechMiniPlayer: View {
             Button {
                 speech.pauseOrResume()
             } label: {
-                ZStack {
-                    if speech.isWaitingForFirstChunk {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Image(systemName: speech.isPaused ? "play.fill" : "pause.fill")
-                            .font(.system(size: 22, weight: .regular))
-                    }
-                }
-                .frame(width: 40, height: 40)
-                .contentShape(Circle())
+                Image(systemName: speech.isPaused ? "play.fill" : "pause.fill")
+                    .font(.system(size: 22, weight: .regular))
+                    .frame(width: 40, height: 40)
+                    .contentShape(Circle())
             }
             .buttonStyle(.hoverWash(in: Circle(), inset: 0))
-            .disabled(!speech.isPlaying || speech.isWaitingForFirstChunk)
+            .disabled(!speech.isPlaying)
             .help(speech.isPaused ? "Play" : "Pause")
             .accessibilityLabel(speech.isPaused ? "Play" : "Pause")
 
@@ -794,6 +681,7 @@ private struct ArticleSpeechMiniPlayer: View {
                 .font(.headline)
                 .lineLimit(2)
                 .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
             if let subtitle = speech.nowPlayingSubtitle {
                 Text(subtitle)
                     .font(.subheadline)
@@ -801,7 +689,7 @@ private struct ArticleSpeechMiniPlayer: View {
                     .lineLimit(1)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
     }
 
     /// Why this source is not being read by the voice in Settings. It reports
@@ -879,6 +767,10 @@ private struct ArticleSpeechPopoverScrubber: View {
                 }
             )
             .controlSize(.small)
+            .accessibilityLabel("Playback position")
+            .accessibilityValue(ArticleSpeechToolbarText.playbackTimeLabel(
+                current: current, duration: duration, durationIsEstimated: speech.isPlaybackDurationEstimated
+            ))
 
             HStack {
                 Text(ArticleSpeechToolbarText.time(current))
@@ -892,9 +784,8 @@ private struct ArticleSpeechPopoverScrubber: View {
     }
 }
 
-struct ArticleSpeechListeningOverflowItems: View {
+private struct ArticleSpeechListeningOverflowItems: View {
     @ObservedObject var speech: ArticleSpeechService
-    let sourceID: String
 
     var body: some View {
         Menu {
@@ -921,10 +812,6 @@ struct ArticleSpeechListeningOverflowItems: View {
             } else {
                 Label("Sleep Timer", systemImage: "moon.zzz")
             }
-        }
-
-        if speech.activeArticleID == sourceID {
-            ArticleSpeechCacheDeleteMenuItem(sourceID: sourceID, speech: speech)
         }
     }
 }
@@ -995,42 +882,41 @@ struct ArticleSpeechCacheDeleteMenuItem: View {
     }
 }
 
-/// Listen, in the Reader's ⋯ menu while nothing is under way for the source:
-/// plays its narration, or makes one; Quiet chrome keeps Listen off the bar
-/// until then. Once it starts, the bar shows it
-/// (`ArticleSpeechControls`, `showsListenWhenIdle: false`) and this item
-/// leaves the menu for the Stop Listening section.
+/// Keep the Reader's menu usable when the learner deliberately hides
+/// Listening in Show in Sidebar. Otherwise the speaker owns playback.
 struct ArticleSpeechListenMenuItem: View {
     @ObservedObject var speech: ArticleSpeechService
     let article: StudioArticle
+    @PreferenceStorage(Prefs.Rail.hiddenFooterItems) private var hiddenItems: String
 
     var body: some View {
-        let canListen = ArticleSpeechContent.canAttemptRead(article)
-        let hasPaperToRead = article.sourceType == .paper && article.cachedHasUsablePDF
-        if !speech.hasListeningUnderWay(for: article.id), canListen || hasPaperToRead {
-            Button {
-                speech.listen(to: article)
-            } label: {
-                Label(canListen ? "Listen" : "Listen (text not ready)", systemImage: "speaker.wave.2")
+        if StudioStripFooterHiddenItems(storage: hiddenItems).contains(.listening) {
+            if speech.isNarrating(article.id) {
+                if speech.isPlaying && !speech.isWaitingForFirstChunk {
+                    Button(speech.isPaused ? "Resume Listening" : "Pause Listening") {
+                        speech.pauseOrResume()
+                    }
+                }
+                Button("Stop Listening") { speech.stop() }
+                Button("Text to Speech Settings") { TextToSpeechSettingsNavigation.open() }
+                ArticleSpeechListeningOverflowItems(speech: speech)
+            } else if let choice = StudioListeningOptions(
+                articles: [article], speech: speech, queue: .shared
+            ).choices.first {
+                switch choice.state {
+                case .ready:
+                    Button("Listen") { speech.listen(to: article) }
+                case .making:
+                    Button("Stop Making Narration") { speech.stopMakingNarration(sourceID: article.id) }
+                case .waitingForText:
+                    Button("Listen (text not ready)") {}.disabled(true)
+                }
             }
-            .disabled(!canListen)
-            .help("Listen to this source")
         }
     }
 }
 
 extension ArticleSpeechService {
-    /// Whether Listen has something under way for the source: preparing,
-    /// making its narration (however it was asked for, the assistant queue
-    /// included), or playing, paused or not. What puts Listen on the Reader's
-    /// bar; otherwise it is a ⋯ item.
-    func hasListeningUnderWay(for sourceID: String) -> Bool {
-        preparingArticleID == sourceID
-            || activeArticleID == sourceID
-            || isMakingNarration(sourceID)
-            || SourceAudioGenerationQueue.shared.activeSourceIDs.contains(sourceID)
-    }
-
     /// A narration Listen made has landed while a Reader still shows its
     /// source: takes it, once, and plays it unless another source is playing.
     /// Returns whether it was taken here.
@@ -1042,48 +928,6 @@ extension ArticleSpeechService {
             startTextToSpeech(article: article)
         }
         return true
-    }
-
-    /// Whether the player has a scrubber or a loading line to show. A
-    /// narration that is still being generated live (a book that carried on
-    /// into a chapter with no audio) has neither: its length is a guess, and
-    /// "Generating audio" is not a state the player reports. Narrations are
-    /// made first and played once they are there (`SourceNarrationState`).
-    var showsToolbarProgress: Bool {
-        (canSeek && !isGeneratingAudio) || isLoadingCachedPlayback || isBufferingNextChunk
-    }
-}
-
-struct ArticleSpeechToolbarProgress: View {
-    @ObservedObject var speech: ArticleSpeechService
-
-    var body: some View {
-        HStack(spacing: 8) {
-            if speech.canSeek && !speech.isGeneratingAudio {
-                ArticleSpeechPlaybackScrubber(speech: speech)
-                if !speech.narrationSections.isEmpty {
-                    ArticleSpeechSectionsMenu(speech: speech)
-                }
-            }
-            // No "Generating audio" line while a narration plays: it is made
-            // first (`SourceNarrationState`) and played once it is there.
-            if speech.isLoadingCachedPlayback {
-                HStack(spacing: 4) {
-                    ProgressView()
-                        .controlSize(.small)
-                        .frame(width: 14, height: 14)
-                    Text(speech.preparationStatus ?? "Loading audio…")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                }
-            } else if speech.isBufferingNextChunk {
-                Text("Buffering…")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-        }
     }
 }
 
@@ -1112,6 +956,7 @@ struct ArticleSpeechSectionsMenu: View {
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
         .fixedSize()
+        .hoverHighlight()
         .help("Go to a section")
         .accessibilityLabel("Sections")
     }
@@ -1119,55 +964,6 @@ struct ArticleSpeechSectionsMenu: View {
     private func title(for section: NarrationSection) -> String {
         guard let time = speech.narrationTime(of: section.spot) else { return section.title }
         return "\(section.title)  \(YouTubeTranscriptTime.display(time))"
-    }
-}
-
-struct ArticleSpeechPlaybackScrubber: View {
-    @ObservedObject var speech: ArticleSpeechService
-    @State private var isEditingScrubber = false
-    @State private var scrubberValue = 0.0
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Slider(
-                value: scrubberBinding,
-                in: 0...1,
-                onEditingChanged: { editing in
-                    if editing {
-                        scrubberValue = speech.playbackFraction
-                    } else {
-                        speech.seek(toFraction: scrubberValue)
-                    }
-                    isEditingScrubber = editing
-                }
-            )
-            .controlSize(.small)
-            .frame(maxWidth: 180)
-
-            Text(playbackTimeLabel())
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-        }
-    }
-
-    private var scrubberBinding: Binding<Double> {
-        Binding(
-            get: {
-                isEditingScrubber ? scrubberValue : speech.playbackFraction
-            },
-            set: { newValue in
-                scrubberValue = newValue
-            }
-        )
-    }
-
-    private func playbackTimeLabel() -> String {
-        ArticleSpeechToolbarText.playbackTimeLabel(
-            current: speech.playbackCurrentTime,
-            duration: speech.playbackDuration,
-            durationIsEstimated: speech.isPlaybackDurationEstimated
-        )
     }
 }
 

@@ -532,7 +532,7 @@ struct ArticleReaderView: View {
     let article: StudioArticle
     /// When true, hides the bottom action bar (used inside CardReviewWorkspace left pane)
     var reviewMode = false
-    /// Some host reader shells show their own text-to-speech controls in the title toolbar.
+    /// Embedded readers can use the host window’s speaker.
     var showsSpeechControls = true
     /// Embedded reader shells can provide the chrome themselves to avoid stacked toolbars.
     var showsBrowserToolbar = true
@@ -712,6 +712,13 @@ struct ArticleReaderView: View {
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
             }
+            .overlay(alignment: .bottomLeading) {
+                if showsBrowserToolbar && showsSpeechControls {
+                    ReaderListeningButton(speech: speech, articles: [article])
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 7))
+                        .padding(12)
+                }
+            }
             .animation(.easeOut(duration: 0.18), value: articleReturn.isAwayFromArticle)
             .onChange(of: selectedText) { _, newValue in
                 selectionChanged?(newValue)
@@ -829,15 +836,6 @@ struct ArticleReaderView: View {
             if isLoading {
                 ProgressView()
                     .controlSize(.small)
-            }
-
-            if speech.isVisible && externalSpeech == nil {
-                if speech.showsToolbarProgress {
-                    ArticleSpeechToolbarProgress(speech: speech)
-                }
-                ArticleSpeechTransportControls(speech: speech)
-            } else if showsSpeechControls {
-                ArticleSpeechControls(speech: speech, article: article, showsTitle: false)
             }
 
             Button {

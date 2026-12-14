@@ -9,11 +9,17 @@ Text to Speech lets you listen to articles and other text sources in ForeverLM. 
 
 ## Start listening
 
-Open a source in the Reader and choose **Listen** from the Reader's **⋯** menu, or right-click inside the Reader and choose **Text to Speech**. While the audio is prepared or plays, its control sits on the Reader's toolbar, and a speaker icon joins the icons at the bottom of the strip on the left of every window. Hover it to see what is playing; click it for the player: the title, chapter skips, play and pause, speed, the scrubber, options and stop. Playback is not tied to the reader: switch to another source, close the reader or move to Chat and the audio keeps going, and the speaker icon stays, so there is always a visible way to pause or stop. Click the player's title to return to the source. Like the strip's other bottom icons, it can be dragged to another place or hidden from its right-click menu. To prepare the complete audio without starting playback, right-click the source in Studio and choose **Generate Audio**.
+On the Mac, open a source in the Reader and click the **speaker at the bottom left**. It starts reading aloud and opens the player beside the speaker. If you have two sources open, choose the one you want to hear.
+
+Click the same speaker to reopen the player, pause, skip, change speed or stop. Audio continues when you close the Reader or switch to Chat. Click the title in the player to return to the source. If you open a different source, you can choose it in the player without having to stop the first one yourself.
+
+You can drag the speaker to reorder it or right-click to hide it. If you hide it, **Listen** moves to the Reader’s **⋯** menu. Bring the speaker back from **⋯ → Show in Sidebar → Listening** on the left strip.
+
+You can also right-click inside the Reader and choose **Text to Speech**. To prepare the complete audio without starting playback, right-click the source in Studio and choose **Generate Audio**.
 
 While a source's audio is being generated, its row in the Library shows a spinner where the speaker badge appears once the audio is ready. While cloud audio is being generated, the progress status names the exact model handling that generation alongside its completion percentage. It remains tied to the in-flight generation even if the model selected in Settings changes before the remaining chunks finish. Web Studio shows the same model and percentage while it generates each chunk.
 
-On the Mac, a paper's PDF can be readable while its text is still being prepared for narration. The Reader menu shows **Listen (text not ready)** until the paper's text is ready.
+On the Mac, a paper's PDF can be readable while its text is still being prepared for narration. Hover over the speaker to check whether the text is ready.
 
 Sources that already carry their own audio — podcast episodes, YouTube videos, and meeting sessions whose recording plays in the reader — do not offer Text to Speech. Play the original recording instead; generating speech from their transcripts would only duplicate it. Meeting sessions without a playable recording (for example Read AI imports, which are transcript-only) keep Text to Speech.
 

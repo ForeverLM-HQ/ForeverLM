@@ -16,7 +16,6 @@ struct ReaderToolbarPolicyTests {
         let compact = ReaderToolbarDensity.compact
         #expect(!compact.showsSourceIcon)
         #expect(!compact.showsLoadingIndicator)
-        #expect(!compact.showsStatusText)
         #expect(compact.pageActionStyle == .hidden)
     }
 
@@ -25,15 +24,13 @@ struct ReaderToolbarPolicyTests {
         let standard = ReaderToolbarDensity.standard
         #expect(standard.showsSourceIcon)
         #expect(standard.showsLoadingIndicator)
-        #expect(!standard.showsStatusText)
         #expect(standard.pageActionStyle == .iconOnly)
     }
 
-    @Test("only the widest tier spells state out")
+    @Test("only the widest tier labels the page action")
     func expandedVisibility() {
         let expanded = ReaderToolbarDensity.expanded
         #expect(expanded.showsSourceIcon)
-        #expect(expanded.showsStatusText)
         #expect(expanded.pageActionStyle == .labeled)
     }
 
@@ -476,6 +473,56 @@ struct ReaderToolbarPolicyTests {
             StudioCenterTabGroupSizing.minimumWidth(for: StudioCenterTabGroups.defaultLayout.groups)
                 <= StudioCenterTabGroupSizing.minimumWindowContentWidth
         )
+    }
+}
+
+@MainActor
+struct StudioListeningOptionsTests {
+    private let first = StudioArticle(url: "https://example.org/orbits", title: "Orbits", sourceType: .article)
+    private let second = StudioArticle(url: "https://example.org/tides", title: "Tides", sourceType: .article)
+
+    @Test("the speaker starts the only readable source and stays for the player")
+    func speakerLifecycle() {
+        let idle = StudioListeningOptions(articles: [first], playingID: nil) { _ in false }
+        #expect(idle.isVisible)
+        #expect(idle.startOnClick?.id == first.id)
+
+        for readers in [[first], []] {
+            let active = StudioListeningOptions(articles: readers, playingID: first.id) { _ in false }
+            #expect(active.isVisible)
+            #expect(active.startOnClick == nil)
+            #expect(active.choices.isEmpty)
+        }
+        let closed = StudioListeningOptions(articles: [], playingID: nil) { _ in false }
+        #expect(!closed.isVisible)
+    }
+
+    @Test("two readers require a choice and a different reader never interrupts the player")
+    func multipleSources() {
+        let split = StudioListeningOptions(articles: [first, second], playingID: nil) { _ in false }
+        #expect(split.startOnClick == nil)
+        #expect(split.choices.map(\.id) == [first.id, second.id])
+
+        let playing = StudioListeningOptions(articles: [second], playingID: first.id) { _ in false }
+        #expect(playing.startOnClick == nil)
+        #expect(playing.choices.map(\.id) == [second.id])
+    }
+
+    @Test("background work exposes its progress and stop action without starting a second run")
+    func making() {
+        let options = StudioListeningOptions(articles: [first], playingID: nil) { $0 == first.id }
+        #expect(options.isVisible)
+        #expect(options.startOnClick == nil)
+        #expect(options.choices.first?.state == .making)
+    }
+
+    @Test("a source with its own audio does not offer text to speech")
+    func originalRecording() {
+        let podcast = StudioArticle(url: "https://example.org/episode", title: "Field notes", sourceType: .podcast)
+        let options = StudioListeningOptions(articles: [podcast], playingID: nil) { _ in false }
+        #expect(!options.isVisible)
+        let split = StudioListeningOptions(articles: [podcast, first], playingID: nil) { _ in false }
+        #expect(split.startOnClick?.id == first.id)
     }
 }
 

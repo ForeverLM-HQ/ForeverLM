@@ -441,17 +441,12 @@ final class ArticleSpeechService: NSObject, ObservableObject {
         }
     }
 
-    var isVisible: Bool {
-        activeArticleID != nil || preparingArticleID != nil
-    }
-
     /// The source this service is narrating, or about to.
     var narratingArticleID: String? {
         activeArticleID ?? preparingArticleID
     }
 
-    /// Readers display one source at a time while this service is shared app-wide,
-    /// so a reader asks about the source it shows rather than reading `isVisible`.
+    /// A reader can be showing a different source from the shared player.
     func isNarrating(_ articleID: String) -> Bool {
         activeArticleID == articleID || preparingArticleID == articleID
     }

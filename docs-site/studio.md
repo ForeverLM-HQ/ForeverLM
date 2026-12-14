@@ -400,8 +400,8 @@ overviews, mnemonic readings, videos, walkthroughs and narrations. A mnemonic
 reading also shows in its notebook's own Pages list, where it opens; one you
 made from the Reader outside any notebook stays in the Space's **Pages**.
 Walkthroughs, explainers and narrations ride their source: they are in every
-notebook that holds it, and **Walk Through** and **Listen** in the Reader's
-⋯ menu reach them too. A picture drawn for a walkthrough or a quiz is in no notebook
+notebook that holds it. On the Mac, choose **Walk Through** in the Reader’s
+**⋯** menu or click the speaker at the bottom left to listen. A picture drawn for a walkthrough or a quiz is in no notebook
 and shows where it is used.
 
 On iPhone and iPad, open **Space** for Notebooks, [Board](/board), [Plan](/plan), Pages, Sites and Animations. **All** and shared spaces also list their notebooks and courses alongside Pages. Use **New Ideas List** in the **⋯** menu of **All** or a personal space to keep ideas together. **Images** opens pictures available in iCloud. Standalone images stored on your Mac require a separate sync path.
@@ -1124,7 +1124,7 @@ has them.
 
 ## Text to Speech
 
-Use [Text to Speech](/text-to-speech) from the Reader's ⋯ menu or source menu to listen to articles and text sources. The playback bar supports pause/resume, 15-second seeking, speed controls, and stop.
+On the Mac, open a source and click the **speaker at the bottom left** to start [Text to Speech](/text-to-speech). The player opens beside it. Click the same speaker to reopen the player, pause, skip 15 seconds, change speed or stop.
 
 Text-to-speech settings live in **Settings** -> **Voice** -> **Text to speech**. Every voice is a speech model OpenRouter serves, run on your own OpenRouter key, and the audio it makes is kept, so playing it again costs nothing.
 

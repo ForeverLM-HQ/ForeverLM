@@ -10,10 +10,9 @@ import UniformTypeIdentifiers
 ///
 /// What the bar carries at all is the Quiet chrome rule (docs/ui-design.md):
 /// the way back, the title, Add to Sources on a page the library
-/// does not hold, and what is under way now — Listen while it prepares or
-/// plays, a walkthrough, explainer or cards being written, "Cards · N to
-/// check" while drafts wait. Every other Reader command lives in the ⋯ at
-/// every width, so the tiers below trade only labels and the source icon.
+/// does not hold, and what is under way now — a walkthrough, explainer
+/// or cards being written, "Cards · N to check" while drafts wait. The tiers
+/// below trade only labels and the source icon.
 enum ReaderToolbarDensity: String, CaseIterable {
     case expanded
     case standard
@@ -29,9 +28,6 @@ enum ReaderToolbarDensity: String, CaseIterable {
 
     var showsSourceIcon: Bool { self != .compact }
     var showsLoadingIndicator: Bool { self != .compact }
-    /// Whether state on the bar is spelled out — Listen's "Preparing audio…" —
-    /// or kept to its glyph.
-    var showsStatusText: Bool { self == .expanded }
 
     var pageActionStyle: ReaderToolbarPageActionStyle {
         switch self {
@@ -824,16 +820,8 @@ struct SourceReaderBrowserNavigation: View {
 
 /// What the docked Reader's bar shows between the title and the ⋯: the page
 /// loading, Add to Sources on a page the library does not hold, and what is
-/// under way now (Quiet chrome, docs/ui-design.md). Listen shows
-/// only while it prepares, makes a narration or plays; an explainer or a
-/// walkthrough only while it is being written; cards while they are drafted
-/// or wait to be checked. Each starts from the ⋯: Listen, Walk Through,
-/// Make Cards, Levels and Contents sit at the top of `SourceReaderPanel`'s
-/// overflow menu at every width, Explain and Clip under its Make ▸, and Chat
-/// About This Video under its Video ▸.
+/// under way now. Listen and the player share the speaker on the strip.
 struct SourceReaderToolbarActions: View {
-    @ObservedObject var speech: ArticleSpeechService
-
     let density: ReaderToolbarDensity
     let article: StudioArticle
     let isSavedSource: Bool
@@ -857,15 +845,6 @@ struct SourceReaderToolbarActions: View {
             }
 
             if isSavedSource {
-                // State, so on every width tier: hiding it would hide what is
-                // happening. Idle, Listen is the ⋯ menu's.
-                ArticleSpeechControls(
-                    speech: speech,
-                    article: article,
-                    showsTitle: false,
-                    showsPreparationStatus: density.showsStatusText,
-                    showsListenWhenIdle: false
-                )
                 if GeneratedExplainer.canExplain(article) {
                     ExplainerToolbarButton(article: article)
                 }
@@ -874,13 +853,6 @@ struct SourceReaderToolbarActions: View {
                     CardsToolbarButton(article: article)
                 }
             }
-        }
-        // A narration Listen made, landing while this Reader still shows its
-        // source, plays — the Listen control is off the
-        // bar once the narration is no longer being made.
-        .onChange(of: speech.madeNarrationSourceID) { _, sourceID in
-            guard isSavedSource, sourceID == article.id else { return }
-            speech.takeMadeNarration(article)
         }
     }
 }
@@ -893,7 +865,7 @@ struct SourceReaderToolbarActions: View {
 /// `TitlebarBandHitSurfaceView`). The pop-out reader's `NSToolbar` and in-flow
 /// toolbars have no such problem. The host says which it is through
 /// `studioTitlebarBandControls`, and this renders the matching control with the
-/// same hover-wash look, so a shared control such as Listen or Stop Making Cards
+/// same hover-wash look, so a shared control such as Stop Making Cards
 /// is written once and works in both.
 struct ReaderToolbarButton<Label: View>: View {
     let help: String
