@@ -2193,7 +2193,7 @@ extension StudioViewModel {
     nonisolated static func safariReadingListArticlesOffMain(from data: Data) -> [StudioArticle] {
         SourceDiscovery.parseSafariReadingList(data: data).map { entry in
             let sourceType = detectSourceType(url: entry.url)
-            var article = StudioArticle(url: entry.url, title: entry.title, sourceType: sourceType, artworkURL: entry.imageURL, discoveryOrigin: .safari)
+            var article = StudioArticle(url: entry.url, title: titleIsLinkLabel(entry.title) ? (URL(string: entry.url)?.host ?? entry.title) : entry.title, sourceType: sourceType, artworkURL: entry.imageURL, discoveryOrigin: .safari)
             article.domain = URL(string: entry.url)?.host ?? "Safari"
             if let dateAdded = entry.dateAdded {
                 article.dateAdded = dateAdded
@@ -2256,8 +2256,13 @@ extension StudioViewModel {
             let entries = SourceDiscovery.parseChromeBookmarks(data: data)
             for entry in entries {
                 let sourceType = detectSourceType(url: entry.url)
-                var article = StudioArticle(url: entry.url, title: entry.title, sourceType: sourceType, discoveryOrigin: origin)
-                article.domain = URL(string: entry.url)?.host ?? browserName
+                let host = URL(string: entry.url)?.host ?? browserName
+                // A link added to the reading list carries the link's label
+                // ("View article"); the host stands in until the page's own
+                // title is read.
+                let title = titleIsLinkLabel(entry.title) ? host : entry.title
+                var article = StudioArticle(url: entry.url, title: title, sourceType: sourceType, discoveryOrigin: origin)
+                article.domain = host
                 if let dateAdded = entry.dateAdded {
                     article.dateAdded = dateAdded
                 }
@@ -2270,8 +2275,13 @@ extension StudioViewModel {
             let syncEntries = SourceDiscovery.parseChromiumSyncReadingList(syncDir: syncDir)
             for entry in syncEntries {
                 let sourceType = detectSourceType(url: entry.url)
-                var article = StudioArticle(url: entry.url, title: entry.title, sourceType: sourceType, discoveryOrigin: origin)
-                article.domain = URL(string: entry.url)?.host ?? browserName
+                let host = URL(string: entry.url)?.host ?? browserName
+                // A link added to the reading list carries the link's label
+                // ("View article"); the host stands in until the page's own
+                // title is read.
+                let title = titleIsLinkLabel(entry.title) ? host : entry.title
+                var article = StudioArticle(url: entry.url, title: title, sourceType: sourceType, discoveryOrigin: origin)
+                article.domain = host
                 if let dateAdded = entry.dateAdded {
                     article.dateAdded = dateAdded
                 }

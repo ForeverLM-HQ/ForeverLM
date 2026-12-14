@@ -497,6 +497,12 @@ struct NotebookImportLinkTests {
         #expect(StudioViewModel.citedPageTitle("", host: host) == nil)
         #expect(StudioViewModel.citedPageTitle(nil, host: host) == nil)
         #expect(StudioViewModel.citedPageTitle("WWW.biorxiv.org", host: host) == nil)
+        // A link's label, as a reading list keeps it, is never a title.
+        #expect(StudioViewModel.citedPageTitle("View article", host: host) == nil)
+        #expect(StudioViewModel.titleNeedsResolution("View article", domain: "scholar.google.com", url: "https://scholar.google.com/citations"))
+        #expect(StudioViewModel.titleNeedsResolution(" Full text ", domain: "x.org", url: "https://x.org/a"))
+        #expect(!StudioViewModel.titleNeedsResolution("Cellular allostatic load is linked to increased energy expenditure", domain: "x.org", url: "https://x.org/a"))
+        #expect(WebPagePolicy.shownPDFFilename(for: URL(string: "https://pdf.sciencedirectassets.com/271135/1-s2.0-S0306453023X00080/1-s2.0-S0306453023003001/main.pdf?X-Amz=1")!) == "1-s2.0-S0306453023003001.pdf")
     }
 
     @Test("Each outcome says where the page went")

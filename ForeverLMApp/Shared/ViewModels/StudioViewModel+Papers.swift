@@ -711,6 +711,9 @@ extension StudioViewModel {
         if titleLooksLikeURL(trimmed) { return true }
         if trimmed.lowercased().hasSuffix(".pdf") { return true }
         if ["untitled", "untitled video"].contains(trimmed.lowercased()) { return true }
+        // A link's own label ("View article", "Full text") saved as a reading
+        // list entry's title is the button, not the paper.
+        if titleIsLinkLabel(trimmed) { return true }
         // A typesetter's job tag read out of the PDF's Title attribute
         // (`CMET4035_grabs 1..1`) is a placeholder, not the title.
         if titleLooksLikePublisherProductionTag(trimmed) { return true }
@@ -731,6 +734,22 @@ extension StudioViewModel {
             return true
         }
         return false
+    }
+
+    /// The words on a link or button rather than a title: what a browser's
+    /// Add to Reading List keeps when it is used on a link (Google Scholar's
+    /// "View article", a publisher's "Full text" or "View PDF").
+    nonisolated static func titleIsLinkLabel(_ title: String) -> Bool {
+        let words = title.lowercased()
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(.punctuationCharacters))
+            .replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression)
+        let labels: Set<String> = [
+            "view article", "view full text", "full text", "fulltext", "view pdf", "pdf", "download pdf",
+            "download", "view", "article", "link", "here", "click here", "read more", "open", "abstract",
+            "html", "full text html", "full text pdf", "pdf download", "get pdf", "view at publisher",
+            "publisher site", "view in article", "related articles", "cited by",
+        ]
+        return labels.contains(words)
     }
 
     /// Structural validation only. Semantic validation happens through AI metadata extraction.

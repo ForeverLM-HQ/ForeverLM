@@ -197,12 +197,14 @@ extension StudioViewModel {
     /// The title a page already carries where it was cited, as a source's
     /// first title: a site's name on either side of a bar ("… in human blood |
     /// bioRxiv", "Frontiers | Updating …") dropped by keeping the longest part,
-    /// and nil when it says nothing the address does not (empty, the host).
+    /// and nil when it says nothing the address does not (empty, the host, a
+    /// link's label such as "View article").
     nonisolated static func citedPageTitle(_ raw: String?, host: String) -> String? {
         let parts = (raw ?? "").components(separatedBy: " | ")
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         guard let title = parts.max(by: { $0.count < $1.count }), !title.isEmpty,
-              title.caseInsensitiveCompare(host) != .orderedSame else { return nil }
+              title.caseInsensitiveCompare(host) != .orderedSame,
+              !titleIsLinkLabel(title) else { return nil }
         return title
     }
 

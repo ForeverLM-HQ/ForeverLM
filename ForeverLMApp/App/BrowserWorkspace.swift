@@ -194,6 +194,10 @@ final class BrowserTab: Identifiable {
     /// Ask for changes is on: the site's page is picking an element
     /// (`BrowserSitePage`). A new page ends it.
     private(set) var isPickingElement = false
+    /// The page on screen is a PDF the web view shows itself (a publisher's
+    /// `main.pdf` on its asset host), not a web page. Add to Sources then
+    /// keeps that PDF (`keepShownPDF`) instead of adding its address.
+    var showsPDF = false
 
     @ObservationIgnored private(set) var webView: WKWebView?
     @ObservationIgnored fileprivate var controller: BrowserTabController?
@@ -237,6 +241,11 @@ final class BrowserTab: Identifiable {
     /// See `BrowserTabController.fetchPaperPDFFromPage`.
     func fetchPaperPDFFromPage() async {
         await controller?.fetchPaperPDFFromPage()
+    }
+
+    /// See `BrowserTabController.keepShownPDF`.
+    func keepShownPDF(intoNotebook notebookID: String?) async -> StudioViewModel.NotebookImportOutcome? {
+        await controller?.keepShownPDF(explicit: true, intoNotebook: notebookID)
     }
 
     fileprivate func detach() {
@@ -780,6 +789,32 @@ enum WebPagePolicy {
     /// The paper whose page this is, while it still needs a PDF. A Browser
     /// tab uses it to catch the PDF a paper's own page hands over; the reader
     /// knows its paper already.
+    /// The bytes of a web archive's main resource (`createWebArchiveData`):
+    /// for a PDF the web view shows, the PDF as the server sent it.
+    nonisolated static func mainResourceData(ofWebArchive archive: Data) -> Data? {
+        guard let plist = try? PropertyListSerialization.propertyList(from: archive, format: nil) as? [String: Any],
+              let main = plist["WebMainResource"] as? [String: Any] else { return nil }
+        return main["WebResourceData"] as? Data
+    }
+
+    nonisolated static func looksLikePDF(_ data: Data) -> Bool {
+        data.prefix(1024).range(of: Data("%PDF-".utf8)) != nil
+    }
+
+    /// A file name for a shown PDF: the address's own, ending in `.pdf`.
+    /// A generic `main.pdf` (Elsevier's asset host) is named for the paper's
+    /// PII in the path instead, so two papers' files never share a name.
+    nonisolated static func shownPDFFilename(for url: URL) -> String {
+        let components = url.pathComponents.filter { $0 != "/" }
+        var name = components.last ?? "paper.pdf"
+        if ["main.pdf", "pdf", "download", "fulltext.pdf", "content.pdf"].contains(name.lowercased()),
+           components.count >= 2 {
+            name = components[components.count - 2] + ".pdf"
+        }
+        if !name.lowercased().hasSuffix(".pdf") { name += ".pdf" }
+        return name.replacingOccurrences(of: ":", with: "_")
+    }
+
     @MainActor
     static func paperNeedingPDF(onPage pageURL: URL?) -> String? {
         guard let pageURL, let library,
@@ -1324,6 +1359,9 @@ final class BrowserTabController: NSObject {
     /// The page the learner was reading when they clicked, for a PDF the
     /// click ends on to return to once it has attached.
     private var clickOriginItem: WKBackForwardListItem?
+    /// Whether the main-frame response about to commit is a PDF the web
+    /// view shows; `didCommit` moves it to `BrowserTab.showsPDF`.
+    private var pendingMainFramePDF: Bool?
     /// The reader's download handling, with the paper found from the page.
     private lazy var downloads = WebPageDownloads(
         paperID: { [weak self] webView in self?.paperNeedingPDF(in: webView) },
@@ -1422,13 +1460,145 @@ final class BrowserTabController: NSObject {
         notify("Downloading the paper's PDF…")
         downloads.startPaperPDF(pdfURL, for: paperID, in: webView)
     }
+
+    /// Shown PDFs this run has already kept, by address, so a reload or a
+    /// second click does not keep the same file twice.
+    private static var keptShownPDFs = Set<String>()
+
+    /// Keeps the PDF on screen. It is the paper's the learner came from when
+    /// a library paper still waiting for its PDF is the page this PDF was
+    /// opened from, or the page before that (a Scholar citation → the
+    /// publisher's article page → its PDF), and the PDF's printed DOI does not
+    /// name another paper. Otherwise, on an explicit Add to Sources only, it
+    /// is imported as a paper of its own, found by that DOI when the library
+    /// holds it already. Never the address: a publisher's asset host
+    /// (`pdf.sciencedirectassets.com`) signs it for minutes, and a paper
+    /// filed under it is named for the host and searches for a PDF that was
+    /// on screen. The bytes are the ones the web view shows; only when WebKit
+    /// will not hand them over is the address fetched once more, now, while
+    /// its signature holds, with this tab's cookies.
+    func keepShownPDF(explicit: Bool, intoNotebook notebookID: String?) async -> StudioViewModel.NotebookImportOutcome? {
+        guard let library = WebPagePolicy.library, let webView = tab?.webView,
+              let pdfURL = webView.url, tab?.showsPDF == true else { return nil }
+        let key = pdfURL.absoluteString
+        let candidate = Self.paperAwaitingPDF(behind: webView, library: library)
+        guard explicit || candidate != nil else { return nil }
+        guard !Self.keptShownPDFs.contains(key) else { return nil }
+        guard let file = await Self.shownPDFFile(of: webView, url: pdfURL) else {
+            if explicit { notify("Couldn't read the PDF on this page") }
+            return nil
+        }
+        defer {
+            Task.detached(priority: .utility) {
+                try? FileManager.default.removeItem(at: file.deletingLastPathComponent())
+            }
+        }
+        if let candidate {
+            let printedDOI = await Task.detached(priority: .utility) {
+                StudioViewModel.extractDOIFromPDF(at: file.path)
+            }.value
+            let paperDOI = library.articlesById[candidate]?.doi
+            let sameWork = printedDOI == nil || paperDOI == nil
+                || StudioViewModel.normalizeDOI(printedDOI!) == StudioViewModel.normalizeDOI(paperDOI!)
+            if sameWork {
+                Self.keptShownPDFs.insert(key)
+                do {
+                    if try await library.attachPDF(to: candidate, pdfURL: file) {
+                        notify("Attached the PDF to the paper")
+                        Task { await library.enrichPaperMetadataAfterPDFAttachment(articleId: candidate, userInitiated: explicit) }
+                        return StudioViewModel.NotebookImportOutcome(
+                            sourceID: candidate,
+                            library: .alreadyHeld,
+                            membership: .none
+                        )
+                    }
+                } catch {
+                    Self.keptShownPDFs.remove(key)
+                    notify("Couldn't attach that PDF — \(error.localizedDescription)")
+                    return nil
+                }
+                Self.keptShownPDFs.remove(key)
+            }
+        }
+        guard explicit else { return nil }
+        Self.keptShownPDFs.insert(key)
+        let outcome = await library.importPaperPDF(at: file, intoNotebook: notebookID)
+        if outcome.sourceID == nil { Self.keptShownPDFs.remove(key) }
+        if let sourceID = outcome.sourceID,
+           library.articlesById[sourceID]?.hasFinishedPaperIngestion == false {
+            Task { await library.enrichPaperMetadataAfterPDFAttachment(articleId: sourceID, userInitiated: true) }
+        }
+        return outcome
+    }
+
+    /// A library paper still waiting for its PDF at the page this one was
+    /// opened from or the page before it. Two steps, no further: past them
+    /// the learner has followed a reference, whose PDF is another paper's.
+    private static func paperAwaitingPDF(behind webView: WKWebView, library: StudioViewModel) -> String? {
+        let pages = webView.backForwardList.backList.suffix(2).reversed().map(\.url)
+        for page in pages {
+            if let id = WebPagePolicy.paperNeedingPDF(onPage: page),
+               library.articlesById[id]?.sourceType == .paper {
+                return id
+            }
+        }
+        return nil
+    }
+
+    /// The PDF the web view shows, written to a temporary folder of its own:
+    /// the main resource of the page's web archive, else the address fetched
+    /// with this tab's cookies. Nil unless the bytes are a PDF.
+    private static func shownPDFFile(of webView: WKWebView, url: URL) async -> URL? {
+        var data: Data? = await withCheckedContinuation { continuation in
+            webView.createWebArchiveData { result in
+                continuation.resume(returning: try? result.get())
+            }
+        }.flatMap(WebPagePolicy.mainResourceData(ofWebArchive:))
+        if data.map(WebPagePolicy.looksLikePDF) != true {
+            let cookies = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
+            var request = URLRequest(url: url)
+            for (field, value) in HTTPCookie.requestHeaderFields(with: cookies.filter { cookie in
+                guard let host = url.host?.lowercased() else { return false }
+                let domain = cookie.domain.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+                return host == domain || host.hasSuffix("." + domain)
+            }) {
+                request.setValue(value, forHTTPHeaderField: field)
+            }
+            if let agent = webView.customUserAgent, !agent.isEmpty {
+                request.setValue(agent, forHTTPHeaderField: "User-Agent")
+            }
+            data = try? await URLSession.shared.data(for: request).0
+        }
+        guard let data, WebPagePolicy.looksLikePDF(data) else { return nil }
+        let name = WebPagePolicy.shownPDFFilename(for: url)
+        return await Task.detached(priority: .utility) {
+            let directory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("BrowserShownPDF-\(UUID().uuidString)", isDirectory: true)
+            do {
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let file = directory.appendingPathComponent(name)
+                try data.write(to: file)
+                return file
+            } catch {
+                return nil
+            }
+        }.value
+    }
 }
 
 extension BrowserTabController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // A paper's page opened in Browser — from its Reader, or by the
         // learner — hands over its PDF if the library is still without it.
-        Task { await fetchPaperPDFFromPage() }
+        // A PDF on screen that a paper a click or two back is waiting for
+        // is that paper's: viewing it is enough.
+        Task {
+            if tab?.showsPDF == true {
+                _ = await keepShownPDF(explicit: false, intoNotebook: nil)
+            } else {
+                await fetchPaperPDFFromPage()
+            }
+        }
     }
 
     func webView(
@@ -1514,14 +1684,22 @@ extension BrowserTabController: WKNavigationDelegate {
            !WebPagePolicy.isPDF(url: url, mimeType: response.mimeType?.lowercased() ?? "", contentDisposition: "") {
             return .allow
         }
+        let disposition = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition")
         switch WebPagePolicy.response(
             url: response.url,
             mimeType: response.mimeType,
-            contentDisposition: (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Content-Disposition"),
+            contentDisposition: disposition,
             canShowMIMEType: navigationResponse.canShowMIMEType,
             capturesPDFs: paperID != nil
         ) {
         case .show:
+            if navigationResponse.isForMainFrame {
+                pendingMainFramePDF = WebPagePolicy.isPDF(
+                    url: response.url,
+                    mimeType: response.mimeType?.lowercased() ?? "",
+                    contentDisposition: disposition?.lowercased() ?? ""
+                )
+            }
             return .allow
         case .download:
             downloads.expectResponseDownload(.file)
@@ -1533,6 +1711,10 @@ extension BrowserTabController: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // A page restored from the back-forward cache comes without a
+        // response to read; its address says whether it is a PDF.
+        tab?.showsPDF = pendingMainFramePDF ?? (webView.url?.pathExtension.lowercased() == "pdf")
+        pendingMainFramePDF = nil
         tab?.loadErrorMessage = nil
         tab?.pickingEnded()
         // A sign-in page that fails a passkey usually lands on another page

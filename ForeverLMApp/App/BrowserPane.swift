@@ -22,6 +22,9 @@ struct BrowserPane: View {
     @FocusState private var addressFocused: Bool
     @State private var addingPageKey: String?
     @State private var savedPageKeys: Set<String> = []
+    /// The source each PDF kept from this pane became, by page key: a shown
+    /// PDF's address is not the source's, so View in Library looks it up here.
+    @State private var keptPDFSourceIDs: [String: String] = [:]
     @State private var isManagingProfiles = false
     @State private var newProfileName = ""
     @State private var isNamingProfile = false
@@ -497,7 +500,7 @@ struct BrowserPane: View {
     /// the Reader — by address, by the DOI in the address, or by the DOI the
     /// loaded page declared about itself.
     private func openSavedSource(for url: URL) {
-        guard let sourceID = vm.librarySourceID(forURL: url.absoluteString) else {
+        guard let sourceID = keptPDFSourceIDs[pageKey(url)] ?? vm.librarySourceID(forURL: url.absoluteString) else {
             vm.showToast("Already in Library")
             return
         }
@@ -534,6 +537,27 @@ struct BrowserPane: View {
 
         addingPageKey = key
         let webView = tab?.webView
+        // A PDF on screen is kept as it is, never added by its address
+        // (`BrowserTab.keepShownPDF`): the paper it is for, or a paper of its
+        // own named by the DOI printed in it.
+        if let tab, tab.showsPDF {
+            Task { @MainActor in
+                let notebook = vm.notebookInScope(for: windowState)
+                if let outcome = await tab.keepShownPDF(intoNotebook: notebook?.id) {
+                    if let sourceID = outcome.sourceID {
+                        savedPageKeys.insert(key)
+                        keptPDFSourceIDs[key] = sourceID
+                    }
+                    // A PDF attached to the paper it is for says so in the
+                    // pane's notice already.
+                    if !(outcome.library == .alreadyHeld && outcome.membership == .none) {
+                        vm.showToast(StudioViewModel.notebookImportToast(outcome, notebookTitle: notebook?.title))
+                    }
+                }
+                if addingPageKey == key { addingPageKey = nil }
+            }
+            return
+        }
         Task { @MainActor in
             await Task.yield()
 
