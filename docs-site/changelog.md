@@ -32,6 +32,17 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.12 (build 361) — 2026-12-13
+
+**Highlights:**
+- **A PDF open in the Browser is added as it is.** Add to Library on a publisher's PDF (ScienceDirect's, say) keeps the PDF you are looking at: it goes to the paper you opened it from when that paper is still waiting for its PDF, or becomes a paper of its own, found by the DOI printed in it. A paper you open through to its PDF no longer needs attention afterwards, and Add to Library no longer makes a second row named after the PDF's host that searches for a PDF you already had.
+
+- **A PDF open in the Browser is added as it is.** Add to Library on a publisher's PDF (ScienceDirect's, say) keeps the PDF you are looking at: it goes to the paper you opened it from when that paper is still waiting for its PDF, or becomes a paper of its own, found by the DOI printed in it. A paper you open through to its PDF no longer needs attention afterwards, and Add to Library no longer makes a second row named after the PDF's host that searches for a PDF you already had.
+- **A reading-list link saved by its label gets its real title.** An entry Brave or Safari kept as "View article" or "Full text" is titled from the page or the paper's metadata instead.
+- **No more freeze when clicking Library.** Switching away from a Browser tab that had the keyboard could hang the app for 30 seconds or more; the focus change now waits for the next moment. Several smaller stalls (artwork repair, focus in the editor and the Canvas review) are gone too.
+- **ForeverLM starts and switches faster with a smaller preferences file.** A cleanup that never actually removed old window positions now does.
+- **MCP clients get answers while the library is saving.** Source reads and status no longer wait behind a long library write.
+
 ## 1.1.11 (build 360) — 2026-12-12
 
 **Highlights:**
