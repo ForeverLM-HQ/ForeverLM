@@ -32,6 +32,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.13 (build 362) — 2026-12-13
+
+**Highlights:**
+- **Add Book stays in view beside the Reader.** The Library’s import buttons now fit their labels and sit at the left edge of the list. You can still drop files on Add Book or Upload PDFs.
+- **Listen from the bottom left of the Mac window.** Click the speaker to start reading aloud and open the player in the same corner.
+- **Chat knows which slide or figure you’re viewing.** When you ask about a Site open in the Browser, the chat can tell which slide you’re on and which figure you’ve enlarged.
+
 ## 1.1.12 (build 361) — 2026-12-13
 
 **Highlights:**
