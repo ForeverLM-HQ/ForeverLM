@@ -44,6 +44,24 @@ final class ForeverLMMacUITests: XCTestCase {
         XCTAssertTrue(app.buttons["New chat"].firstMatch.waitForExistence(timeout: 8))
     }
 
+    func testLibraryImportButtonsStayCompactBesideAnotherPane() {
+        let library = app.buttons["studio.navigation.library"].firstMatch
+        XCTAssertTrue(library.waitForExistence(timeout: 8))
+        library.click()
+        let pane = app.descendants(matching: .any)["library.pane"].firstMatch
+        XCTAssertTrue(pane.waitForExistence(timeout: 5))
+        for (tab, title) in [("Books", "Add Book…"), ("Papers", "Upload PDFs…"), ("YouTube", "Add Video…")] {
+            let kind = pane.buttons[tab].firstMatch
+            XCTAssertTrue(kind.waitForExistence(timeout: 5), tab)
+            kind.click()
+            let button = pane.buttons[title].firstMatch
+            XCTAssertTrue(button.waitForExistence(timeout: 5), title)
+            XCTAssertTrue(button.isHittable, title)
+            XCTAssertGreaterThanOrEqual(button.frame.minX, pane.frame.minX, title)
+            XCTAssertLessThan(button.frame.maxX, pane.frame.midX, title)
+        }
+    }
+
     func testCommandMenuNamesItsDestinationAndPapersSearchRecovers() {
         XCTAssertTrue(app.windows.firstMatch.waitForExistence(timeout: 8))
         app.typeKey("k", modifierFlags: .command)

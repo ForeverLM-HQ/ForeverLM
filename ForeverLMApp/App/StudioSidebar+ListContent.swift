@@ -89,7 +89,7 @@ extension StudioSidebar {
                 Section {
                     // The button stays while a book imports: another book
                     // picked or dropped now waits its turn behind it.
-                    Button {
+                    fileImportButton("Add Book…", isTargeted: isAddBookButtonDropTargeted) {
                         Task {
                             let urls = await FilePanel.open { panel in
                                 panel.allowedContentTypes = supportedBookImportContentTypes
@@ -98,27 +98,11 @@ extension StudioSidebar {
                             }
                             await importBooks(urls)
                         }
-                    } label: {
-                        Label("Add Book…", systemImage: "book.closed.fill")
-                            .font(.subheadline.weight(.medium))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.green.opacity(0.8))
-                    .controlSize(.small)
-                    .overlay {
-                        StudioDropZoneOverlay(
-                            isActive: isAddBookButtonDropTargeted,
-                            title: "Import book",
-                            systemImage: "book.closed.fill",
-                            cornerRadius: 6,
-                            inset: 0
-                        )
                     }
                     .onDrop(of: supportedBookImportDropTypes, isTargeted: $isAddBookButtonDropTargeted) { providers in
                         handleBookFileDrop(providers)
                     }
+                    .padding(.bottom, 4)
                     if !vm.bookImportStatus.isEmpty || vm.bookImportsPending > 0 {
                         VStack(spacing: 8) {
                             ProgressView()
@@ -136,7 +120,7 @@ extension StudioSidebar {
 
             if sidebar.sidebarTab == .papers || sidebar.sidebarTab == .articles {
                 Section {
-                    Button {
+                    fileImportButton("Upload PDFs…", isTargeted: isUploadPapersButtonDropTargeted) {
                         let asArticles = sidebar.sidebarTab == .articles
                         Task {
                             let urls = await FilePanel.open { panel in
@@ -166,27 +150,11 @@ extension StudioSidebar {
                                 vm.errorMessage = failures.joined(separator: "\n")
                             }
                         }
-                    } label: {
-                        Label("Upload PDFs…", systemImage: "doc.fill")
-                            .font(.subheadline.weight(.medium))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.purple.opacity(0.8))
-                    .controlSize(.small)
-                    .overlay {
-                        StudioDropZoneOverlay(
-                            isActive: isUploadPapersButtonDropTargeted,
-                            title: sidebar.sidebarTab == .articles ? "Import as new article" : "Import as new paper",
-                            systemImage: "doc.badge.plus",
-                            cornerRadius: 6,
-                            inset: 0
-                        )
                     }
                     .onDrop(of: [.fileURL, .pdf], isTargeted: $isUploadPapersButtonDropTargeted) { providers in
                         handlePaperFileDrop(providers)
                     }
+                    .padding(.bottom, 4)
                 }
             }
 
@@ -205,38 +173,29 @@ extension StudioSidebar {
 
             if sidebar.sidebarTab == .meetings, !showsMeetingsEmptyHelp {
                 Section {
-                    // Side by side where the column has room, stacked where it
-                    // does not: two labels that cannot shrink ran past a narrow
-                    // Library column and were cut at both its edges.
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 8) {
                             addMeetingFolderButton
                             addRecordingButton
                             liveMeetingButton
                         }
-                        VStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 8) {
                             addMeetingFolderButton
                             addRecordingButton
                             liveMeetingButton
                         }
                     }
+                    .padding(.bottom, 4)
                 }
             }
 
             if sidebar.sidebarTab == .videos {
                 Section {
-                    Button {
+                    SpaceDarkPillButton(title: "Add Video…", systemImage: nil, image: nil) {
                         alertText = ""
                         activeAlert = .addYouTubeVideo
-                    } label: {
-                        Label("Add Video…", systemImage: "play.rectangle.fill")
-                            .font(.subheadline.weight(.medium))
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 6)
                     }
-                    .buttonStyle(.borderedProminent)
-                    .tint(.red.opacity(0.8))
-                    .controlSize(.small)
+                    .padding(.bottom, 4)
                 }
             }
 
@@ -415,25 +374,27 @@ extension StudioSidebar {
         .padding(.vertical, 36)
     }
 
-    /// The Meetings tab's primary action, filling its row where it has room.
+    /// Only the pill highlights under a file. The surrounding list has its own drop target.
+    private func fileImportButton(_ title: String, isTargeted: Bool, action: @escaping () -> Void) -> some View {
+        SpaceDarkPillButton(title: title, systemImage: nil, image: nil, action: action)
+            .overlay {
+                StudioDropZoneOverlay(isActive: isTargeted, cornerRadius: 15, inset: 0)
+            }
+    }
+
     private var addMeetingFolderButton: some View {
-        Button(action: startGoogleDriveMeetingImport) {
-            Label(
-                isGoogleDriveWorking
-                    ? "Waiting for Google… Cancel"
-                    : (isGoogleDriveSignedIn && !hasGoogleDriveFolderReadAccess
-                        ? "Reconnect Google Drive…"
-                        : "Add Meeting Folder…"),
-                systemImage: isGoogleDriveWorking ? "xmark.circle" : "folder.badge.plus"
+        let reconnect = isGoogleDriveSignedIn && !hasGoogleDriveFolderReadAccess
+        let title = isGoogleDriveWorking ? "Waiting for Google… Cancel"
+            : (reconnect ? "Reconnect Google Drive…" : "Add Meeting Folder…")
+        return ViewThatFits(in: .horizontal) {
+            SpaceDarkPillButton(title: title, systemImage: nil, image: nil, action: startGoogleDriveMeetingImport)
+            SpaceDarkPillButton(
+                title: isGoogleDriveWorking ? "Cancel" : (reconnect ? "Reconnect…" : "Add Folder…"),
+                systemImage: nil, image: nil, action: startGoogleDriveMeetingImport
             )
-                .font(.subheadline.weight(.medium))
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
+            .help(title)
+            .accessibilityLabel(title)
         }
-        .buttonStyle(.borderedProminent)
-        .tint(.blue.opacity(0.8))
-        .controlSize(.small)
     }
 
     /// Followed the Zoom tab down here when the tabs merged: pasting a
