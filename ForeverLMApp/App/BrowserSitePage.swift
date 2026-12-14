@@ -23,8 +23,93 @@ enum BrowserSitePage {
         if (location.protocol === 'http:' && (location.hostname === '127.0.0.1' || location.hostname === 'localhost')
             && location.port === '\(LocalSiteWebAddress.port)') {
         \(LinkedDocWebView.selectionCalloutScript(canChange: false))
+        \(placeScript)
         }
         """
+    }
+
+    /// Reports where the page stands, so a chat beside it knows "this slide"
+    /// (product owner, 2026-12-13: a site's slide with its figure enlarged,
+    /// and the chat knew only the site's address). Read from what any page
+    /// marks for assistive tech, never from one site's own code: the address's
+    /// fragment, the heading in view, and an open dialog with its heading and
+    /// its pressed, selected or current controls. Posted when it changes, at
+    /// most four times a second.
+    static let placeScript = """
+        (() => {
+          const post = (value) => { try { window.webkit.messageHandlers.\(LinkedDocWebView.selectionMessageName).postMessage(value); } catch (_) {} };
+          const clean = (text) => (text || '').replace(/\\s+/g, ' ').trim().slice(0, 140);
+          const shown = (el) => {
+            const box = el.getBoundingClientRect();
+            if (box.width <= 0 || box.height <= 0) return false;
+            if (box.bottom < 0 || box.top > innerHeight) return false;
+            const style = getComputedStyle(el);
+            return style.visibility !== 'hidden' && style.display !== 'none';
+          };
+          const heading = (root, skip) => {
+            for (const el of root.querySelectorAll('h1, h2, h3')) {
+              if (skip && skip.some((d) => d.contains(el))) continue;
+              const text = clean(el.textContent);
+              if (text && shown(el)) return text;
+            }
+            return '';
+          };
+          const chosen = (root) => [...root.querySelectorAll('[aria-pressed="true"], [aria-selected="true"], [aria-current]:not([aria-current="false"])')]
+            .filter(shown).map((el) => clean(el.getAttribute('aria-label') || el.textContent)).filter(Boolean).slice(0, 3);
+          const describe = () => {
+            const parts = [];
+            const page = location.pathname.split('/').slice(2).join('/');
+            if (page && page !== 'index.html') parts.push(page);
+            if (location.hash.length > 1) parts.push(decodeURIComponent(location.hash));
+            const open = [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].filter(shown);
+            const inView = heading(document, open);
+            if (inView) parts.push('heading in view \\u201C' + inView + '\\u201D');
+            const top = open[open.length - 1];
+            if (top) {
+              const name = clean(top.getAttribute('aria-label'));
+              const title = heading(top);
+              let line = 'open over it: ' + (name || 'a dialog') + (title ? ' \\u201C' + title + '\\u201D' : '');
+              const picked = chosen(top);
+              if (picked.length) line += ', chosen: ' + picked.join(', ');
+              parts.push(line);
+            }
+            return parts.join('; ');
+          };
+          let last = null, timer = null;
+          const report = () => {
+            timer = null;
+            const place = describe();
+            if (place === last) return;
+            last = place;
+            post({ type: 'place', href: location.href, place });
+          };
+          const soon = () => { if (!timer) timer = setTimeout(report, 250); };
+          addEventListener('hashchange', soon);
+          addEventListener('popstate', soon);
+          addEventListener('scroll', soon, { passive: true, capture: true });
+          addEventListener('click', soon, true);
+          addEventListener('keyup', soon, true);
+          new MutationObserver(soon).observe(document.documentElement, {
+            subtree: true, childList: true,
+            attributes: true, attributeFilter: ['open', 'aria-pressed', 'aria-selected', 'aria-current', 'aria-modal', 'hidden'],
+          });
+          report();
+        })();
+        """
+
+    /// What the chat is told a site's page in the Browser shows: what the
+    /// page last reported for this site, or else its page and fragment read
+    /// off the address. Nil for the site's front page with nothing named.
+    @MainActor
+    static func place(of tab: BrowserTab, url: URL, siteID: String) -> String? {
+        if let reported = tab.sitePlace, reported.siteID == siteID {
+            return reported.text.isEmpty ? nil : reported.text
+        }
+        var parts: [String] = []
+        let page = url.pathComponents.dropFirst(2).joined(separator: "/")
+        if !page.isEmpty, page != "index.html" { parts.append(page) }
+        if let fragment = url.fragment, !fragment.isEmpty { parts.append("#" + fragment) }
+        return parts.isEmpty ? nil : parts.joined(separator: "; ")
     }
 
     /// Installed once, when the tab's web view is made; a popup copies the
@@ -62,6 +147,15 @@ enum BrowserSitePage {
             guard message.frameInfo.isMainFrame, let payload = message.body as? [String: Any] else { return }
             if payload["type"] as? String == "pickEnded" {
                 tab?.pickingEnded()
+                return
+            }
+            if payload["type"] as? String == "place" {
+                guard let href = (payload["href"] as? String).flatMap(URL.init(string:)),
+                      let siteID = BrowserSitePage.siteID(of: href) else { return }
+                let text = String((payload["place"] as? String ?? "").prefix(600))
+                if tab?.sitePlace?.siteID != siteID || tab?.sitePlace?.text != text {
+                    tab?.sitePlace = (siteID, text)
+                }
                 return
             }
             guard let library = BrowserSitePage.libraryPayload(payload),

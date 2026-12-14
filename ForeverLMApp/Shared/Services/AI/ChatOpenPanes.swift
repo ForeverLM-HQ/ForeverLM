@@ -20,7 +20,10 @@ struct ChatOpenPanes: Equatable {
         /// Reader, or the Browser's tab.
         case webPage(title: String, url: String)
         /// A Page, Site or animation; `kind` is the word the learner sees.
-        case artifact(id: String, title: String, kind: String = "Page")
+        /// `place` is where a Site shown in the Browser stands: its page, the
+        /// slide or section its address names, and what is opened over it
+        /// (`BrowserSitePage.place`).
+        case artifact(id: String, title: String, kind: String = "Page", place: String? = nil)
         /// A chat; `isThisChat` when it is the conversation asking.
         case chat(title: String, isThisChat: Bool)
         /// The day the Activity pane is turned to, "2026-09-22".
@@ -168,8 +171,8 @@ struct ChatOpenPanes: Equatable {
             for content in contents {
                 let item: ChatContextAdditions.OpenItem
                 switch content {
-                case let .artifact(id, title, kind):
-                    item = .init(kind: kind, title: title, id: id)
+                case let .artifact(id, title, kind, place):
+                    item = .init(kind: kind, title: title, id: id, place: place)
                 case let .webPage(title, url):
                     item = .init(kind: "web page", title: title, url: url)
                 case let .course(id, title):
@@ -234,7 +237,7 @@ struct ChatOpenPanes: Equatable {
                 case let .source(id, _, _, _): return keep(id)
                 // The card chip's × is left out the same way, by the card's id.
                 case let .card(card): return keep(card.id)
-                case let .artifact(id, _, _): return keep(id)
+                case let .artifact(id, _, _, _): return keep(id)
                 case let .webPage(_, url): return keep(url)
                 case let .course(id, _): return keep(id)
                 default: return true
@@ -327,8 +330,10 @@ struct ChatOpenPanes: Equatable {
             return line
         case let .webPage(title, url):
             return title.isEmpty ? "web page \(url)" : "web page \u{201C}\(title)\u{201D} (\(url))"
-        case let .artifact(id, title, kind):
-            return "\(kind) \u{201C}\(title)\u{201D} (artifact_id: \(id))"
+        case let .artifact(id, title, kind, place):
+            var line = "\(kind) \u{201C}\(title)\u{201D} (artifact_id: \(id))"
+            if let place { line += ", showing \(place)" }
+            return line
         case let .chat(title, isThisChat):
             return isThisChat ? "this conversation" : "the chat \u{201C}\(title)\u{201D}"
         case let .day(date):

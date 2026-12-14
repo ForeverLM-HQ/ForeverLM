@@ -146,7 +146,17 @@ extension ChatOpenPanes {
             case .browser:
                 if let page = BrowserWorkspace.existing(forWindow: state.id)?.activeTab,
                    let url = page.url ?? page.requestedURL {
-                    contents = [.webPage(title: page.title, url: url.absoluteString)]
+                    // A library site is told as the Site it is, by its id,
+                    // with where its page stands; any other page by address.
+                    if let siteID = BrowserSitePage.siteID(of: url),
+                       let record = vm.artifacts.first(where: {
+                           $0.teamID == nil && LinkedPage.localSiteID(fromURLString: $0.linkedURL) == siteID
+                       }),
+                       case let .artifact(id, title, kind, _)? = artifact(record.id) {
+                        contents = [.artifact(id: id, title: title, kind: kind, place: BrowserSitePage.place(of: page, url: url, siteID: siteID))]
+                    } else {
+                        contents = [.webPage(title: page.title, url: url.absoluteString)]
+                    }
                 }
             case .activity, .activityLog:
                 guard isOnScreen else { break }

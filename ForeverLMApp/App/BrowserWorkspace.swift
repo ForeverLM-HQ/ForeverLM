@@ -198,6 +198,11 @@ final class BrowserTab: Identifiable {
     /// `main.pdf` on its asset host), not a web page. Add to Sources then
     /// keeps that PDF (`keepShownPDF`) instead of adding its address.
     var showsPDF = false
+    /// Where a library site's page stands, as the page last reported it
+    /// (`BrowserSitePage.placeScript`): what the chat is told it shows. Kept
+    /// with the site it came from, so a new site's page never reads the last
+    /// one's place before it reports its own.
+    var sitePlace: (siteID: String, text: String)?
 
     @ObservationIgnored private(set) var webView: WKWebView?
     @ObservationIgnored fileprivate var controller: BrowserTabController?

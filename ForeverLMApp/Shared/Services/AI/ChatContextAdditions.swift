@@ -88,12 +88,18 @@ enum ChatContextAdditions {
         var id: String?
         /// A web page's address.
         var url: String?
+        /// Where a Site in the Browser stands, as its page reports it: the
+        /// page, the slide its address names, what is opened over it
+        /// ("#slide-4; open over it: Enlarged slide “4 / Signals in”, chosen:
+        /// Signal processing"). Nil elsewhere, which keeps a stored mark's bytes.
+        var place: String?
 
-        init(kind: String, title: String, id: String? = nil, url: String? = nil) {
+        init(kind: String, title: String, id: String? = nil, url: String? = nil, place: String? = nil) {
             self.kind = kind
             self.title = title
             self.id = id
             self.url = url
+            self.place = place
         }
 
         /// What tells two items apart, and what the chip's × leaves out by.
@@ -424,13 +430,16 @@ enum ChatContextAdditions {
             case (_, nil, let url?): line += " (\(url))"
             default: break
             }
+            if let place = item.place.map(clean), !place.isEmpty { line += ", showing \(place)" }
             return line
         }
         let readsDocs = items.contains { $0.id != nil && $0.kind != "course" }
+        let placesSite = items.contains { $0.place != nil }
         return "<also_open_when_sent>\nWhen the learner sent this message, ForeverLM's windows also showed "
             + names.joined(separator: "; ")
             + ". \"My page\", \"this page\", \"what I wrote\", \"this site\" or \"the other window\" means what was shown. "
             + (readsDocs ? "Read a Page, Site or animation shown here with read_doc and its doc_id before answering about what it says; it is the learner's current text. " : "")
+            + (placesSite ? "Where a Site says what it is showing, that is the page, the slide or section in its address, and what the learner opened over it (an enlarged figure, a dialog, the part of it chosen): \"this slide\", \"this figure\" or \"this\" means that. Read the files that draw it with read_site_file (site: the doc_id) before answering about it. " : "")
             + "Only the latest message's list is what is open now.\n</also_open_when_sent>"
     }
 

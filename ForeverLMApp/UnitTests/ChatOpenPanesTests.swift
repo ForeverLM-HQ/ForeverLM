@@ -438,5 +438,27 @@ struct ChatOpenPanesLeftOutTests {
         let webOnly = try #require(ChatContextAdditions.openFraming([.init(kind: "web page", title: "", url: "https://x.org")]))
         #expect(webOnly.contains("web page (https://x.org)"))
         #expect(!webOnly.contains("read_doc"))
+        #expect(!framing.contains("read_site_file"))
+    }
+
+    @Test("A Site in the Browser says what it shows: its slide and the figure opened over it, in the listing, the mark and the framing")
+    func siteInBrowserSaysWhatItShows() throws {
+        let place = "#slide-4; open over it: Enlarged slide \u{201C}4 / Signals in, signals out\u{201D}, chosen: Signal processing"
+        let panes = ChatOpenPanes(windows: [
+            .init(isChatsWindow: true, panes: [
+                .init(onScreen: .init(name: "Browser", contents: [.artifact(id: "site-deck", title: "Energy and the brain", kind: "Site", place: place)])),
+            ]),
+        ])
+        let open = panes.openOnScreen
+        #expect(open == [.init(kind: "Site", title: "Energy and the brain", id: "site-deck", place: place)])
+        #expect(panes.text.contains("(artifact_id: site-deck), showing #slide-4"))
+        let stored = try #require(ChatContextAdditions.contextContent(nil, onScreen: [], open: open))
+        #expect(ChatContextAdditions.parse(contextContent: stored).open == open)
+        let framing = try #require(ChatContextAdditions.openFraming(open))
+        #expect(framing.contains("Site \u{201C}Energy and the brain\u{201D} (doc_id: site-deck), showing \(place)"))
+        #expect(framing.contains("read_site_file"))
+        // An item with no place keeps a stored mark's bytes.
+        let plain = try #require(ChatContextAdditions.marker(added: [], open: [.init(kind: "Site", title: "Lab site", id: "site-1")]))
+        #expect(!plain.contains("place"))
     }
 }
