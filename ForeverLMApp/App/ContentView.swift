@@ -468,9 +468,12 @@ private struct MCPAuthorizationApprovalSheet: View {
 /// Screen Recording permission that `screencapture`/CGWindowList capture require.
 @MainActor
 private func captureMainWindowPNG(to path: String) {
-    guard let window = NSApplication.shared.windows.first(where: { $0.isVisible && !$0.isMiniaturized })
-            ?? NSApplication.shared.windows.first,
+    // AppKit can list a floating panel ahead of Studio, even when Studio is key.
+    guard let state = StudioWindowRegistry.shared.activeState,
+          let window = StudioWorkspaceWindowCoordinator.shared.window(for: state),
+          window.isVisible, !window.isMiniaturized,
           let contentView = window.contentView else {
+        NSLog("Studio capture requires a visible Studio window")
         return
     }
     let frameView = contentView.superview ?? contentView
