@@ -154,6 +154,8 @@ struct ReaderReferenceMark: Equatable {
 struct ReaderReferenceText: NSViewRepresentable {
     let text: String
     let marks: [ReaderReferenceMark]
+    /// A title is set heavier than an entry's plain words.
+    var font: NSFont = .preferredFont(forTextStyle: .callout)
     /// The words selected and the box they fill in this view (flipped, from
     /// its top left), or nil once nothing is selected.
     var selectionChanged: ((NSRange, CGRect)?) -> Void = { _ in }
@@ -187,11 +189,12 @@ struct ReaderReferenceText: NSViewRepresentable {
         context.coordinator.selectionChanged = selectionChanged
         view.pressed = pressed
         handle.view = view
-        guard context.coordinator.shown?.text != text || context.coordinator.shown?.marks != marks else { return }
-        context.coordinator.shown = (text, marks)
+        guard context.coordinator.shown?.text != text || context.coordinator.shown?.marks != marks
+                || context.coordinator.shown?.font != font else { return }
+        context.coordinator.shown = (text, marks, font)
         let selected = view.selectedRange()
         let attributed = NSMutableAttributedString(string: text, attributes: [
-            .font: NSFont.preferredFont(forTextStyle: .callout),
+            .font: font,
             .foregroundColor: NSColor.labelColor,
         ])
         for mark in marks where NSMaxRange(mark.range) <= attributed.length {
@@ -210,7 +213,7 @@ struct ReaderReferenceText: NSViewRepresentable {
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
-        var shown: (text: String, marks: [ReaderReferenceMark])?
+        var shown: (text: String, marks: [ReaderReferenceMark], font: NSFont)?
         var selectionChanged: ((NSRange, CGRect)?) -> Void = { _ in }
 
         func textViewDidChangeSelection(_ notification: Notification) {

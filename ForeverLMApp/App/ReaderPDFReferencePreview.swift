@@ -804,23 +804,24 @@ private struct ReaderReferencePreviewCard: View {
     private static let tallest: CGFloat = 400
 
     var body: some View {
-        Group {
-            if card.items.count > 3 {
-                ScrollView { entries }
-                    .frame(height: Self.tallest)
-            } else {
-                entries
-            }
+        // As tall as its entries, scrolling only past `tallest`.
+        ViewThatFits(in: .vertical) {
+            entries
+            ScrollView { entries }
         }
         .frame(width: 360)
-        .padding(12)
+        .frame(maxHeight: Self.tallest)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 6)
         .onHover(perform: hoverChanged)
     }
 
     private var entries: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            ForEach(card.items) { item in
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(Array(card.items.enumerated()), id: \.element.id) { index, item in
+                if index > 0 { Divider().opacity(0.6) }
                 ReaderReferenceEntryView(item: item, card: card)
+                    .padding(.vertical, 10)
             }
         }
     }
@@ -831,12 +832,12 @@ private struct ReaderReferenceEntryView: View {
     let card: ReaderReferenceCard
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: 9) {
             if let summary = item.summary, let title = summary.title {
-                VStack(alignment: .leading, spacing: 3) {
+                VStack(alignment: .leading, spacing: 4) {
                     if let byline = summary.byline {
                         Text(byline)
-                            .font(.caption)
+                            .font(.caption.weight(.medium))
                             .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                     }
@@ -848,7 +849,6 @@ private struct ReaderReferenceEntryView: View {
             if item.hasFooter {
                 footer
                     .font(.caption)
-                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
             }
         }
@@ -860,10 +860,10 @@ private struct ReaderReferenceEntryView: View {
     private func titleText(_ title: String) -> some View {
         let printed = (item.text as NSString).range(of: title, options: [.caseInsensitive, .diacriticInsensitive])
         if printed.location != NSNotFound {
-            words(in: printed)
+            words(in: printed, font: Self.titleFont)
         } else {
             Text(title)
-                .font(.callout)
+                .font(.system(size: Self.titleFont.pointSize, weight: .semibold))
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -872,7 +872,10 @@ private struct ReaderReferenceEntryView: View {
 
     /// The entry's words in `range` of its text, selectable and highlightable: a
     /// selection and the marks are kept in the whole text's numbering.
-    private func words(in range: NSRange) -> some View {
+    private static let titleFont = NSFont.systemFont(
+        ofSize: NSFont.preferredFont(forTextStyle: .callout).pointSize, weight: .semibold)
+
+    private func words(in range: NSRange, font: NSFont = .preferredFont(forTextStyle: .callout)) -> some View {
         let shown = (item.text as NSString).substring(with: range)
         let marks = item.marks.compactMap { mark -> ReaderReferenceMark? in
             let overlap = NSIntersectionRange(mark.range, range)
@@ -883,6 +886,7 @@ private struct ReaderReferenceEntryView: View {
             ReaderReferenceText(
                 text: shown,
                 marks: marks,
+                font: font,
                 selectionChanged: { selected in
                     item.selection = selected.map {
                         (range: NSRange(location: $0.0.location + range.location, length: $0.0.length), rect: $0.1)
@@ -915,14 +919,35 @@ private struct ReaderReferenceEntryView: View {
             Spacer(minLength: 0)
             if let link = item.link {
                 Button { card.openLink(link) } label: {
-                    Label(ReaderReferenceLink.displayText(for: link), systemImage: "link")
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.up.forward.square")
+                            .imageScale(.small)
+                        Text(ReaderReferenceLink.displayText(for: link))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .foregroundStyle(.tertiary)
                 }
                 .buttonStyle(.hoverWash(cornerRadius: 6, inset: -4))
                 .help("Open \(link.absoluteString)")
             }
         }
+    }
+
+    /// Add or Open: the entry's one action, a small tinted pill.
+    private func pill(_ title: String, systemImage: String) -> some View {
+        Button { card.activate(item) } label: {
+            Label(title, systemImage: systemImage)
+                .labelStyle(.titleAndIcon)
+                .fontWeight(.medium)
+                .foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Color.accentColor.opacity(0.14), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .fixedSize()
     }
 
     @ViewBuilder
@@ -931,21 +956,19 @@ private struct ReaderReferenceEntryView: View {
         case .checking, .notAPaper:
             EmptyView()
         case .inLibrary:
-            Button { card.activate(item) } label: { Label("Open", systemImage: "arrow.up.right") }
-                .buttonStyle(.hoverWash(cornerRadius: 6, inset: -4))
-                .fixedSize()
+            pill("Open", systemImage: "arrow.up.right")
         case .absent:
-            Button { card.activate(item) } label: { Label("Add to Library", systemImage: "plus") }
-                .buttonStyle(.hoverWash(cornerRadius: 6, inset: -4))
-                .fixedSize()
+            pill("Add to Library", systemImage: "plus")
         case .adding:
             HStack(spacing: 6) {
                 ProgressView().controlSize(.mini)
                 Text("Adding…")
             }
+            .foregroundStyle(.secondary)
             .fixedSize()
         case .failed(let message):
             Text(message)
+                .foregroundStyle(.secondary)
         }
     }
 }
