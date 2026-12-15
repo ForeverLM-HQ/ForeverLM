@@ -403,12 +403,14 @@ struct MobileAudiobookGeneration: Equatable {
         return line
     }
 
-    /// "3 of 12 chapters · 4. The human side"
+    /// "3 of 12 chapters · 4. The human side". A one-chapter book says
+    /// "0 of 1 chapter", and a chapter named as its book is not named twice.
     var statusLabel: String {
-        var parts = ["\(readyChapters) of \(totalChapters) chapters"]
+        var parts = ["\(readyChapters) of \(totalChapters) \(totalChapters == 1 ? "chapter" : "chapters")"]
         if isWaitingToResume {
             parts.insert("Waiting to resume", at: 0)
-        } else if let currentChapterTitle {
+        } else if let currentChapterTitle,
+                  currentChapterTitle.caseInsensitiveCompare(title) != .orderedSame {
             parts.append(currentChapterTitle)
         }
         return parts.joined(separator: " · ")

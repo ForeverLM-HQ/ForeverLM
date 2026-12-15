@@ -1459,6 +1459,14 @@ final class PaperAIBrowserDownloadService: NSObject, WKNavigationDelegate, WKUID
             || lowerTitle.contains("security verification") {
             return true
         }
+        // Springer Nature's bot check (link.springer.com, idp.nature.com)
+        // titles itself "Client Challenge"; three sources in this library
+        // were saved under that name (found 2026-12-15, one listed on the
+        // iPhone as a book). The whole title, not a substring: "Client
+        // challenges in family therapy" is a paper.
+        if title.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() == "client challenge" {
+            return true
+        }
         return lowerText.contains("verify you are human")
             || lowerText.contains("checking your browser")
             || lowerText.contains("performing security verification")

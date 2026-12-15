@@ -1902,7 +1902,7 @@ struct MobileAudiobookSection: View {
 
     private func coverageText(_ coverage: (ready: Int, total: Int)) -> String {
         if coverage.ready == 0 {
-            return "All \(coverage.total) chapters, one after another"
+            return coverage.total == 1 ? "Its one chapter" : "All \(coverage.total) chapters, one after another"
         }
         return "\(coverage.ready) of \(coverage.total) chapters have audio"
     }

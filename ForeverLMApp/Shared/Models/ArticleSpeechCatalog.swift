@@ -1844,6 +1844,30 @@ enum ArticleSpeechCatalog {
         return OpenRouterAudioPrices.speechUSDPerMillionCharacters(slug: modelID)
     }
 
+    /// What reading a million characters aloud on the OpenAI voice costs at
+    /// OpenAI's list price, for the quote before a listen. OpenAI bills it in
+    /// tokens, so this is the tokens a character takes, measured on this
+    /// library's own narrations (601 calls, 1,063,658 characters, $26.75 by
+    /// OpenAI's count, 2026-12-15), at `RealtimeVoiceUsage.listRatesPerMillion`:
+    /// about $25. Only the quote reads it. It is not
+    /// `ratePerMillionCharacters`, so Usage keeps the tokens each call reports,
+    /// and automatic audio still never runs on this voice.
+    static func estimatedUSDPerMillionCharacters(forModel modelID: String) -> Double? {
+        guard modelID == openAIRealtimeModelID,
+              let rates = RealtimeVoiceUsage.listRatesPerMillion[String(modelID.dropFirst("openai/".count))]
+        else { return nil }
+        return realtimeAudioOutTokensPerCharacter * rates.audioOut
+            + realtimeTextOutTokensPerCharacter * rates.textOut
+            + realtimeTextInTokensPerCharacter * rates.textIn
+    }
+
+    /// Tokens per narrated character on the OpenAI voice, from the same
+    /// measurement: 1,292,441 audio tokens out, 307,909 text tokens out (the
+    /// transcript it speaks) and 282,339 tokens in.
+    static let realtimeAudioOutTokensPerCharacter = 1.215
+    static let realtimeTextOutTokensPerCharacter = 0.29
+    static let realtimeTextInTokensPerCharacter = 0.265
+
     /// The mark beside an OpenAI voice's price: it is spoken on the learner's
     /// own OpenAI key, outside OpenRouter, as voice mode is, and AI Usage
     /// marks those calls the same way (`AIUsagePanel.byokRoute`).
@@ -2271,6 +2295,9 @@ struct ArticleSpeechCostEstimate: Equatable, Sendable {
             provider: provider,
             model: model
         )
+            // The OpenAI voice is billed in tokens and has no accounting rate,
+            // but its quote is still a figure, not "unavailable".
+            ?? ArticleSpeechCatalog.estimatedUSDPerMillionCharacters(forModel: model)
         let unitPrice = rate == nil && provider.lowercased().contains("openrouter")
             ? OpenRouterAudioPrices.label(slug: model, kind: .speech)
             : nil

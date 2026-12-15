@@ -794,6 +794,8 @@ enum Prompts {
     arXiv preprints identified by YYMM.NNNNN (often in the title) are papers, not books. \
     A "book" is a full-length monograph, textbook, handbook, or edited volume meant to be read \
     cover-to-cover as a single work — not a journal article or preprint, even when the PDF is long. \
+    A bookseller's or publisher's page about a book (a store listing, catalogue page or preview \
+    with the blurb, ISBN, price or "Buy" links) is not the book: it is an "article". \
     Everything else (blog posts, news articles, essays, newsletters, Substack/Medium posts, \
     documentation, and science explainers written for a general audience) is "article". \
     When uncertain, choose article. \
@@ -813,6 +815,8 @@ enum Prompts {
     pages are papers. arXiv preprints with YYMM.NNNNN identifiers are papers, not books. \
     A "book" is a full-length monograph, textbook, handbook, or edited volume meant to be read \
     cover-to-cover — not a journal article or preprint. \
+    A bookseller's or publisher's page about a book (a store listing, catalogue page or preview \
+    with the blurb, ISBN, price or "Buy" links) is not the book: it is an "article". \
     Everything else — blog posts, news, essays, newsletters, Substack/Medium posts, documentation, \
     and science explainers written for a general audience — is an "article". When uncertain, choose article. \
     Respond with ONLY the number followed by "paper", "article", or "book", one per line. \

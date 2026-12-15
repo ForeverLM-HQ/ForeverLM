@@ -37,6 +37,21 @@ struct PaperBrowserVerificationDetectionTests {
             visibleText: "",
             url: "https://pubs.rsc.org/en/content/articlepdf/2022/cs/d0cs01610a"
         ))
+        // Springer Nature's own bot check, saved as three sources' title.
+        #expect(SourceDiscovery.PaperAIBrowserDownloadService.isSecurityVerificationPage(
+            title: "Client Challenge",
+            visibleText: "",
+            url: "https://link.springer.com/chapter/10.1007/978-3-319-28637-2_5"
+        ))
+        #expect(PaperService.isInterstitialPageTitle(
+            "Client Challenge",
+            url: "https://idp.nature.com/authorize?response_type=cookie&client_id=grover"
+        ))
+        #expect(!SourceDiscovery.PaperAIBrowserDownloadService.isSecurityVerificationPage(
+            title: "Client challenges in family therapy",
+            visibleText: "",
+            url: "https://example.org/article"
+        ))
     }
 
     @Test("Does not confuse a normal article with a security challenge")

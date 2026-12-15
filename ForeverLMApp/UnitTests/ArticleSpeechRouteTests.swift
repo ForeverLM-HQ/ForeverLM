@@ -73,6 +73,16 @@ struct OwnOpenRouterKeyMediaRouteTests {
         #expect(ArticleSpeechCatalog.priceLabel(forModel: ArticleSpeechCatalog.openAIRealtimeModelID) == openAI.priceLabel)
         // Billed by OpenAI in tokens, so there is no per-character rate.
         #expect(openAI.ratePerMillionCharacters == nil)
+        // But the quote before a listen still gives a figure, at the tokens a
+        // character measured on this library's narrations: about $25 / 1M.
+        let quote = ArticleSpeechCostEstimate(
+            characters: 10_734,
+            provider: ArticleSpeechCatalog.provider,
+            model: ArticleSpeechCatalog.openAIRealtimeModelID
+        )
+        let usd = try #require(quote.usd)
+        #expect(abs(usd - 0.27) < 0.01)
+        #expect(ArticleSpeechCatalog.estimatedUSDPerMillionCharacters(forModel: "deepgram/aura-2") == nil)
 
         // Even with an own OpenRouter key stored, the request is addressed to
         // the narration, which `URLSession.speechData` answers from a Realtime
