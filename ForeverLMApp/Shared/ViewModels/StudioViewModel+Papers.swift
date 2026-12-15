@@ -882,6 +882,40 @@ extension StudioViewModel {
         return proposed
     }
 
+    /// Fewest words a web page needs before it can be a book. A full-length
+    /// book runs to tens of thousands of words; every web page this library
+    /// had filed as a book was a page about one or not a book at all (a
+    /// bookseller's page of 2,270 words, a Google Books preview of 798, a
+    /// newsletter post of 768, an arXiv abstract; found 2026-12-15, one shown
+    /// on the iPhone as a one-chapter book). The floor sits well under the
+    /// shortest real book, so a whole book on one page still passes.
+    nonisolated static let webBookMinimumWords = 10_000
+
+    /// Whether a web page filed as a book does not look like one: its fetched
+    /// text is far shorter than any book. Only a page standing alone counts.
+    /// A chapter of a book (its `parentGroup` names another source) is short
+    /// by nature, and a downloaded PDF or a local file is the book's own
+    /// file, whatever its length.
+    nonisolated static func webPageIsTooShortForABook(_ source: StudioArticle) -> Bool {
+        guard source.sourceType == .book,
+              source.url.lowercased().hasPrefix("http"),
+              !source.isPDF,
+              source.parentGroup == nil || source.parentGroup == source.id,
+              let words = source.wordCount
+        else { return false }
+        return words < webBookMinimumWords
+    }
+
+    /// Files a web page that does not look like a book as an article, the
+    /// type a page about a book is (`Prompts.sourceClassification`). True when
+    /// it moved the source.
+    @discardableResult
+    nonisolated static func demoteWebPageThatIsNotABook(_ source: inout StudioArticle) -> Bool {
+        guard webPageIsTooShortForABook(source) else { return false }
+        applyClassifiedSourceType(.article, to: &source)
+        return true
+    }
+
     nonisolated static func applyClassifiedSourceType(_ type: StudioSourceType, to source: inout StudioArticle) {
         let refined = refinedSourceType(proposed: type, url: source.url)
         let previousType = source.sourceType

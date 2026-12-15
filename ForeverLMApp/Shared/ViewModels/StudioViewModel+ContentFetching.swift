@@ -971,6 +971,12 @@ extension StudioViewModel {
 
         articles[idx].content = content
         articles[idx].wordCount = content.split(separator: " ").count
+        // A page filed as a book before its text was read (a reading list is
+        // classified from link and title alone) is checked now that its length
+        // is known, so it gets an article's title and author below.
+        if Self.demoteWebPageThatIsNotABook(&articles[idx]) {
+            logger.info("Filed \(self.articles[idx].title) as an article: too short to be a book")
+        }
 
         Self.applyWebArticleMetadataIfNeeded(
             to: &articles[idx],
@@ -998,6 +1004,9 @@ extension StudioViewModel {
             )
             if let classified, classified != articles[idx].sourceType {
                 Self.applyClassifiedSourceType(classified, to: &articles[idx])
+                // The model sees only the page's opening, so it cannot tell a
+                // book's store page from the book by length: the text can.
+                Self.demoteWebPageThatIsNotABook(&articles[idx])
                 logger.info("LLM classified \(self.articles[idx].title) as \(self.articles[idx].sourceType.rawValue)")
             } else if articles[idx].sourceType == .unclassified {
                 // LLM confirmed it's an article (or failed) — promote from unclassified

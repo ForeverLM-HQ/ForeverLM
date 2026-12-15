@@ -22,6 +22,48 @@ struct SourceTypeClassificationTests {
         }
     }
 
+    /// A web page filed as a book is checked once its text is read: the
+    /// classifier judged it from link and title, and a bookseller's page of
+    /// 2,270 words sat in Books as "True Age by Morgan Levine, PhD:
+    /// 9780593542767 | PenguinRandomHouse.com: Books" (2026-12-15).
+    @Suite("A web page must look like a book to be one")
+    struct WebPageMustLookLikeABookTests {
+        static func page(_ url: String, words: Int?, type: StudioSourceType = .book) -> StudioArticle {
+            var source = StudioArticle(url: url, title: "True Age by Morgan Levine, PhD", sourceType: type, discoveryOrigin: .safari)
+            source.wordCount = words
+            return source
+        }
+
+        @Test("a store page's length files it as an article")
+        func shortWebBookBecomesArticle() {
+            var source = Self.page("https://www.penguinrandomhouse.com/books/659627/true-age-by-morgan-levine/", words: 2_270)
+            source.parentGroup = source.id
+            #expect(StudioViewModel.demoteWebPageThatIsNotABook(&source))
+            #expect(source.sourceType == .article)
+            #expect(source.parentGroup == nil)
+        }
+
+        @Test("a whole book on one page, a chapter, a book's file and an unread page stay books")
+        func realBooksStay() {
+            var whole = Self.page("https://www.gutenberg.org/files/1342/1342-h/1342-h.htm", words: 120_000)
+            #expect(!StudioViewModel.demoteWebPageThatIsNotABook(&whole))
+            #expect(whole.sourceType == .book)
+
+            var chapter = Self.page("https://example.org/book/chapter-3", words: 4_000)
+            chapter.parentGroup = "some-other-book"
+            #expect(!StudioViewModel.webPageIsTooShortForABook(chapter))
+
+            let file = Self.page("/Users/test/ForeverLM/Books/Short/book.epub", words: 3_000)
+            #expect(!StudioViewModel.webPageIsTooShortForABook(file))
+
+            let unread = Self.page("https://www.penguinrandomhouse.com/books/659627/", words: nil)
+            #expect(!StudioViewModel.webPageIsTooShortForABook(unread))
+
+            let article = Self.page("https://example.org/essay", words: 900, type: .article)
+            #expect(!StudioViewModel.webPageIsTooShortForABook(article))
+        }
+    }
+
     /// The product owner (2026-09-09): "codex sites should always obviously be ingested
     /// as a 'site' not as an article". The rule runs before classification on
     /// every route that makes a source from a URL — `addArticle`, browser
