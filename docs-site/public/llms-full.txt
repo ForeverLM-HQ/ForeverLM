@@ -6814,6 +6814,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.16 (build 365) — 2026-12-18
+
+**Highlights:**
+- **Concepts: what you add, seen first as pictures.** Animations is now Concepts, a grid of cards that each show one idea as one picture, still or moving. The daily concept cards for your new sources land here, and a picture or a video can be a card on its own.
+- **Two ways through your concepts.** The stack button in Concepts offers **One by One**, each card in turn with the arrow keys, and **Picture It First**, which shows only a card's title so you can picture it before **Show** reveals it. **Not Yet** brings it round again; **Had It** moves on.
+- **Prof's morning lists your new concepts,** each linked to the card.
+
 ## 1.1.15 (build 364) — 2026-12-18
 
 **Highlights:**
