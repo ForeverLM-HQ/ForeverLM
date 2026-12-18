@@ -243,6 +243,8 @@ const destructive = new Set([
   // Starting a card over retires it and restarts its schedule, and a retired
   // card is never asked again.
   "update_card",
+  // Replaces the overview card's relationships; an empty list removes them all.
+  "set_card_details",
   // OpenAI's tool scan (2026-11-08): each of these deletes, replaces or
   // overwrites something the learner made or set, or ends work, a team
   // membership or a connection, in a way calling it again does not undo.
@@ -326,7 +328,10 @@ function tool(name: string, description: string, inputSchema: JSONSchema, regist
   return {
     name,
     title: title(name),
-    description,
+    // The public catalogue need not expose the Goals tool alongside Notebooks.
+    description: name === "list_notebooks"
+      ? "List the learner's ForeverLM Notebooks, which are open-ended source pools. Use this to find a Notebook before reading its sources or context. Completed or archived Notebooks are excluded unless requested. This does not list timebound Goals or modify any Notebook."
+      : description,
     inputSchema,
     annotations: {
       readOnlyHint: isReadOnly,
