@@ -49,6 +49,14 @@ A card has a title, notes, an optional due date, and can point at a source or a 
 
 Search filters the cards by their title and notes, in either view.
 
+## People to reach out to
+
+**Reach Out**, beside All and Today, is your list of people to get in touch with. Choosing it the first time adds a **Reach Out** list to the Board. Each card is a person: type a name in **Add a person** (or click **New Person**), put why or what to talk about in the notes, and give it a date to reach out by. The list shows the soonest first, so whoever is overdue is on top, and people with no date come last. The count beside **Reach Out** is how many are due today or overdue, and those people also show in **Today**.
+
+When you have been in touch, right-click the person (or open the card) and choose **Reached Out**, then when to follow up: in a week, a month, three months, or not at all. The day goes into the card's notes as a line of its own, so the card keeps the history of when you were in touch, and the follow-up becomes the next date. To book the call or coffee itself, open the card and click **Plan a Session**. Move a person to **Done** to take them off the list.
+
+An assistant over MCP can add someone too: `create_notebook_task` with `list_id` `bl_reach_out` and a `due_date`.
+
 ## On iPhone and iPad
 
 Open **Space → Board**. Tap a column name on a narrow screen or use the side-by-side columns when there is room. Tap **+** to add a card, tap a card to see its notes and links, and use **Edit** to change its text or due date. Touch and hold a card to move it, reorder it, or delete it. The Board's **⋯** menu adds a list.

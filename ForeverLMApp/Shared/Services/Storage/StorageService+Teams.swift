@@ -831,6 +831,17 @@ extension StorageService {
         return list
     }
 
+    /// The Board's Reach Out list, made on first use and synced when it is.
+    @discardableResult
+    func ensureReachOutList() throws -> NotebookTaskList {
+        let result = try notebookFilesKnowledgeStore().ensureReachOutList()
+        if result.created {
+            scheduleImmediateCloudKitSyncForTeams()
+            NotificationCenter.default.post(name: .cloudKitSyncStoreDidChange, object: nil)
+        }
+        return result.list
+    }
+
     func renameNotebookTaskList(_ listID: String, notebookID: String, to title: String) throws {
         try notebookFilesKnowledgeStore().renameNotebookTaskList(listID, notebookID: notebookID, to: title)
         scheduleImmediateCloudKitSyncForTeams()

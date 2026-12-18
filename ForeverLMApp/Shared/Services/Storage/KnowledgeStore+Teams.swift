@@ -453,7 +453,7 @@ extension KnowledgeStore {
     }
 
     /// Adds a list at the end of the notebook's Board.
-    func addNotebookTaskList(notebookID: String, title: String, at date: Date = Date()) throws -> NotebookTaskList {
+    func addNotebookTaskList(notebookID: String, title: String, id: String? = nil, at date: Date = Date()) throws -> NotebookTaskList {
         let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw KnowledgeStoreError.invalidData("A list needs a name.") }
         guard try loadLearningGoal(notebookID) != nil else {
@@ -463,6 +463,7 @@ extension KnowledgeStore {
         do {
             let last = try scalarText("SELECT MAX(order_key) FROM notebook_task_lists WHERE notebook_id = ?", [.text(notebookID)])
             let list = NotebookTaskList(
+                id: id ?? "bl_" + UUID().uuidString.lowercased(),
                 notebookID: notebookID, title: trimmed,
                 orderKey: try FractionalIndex.key(between: last, and: nil), createdAt: date
             )

@@ -103,6 +103,10 @@ struct BoardCardDetailView: View {
 
             dueControl(task)
 
+            if NotebookTaskBoard.isReachOut(task), !isReadOnly {
+                reachedOutControl(task)
+            }
+
             Spacer(minLength: 8)
 
             Button {
@@ -172,7 +176,9 @@ struct BoardCardDetailView: View {
             }
         } label: {
             Label(
-                task.dueAt.map { "Due \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "Due Date",
+                task.dueAt.map {
+                    (NotebookTaskBoard.isReachOut(task) ? "Reach out by " : "Due ") + $0.formatted(date: .abbreviated, time: .omitted)
+                } ?? "Due Date",
                 systemImage: "calendar"
             )
             .zoomedSystemFont(size: 12)
@@ -181,6 +187,29 @@ struct BoardCardDetailView: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .disabled(isReadOnly)
+    }
+
+    /// **Reached Out** on a person: today goes into the notes (the ones being
+    /// typed included) and the next reach-out becomes the due date.
+    private func reachedOutControl(_ task: NotebookTaskRecord) -> some View {
+        Menu {
+            ForEach(NotebookTaskBoard.FollowUp.allCases, id: \.self) { followUp in
+                Button(followUp.title) {
+                    var current = task
+                    current.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let changed = NotebookTaskBoard.reachedOut(current, followUp: followUp, now: Date())
+                    notes = changed.notes
+                    save(changed)
+                }
+            }
+        } label: {
+            Label("Reached Out", systemImage: "checkmark.message")
+                .zoomedSystemFont(size: 12)
+                .foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .fixedSize()
+        .help("Log today's contact and set when to reach out next")
     }
 
     // MARK: Notes

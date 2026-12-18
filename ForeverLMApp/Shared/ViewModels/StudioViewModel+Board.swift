@@ -22,6 +22,24 @@ extension StudioViewModel {
         }
     }
 
+    /// Opens the Board with its Reach Out list, made on first use.
+    func loadReachOutList() async {
+        do {
+            _ = try await storage.ensureBoardNotebook()
+            try await storage.ensureReachOutList()
+            await loadBoard()
+        } catch {
+            logger.error("Opening the Reach Out list failed: \(error.localizedDescription)")
+            showToast("Could not open the Reach Out list: \(error.localizedDescription)")
+        }
+    }
+
+    /// **Reached Out** on a person's card: logs today in its notes and sets
+    /// when to reach out next (`NotebookTaskBoard.reachedOut`).
+    func markReachedOut(_ task: NotebookTaskRecord, followUp: NotebookTaskBoard.FollowUp) async {
+        await saveNotebookTask(NotebookTaskBoard.reachedOut(task, followUp: followUp, now: Date()))
+    }
+
     /// **Chat About This** on a card (product owner, 2026-11-18: launch a chat
     /// from a Board card and keep the link): a card already taken into a chat
     /// this Mac holds opens it; otherwise a fresh chat opens with the card's

@@ -25,11 +25,19 @@ struct SpaceBoardPage: View {
     @State private var addFocusRequest = 0
 
     private var lens: NotebookTaskBoard.Lens {
-        lensRaw == "today" ? .today : .all
+        switch lensRaw {
+        case "today": return .today
+        case "reachOut": return .reachOut
+        default: return .all
+        }
     }
 
     private func choose(_ lens: NotebookTaskBoard.Lens) {
-        lensRaw = lens == .today ? "today" : "all"
+        switch lens {
+        case .all: lensRaw = "all"
+        case .today: lensRaw = "today"
+        case .reachOut: lensRaw = "reachOut"
+        }
     }
 
     private var isOwnLibrary: Bool { vm.activeTeamID == nil }
@@ -40,6 +48,20 @@ struct SpaceBoardPage: View {
         return NotebookTaskBoard.lensed(vm.tasks(for: board.id), .today, now: Date())
             .filter { $0.status != .done }
             .count
+    }
+
+    /// The people due by the end of today, for the Reach Out scope's count.
+    private var reachOutCount: Int {
+        guard let board = vm.boardNotebook else { return 0 }
+        return NotebookTaskBoard.reachOutDueCount(vm.tasks(for: board.id), now: Date())
+    }
+
+    private func count(for option: NotebookTaskBoard.Lens) -> Int? {
+        switch option {
+        case .all: return nil
+        case .today: return todayCount
+        case .reachOut: return reachOutCount
+        }
     }
 
     var body: some View {
@@ -53,7 +75,7 @@ struct SpaceBoardPage: View {
                     SpacePlaceTitle(title: SpaceDestination.board.title)
                 } actions: {
                     if isOwnLibrary, !vm.isActiveLibraryReadOnly {
-                        SpaceDarkPillButton(title: "New Card", systemImage: nil, image: nil) {
+                        SpaceDarkPillButton(title: lens == .reachOut ? "New Person" : "New Card", systemImage: nil, image: nil) {
                             addFocusRequest += 1
                         }
                         .accessibilityIdentifier("space.board.newCard")
@@ -64,7 +86,7 @@ struct SpaceBoardPage: View {
                         SpaceScopePill(
                             title: option.title,
                             isSelected: lens == option,
-                            count: option == .today ? todayCount : nil
+                            count: count(for: option)
                         ) { choose(option) }
                     }
                     Spacer(minLength: 8)
@@ -102,6 +124,10 @@ struct SpaceBoardPage: View {
                 await vm.loadBoard()
                 await vm.loadBoardCardMinutes()
             }
+        }
+        // The Reach Out list is made the first time its scope is chosen.
+        .task(id: lens == .reachOut && isOwnLibrary) {
+            if lens == .reachOut, isOwnLibrary { await vm.loadReachOutList() }
         }
         // A card's time is its calendar sessions: read again when they change.
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in

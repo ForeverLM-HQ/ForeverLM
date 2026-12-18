@@ -335,11 +335,15 @@ enum NotebookTaskBoard {
         /// The day's plan: what is already under way, what is due today or
         /// overdue, and what was finished today.
         case today
+        /// The people to get in touch with: the Reach Out list alone, the
+        /// soonest first.
+        case reachOut
 
         var title: String {
             switch self {
             case .all: return "All"
             case .today: return "Today"
+            case .reachOut: return reachOutListTitle
             }
         }
     }
@@ -353,7 +357,11 @@ enum NotebookTaskBoard {
         now: Date,
         calendar: Calendar = .current
     ) -> [NotebookTaskRecord] {
-        guard lens == .today else { return tasks }
+        switch lens {
+        case .all: return tasks
+        case .reachOut: return tasks.filter(isReachOut)
+        case .today: break
+        }
         let startOfDay = calendar.startOfDay(for: now)
         guard let startOfTomorrow = calendar.date(byAdding: .day, value: 1, to: startOfDay) else { return tasks }
         return tasks.filter { task in
@@ -368,6 +376,16 @@ enum NotebookTaskBoard {
                 return dueAt < startOfTomorrow
             }
         }
+    }
+
+    /// The columns a lens draws: every column, or under Reach Out that one
+    /// list alone, ordered by who is due first (`reachOutOrder`).
+    static func sections(_ tasks: [NotebookTaskRecord], lists: [NotebookTaskList], lens: Lens) -> [Section] {
+        let all = sections(tasks, lists: lists)
+        guard lens == .reachOut else { return all }
+        return all
+            .filter { $0.column == .list(reachOutListID) }
+            .map { Section(column: $0.column, list: $0.list, tasks: reachOutOrder($0.tasks)) }
     }
 
     /// The cards whose title or notes hold every word of the search.
@@ -514,5 +532,98 @@ extension NotebookTaskBoard {
         case .source(let id): return task.sourceID == id
         case .page(let id): return task.sourceID == nil && task.artifactID == id
         }
+    }
+}
+
+// MARK: - Reach Out
+
+/// The Board's list of people to get in touch with (product owner,
+/// 2026-12-17: "a list of people I should reach out to ... a feature on the
+/// board ... keep track and schedule stuff"). A card is a person: its title
+/// the name, its notes why and what was said, its due date when to reach out
+/// next. **Reached Out** logs the day in the notes and sets the next date, so
+/// the card stays on the list as the record of that person. The list is an
+/// ordinary Board list with a fixed id, made on first use like the Board's
+/// Notebook, so it needs no table or sync work of its own and a second
+/// device's creation is the same list.
+extension NotebookTaskBoard {
+    static let reachOutListID = "bl_reach_out"
+    static let reachOutListTitle = "Reach Out"
+
+    /// A person still on the Reach Out list (Done takes them off it).
+    static func isReachOut(_ task: NotebookTaskRecord) -> Bool {
+        task.listID == reachOutListID && task.status != .done
+    }
+
+    /// Who to reach out to first: dated people soonest first (overdue at the
+    /// top), then the undated ones in the order they were added.
+    static func reachOutOrder(_ tasks: [NotebookTaskRecord]) -> [NotebookTaskRecord] {
+        tasks.sorted { a, b in
+            switch (a.dueAt, b.dueAt) {
+            case let (x?, y?) where x != y: return x < y
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default:
+                if a.sortOrder != b.sortOrder { return a.sortOrder < b.sortOrder }
+                return a.createdAt < b.createdAt
+            }
+        }
+    }
+
+    /// The people due by the end of today, overdue included: the Reach Out
+    /// scope's count.
+    static func reachOutDueCount(_ tasks: [NotebookTaskRecord], now: Date, calendar: Calendar = .current) -> Int {
+        guard let endOfToday = dueDate(for: .today, now: now, calendar: calendar) else { return 0 }
+        return tasks.filter { isReachOut($0) && ($0.dueAt.map { $0 <= endOfToday } ?? false) }.count
+    }
+
+    /// When to reach out next, chosen as a person is marked reached out.
+    enum FollowUp: CaseIterable {
+        case week
+        case month
+        case quarter
+        case none
+
+        var title: String {
+            switch self {
+            case .week: return "Follow Up in a Week"
+            case .month: return "Follow Up in a Month"
+            case .quarter: return "Follow Up in 3 Months"
+            case .none: return "No Follow-Up"
+            }
+        }
+
+        fileprivate var offset: DateComponents? {
+            switch self {
+            case .week: return DateComponents(day: 7)
+            case .month: return DateComponents(month: 1)
+            case .quarter: return DateComponents(month: 3)
+            case .none: return nil
+            }
+        }
+    }
+
+    /// The person reached out to today: a dated line at the foot of the
+    /// notes, and the next reach-out due at the end of the follow-up's day,
+    /// or no date at all. The card stays where it is.
+    static func reachedOut(
+        _ task: NotebookTaskRecord,
+        followUp: FollowUp,
+        now: Date,
+        calendar: Calendar = .current
+    ) -> NotebookTaskRecord {
+        var changed = task
+        var style = Date.FormatStyle(date: .abbreviated, time: .omitted)
+        style.timeZone = calendar.timeZone
+        let line = "Reached out \(now.formatted(style))."
+        let notes = task.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        changed.notes = notes.isEmpty ? line : notes + "\n" + line
+        changed.dueAt = followUp.offset.flatMap { offset -> Date? in
+            guard let day = calendar.date(byAdding: offset, to: calendar.startOfDay(for: now)),
+                  let nextDay = calendar.date(byAdding: .day, value: 1, to: day) else { return nil }
+            return nextDay.addingTimeInterval(-60)
+        }
+        changed.updatedAt = now
+        return changed
     }
 }

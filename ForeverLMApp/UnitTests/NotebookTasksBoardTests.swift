@@ -330,5 +330,61 @@ struct NotebookTasksBoardTests {
         #expect(NotebookTaskLink.Target(ref: "art:art-2") == .page("art-2"))
         #expect(NotebookTaskLink.Target(ref: "nb:x") == nil)
     }
+
+    // MARK: Reach Out
+
+    private static func person(_ name: String, dueAt: Date? = nil, status: NotebookTaskStatus = .todo, sortOrder: Double = 0) -> NotebookTaskRecord {
+        var card = task(name, status: status, dueAt: dueAt, sortOrder: sortOrder)
+        card.listID = NotebookTaskBoard.reachOutListID
+        return card
+    }
+
+    @Test("Reach Out shows only the people on its list, soonest first, undated after")
+    func reachOutLensOrdersByDate() {
+        let reachOut = NotebookTaskList(id: NotebookTaskBoard.reachOutListID, notebookID: "proj", title: "Reach Out", orderKey: "a")
+        let tasks = [
+            Self.person("undated B", sortOrder: 2),
+            Self.person("next month", dueAt: Self.noon.addingTimeInterval(30 * 86_400)),
+            Self.person("undated A", sortOrder: 1),
+            Self.person("overdue", dueAt: Self.noon.addingTimeInterval(-86_400)),
+            Self.person("finished with", status: .done),
+            Self.task("a plain card", dueAt: Self.noon),
+        ]
+        let shown = NotebookTaskBoard.lensed(tasks, .reachOut, now: Self.noon)
+        #expect(Set(shown.map(\.title)) == ["undated B", "next month", "undated A", "overdue"])
+        let sections = NotebookTaskBoard.sections(shown, lists: [reachOut], lens: .reachOut)
+        #expect(sections.count == 1)
+        #expect(sections.first?.title == "Reach Out")
+        #expect(sections.first?.tasks.map(\.title) == ["overdue", "next month", "undated A", "undated B"])
+        #expect(NotebookTaskBoard.sections(tasks, lists: [reachOut], lens: .all).count == 4)
+        #expect(NotebookTaskBoard.reachOutDueCount(tasks, now: Self.noon) == 1)
+    }
+
+    @Test("Reached Out logs the day in the notes and sets the next reach-out at the end of that day")
+    func reachedOutLogsAndReschedules() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        var card = Self.person("Ada", dueAt: Self.noon)
+        card.notes = "Met at the conference.  "
+
+        let inAWeek = NotebookTaskBoard.reachedOut(card, followUp: .week, now: Self.noon, calendar: calendar)
+        let lines = inAWeek.notes.components(separatedBy: "\n")
+        #expect(lines.count == 2)
+        #expect(lines.first == "Met at the conference.")
+        #expect(lines.last?.hasPrefix("Reached out ") == true)
+        let due = try #require(inAWeek.dueAt)
+        let weekDay = try #require(calendar.date(byAdding: .day, value: 7, to: calendar.startOfDay(for: Self.noon)))
+        #expect(due == weekDay.addingTimeInterval(86_400 - 60))
+        #expect(inAWeek.listID == NotebookTaskBoard.reachOutListID)
+        #expect(inAWeek.status == .todo)
+
+        let quarter = NotebookTaskBoard.reachedOut(card, followUp: .quarter, now: Self.noon, calendar: calendar)
+        #expect(calendar.dateComponents([.month], from: calendar.startOfDay(for: Self.noon), to: quarter.dueAt!).month == 3)
+
+        let none = NotebookTaskBoard.reachedOut(Self.person("Grace"), followUp: .none, now: Self.noon, calendar: calendar)
+        #expect(none.dueAt == nil)
+        #expect(none.notes.hasPrefix("Reached out "))
+        #expect(!none.notes.contains("\n"))
+    }
 }
 

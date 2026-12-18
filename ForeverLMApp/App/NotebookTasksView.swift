@@ -28,6 +28,7 @@ struct NotebookTasksBoardView: View {
     private static let minimumColumnWidth: CGFloat = 260
     private static let columnGap: CGFloat = 14
     private static let newListWidth: CGFloat = 180
+    private static let reachOutWidth: CGFloat = 620
 
     private var isReadOnly: Bool { vm.isActiveLibraryReadOnly }
     private var isTeamNotebook: Bool { goal.teamID != nil }
@@ -51,7 +52,8 @@ struct NotebookTasksBoardView: View {
         )
         return NotebookTaskBoard.sections(
             NotebookTaskBoard.matching(NotebookTaskBoard.lensed(shown, lens, now: Date()), query: query),
-            lists: lists
+            lists: lists,
+            lens: lens
         )
     }
 
@@ -59,9 +61,14 @@ struct NotebookTasksBoardView: View {
         GeometryReader { proxy in
             // Three columns and New list fill the width; a fourth column
             // scrolls the row sideways.
-            let newListRoom = isReadOnly ? 0 : Self.newListWidth + Self.columnGap
+            // Reach Out draws its one list alone, as a wider column.
+            let isReachOut = lens == .reachOut
+            let newListRoom = isReadOnly || isReachOut ? 0 : Self.newListWidth + Self.columnGap
             let gaps = Self.columnGap * 2
-            let columnWidth = max(Self.minimumColumnWidth, (proxy.size.width - horizontalPadding * 2 - gaps - newListRoom) / 3)
+            let available = proxy.size.width - horizontalPadding * 2
+            let columnWidth = isReachOut
+                ? max(Self.minimumColumnWidth, min(available, Self.reachOutWidth))
+                : max(Self.minimumColumnWidth, (available - gaps - newListRoom) / 3)
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: Self.columnGap) {
                     ForEach(sections, id: \.column) { section in
@@ -82,7 +89,7 @@ struct NotebookTasksBoardView: View {
                         .frame(width: columnWidth, alignment: .topLeading)
                         .frame(maxHeight: .infinity, alignment: .top)
                     }
-                    if !isReadOnly {
+                    if !isReadOnly, lens != .reachOut {
                         NotebookTaskNewListField(notebookID: goal.id)
                             .frame(width: Self.newListWidth)
                     }
@@ -156,6 +163,12 @@ private struct NotebookTaskColumn: View {
 
     private var status: NotebookTaskStatus { section.status }
     private var canAdd: Bool { section.column != .status(.done) && !isReadOnly }
+    /// The Board's Reach Out list: its cards are people.
+    private var isReachOutList: Bool { section.column == .list(NotebookTaskBoard.reachOutListID) }
+    /// The column the head's New Card (New Person) types into.
+    private var takesAddFocus: Bool {
+        lens == .reachOut ? isReachOutList : section.column == .status(.todo)
+    }
     private var listIndex: Int? { section.list.flatMap { list in lists.firstIndex { $0.id == list.id } } }
 
     var body: some View {
@@ -194,7 +207,8 @@ private struct NotebookTaskColumn: View {
         .onDrop(of: [.boardCard], delegate: SpaceBoardDropDelegate(
             orderedIDs: section.tasks.map(\.id),
             frames: frames,
-            isEnabled: !isReadOnly,
+            // Reach Out orders its people by date, so a drop has no place to keep.
+            isEnabled: !isReadOnly && lens != .reachOut,
             target: $dropTarget,
             move: { taskID, beforeID in
                 dropTarget = nil
@@ -207,7 +221,7 @@ private struct NotebookTaskColumn: View {
             }
         ))
         .onChange(of: addFocusRequest) { _, _ in
-            if section.column == .status(.todo), canAdd { addFocused = true }
+            if takesAddFocus, canAdd { addFocused = true }
         }
         .confirmationDialog(
             "Delete “\(section.title)” and its \(listCardCount == 1 ? "card" : "\(listCardCount) cards")?",
@@ -354,7 +368,7 @@ private struct NotebookTaskColumn: View {
             Image(systemName: "plus")
                 .zoomedSystemFont(size: 11, weight: .semibold)
                 .foregroundStyle(.secondary)
-            TextField("Add a card", text: $newTitle)
+            TextField(isReachOutList ? "Add a person" : "Add a card", text: $newTitle)
                 .textFieldStyle(.plain)
                 .zoomedSystemFont(size: 12)
                 .focused($addFocused)
@@ -418,6 +432,8 @@ struct NotebookTaskRow: View {
     }
 
     private var isDone: Bool { task.status == .done }
+    /// A person on the Board's Reach Out list: its due date is when to reach out next.
+    private var isPerson: Bool { NotebookTaskBoard.isReachOut(task) }
     private var column: NotebookTaskBoard.Column { NotebookTaskBoard.column(of: task, listIDs: Set(lists.map(\.id))) }
     private var isOverdue: Bool { NotebookTaskBoard.isOverdue(task, now: Date()) }
     /// The chats, Pages and sources the card points at, in the card's order.
@@ -532,6 +548,9 @@ struct NotebookTaskRow: View {
             Button(chatSession == nil ? "Chat About This" : "Open Chat", systemImage: "bubble.left") {
                 vm.requestBoardCardChat(task)
             }
+            if isPerson, !isReadOnly {
+                Menu("Reached Out", systemImage: "checkmark.message") { followUpChoices }
+            }
             Divider()
             ForEach(NotebookTaskStatus.allCases, id: \.self) { status in
                 columnItem(.status(status), title: status.title, symbol: status.symbolName)
@@ -593,9 +612,24 @@ struct NotebookTaskRow: View {
         }
     }
 
+    /// Marks a person reached out today and sets the next reach-out.
+    @ViewBuilder
+    private var followUpChoices: some View {
+        ForEach(NotebookTaskBoard.FollowUp.allCases, id: \.self) { followUp in
+            Button(followUp.title) {
+                Task { await vm.markReachedOut(task, followUp: followUp) }
+            }
+        }
+    }
+
     private var dueMenu: some View {
         Menu {
-            dueChoices
+            if isPerson {
+                Section("Reached Out") { followUpChoices }
+                Section("Reach Out By") { dueChoices }
+            } else {
+                dueChoices
+            }
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: isOverdue ? "calendar.badge.exclamationmark" : "calendar")
@@ -615,7 +649,7 @@ struct NotebookTaskRow: View {
         .fixedSize()
         .hoverHighlight(cornerRadius: 6, inset: 0)
         .disabled(isReadOnly)
-        .help(task.dueAt == nil ? "Set a due date" : (isOverdue ? "Overdue" : "Due date"))
+        .help(isPerson ? (isOverdue ? "Time to reach out" : "Reach out by") : (task.dueAt == nil ? "Set a due date" : (isOverdue ? "Overdue" : "Due date")))
     }
 
     /// The date picker hangs off the card, so "Pick a Date…" from the context

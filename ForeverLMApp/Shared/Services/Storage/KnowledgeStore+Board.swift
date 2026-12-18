@@ -29,4 +29,21 @@ extension KnowledgeStore {
         )
         return (made, true)
     }
+
+    /// The Board's Reach Out list (`NotebookTaskBoard.reachOutListID`), added
+    /// at the end of its lists on first use. A list renamed since is still
+    /// this one; `created` is true only for the call that made it.
+    func ensureReachOutList() throws -> (list: NotebookTaskList, created: Bool) {
+        let notebookID = TeamContentIdentity.personalBoardNotebookID
+        if let existing = try loadNotebookTaskLists(notebookID: notebookID)
+            .first(where: { $0.id == NotebookTaskBoard.reachOutListID }) {
+            return (existing, false)
+        }
+        let list = try addNotebookTaskList(
+            notebookID: notebookID,
+            title: NotebookTaskBoard.reachOutListTitle,
+            id: NotebookTaskBoard.reachOutListID
+        )
+        return (list, true)
+    }
 }

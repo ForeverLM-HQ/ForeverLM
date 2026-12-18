@@ -21,7 +21,7 @@ struct MobileSpaceBoard: View {
         Group {
             if let board {
                 let cards = NotebookTaskBoard.matching(NotebookTaskBoard.lensed(board.cards, lens, now: Date()), query: query)
-                let columns = NotebookTaskBoard.sections(cards, lists: board.lists)
+                let columns = NotebookTaskBoard.sections(cards, lists: board.lists, lens: lens)
                 VStack(spacing: 0) {
                     Picker("Show", selection: $lens) {
                         ForEach(NotebookTaskBoard.Lens.allCases, id: \.self) { Text($0.title).tag($0) }
@@ -60,7 +60,7 @@ struct MobileSpaceBoard: View {
         .toolbar {
             if board != nil {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("New Card", systemImage: "plus") { add(to: .status(.todo)) }
+                    Button(lens == .reachOut ? "New Person" : "New Card", systemImage: "plus") { add(to: newCardColumn) }
                     Menu("Board Actions", systemImage: "ellipsis.circle") {
                         Button("New List", systemImage: "list.bullet") { listEditor = ListEditor() }
                     }
@@ -222,6 +222,14 @@ struct MobileSpaceBoard: View {
         .padding(8)
         .background(Color(uiColor: .systemBackground), in: RoundedRectangle(cornerRadius: 12))
         .accessibilityIdentifier("space.board.card.\(card.id)")
+    }
+
+    /// Where the toolbar's + adds: the Reach Out list under its scope, once the
+    /// Mac has made it, else To do.
+    private var newCardColumn: NotebookTaskBoard.Column {
+        let reachOut = NotebookTaskBoard.Column.list(NotebookTaskBoard.reachOutListID)
+        if lens == .reachOut, board?.lists.contains(where: { $0.id == NotebookTaskBoard.reachOutListID }) == true { return reachOut }
+        return .status(.todo)
     }
 
     private func add(to target: NotebookTaskBoard.Column) {

@@ -676,6 +676,7 @@ extension MCPDataStore {
         let dueAt = try parseDueDate(dueDate)
         let resolvedSourceID = try validatedTaskSourceID(sourceID, store: store)
         let resolvedDocID = try validatedTaskDocID(docID, store: store)
+        try await ensureReachOutListIfNamed(listID, notebookID: notebook.id)
         let column = try taskColumn(status: rawStatus, listID: listID, notebookID: notebook.id, store: store)
 
         var task = NotebookTaskRecord(
@@ -733,6 +734,7 @@ extension MCPDataStore {
             task.title = trimmed
         }
         if let notes { task.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines) }
+        try await ensureReachOutListIfNamed(listID, notebookID: notebook.id)
         if let column = try taskColumn(status: rawStatus, listID: listID, notebookID: notebook.id, store: store) {
             task = NotebookTaskBoard.placing(task, in: column)
         }
@@ -843,6 +845,14 @@ extension MCPDataStore {
             throw MCPError.notFound("No task with id \(taskID). Use list_notebook_tasks.")
         }
         return task
+    }
+
+    /// The Board's Reach Out list is made the first time a client puts a
+    /// person on it, as choosing its scope on the Board makes it.
+    private func ensureReachOutListIfNamed(_ listID: String?, notebookID: String) async throws {
+        guard listID == NotebookTaskBoard.reachOutListID,
+              notebookID == TeamContentIdentity.personalBoardNotebookID else { return }
+        try await notebookFileStorage.ensureReachOutList()
     }
 
     private func taskColumn(status: String?, listID: String?, notebookID: String, store: KnowledgeStore) throws -> NotebookTaskBoard.Column? {

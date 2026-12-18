@@ -26,6 +26,21 @@ struct BoardNotebookTests {
         #expect(TeamContentIdentity.personalBoardNotebookID != TeamContentIdentity.assignmentsNotebookID(teamID: "team-1"))
     }
 
+    @Test("The Reach Out list is made once, with its fixed id, and keeps a rename")
+    func reachOutListIsMadeOnce() throws {
+        let store = try KnowledgeStore(inMemory: true)
+        let board = try store.ensureBoardNotebook().notebook
+        let first = try store.ensureReachOutList()
+        #expect(first.created)
+        #expect(first.list.id == NotebookTaskBoard.reachOutListID)
+        #expect(first.list.title == NotebookTaskBoard.reachOutListTitle)
+        try store.renameNotebookTaskList(first.list.id, notebookID: board.id, to: "People")
+        let second = try store.ensureReachOutList()
+        #expect(!second.created)
+        #expect(second.list.title == "People")
+        #expect(try store.loadNotebookTaskLists(notebookID: board.id).map(\.id) == [NotebookTaskBoard.reachOutListID])
+    }
+
     @Test("A card dropped into another column keeps its column and its place after a save and a reload")
     func droppedCardPersists() throws {
         let store = try KnowledgeStore(inMemory: true)
