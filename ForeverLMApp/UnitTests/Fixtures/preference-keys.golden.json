@@ -779,6 +779,24 @@
       "synced": false
     },
     {
+      "name": "learning.explainers.feedback",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "learning.explainers.taste",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "learning.prof.draftCards",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
       "name": "learning.prof.nightly",
       "scope": "account",
       "synced": true,

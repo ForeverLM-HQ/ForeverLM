@@ -28,6 +28,7 @@ extension MCPDataStore {
             "draft_nudges": MemoryCardSettings.showsDraftNudges(),
             "morning_explanation": MemoryCardSettings.startsMorningWithExplanation(),
             "quiz_style": QuizStyle.current,
+            "explainer_taste": ExplainerTaste.current,
             "prof_nightly": Preferences.value(Prefs.Memory.profNightly),
             "prof_drafts_cards": Preferences.value(Prefs.Memory.profDraftsCards),
             "prepare_daily": DailyReviewPreparation.isEnabled,
@@ -39,6 +40,7 @@ extension MCPDataStore {
                 "draft_nudges": "your account",
                 "morning_explanation": "your account",
                 "quiz_style": "your account",
+                "explainer_taste": "your account",
                 "prof_nightly": "your account",
                 "prof_drafts_cards": "your account",
                 "prepare_daily": "your account",
@@ -105,18 +107,22 @@ extension MCPDataStore {
         draftNudges: Bool? = nil,
         morningExplanation: Bool? = nil,
         quizStyle: String? = nil,
+        explainerTaste: String? = nil,
         profNightly: Bool? = nil,
         profDraftsCards: Bool? = nil
     ) async throws -> String {
         let given: [Any?] = [
             budgetMinutes, prepareDaily, readyByHour, newCardsPerDay, autoDraftCards, draftNudges, morningExplanation, quizStyle,
-            profNightly, profDraftsCards,
+            explainerTaste, profNightly, profDraftsCards,
         ]
         guard given.contains(where: { $0 != nil }) else {
-            throw MCPError.invalidInput("Pass budget_minutes, new_cards_per_day, auto_draft_cards, draft_nudges, morning_explanation, quiz_style, prof_nightly, prof_drafts_cards, prepare_daily, ready_by_hour, or several; nothing to change.")
+            throw MCPError.invalidInput("Pass budget_minutes, new_cards_per_day, auto_draft_cards, draft_nudges, morning_explanation, quiz_style, explainer_taste, prof_nightly, prof_drafts_cards, prepare_daily, ready_by_hour, or several; nothing to change.")
         }
         if let quizStyle, quizStyle.trimmingCharacters(in: .whitespacesAndNewlines).count > QuizStyle.maximumLength {
             throw MCPError.invalidInput("quiz_style must be at most \(QuizStyle.maximumLength) characters.")
+        }
+        if let explainerTaste, explainerTaste.trimmingCharacters(in: .whitespacesAndNewlines).count > ExplainerTaste.maximumLength {
+            throw MCPError.invalidInput("explainer_taste must be at most \(ExplainerTaste.maximumLength) characters.")
         }
         if let budgetMinutes, MemoryReviewBudget.clamp(budgetMinutes) != budgetMinutes {
             throw MCPError.invalidInput("budget_minutes must be between \(MemoryReviewBudget.minimumMinutes) and \(MemoryReviewBudget.maximumMinutes).")
@@ -158,6 +164,14 @@ extension MCPDataStore {
             if let quizStyle, quizStyle.trimmingCharacters(in: .whitespacesAndNewlines) != QuizStyle.current {
                 QuizStyle.set(quizStyle)
                 changed.append("quiz_style")
+            }
+            if let explainerTaste {
+                if explainerTaste.trimmingCharacters(in: .whitespacesAndNewlines) != ExplainerTaste.current {
+                    ExplainerTaste.set(explainerTaste)
+                    changed.append("explainer_taste")
+                }
+                // Read and weighed, even when the taste stays as it was.
+                ExplainerFeedbackLedger.markFolded()
             }
             if let profNightly, profNightly != Preferences.value(Prefs.Memory.profNightly) {
                 Preferences.set(profNightly, for: Prefs.Memory.profNightly)
@@ -248,5 +262,144 @@ extension MCPDataStore {
                 "note": "Each spends the learner's ForeverLM AI credit at 3:00, within the daily background limit: prof_drafts_cards drafts the night's cards, prof_nightly writes Prof's note. Turn either off with set_memory_review_settings to leave that work to this client.",
             ] as [String: Any],
         ]
+    }
+}
+
+// MARK: - The daily visual explainers over MCP
+//
+// `get_explainer_digest` hands an assistant outside the app (a scheduled
+// Codex task on the learner's ChatGPT plan, product owner 2026-12-17) what
+// came in since yesterday, the explainers already made, the learner's taste
+// and their feedback; `rate_explainer` records what the learner says about
+// one. The explainers themselves are saved with `save_animation`.
+
+extension MCPDataStore {
+
+    func getExplainerDigest(days rawDays: Int?, includeMeetings: Bool) async throws -> String {
+        let days = rawDays ?? ExplainerDigest.defaultDays
+        guard (0...ExplainerDigest.maximumDays).contains(days) else {
+            throw MCPError.invalidInput("days must be from 0 to \(ExplainerDigest.maximumDays).")
+        }
+        let studio = try await MainActor.run { try AppModelBridge.requireStudio() }
+        return try jsonString(await Self.explainerDigestPayload(studio: studio, now: Date(), days: days, includeMeetings: includeMeetings))
+    }
+
+    @MainActor
+    static func explainerDigestPayload(studio: StudioViewModel, now: Date, days: Int, includeMeetings: Bool) -> [String: Any] {
+        let sources = studio.explainerDigestSources(now: now, days: days, includeMeetings: includeMeetings)
+        let feedback = ExplainerFeedbackLedger.entries
+        let animations = studio.explainerAnimations(about: Set(sources.map(\.id)))
+        var toMake = 0
+        let sourceEntries: [[String: Any]] = sources.map { source in
+            let made = animations.filter { $0.sourceIDs.contains(source.id) }
+            if made.isEmpty { toMake += 1 }
+            return [
+                "source_id": source.id,
+                "title": studio.displayTitle(for: source),
+                "source_type": source.sourceType.rawValue,
+                "added_at": receiptFormatter.string(from: source.dateAdded),
+                "open_url": "https://foreverlm.com/open/source/" + StudioEntityLink.encode(source.id),
+                "explainers": made.map { animation -> [String: Any] in
+                    [
+                        "animation_id": animation.id,
+                        "title": animation.title,
+                        "created_at": receiptFormatter.string(from: animation.createdAt),
+                        "open_url": StudioEntityLink.webAddress(kind: "site", id: animation.id),
+                        "rating": ExplainerFeedbackLedger.rating(of: animation.id, in: feedback)?.rawValue ?? NSNull(),
+                    ]
+                },
+                "needs_explainer": made.isEmpty,
+            ]
+        }
+        let feedbackEntries: [[String: Any]] = feedback.prefix(ExplainerDigest.feedbackShown).map { entry in
+            [
+                "animation_id": entry.animationID,
+                "title": entry.title,
+                "sources": entry.sourceIDs.compactMap { id in studio.articlesById[id].map(studio.displayTitle(for:)) },
+                "rating": entry.rating?.rawValue ?? NSNull(),
+                "note": entry.note ?? NSNull(),
+                "change": entry.change ?? NSNull(),
+                "at": receiptFormatter.string(from: entry.at),
+                "folded": entry.isFolded,
+            ]
+        }
+        return [
+            "instructions": ExplainerDigest.instructions,
+            "taste": ExplainerTaste.current,
+            "window": [
+                "since": receiptFormatter.string(from: ExplainerDigest.windowStart(now: now, days: days)),
+                "days": days,
+                "include_meetings": includeMeetings,
+            ] as [String: Any],
+            "sources": sourceEntries,
+            "to_make": toMake,
+            "feedback": feedbackEntries,
+            "unfolded_feedback": feedback.filter { !$0.isFolded }.count,
+            "liked": feedback.reduce(into: Set<String>()) { ids, entry in
+                if ExplainerFeedbackLedger.rating(of: entry.animationID, in: feedback) == .up { ids.insert(entry.animationID) }
+            }.count,
+            "disliked": feedback.reduce(into: Set<String>()) { ids, entry in
+                if ExplainerFeedbackLedger.rating(of: entry.animationID, in: feedback) == .down { ids.insert(entry.animationID) }
+            }.count,
+        ]
+    }
+
+    func rateExplainer(animation rawHandle: String, rating rawRating: String?, note: String?, change: String?) async throws -> String {
+        guard let handle = Self.trimmedOrNil(rawHandle) else {
+            throw MCPError.invalidInput("Pass animation: the explainer's animation_id from save_animation, list_animations or get_explainer_digest.")
+        }
+        let rating: ExplainerFeedback.Rating?
+        switch rawRating?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case nil, "": rating = nil
+        case "up": rating = .up
+        case "down": rating = .down
+        case "clear", "cleared", "none": rating = .cleared
+        case let other?: throw MCPError.invalidInput("rating is up, down or clear, not \(other).")
+        }
+        let words = [note, change].compactMap(Self.trimmedOrNil)
+        guard rating != nil || !words.isEmpty else {
+            throw MCPError.invalidInput("Pass rating (up, down or clear), note or change: nothing to record.")
+        }
+        guard let artifact = try await existingSiteArtifact(handle: handle), artifact.isAnimation else {
+            throw MCPError.invalidInput("No explainer of yours is named \(handle). Pass the animation_id from save_animation, list_animations or get_explainer_digest.")
+        }
+        let standing: ExplainerFeedback.Rating? = await MainActor.run {
+            ExplainerFeedbackLedger.record(ExplainerFeedback(
+                animationID: artifact.id,
+                title: artifact.title,
+                sourceIDs: artifact.sourceIDs,
+                rating: rating,
+                note: note,
+                change: change,
+                at: Date()
+            ))
+            return ExplainerFeedbackLedger.rating(of: artifact.id)
+        }
+        await PreferenceStore.flushPendingWrites()
+        return try jsonString([
+            "recorded": true,
+            "animation_id": artifact.id,
+            "title": artifact.title,
+            "rating": standing?.rawValue ?? NSNull(),
+            "message": "Recorded. The next get_explainer_digest hands it over with the rest of the feedback, to be folded into explainer_taste.",
+        ] as [String: Any])
+    }
+
+    /// A change the learner asked for, made through save_animation: kept as
+    /// feedback on the explainer, so the next ones start with it.
+    func recordExplainerChange(_ change: String?, on artifact: ArtifactRecord) async {
+        guard artifact.isAnimation, let change = Self.trimmedOrNil(change) else { return }
+        await MainActor.run {
+            ExplainerFeedbackLedger.record(ExplainerFeedback(
+                animationID: artifact.id,
+                title: artifact.title,
+                sourceIDs: artifact.sourceIDs,
+                rating: nil,
+                note: nil,
+                change: change,
+                at: Date()
+            ))
+        }
+        await PreferenceStore.flushPendingWrites()
     }
 }

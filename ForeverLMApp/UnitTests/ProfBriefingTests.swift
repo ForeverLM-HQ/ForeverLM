@@ -123,4 +123,54 @@ struct ProfBriefingTests {
         #expect(visible?.contains("foreverlm://") == false)
     }
 
+    @Test("Thumbs on an explainer leave one row as they flip, a note keeps its thumb, and a taken-back thumb from nothing leaves none")
+    func explainerThumbs() {
+        let at = Date(timeIntervalSince1970: 1_797_000_000)
+        func thumb(_ rating: ExplainerFeedback.Rating?, note: String? = nil, change: String? = nil, on id: String = "a1") -> ExplainerFeedback {
+            ExplainerFeedback(animationID: id, title: "Electrons in motion", sourceIDs: ["s1"], rating: rating, note: note, change: change, at: at)
+        }
+        var ledger = ExplainerFeedbackLedger.adding(thumb(.up), to: [])
+        ledger = ExplainerFeedbackLedger.adding(thumb(.down), to: ledger)
+        #expect(ledger.count == 1)
+        #expect(ExplainerFeedbackLedger.rating(of: "a1", in: ledger) == .down)
+        ledger = ExplainerFeedbackLedger.adding(thumb(.down, note: "too much text"), to: ledger)
+        #expect(ledger.count == 1)
+        #expect(ledger[0].note == "too much text")
+        ledger = ExplainerFeedbackLedger.adding(thumb(nil, change: "  bigger labels  "), to: ledger)
+        #expect(ledger.count == 2)
+        #expect(ledger[0].change == "bigger labels")
+        #expect(ExplainerFeedbackLedger.rating(of: "a1", in: ledger) == .down)
+        ledger = ExplainerFeedbackLedger.adding(thumb(.cleared), to: ledger)
+        #expect(ExplainerFeedbackLedger.rating(of: "a1", in: ledger) == nil)
+        #expect(ExplainerFeedbackLedger.adding(thumb(.cleared, on: "a2"), to: []).isEmpty)
+        #expect(ExplainerFeedbackLedger.adding(thumb(nil, note: "   "), to: []).isEmpty)
+    }
+
+    @Test("The explainer ledger round-trips and keeps its newest entries under the byte limit")
+    func explainerLedgerFits() throws {
+        let long = String(repeating: "x", count: ExplainerFeedbackLedger.textLimit * 2)
+        let entries = (0..<200).map { index in
+            ExplainerFeedback(animationID: "a\(index)", title: "Explainer \(index)", sourceIDs: ["s\(index)"], rating: .up, note: long, change: nil, at: Date(timeIntervalSince1970: TimeInterval(1_797_000_000 + index)))
+        }
+        let clipped = entries.reduce([ExplainerFeedback]()) { ledger, entry in ExplainerFeedbackLedger.adding(entry, to: ledger) }
+        #expect(clipped.first?.note?.count == ExplainerFeedbackLedger.textLimit)
+        let text = try #require(ExplainerFeedbackLedger.encode(clipped))
+        #expect(text.utf8.count <= ExplainerFeedbackLedger.maximumBytes)
+        let decoded = ExplainerFeedbackLedger.decode(text)
+        #expect(!decoded.isEmpty && decoded.count < clipped.count)
+        #expect(decoded.first == clipped.first)
+        #expect(ExplainerFeedbackLedger.encode([]) == nil)
+        #expect(ExplainerFeedbackLedger.decode("not json").isEmpty)
+    }
+
+    @Test("Prof's morning lists the visual explainers as page links under their own heading")
+    func briefingListsExplainers() {
+        var briefing = Prof.Briefing(day: Date(timeIntervalSince1970: 1_797_000_000))
+        briefing.explainers = [.init(id: "anim-1", title: "How the pump moves protons", note: "explains \u{201C}ATP synthase\u{201D} \u{00B7} you liked it")]
+        #expect(!briefing.isEmpty)
+        let message = Prof.message(briefing)
+        #expect(message.contains("### Visual explainers\n- [How the pump moves protons](foreverlm://site/anim-1) — explains"))
+        #expect(StudioEntityLink.parse(destination: "foreverlm://site/anim-1") == .doc("anim-1"))
+        #expect(Prof.modelBriefing(briefing).contains("animation id anim-1"))
+    }
 }

@@ -198,6 +198,18 @@ extension MCPToolRegistry {
             return try await store.getMemoryReviewSettings()
         case "get_prof_morning":
             return try await store.getProfMorning()
+        case "get_explainer_digest":
+            return try await store.getExplainerDigest(
+                days: arguments["days"] as? Int,
+                includeMeetings: arguments["include_meetings"] as? Bool ?? false
+            )
+        case "rate_explainer":
+            return try await store.rateExplainer(
+                animation: arguments["animation"] as? String ?? "",
+                rating: arguments["rating"] as? String,
+                note: arguments["note"] as? String,
+                change: arguments["change"] as? String
+            )
         case "set_memory_review_settings":
             return try await store.setMemoryReviewSettings(
                 budgetMinutes: arguments["budget_minutes"] as? Int,
@@ -208,6 +220,7 @@ extension MCPToolRegistry {
                 draftNudges: arguments["draft_nudges"] as? Bool,
                 morningExplanation: arguments["morning_explanation"] as? Bool,
                 quizStyle: arguments["quiz_style"] as? String,
+                explainerTaste: arguments["explainer_taste"] as? String,
                 profNightly: arguments["prof_nightly"] as? Bool,
                 profDraftsCards: arguments["prof_drafts_cards"] as? Bool
             )

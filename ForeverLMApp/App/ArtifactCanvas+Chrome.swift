@@ -168,6 +168,11 @@ extension ArtifactCanvas {
             if let selectedArtifact, showsPage, !selectedArtifact.isLinked, !selectedArtifact.isMnemonicReading {
                 docControls(for: selectedArtifact, tier: tier)
             } else if let selectedArtifact, selectedArtifact.linkedKind == .foreverlmSite {
+                // An animation is a visual explainer the learner rates, and
+                // the thumbs teach the next ones (`ExplainerFeedback`).
+                if selectedArtifact.isAnimation {
+                    ExplainerRatingButtons(artifact: selectedArtifact)
+                }
                 // A ForeverLM site is one page we serve: a Claude artifact or a
                 // Codex site draws its content in frames of its own.
                 pickElementButton
@@ -1254,5 +1259,96 @@ struct SpaceBackButton: View {
         .help("Back to \(title)")
         .accessibilityLabel("Back to \(title)")
         .onHover { isHovered = $0 }
+    }
+}
+
+/// Thumbs on a visual explainer (product owner, 2026-12-17: "a system for me
+/// to maybe do thumbs up, thumbs down, that actually learns which visual
+/// explainers I like"). A thumb is kept at once; the popover after it asks,
+/// optionally, what worked or what to change, in the learner's words. Both
+/// reach the next daily run through `get_explainer_digest`.
+struct ExplainerRatingButtons: View {
+    let artifact: ArtifactRecord
+    @State private var rating: ExplainerFeedback.Rating?
+    @State private var asksWhy = false
+    @State private var words = ""
+
+    var body: some View {
+        HStack(spacing: 2) {
+            thumb(.up, symbol: "hand.thumbsup", label: "I like this explainer")
+            thumb(.down, symbol: "hand.thumbsdown", label: "I don't like this explainer")
+        }
+        .onAppear { rating = ExplainerFeedbackLedger.rating(of: artifact.id) }
+        .onChange(of: artifact.id) {
+            rating = ExplainerFeedbackLedger.rating(of: artifact.id)
+            asksWhy = false
+            words = ""
+        }
+        .popover(isPresented: $asksWhy, arrowEdge: .bottom) { whyPopover }
+    }
+
+    private func thumb(_ value: ExplainerFeedback.Rating, symbol: String, label: String) -> some View {
+        let isOn = rating == value
+        return Button {
+            choose(isOn ? .cleared : value)
+        } label: {
+            Image(systemName: isOn ? symbol + ".fill" : symbol)
+                .zoomedSystemFont(size: 12, weight: .medium)
+                .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+        }
+        .buttonStyle(.hoverWash)
+        .help(isOn ? "Take back" : label)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
+    private func choose(_ value: ExplainerFeedback.Rating) {
+        ExplainerFeedbackLedger.record(feedback(rating: value, note: nil))
+        rating = value == .cleared ? nil : value
+        words = ""
+        asksWhy = value != .cleared
+    }
+
+    private var whyPopover: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(rating == .down ? "What would you change?" : "What worked?")
+                .font(.headline)
+            TextField(rating == .down ? "Fewer words, bigger figures\u{2026}" : "The moving diagram\u{2026}", text: $words, axis: .vertical)
+                .lineLimit(2...5)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 280)
+                .onSubmit(saveWords)
+            HStack {
+                Text("Optional. The next explainers learn from it.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+                Button("Save", action: saveWords)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding(14)
+    }
+
+    private func saveWords() {
+        let text = words.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return }
+        // With the thumb it explains: one entry, not a thumb and a note.
+        ExplainerFeedbackLedger.record(feedback(rating: rating, note: text))
+        words = ""
+        asksWhy = false
+    }
+
+    private func feedback(rating: ExplainerFeedback.Rating?, note: String?) -> ExplainerFeedback {
+        ExplainerFeedback(
+            animationID: artifact.id,
+            title: artifact.title,
+            sourceIDs: artifact.sourceIDs,
+            rating: rating,
+            note: note,
+            change: nil,
+            at: Date()
+        )
     }
 }

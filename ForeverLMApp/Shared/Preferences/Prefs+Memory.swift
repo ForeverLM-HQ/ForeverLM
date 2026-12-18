@@ -30,6 +30,13 @@ extension Prefs {
         /// (product owner, 2026-12-06: "Prof drafts cards"), into To Check.
         static let profDraftsCards = AccountKey<Bool>("learning.prof.draftCards", default: true)
         static let quizStyle = AccountKey<String?>("memory.quiz_style")
+        /// How the learner likes visual explainers, in words an assistant
+        /// learned from their thumbs, notes and the changes they asked for
+        /// (`ExplainerTaste`). About the learner, so it follows the account.
+        static let explainerTaste = AccountKey<String?>("learning.explainers.taste")
+        /// The learner's thumbs, notes and asked-for changes on visual
+        /// explainers, newest first, as JSON (`ExplainerFeedbackLedger`).
+        static let explainerFeedback = AccountKey<String?>("learning.explainers.feedback")
         /// How many minutes a day the memory review gets. It sizes the review
         /// wherever it is planned and is a statement about the learner's day,
         /// not the device it was said on, so it follows the account; the phone
@@ -80,6 +87,8 @@ extension Prefs {
             draftNudges.erased,
             morningExplanation.erased,
             quizStyle.erased,
+            explainerTaste.erased,
+            explainerFeedback.erased,
             socraticTutorInstructions.erased,
             courseSkillInstructions.erased,
             planSkillInstructions.erased,

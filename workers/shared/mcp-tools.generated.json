@@ -4453,6 +4453,27 @@
     "readOnlyHint" : true
   },
   {
+    "description" : "The daily visual explainers, for an assistant that makes them on its own model and the learner's own plan (a scheduled Codex task, say) rather than ForeverLM's AI: `instructions` (how to read, plan, draw and save each one, and how to keep the learner's taste; follow them), `taste` (how the learner likes visual explainers, in short lines kept from their feedback; follow it above all), `sources` (what came into the library since the start of the day `days` before today, newest first, each with its source_id, title, source_type, added_at, open_url, the explainers already made for it with the learner's thumb on each, and needs_explainer), `to_make` (how many still need one), `feedback` (the learner's thumbs, notes and asked-for changes on earlier explainers, newest first, each folded or not into the taste yet) and `unfolded_feedback` (how many are not). Explainers are saved with save_animation and show in Prof's morning, where the learner rates them. Reads only.",
+    "inputSchema" : {
+      "properties" : {
+        "days" : {
+          "description" : "Optional, 0–14, default 1: how many days before today the window starts (0 is today only, 1 is yesterday and today).",
+          "type" : "integer"
+        },
+        "include_meetings" : {
+          "description" : "Optional, default false: list meetings that came in too.",
+          "type" : "boolean"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "get_explainer_digest",
+    "readOnlyHint" : true
+  },
+  {
     "description" : "Read one GitHub issue live and in full: title, body, state, author, assignees, labels, milestone, dates, URL, and every comment. Takes the issue number (the 42 in #42 or at the end of its URL). Read-only: ForeverLM never writes to GitHub; point the learner at the issue's url to act.",
     "inputSchema" : {
       "properties" : {
@@ -4725,7 +4746,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "Settings › Background › Memory review as JSON: budget_minutes (the daily review's length, your account), new_cards_per_day (how many new cards a day's review introduces, which also sets how many sources ForeverLM drafts cards from in the background each day, your account), auto_draft_cards (whether ForeverLM drafts cards into To Check as the learner finishes sources, within the daily background AI limit, your account), draft_nudges (whether the Cards to check corner card and the next morning's banner say drafted cards wait, your account), morning_explanation (whether the morning reminder names one source ForeverLM picks to explain in the Feynman Technique, and Memory offers it; no chat starts unasked, your account), quiz_style (how the learner likes to be quizzed, in their own words, which every tutor follows; empty for none, your account), prof_nightly (whether Prof writes its note at 3:00 on what is worth following up today, on the Background model; the day's briefing is posted either way, your account), prof_drafts_cards (whether Prof drafts cards at night from what came into the library, into To Check, your account), prepare_daily (\"Have today's review ready\": the reminder on mornings that hold cards, your account), ready_by_hour (when this Mac selects the morning's cards and the reminder fires), automatic_drafting (sources_a_day, this Mac's last_run with what it left waiting, and the sources that failed today), and what this Mac last did about the morning (last_preparation).",
+    "description" : "Settings › Background › Memory review as JSON: budget_minutes (the daily review's length, your account), new_cards_per_day (how many new cards a day's review introduces, which also sets how many sources ForeverLM drafts cards from in the background each day, your account), auto_draft_cards (whether ForeverLM drafts cards into To Check as the learner finishes sources, within the daily background AI limit, your account), draft_nudges (whether the Cards to check corner card and the next morning's banner say drafted cards wait, your account), morning_explanation (whether the morning reminder names one source ForeverLM picks to explain in the Feynman Technique, and Memory offers it; no chat starts unasked, your account), quiz_style (how the learner likes to be quizzed, in their own words, which every tutor follows; empty for none, your account), explainer_taste (how the learner likes visual explainers, kept from their feedback, which every daily explainer follows; empty for none, your account), prof_nightly (whether Prof writes its note at 3:00 on what is worth following up today, on the Background model; the day's briefing is posted either way, your account), prof_drafts_cards (whether Prof drafts cards at night from what came into the library, into To Check, your account), prepare_daily (\"Have today's review ready\": the reminder on mornings that hold cards, your account), ready_by_hour (when this Mac selects the morning's cards and the reminder fires), automatic_drafting (sources_a_day, this Mac's last_run with what it left waiting, and the sources that failed today), and what this Mac last did about the morning (last_preparation).",
     "inputSchema" : {
       "properties" : {
 
@@ -7579,6 +7600,40 @@
     "readOnlyHint" : true
   },
   {
+    "description" : "Record the learner's word on a visual explainer (an animation saved with save_animation): a thumb (rating up or down, or clear to take one back), what worked or did not in their words (note), or a change they asked for (change). Pass at least one. It joins the feedback get_explainer_digest hands the next run, which folds it into the learner's explainer taste. Call it when the learner reacts to an explainer in a chat; a change you also make goes through save_animation's change_note instead. Returns the explainer's standing thumb.",
+    "inputSchema" : {
+      "properties" : {
+        "animation" : {
+          "description" : "The explainer's animation_id from save_animation, list_animations or get_explainer_digest.",
+          "type" : "string"
+        },
+        "change" : {
+          "description" : "Optional. A change the learner asked for, in their words (at most 600 characters).",
+          "type" : "string"
+        },
+        "note" : {
+          "description" : "Optional. What worked or did not, in the learner's words (at most 600 characters).",
+          "type" : "string"
+        },
+        "rating" : {
+          "description" : "Optional. The learner's thumb; clear takes it back.",
+          "enum" : [
+            "up",
+            "down",
+            "clear"
+          ],
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "animation"
+      ],
+      "type" : "object"
+    },
+    "name" : "rate_explainer",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Read a canonical Markdown Doc and its SHA-256 revision. Omit start/length for the complete body, or page through a large Doc by character range without copying it into chat context. Pass the revision to write_doc before replacing it. For a linked page (kind google_doc, claude_artifact or codex_site) the body is ForeverLM's read-only text copy and the result carries linked_url.",
     "inputSchema" : {
       "properties" : {
@@ -8483,11 +8538,15 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Save an animation in ForeverLM: a moving explanation of how something in a source works — the flow of electrons through the electron transport chain, the intermediates of a cycle appearing in turn, which steps happen inside the mitochondrion and which outside, a mechanism with and without a drug — drawn as code you wrote (HTML with inline SVG or Canvas and JavaScript that plays, pauses, scrubs and toggles conditions) or rendered to a video file by a tool such as Manim. The animation is kept in the learner's library and syncs through their own iCloud, plays in the app's Animations section in a sandbox (scripts run; localStorage and cookies throw, so wrap storage in try/catch), and is linked to the sources it explains. Nothing is put on the web. This is the tool whenever the learner wants to see how something works, an animation, a walkthrough of a pathway, or a mechanism in motion: never answer with a Doc, a Site or a static figure instead. Pass html for a one-file animation or files for several (index.html at the root; paths relative). A file may carry content (text), content_base64 (bytes) or local_path (a file on this Mac — the way a video rendered here is saved without travelling through the call; an animation can be up to 45 MB in all, so it syncs with the record). Exactly one video file (mp4, webm, mov, m4v) with no index.html gets a player page written around it. Pass sources — the ids of the papers or articles the animation explains, from list_sources, search_sources_semantic or the chat's attached sources; a foreverlm://source/<id> link or a DOI, arXiv or publisher address the library holds also resolves — so the paper lists its animations and the animation opens its paper; a new animation whose sources resolve to nothing is refused with the tokens, and sources: [] saves an animation about no source. Pass description: two or three sentences on what it shows and how to read it, which becomes what chat, review and search know about it. Draw the mechanism the sources describe, label every step in words, use readable text sizes, prefer SVG with requestAnimationFrame or CSS animation, load nothing from the network unless the sources need it, and add controls (play/pause, a scrubber, a toggle for each condition compared). To show a source on the page, write a link to foreverlm://source/<id> standing alone in its p, li or div: ForeverLM draws it as the library's banner card and opens Reader in the app; never draw your own cards. An explainer or walkthrough the learner iterated on in another assistant (a distill.pub-style page: prose with a working figure for each step) is a Site: save it with save_site. For recall, give each figure an id and a data-recall attribute holding the question it answers (data-recall=\"Draw the 2,048 positions for a small cell\"). ForeverLM schedules every marked figure and lists the due ones under Figures to recall in Memory's Review, which opens the page with them named in its address (?recall=<id>,<id>). ForeverLM draws nothing over the page: give the page its own recall mode that hides the figures the address names, reveals one on a click, and reports each grade with window.postMessage({foreverlmRecall: {figure: '<id>', grade: 'got' | 'partly' | 'missed'}}, '*'). A card can also show one figure alone, given foreverlm-site://<id>/?figure=<element-id> in front_images or back_images. To change an animation saved before, pass animation (its animation_id) and only the files that change; the other stored files are kept, remove_files drops named ones, replace_all makes the passed files the whole animation, and sources passed on an update replace the linked sources.",
+    "description" : "Save an animation in ForeverLM: a moving explanation of how something in a source works — the flow of electrons through the electron transport chain, the intermediates of a cycle appearing in turn, which steps happen inside the mitochondrion and which outside, a mechanism with and without a drug — drawn as code you wrote (HTML with inline SVG or Canvas and JavaScript that plays, pauses, scrubs and toggles conditions) or rendered to a video file by a tool such as Manim. The animation is kept in the learner's library and syncs through their own iCloud, plays in the app's Animations section in a sandbox (scripts run; localStorage and cookies throw, so wrap storage in try/catch), and is linked to the sources it explains. Nothing is put on the web. This is the tool whenever the learner wants to see how something works, an animation, a walkthrough of a pathway, or a mechanism in motion: never answer with a Doc, a Site or a static figure instead. Pass html for a one-file animation or files for several (index.html at the root; paths relative). A file may carry content (text), content_base64 (bytes) or local_path (a file on this Mac — the way a video rendered here is saved without travelling through the call; an animation can be up to 45 MB in all, so it syncs with the record). Exactly one video file (mp4, webm, mov, m4v) with no index.html gets a player page written around it. Pass sources — the ids of the papers or articles the animation explains, from list_sources, search_sources_semantic or the chat's attached sources; a foreverlm://source/<id> link or a DOI, arXiv or publisher address the library holds also resolves — so the paper lists its animations and the animation opens its paper; a new animation whose sources resolve to nothing is refused with the tokens, and sources: [] saves an animation about no source. Pass description: two or three sentences on what it shows and how to read it, which becomes what chat, review and search know about it. Draw the mechanism the sources describe, label every step in words, use readable text sizes, prefer SVG with requestAnimationFrame or CSS animation, load nothing from the network unless the sources need it, and add controls (play/pause, a scrubber, a toggle for each condition compared). To show a source on the page, write a link to foreverlm://source/<id> standing alone in its p, li or div: ForeverLM draws it as the library's banner card and opens Reader in the app; never draw your own cards. An explainer or walkthrough the learner iterated on in another assistant (a distill.pub-style page: prose with a working figure for each step) is a Site: save it with save_site. For recall, give each figure an id and a data-recall attribute holding the question it answers (data-recall=\"Draw the 2,048 positions for a small cell\"). ForeverLM schedules every marked figure and lists the due ones under Figures to recall in Memory's Review, which opens the page with them named in its address (?recall=<id>,<id>). ForeverLM draws nothing over the page: give the page its own recall mode that hides the figures the address names, reveals one on a click, and reports each grade with window.postMessage({foreverlmRecall: {figure: '<id>', grade: 'got' | 'partly' | 'missed'}}, '*'). A card can also show one figure alone, given foreverlm-site://<id>/?figure=<element-id> in front_images or back_images. To change an animation saved before, pass animation (its animation_id) and only the files that change; the other stored files are kept, remove_files drops named ones, replace_all makes the passed files the whole animation, and sources passed on an update replace the linked sources. When the learner asked for the change, pass change_note with what they asked, in their words.",
     "inputSchema" : {
       "properties" : {
         "animation" : {
           "description" : "Optional. The animation to update: its animation_id from an earlier save_animation or list_animations. Omit to save a new one.",
+          "type" : "string"
+        },
+        "change_note" : {
+          "description" : "Optional, updates only. The change the learner asked for, in their words (\"bigger labels, and show the electrons moving\"). It is kept with their feedback on visual explainers, so the daily ones start with it (get_explainer_digest).",
           "type" : "string"
         },
         "description" : {
@@ -10647,7 +10706,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Change Settings › Background › Memory review: budget_minutes, new_cards_per_day, auto_draft_cards, draft_nudges, morning_explanation, quiz_style, prof_nightly, prof_drafts_cards, prepare_daily, ready_by_hour — one or several. Writes through the pane's own entry points, so the reminder and the runner follow. Returns the settings as get_memory_review_settings reads them plus `changed`.",
+    "description" : "Change Settings › Background › Memory review: budget_minutes, new_cards_per_day, auto_draft_cards, draft_nudges, morning_explanation, quiz_style, explainer_taste, prof_nightly, prof_drafts_cards, prepare_daily, ready_by_hour — one or several. Writes through the pane's own entry points, so the reminder and the runner follow. Returns the settings as get_memory_review_settings reads them plus `changed`.",
     "inputSchema" : {
       "properties" : {
         "auto_draft_cards" : {
@@ -10661,6 +10720,10 @@
         "draft_nudges" : {
           "description" : "Show the Cards to check corner card, and send the next morning's banner, while cards drafted in the background wait or finished sources have none. On by default; its Don't Ask Again turns it off. Follows your account.",
           "type" : "boolean"
+        },
+        "explainer_taste" : {
+          "description" : "How the learner likes visual explainers, as short lines kept from their thumbs, notes and asked-for changes (get_explainer_digest hands them over): the learner's own words where they gave any, a preference that held more than once or that they said outright, a new line replacing one it contradicts. Every daily explainer follows it, and saving it marks the feedback so far as folded in. An empty string clears it. At most 4,000 characters. Follows your account.",
+          "type" : "string"
         },
         "morning_explanation" : {
           "description" : "Start the morning with an explanation: the morning reminder names one source ForeverLM picks (yesterday's reading, or a kept source whose cards are fading) to explain from memory, the Feynman Technique, and Memory offers it as Explain One With Prof: the pick waits in Prof's thread, never a chat of its own. On by default. Follows your account.",

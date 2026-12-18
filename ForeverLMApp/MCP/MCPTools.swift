@@ -579,6 +579,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         "get_memory_review_settings",
         // Prof's morning, worked out by query: nothing is drafted or posted.
         "get_prof_morning",
+        // The daily explainers' sources, taste and feedback, by query.
+        "get_explainer_digest",
         "list_cards",
         "list_source_card_coverage",
         "find_card_sources",

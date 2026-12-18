@@ -632,8 +632,34 @@ extension MCPToolRegistry {
                 ]
             ),
             MCPToolDef(
+                name: "get_explainer_digest",
+                description: "The daily visual explainers, for an assistant that makes them on its own model and the learner's own plan (a scheduled Codex task, say) rather than ForeverLM's AI: `instructions` (how to read, plan, draw and save each one, and how to keep the learner's taste; follow them), `taste` (how the learner likes visual explainers, in short lines kept from their feedback; follow it above all), `sources` (what came into the library since the start of the day `days` before today, newest first, each with its source_id, title, source_type, added_at, open_url, the explainers already made for it with the learner's thumb on each, and needs_explainer), `to_make` (how many still need one), `feedback` (the learner's thumbs, notes and asked-for changes on earlier explainers, newest first, each folded or not into the taste yet) and `unfolded_feedback` (how many are not). Explainers are saved with save_animation and show in Prof's morning, where the learner rates them. Reads only.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "days": ["type": "integer", "description": "Optional, 0–14, default 1: how many days before today the window starts (0 is today only, 1 is yesterday and today)."],
+                        "include_meetings": ["type": "boolean", "description": "Optional, default false: list meetings that came in too."],
+                    ],
+                    "required": [] as [String],
+                ]
+            ),
+            MCPToolDef(
+                name: "rate_explainer",
+                description: "Record the learner's word on a visual explainer (an animation saved with save_animation): a thumb (rating up or down, or clear to take one back), what worked or did not in their words (note), or a change they asked for (change). Pass at least one. It joins the feedback get_explainer_digest hands the next run, which folds it into the learner's explainer taste. Call it when the learner reacts to an explainer in a chat; a change you also make goes through save_animation's change_note instead. Returns the explainer's standing thumb.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "animation": ["type": "string", "description": "The explainer's animation_id from save_animation, list_animations or get_explainer_digest."],
+                        "rating": ["type": "string", "enum": ["up", "down", "clear"], "description": "Optional. The learner's thumb; clear takes it back."],
+                        "note": ["type": "string", "description": "Optional. What worked or did not, in the learner's words (at most 600 characters)."],
+                        "change": ["type": "string", "description": "Optional. A change the learner asked for, in their words (at most 600 characters)."],
+                    ],
+                    "required": ["animation"],
+                ]
+            ),
+            MCPToolDef(
                 name: "get_memory_review_settings",
-                description: "Settings › Background › Memory review as JSON: budget_minutes (the daily review's length, your account), new_cards_per_day (how many new cards a day's review introduces, which also sets how many sources ForeverLM drafts cards from in the background each day, your account), auto_draft_cards (whether ForeverLM drafts cards into To Check as the learner finishes sources, within the daily background AI limit, your account), draft_nudges (whether the Cards to check corner card and the next morning's banner say drafted cards wait, your account), morning_explanation (whether the morning reminder names one source ForeverLM picks to explain in the Feynman Technique, and Memory offers it; no chat starts unasked, your account), quiz_style (how the learner likes to be quizzed, in their own words, which every tutor follows; empty for none, your account), prof_nightly (whether Prof writes its note at 3:00 on what is worth following up today, on the Background model; the day's briefing is posted either way, your account), prof_drafts_cards (whether Prof drafts cards at night from what came into the library, into To Check, your account), prepare_daily (\"Have today's review ready\": the reminder on mornings that hold cards, your account), ready_by_hour (when this Mac selects the morning's cards and the reminder fires), automatic_drafting (sources_a_day, this Mac's last_run with what it left waiting, and the sources that failed today), and what this Mac last did about the morning (last_preparation).",
+                description: "Settings › Background › Memory review as JSON: budget_minutes (the daily review's length, your account), new_cards_per_day (how many new cards a day's review introduces, which also sets how many sources ForeverLM drafts cards from in the background each day, your account), auto_draft_cards (whether ForeverLM drafts cards into To Check as the learner finishes sources, within the daily background AI limit, your account), draft_nudges (whether the Cards to check corner card and the next morning's banner say drafted cards wait, your account), morning_explanation (whether the morning reminder names one source ForeverLM picks to explain in the Feynman Technique, and Memory offers it; no chat starts unasked, your account), quiz_style (how the learner likes to be quizzed, in their own words, which every tutor follows; empty for none, your account), explainer_taste (how the learner likes visual explainers, kept from their feedback, which every daily explainer follows; empty for none, your account), prof_nightly (whether Prof writes its note at 3:00 on what is worth following up today, on the Background model; the day's briefing is posted either way, your account), prof_drafts_cards (whether Prof drafts cards at night from what came into the library, into To Check, your account), prepare_daily (\"Have today's review ready\": the reminder on mornings that hold cards, your account), ready_by_hour (when this Mac selects the morning's cards and the reminder fires), automatic_drafting (sources_a_day, this Mac's last_run with what it left waiting, and the sources that failed today), and what this Mac last did about the morning (last_preparation).",
                 inputSchema: [
                     "type": "object",
                     "properties": [:] as [String: Any],
@@ -642,7 +668,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "set_memory_review_settings",
-                description: "Change Settings › Background › Memory review: budget_minutes, new_cards_per_day, auto_draft_cards, draft_nudges, morning_explanation, quiz_style, prof_nightly, prof_drafts_cards, prepare_daily, ready_by_hour — one or several. Writes through the pane's own entry points, so the reminder and the runner follow. Returns the settings as get_memory_review_settings reads them plus `changed`.",
+                description: "Change Settings › Background › Memory review: budget_minutes, new_cards_per_day, auto_draft_cards, draft_nudges, morning_explanation, quiz_style, explainer_taste, prof_nightly, prof_drafts_cards, prepare_daily, ready_by_hour — one or several. Writes through the pane's own entry points, so the reminder and the runner follow. Returns the settings as get_memory_review_settings reads them plus `changed`.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -652,6 +678,7 @@ extension MCPToolRegistry {
                         "draft_nudges": ["type": "boolean", "description": "Show the Cards to check corner card, and send the next morning's banner, while cards drafted in the background wait or finished sources have none. On by default; its Don't Ask Again turns it off. Follows your account."],
                         "morning_explanation": ["type": "boolean", "description": "Start the morning with an explanation: the morning reminder names one source ForeverLM picks (yesterday's reading, or a kept source whose cards are fading) to explain from memory, the Feynman Technique, and Memory offers it as Explain One With Prof: the pick waits in Prof's thread, never a chat of its own. On by default. Follows your account."],
                         "quiz_style": ["type": "string", "description": "How the learner likes to be quizzed, in their own words (\"mostly visual: show me a figure, then ask about it\"). Every tutor that asks a question follows it: the review, the Feynman Technique, the memory review and Prof. Save what the learner says when they tell you, merged with what get_memory_review_settings already holds; an empty string clears it. At most 2,000 characters. Follows your account."],
+                        "explainer_taste": ["type": "string", "description": "How the learner likes visual explainers, as short lines kept from their thumbs, notes and asked-for changes (get_explainer_digest hands them over): the learner's own words where they gave any, a preference that held more than once or that they said outright, a new line replacing one it contradicts. Every daily explainer follows it, and saving it marks the feedback so far as folded in. An empty string clears it. At most 4,000 characters. Follows your account."],
                         "prof_nightly": ["type": "boolean", "description": "Prof writes its note at 3:00 on what is worth following up today, on the Background model; the day's briefing is posted into Prof's thread either way. On by default. Follows your account."],
                         "prof_drafts_cards": ["type": "boolean", "description": "Prof drafts cards at night from what came into the library in the last week with no card yet, the sources an open Goal draws on first, at most five a night, on the Card Drafting model and within the daily background AI limit. They wait in To Check, and the morning's roundup in Prof's thread goes through them. On by default. Follows your account."],
                         "prepare_daily": ["type": "boolean", "description": "Select the morning's cards at ready_by_hour and send the daily reminder on mornings that hold cards. Follows your account."],

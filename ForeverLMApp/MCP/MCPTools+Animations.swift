@@ -53,6 +53,7 @@ extension MCPDataStore {
         replaceAll: Bool = false,
         homeNotebookID: String?,
         notebookIDs: [String],
+        changeNote: String? = nil,
         readLocalFile: @Sendable (String) throws -> Data = { try Data(contentsOf: URL(fileURLWithPath: $0), options: [.mappedIfSafe]) }
     ) async throws -> String {
         // The animation being updated, when the handle names one. A handle
@@ -199,6 +200,12 @@ extension MCPDataStore {
         }
         if playerPageWritten {
             message += "A player page was written around the video."
+        }
+        // A change the learner asked for is feedback on the explainer: the
+        // next daily ones start with it (`ExplainerFeedback`).
+        if existing != nil, Self.trimmedOrNil(changeNote) != nil {
+            await recordExplainerChange(changeNote, on: artifact)
+            message += " The change was kept with the learner's feedback on explainers."
         }
 
         var payload = savePayload(saved)

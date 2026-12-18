@@ -83,6 +83,10 @@ enum Prof {
         /// Sources Prof drafted cards from in the night, the note saying how
         /// many and for which Goal. Only the night's run knows them.
         var drafted: [Line] = []
+        /// The visual explainers made for what came in since yesterday
+        /// (`ExplainerDigest`), by animation id, the note naming the source
+        /// and the learner's thumb on it.
+        var explainers: [Line] = []
         /// The learner's open Goals, the nearest deadline first.
         var goals: [Line] = []
         /// The quarter's objectives, as the plan Page lists them.
@@ -96,7 +100,7 @@ enum Prof {
 
         var isEmpty: Bool {
             explain.isEmpty && openChats.isEmpty && board.isEmpty && added.isEmpty && drafted.isEmpty
-                && today.isEmpty && deliverables.isEmpty && cardsToday == 0 && toCheck == 0
+                && explainers.isEmpty && today.isEmpty && deliverables.isEmpty && cardsToday == 0 && toCheck == 0
         }
     }
 
@@ -133,6 +137,10 @@ enum Prof {
         let added = briefing.added.filter { !draftedIDs.contains($0.id) }
         if !added.isEmpty {
             parts.append("### New in your library this week\n" + bullets(added))
+        }
+        if !briefing.explainers.isEmpty {
+            // Each opens the explainer, where its thumbs are.
+            parts.append("### Visual explainers\n" + bullets(briefing.explainers, kind: "site"))
         }
         var day: [String] = []
         if !briefing.today.isEmpty {
@@ -182,6 +190,7 @@ enum Prof {
         if !briefing.openChats.isEmpty { text += "\nChats the learner left open (read one with get_review_session_transcript before you talk about it):\n" + lines(briefing.openChats, "chat") }
         if !briefing.board.isEmpty { text += "\nOn the Board (list_notebook_tasks for the rest):\n" + lines(briefing.board, "Board card") }
         if !briefing.added.isEmpty { text += "\nNew in the library this week:\n" + lines(briefing.added, "source") }
+        if !briefing.explainers.isEmpty { text += "\nVisual explainers made for what came in since yesterday (the learner rates them with thumbs; rate_explainer records what they say about one):\n" + lines(briefing.explainers, "animation") }
         if !briefing.drafted.isEmpty { text += "\nYou drafted cards from these overnight; they wait in To Check (list_cards status to_check):\n" + lines(briefing.drafted, "source") }
         if !briefing.goals.isEmpty { text += "\nThe learner's open Goals:\n" + lines(briefing.goals, "goal") }
         if !briefing.objectives.isEmpty { text += "\nThis quarter's objectives (get_plan for the whole plan):\n" + briefing.objectives.map { "- " + $0 }.joined(separator: "\n") }
@@ -298,6 +307,210 @@ enum QuizStyle {
     }
 }
 
+/// The learner's word on one visual explainer (product owner, 2026-12-17:
+/// "ideally a system for me to maybe do thumbs up, thumbs down, that actually
+/// learns which visual explainers I like and like which modifications I
+/// did"): a thumb, a note in their words, or a change they asked for. An
+/// assistant reads these with `get_explainer_digest` and folds the pattern
+/// into `ExplainerTaste`, which every daily explainer follows.
+struct ExplainerFeedback: Codable, Equatable, Sendable {
+    enum Rating: String, Codable, Sendable {
+        case up, down
+        /// A thumb taken back.
+        case cleared
+    }
+
+    var animationID: String
+    var title: String
+    var sourceIDs: [String]
+    var rating: Rating?
+    /// What worked or did not, in the learner's words.
+    var note: String?
+    /// A change the learner asked for, in their words.
+    var change: String?
+    var at: Date
+    /// Set once the taste was rewritten after it: what it says is in
+    /// `ExplainerTaste` now.
+    var folded: Bool?
+
+    var isBareRating: Bool { rating != nil && note == nil && change == nil }
+    var isFolded: Bool { folded == true }
+
+    enum CodingKeys: String, CodingKey {
+        case animationID = "animation_id", title, sourceIDs = "source_ids", rating, note, change, at, folded
+    }
+}
+
+/// The feedback, kept as one synced account Setting
+/// (`learning.explainers.feedback`), newest first. The Setting stays under
+/// `maximumBytes`, so it never spills; the oldest entries go first, and what
+/// they taught lives on in `ExplainerTaste`.
+enum ExplainerFeedbackLedger {
+    static let maximumBytes = 30_000
+    static let textLimit = 600
+
+    static func decode(_ text: String?) -> [ExplainerFeedback] {
+        guard let data = text?.data(using: .utf8), !data.isEmpty else { return [] }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        return (try? decoder.decode([ExplainerFeedback].self, from: data)) ?? []
+    }
+
+    /// The JSON to store, nil for none: the newest entries that fit.
+    static func encode(_ entries: [ExplainerFeedback]) -> String? {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        var kept = entries
+        while !kept.isEmpty {
+            if let data = try? encoder.encode(kept), data.count <= maximumBytes {
+                return String(decoding: data, as: UTF8.self)
+            }
+            kept.removeLast()
+        }
+        return nil
+    }
+
+    /// `entry` added, newest first. A thumb replaces a bare thumb that is the
+    /// newest word on the same explainer, so clicking back and forth leaves
+    /// one row; a thumb taken back from nothing leaves none.
+    static func adding(_ entry: ExplainerFeedback, to entries: [ExplainerFeedback]) -> [ExplainerFeedback] {
+        var entry = entry
+        entry.note = clipped(entry.note)
+        entry.change = clipped(entry.change)
+        guard entry.rating != nil || entry.note != nil || entry.change != nil else { return entries }
+        var list = entries
+        if entry.rating != nil,
+           let newest = list.firstIndex(where: { $0.animationID == entry.animationID }),
+           list[newest].isBareRating {
+            list.remove(at: newest)
+        }
+        if entry.isBareRating, entry.rating == .cleared,
+           rating(of: entry.animationID, in: list) == nil {
+            return list
+        }
+        list.insert(entry, at: 0)
+        return list
+    }
+
+    /// The explainer's standing thumb: its newest rating, nil when taken back.
+    static func rating(of animationID: String, in entries: [ExplainerFeedback]) -> ExplainerFeedback.Rating? {
+        guard let rating = entries.first(where: { $0.animationID == animationID && $0.rating != nil })?.rating,
+              rating != .cleared else { return nil }
+        return rating
+    }
+
+    private static func clipped(_ text: String?) -> String? {
+        guard let trimmed = text?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else { return nil }
+        return trimmed.count > textLimit ? String(trimmed.prefix(textLimit - 1)) + "\u{2026}" : trimmed
+    }
+
+    @MainActor static var entries: [ExplainerFeedback] {
+        decode(Preferences.value(Prefs.Memory.explainerFeedback))
+    }
+
+    @MainActor static func rating(of animationID: String) -> ExplainerFeedback.Rating? {
+        rating(of: animationID, in: entries)
+    }
+
+    @MainActor static func record(_ entry: ExplainerFeedback) {
+        store(adding(entry, to: entries))
+    }
+
+    /// Every entry marked as folded into the taste, when the taste was
+    /// rewritten from them.
+    @MainActor static func markFolded() {
+        let current = entries
+        guard current.contains(where: { !$0.isFolded }) else { return }
+        store(current.map { entry in
+            var entry = entry
+            entry.folded = true
+            return entry
+        })
+    }
+
+    @MainActor private static func store(_ updated: [ExplainerFeedback]) {
+        if let text = encode(updated) {
+            Preferences.set(text, for: Prefs.Memory.explainerFeedback)
+        } else {
+            Preferences.reset(Prefs.Memory.explainerFeedback)
+        }
+    }
+}
+
+/// How the learner likes visual explainers, as short lines an assistant keeps
+/// from their thumbs, notes and asked-for changes (`learning.explainers.taste`).
+/// Every daily explainer follows it (`ExplainerDigest`).
+enum ExplainerTaste {
+    static let maximumLength = 4_000
+
+    static var current: String {
+        (Preferences.value(Prefs.Memory.explainerTaste) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// Saves the taste, or clears it when blank. False, and nothing saved,
+    /// when it is longer than `maximumLength`.
+    @discardableResult
+    static func set(_ raw: String) -> Bool {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard text.count <= maximumLength else { return false }
+        guard text != current else { return true }
+        if text.isEmpty {
+            Preferences.reset(Prefs.Memory.explainerTaste)
+        } else {
+            Preferences.set(text, for: Prefs.Memory.explainerTaste)
+        }
+        return true
+    }
+}
+
+/// The daily visual explainers (product owner, 2026-12-17): an assistant
+/// outside the app — a Codex automation on the learner's ChatGPT plan, not
+/// ForeverLM's AI credit — reads what came in since yesterday with
+/// `get_explainer_digest`, draws a visual explainer for each source and saves
+/// it with `save_animation`. Prof's morning lists them, each opens with its
+/// thumbs, and the thumbs, notes and asked-for changes teach the next run
+/// (`ExplainerFeedback`, `ExplainerTaste`). Spec: docs/visual-explainer-digest.md.
+enum ExplainerDigest {
+    /// From the start of the day before: what came in yesterday and today.
+    static let defaultDays = 1
+    static let maximumDays = 14
+    /// At most this many explainers under Prof's heading.
+    static let briefingLines = 12
+    /// The feedback an assistant is handed, newest first.
+    static let feedbackShown = 40
+
+    static func windowStart(now: Date, days: Int, calendar: Calendar = .current) -> Date {
+        calendar.date(byAdding: .day, value: -max(0, days), to: calendar.startOfDay(for: now)) ?? now
+    }
+
+    /// How Prof's line says the learner's thumb.
+    static func ratingNote(_ rating: ExplainerFeedback.Rating?) -> String? {
+        switch rating {
+        case .up: "you liked it"
+        case .down: "you didn't like it"
+        case .cleared, nil: nil
+        }
+    }
+
+    /// What the assistant making them is told (`get_explainer_digest`).
+    static let instructions = """
+    You make this learner's daily visual explainers, on this client's own model and the learner's own plan. Never call ForeverLM's paid generation tools for them (generate_explainer, generate_explainer_video, explain_later without an animation_id, draft_cards and the like): draw them here.
+
+    1. Read `taste` first and follow it above everything below: it is what this learner has said they like, kept from their thumbs, notes and the changes they asked for. Then read `feedback`: do again what earned a thumb up and its note, avoid what earned a thumb down, and apply every `change` asked for before to the new ones too.
+    2. For each source in `sources` whose `needs_explainer` is true, one explainer per source: read it whole with get_source_content (for a paper, look at the figures that carry its argument with inspect_paper_figure). Never draw from a title alone.
+    3. Plan before drawing: the one sentence the learner should be able to say afterwards, then two to five ideas in teaching order, each with the sentence its figure lets them say. A figure without such a sentence is not drawn.
+    4. Draw it mostly visual: one figure per idea, animated where something moves or changes, labels in words, little prose (a short line under each figure), readable sizes, light and quiet. One self-contained HTML page (inline SVG or Canvas with JavaScript, nothing loaded from the network) with play/pause and a scrubber where it moves. Give each figure an id and a data-recall attribute holding the question it answers, and a recall mode as save_animation describes.
+    5. Save it with save_animation: sources [the source_id], a title naming the idea (not the paper), and a two-sentence description of what it shows. A source that already has an explainer is skipped.
+    6. Finish with a short list of what you made, each linked as https://foreverlm.com/open/site/<animation_id> beside the source's https://foreverlm.com/open/source/<source_id>. The learner opens them from Prof's morning and rates them there with the thumbs.
+
+    Learning the taste. When `feedback` holds entries with folded false (`unfolded_feedback` counts them), rewrite the taste with set_memory_review_settings explainer_taste, which marks them folded: at most 4,000 characters of short lines in the learner's own words where they gave any ("fewer words, bigger figures", "always show the mechanism moving"), each a preference that held more than once or that they said outright, a new line replacing one it contradicts. Keep lines that still hold; never invent one.
+
+    When the learner, in any chat, reacts to an explainer or asks for a change to one: make the change with save_animation (animation: its id, change_note: what they asked, in their words), and for a reaction without a change call rate_explainer with the thumb and their words as note.
+    """
+}
+
 extension Prof {
     /// The last question a reply ends on, shortened for a briefing line; nil
     /// when the reply's close asks nothing.
@@ -378,6 +591,7 @@ extension StudioViewModel {
             .sorted { $0.dateAdded > $1.dateAdded }
             .prefix(Prof.linesPerSection)
             .map { Prof.Briefing.Line(id: $0.id, title: displayTitle(for: $0), note: Prof.addedNote($0.dateAdded, now: now)) }
+        briefing.explainers = profExplainerLines(now: now)
         briefing.openChats = await profOpenChats(now: now)
         briefing.board = await profBoardLines(now: now)
         briefing.goals = profGoalLines(now: now)
@@ -387,6 +601,42 @@ extension StudioViewModel {
         briefing.cardsToday = memoryCardCounts.today
         briefing.toCheck = memoryCardCounts.toCheck
         return briefing
+    }
+
+    /// The sources the daily explainers are for: what came into the library
+    /// since the start of the day `days` before `now`, as Library's Recent
+    /// lists it (no hidden source, spoken script, course or book chapter),
+    /// meetings only when asked for. Newest first.
+    func explainerDigestSources(now: Date, days: Int, includeMeetings: Bool = false) -> [StudioArticle] {
+        let start = ExplainerDigest.windowStart(now: now, days: days)
+        return recentlyAddedSources(matching: "")
+            .filter { $0.dateAdded >= start && $0.archivedAt == nil && (includeMeetings || $0.sourceType != .meeting) }
+    }
+
+    /// The animations about a source, newest first: what the digest counts as
+    /// its explainer.
+    func explainerAnimations(about sourceIDs: Set<String>) -> [ArtifactRecord] {
+        artifacts
+            .filter {
+                $0.isAnimation && !$0.isHidden && !$0.isArchived && !TeamContentIdentity.isDraftArtifactID($0.id)
+                    && $0.sourceIDs.contains(where: sourceIDs.contains)
+            }
+            .sorted { $0.createdAt > $1.createdAt }
+    }
+
+    /// Prof's "Visual explainers": the explainers made for what came in since
+    /// yesterday, each with the source it explains and the learner's thumb.
+    func profExplainerLines(now: Date) -> [Prof.Briefing.Line] {
+        let sources = explainerDigestSources(now: now, days: ExplainerDigest.defaultDays)
+        let titles = Dictionary(sources.map { ($0.id, displayTitle(for: $0)) }, uniquingKeysWith: { first, _ in first })
+        let feedback = ExplainerFeedbackLedger.entries
+        return explainerAnimations(about: Set(titles.keys))
+            .prefix(ExplainerDigest.briefingLines)
+            .map { animation in
+                let about = animation.sourceIDs.compactMap { titles[$0] }.first.map { "explains \u{201C}\($0)\u{201D}" } ?? "a visual explainer"
+                let thumb = ExplainerDigest.ratingNote(ExplainerFeedbackLedger.rating(of: animation.id, in: feedback))
+                return Prof.Briefing.Line(id: animation.id, title: animation.title, note: [about, thumb].compactMap { $0 }.joined(separator: " \u{00B7} "))
+            }
     }
 
     /// Chats of the last two weeks whose last word was the assistant's and
