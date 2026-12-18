@@ -1795,6 +1795,14 @@ A card has a title, notes, an optional due date, and can point at a source or a 
 
 Search filters the cards by their title and notes, in either view.
 
+## People to reach out to
+
+**Reach Out**, beside All and Today, is your list of people to get in touch with. Choosing it the first time adds a **Reach Out** list to the Board. Each card is a person: type a name in **Add a person** (or click **New Person**), put why or what to talk about in the notes, and give it a date to reach out by. The list shows the soonest first, so whoever is overdue is on top, and people with no date come last. The count beside **Reach Out** is how many are due today or overdue, and those people also show in **Today**.
+
+When you have been in touch, right-click the person (or open the card) and choose **Reached Out**, then when to follow up: in a week, a month, three months, or not at all. The day goes into the card's notes as a line of its own, so the card keeps the history of when you were in touch, and the follow-up becomes the next date. To book the call or coffee itself, open the card and click **Plan a Session**. Move a person to **Done** to take them off the list.
+
+An assistant over MCP can add someone too: `create_notebook_task` with `list_id` `bl_reach_out` and a `due_date`.
+
 ## On iPhone and iPad
 
 Open **Space → Board**. Tap a column name on a narrow screen or use the side-by-side columns when there is room. Tap **+** to add a card, tap a card to see its notes and links, and use **Edit** to change its text or due date. Touch and hold a card to move it, reorder it, or delete it. The Board's **⋯** menu adds a list.
@@ -4798,6 +4806,8 @@ is durably recorded.
 | `delete_review_session` | `session_id` | Delete a review or chat. |
 | `list_review_session_links` | — | The saved Claude and ChatGPT review share links. |
 | `set_review_depth` | `depth`, `source_id?`, `source_type?` | How much of a memory review one source, or a whole kind of source, gets: `quick` (the contour only), `standard` (a probe or two more) or `deep` (the full plan), as in "keep podcasts quick". |
+| `get_explainer_digest` | `days?`, `include_meetings?` | The daily visual explainers, for an assistant that draws them on its own model (a scheduled Codex task): what came into the library since yesterday with the explainers already made for each, the learner's explainer taste, their thumbs, notes and asked-for changes, and instructions for reading, drawing and saving each one with `save_animation`. Reads only. |
+| `rate_explainer` | `animation`, `rating?`, `note?`, `change?` | Record the learner's thumb (`up`, `down`, `clear`), what worked or did not, or a change they asked for on a visual explainer. The next `get_explainer_digest` hands it over to be folded into the taste. |
 | `get_prof_morning` | — | Prof’s morning briefing and instructions for an assistant to lead the morning here, including exact source IDs, new card drafts, today’s plan and review queue. Reading the briefing calls no model. |
 | `daily_review` | `goal_id?`, `start_session?` | Today's chat-first review for a Goal: its open gaps, sources due again, the deadline's pace and reading in progress, in one review chat. Without `goal_id`, a menu of active Goals; `start_session: false` is a briefing only. Writes nothing to the Schedule. |
 | `daily_quiz` | `goal_id?`, `date?`, `start_session?` | Today's quiz for a Goal: new and review sources paced to its end date, with earlier sessions, open gaps and pending suggestions. One deep question at a time, closed with `end_review_session`. |
@@ -6803,6 +6813,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.1.15 (build 364) — 2026-12-18
+
+**Highlights:**
+- **Visual explainers for what you added, every morning.** An assistant you run yourself, such as a scheduled Codex task, can now ask ForeverLM what came into your library since yesterday, draw a mostly visual explainer for each source and save it under that source. Prof's morning lists them under **Visual explainers**.
+- **Thumbs on an explainer teach the next ones.** An open animation has 👍 and 👎 beside Select, and after a thumb you can say what worked or what you'd change. Changes you ask for in a chat are kept too, and the assistant folds them into a short note of how you like explainers, which every later one follows.
+- **A Reach Out list on the Board.** Beside All and Today, **Reach Out** lists the people to get in touch with, the soonest first. **Reached Out** on a person logs the day and sets the next time a week, a month or three months on.
+- **A citation's papers read as rows,** each with its title, authors, a small Add to Library or Open button and a quiet DOI link, and the card is only as tall as its papers.
+- **A bookseller's page is no longer filed as a book.** A web page filed as a book with fewer than 10,000 words becomes an article once its text is read, and Springer Nature's bot check is never saved as a source's title.
+- **Listening with the OpenAI voice shows a price** before it starts, instead of "An estimate is unavailable".
 
 ## 1.1.14 (build 363) — 2026-12-13
 

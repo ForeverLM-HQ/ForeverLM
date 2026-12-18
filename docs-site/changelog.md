@@ -32,6 +32,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.15 (build 364) — 2026-12-18
+
+**Highlights:**
+- **Visual explainers for what you added, every morning.** An assistant you run yourself, such as a scheduled Codex task, can now ask ForeverLM what came into your library since yesterday, draw a mostly visual explainer for each source and save it under that source. Prof's morning lists them under **Visual explainers**.
+- **Thumbs on an explainer teach the next ones.** An open animation has 👍 and 👎 beside Select, and after a thumb you can say what worked or what you'd change. Changes you ask for in a chat are kept too, and the assistant folds them into a short note of how you like explainers, which every later one follows.
+- **A Reach Out list on the Board.** Beside All and Today, **Reach Out** lists the people to get in touch with, the soonest first. **Reached Out** on a person logs the day and sets the next time a week, a month or three months on.
+- **A citation's papers read as rows,** each with its title, authors, a small Add to Library or Open button and a quiet DOI link, and the card is only as tall as its papers.
+- **A bookseller's page is no longer filed as a book.** A web page filed as a book with fewer than 10,000 words becomes an article once its text is read, and Springer Nature's bot check is never saved as a source's title.
+- **Listening with the OpenAI voice shows a price** before it starts, instead of "An estimate is unavailable".
+
 ## 1.1.14 (build 363) — 2026-12-13
 
 **Highlights:**
