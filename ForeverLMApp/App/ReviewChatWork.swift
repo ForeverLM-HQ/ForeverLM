@@ -750,7 +750,7 @@ private struct ReviewChatAnimationCard: View {
         let current = vm.artifacts.first(where: { $0.id == page.id })?.title
             .trimmingCharacters(in: .whitespacesAndNewlines)
         if let current, !current.isEmpty { return current }
-        return page.title.isEmpty ? "Animation" : page.title
+        return page.title.isEmpty ? "Concept" : page.title
     }
 
     var body: some View {

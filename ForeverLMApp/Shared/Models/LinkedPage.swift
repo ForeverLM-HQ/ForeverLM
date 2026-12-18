@@ -101,7 +101,10 @@ enum ArtifactSection: String, CaseIterable, Sendable {
         switch self {
         case .docs: return "Pages"
         case .sites: return "Sites"
-        case .animations: return "Animations"
+        // Concepts (product owner, 2026-12-18): every idea explained as a
+        // picture, in whatever form draws it best, the first, visual pass
+        // over what comes into the library. Stored as animations.
+        case .animations: return "Concepts"
         }
     }
 
@@ -110,7 +113,7 @@ enum ArtifactSection: String, CaseIterable, Sendable {
         switch self {
         case .docs: return "page"
         case .sites: return "site"
-        case .animations: return "animation"
+        case .animations: return "concept"
         }
     }
 
@@ -118,7 +121,7 @@ enum ArtifactSection: String, CaseIterable, Sendable {
         switch self {
         case .docs: return "pages"
         case .sites: return "sites"
-        case .animations: return "animations"
+        case .animations: return "concepts"
         }
     }
 

@@ -25,7 +25,7 @@ struct AnimationRecordTests {
         #expect(record(linkedURL: kept, kind: .animation).section == .animations)
         #expect(record(linkedURL: kept, kind: .animation).linkedKind == .foreverlmSite, "on the wire it is still a ForeverLM site")
         #expect(record(linkedURL: kept, kind: .animation).isAnimation)
-        #expect(record(linkedURL: kept, kind: .animation).kindLabel == "Animation")
+        #expect(record(linkedURL: kept, kind: .animation).kindLabel == "Concept")
         #expect(record(linkedURL: kept).kindLabel == "ForeverLM Site")
         #expect(record(linkedURL: nil).kindLabel == nil)
         #expect(ArtifactSection.animations.centerTab == .animations)
@@ -149,5 +149,22 @@ struct AnimationRecordTests {
         #expect(throws: (any Error).self) {
             _ = try MCPDataStore.localSiteFile(["local_path": directory.path]) { _ in Data() }
         }
+    }
+
+    @Test("A lone picture is framed with its title and nothing else")
+    func lonePictureConcept() {
+        #expect(MCPDataStore.isConceptPicturePath("figures/pump.SVG"))
+        #expect(!MCPDataStore.isConceptPicturePath("pump.mp4"))
+        let page = MCPDataStore.conceptPictureHTML(title: "Protons <in>", picturePath: "pump.png")
+        #expect(page.contains("<img src=\"pump.png\" alt=\"Protons &lt;in&gt;\">"))
+        #expect(page.contains("<p>Protons &lt;in&gt;</p>"))
+    }
+
+    @Test("Picture It First brings a card not yet held round again")
+    func conceptReviewQueue() {
+        let a = ConceptReview.Card(id: "a", title: "A"), b = ConceptReview.Card(id: "b", title: "B")
+        #expect(ConceptReview.queue(after: [a, b], holdsIt: true) == [b])
+        #expect(ConceptReview.queue(after: [a, b], holdsIt: false) == [b, a])
+        #expect(ConceptReview.queue(after: [], holdsIt: false).isEmpty)
     }
 }

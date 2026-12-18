@@ -1,12 +1,14 @@
 ---
 name: foreverlm-daily-explainers
-description: Make the day's visual explainers for what came into ForeverLM since yesterday, on this client's own model, and save them to the library, learning from the learner's thumbs and notes. Use it on a daily schedule, or when the user asks for visual explainers of their new sources, of what they added yesterday, or for their morning explainers.
+description: Make the day's concept cards (one idea as one picture) for what came into ForeverLM since yesterday, on this client's own model, and save them to the library, learning from the learner's thumbs and notes. Use it on a daily schedule, or when the user asks for concept cards or visual explainers of their new sources, of what they added yesterday, or for their morning explainers.
 ---
 
-# Daily visual explainers
+# Daily concept cards
 
-Every morning the learner wants a visual explainer for each new source in their library: mostly
-figures, animated where something moves, little text. This client draws them, on its own model and
+Every morning the learner wants the new sources in their library made visual first: a few concept
+cards for each, every card one idea as one picture they take in and can then see in their head,
+animated where something moves, with words only as labels. Concept cards are not flashcards; the
+learner looks through them one by one under Concepts, or pictures each from its title first. This client draws them, on its own model and
 the learner's own plan, not ForeverLM's AI credit. ForeverLM keeps them, lists them in Prof's
 morning, and asks the learner for a thumb on each. The thumbs, notes and asked-for changes come
 back to the next run, which keeps the learner's taste up to date.
@@ -17,7 +19,7 @@ back to the next run, which keeps the learner's taste up to date.
    so every client makes the explainers the same way.
 3. Read `taste` and `feedback` before drawing anything. The taste is what the learner said they
    like, and it outranks everything else, these steps included.
-4. For each source whose `needs_explainer` is true, read it, plan it, draw it and save it with
+4. For each source whose `needs_explainer` is true, read it, pick its ideas, draw each and save it with
    `save_animation`, as the instructions say. Never call ForeverLM's paid generation tools for this.
 5. When there is feedback the taste has not taken in yet (`unfolded_feedback` above zero), rewrite
    the taste with `set_memory_review_settings` `explainer_taste`.

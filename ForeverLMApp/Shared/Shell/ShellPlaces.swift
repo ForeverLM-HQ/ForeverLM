@@ -139,7 +139,7 @@ enum ShellPlaces {
         case .videos:
             return ShellPlace(tab: tab, title: "Videos", glyph: "film", module: .media, sidebar: .home, role: .list)
         case .animations:
-            return ShellPlace(tab: tab, title: "Animations", glyph: "sparkles.tv", module: .media, sidebar: .home, role: .viewer)
+            return ShellPlace(tab: tab, title: "Concepts", glyph: "sparkles.tv", module: .media, sidebar: .home, role: .viewer)
         case .artifacts:
             // The strip's Spaces row's glyph since Plugins took Codex's grid.
             return ShellPlace(tab: tab, title: "Space", glyph: "square.on.square", module: .space, sidebar: .space, role: .list)

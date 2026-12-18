@@ -14,7 +14,7 @@ struct ShellPlacesTests {
     private static let titles: [StudioCenterTab: String] = [
         .chat: "Chat", .secondaryChat: "Chat", .secondaryReader: "Reader", .secondaryBrowser: "Browser", .liveMeeting: "Live Meeting", .reader: "Reader", .tasks: "Tasks", .activity: "Day", .activityLog: "Activity",
         .goals: "Goals", .courses: "Courses", .ideas: "Ideas", .notepad: "Pages", .sites: "Sites",
-        .browser: "Browser", .videos: "Videos", .animations: "Animations", .artifacts: "Space",
+        .browser: "Browser", .videos: "Videos", .animations: "Concepts", .artifacts: "Space",
         .memory: "Memory", .library: "Library", .knowledgeMap: "Canvas", .atlas: "Atlas",
         .plugins: "Plugins",
     ]

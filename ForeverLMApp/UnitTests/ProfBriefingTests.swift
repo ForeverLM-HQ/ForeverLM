@@ -163,13 +163,13 @@ struct ProfBriefingTests {
         #expect(ExplainerFeedbackLedger.decode("not json").isEmpty)
     }
 
-    @Test("Prof's morning lists the visual explainers as page links under their own heading")
+    @Test("Prof's morning lists the new concept cards as page links under their own heading")
     func briefingListsExplainers() {
         var briefing = Prof.Briefing(day: Date(timeIntervalSince1970: 1_797_000_000))
-        briefing.explainers = [.init(id: "anim-1", title: "How the pump moves protons", note: "explains \u{201C}ATP synthase\u{201D} \u{00B7} you liked it")]
+        briefing.explainers = [.init(id: "anim-1", title: "How the pump moves protons", note: "from \u{201C}ATP synthase\u{201D} \u{00B7} you liked it")]
         #expect(!briefing.isEmpty)
         let message = Prof.message(briefing)
-        #expect(message.contains("### Visual explainers\n- [How the pump moves protons](foreverlm://site/anim-1) — explains"))
+        #expect(message.contains("### New concepts\n- [How the pump moves protons](foreverlm://site/anim-1) — from"))
         #expect(StudioEntityLink.parse(destination: "foreverlm://site/anim-1") == .doc("anim-1"))
         #expect(Prof.modelBriefing(briefing).contains("animation id anim-1"))
     }

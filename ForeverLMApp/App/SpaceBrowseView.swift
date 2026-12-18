@@ -396,6 +396,7 @@ struct SpaceBrowseView: View {
     @State private var notebookFilter: ArtifactsNotebookFilter = .all
     @State private var images: [GeneratedImageStore.ImageGroup] = []
     @State private var openedImage: GeneratedImageStore.ImageGroup?
+    @State private var conceptReview: ConceptReview?
     @State private var renaming: SpaceItem?
     @State private var renameDraft = ""
     /// The page Move to Page… is asking a parent for.
@@ -495,7 +496,7 @@ struct SpaceBrowseView: View {
                         .frame(maxWidth: .infinity)
                         .padding(.top, SpacePlaceMetrics.emptyTopPadding)
                         .padding(.bottom, 32)
-                } else if destination == .images || (layout == .grid && destination != .chats) {
+                } else if destination == .images || destination == .animations || (layout == .grid && destination != .chats) {
                     grid(runs, headings: sections != nil, order: drawn, selected: selected)
                         .padding(.top, 18)
                 } else {
@@ -555,6 +556,9 @@ struct SpaceBrowseView: View {
         .spaceListRenameAlert($renamingList)
         .notebookCollectionNamePrompt($collectionNameRequest)
         .notebookCollectionDeleteConfirmation($collectionToDelete)
+        .sheet(item: $conceptReview) { review in
+            ConceptReviewSheet(review: review)
+        }
         .sheet(item: $movingToPage) { page in
             PageParentPickerSheet(page: page)
         }
@@ -1425,12 +1429,43 @@ struct SpaceBrowseView: View {
             .accessibilityIdentifier("space.sortFilter")
 
             // A chat has no preview to draw on a card: Chats is a list; the
-            // Images are pictures: always a grid.
-            if destination != .chats, destination != .images {
+            // Images are pictures, and Concepts are ideas seen before read
+            // (product owner, 2026-12-18: "the first pass should always be
+            // purely visual"): always a grid.
+            if destination != .chats, destination != .images, destination != .animations {
                 layoutButton(.list, systemImage: "list.bullet", help: "List")
                 layoutButton(.grid, systemImage: "square.grid.2x2", help: "Grid")
             }
+            if destination == .animations {
+                conceptReviewMenu
+            }
         }
+    }
+
+    /// Concepts' two ways through (product owner, 2026-12-18: "they can be
+    /// just reviewed one by one but they can also be reviewed in flashcard
+    /// mode"): look at each in turn, or see its title, picture it, then
+    /// reveal it.
+    private var conceptReviewMenu: some View {
+        let cards = ConceptReview.cards(in: vm.artifacts)
+        return Menu {
+            Button("One by One") { conceptReview = ConceptReview(cards: cards, mode: .look) }
+            Button("Picture It First") { conceptReview = ConceptReview(cards: cards, mode: .recall) }
+        } label: {
+            Image(systemName: "rectangle.stack")
+                .zoomedSystemFont(size: 12, weight: .medium)
+                .foregroundStyle(Color.secondary)
+                .frame(width: 28, height: 26)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .fixedSize()
+        .disabled(cards.isEmpty)
+        .help("Review concepts")
+        .accessibilityLabel("Review concepts")
+        .accessibilityIdentifier("space.conceptReview")
     }
 
     private func layoutButton(_ option: SpaceLayout, systemImage: String, help: String) -> some View {
@@ -2106,6 +2141,159 @@ struct SpaceBrowseView: View {
 
     private func emptyLine(systemImage: String, _ text: String) -> some View {
         SpaceEmptyLine(systemImage: systemImage, text: text)
+    }
+}
+
+
+// MARK: - Concept review
+
+/// One pass through the concept cards, newest first.
+struct ConceptReview: Identifiable {
+    enum Mode { case look, recall }
+    struct Card: Equatable { let id: String; let title: String }
+
+    let id = UUID()
+    let cards: [Card]
+    let mode: Mode
+
+    static func cards(in artifacts: [ArtifactRecord]) -> [Card] {
+        artifacts
+            .filter { $0.isAnimation && !$0.isHidden && !$0.isArchived && !TeamContentIdentity.isDraftArtifactID($0.id) }
+            .sorted { $0.createdAt > $1.createdAt }
+            .map { Card(id: $0.id, title: $0.title.isEmpty ? ArtifactKind.animation.label : $0.title) }
+    }
+
+    /// The order after a card is graded: a card not yet held goes to the
+    /// back of what is left, so it comes round again before the pass ends.
+    static func queue(after grading: [Card], holdsIt: Bool) -> [Card] {
+        guard let first = grading.first else { return [] }
+        let rest = Array(grading.dropFirst())
+        return holdsIt ? rest : rest + [first]
+    }
+}
+
+/// The review sheet. One by One shows each card's picture with Previous and
+/// Next. Picture It First shows only the title; the learner sees the picture
+/// in their head, then Show reveals it and they say whether they had it.
+struct ConceptReviewSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    let review: ConceptReview
+
+    @State private var index = 0
+    @State private var queue: [ConceptReview.Card] = []
+    @State private var revealed = false
+    @State private var held = 0
+
+    private var current: ConceptReview.Card? {
+        review.mode == .look ? (review.cards.indices.contains(index) ? review.cards[index] : nil) : queue.first
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(review.mode == .look ? "Concepts" : "Picture It First")
+                    .font(.headline)
+                Spacer()
+                Text(progress)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            Divider()
+            if let card = current {
+                cardView(card)
+            } else {
+                finished
+            }
+        }
+        .frame(minWidth: 760, idealWidth: 960, minHeight: 560, idealHeight: 720)
+        .onAppear { queue = review.cards }
+    }
+
+    private var progress: String {
+        switch review.mode {
+        case .look: return "\(min(index + 1, review.cards.count)) of \(review.cards.count)"
+        case .recall: return "\(held) of \(review.cards.count) pictured"
+        }
+    }
+
+    @ViewBuilder
+    private func cardView(_ card: ConceptReview.Card) -> some View {
+        switch review.mode {
+        case .look:
+            VStack(spacing: 0) {
+                WalkthroughHostedAnimationWebView(url: LinkedPage.localSiteURL(artifactID: card.id), restrictsNetwork: true)
+                    .id(card.id)
+                Divider()
+                HStack {
+                    Button("Previous") { index -= 1 }
+                        .keyboardShortcut(.leftArrow, modifiers: [])
+                        .disabled(index == 0)
+                    Spacer()
+                    Text(card.title).lineLimit(1).foregroundStyle(.secondary)
+                    Spacer()
+                    Button(index + 1 < review.cards.count ? "Next" : "Finish") {
+                        if index + 1 < review.cards.count { index += 1 } else { dismiss() }
+                    }
+                    .keyboardShortcut(.rightArrow, modifiers: [])
+                }
+                .padding(12)
+            }
+        case .recall:
+            if revealed {
+                VStack(spacing: 0) {
+                    WalkthroughHostedAnimationWebView(url: LinkedPage.localSiteURL(artifactID: card.id), restrictsNetwork: true)
+                        .id(card.id)
+                    Divider()
+                    HStack {
+                        Text(card.title).lineLimit(1).foregroundStyle(.secondary)
+                        Spacer()
+                        Button("Not Yet") { grade(holdsIt: false) }
+                            .keyboardShortcut("1", modifiers: [])
+                        Button("Had It") { grade(holdsIt: true) }
+                            .keyboardShortcut("2", modifiers: [])
+                            .buttonStyle(.borderedProminent)
+                    }
+                    .padding(12)
+                }
+            } else {
+                VStack(spacing: 18) {
+                    Spacer()
+                    Text(card.title)
+                        .font(.system(size: 28, weight: .semibold))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 48)
+                    Text("Picture it, then show it.")
+                        .foregroundStyle(.secondary)
+                    Button("Show") { revealed = true }
+                        .keyboardShortcut(.space, modifiers: [])
+                        .controlSize(.large)
+                        .buttonStyle(.borderedProminent)
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func grade(holdsIt: Bool) {
+        if holdsIt { held += 1 }
+        queue = ConceptReview.queue(after: queue, holdsIt: holdsIt)
+        revealed = false
+    }
+
+    private var finished: some View {
+        VStack(spacing: 12) {
+            Spacer()
+            Text(review.cards.isEmpty ? "No concepts yet." : "All \(review.cards.count) pictured.")
+                .font(.title3.weight(.semibold))
+            Button("Done") { dismiss() }
+            Spacer()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }
 

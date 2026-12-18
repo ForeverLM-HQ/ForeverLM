@@ -140,7 +140,7 @@ enum Prof {
         }
         if !briefing.explainers.isEmpty {
             // Each opens the explainer, where its thumbs are.
-            parts.append("### Visual explainers\n" + bullets(briefing.explainers, kind: "site"))
+            parts.append("### New concepts\n" + bullets(briefing.explainers, kind: "site"))
         }
         var day: [String] = []
         if !briefing.today.isEmpty {
@@ -190,7 +190,7 @@ enum Prof {
         if !briefing.openChats.isEmpty { text += "\nChats the learner left open (read one with get_review_session_transcript before you talk about it):\n" + lines(briefing.openChats, "chat") }
         if !briefing.board.isEmpty { text += "\nOn the Board (list_notebook_tasks for the rest):\n" + lines(briefing.board, "Board card") }
         if !briefing.added.isEmpty { text += "\nNew in the library this week:\n" + lines(briefing.added, "source") }
-        if !briefing.explainers.isEmpty { text += "\nVisual explainers made for what came in since yesterday (the learner rates them with thumbs; rate_explainer records what they say about one):\n" + lines(briefing.explainers, "animation") }
+        if !briefing.explainers.isEmpty { text += "\nConcept cards (one idea as one picture) made for what came in since yesterday (the learner rates them with thumbs; rate_explainer records what they say about one):\n" + lines(briefing.explainers, "animation") }
         if !briefing.drafted.isEmpty { text += "\nYou drafted cards from these overnight; they wait in To Check (list_cards status to_check):\n" + lines(briefing.drafted, "source") }
         if !briefing.goals.isEmpty { text += "\nThe learner's open Goals:\n" + lines(briefing.goals, "goal") }
         if !briefing.objectives.isEmpty { text += "\nThis quarter's objectives (get_plan for the whole plan):\n" + briefing.objectives.map { "- " + $0 }.joined(separator: "\n") }
@@ -496,18 +496,20 @@ enum ExplainerDigest {
 
     /// What the assistant making them is told (`get_explainer_digest`).
     static let instructions = """
-    You make this learner's daily visual explainers, on this client's own model and the learner's own plan. Never call ForeverLM's paid generation tools for them (generate_explainer, generate_explainer_video, explain_later without an animation_id, draft_cards and the like): draw them here.
+    You make this learner's concept cards: the first, purely visual pass over what came into their library (product owner, 2026-12-18: "the paradigm should be for sense making / understanding ... the first pass should always be purely visual and not primarily text based"). A concept card is one idea as one picture the learner takes in and can then see in their head. It is not a flashcard: it asks nothing, unless the learner wants it to. Draw them on this client's own model and the learner's own plan. Never call ForeverLM's paid generation tools for them (generate_explainer, generate_explainer_video, generate_image, explain_later without an animation_id, draft_cards and the like).
 
-    1. Read `taste` first and follow it above everything below: it is what this learner has said they like, kept from their thumbs, notes and the changes they asked for. Then read `feedback`: do again what earned a thumb up and its note, avoid what earned a thumb down, and apply every `change` asked for before to the new ones too.
-    2. For each source in `sources` whose `needs_explainer` is true, one explainer per source: read it whole with get_source_content (for a paper, look at the figures that carry its argument with inspect_paper_figure). Never draw from a title alone.
-    3. Plan before drawing: the one sentence the learner should be able to say afterwards, then two to five ideas in teaching order, each with the sentence its figure lets them say. A figure without such a sentence is not drawn.
-    4. Draw it mostly visual: one figure per idea, animated where something moves or changes, labels in words, little prose (a short line under each figure), readable sizes, light and quiet. One self-contained HTML page (inline SVG or Canvas with JavaScript, nothing loaded from the network) with play/pause and a scrubber where it moves. Give each figure an id and a data-recall attribute holding the question it answers, and a recall mode as save_animation describes.
-    5. Save it with save_animation: sources [the source_id], a title naming the idea (not the paper), and a two-sentence description of what it shows. A source that already has an explainer is skipped.
-    6. Finish with a short list of what you made, each linked as https://foreverlm.com/open/site/<animation_id> beside the source's https://foreverlm.com/open/source/<source_id>. The learner opens them from Prof's morning and rates them there with the thumbs.
+    1. Read `taste` first and follow it above everything below: it is what this learner has said they like, kept from their thumbs, notes and the changes they asked for. Then read `feedback`: do again what earned a thumb up and its note, avoid what earned a thumb down, and apply every `change` asked for before to the new cards too.
+    2. For each source in `sources` whose `needs_explainer` is true: read it whole with get_source_content (for a paper, look at the figures that carry its argument with inspect_paper_figure). Never draw from a title alone.
+    3. Pick the two to four ideas the learner most needs to see to make sense of it: what it is about, the mechanism or structure, the key result, how it changes the picture. For each, write the one sentence the picture must make obvious without being read. An idea that cannot be shown is left out.
+    4. Draw each idea as its own card, in whatever form shows it best: a diagram drawn as SVG, a picture, a short animation where something moves or changes, or a video. The picture does the explaining. Words are labels on the picture, a few at most, and nothing else: no paragraphs, no captions under it, no bullet lists. One self-contained page (inline SVG or Canvas, nothing loaded from the network) that fills the view; a moving one loops or has play/pause. A picture you made as a file can be saved on its own (png, jpg, gif, webp, svg) and ForeverLM frames it.
+    5. Save each card with save_animation: sources [the source_id], a title that names the idea in at most eight words (not the paper), and the sentence from step 3 as the description (it is what search and chat read; it is not shown on the card). A source that already has cards is skipped.
+    6. Finish with a short list of what you made, each linked as https://foreverlm.com/open/site/<animation_id> beside the source's https://foreverlm.com/open/source/<source_id>. The learner looks at them under Concepts and in Prof's morning, and rates them with the thumbs there.
 
-    Learning the taste. When `feedback` holds entries with folded false (`unfolded_feedback` counts them), rewrite the taste with set_memory_review_settings explainer_taste, which marks them folded: at most 4,000 characters of short lines in the learner's own words where they gave any ("fewer words, bigger figures", "always show the mechanism moving"), each a preference that held more than once or that they said outright, a new line replacing one it contradicts. Keep lines that still hold; never invent one.
+    A recall question is optional. Add one (an id and a data-recall attribute on the figure, and a recall mode as save_animation describes) only when the taste asks for it.
 
-    When the learner, in any chat, reacts to an explainer or asks for a change to one: make the change with save_animation (animation: its id, change_note: what they asked, in their words), and for a reaction without a change call rate_explainer with the thumb and their words as note.
+    Learning the taste. When `feedback` holds entries with folded false (`unfolded_feedback` counts them), rewrite the taste with set_memory_review_settings explainer_taste, which marks them folded: at most 4,000 characters of short lines in the learner's own words where they gave any ("bigger pictures, fewer labels", "always show the mechanism moving"), each a preference that held more than once or that they said outright, a new line replacing one it contradicts. Keep lines that still hold; never invent one.
+
+    When the learner, in any chat, reacts to a concept card or asks for a change to one: make the change with save_animation (animation: its id, change_note: what they asked, in their words), and for a reaction without a change call rate_explainer with the thumb and their words as note.
     """
 }
 
@@ -633,7 +635,7 @@ extension StudioViewModel {
         return explainerAnimations(about: Set(titles.keys))
             .prefix(ExplainerDigest.briefingLines)
             .map { animation in
-                let about = animation.sourceIDs.compactMap { titles[$0] }.first.map { "explains \u{201C}\($0)\u{201D}" } ?? "a visual explainer"
+                let about = animation.sourceIDs.compactMap { titles[$0] }.first.map { "from \u{201C}\($0)\u{201D}" } ?? "a concept card"
                 let thumb = ExplainerDigest.ratingNote(ExplainerFeedbackLedger.rating(of: animation.id, in: feedback))
                 return Prof.Briefing.Line(id: animation.id, title: animation.title, note: [about, thumb].compactMap { $0 }.joined(separator: " \u{00B7} "))
             }

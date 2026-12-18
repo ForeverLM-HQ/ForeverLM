@@ -118,14 +118,25 @@ extension MCPDataStore {
         var playerPageWritten = false
         if !siteFiles.contains(where: { $0.path == LocalSite.entryFile }) {
             let videos = siteFiles.filter { Self.isAnimationVideoPath($0.path) }
-            guard videos.count == 1 else {
-                throw MCPError.invalidInput(videos.isEmpty
-                    ? "The animation would have no \(LocalSite.entryFile): pass one as html or as a file named index.html, or pass exactly one video file (mp4, webm, mov, m4v) and a player page is written for it."
-                    : "Several video files and no \(LocalSite.entryFile): pass a page that plays them, or one video at a time.")
+            let pictures = siteFiles.filter { Self.isConceptPicturePath($0.path) }
+            if videos.isEmpty, pictures.count == 1 {
+                // A concept card that is one picture (product owner,
+                // 2026-12-18: "basically images that explain ideas; ... the
+                // exact implementation format should be fluid"): a page that
+                // shows the picture and nothing but its title.
+                let page = Self.conceptPictureHTML(title: animationTitle, picturePath: pictures[0].path)
+                siteFiles.insert(SiteFile(path: Self.animationPlayerPage, data: Data(page.utf8)), at: 0)
+                playerPageWritten = true
+            } else {
+                guard videos.count == 1 else {
+                    throw MCPError.invalidInput(videos.isEmpty
+                        ? "The concept would have no \(LocalSite.entryFile): pass one as html or as a file named index.html, or pass exactly one video file (mp4, webm, mov, m4v) or one picture (png, jpg, gif, webp, svg) and a page is written around it."
+                        : "Several video files and no \(LocalSite.entryFile): pass a page that plays them, or one video at a time.")
+                }
+                let page = Self.animationPlayerHTML(title: animationTitle, description: description, videoPath: videos[0].path)
+                siteFiles.insert(SiteFile(path: Self.animationPlayerPage, data: Data(page.utf8)), at: 0)
+                playerPageWritten = true
             }
-            let page = Self.animationPlayerHTML(title: animationTitle, description: description, videoPath: videos[0].path)
-            siteFiles.insert(SiteFile(path: Self.animationPlayerPage, data: Data(page.utf8)), at: 0)
-            playerPageWritten = true
         }
 
         // Library sources the pages link draw as the app's banner cards,
@@ -199,7 +210,7 @@ extension MCPDataStore {
             message += "No library source answers to \(sources.unresolved.joined(separator: ", ")); check the ids with list_sources. "
         }
         if playerPageWritten {
-            message += "A player page was written around the video."
+            message += "A page was written around the \(Self.isConceptPicturePath(siteFiles.dropFirst().first?.path ?? "") ? "picture" : "video")."
         }
         // A change the learner asked for is feedback on the explainer: the
         // next daily ones start with it (`ExplainerFeedback`).
@@ -405,6 +416,44 @@ extension MCPDataStore {
 
     static func isAnimationVideoPath(_ path: String) -> Bool {
         animationVideoExtensions.contains((path as NSString).pathExtension.lowercased())
+    }
+
+    /// Pictures a concept card can be on its own.
+    static let conceptPictureExtensions: Set<String> = ["png", "jpg", "jpeg", "gif", "webp", "svg"]
+
+    static func isConceptPicturePath(_ path: String) -> Bool {
+        conceptPictureExtensions.contains((path as NSString).pathExtension.lowercased())
+    }
+
+    /// The page written around a lone picture: the picture as large as the
+    /// window allows and its title under it, no other words. A fixed
+    /// template; the caller's words are escaped as text.
+    static func conceptPictureHTML(title: String, picturePath: String) -> String {
+        let escapedTitle = title.htmlEscaped
+        return """
+        <!doctype html>
+        <html lang="en">
+        <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>\(escapedTitle)</title>
+        <style>
+          :root { color-scheme: light dark; }
+          html, body { height: 100%; }
+          body { margin: 0; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: Canvas; color: CanvasText; }
+          main { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; }
+          img { display: block; max-width: 100%; max-height: calc(100vh - 80px); object-fit: contain; border-radius: 10px; }
+          p { margin: 0; opacity: 0.7; text-align: center; }
+        </style>
+        </head>
+        <body>
+          <main>
+            <img src="\(picturePath.htmlEscaped)" alt="\(escapedTitle)">
+            <p>\(escapedTitle)</p>
+          </main>
+        </body>
+        </html>
+        """
     }
 
     /// The page written around a lone video: its title, the description as a

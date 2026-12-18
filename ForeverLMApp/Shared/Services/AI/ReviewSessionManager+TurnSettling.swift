@@ -384,7 +384,7 @@ extension ReviewSessionManager {
                                 detail: page.title,
                                 state: .succeeded,
                                 resultPreview: nil,
-                                customTitle: page.kind == .animation ? "Animation" : "Page",
+                                customTitle: page.kind == .animation ? "Concept" : "Page",
                                 writtenPage: page
                             )
                         ))
