@@ -261,3 +261,27 @@ struct SpaceLists: Equatable, Sendable {
         return copy
     }
 }
+
+// MARK: - Concept review
+
+/// One pass through the concept cards, newest first, on the Mac
+/// (`ConceptReviewSheet`) and the iPhone (`MobileConceptReviewView`): One by
+/// One looks at each in turn; Picture It First shows the title, the learner
+/// pictures the card, then reveals it (product owner, 2026-12-18: "they can be
+/// just reviewed one by one but they can also be reviewed in flashcard mode").
+struct ConceptReview: Identifiable {
+    enum Mode { case look, recall }
+    struct Card: Equatable, Identifiable { let id: String; let title: String }
+
+    let id = UUID()
+    let cards: [Card]
+    let mode: Mode
+
+    /// The order after a card is graded: a card not yet held goes to the
+    /// back of what is left, so it comes round again before the pass ends.
+    static func queue(after grading: [Card], holdsIt: Bool) -> [Card] {
+        guard let first = grading.first else { return [] }
+        let rest = Array(grading.dropFirst())
+        return holdsIt ? rest : rest + [first]
+    }
+}

@@ -316,6 +316,7 @@ struct MobileSpacePlaceList: View {
     @State private var actions = MobileSpaceActions()
     @State private var query = ""
     @State private var makesIdeaList = false
+    @State private var conceptReview: ConceptReview?
     /// Which pages show their subpages: this device's, as the Mac's `space.pagesExpanded` is.
     @AppStorage(Prefs.Mobile.spacePagesExpanded) private var expandedRaw
     @AppStorage(Prefs.Mobile.spaceSort, default: MobileSpaceSort.standard.rawValue) private var sortRaw
@@ -382,6 +383,9 @@ struct MobileSpacePlaceList: View {
                     .accessibilityIdentifier("space.list.newPage")
                 }
             }
+        }
+        .fullScreenCover(item: $conceptReview) { review in
+            MobileConceptReviewView(review: review)
         }
         .sheet(isPresented: $makesIdeaList) {
             MobileSpaceNameSheet(title: "New Ideas List", name: SpaceList.Kind.ideas.newName) { name in
@@ -460,6 +464,14 @@ struct MobileSpacePlaceList: View {
             if place == .all || place.pageSpaceID != nil {
                 Button("New Ideas List", systemImage: "lightbulb") { makesIdeaList = true }
             }
+            if place == .animations {
+                let cards = MobileConceptReviewView.cards(in: store.pages)
+                Section {
+                    Button("One by One", systemImage: "rectangle.stack") { conceptReview = ConceptReview(cards: cards, mode: .look) }
+                    Button("Picture It First", systemImage: "eye.slash") { conceptReview = ConceptReview(cards: cards, mode: .recall) }
+                }
+                .disabled(cards.isEmpty)
+            }
 
             Picker("Sort By", selection: $sortRaw) {
                 ForEach(MobileSpaceSort.allCases) { option in
@@ -505,7 +517,7 @@ struct MobileSpacePlaceList: View {
             case .plan, .board, .notebooks, .list:
                 EmptyView()
             case .animations:
-                ContentUnavailableView("No animations yet", systemImage: MobileSpacePlace.animations.symbolName)
+                ContentUnavailableView("No concepts yet", systemImage: MobileSpacePlace.animations.symbolName)
             case .images:
                 ContentUnavailableView("No synced images", systemImage: MobileSpacePlace.images.symbolName)
             case .team(let id):

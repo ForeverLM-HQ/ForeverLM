@@ -251,7 +251,7 @@ enum MobileSpacePlace: Hashable, Sendable {
         case .all: return "All"
         case .notebooks: return "Notebooks"
         case .board: return NotebookTaskBoard.notebookTitle
-        case .animations: return "Animations"
+        case .animations: return "Concepts"
         case .images: return "Images"
         case .list: return "Ideas"
         case .plan: return "Plan"

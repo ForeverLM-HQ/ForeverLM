@@ -96,7 +96,9 @@ enum SpaceDestination: Hashable, Sendable {
     /// Space read as busy (product owner, 2026-12-09: "That sidebar and stuff
     /// makes it feel way too busy"). Notebooks, Plan, Board and Pages stay
     /// out, and Trash joins these rather than standing alone at the foot.
-    static let sidebarMorePlaces: [SpaceDestination] = [.sites, .animations, .canvases, .images, .drive, .trash]
+    /// Concepts stays out too: the first, visual pass over what comes in
+    /// (product owner, 2026-12-18).
+    static let sidebarMorePlaces: [SpaceDestination] = [.sites, .canvases, .images, .drive, .trash]
 
     /// The places this Mac lists: Canvases only where canvases are listed
     /// (`StudioViewModel.listsCanvases`).

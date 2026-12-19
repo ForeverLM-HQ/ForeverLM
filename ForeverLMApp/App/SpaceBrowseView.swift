@@ -2147,28 +2147,12 @@ struct SpaceBrowseView: View {
 
 // MARK: - Concept review
 
-/// One pass through the concept cards, newest first.
-struct ConceptReview: Identifiable {
-    enum Mode { case look, recall }
-    struct Card: Equatable { let id: String; let title: String }
-
-    let id = UUID()
-    let cards: [Card]
-    let mode: Mode
-
+extension ConceptReview {
     static func cards(in artifacts: [ArtifactRecord]) -> [Card] {
         artifacts
             .filter { $0.isAnimation && !$0.isHidden && !$0.isArchived && !TeamContentIdentity.isDraftArtifactID($0.id) }
             .sorted { $0.createdAt > $1.createdAt }
             .map { Card(id: $0.id, title: $0.title.isEmpty ? ArtifactKind.animation.label : $0.title) }
-    }
-
-    /// The order after a card is graded: a card not yet held goes to the
-    /// back of what is left, so it comes round again before the pass ends.
-    static func queue(after grading: [Card], holdsIt: Bool) -> [Card] {
-        guard let first = grading.first else { return [] }
-        let rest = Array(grading.dropFirst())
-        return holdsIt ? rest : rest + [first]
     }
 }
 

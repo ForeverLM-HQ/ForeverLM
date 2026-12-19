@@ -34,7 +34,7 @@ struct MobileSpaceItemScreen: View {
         case .animation:
             if let item {
                 if let url = MobileSpacePageMenuItems.webAddress(item) {
-                    Link("Open Animation", destination: url)
+                    Link("Open Concept", destination: url)
                         .navigationTitle(MobileSpacePageTitle.display(item))
                         .onAppear { recents.note(item.id) }
                 } else {
@@ -71,7 +71,7 @@ private struct MobileSpaceLocalSiteScreen: View {
                 MobileAnimationPageWebView(page: page)
             } else if let failure {
                 let isAnimation = item.spaceKind == .animation
-                ContentUnavailableView(isAnimation ? "Animation Unavailable" : "Site Unavailable",
+                ContentUnavailableView(isAnimation ? "Concept Unavailable" : "Site Unavailable",
                                        systemImage: isAnimation ? "play.rectangle" : "globe", description: Text(failure))
             } else {
                 ProgressView()
@@ -405,5 +405,147 @@ private struct MobileSpaceIdeaSheet: View {
             .disabled(saving)
         }
         .interactiveDismissDisabled(saving)
+    }
+}
+
+// MARK: - Concept review
+
+/// Concepts' two ways through on the iPhone, as the Mac's `ConceptReviewSheet`:
+/// One by One swipes from card to card; Picture It First shows the title, the
+/// learner pictures the card, Show reveals it, Not Yet brings it round again.
+struct MobileConceptReviewView: View {
+    @Environment(\.dismiss) private var dismiss
+    let review: ConceptReview
+
+    @State private var index = 0
+    @State private var queue: [ConceptReview.Card] = []
+    @State private var revealed = false
+    @State private var held = 0
+
+    static func cards(in pages: [MobileSpacePage]) -> [ConceptReview.Card] {
+        pages
+            .filter { $0.spaceKind == .animation && !$0.isTrashed && !$0.isHidden && !$0.isDraft }
+            .sorted { $0.createdAt > $1.createdAt }
+            .map { ConceptReview.Card(id: $0.id, title: MobileSpacePageTitle.display($0)) }
+    }
+
+    var body: some View {
+        NavigationStack {
+            Group {
+                switch review.mode {
+                case .look: look
+                case .recall: recall
+                }
+            }
+            .navigationTitle(review.mode == .look ? "Concepts" : "Picture It First")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { dismiss() }
+                }
+                ToolbarItem(placement: .primaryAction) {
+                    Text(progress).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+        }
+        .onAppear { queue = review.cards }
+    }
+
+    private var progress: String {
+        switch review.mode {
+        case .look: return "\(min(index + 1, review.cards.count)) of \(review.cards.count)"
+        case .recall: return "\(held) of \(review.cards.count)"
+        }
+    }
+
+    private var look: some View {
+        TabView(selection: $index) {
+            ForEach(Array(review.cards.enumerated()), id: \.element.id) { offset, card in
+                VStack(spacing: 8) {
+                    MobileConceptCardPage(cardID: card.id)
+                    Text(card.title)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal)
+                        .padding(.bottom, 28)
+                }
+                .tag(offset)
+            }
+        }
+        .tabViewStyle(.page(indexDisplayMode: .never))
+    }
+
+    @ViewBuilder
+    private var recall: some View {
+        if let card = queue.first {
+            if revealed {
+                VStack(spacing: 12) {
+                    MobileConceptCardPage(cardID: card.id)
+                        .id(card.id)
+                    HStack(spacing: 12) {
+                        Button("Not Yet") { grade(holdsIt: false) }
+                            .buttonStyle(.bordered)
+                            .frame(maxWidth: .infinity)
+                        Button("Had It") { grade(holdsIt: true) }
+                            .buttonStyle(.borderedProminent)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .controlSize(.large)
+                    .padding([.horizontal, .bottom])
+                }
+            } else {
+                VStack(spacing: 18) {
+                    Spacer()
+                    Text(card.title)
+                        .font(.title.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 28)
+                    Text("Picture it, then show it.")
+                        .foregroundStyle(.secondary)
+                    Button("Show") { revealed = true }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                    Spacer()
+                }
+            }
+        } else {
+            ContentUnavailableView {
+                Label(review.cards.isEmpty ? "No concepts yet" : "All \(review.cards.count) pictured", systemImage: "checkmark.circle")
+            } actions: {
+                Button("Done") { dismiss() }
+            }
+        }
+    }
+
+    private func grade(holdsIt: Bool) {
+        if holdsIt { held += 1 }
+        queue = ConceptReview.queue(after: queue, holdsIt: holdsIt)
+        revealed = false
+    }
+}
+
+/// One concept card's page, read from the synced animation as its Space row opens it.
+private struct MobileConceptCardPage: View {
+    let cardID: String
+    @State private var page: MobileAnimationSiteStore.Page?
+    @State private var failure: String?
+
+    var body: some View {
+        Group {
+            if let page {
+                MobileAnimationPageWebView(page: page)
+            } else if let failure {
+                ContentUnavailableView("Concept Unavailable", systemImage: "play.rectangle", description: Text(failure))
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: cardID) {
+            do { page = try await MobileAnimationSiteStore.shared.page(forArtifactID: cardID, isAnimation: true) }
+            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
     }
 }
