@@ -77,6 +77,16 @@ Choose **Guide me** to discuss the open visual in chat. In a voice session that 
 
 The panel plays saved HTML, scripts, pictures and media in isolation. External resources remain blocked. If your Mac cannot send a large file, choose **Open in ForeverLM**. Browsing does not start a review, change a grade or generate anything.
 
+### Change a concept card by pointing and talking
+
+Open a concept card in ForeverLM on your Mac, rest the pointer on the piece you mean, and tell your assistant what to change: "make this arrow thicker", "this label is wrong, it should say triplet", "explain this part". It works in any assistant connected to ForeverLM, typed or spoken; with a voice assistant you only point and talk.
+
+The assistant asks ForeverLM what you have open and what the pointer rests on. ForeverLM outlines that piece for a moment, so you can see what "this" was taken to mean. Selected words count too. The assistant then changes just that piece, and the card redraws where you left it: the same tab, the same toggles and scrubber position, the same scroll, with the changed piece outlined briefly.
+
+Every change keeps the card as it was. Say "undo that", or click **Undo** in the notice ForeverLM shows after a change, and the card goes back; undoing an undo puts the change back. ForeverLM keeps the last 30 versions of a card on the Mac that made the changes.
+
+The chat inside ForeverLM knows the same thing: with a card open beside it, "this piece" means what your pointer last rested on.
+
 ## Grok custom connector
 
 1. In Web Studio, choose **MCP** in Chat and authorize always-on iCloud access. **MCP ✓** confirms it is ready.

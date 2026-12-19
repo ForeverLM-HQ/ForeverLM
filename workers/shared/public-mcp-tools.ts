@@ -806,6 +806,12 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   "save_animation",
   "list_animations",
   "delete_animation",
+  // One part of a site's file replaced in place, and the versions the Mac
+  // keeps of a site beside knowledge.db: nothing syncs those, so only the Mac
+  // that made a change can list or restore what it replaced.
+  "edit_site_file",
+  "list_site_versions",
+  "restore_site_version",
   // A walkthrough (of a paper, a book chapter or an article) is written from
   // the Mac's source text and figure index and read by its Reader; the record
   // rides the Mac's own Source row.

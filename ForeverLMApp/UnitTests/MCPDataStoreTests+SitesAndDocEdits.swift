@@ -358,6 +358,183 @@ extension MCPDataStoreTests {
 
     }
 
+    @Test("edit_site_file replaces one part of a concept card's file, keeps what it replaced as a version, and restore_site_version undoes it")
+    func mcpEditSiteFileAndRestore() async throws {
+        let (store, tmpPath) = try TestStores.mcp()
+        defer { cleanup(tmpPath) }
+        let dark = "<g id=\"dark\" data-recall=\"Which state does the magnet favour?\"><circle r=\"3\"/><text>Dark state</text></g>"
+        let saved = try parseJSON(try await store.saveAnimation(
+            animation: nil, title: "Radical pairs",
+            description: "How a magnetic field shifts a radical pair toward its dark state.",
+            html: """
+            <!doctype html><html><head><title>Radical pairs</title><style id="theme">.dark{fill:#555}</style></head><body>
+            <h1>How a magnet dims a glowing protein</h1>
+            <!-- <g id="dark">an old draft</g> -->
+            <svg viewBox="0 0 10 10"><g id="triplet"><circle r="2"/><text>Triplet</text></g>
+            \(dark)
+            <path id="arrow" d="M1 1 L2 2"/></svg>
+            <script>if (1 < 2) { document.getElementById("dark"); }</script>
+            </body></html>
+            """,
+            files: [["path": "notes.txt", "content": "kept"]],
+            sources: [], homeNotebookID: nil, notebookIDs: []
+        ))
+        let animationID = try #require(saved["animation_id"] as? String)
+        func file(_ path: String) async throws -> String {
+            let data = try #require(try await store.notebookFileStorage.readLocalSiteFile(artifactID: animationID, path: path))
+            return try #require(String(data: data, encoding: .utf8))
+        }
+        func versions() async throws -> [[String: Any]] {
+            try #require(try parseJSON(try await store.listSiteVersions(site: animationID))["versions"] as? [[String: Any]])
+        }
+        let original = try await file("index.html")
+        #expect(try await versions().isEmpty, "a new card has no earlier version")
+
+        // The part by its id, and a piece of the file's own text, in one save.
+        let bigger = "<g id=\"dark\" data-recall=\"Which state does the magnet favour?\"><circle r=\"6\"/><text>Dark state</text></g>"
+        let changed = try parseJSON(try await store.editSiteFile(site: animationID, path: nil, edits: [
+            ["element_id": "dark", "replace": bigger],
+            ["find": "<text>Triplet</text>", "replace": "<text>Triplet state</text>"],
+            ["find": "a glowing protein</h1>", "replace": "a glowing protein in the cold</h1>"],
+        ]))
+        #expect(changed["status"] as? String == "changed")
+        #expect(changed["path"] as? String == "index.html")
+        #expect(changed["animation_id"] as? String == animationID)
+        #expect(changed["url"] as? String == "foreverlm-site://\(animationID)/")
+        #expect((changed["changes"] as? [[String: Any]])?.map { $0["element_id"] as? String } == ["dark", nil, nil])
+        let firstVersion = try #require(changed["replaced_version_id"] as? String)
+        let edited = try await file("index.html")
+        #expect(edited == original.replacingOccurrences(of: dark, with: bigger).replacingOccurrences(of: "<text>Triplet</text>", with: "<text>Triplet state</text>").replacingOccurrences(of: "a glowing protein</h1>", with: "a glowing protein in the cold</h1>"), "only the three parts changed")
+        #expect(edited.contains("<!-- <g id=\"dark\">an old draft</g> -->"), "a commented-out element is not the element")
+        #expect(try await file("notes.txt") == "kept")
+        // The text copy chat reads keeps the card's description and takes the
+        // page's new words (a drawing's own labels were never part of it).
+        let copy = try await store.notebookFileStorage.artifactMarkdown(animationID).markdown
+        #expect(copy.hasPrefix("How a magnetic field shifts a radical pair toward its dark state."))
+        #expect(copy.contains("How a magnet dims a glowing protein in the cold"))
+        #expect(try await versions().map { $0["version_id"] as? String } == [firstVersion])
+        #expect(try await versions().first?["reason"] as? String == "edit")
+
+        // Refused whole, with why, and nothing kept: a place found twice, no
+        // such id, a place named twice or not at all, and no change.
+        func refused(_ edits: [Any], _ expected: String) async {
+            do {
+                _ = try await store.editSiteFile(site: animationID, path: nil, edits: edits)
+                Issue.record("an edit that should be refused went through: \(expected)")
+            } catch {
+                #expect(error.localizedDescription.contains(expected), "\(error.localizedDescription)")
+            }
+        }
+        await refused([["find": "<circle", "replace": "<ellipse"]], "occurs 2 times")
+        await refused([["element_id": "nucleus", "replace": "<g/>"]], "No element in the file has id “nucleus”")
+        await refused([["find": "Triplet state", "replace": "T"], ["find": "not in the file", "replace": "x"]], "does not occur in the file")
+        await refused([["find": "x", "element_id": "dark", "replace": "y"]], "names its place twice")
+        await refused([["replace": "y"]], "names no place")
+        await refused([["find": "Triplet state"]], "has no replace")
+        await refused([["find": "Triplet state", "replace": "Triplet state"]], "Nothing changed")
+        await refused([], "edits is required")
+        #expect(try await file("index.html") == edited, "a refused call changes nothing, its earlier edits included")
+        #expect(try await versions().count == 1)
+
+        // "Undo that": the newest version is the card again, and the files it
+        // replaced are kept, so the undo is undone the same way.
+        let undone = try parseJSON(try await store.restoreSiteVersion(site: animationID, versionID: nil))
+        #expect(undone["status"] as? String == "restored")
+        #expect((undone["restored_version"] as? [String: Any])?["version_id"] as? String == firstVersion)
+        let redoVersion = try #require(undone["replaced_version_id"] as? String)
+        #expect(try await file("index.html") == original)
+        #expect(try await file("notes.txt") == "kept")
+        let restoredCopy = try await store.notebookFileStorage.artifactMarkdown(animationID).markdown
+        #expect(restoredCopy.hasPrefix("How a magnetic field shifts"))
+        #expect(restoredCopy.contains("How a magnet dims a glowing protein"))
+        #expect(!restoredCopy.contains("in the cold"))
+        #expect(try await versions().map { $0["reason"] as? String } == ["restore", "edit"])
+        let redone = try parseJSON(try await store.restoreSiteVersion(site: animationID, versionID: redoVersion))
+        #expect(redone["status"] as? String == "restored")
+        #expect(try await file("index.html") == edited)
+        do {
+            _ = try await store.restoreSiteVersion(site: animationID, versionID: "0-edit")
+            Issue.record("a version this Mac does not keep was restored")
+        } catch {
+            #expect(error.localizedDescription.contains("Version not found"))
+        }
+
+        // The registry lists and gates the three tools.
+        let names = Set(MCPToolRegistry.shared.tools.map(\.name))
+        #expect(names.isSuperset(of: ["edit_site_file", "list_site_versions", "restore_site_version"]))
+        #expect(MCPToolRegistry.storeGateMode(for: "list_site_versions") == .shared)
+        #expect(MCPToolRegistry.storeGateMode(for: "edit_site_file") == .shared)
+    }
+
+    @Test("get_app_context names the concept card open in the Browser, the part the pointer rests on and that part's source")
+    func mcpAppContextOpenConceptCard() async throws {
+        let (store, tmpPath) = try TestStores.mcp()
+        defer { cleanup(tmpPath) }
+        let dark = "<g id=\"dark\"><circle r=\"3\"/><text>Dark state</text></g>"
+        let saved = try parseJSON(try await store.saveAnimation(
+            animation: nil, title: "Radical pairs", description: "A radical pair and a magnet.",
+            html: "<!doctype html><title>Radical pairs</title><h1>Radical pairs</h1><figure id=\"cycle\"><svg>\(dark)</svg></figure><div id=\"stage\"></div>",
+            files: nil, sources: [], homeNotebookID: nil, notebookIDs: []
+        ))
+        let animationID = try #require(saved["animation_id"] as? String)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func page(_ pointed: MCPOpenSitePages.PointedPart?, selected: String = "") -> MCPOpenSitePages.Page {
+            MCPOpenSitePages.Page(
+                tabID: UUID(), siteID: animationID.lowercased(),
+                address: "http://127.0.0.1:8622/\(animationID.lowercased())/",
+                place: "heading in view “Radical pairs”", pointed: pointed, selectedText: selected, touchedAt: now
+            )
+        }
+        func pointed(named: [String], rendered: String = "<circle r=\"3\"></circle>", at date: Date) -> MCPOpenSitePages.PointedPart {
+            MCPOpenSitePages.PointedPart(
+                element: "<circle>", label: "", text: "",
+                named: named.map { MCPOpenSitePages.NamedPart(id: $0, tag: "g", label: "", text: "Dark state") },
+                recallQuestion: "Which state does the magnet favour?", heading: "Radical pairs",
+                renderedHTML: rendered, clicked: false, at: date
+            )
+        }
+        let windows = MCPAppWindows.ordered(notebookIDs: [nil], frontmost: 0)
+
+        // No site page open: the answer is the windows alone.
+        let plain = try await store.getAppContextWithOpenPages(windows: windows, pages: [], now: now)
+        #expect(plain == (try store.getAppContext(windows: windows)))
+
+        // The pointer rests on a circle inside #dark inside #cycle.
+        let context = try await store.getAppContextWithOpenPages(
+            windows: windows,
+            pages: [page(pointed(named: ["dark", "cycle"], at: now.addingTimeInterval(-4)), selected: "Dark state")],
+            now: now
+        )
+        #expect(context.contains("- Concept card ‘Radical pairs’ (animation_id: \(animationID)), at http://127.0.0.1:8622/\(animationID.lowercased())/"))
+        #expect(context.contains("Where the page stands: heading in view “Radical pairs”"))
+        #expect(context.contains("Words the learner has selected: “Dark state”"))
+        #expect(context.contains("The pointer rests on (4 s ago): <circle>"))
+        #expect(context.contains("In the card's quiz this part answers: “Which state does the magnet favour?”"))
+        #expect(context.contains("\"dark\" <g> (\(dark.count) characters); \"cycle\" <g>"))
+        #expect(context.contains("The source of \"dark\" in index.html, whole:\n  ```html\n\(dark)\n  ```"), "the innermost named part's source is the file's own text")
+        #expect(context.contains("edit_site_file with site \"\(animationID)\""))
+        #expect(!context.contains("That was a while ago"))
+
+        // A part a script made is not in the file: the page's markup is given
+        // as what it is, and the assistant is sent to the file.
+        let scripted = try await store.getAppContextWithOpenPages(
+            windows: windows,
+            pages: [page(pointed(named: ["made-by-script"], rendered: "<circle r=\"9\"></circle>", at: now.addingTimeInterval(-600)))],
+            now: now
+        )
+        #expect(scripted.contains("None of them is in index.html as written"))
+        #expect(scripted.contains("<circle r=\"9\"></circle>"))
+        #expect(scripted.contains("The pointer rests on (10 min ago)"))
+        #expect(scripted.contains("That was a while ago"))
+
+        // Nothing pointed at yet, and a page whose site has left the library.
+        let unpointed = try await store.getAppContextWithOpenPages(windows: windows, pages: [page(nil)], now: now)
+        #expect(unpointed.contains("The pointer has not rested on a part of it yet."))
+        var gone = page(nil)
+        gone.siteID = "no-such-site"
+        #expect(try await store.getAppContextWithOpenPages(windows: windows, pages: [gone], now: now) == plain)
+    }
+
     @Test("An update carries only the files that change: stored files are kept, remove_files drops, replace_all replaces, and read_site_file without a path lists the files")
     func mcpSaveSitePartialUpdate() async throws {
         let (store, tmpPath) = try TestStores.mcp()
@@ -1104,3 +1281,114 @@ extension MCPDataStoreTests {
 }
 
 #endif
+
+@Suite("Changing one part of a site file, and a site's versions")
+struct SiteSourceEditTests {
+    private let page = """
+        <!doctype html>
+        <html><head><style id="theme">.a > .b { color: red } /* <g id="dark"> */</style>
+        <!-- <g id="dark">old</g> -->
+        <script>if (a < b) { var s = "<g id='dark'></g>"; }</script></head>
+        <body><figure id="cycle"><svg viewBox="0 0 10 10">
+          <g id="triplet"><text>Triplet</text><g class="inner"><circle r="2"/></g></g>
+          <g id="dark" data-recall="What is this?"><circle r="3" /><text>Dark state</text><g><path d="M0 0"/></g></g>
+          <path id="arrow" d="M1 1 L 2 2"/>
+        </svg></figure>
+        <p id="open">No end
+        </body></html>
+        """
+
+    @Test("An element is found by its id in the source as written: nested same-name tags, self-closing tags, and never inside a comment, a script or a style")
+    func elementByID() throws {
+        #expect(SiteSourceEdit.elementSource(id: "dark", in: page) == #"<g id="dark" data-recall="What is this?"><circle r="3" /><text>Dark state</text><g><path d="M0 0"/></g></g>"#)
+        #expect(SiteSourceEdit.elementSource(id: "triplet", in: page) == #"<g id="triplet"><text>Triplet</text><g class="inner"><circle r="2"/></g></g>"#)
+        #expect(SiteSourceEdit.elementSource(id: "arrow", in: page) == #"<path id="arrow" d="M1 1 L 2 2"/>"#)
+        #expect(SiteSourceEdit.elementSource(id: "theme", in: page)?.hasSuffix("</style>") == true)
+        #expect(SiteSourceEdit.elementSource(id: "cycle", in: page)?.hasSuffix("</svg></figure>") == true)
+        #expect(throws: SiteSourceEdit.Failure.noElement("nucleus")) { try SiteSourceEdit.elementRange(id: "nucleus", in: page) }
+        #expect(throws: SiteSourceEdit.Failure.unclosedElement("open")) { try SiteSourceEdit.elementRange(id: "open", in: page) }
+        #expect(throws: SiteSourceEdit.Failure.severalElements("dark", 2)) {
+            try SiteSourceEdit.elementRange(id: "dark", in: page + "<div id=\"dark\"></div>")
+        }
+        // Upper case, an unquoted id, a ">" inside an attribute, and data-id is not id.
+        #expect(SiteSourceEdit.elementSource(id: "box", in: "<DIV ID=box class=a><div>in</div></DIV><p>after</p>") == "<DIV ID=box class=a><div>in</div></DIV>")
+        let tricky = #"<a data-id="x" title="a > b" id="x">link</a>"#
+        #expect(SiteSourceEdit.elementSource(id: "x", in: tricky) == tricky)
+        #expect(SiteSourceEdit.elementSource(id: "b", in: "<g id=\"é\"><text>naïve — 😀</text></g><g id=\"b\">x</g>") == "<g id=\"b\">x</g>")
+    }
+
+    @Test("Edits apply in order, all or none, each to one place; a file with Windows line ends keeps them")
+    func edits() throws {
+        let applied = try SiteSourceEdit.apply([
+            .init(target: .element(id: "dark"), replacement: #"<g id="dark"><circle r="6"/></g>"#),
+            .init(target: .text("<text>Triplet</text>"), replacement: "<text>Triplet state</text>"),
+        ], to: page)
+        #expect(applied.text.contains(#"<g id="dark"><circle r="6"/></g>"#))
+        #expect(applied.text.contains("<text>Triplet state</text>"))
+        #expect(applied.text.contains("<!-- <g id=\"dark\">old</g> -->"))
+        #expect(applied.changes.count == 2)
+        #expect(throws: SiteSourceEdit.Failure.textAmbiguous("<circle", 2)) {
+            try SiteSourceEdit.apply([.init(target: .text("<circle"), replacement: "x")], to: page)
+        }
+        #expect(throws: SiteSourceEdit.Failure.textNotFound("zebra")) {
+            try SiteSourceEdit.apply([.init(target: .text("Triplet"), replacement: "T"), .init(target: .text("zebra"), replacement: "x")], to: page)
+        }
+        #expect(throws: SiteSourceEdit.Failure.emptyFind) { try SiteSourceEdit.apply([.init(target: .text(""), replacement: "x")], to: page) }
+        #expect(throws: SiteSourceEdit.Failure.unchanged) {
+            try SiteSourceEdit.apply([.init(target: .text("Triplet"), replacement: "Triplet")], to: page)
+        }
+        let windows = try SiteSourceEdit.apply(
+            [.init(target: .text("<p>one</p>\n<p>two</p>"), replacement: "<p>1</p>\n<p>2</p>")],
+            to: "<p>one</p>\r\n<p>two</p>\r\n"
+        )
+        #expect(windows.text == "<p>1</p>\r\n<p>2</p>\r\n")
+    }
+
+    @Test("A site keeps its newest versions: thirty at most, within its size, and always the newest")
+    func versionPolicy() {
+        let versions = (0..<40).map { index in
+            SiteVersion(id: "\(index)-edit", savedAt: Date(timeIntervalSince1970: TimeInterval(index)), reason: .edit)
+        }
+        let small = Dictionary(uniqueKeysWithValues: versions.map { ($0.id, 1_000) })
+        #expect(SiteVersionPolicy.versionsToDrop(versions, byteCounts: small).map(\.id) == (0..<10).reversed().map { "\($0)-edit" })
+        // Sizes: the newest is kept whatever it weighs, then what fits.
+        let heavy = Dictionary(uniqueKeysWithValues: versions.map { ($0.id, 100 * 1_024 * 1_024) })
+        let dropped = SiteVersionPolicy.versionsToDrop(versions, byteCounts: heavy)
+        #expect(dropped.count == 39)
+        #expect(!dropped.contains { $0.id == "39-edit" })
+        let name = SiteVersionPolicy.folderName(savedAt: Date(timeIntervalSince1970: 1_800_000_000.123), reason: .restore)
+        #expect(name == "1800000000123-restore")
+        #expect(SiteVersionPolicy.version(folderName: name)?.reason == .restore)
+        #expect(SiteVersionPolicy.version(folderName: ".staging-abc") == nil)
+        #expect(SiteVersionPolicy.version(folderName: "12-unknown") == nil)
+    }
+
+    @Test("The versions folder keeps a site's files and text copy, lists them newest first, and removes them with the site")
+    func versionFolder() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("site_versions_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let site = root.appendingPathComponent("live/Site", isDirectory: true)
+        try FileManager.default.createDirectory(at: site.appendingPathComponent("css"), withIntermediateDirectories: true)
+        try Data("<h1>one</h1>".utf8).write(to: site.appendingPathComponent("index.html"))
+        try Data("h1{}".utf8).write(to: site.appendingPathComponent("css/site.css"))
+        let copy = root.appendingPathComponent("live/document.md")
+        try Data("one".utf8).write(to: copy)
+        let history = SiteVersionHistory(rootDirectory: root.appendingPathComponent("SiteHistory", isDirectory: true))
+
+        let moment = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = try #require(history.keep(siteDirectory: site, textCopy: copy, artifactID: "site-a", reason: .edit, at: moment))
+        try Data("<h1>two</h1>".utf8).write(to: site.appendingPathComponent("index.html"))
+        // The same millisecond takes the next free one.
+        let second = try #require(history.keep(siteDirectory: site, textCopy: copy, artifactID: "site-a", reason: .restore, at: moment))
+        #expect(history.versions(of: "site-a").map(\.id) == [second.id, first.id])
+        let files = try history.files(of: first, artifactID: "site-a")
+        #expect(files.map(\.path) == ["css/site.css", "index.html"])
+        #expect(files.last.map { String(decoding: $0.data, as: UTF8.self) } == "<h1>one</h1>")
+        #expect(history.textCopy(of: first, artifactID: "site-a") == "one")
+        #expect(history.byteCounts(of: [first], artifactID: "site-a")[first.id] ?? 0 > 0)
+        #expect(history.versions(of: "site-b").isEmpty)
+        #expect(history.keep(siteDirectory: site, textCopy: nil, artifactID: "../escape", reason: .edit) == nil)
+        history.removeHistory(of: "site-a")
+        #expect(history.versions(of: "site-a").isEmpty)
+    }
+}

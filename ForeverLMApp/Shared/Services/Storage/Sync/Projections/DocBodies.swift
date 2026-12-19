@@ -221,6 +221,7 @@ extension KnowledgeStore {
     /// The Doc's folder, gone with its record, and this Mac's versions of it.
     func removeArtifactFolder(_ artifactID: String) {
         pageVersionHistory?.removeHistory(of: artifactID)
+        siteVersionHistory?.removeHistory(of: artifactID)
         guard let folder = artifactFolder(artifactID) else { return }
         try? FileManager.default.removeItem(at: folder)
     }

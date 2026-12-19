@@ -491,3 +491,302 @@ enum SiteTextEdit {
         return starts
     }
 }
+
+// MARK: - Changing one part of a file's own text
+
+/// A change to a site file's source, small enough to say out loud: one piece
+/// of the file's text replaced, or one element named by its `id` replaced
+/// whole, with every other character of the file left as it was.
+///
+/// The product owner (2026-12-19), of concept cards: "i need to be able to
+/// say like please update this piece". `save_animation` takes the whole page
+/// again and `replace_site_text` only the words a reader sees; this is the
+/// edit in between, the one an assistant makes while the learner is talking.
+/// An element is found by scanning the source as written (comments and the
+/// contents of scripts and styles never hold one), so the text an assistant
+/// is handed for "this part" is the file's own and its edit applies exactly.
+enum SiteSourceEdit {
+    struct Edit: Equatable {
+        enum Target: Equatable {
+            /// A piece of the file's text, character for character.
+            case text(String)
+            /// The element whose `id` attribute is this, start tag to end tag.
+            case element(id: String)
+        }
+        var target: Target
+        var replacement: String
+    }
+
+    /// What one edit replaced, for the answer.
+    struct Change: Equatable {
+        var target: Edit.Target
+        var before: String
+        var after: String
+    }
+
+    struct Applied: Equatable {
+        var text: String
+        var changes: [Change]
+    }
+
+    enum Failure: Error, LocalizedError, Equatable {
+        case emptyFind
+        case textNotFound(String)
+        case textAmbiguous(String, Int)
+        case noElement(String)
+        case severalElements(String, Int)
+        case unclosedElement(String)
+        case unchanged
+
+        var errorDescription: String? {
+            switch self {
+            case .emptyFind:
+                return "find is empty. Pass the text to replace as it is in the file, or name an element with element_id."
+            case .textNotFound(let find):
+                return "“\(Self.sample(find))” does not occur in the file. find is the file's own text, character for character, which can differ from what the page shows once its scripts have run; read the file with read_site_file, or name the element with element_id."
+            case .textAmbiguous(let find, let count):
+                return "“\(Self.sample(find))” occurs \(count) times in the file. Pass more of the text around it so it names one place, or name the element with element_id."
+            case .noElement(let id):
+                return "No element in the file has id “\(id)”. An element a script makes while the page runs is not in the file; read the file with read_site_file and pass find instead."
+            case .severalElements(let id, let count):
+                return "\(count) elements in the file have id “\(id)”. Pass find with the text of the one to change."
+            case .unclosedElement(let id):
+                return "The element with id “\(id)” has no end tag in the file. Pass find with the text to change instead."
+            case .unchanged:
+                return "Nothing changed: the replacement is the text the file already holds."
+            }
+        }
+
+        static func sample(_ text: String) -> String {
+            let line = text.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespaces)
+            return line.count > 80 ? String(line.prefix(80)) + "…" : line
+        }
+    }
+
+    /// The edits made in order, each on the text the one before it left. All
+    /// of them apply or none does.
+    static func apply(_ edits: [Edit], to original: String) throws -> Applied {
+        var text = original
+        var changes: [Change] = []
+        for edit in edits {
+            switch edit.target {
+            case .text(let find):
+                let located = try textRange(of: find, replacement: edit.replacement, in: text)
+                changes.append(Change(target: edit.target, before: String(text[located.range]), after: located.replacement))
+                text.replaceSubrange(located.range, with: located.replacement)
+            case .element(let id):
+                let range = try elementRange(id: id, in: text)
+                changes.append(Change(target: edit.target, before: String(text[range]), after: edit.replacement))
+                text.replaceSubrange(range, with: edit.replacement)
+            }
+        }
+        guard text != original else { throw Failure.unchanged }
+        return Applied(text: text, changes: changes)
+    }
+
+    /// The one place `find` sits in the text. A file with Windows line ends
+    /// is matched by text written with plain ones, and the replacement then
+    /// takes the file's line ends too.
+    static func textRange(
+        of find: String,
+        replacement: String,
+        in text: String
+    ) throws -> (range: Range<String.Index>, replacement: String) {
+        guard !find.isEmpty else { throw Failure.emptyFind }
+        var needle = find
+        var replacement = replacement
+        var found = literalRanges(of: needle, in: text)
+        if found.isEmpty, text.contains("\r\n"), find.contains("\n"), !find.contains("\r\n") {
+            needle = find.replacingOccurrences(of: "\n", with: "\r\n")
+            replacement = replacement.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\n", with: "\r\n")
+            found = literalRanges(of: needle, in: text)
+        }
+        guard let range = found.first else { throw Failure.textNotFound(find) }
+        guard found.count == 1 else { throw Failure.textAmbiguous(find, found.count) }
+        return (range, replacement)
+    }
+
+    static func literalRanges(of needle: String, in text: String) -> [Range<String.Index>] {
+        var ranges: [Range<String.Index>] = []
+        var from = text.startIndex
+        while from < text.endIndex, let range = text.range(of: needle, options: .literal, range: from..<text.endIndex) {
+            ranges.append(range)
+            from = range.upperBound
+        }
+        return ranges
+    }
+
+    /// The source of the element with this id, or nil when the file has no
+    /// such element, several, or one with no end tag.
+    static func elementSource(id: String, in html: String) -> String? {
+        guard let range = try? elementRange(id: id, in: html) else { return nil }
+        return String(html[range])
+    }
+
+    /// Elements that never have an end tag.
+    static let voidTags: Set<String> = [
+        "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr",
+    ]
+
+    /// Elements whose contents are text to the parser, never tags.
+    static let rawTextTags: Set<String> = ["script", "style", "textarea", "title"]
+
+    private struct Tag {
+        var start: Int
+        /// The index after the tag's `>`.
+        var end: Int
+        var name: String
+        var isClosing: Bool
+        var isSelfClosing: Bool
+        var id: String?
+    }
+
+    /// The element's whole source, from the `<` of its start tag to the `>`
+    /// of its end tag.
+    static func elementRange(id rawID: String, in html: String) throws -> Range<String.Index> {
+        let id = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let chars = Array(html)
+        let tags = scanTags(chars)
+        let holders = tags.indices.filter { !tags[$0].isClosing && tags[$0].id == id }
+        guard let holder = holders.first, !id.isEmpty else { throw Failure.noElement(rawID) }
+        guard holders.count == 1 else { throw Failure.severalElements(id, holders.count) }
+        let open = tags[holder]
+        var end = open.end
+        if !open.isSelfClosing, !voidTags.contains(open.name) {
+            var depth = 1
+            var closed = false
+            for tag in tags[(holder + 1)...] where tag.name == open.name {
+                if tag.isClosing {
+                    depth -= 1
+                    if depth == 0 {
+                        end = tag.end
+                        closed = true
+                        break
+                    }
+                } else if !tag.isSelfClosing {
+                    depth += 1
+                }
+            }
+            guard closed else { throw Failure.unclosedElement(id) }
+        }
+        let lower = html.index(html.startIndex, offsetBy: open.start)
+        let upper = html.index(html.startIndex, offsetBy: end)
+        return lower..<upper
+    }
+
+    /// Every tag of the source in order, comments and the contents of
+    /// scripts and styles passed over.
+    private static func scanTags(_ chars: [Character]) -> [Tag] {
+        func matches(_ text: String, at index: Int) -> Bool {
+            let wanted = Array(text)
+            guard index + wanted.count <= chars.count else { return false }
+            for offset in wanted.indices where String(chars[index + offset]).lowercased() != String(wanted[offset]) {
+                return false
+            }
+            return true
+        }
+        func isNameCharacter(_ char: Character) -> Bool {
+            char.isLetter || char.isNumber || char == "-" || char == ":" || char == "_" || char == "."
+        }
+        /// The index of the tag's `>`, quotes respected; the last character
+        /// when the tag never ends.
+        func tagEnd(from index: Int) -> Int {
+            var i = index
+            var quote: Character? = nil
+            while i < chars.count {
+                let char = chars[i]
+                if let open = quote {
+                    if char == open { quote = nil }
+                } else if char == "\"" || char == "'" {
+                    quote = char
+                } else if char == ">" {
+                    return i
+                }
+                i += 1
+            }
+            return chars.count - 1
+        }
+        /// The value of the tag's `id` attribute, read between the name and
+        /// the `>`.
+        func idAttribute(from start: Int, to end: Int) -> String? {
+            var i = start
+            while i < end {
+                while i < end, chars[i].isWhitespace || chars[i] == "/" { i += 1 }
+                let nameStart = i
+                while i < end, !chars[i].isWhitespace, chars[i] != "=", chars[i] != "/" { i += 1 }
+                guard i > nameStart else { i += 1; continue }
+                let name = String(chars[nameStart..<i]).lowercased()
+                while i < end, chars[i].isWhitespace { i += 1 }
+                var value: String? = nil
+                if i < end, chars[i] == "=" {
+                    i += 1
+                    while i < end, chars[i].isWhitespace { i += 1 }
+                    if i < end, chars[i] == "\"" || chars[i] == "'" {
+                        let quote = chars[i]
+                        let valueStart = i + 1
+                        i = valueStart
+                        while i < end, chars[i] != quote { i += 1 }
+                        value = String(chars[valueStart..<i])
+                        i += 1
+                    } else {
+                        let valueStart = i
+                        while i < end, !chars[i].isWhitespace { i += 1 }
+                        value = String(chars[valueStart..<i])
+                    }
+                }
+                if name == "id", let value { return value.trimmingCharacters(in: .whitespacesAndNewlines) }
+            }
+            return nil
+        }
+
+        var tags: [Tag] = []
+        var index = 0
+        while index < chars.count {
+            guard chars[index] == "<", index + 1 < chars.count else { index += 1; continue }
+            if matches("<!--", at: index) {
+                var end = index + 4
+                while end < chars.count, !(chars[end] == "-" && matches("-->", at: end)) { end += 1 }
+                index = min(chars.count, end + 3)
+                continue
+            }
+            let next = chars[index + 1]
+            if next == "!" || next == "?" {
+                index = tagEnd(from: index) + 1
+                continue
+            }
+            var nameStart = index + 1
+            let isClosing = next == "/"
+            if isClosing { nameStart += 1 }
+            guard nameStart < chars.count, chars[nameStart].isLetter else { index += 1; continue }
+            var nameEnd = nameStart
+            while nameEnd < chars.count, isNameCharacter(chars[nameEnd]) { nameEnd += 1 }
+            let name = String(chars[nameStart..<nameEnd]).lowercased()
+            let close = tagEnd(from: index)
+            let isSelfClosing = !isClosing && close > index && chars[close - 1] == "/"
+            tags.append(Tag(
+                start: index,
+                end: close + 1,
+                name: name,
+                isClosing: isClosing,
+                isSelfClosing: isSelfClosing,
+                id: isClosing ? nil : idAttribute(from: nameEnd, to: isSelfClosing ? close - 1 : close)
+            ))
+            index = close + 1
+            if !isClosing, !isSelfClosing, rawTextTags.contains(name) {
+                // Up to its own end tag the contents are text: a "<" in a
+                // script is a comparison, never a tag.
+                var end = index
+                while end < chars.count {
+                    if chars[end] == "<", matches("</\(name)", at: end) {
+                        let after = end + name.count + 2
+                        if after >= chars.count || chars[after] == ">" || chars[after].isWhitespace || chars[after] == "/" { break }
+                    }
+                    end += 1
+                }
+                index = end
+            }
+        }
+        return tags
+    }
+}

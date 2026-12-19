@@ -201,7 +201,8 @@ extension StorageService {
         homeNotebookID: String? = nil,
         linkedNotebookIDs: [String] = [],
         kind: ArtifactKind? = nil,
-        sourceIDs: [String] = []
+        sourceIDs: [String] = [],
+        versionReason: SiteVersionReason = .edit
     ) throws -> ArtifactRecord {
         let title = rawTitle.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { throw ArtifactError.invalidTitle }
@@ -248,6 +249,20 @@ extension StorageService {
         }
         let isNew = artifactID == nil
         let directory = try artifactDirectoryURL(artifactID: artifact.id, createIfNeeded: true)
+        // The files about to be replaced are kept as a version on this Mac
+        // (`SiteVersionHistory`), unless the save changes none of them.
+        let byPath: (SiteFile, SiteFile) -> Bool = { $0.path < $1.path }
+        var keptVersion: SiteVersion?
+        if !isNew, let siteDirectory = store.localSiteDirectoryURL(artifact.id),
+           let stored = try? store.localSiteFiles(artifact.id),
+           stored.sorted(by: byPath) != files.sorted(by: byPath) {
+            keptVersion = store.siteVersionHistory?.keep(
+                siteDirectory: siteDirectory,
+                textCopy: directory.appendingPathComponent(Self.artifactDocumentName),
+                artifactID: artifact.id,
+                reason: versionReason
+            )
+        }
         do {
             try store.writeLocalSiteFiles(files, artifactID: artifact.id)
             try textData.write(to: directory.appendingPathComponent(Self.artifactDocumentName), options: .atomic)
@@ -255,6 +270,15 @@ extension StorageService {
         } catch {
             if isNew { try? FileManager.default.removeItem(at: directory) }
             throw error
+        }
+        // A page showing the site offers to put the files back (`BrowserTabController`).
+        if let keptVersion {
+            NotificationCenter.default.post(name: .localSiteVersionKept, object: nil, userInfo: [
+                "artifactID": artifact.id,
+                "versionID": keptVersion.id,
+                "title": artifact.title,
+                "restored": versionReason == .restore,
+            ])
         }
         invalidateArtifactContext(for: artifact.linkedNotebookIDs)
         return artifact
@@ -850,6 +874,7 @@ extension StorageService {
         discardArtifactDirectory(at: directory)
         // Deleted for good: this Mac's versions of the page go too.
         store.pageVersionHistory?.removeHistory(of: artifactID)
+        store.siteVersionHistory?.removeHistory(of: artifactID)
     }
 
     /// A notebook's audio overview: its hidden carrier source with the

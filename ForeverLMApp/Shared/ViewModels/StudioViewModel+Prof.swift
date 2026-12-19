@@ -509,7 +509,9 @@ enum ExplainerDigest {
 
     Learning the taste. When `feedback` holds entries with folded false (`unfolded_feedback` counts them), rewrite the taste with set_memory_review_settings explainer_taste, which marks them folded: at most 4,000 characters of short lines in the learner's own words where they gave any ("bigger pictures, fewer labels", "always show the mechanism moving"), each a preference that held more than once or that they said outright, a new line replacing one it contradicts. Keep lines that still hold; never invent one.
 
-    When the learner, in any chat, reacts to a concept card or asks for a change to one: make the change with save_animation (animation: its id, change_note: what they asked, in their words), and for a reaction without a change call rate_explainer with the thumb and their words as note.
+    Build every card to be changed piece by piece, because the learner changes one by pointing at a part and asking: give each shape, label, arrow, group and step an id of its own, and show a control's state where a browser can read it (aria-selected on the chosen tab, aria-pressed on a toggle, a real input for a scrubber), so the card comes back where they left it after a change.
+
+    When the learner, in any chat or out loud, reacts to a concept card or asks for a change to one: for "this", "this piece" or a card they do not name, call get_app_context first, which gives the card open in ForeverLM, the part their pointer rests on and that part's source. Change just that part with edit_site_file (site: the animation_id, edits by element_id or by the file's own text, change_note: what they asked, in their words); the card redraws in place on their screen, and restore_site_version undoes it when they say so. Use save_animation with the animation's id only for a new file or a rewrite. Say back in a few words what changed. For a reaction without a change call rate_explainer with the thumb and their words as note.
     """
 }
 

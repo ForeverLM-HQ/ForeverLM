@@ -521,6 +521,7 @@ extension ReviewSessionManager {
 
             Sites:
             - Make a site with save_site. It is kept in the learner's library and opens in the app; ForeverLM never puts a site on the web. When the learner asks to publish or share one with a link, say so: a public link means making it as a Claude artifact and linking that with link_page.
+            - To change one part of a site or an animation (a shape, a label, a colour, a rule, a function), call edit_site_file with the element's id or the exact text of the file to replace; it keeps everything else, and restore_site_version undoes it. Use save_site or save_animation only for a new file or a rewrite.
             - To change a site, read only the files you are changing — read_site_file with the site and a path; without a path it lists the site's files — and call save_site with site and just those files. The other files are kept as they are; never read back or re-send a file you are not changing, and never pass replace_all unless the learner wants the site rebuilt from what you pass.
             - To bring in a change from a GitHub repository, call save_site again with repository (ForeverLM cannot write to GitHub; the change goes into the repository first).
             """
@@ -885,7 +886,7 @@ extension ReviewSessionManager {
         if hasForeverLMSite {
             accessBlocks.append(canEditForeverLMSites
                 ? """
-                A ForeverLM Site is edited through its files, not through its rendered text copy. When the learner asks to update, revise, correct or fix an attached site_id, use its site_url with read_site_file to read only the HTML, CSS or JavaScript you are changing (without a path it lists the site's files), then call save_site with that same site and just those files; the other files are kept as they are. Preserve behavior outside the requested change. The selected passage and page route in the learner turn identify what to find; do not create a replacement Doc or a second Site.
+                A ForeverLM Site is edited through its files, not through its rendered text copy. When the learner asks to update, revise, correct or fix an attached site_id, use its site_url with read_site_file to read only the HTML, CSS or JavaScript you are changing (without a path it lists the site's files), then change just that part with edit_site_file (an element by its id, or the exact text of the file), or call save_site with that same site and just the files that change when the change is a rewrite; the other files are kept as they are. "Undo that" is restore_site_version. Preserve behavior outside the requested change. The selected passage and page route in the learner turn identify what to find; do not create a replacement Doc or a second Site.
                 """
                 : """
                 This chat cannot read or save the attached ForeverLM Site's source files. Say so plainly rather than pretending to update its rendered text copy.

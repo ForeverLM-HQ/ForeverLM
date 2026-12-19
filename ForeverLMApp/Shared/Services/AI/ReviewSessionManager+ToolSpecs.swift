@@ -87,6 +87,11 @@ extension ReviewSessionManager {
         // never put on the web.
         "save_site",
         "read_site_file",
+        // "change this piece" of an open site or concept card (product owner,
+        // 2026-12-19): one part of a file replaced in place, and undone.
+        "edit_site_file",
+        "list_site_versions",
+        "restore_site_version",
         // "show me how it works" on a paper means an animation (product owner,
         // 2026-09-17): code the chat writes that plays, kept like a site
         // and linked to the paper. The chat about the paper is where it is

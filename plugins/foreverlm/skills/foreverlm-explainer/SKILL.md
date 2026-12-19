@@ -145,7 +145,12 @@ files inline as `files: [{path, content}]`. `index.html` at the root is required
   then republish the remaining pages a couple at a time: a save keeps every file it does not name, and
   tells you which ones it kept.
 - **Changing one page later** means passing that page alone; `read_site_file` lists and reads what is
-  stored. For a small wording fix, `replace_site_text`.
+  stored. To change one part of a file (a shape, a label, a rule in the stylesheet), `edit_site_file`
+  replaces that part alone, by its element id or its own text, and `restore_site_version` undoes it.
+  For a wording fix found by the text as it reads on the page, `replace_site_text`.
+- **"Change this" about an open site or concept card:** call `get_app_context` first. It names the
+  one open in ForeverLM, the part the user's pointer rests on and that part's source; change that
+  part with `edit_site_file`.
 - Tell the user the site's title and where it is (Library → Sites), and give them its two links from
   the result: `local_url` (`http://127.0.0.1:…/<site_id>/`) opens it live in any browser on their Mac,
   the in-app browser of Codex or ChatGPT included, and `open_url` opens it in ForeverLM. Say plainly

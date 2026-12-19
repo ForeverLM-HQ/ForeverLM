@@ -28,5 +28,12 @@ back to the next run, which keeps the learner's taste up to date.
    the taste with `set_memory_review_settings` `explainer_taste`.
 6. End with a short list of what you made, linked as the instructions show.
 
+Give every part of a card that carries meaning its own `id`, and show a control's state in the
+markup (`aria-selected`, `aria-pressed`, real inputs), so a part can be pointed at and changed alone
+and the card can come back where the learner left it.
+
 When the learner reacts to an explainer in a chat, record it with `rate_explainer`. When they ask
-for a change, make it with `save_animation`, passing their words as `change_note`.
+for a change, typed or out loud, call `get_app_context` if they say "this" without naming it: it
+gives the card open in ForeverLM, the part their pointer rests on and that part's source. Make the
+change with `edit_site_file`, passing their words as `change_note`; the open card redraws in place.
+`restore_site_version` undoes it. Use `save_animation` only for a new file or a whole rewrite.

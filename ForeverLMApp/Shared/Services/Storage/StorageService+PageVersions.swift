@@ -15,6 +15,55 @@ extension KnowledgeStore {
     }
 }
 
+extension KnowledgeStore {
+    /// This Mac's versions of its sites and concept cards, in
+    /// `.appdata/SiteHistory` beside the database (`SiteVersionHistory`); nil
+    /// for a store held in memory.
+    var siteVersionHistory: SiteVersionHistory? {
+        guard dbPath != ":memory:" else { return nil }
+        return SiteVersionHistory(
+            rootDirectory: URL(fileURLWithPath: dbPath)
+                .deletingLastPathComponent()
+                .appendingPathComponent(SiteVersionHistory.folderName, isDirectory: true)
+        )
+    }
+}
+
+// MARK: - A site's versions: what a change replaced, and putting it back
+
+extension StorageService {
+    /// The site's or concept card's versions on this Mac, newest first.
+    func siteVersions(artifactID: String) throws -> [SiteVersion] {
+        try notebookFilesKnowledgeStore().siteVersionHistory?.versions(of: artifactID) ?? []
+    }
+
+    func siteVersionByteCounts(artifactID: String, versions: [SiteVersion]) throws -> [String: Int] {
+        try notebookFilesKnowledgeStore().siteVersionHistory?.byteCounts(of: versions, artifactID: artifactID) ?? [:]
+    }
+
+    /// The version's files become the site's again through the ordinary
+    /// save, which keeps the files it replaces as a `restore` version first,
+    /// so a restore is undone the same way. The title, Notebooks, team and
+    /// sources are the record's and stay as they are.
+    func restoreSiteVersion(artifactID: String, version: SiteVersion) throws -> ArtifactRecord {
+        let store = try notebookFilesKnowledgeStore()
+        guard let history = store.siteVersionHistory,
+              let existing = try store.loadArtifact(artifactID) else {
+            throw ArtifactError.unavailable(artifactID)
+        }
+        let files = try history.files(of: version, artifactID: artifactID)
+        var textCopy = history.textCopy(of: version, artifactID: artifactID)
+        if textCopy == nil { textCopy = try artifactMarkdown(artifactID).markdown }
+        return try saveLocalSite(
+            artifactID: artifactID,
+            title: existing.title,
+            files: files,
+            textCopy: textCopy ?? "",
+            versionReason: .restore
+        )
+    }
+}
+
 // MARK: - Version history and Duplicate, from the page's menu
 
 extension StorageService {

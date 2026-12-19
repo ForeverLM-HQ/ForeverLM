@@ -175,6 +175,20 @@ extension MCPToolRegistry {
                 replace: arguments["replace"] as? String ?? "",
                 path: arguments["path"] as? String
             )
+        case "edit_site_file":
+            return try await store.editSiteFile(
+                site: arguments["site"] as? String ?? "",
+                path: arguments["path"] as? String,
+                edits: arguments["edits"] as? [Any],
+                changeNote: arguments["change_note"] as? String
+            )
+        case "list_site_versions":
+            return try await store.listSiteVersions(site: arguments["site"] as? String ?? "")
+        case "restore_site_version":
+            return try await store.restoreSiteVersion(
+                site: arguments["site"] as? String ?? "",
+                versionID: arguments["version_id"] as? String
+            )
         case "save_animation":
             return try await store.saveAnimation(
                 animation: arguments["animation"] as? String,

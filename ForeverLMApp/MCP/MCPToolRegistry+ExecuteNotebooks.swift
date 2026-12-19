@@ -48,7 +48,7 @@ extension MCPToolRegistry {
             return try store.runScheduledTaskNow(taskID: arguments["task_id"] as? String)
         case "delete_scheduled_task":
             return try store.deleteScheduledTask(taskID: arguments["task_id"] as? String)
-        case "get_app_context": return try store.getAppContext()
+        case "get_app_context": return try await store.getAppContextWithOpenPages()
         case "list_notebooks":
             return try store.listNotebooks(includeCompleted: arguments["include_completed"] as? Bool ?? false)
         case "create_notebook":

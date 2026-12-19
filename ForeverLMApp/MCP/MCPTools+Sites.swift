@@ -208,13 +208,24 @@ extension MCPDataStore {
         try Self.checkLocalSiteSize(siteFiles, noun: "site")
 
         let indexHTML = siteFiles.first(where: { $0.path == LocalSite.entryFile }).flatMap { String(data: $0.data, encoding: .utf8) } ?? ""
+        var textCopy = LocalSite.visibleText(ofHTML: indexHTML)
+        // An animation's text copy opens with its description and closes with
+        // its sources (`animationTextCopy`); a change to one of its files
+        // through this path (replace_site_text, edit_site_file) renews only
+        // the page's own text in between.
+        if let existing, existing.isAnimation {
+            let storedCopy = try await notebookFileStorage.artifactMarkdown(existing.id).markdown
+            let storedIndex = try await notebookFileStorage.readLocalSiteFile(artifactID: existing.id, path: LocalSite.entryFile)
+            let storedPageText = storedIndex.flatMap { String(data: $0, encoding: .utf8) }.map(LocalSite.visibleText(ofHTML:)) ?? ""
+            textCopy = Self.animationTextCopy(storedCopy, replacingPageText: storedPageText, with: textCopy)
+        }
         let artifact: ArtifactRecord
         do {
             artifact = try await notebookFileStorage.saveLocalSite(
                 artifactID: existing?.id,
                 title: siteTitle,
                 files: siteFiles,
-                textCopy: LocalSite.visibleText(ofHTML: indexHTML),
+                textCopy: textCopy,
                 homeNotebookID: filing.homeNotebookID,
                 linkedNotebookIDs: filing.linkedNotebookIDs
             )
@@ -319,26 +330,7 @@ extension MCPDataStore {
             throw MCPError.invalidInput(SiteTextEdit.Failure.emptySelection.localizedDescription)
         }
         let artifact = try await librarySite(site)
-        let stored = (try await notebookFileStorage.localSiteFilePaths(artifactID: artifact.id) ?? []).filter { !SiteSourceCards.isGenerated($0) }
-        let path: String
-        if let rawPath = Self.trimmedOrNil(rawPath) {
-            if let url = URL(string: rawPath), url.scheme?.lowercased() == LinkedPage.localSiteScheme {
-                guard let resolved = Self.storedSitePath(forPage: url, filePaths: stored) else {
-                    throw MCPError.invalidInput("\(rawPath) is not a page of ‘\(artifact.title)’. Its files: \(Self.pathList(stored)).")
-                }
-                path = resolved
-            } else {
-                guard let normalized = LocalSite.normalizePath(rawPath) else {
-                    throw MCPError.invalidInput("path must be a file path inside the site, such as index.html or about.html, or the page's address.")
-                }
-                guard let match = stored.first(where: { $0.caseInsensitiveCompare(normalized) == .orderedSame }) else {
-                    throw MCPError.invalidInput("The site has no file \(normalized). Its files: \(Self.pathList(stored)).")
-                }
-                path = match
-            }
-        } else {
-            path = LocalSite.entryFile
-        }
+        let path = try await storedSitePath(rawPath, of: artifact)
         guard let data = try await notebookFileStorage.readLocalSiteFile(artifactID: artifact.id, path: path),
               !SiteFile.looksBinary(data), let html = String(data: data, encoding: .utf8) else {
             throw MCPError.invalidInput("\(path) is not a text file of the site; only a page's text can be changed this way.")
@@ -373,6 +365,348 @@ extension MCPDataStore {
             "diff": "- \(before)\n+ \(after)",
             "message": message,
         ])
+    }
+
+    /// The stored file a `path` argument names: a path inside the site, the
+    /// page's library address (the web view's current URL), or nothing for
+    /// the entry page.
+    func storedSitePath(_ rawPath: String?, of artifact: ArtifactRecord) async throws -> String {
+        guard let rawPath = Self.trimmedOrNil(rawPath) else { return LocalSite.entryFile }
+        let stored = (try await notebookFileStorage.localSiteFilePaths(artifactID: artifact.id) ?? []).filter { !SiteSourceCards.isGenerated($0) }
+        if let url = URL(string: rawPath), url.scheme?.lowercased() == LinkedPage.localSiteScheme {
+            guard let resolved = Self.storedSitePath(forPage: url, filePaths: stored) else {
+                throw MCPError.invalidInput("\(rawPath) is not a page of ‘\(artifact.title)’. Its files: \(Self.pathList(stored)).")
+            }
+            return resolved
+        }
+        guard let normalized = LocalSite.normalizePath(rawPath) else {
+            throw MCPError.invalidInput("path must be a file path inside the site, such as index.html or about.html, or the page's address.")
+        }
+        guard let match = stored.first(where: { $0.caseInsensitiveCompare(normalized) == .orderedSame }) else {
+            throw MCPError.invalidInput("The site has no file \(normalized). Its files: \(Self.pathList(stored)).")
+        }
+        return match
+    }
+
+    // MARK: edit_site_file
+
+    /// How many edits one call may carry.
+    static let maxSiteFileEdits = 20
+
+    /// One part of a site's or concept card's file changed in place: a piece
+    /// of the file's own text, or the element with an id, replaced, and every
+    /// other character kept (`SiteSourceEdit`). The edit a learner asks for
+    /// out loud ("make this arrow thicker"), small enough that the answer
+    /// comes back while they are still looking at the card. The file is saved
+    /// through the path `save_site` takes; the files it replaces are kept as
+    /// a version (`restore_site_version`), and a page showing the site draws
+    /// the change without being reloaded by hand.
+    func editSiteFile(
+        site: String,
+        path rawPath: String?,
+        edits rawEdits: [Any]?,
+        changeNote: String? = nil
+    ) async throws -> String {
+        let artifact = try await librarySite(site)
+        let path = try await storedSitePath(rawPath, of: artifact)
+        let edits = try Self.siteFileEdits(rawEdits)
+        guard let data = try await notebookFileStorage.readLocalSiteFile(artifactID: artifact.id, path: path),
+              !SiteFile.looksBinary(data), let text = String(data: data, encoding: .utf8) else {
+            throw MCPError.invalidInput("\(path) is not a text file of ‘\(artifact.title)’; only a text file (HTML, SVG, CSS, JavaScript, JSON) can be changed this way.")
+        }
+        let applied: SiteSourceEdit.Applied
+        do {
+            applied = try SiteSourceEdit.apply(edits, to: text)
+        } catch let failure as SiteSourceEdit.Failure {
+            throw MCPError.invalidInput("Nothing was changed in \(path). \(failure.localizedDescription)")
+        }
+        let known = Set(try await notebookFileStorage.siteVersions(artifactID: artifact.id).map(\.id))
+        let saved = try await saveSiteFiles(
+            site: artifact.id, title: nil, html: nil,
+            files: [["path": path, "content": applied.text]],
+            repository: nil, repositoryPath: nil, ref: nil,
+            removeFiles: [], replaceAll: false,
+            homeNotebookID: nil, notebookIDs: [],
+            readRepository: nil,
+            allowAnimation: true
+        )
+        let kept = try await notebookFileStorage.siteVersions(artifactID: artifact.id).first { !known.contains($0.id) }
+        // A change the learner asked for is feedback on the explainer: the
+        // next daily ones start with it (`ExplainerFeedback`).
+        if artifact.isAnimation, Self.trimmedOrNil(changeNote) != nil {
+            await recordExplainerChange(changeNote, on: saved.artifact)
+        }
+        let handleKey = artifact.isAnimation ? "animation_id" : "site_id"
+        let base = saved.artifact.linkedURL.flatMap(URL.init(string:)) ?? LinkedPage.localSiteURL(artifactID: saved.artifact.id)
+        let pageURL = path == LocalSite.entryFile ? base : base.appendingPathComponent(path)
+        var message = "Changed \(applied.changes.count) part\(applied.changes.count == 1 ? "" : "s") of \(path) on ‘\(saved.artifact.title)’; every other character of the file, and every other file, is as it was. Where the learner has it open, it has redrawn in place."
+        message += kept == nil
+            ? " No earlier version could be kept on this Mac."
+            : " The files as they stood are kept: restore_site_version with site \"\(saved.artifact.id)\" undoes this."
+        var payload: [String: Any] = [
+            "status": "changed",
+            "site": saved.artifact.id,
+            handleKey: saved.artifact.id,
+            "url": pageURL.absoluteString,
+            "path": path,
+            "bytes": applied.text.utf8.count,
+            "changes": applied.changes.map { change -> [String: Any] in
+                var row: [String: Any] = [
+                    "before_characters": change.before.count,
+                    "after_characters": change.after.count,
+                ]
+                switch change.target {
+                case .text: row["find"] = SiteSourceEdit.Failure.sample(change.before)
+                case .element(let id): row["element_id"] = id
+                }
+                return row
+            },
+            "replaced_version_id": kept.map { $0.id as Any } ?? NSNull(),
+            "message": message,
+        ]
+        if !saved.sourceCards.unresolved.isEmpty { payload["unresolved_page_links"] = saved.sourceCards.unresolved }
+        return try jsonString(payload)
+    }
+
+    /// The `edits` argument as edits: each names its place by `find` or by
+    /// `element_id`, never both, and carries the text that takes its place.
+    static func siteFileEdits(_ raw: [Any]?) throws -> [SiteSourceEdit.Edit] {
+        guard let raw, !raw.isEmpty else {
+            throw MCPError.invalidInput("edits is required: one or more changes, each {\"find\": text of the file, \"replace\": new text} or {\"element_id\": an element's id, \"replace\": the whole new element}.")
+        }
+        guard raw.count <= maxSiteFileEdits else {
+            throw MCPError.invalidInput("At most \(maxSiteFileEdits) edits in one call; for a larger change pass the whole file to save_site or save_animation.")
+        }
+        return try raw.enumerated().map { index, entry in
+            guard let object = entry as? [String: Any] else {
+                throw MCPError.invalidInput("edits[\(index)] must be an object with find or element_id, and replace.")
+            }
+            let find = object["find"] as? String ?? ""
+            let elementID = (object["element_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            guard let replace = object["replace"] as? String else {
+                throw MCPError.invalidInput("edits[\(index)] has no replace: the text that takes the place of what it names (an empty string removes it).")
+            }
+            switch (find.isEmpty, elementID.isEmpty) {
+            case (false, true): return SiteSourceEdit.Edit(target: .text(find), replacement: replace)
+            case (true, false): return SiteSourceEdit.Edit(target: .element(id: elementID), replacement: replace)
+            case (false, false):
+                throw MCPError.invalidInput("edits[\(index)] names its place twice: pass find or element_id, not both.")
+            case (true, true):
+                throw MCPError.invalidInput("edits[\(index)] names no place: pass find (text of the file) or element_id (an element's id).")
+            }
+        }
+    }
+
+    // MARK: list_site_versions, restore_site_version
+
+    /// The site's or concept card's versions on this Mac, newest first: its
+    /// files as they stood just before each change.
+    func listSiteVersions(site: String) async throws -> String {
+        let artifact = try await librarySite(site)
+        let versions = try await notebookFileStorage.siteVersions(artifactID: artifact.id)
+        let byteCounts = try await notebookFileStorage.siteVersionByteCounts(artifactID: artifact.id, versions: versions)
+        return try jsonString([
+            "site": artifact.id,
+            "title": artifact.title,
+            "url": artifact.linkedURL ?? "",
+            "updated_at": KnowledgeStore.iso8601Formatter.string(from: artifact.updatedAt),
+            "version_count": versions.count,
+            "versions": versions.map { Self.siteVersionRow($0, bytes: byteCounts[$0.id]) },
+            "guidance": versions.isEmpty
+                ? "This Mac keeps no earlier version of ‘\(artifact.title)’ yet. One is kept each time a save changes its files (save_site, save_animation, edit_site_file, replace_site_text, a restore), on the Mac that made the change; another Mac keeps its own."
+                : "Each version is the files as they stood just before a change replaced them, kept on this Mac only, at most \(SiteVersionPolicy.maximumVersionsPerSite). restore_site_version makes one the site again (the newest when no version_id is passed, which undoes the last change) and keeps the files it replaces as a version first, so a restore is undone the same way.",
+        ] as [String: Any])
+    }
+
+    /// A version's files become the site's again. With no `version_id` the
+    /// newest version is restored: the last change undone. The files the
+    /// restore replaces are kept as a version of their own, whose id the
+    /// answer names, so calling it again puts the change back.
+    func restoreSiteVersion(site: String, versionID rawVersionID: String?) async throws -> String {
+        let artifact = try await librarySite(site)
+        let before = try await notebookFileStorage.siteVersions(artifactID: artifact.id)
+        guard !before.isEmpty else {
+            throw MCPError.invalidInput("Nothing was restored. This Mac keeps no earlier version of ‘\(artifact.title)’: a version is kept when a save changes its files, on the Mac that made the change.")
+        }
+        let version: SiteVersion
+        if let versionID = Self.trimmedOrNil(rawVersionID) {
+            guard let named = before.first(where: { $0.id == versionID }) else {
+                throw MCPError.notFound("Version not found: \(versionID). Use list_site_versions to see the versions of ‘\(artifact.title)’ this Mac keeps.")
+            }
+            version = named
+        } else {
+            version = before[0]
+        }
+        let restored: ArtifactRecord
+        do {
+            restored = try await notebookFileStorage.restoreSiteVersion(artifactID: artifact.id, version: version)
+        } catch let error as ArtifactError {
+            throw MCPError.invalidInput(error.localizedDescription)
+        }
+        let filing = try await pageFiling(existing: artifact, homeNotebookID: nil, notebookIDs: [])
+        let teamCopyIDs = try await refreshTeamCopies(ofPage: restored.id, previouslyIn: artifact.teamID, filing: filing)
+        let known = Set(before.map(\.id))
+        let kept = try await notebookFileStorage.siteVersions(artifactID: artifact.id).first { !known.contains($0.id) }
+        let when = KnowledgeStore.iso8601Formatter.string(from: version.savedAt)
+        var payload: [String: Any] = [
+            "status": "restored",
+            "site": restored.id,
+            "title": restored.title,
+            "url": restored.linkedURL ?? "",
+            "restored_version": Self.siteVersionRow(version, bytes: nil),
+            "replaced_version_id": kept.map { $0.id as Any } ?? NSNull(),
+            "message": kept == nil
+                ? "‘\(restored.title)’ already held the files of the version from \(when), so nothing changed."
+                : "Restored ‘\(restored.title)’ to its files from \(when). Where the learner has it open, it has redrawn in place. The files it replaced are kept as replaced_version_id; restore_site_version with that id puts them back.",
+        ]
+        if !teamCopyIDs.isEmpty { payload["team_copies"] = teamCopyIDs }
+        return try jsonString(payload)
+    }
+
+    private static func siteVersionRow(_ version: SiteVersion, bytes: Int?) -> [String: Any] {
+        var row: [String: Any] = [
+            "version_id": version.id,
+            "saved_at": KnowledgeStore.iso8601Formatter.string(from: version.savedAt),
+            "reason": version.reason.rawValue,
+            "summary": version.reason.summary,
+        ]
+        if let bytes { row["bytes"] = bytes }
+        return row
+    }
+
+    // MARK: get_app_context: the site or concept card the learner has open
+
+    /// How much of a pointed part's source one answer carries.
+    static let maxPointedSourceCharacters = 6_000
+
+    /// `get_app_context`, with the sites and concept cards open in Browser
+    /// tabs after the windows: the page the learner touched last, where it
+    /// stands, the part their pointer rests on and that part's source from
+    /// the stored file, ready for `edit_site_file`. The learner says "change
+    /// this piece" out loud; this is how the assistant hearing it knows the
+    /// piece (product owner, 2026-12-19). The page marks the part for a
+    /// moment as it is read, so the learner sees what "this" was taken to be.
+    func getAppContextWithOpenPages(
+        windows: [MCPAppWindows.Window] = MCPAppWindows.current,
+        pages: [MCPOpenSitePages.Page] = MCPOpenSitePages.current,
+        now: Date = Date()
+    ) async throws -> String {
+        let base = try getAppContext(windows: windows)
+        guard let open = try await openSitePagesContext(pages, now: now) else { return base }
+        return base + "\n\n" + open
+    }
+
+    func openSitePagesContext(_ pages: [MCPOpenSitePages.Page], now: Date = Date()) async throws -> String? {
+        var described: [(page: MCPOpenSitePages.Page, artifact: ArtifactRecord)] = []
+        for page in pages {
+            // A page whose site has since left the library is not open work.
+            guard let artifact = try await existingSiteArtifact(handle: page.siteID) else { continue }
+            described.append((page, artifact))
+        }
+        guard let front = described.first else { return nil }
+        func name(_ artifact: ArtifactRecord) -> String {
+            artifact.isAnimation
+                ? "Concept card ‘\(artifact.title)’ (animation_id: \(artifact.id))"
+                : "Site ‘\(artifact.title)’ (site_id: \(artifact.id))"
+        }
+        var lines = [
+            described.count == 1
+                ? "Open in ForeverLM's Browser:"
+                : "Open in ForeverLM's Browser, the page the learner touched last first:",
+            "- \(name(front.artifact)), at \(front.page.address)",
+        ]
+        if !front.page.place.isEmpty { lines.append("  Where the page stands: \(front.page.place)") }
+        if !front.page.selectedText.isEmpty { lines.append("  Words the learner has selected: “\(front.page.selectedText)”") }
+        var markedID: String?
+        if let pointed = front.page.pointed {
+            let part = try await pointedPartContext(pointed, page: front.page, artifact: front.artifact, now: now)
+            lines.append(contentsOf: part.lines)
+            markedID = part.elementID
+            NotificationCenter.default.post(
+                name: .openSitePartWasRead,
+                object: nil,
+                userInfo: ["tabID": front.page.tabID].merging(markedID.map { ["elementID": $0] } ?? [:]) { first, _ in first }
+            )
+        } else {
+            lines.append("  The pointer has not rested on a part of it yet. Ask the learner to point at the piece they mean, or read the file with read_site_file.")
+        }
+        for other in described.dropFirst() {
+            lines.append("- \(name(other.artifact)), at \(other.page.address)\(other.page.place.isEmpty ? "" : " (\(other.page.place))")")
+        }
+        let handle = front.artifact.id
+        lines.append("")
+        lines.append("To change a part of it, call edit_site_file with site \"\(handle)\" and edits naming the part by element_id (or by find, a piece of the file's text): only that part is replaced, the page redraws in place where the learner left it with the change marked, and restore_site_version with site \"\(handle)\" undoes it. When the learner says \"this\", they mean the part the pointer rests on, or the words they selected. Say back in a few words what you changed.")
+        return lines.joined(separator: "\n")
+    }
+
+    /// The lines that describe the part under the pointer, and the id of the
+    /// element whose source they carry.
+    private func pointedPartContext(
+        _ pointed: MCPOpenSitePages.PointedPart,
+        page: MCPOpenSitePages.Page,
+        artifact: ArtifactRecord,
+        now: Date
+    ) async throws -> (lines: [String], elementID: String?) {
+        let seconds = max(0, Int(now.timeIntervalSince(pointed.at)))
+        let age = seconds < 90 ? "\(seconds) s ago" : "\(seconds / 60) min ago"
+        var what = pointed.element
+        if !pointed.label.isEmpty { what += " ‘\(pointed.label)’" }
+        if !pointed.text.isEmpty { what += " reading “\(pointed.text)”" }
+        var lines = ["  The pointer \(pointed.clicked ? "last clicked" : "rests") on (\(age)): \(what)"]
+        if seconds >= 180 {
+            lines.append("  That was a while ago: check with the learner that it is still the part they mean.")
+        }
+        if !pointed.heading.isEmpty { lines.append("  Under the heading “\(pointed.heading)”") }
+        if !pointed.recallQuestion.isEmpty { lines.append("  In the card's quiz this part answers: “\(pointed.recallQuestion)”") }
+
+        // The page's file, and the source of the named parts around the
+        // pointer in it, innermost first.
+        let stored = (try await notebookFileStorage.localSiteFilePaths(artifactID: artifact.id) ?? []).filter { !SiteSourceCards.isGenerated($0) }
+        var path = LocalSite.entryFile
+        if let address = URLComponents(string: page.address),
+           let library = LocalSiteWebAddress.libraryURL(forPath: address.percentEncodedPath, query: ""),
+           let resolved = Self.storedSitePath(forPage: library, filePaths: stored) {
+            path = resolved
+        }
+        var html: String?
+        if let data = try await notebookFileStorage.readLocalSiteFile(artifactID: artifact.id, path: path), !SiteFile.looksBinary(data) {
+            html = String(data: data, encoding: .utf8)
+        }
+        var sources: [(part: MCPOpenSitePages.NamedPart, source: String)] = []
+        if let html {
+            for part in pointed.named {
+                if let source = SiteSourceEdit.elementSource(id: part.id, in: html) { sources.append((part, source)) }
+            }
+        }
+        guard let nearest = sources.first else {
+            if !pointed.named.isEmpty {
+                lines.append("  Parts with an id around it on the page, innermost first: \(pointed.named.map { "#\($0.id) <\($0.tag)>" }.joined(separator: ", ")). None of them is in \(path) as written (a script makes them), so read the file with read_site_file and change it with edit_site_file's find.")
+            } else {
+                lines.append("  No element with an id encloses it. Read \(path) with read_site_file and change it with edit_site_file's find, a piece of the file's own text.")
+            }
+            if !pointed.renderedHTML.isEmpty {
+                lines.append("  Its markup as the page holds it now, scripts run (the file's text can differ):")
+                lines.append("  ```html\n\(pointed.renderedHTML)\n  ```")
+            }
+            return (lines, nil)
+        }
+        lines.append("  Parts of \(path) around it that edit_site_file can replace by element_id, innermost first: " + sources.map { entry in
+            var text = "\"\(entry.part.id)\" <\(entry.part.tag)>"
+            if !entry.part.label.isEmpty { text += " ‘\(entry.part.label)’" }
+            return text + " (\(entry.source.count) characters)"
+        }.joined(separator: "; "))
+        let limit = Self.maxPointedSourceCharacters
+        if nearest.source.count <= limit {
+            lines.append("  The source of \"\(nearest.part.id)\" in \(path), whole:")
+            lines.append("  ```html\n\(nearest.source)\n  ```")
+        } else {
+            lines.append("  The source of \"\(nearest.part.id)\" in \(path), its first \(limit) of \(nearest.source.count) characters (read the rest with read_site_file, and change a piece of it with edit_site_file's find):")
+            lines.append("  ```html\n\(nearest.source.prefix(limit))\n  ```")
+        }
+        if pointed.named.first?.id != nearest.part.id, !pointed.renderedHTML.isEmpty, pointed.renderedHTML.count < nearest.source.count {
+            lines.append("  Inside it, the element under the pointer as the page holds it now: \(String(pointed.renderedHTML.prefix(400)))")
+        }
+        return (lines, nearest.part.id)
     }
 
     // MARK: Resolving a site
@@ -674,7 +1008,7 @@ extension MCPDataStore {
             message += "Removed: \(saved.removed.joined(separator: ", ")). "
         }
         message += "Give the learner its two links: \(LocalSiteWebAddress.url(artifactID: saved.artifact.id).absoluteString) shows it in any browser on this Mac, Codex's or ChatGPT's in-app browser included, live from the library; \(Self.openURL(saved)) opens it in ForeverLM. "
-        message += "To change it again, call \(tool) with \(noun == "animation" ? "animation" : "site") \"\(saved.artifact.id)\" and only the files that change; the rest are kept. read_site_file lists or reads its files."
+        message += "To change it again, call \(tool) with \(noun == "animation" ? "animation" : "site") \"\(saved.artifact.id)\" and only the files that change; the rest are kept. To change one part of a file, call edit_site_file with the part's element id or the file's own text. read_site_file lists or reads its files."
         if !saved.sourceCards.cards.isEmpty {
             let sources = Set(saved.sourceCards.cards.values.map(\.sourceID)).count
             message += " \(sources) library source\(sources == 1 ? " is" : "s are") drawn as the app's banner card; the pictures and the card script live under \(SiteSourceCards.folder)/ and are regenerated on every save, so never draw your own."

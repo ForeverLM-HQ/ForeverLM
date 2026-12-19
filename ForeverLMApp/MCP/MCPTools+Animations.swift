@@ -606,4 +606,18 @@ extension MCPDataStore {
         if !titles.isEmpty { parts.append("About: " + titles.joined(separator: "; ")) }
         return parts.joined(separator: "\n\n")
     }
+
+    /// A stored text copy with the page's text renewed and the description
+    /// and sources around it kept. Where the stored copy does not hold the
+    /// old page text as one piece, the page's new text is the copy.
+    static func animationTextCopy(_ stored: String, replacingPageText old: String, with new: String) -> String {
+        let oldText = old.trimmingCharacters(in: .whitespacesAndNewlines)
+        let newText = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !oldText.isEmpty else { return newText.isEmpty ? stored : newText }
+        let found = SiteSourceEdit.literalRanges(of: oldText, in: stored)
+        guard found.count == 1 else { return newText }
+        var copy = stored
+        copy.replaceSubrange(found[0], with: newText)
+        return copy.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 }

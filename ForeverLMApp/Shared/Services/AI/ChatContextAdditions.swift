@@ -439,7 +439,7 @@ enum ChatContextAdditions {
             + names.joined(separator: "; ")
             + ". \"My page\", \"this page\", \"what I wrote\", \"this site\" or \"the other window\" means what was shown. "
             + (readsDocs ? "Read a Page, Site or animation shown here with read_doc and its doc_id before answering about what it says; it is the learner's current text. " : "")
-            + (placesSite ? "Where a Site says what it is showing, that is the page, the slide or section in its address, and what the learner opened over it (an enlarged figure, a dialog, the part of it chosen): \"this slide\", \"this figure\" or \"this\" means that. Read the files that draw it with read_site_file (site: the doc_id) before answering about it. " : "")
+            + (placesSite ? "Where a Site says what it is showing, that is the page, the slide or section in its address, and what the learner opened over it (an enlarged figure, a dialog, the part of it chosen): \"this slide\", \"this figure\" or \"this\" means that. Read the files that draw it with read_site_file (site: the doc_id) before answering about it. Where it names what the pointer last rested on, \"this piece\" or \"this part\" means that, and edit_site_file changes it by one of the element ids given. " : "")
             + "Only the latest message's list is what is open now.\n</also_open_when_sent>"
     }
 

@@ -37,4 +37,38 @@ enum SiteFilePath {
         }
         return segments.joined(separator: "/")
     }
+
+    /// Every file under a site's folder, as paths inside it, sorted. Anything
+    /// a site could not serve (a Finder `.DS_Store`, a dotfile) is not one of
+    /// its files.
+    static func paths(under directory: URL) -> [String] {
+        // Both sides resolved, so a folder reached through a symlink (the
+        // temporary directory's /var → /private/var) still yields relative paths.
+        let root = directory.resolvingSymlinksInPath().standardizedFileURL.path
+        guard let enumerator = FileManager.default.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: []
+        ) else { return [] }
+        var paths: [String] = []
+        for case let url as URL in enumerator {
+            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
+            let full = url.resolvingSymlinksInPath().standardizedFileURL.path
+            guard full.hasPrefix(root + "/") else { continue }
+            let relative = String(full.dropFirst(root.count + 1))
+            if let path = normalize(relative), path == relative { paths.append(path) }
+        }
+        return paths.sorted()
+    }
+}
+
+extension Notification.Name {
+    /// A site's or concept card's files on this Mac were replaced: a save, a
+    /// restore, or a body from another device. `userInfo["artifactID"]` names
+    /// it, so a page showing it draws the new files without being asked.
+    static let localSiteFilesDidChange = Notification.Name("ForeverLMLocalSiteFilesDidChange")
+    /// A save on this Mac changed a site's files and kept the ones it
+    /// replaced as a version (`SiteVersionHistory`). `userInfo`: `artifactID`,
+    /// `versionID`, `title` and `restored` (the save was a restore).
+    static let localSiteVersionKept = Notification.Name("ForeverLMLocalSiteVersionKept")
 }

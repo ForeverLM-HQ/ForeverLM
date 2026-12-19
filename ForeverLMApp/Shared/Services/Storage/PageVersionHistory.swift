@@ -286,3 +286,227 @@ struct PageVersionHistory: Sendable {
         }
     }
 }
+
+// MARK: - A site's or concept card's earlier files
+
+// What a page's versions are to its body, these are to a site's files: the
+// site as it stood just before a save replaced it, kept on this Mac only in
+// `.appdata/SiteHistory/<site id>/<when>-<why>/`, with its files under
+// `Site/` and the text copy chat read of it beside them. The product owner
+// (2026-12-19), of concept cards changed by talking to an assistant: "i need
+// to be able to say like please update this piece". A change made by voice
+// misses often, so every one has to be undone as easily as it was asked for.
+
+/// What was about to replace the files a version keeps.
+enum SiteVersionReason: String, CaseIterable, Sendable {
+    /// A save: an assistant's edit, the app's Change, a folder read again.
+    case edit
+    /// A restore of an earlier version, kept so the restore is undone the
+    /// same way.
+    case restore
+
+    var summary: String {
+        switch self {
+        case .edit: return "Before a change"
+        case .restore: return "Before restoring an earlier version"
+        }
+    }
+}
+
+/// One kept set of files, named by its folder.
+struct SiteVersion: Identifiable, Hashable, Sendable {
+    /// The folder's name, which is the version's identity.
+    let id: String
+    /// When the files stopped being the site's.
+    let savedAt: Date
+    let reason: SiteVersionReason
+}
+
+/// Which versions a site keeps: pure, so the tests read it.
+enum SiteVersionPolicy {
+    static let maximumVersionsPerSite = 30
+    /// A site's versions together. A card with a video is tens of megabytes,
+    /// and thirty of those is more than an undo is worth. The newest version
+    /// is kept whatever its size.
+    static let maximumBytesPerSite = 150 * 1_024 * 1_024
+
+    /// The versions a site no longer keeps, oldest last: past the newest
+    /// `maximumCount`, or past `maximumBytes` counted from the newest.
+    static func versionsToDrop(
+        _ versions: [SiteVersion],
+        byteCounts: [String: Int],
+        maximumCount: Int = maximumVersionsPerSite,
+        maximumBytes: Int = maximumBytesPerSite
+    ) -> [SiteVersion] {
+        var kept = 0
+        var bytes = 0
+        var dropped: [SiteVersion] = []
+        for version in sortedNewestFirst(versions) {
+            let size = byteCounts[version.id] ?? 0
+            if kept == 0 || (kept < maximumCount && bytes + size <= maximumBytes) {
+                kept += 1
+                bytes += size
+            } else {
+                dropped.append(version)
+            }
+        }
+        return dropped
+    }
+
+    static func sortedNewestFirst(_ versions: [SiteVersion]) -> [SiteVersion] {
+        versions.sorted { lhs, rhs in
+            lhs.savedAt != rhs.savedAt ? lhs.savedAt > rhs.savedAt : lhs.id > rhs.id
+        }
+    }
+
+    static func folderName(savedAt: Date, reason: SiteVersionReason) -> String {
+        "\(Int64((savedAt.timeIntervalSince1970 * 1_000).rounded()))-\(reason.rawValue)"
+    }
+
+    /// The version a folder's name describes; nil for anything else there.
+    static func version(folderName: String) -> SiteVersion? {
+        guard let dash = folderName.firstIndex(of: "-"),
+              let milliseconds = Int64(folderName[..<dash]),
+              let reason = SiteVersionReason(rawValue: String(folderName[folderName.index(after: dash)...])) else { return nil }
+        return SiteVersion(
+            id: folderName,
+            savedAt: Date(timeIntervalSince1970: TimeInterval(milliseconds) / 1_000),
+            reason: reason
+        )
+    }
+}
+
+/// The folder of every site's versions on this Mac. As with a page's, a
+/// version is a convenience: keeping one logs and swallows its own failure,
+/// and a site's save never fails for it.
+struct SiteVersionHistory: Sendable {
+    static let folderName = "SiteHistory"
+    static let filesFolderName = "Site"
+    static let textCopyName = "text.md"
+
+    let rootDirectory: URL
+
+    private static let logger = Logger(
+        subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM",
+        category: "SiteVersionHistory"
+    )
+
+    /// The site's folder; nil for an id that could name a path elsewhere.
+    func directory(for artifactID: String) -> URL? {
+        guard !artifactID.isEmpty,
+              !artifactID.contains("/"),
+              !artifactID.contains(".."),
+              !artifactID.hasPrefix(".") else { return nil }
+        return rootDirectory.appendingPathComponent(artifactID, isDirectory: true)
+    }
+
+    /// The site's versions, newest first.
+    func versions(of artifactID: String) -> [SiteVersion] {
+        guard let directory = directory(for: artifactID),
+              let names = try? FileManager.default.contentsOfDirectory(atPath: directory.path) else { return [] }
+        return SiteVersionPolicy.sortedNewestFirst(names.compactMap(SiteVersionPolicy.version(folderName:)))
+    }
+
+    private func folder(of version: SiteVersion, artifactID: String) -> URL? {
+        guard SiteVersionPolicy.version(folderName: version.id) != nil else { return nil }
+        return directory(for: artifactID)?.appendingPathComponent(version.id, isDirectory: true)
+    }
+
+    /// The files the version holds.
+    func files(of version: SiteVersion, artifactID: String) throws -> [SiteFile] {
+        guard let folder = folder(of: version, artifactID: artifactID) else { throw CocoaError(.fileNoSuchFile) }
+        let site = folder.appendingPathComponent(Self.filesFolderName, isDirectory: true)
+        guard FileManager.default.fileExists(atPath: site.path) else { throw CocoaError(.fileNoSuchFile) }
+        return try SiteFilePath.paths(under: site).map { path in
+            SiteFile(path: path, data: try Data(contentsOf: site.appendingPathComponent(path), options: [.mappedIfSafe]))
+        }
+    }
+
+    /// The text copy chat read of the site at that version; nil when none
+    /// was kept with it.
+    func textCopy(of version: SiteVersion, artifactID: String) -> String? {
+        guard let folder = folder(of: version, artifactID: artifactID),
+              let data = try? Data(contentsOf: folder.appendingPathComponent(Self.textCopyName)) else { return nil }
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Copies the site's folder as it stands, and its text copy, into a new
+    /// version, then drops the site's oldest versions past its limits.
+    /// Returns the version, or nil when it could not be kept.
+    @discardableResult
+    func keep(
+        siteDirectory: URL,
+        textCopy: URL?,
+        artifactID: String,
+        reason: SiteVersionReason,
+        at date: Date = Date()
+    ) -> SiteVersion? {
+        guard let directory = directory(for: artifactID),
+              FileManager.default.fileExists(atPath: siteDirectory.path) else { return nil }
+        do {
+            let fileManager = FileManager.default
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            // Two versions in one millisecond take the next free one.
+            var savedAt = date
+            var folder = directory.appendingPathComponent(SiteVersionPolicy.folderName(savedAt: savedAt, reason: reason), isDirectory: true)
+            while fileManager.fileExists(atPath: folder.path) {
+                savedAt = savedAt.addingTimeInterval(0.001)
+                folder = directory.appendingPathComponent(SiteVersionPolicy.folderName(savedAt: savedAt, reason: reason), isDirectory: true)
+            }
+            // Staged under a name no listing reads, so a copy cut short never
+            // shows as a version.
+            let staging = directory.appendingPathComponent(".staging-\(UUID().uuidString)", isDirectory: true)
+            defer { try? fileManager.removeItem(at: staging) }
+            try fileManager.createDirectory(at: staging, withIntermediateDirectories: true)
+            try fileManager.copyItem(at: siteDirectory, to: staging.appendingPathComponent(Self.filesFolderName, isDirectory: true))
+            if let textCopy, fileManager.fileExists(atPath: textCopy.path) {
+                try fileManager.copyItem(at: textCopy, to: staging.appendingPathComponent(Self.textCopyName))
+            }
+            try fileManager.moveItem(at: staging, to: folder)
+            prune(artifactID)
+            return SiteVersionPolicy.version(folderName: folder.lastPathComponent)
+        } catch {
+            Self.logger.error("Keeping a version of site \(artifactID, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
+    /// Each version's size on disk in bytes, by version id.
+    func byteCounts(of versions: [SiteVersion], artifactID: String) -> [String: Int] {
+        var byteCounts: [String: Int] = [:]
+        for version in versions {
+            guard let folder = folder(of: version, artifactID: artifactID),
+                  let enumerator = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: [.fileSizeKey]) else {
+                byteCounts[version.id] = 0
+                continue
+            }
+            var total = 0
+            for case let url as URL in enumerator {
+                total += (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
+            }
+            byteCounts[version.id] = total
+        }
+        return byteCounts
+    }
+
+    /// Drops the versions past the site's limits, oldest first.
+    func prune(_ artifactID: String) {
+        let versions = versions(of: artifactID)
+        let byteCounts = byteCounts(of: versions, artifactID: artifactID)
+        for version in SiteVersionPolicy.versionsToDrop(versions, byteCounts: byteCounts) {
+            guard let folder = folder(of: version, artifactID: artifactID) else { continue }
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
+    /// The site is gone for good, and its versions go with it.
+    func removeHistory(of artifactID: String) {
+        guard let directory = directory(for: artifactID),
+              FileManager.default.fileExists(atPath: directory.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: directory)
+        } catch {
+            Self.logger.error("Removing the versions of site \(artifactID, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+}

@@ -254,6 +254,7 @@ final class BrowserTab: Identifiable {
     }
 
     fileprivate func detach() {
+        MCPOpenSitePages.remove(tabID: id)
         controller?.stop()
         controller = nil
         webView?.navigationDelegate = nil
@@ -1374,6 +1375,19 @@ final class BrowserTabController: NSObject {
         notify: { [weak self] message in self?.notify(message) }
     )
 
+    /// The library site's files changed while this tab shows it: the page's
+    /// state as it stood, to put back once the new files have loaded, and
+    /// the picture of the old page that covers the load.
+    private var siteRedraw: SiteRedraw?
+    private struct SiteRedraw {
+        var siteID: String
+        var state: String?
+        var cover: NSView?
+        /// The state is read and the new files are loading.
+        var isLoading = false
+    }
+    private var siteObservers: [NSObjectProtocol] = []
+
     init(tab: BrowserTab, workspace: BrowserWorkspace) {
         self.tab = tab
         self.workspace = workspace
@@ -1410,11 +1424,150 @@ final class BrowserTabController: NSObject {
                 MainActor.assumeIsolated { self?.tab?.hasOnlySecureContent = webView.hasOnlySecureContent }
             },
         ]
+        siteObservers = [
+            // A save, a restore or another device's change replaced the
+            // site's files: the page draws them without being asked.
+            NotificationCenter.default.addObserver(forName: .localSiteFilesDidChange, object: nil, queue: .main) { [weak self] note in
+                guard let artifactID = note.userInfo?["artifactID"] as? String else { return }
+                MainActor.assumeIsolated { self?.redrawSite(artifactID) }
+            },
+            // The change kept what it replaced: one click puts it back.
+            NotificationCenter.default.addObserver(forName: .localSiteVersionKept, object: nil, queue: .main) { [weak self] note in
+                guard let artifactID = note.userInfo?["artifactID"] as? String,
+                      let versionID = note.userInfo?["versionID"] as? String else { return }
+                let title = note.userInfo?["title"] as? String ?? ""
+                let restored = note.userInfo?["restored"] as? Bool ?? false
+                MainActor.assumeIsolated { self?.offerSiteUndo(artifactID: artifactID, versionID: versionID, title: title, restored: restored) }
+            },
+            // An assistant was told what the pointer rests on: the page marks it.
+            NotificationCenter.default.addObserver(forName: .openSitePartWasRead, object: nil, queue: .main) { [weak self] note in
+                guard let tabID = note.userInfo?["tabID"] as? UUID else { return }
+                let elementID = note.userInfo?["elementID"] as? String
+                MainActor.assumeIsolated { self?.markPointedPart(tabID: tabID, elementID: elementID) }
+            },
+        ]
     }
 
     func stop() {
         observations.forEach { $0.invalidate() }
         observations = []
+        siteObservers.forEach { NotificationCenter.default.removeObserver($0) }
+        siteObservers = []
+        endSiteRedraw()
+    }
+
+    // MARK: A site's files changed under its page
+
+    /// Loads the site's page again where the learner left it: its state is
+    /// read first, a picture of the page as it stands covers the load so the
+    /// tab never flashes white, and `didFinish` puts the state back and marks
+    /// what changed (`BrowserSitePage.stateScript`). A learner talking an
+    /// explainer through should see the piece they asked about change, not
+    /// the page start over (product owner, 2026-12-19: "i want it to be very
+    /// fluid").
+    private func redrawSite(_ artifactID: String) {
+        // A site's address names its record in lower case.
+        let artifactID = artifactID.lowercased()
+        guard let tab, let webView = tab.webView, !tab.showsPDF,
+              BrowserSitePage.siteID(of: webView.url) == artifactID else { return }
+        // A second change before the first has drawn: the state already read
+        // is the learner's, so only the load starts over; while it is still
+        // being read, the load that follows shows both changes.
+        if let pending = siteRedraw, pending.siteID == artifactID {
+            if pending.isLoading { webView.reloadFromOrigin() }
+            return
+        }
+        endSiteRedraw()
+        siteRedraw = SiteRedraw(siteID: artifactID)
+        Task { @MainActor [weak self, weak webView] in
+            guard let webView else { return }
+            let state = try? await webView.evaluateJavaScript(
+                "window.__foreverlmSiteState ? window.__foreverlmSiteState() : null",
+                in: nil,
+                contentWorld: LinkedDocWebView.selectionContentWorld
+            ) as? String
+            var cover: NSView?
+            if webView.window != nil, webView.bounds.width > 0, webView.bounds.height > 0,
+               let image = try? await webView.takeSnapshot(configuration: nil) {
+                let picture = NSImageView(frame: webView.bounds)
+                picture.image = image
+                picture.imageScaling = .scaleAxesIndependently
+                picture.autoresizingMask = [.width, .height]
+                webView.addSubview(picture)
+                cover = picture
+            }
+            guard let self, let pending = self.siteRedraw, pending.siteID == artifactID, !pending.isLoading,
+                  BrowserSitePage.siteID(of: webView.url) == artifactID else {
+                cover?.removeFromSuperview()
+                return
+            }
+            self.siteRedraw = SiteRedraw(siteID: artifactID, state: state, cover: cover, isLoading: true)
+            webView.reloadFromOrigin()
+        }
+    }
+
+    /// The new page has loaded: the learner's place goes back and the cover
+    /// comes off.
+    private func finishSiteRedraw(in webView: WKWebView) {
+        guard let redraw = siteRedraw, redraw.isLoading else { return }
+        guard BrowserSitePage.siteID(of: webView.url) == redraw.siteID, let state = redraw.state,
+              let json = try? JSONSerialization.data(withJSONObject: [state]),
+              let argument = String(data: json, encoding: .utf8) else {
+            endSiteRedraw()
+            return
+        }
+        // The state travels as a JSON string inside a one-element array, so
+        // no character of the page's own labels can end the script.
+        webView.evaluateJavaScript(
+            "window.__foreverlmSiteRestore && window.__foreverlmSiteRestore(\(argument)[0]);",
+            in: nil,
+            in: LinkedDocWebView.selectionContentWorld
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.endSiteRedraw() }
+        }
+    }
+
+    private func endSiteRedraw() {
+        guard let cover = siteRedraw?.cover else {
+            siteRedraw = nil
+            return
+        }
+        siteRedraw = nil
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = 0.18
+            cover.animator().alphaValue = 0
+        }, completionHandler: {
+            MainActor.assumeIsolated { cover.removeFromSuperview() }
+        })
+    }
+
+    /// A change made while the learner watches is said in a toast whose Undo
+    /// restores the files it replaced: a change asked for out loud misses
+    /// often, and taking it back must cost one click. Only the tab in front
+    /// says it, so one change is one toast.
+    private func offerSiteUndo(artifactID: String, versionID: String, title: String, restored: Bool) {
+        guard let tab, let workspace, workspace.activeTab === tab,
+              BrowserSitePage.siteID(of: tab.webView?.url) == artifactID.lowercased(),
+              let vm = AppModelBridge.studio else { return }
+        vm.showToast(restored ? "Restored ‘\(title)’" : "Changed ‘\(title)’", undo: {
+            do {
+                _ = try await MCPDataStore().restoreSiteVersion(site: artifactID, versionID: versionID)
+            } catch {
+                await MainActor.run { vm.showToast(error.localizedDescription) }
+            }
+        })
+    }
+
+    private func markPointedPart(tabID: UUID, elementID: String?) {
+        guard let tab, tab.id == tabID, let webView = tab.webView,
+              let json = try? JSONSerialization.data(withJSONObject: elementID.map { [$0] } ?? []),
+              let ids = String(data: json, encoding: .utf8) else { return }
+        webView.evaluateJavaScript(
+            "window.__foreverlmSiteMark && window.__foreverlmSiteMark(\(ids), 900);",
+            in: nil,
+            in: LinkedDocWebView.selectionContentWorld,
+            completionHandler: nil
+        )
     }
 
     /// Schemes the web view renders itself. Anything else — `mailto:`,
@@ -1593,6 +1746,7 @@ final class BrowserTabController: NSObject {
 
 extension BrowserTabController: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        finishSiteRedraw(in: webView)
         // A paper's page opened in Browser — from its Reader, or by the
         // learner — hands over its PDF if the library is still without it.
         // A PDF on screen that a paper a click or two back is waiting for
@@ -1722,6 +1876,8 @@ extension BrowserTabController: WKNavigationDelegate {
         pendingMainFramePDF = nil
         tab?.loadErrorMessage = nil
         tab?.pickingEnded()
+        // Off the library's sites, the tab has no open site to report.
+        if let tab, BrowserSitePage.siteID(of: webView.url) == nil { MCPOpenSitePages.remove(tabID: tab.id) }
         // A sign-in page that fails a passkey usually lands on another page
         // of the same site; the notice outlives that, not a move elsewhere.
         if let asked = tab?.passkeyRequestURL, asked.host?.lowercased() != webView.url?.host?.lowercased() {
@@ -1744,6 +1900,7 @@ extension BrowserTabController: WKNavigationDelegate {
         if nsError.domain == NSURLErrorDomain, nsError.code == NSURLErrorCancelled { return }
         if nsError.domain == "WebKitErrorDomain", nsError.code == 102 { return }  // frame load interrupted (download)
         tab?.loadErrorMessage = nsError.localizedDescription
+        endSiteRedraw()
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {

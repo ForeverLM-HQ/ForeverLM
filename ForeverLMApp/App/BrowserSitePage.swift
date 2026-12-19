@@ -24,9 +24,244 @@ enum BrowserSitePage {
             && location.port === '\(LocalSiteWebAddress.port)') {
         \(LinkedDocWebView.selectionCalloutScript(canChange: false))
         \(placeScript)
+        \(pointScript)
+        \(stateScript)
         }
         """
     }
+
+    /// Reports the part of the page the pointer rests on, so an assistant the
+    /// learner is talking to knows what "this piece" is without a click or a
+    /// picker (product owner, 2026-12-19: "i need to be able to say like
+    /// please update this piece"). The element under the pointer once it has
+    /// been still for a third of a second, or the one just clicked: its tag,
+    /// its text, the ids of it and its ancestors (how `edit_site_file` names a
+    /// part), the quiz question it answers and the heading it sits under.
+    /// Nothing is drawn while the pointer moves. `__foreverlmSiteMark`
+    /// outlines parts for a moment: the one an assistant was just told about,
+    /// and the ones a change redrew.
+    static let pointScript = """
+        (() => {
+          const post = (value) => { try { window.webkit.messageHandlers.\(LinkedDocWebView.selectionMessageName).postMessage(value); } catch (_) {} };
+          const clean = (text, max) => (text || '').replace(/\\s+/g, ' ').trim().slice(0, max);
+          const tagOf = (el) => el.tagName.toLowerCase();
+          const ours = (el) => !!(el.closest && el.closest('[data-foreverlm-site-pick], [data-foreverlm-site-mark]'));
+          const label = (el) => {
+            const title = el.namespaceURI === 'http://www.w3.org/2000/svg' ? [...el.children].find((child) => tagOf(child) === 'title') : null;
+            return clean(el.getAttribute('aria-label') || (title && title.textContent) || el.getAttribute('title') || el.getAttribute('alt') || '', 120);
+          };
+          // The words a part shows: an SVG's <title> and <desc> name it and
+          // are never drawn, so they are its label, not its text.
+          const shownText = (el, max) => {
+            let text = '';
+            const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+            for (let node = walker.nextNode(); node && text.length < max * 2; node = walker.nextNode()) {
+              const holder = node.parentElement ? tagOf(node.parentElement) : '';
+              if (['title', 'desc', 'style', 'script'].includes(holder)) continue;
+              text += node.nodeValue + ' ';
+            }
+            return clean(text, max);
+          };
+          const startTag = (el) => {
+            let tag = '<' + tagOf(el);
+            if (el.id) tag += ' id="' + el.id + '"';
+            const names = clean(el.getAttribute('class'), 80);
+            if (names) tag += ' class="' + names + '"';
+            return tag + '>';
+          };
+          const headingOver = (el) => {
+            for (let node = el; node && node !== document.body; node = node.parentElement) {
+              for (let before = node.previousElementSibling; before; before = before.previousElementSibling) {
+                const found = before.matches('h1, h2, h3') ? [before] : [...before.querySelectorAll('h1, h2, h3')];
+                const text = found.length ? clean(found[found.length - 1].textContent, 140) : '';
+                if (text) return text;
+              }
+            }
+            return '';
+          };
+          const resolve = (target) => {
+            const named = [];
+            for (let el = target; el && el.nodeType === 1 && el !== document.body && el !== document.documentElement; el = el.parentElement) {
+              if (el.id && named.length < 5) named.push({ id: el.id, tag: tagOf(el), label: label(el), text: shownText(el, 120) });
+            }
+            const quizzed = target.closest('[data-recall]');
+            return {
+              element: startTag(target),
+              label: label(target),
+              text: shownText(target, 200),
+              named,
+              recall: quizzed ? clean(quizzed.getAttribute('data-recall'), 240) : '',
+              heading: headingOver(target),
+              html: (target.outerHTML || '').slice(0, 1500),
+            };
+          };
+          let x = -1, y = -1, timer = null, lastKey = null, lastTarget = null;
+          const report = (clicked) => {
+            timer = null;
+            if (x < 0) return;
+            const target = document.elementFromPoint(x, y);
+            if (!target || target === document.body || target === document.documentElement || ours(target)) return;
+            const part = resolve(target);
+            const key = part.element + '|' + part.named.map((one) => one.id).join(',') + '|' + part.text;
+            if (key === lastKey && !clicked) return;
+            lastKey = key;
+            lastTarget = target;
+            post({ type: 'pointed', href: location.href, clicked, part });
+          };
+          const rest = (clicked, wait) => { clearTimeout(timer); timer = setTimeout(() => report(clicked), wait); };
+          addEventListener('mousemove', (event) => { x = event.clientX; y = event.clientY; rest(false, 300); }, { passive: true, capture: true });
+          addEventListener('click', (event) => { x = event.clientX; y = event.clientY; rest(true, 80); }, true);
+          addEventListener('scroll', () => { if (x >= 0) rest(false, 300); }, { passive: true, capture: true });
+
+          let selected = '', selectionTimer = null;
+          document.addEventListener('selectionchange', () => {
+            clearTimeout(selectionTimer);
+            selectionTimer = setTimeout(() => {
+              const text = clean(String(getSelection() || ''), 600);
+              if (text === selected) return;
+              selected = text;
+              post({ type: 'selected', href: location.href, text });
+            }, 300);
+          });
+
+          let host = null, layer = null;
+          const build = () => {
+            if (host && host.isConnected) return;
+            host = document.createElement('div');
+            host.setAttribute('data-foreverlm-site-mark', '');
+            host.style.cssText = 'position:fixed;top:0;left:0;width:0;height:0;margin:0;padding:0;border:0;z-index:2147483646;pointer-events:none;';
+            const root = host.attachShadow({ mode: 'closed' });
+            root.innerHTML = '<style>:host{all:initial}.box{position:fixed;box-sizing:border-box;border:2px solid rgba(10,110,235,.95);' +
+              'background:rgba(10,110,235,.10);border-radius:4px;pointer-events:none;opacity:1;transition:opacity .6s ease-out}.box.out{opacity:0}</style><div></div>';
+            layer = root.lastChild;
+            document.documentElement.appendChild(host);
+          };
+          // Outlines the elements with these ids for a moment; with none, the
+          // element the pointer last rested on.
+          window.__foreverlmSiteMark = (ids, milliseconds) => {
+            const marked = (ids && ids.length ? ids.map((id) => document.getElementById(id)) : [lastTarget]).filter((el) => el && el.isConnected);
+            if (!marked.length) return 0;
+            build();
+            let drawn = 0;
+            for (const el of marked.slice(0, 6)) {
+              const rect = el.getBoundingClientRect();
+              // A straight line has no height of its own; a hidden part has neither.
+              if (rect.width <= 0 && rect.height <= 0) continue;
+              const box = document.createElement('div');
+              box.className = 'box';
+              box.style.left = (rect.left - 3) + 'px';
+              box.style.top = (rect.top - 3) + 'px';
+              box.style.width = (rect.width + 6) + 'px';
+              box.style.height = (rect.height + 6) + 'px';
+              layer.appendChild(box);
+              drawn += 1;
+              setTimeout(() => box.classList.add('out'), milliseconds || 900);
+              setTimeout(() => box.remove(), (milliseconds || 900) + 700);
+            }
+            return drawn;
+          };
+        })();
+        """
+
+    /// What a change to the site's files must not cost the learner: where
+    /// they were on the page. `__foreverlmSiteState` reads it before the page
+    /// is loaded again (scroll, the tabs and toggles that are on, sliders and
+    /// other fields, opened `<details>`, a video's time), and
+    /// `__foreverlmSiteRestore` puts it back on the new page and marks the
+    /// parts whose markup changed. Controls are found by their id, or else by
+    /// their role and label; a state the page keeps only in its scripts, and
+    /// marks nowhere, is the page's own to keep. Which parts changed is read
+    /// from each page as it stood when it had just loaded, so a page that
+    /// animates does not count as changed for having played.
+    static let stateScript = """
+        (() => {
+          const clean = (text) => (text || '').replace(/\\s+/g, ' ').trim().slice(0, 60);
+          const hash = (text) => { let h = 5381; for (let i = 0; i < text.length; i++) h = ((h << 5) + h + text.charCodeAt(i)) | 0; return h; };
+          const ours = (el) => !!el.closest('[data-foreverlm-site-pick], [data-foreverlm-site-mark]');
+          const keyed = (elements) => {
+            const seen = {};
+            return elements.filter((el) => !ours(el)).map((el) => {
+              const base = el.id ? '#' + el.id
+                : [el.tagName.toLowerCase(), el.getAttribute('role') || '', el.getAttribute('name') || '', clean(el.getAttribute('aria-label') || named(el))].join('|');
+              seen[base] = (seen[base] || 0) + 1;
+              return [base + '~' + seen[base], el];
+            });
+          };
+          // A fold is named by its summary, so a change to what it holds
+          // does not make it another fold.
+          const named = (el) => { const summary = el.tagName === 'DETAILS' && el.querySelector('summary'); return (summary || el).textContent; };
+          const toggles = () => keyed([...document.querySelectorAll('[aria-pressed], [aria-selected]')]);
+          const fields = () => keyed([...document.querySelectorAll('input, select, textarea')]
+            .filter((el) => !['button', 'submit', 'reset', 'file', 'password', 'hidden', 'image'].includes(el.type)));
+          const folds = () => keyed([...document.querySelectorAll('details')]);
+          const isOn = (el) => el.getAttribute('aria-pressed') === 'true' || el.getAttribute('aria-selected') === 'true';
+          const isTicked = (el) => el.type === 'checkbox' || el.type === 'radio';
+          const partsNow = () => {
+            const parts = {};
+            for (const el of [...document.querySelectorAll('[id]')].slice(0, 3000)) { if (!ours(el)) parts[el.id] = hash(el.outerHTML); }
+            return parts;
+          };
+          // The page as it has just loaded, before it has played or been used.
+          const loaded = partsNow();
+
+          window.__foreverlmSiteState = () => JSON.stringify({
+            path: location.pathname,
+            scroll: [scrollX, scrollY],
+            toggles: toggles().map(([key, el]) => [key, isOn(el)]),
+            fields: fields().map(([key, el]) => [key, isTicked(el) ? !!el.checked : el.value]),
+            folds: folds().map(([key, el]) => [key, !!el.open]),
+            media: [...document.querySelectorAll('video, audio')].map((el) => el.currentTime),
+            parts: loaded,
+          });
+
+          window.__foreverlmSiteRestore = (json) => {
+            let state;
+            try { state = JSON.parse(json); } catch (_) { return 0; }
+            if (!state || state.path !== location.pathname) return 0;
+            const quietly = (work) => { try { work(); } catch (_) {} };
+            // Tabs and options first, since they show the panels the fields
+            // and toggles sit in; a tab is only ever chosen, never unchosen.
+            const wanted = new Map(state.toggles || []);
+            for (const [key, el] of toggles()) {
+              if (wanted.get(key) === true && !isOn(el) && el.hasAttribute('aria-selected')) quietly(() => el.click());
+            }
+            for (const [key, el] of toggles()) {
+              if (!wanted.has(key) || !el.hasAttribute('aria-pressed') || el.hasAttribute('aria-selected')) continue;
+              if (wanted.get(key) !== isOn(el)) quietly(() => el.click());
+            }
+            const values = new Map(state.fields || []);
+            for (const [key, el] of fields()) {
+              if (!values.has(key)) continue;
+              const value = values.get(key);
+              if (isTicked(el)) {
+                if (el.checked !== value) quietly(() => el.click());
+              } else if (el.value !== value) {
+                quietly(() => {
+                  el.value = value;
+                  el.dispatchEvent(new Event('input', { bubbles: true }));
+                  el.dispatchEvent(new Event('change', { bubbles: true }));
+                });
+              }
+            }
+            const opened = new Map(state.folds || []);
+            for (const [key, el] of folds()) { if (opened.has(key)) el.open = opened.get(key); }
+            [...document.querySelectorAll('video, audio')].forEach((el, index) => {
+              const time = (state.media || [])[index];
+              if (typeof time === 'number' && time > 0) quietly(() => { el.currentTime = time; });
+            });
+            if (state.scroll) scrollTo(state.scroll[0], state.scroll[1]);
+
+            // The parts whose markup is not what the last page loaded with,
+            // each named once by its innermost changed element.
+            const before = state.parts || {};
+            const changed = Object.keys(loaded).filter((id) => before[id] !== loaded[id])
+              .map((id) => document.getElementById(id)).filter(Boolean);
+            const innermost = changed.filter((el) => !changed.some((other) => other !== el && el.contains(other)));
+            if (!innermost.length || innermost.length > 6 || !window.__foreverlmSiteMark) return 0;
+            return window.__foreverlmSiteMark(innermost.map((el) => el.id), 1400);
+          };
+        })();
+        """
 
     /// Reports where the page stands, so a chat beside it knows "this slide"
     /// (product owner, 2026-12-13: a site's slide with its figure enlarged,
@@ -112,6 +347,51 @@ enum BrowserSitePage {
         return parts.isEmpty ? nil : parts.joined(separator: "; ")
     }
 
+    /// What a chat beside the page is told it shows: where the page stands
+    /// and, when the pointer came to rest on a part of it in the last few
+    /// minutes, that part with the ids `edit_site_file` takes — so "this
+    /// piece" typed into the chat means what the learner was pointing at.
+    @MainActor
+    static func chatPlace(of tab: BrowserTab, url: URL, siteID: String, now: Date = Date()) -> String? {
+        var parts = [place(of: tab, url: url, siteID: siteID)].compactMap { $0 }
+        if let page = MCPOpenSitePages.current.first(where: { $0.tabID == tab.id && $0.siteID == siteID }) {
+            if let pointed = page.pointed, now.timeIntervalSince(pointed.at) < 300 {
+                var note = "the pointer last rested on \(pointed.element)"
+                if !pointed.text.isEmpty { note += " reading \u{201C}\(pointed.text.prefix(80))\u{201D}" }
+                if !pointed.named.isEmpty {
+                    note += " (element ids around it, innermost first: \(pointed.named.map(\.id).joined(separator: ", ")))"
+                }
+                parts.append(note)
+            }
+            if !page.selectedText.isEmpty { parts.append("selected words \u{201C}\(page.selectedText.prefix(200))\u{201D}") }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: "; ")
+    }
+
+    /// The part a `pointed` message describes; nil for any other message.
+    static func pointedPart(_ payload: [String: Any], at date: Date = Date()) -> MCPOpenSitePages.PointedPart? {
+        guard payload["type"] as? String == "pointed", let part = payload["part"] as? [String: Any] else { return nil }
+        func text(_ object: [String: Any], _ key: String, _ limit: Int) -> String {
+            String((object[key] as? String ?? "").prefix(limit))
+        }
+        let named = (part["named"] as? [[String: Any]] ?? []).prefix(5).compactMap { one -> MCPOpenSitePages.NamedPart? in
+            let id = text(one, "id", 200)
+            guard !id.isEmpty else { return nil }
+            return MCPOpenSitePages.NamedPart(id: id, tag: text(one, "tag", 40), label: text(one, "label", 120), text: text(one, "text", 120))
+        }
+        return MCPOpenSitePages.PointedPart(
+            element: text(part, "element", 300),
+            label: text(part, "label", 120),
+            text: text(part, "text", 200),
+            named: Array(named),
+            recallQuestion: text(part, "recall", 240),
+            heading: text(part, "heading", 140),
+            renderedHTML: text(part, "html", 1500),
+            clicked: payload["clicked"] as? Bool ?? false,
+            at: date
+        )
+    }
+
     /// Installed once, when the tab's web view is made; a popup copies the
     /// configuration with it.
     @MainActor
@@ -155,6 +435,22 @@ enum BrowserSitePage {
                 let text = String((payload["place"] as? String ?? "").prefix(600))
                 if tab?.sitePlace?.siteID != siteID || tab?.sitePlace?.text != text {
                     tab?.sitePlace = (siteID, text)
+                }
+                if let tab {
+                    MCPOpenSitePages.report(tabID: tab.id, siteID: siteID, address: href.absoluteString) { $0.place = text }
+                }
+                return
+            }
+            // What the pointer rests on and the words selected: for the
+            // assistant the learner is talking to (`get_app_context`).
+            if payload["type"] as? String == "pointed" || payload["type"] as? String == "selected" {
+                guard let tab, let href = (payload["href"] as? String).flatMap(URL.init(string:)),
+                      let siteID = BrowserSitePage.siteID(of: href) else { return }
+                let pointed = BrowserSitePage.pointedPart(payload)
+                let selected = payload["type"] as? String == "selected" ? String((payload["text"] as? String ?? "").prefix(600)) : nil
+                MCPOpenSitePages.report(tabID: tab.id, siteID: siteID, address: href.absoluteString) { page in
+                    if let pointed { page.pointed = pointed }
+                    if let selected { page.selectedText = selected }
                 }
                 return
             }

@@ -624,7 +624,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         // A paper's stored reference list, and its PDF's reference text on request.
         "get_paper_references",
         "list_scheduled_tasks", "get_scheduled_task",
-        "read_site_file",
+        "read_site_file", "list_site_versions",
         // The animations kept in the library, and an article's reading view
         // read from its file: neither changes anything.
         "list_animations", "get_article_reading_view",
@@ -843,6 +843,8 @@ final class MCPToolRegistry: @unchecked Sendable {
     /// write it makes goes through `notebookFileStorage`, never `knowledgeStore()`.
     static let sharedGateWritingToolNames: Set<String> = [
         "publish_doc", "unpublish_doc", "replace_site_text",
+        // The same save as replace_site_text, and a restore through it.
+        "edit_site_file", "restore_site_version",
     ]
 
     /// How a tool holds the store gate: alone when it writes through the cached

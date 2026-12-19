@@ -220,23 +220,7 @@ extension KnowledgeStore {
     func localSiteFilePaths(_ artifactID: String) throws -> [String]? {
         guard let directory = localSiteDirectoryURL(artifactID),
               FileManager.default.fileExists(atPath: directory.path) else { return nil }
-        // Both sides resolved, so a folder reached through a symlink (the
-        // temporary directory's /var → /private/var) still yields relative paths.
-        let root = directory.resolvingSymlinksInPath().standardizedFileURL.path
-        guard let enumerator = FileManager.default.enumerator(
-            at: directory,
-            includingPropertiesForKeys: [.isRegularFileKey],
-            options: []
-        ) else { return [] }
-        var paths: [String] = []
-        for case let url as URL in enumerator {
-            guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { continue }
-            let full = url.resolvingSymlinksInPath().standardizedFileURL.path
-            guard full.hasPrefix(root + "/") else { continue }
-            let relative = String(full.dropFirst(root.count + 1))
-            if let path = LocalSite.normalizePath(relative), path == relative { paths.append(path) }
-        }
-        return paths.sorted()
+        return SiteFilePath.paths(under: directory)
     }
 
     func localSiteFiles(_ artifactID: String) throws -> [SiteFile]? {
@@ -286,6 +270,8 @@ extension KnowledgeStore {
             try? fileManager.removeItem(at: staging)
             throw error
         }
+        // Whoever shows the site draws it again (`BrowserTabController`).
+        NotificationCenter.default.post(name: .localSiteFilesDidChange, object: nil, userInfo: ["artifactID": artifactID])
     }
 
     /// Verify the complete package before writing anything, materialize media

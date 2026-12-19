@@ -153,7 +153,7 @@ extension ChatOpenPanes {
                            $0.teamID == nil && LinkedPage.localSiteID(fromURLString: $0.linkedURL) == siteID
                        }),
                        case let .artifact(id, title, kind, _)? = artifact(record.id) {
-                        contents = [.artifact(id: id, title: title, kind: kind, place: BrowserSitePage.place(of: page, url: url, siteID: siteID))]
+                        contents = [.artifact(id: id, title: title, kind: kind, place: BrowserSitePage.chatPlace(of: page, url: url, siteID: siteID))]
                     } else {
                         contents = [.webPage(title: page.title, url: url.absoluteString)]
                     }
