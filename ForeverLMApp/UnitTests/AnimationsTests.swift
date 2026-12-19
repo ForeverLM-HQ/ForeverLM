@@ -167,4 +167,38 @@ struct AnimationRecordTests {
         #expect(ConceptReview.queue(after: [a, b], holdsIt: false) == [b, a])
         #expect(ConceptReview.queue(after: [], holdsIt: false).isEmpty)
     }
+
+    @Test("A source's concepts are gone through in the order they were drawn, and By Source lists each source once")
+    func conceptReviewBySource() {
+        func concept(_ id: String, _ sources: [String], minute: Double, kind: ArtifactKind? = .animation, hidden: Bool = false) -> ArtifactRecord {
+            let date = Date(timeIntervalSince1970: minute * 60)
+            return ArtifactRecord(
+                id: id, title: id.uppercased(), homeNotebookID: nil, linkedNotebookIDs: [],
+                hiddenAt: hidden ? date : nil, kind: kind, sourceIDs: sources, createdAt: date, updatedAt: date
+            )
+        }
+        let artifacts = [
+            concept("c2", ["s1"], minute: 2),
+            concept("c1", ["s1", "s2"], minute: 1),
+            concept("c3", ["s2"], minute: 3),
+            concept("gone", ["s1"], minute: 4, hidden: true),
+            concept("page", ["s1"], minute: 5, kind: nil),
+            concept("c4", ["s3"], minute: 6),
+        ]
+        #expect(ConceptReview.cards(in: artifacts, aboutSource: "s1").map(\.id) == ["c1", "c2"])
+        #expect(ConceptReview.cards(in: artifacts, aboutSource: "s2").map(\.id) == ["c1", "c3"])
+        #expect(ConceptReview.cards(in: artifacts, aboutSource: "none").isEmpty)
+
+        // s3 is no longer in the library, so it is left out.
+        let titles = ["s1": "One", "s2": "Two"]
+        let sources = ConceptReview.sources(in: artifacts) { titles[$0] }
+        #expect(sources == [
+            ConceptReview.Source(id: "s2", title: "Two", count: 2),
+            ConceptReview.Source(id: "s1", title: "One", count: 2),
+        ])
+
+        #expect(ConceptReview(cards: [], mode: .look).heading == "Concepts")
+        #expect(ConceptReview(cards: [], mode: .look, sourceTitle: "One").heading == "One")
+        #expect(ConceptReview(cards: [], mode: .recall, sourceTitle: "One").heading == "Picture It First \u{00B7} One")
+    }
 }

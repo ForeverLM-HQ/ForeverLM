@@ -25,6 +25,8 @@ struct SourceReaderWindow: View {
     @StateObject private var bookNavigationBridge = ReaderBookNavigationBridge()
     /// A book's Contents, open from the overflow menu as a popover off the ⋯ button.
     @State private var isBookContentsPresented = false
+    /// A pass through this source's concept cards, from the ⋯ menu.
+    @State private var conceptReview: ConceptReview?
     @State private var articleReaderChrome = ArticleReaderChromeState()
     @State private var readerZoomScale = ArticleReaderZoom.defaultScale
     @State private var addingLibraryPageKey: String?
@@ -537,6 +539,9 @@ struct SourceReaderWindow: View {
         Menu {
             RealtimeVoiceMenuItems(article: article, notebookID: nil)
             ExplainerMenuItems(article: article)
+            // The pass opens here, over this window, not in the Studio window
+            // behind it.
+            ConceptsMenuItems(article: article, present: { conceptReview = $0 })
             ReaderLevelsMenuItem(article: article, state: readerPanels.levels)
             if bookNavigationBridge.navigation != nil {
                 Button {
@@ -655,6 +660,9 @@ struct SourceReaderWindow: View {
             logListened: logBookItemsAsListened,
             goToPage: bookGoToPage
         )
+        .sheet(item: $conceptReview) { review in
+            ConceptReviewSheet(review: review)
+        }
     }
 
     @ViewBuilder

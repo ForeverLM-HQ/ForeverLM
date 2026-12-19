@@ -948,6 +948,7 @@ struct SourceReaderPanel: View {
                 RealtimeVoiceMenuItems(article: article, notebookID: windowState.notebook?.notebookID)
                 WalkthroughMenuItems(article: article, knownHasWalkthrough: readerHasWalkthrough)
                 CardsMenuItems(article: article, windowState: windowState)
+                ConceptsMenuItems(article: article, windowState: windowState)
                 ReaderLevelsMenuItem(article: article, state: readerPanels.levels)
             }
 

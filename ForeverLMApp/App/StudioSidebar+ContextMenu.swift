@@ -813,19 +813,11 @@ extension StudioSidebar {
                 Label("Animate…", systemImage: ArtifactKind.animation.symbolName)
             }
             .help("Ask the chat for an animation of how something in this source works")
-            // The animations already drawn from this source, each opening in
-            // the Animations pane.
-            let animations = vm.artifacts.filter { $0.isAnimation && !$0.isHidden && $0.sourceIDs.contains(article.id) }
-            if !animations.isEmpty {
-                Menu {
-                    ForEach(animations.sorted { $0.updatedAt > $1.updatedAt }) { animation in
-                        Button(animation.title) { vm.revealArtifact(animation.id) }
-                    }
-                } label: {
-                    Label("Animations (\(animations.count))", systemImage: ArtifactKind.animation.symbolName)
-                }
-            }
         }
+
+        // The concept cards drawn from this source: gone through One by One
+        // or Picture It First, or opened each on its own.
+        ConceptsMenuItems(article: article, windowState: windowState)
 
         // The artifacts this source is linked to — Docs grounded on it or
         // citing it, sites and animations naming it — each opening on

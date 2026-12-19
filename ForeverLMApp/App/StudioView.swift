@@ -32,6 +32,8 @@ struct StudioView: View {
     /// The bout waiting for its goal in this window's start sheet
     /// (`requestBoutStart`).
     @State private var boutStartRequest: BoutStartRequest?
+    /// A pass through one source's concept cards (`requestConceptReview`).
+    @State private var conceptReview: ConceptReview?
     /// Whether the left navigation rail is shown. Toggled from the sidebar
     /// button pinned next to the macOS traffic lights; persisted across launches.
     @PreferenceStorage(Prefs.Rail.gettingStartedCompleted) private var gettingStartedCompleted
@@ -1324,6 +1326,16 @@ struct StudioView: View {
                     },
                     onCancel: { boutStartRequest = nil }
                 )
+            }
+            // A source's Concepts menu (sidebar row or docked reader): the
+            // pass through its concept cards opens over this window.
+            .onReceive(NotificationCenter.default.publisher(for: .requestConceptReview)) { note in
+                guard shouldHandleWindowCommand(note),
+                      let review = note.userInfo?["review"] as? ConceptReview else { return }
+                conceptReview = review
+            }
+            .sheet(item: $conceptReview) { review in
+                ConceptReviewSheet(review: review)
             }
             // The chip and the Today menu read the day before any window has
             // shown the Activity pane. Idempotent. Nudge Me Back on Track

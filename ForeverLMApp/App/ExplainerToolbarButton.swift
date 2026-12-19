@@ -152,4 +152,77 @@ struct LinkedInMenuItems: View {
     }
 }
 
+/// **Concepts (n)**: the way through a source's visual explainer cards, in
+/// the sidebar row's context menu and the reader's ⋯ menu (product owner,
+/// 2026-12-19: "I do really want to be able to go through the visual
+/// explainer cards easily for any source"). One by One shows each card with
+/// Previous and Next; Picture It First shows the title, then the picture;
+/// each card can also be opened on its own. Absent when the source has none.
+struct ConceptsMenuItems: View {
+    let article: StudioArticle
+    /// The window the pass opens in; nil means the window in front.
+    var windowState: StudioWindowState? = nil
+    /// Where a window with no Studio sheet of its own (the pop-out reader)
+    /// shows the pass; nil posts it to the Studio window.
+    var present: ((ConceptReview) -> Void)? = nil
+
+    @Environment(StudioViewModel.self) private var vm
+
+    var body: some View {
+        let cards = ConceptReview.cards(in: vm.artifacts, aboutSource: article.id)
+        if !cards.isEmpty {
+            Menu {
+                Button {
+                    open(.look)
+                } label: {
+                    Label("One by One", systemImage: "rectangle.stack")
+                }
+                .help("Look through this source's concept cards, one after another")
+                Button {
+                    open(.recall)
+                } label: {
+                    Label("Picture It First", systemImage: "eye.slash")
+                }
+                .help("See each concept's title, picture it, then show it")
+                Divider()
+                ForEach(cards, id: \.id) { card in
+                    Button(card.title) { vm.revealArtifact(card.id, in: windowState) }
+                }
+            } label: {
+                Label("Concepts (\(cards.count))", systemImage: ArtifactKind.animation.symbolName)
+            }
+            .accessibilityIdentifier("source.concepts")
+        }
+    }
+
+    private func open(_ mode: ConceptReview.Mode) {
+        guard let review = vm.conceptReview(ofSource: article.id, mode: mode) else { return }
+        if let present {
+            present(review)
+        } else {
+            NotificationCenter.default.post(
+                name: .requestConceptReview,
+                object: windowState?.id,
+                userInfo: ["review": review]
+            )
+        }
+    }
+}
+
+extension StudioViewModel {
+    /// The title a concept pass names a source by; nil for a source no longer
+    /// in the library.
+    func conceptSourceTitle(_ sourceID: String) -> String? {
+        articlesById[sourceID].map { displayTitle(for: $0) }
+    }
+
+    /// A pass through one source's concepts, in the order they were drawn;
+    /// nil when it has none.
+    func conceptReview(ofSource sourceID: String, mode: ConceptReview.Mode) -> ConceptReview? {
+        let cards = ConceptReview.cards(in: artifacts, aboutSource: sourceID)
+        guard !cards.isEmpty else { return nil }
+        return ConceptReview(cards: cards, mode: mode, sourceTitle: conceptSourceTitle(sourceID))
+    }
+}
+
 #endif

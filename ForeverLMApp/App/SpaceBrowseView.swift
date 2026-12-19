@@ -1446,11 +1446,27 @@ struct SpaceBrowseView: View {
     /// just reviewed one by one but they can also be reviewed in flashcard
     /// mode"): look at each in turn, or see its title, picture it, then
     /// reveal it.
+    ///
+    /// By Source goes through one source's concepts alone (product owner,
+    /// 2026-12-19: "go through the visual explainer cards easily for any
+    /// source").
     private var conceptReviewMenu: some View {
         let cards = ConceptReview.cards(in: vm.artifacts)
         return Menu {
             Button("One by One") { conceptReview = ConceptReview(cards: cards, mode: .look) }
             Button("Picture It First") { conceptReview = ConceptReview(cards: cards, mode: .recall) }
+            let sources = ConceptReview.sources(in: vm.artifacts) { vm.conceptSourceTitle($0) }
+            if !sources.isEmpty {
+                Divider()
+                Menu("By Source") {
+                    ForEach(sources) { source in
+                        Menu("\(source.title) (\(source.count))") {
+                            Button("One by One") { conceptReview = vm.conceptReview(ofSource: source.id, mode: .look) }
+                            Button("Picture It First") { conceptReview = vm.conceptReview(ofSource: source.id, mode: .recall) }
+                        }
+                    }
+                }
+            }
         } label: {
             Image(systemName: "rectangle.stack")
                 .zoomedSystemFont(size: 12, weight: .medium)
@@ -2147,20 +2163,79 @@ struct SpaceBrowseView: View {
 
 // MARK: - Concept review
 
-/// One pass through the concept cards, newest first.
+/// One pass through concept cards: every concept, newest first, or one
+/// source's, in the order they were drawn (product owner, 2026-12-19: "I do
+/// really want to be able to go through the visual explainer cards easily for
+/// any source").
 struct ConceptReview: Identifiable {
     enum Mode { case look, recall }
     struct Card: Equatable { let id: String; let title: String }
 
+    /// A source with concepts drawn from it, for the Concepts place's By
+    /// Source list.
+    struct Source: Equatable, Identifiable {
+        let id: String
+        let title: String
+        let count: Int
+    }
+
     let id = UUID()
     let cards: [Card]
     let mode: Mode
+    /// The title of the source the pass is through; nil for every concept.
+    var sourceTitle: String? = nil
+
+    /// The sheet's heading.
+    var heading: String {
+        switch mode {
+        case .look: return sourceTitle ?? "Concepts"
+        case .recall: return sourceTitle.map { "Picture It First \u{00B7} \($0)" } ?? "Picture It First"
+        }
+    }
+
+    /// Whether a record is a concept card a pass shows: no hidden, archived
+    /// or team-draft one.
+    static func isReviewable(_ artifact: ArtifactRecord) -> Bool {
+        artifact.isAnimation && !artifact.isHidden && !artifact.isArchived && !TeamContentIdentity.isDraftArtifactID(artifact.id)
+    }
 
     static func cards(in artifacts: [ArtifactRecord]) -> [Card] {
         artifacts
-            .filter { $0.isAnimation && !$0.isHidden && !$0.isArchived && !TeamContentIdentity.isDraftArtifactID($0.id) }
+            .filter(isReviewable)
             .sorted { $0.createdAt > $1.createdAt }
-            .map { Card(id: $0.id, title: $0.title.isEmpty ? ArtifactKind.animation.label : $0.title) }
+            .map(card)
+    }
+
+    /// One source's concepts, oldest first: a source's cards are drawn as a
+    /// sequence, each building on the one before.
+    static func cards(in artifacts: [ArtifactRecord], aboutSource sourceID: String) -> [Card] {
+        artifacts
+            .filter { isReviewable($0) && $0.sourceIDs.contains(sourceID) }
+            .sorted { $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt < $1.createdAt }
+            .map(card)
+    }
+
+    /// The sources concepts were drawn from, the one with the newest concept
+    /// first; a source no longer in the library is left out.
+    static func sources(in artifacts: [ArtifactRecord], title: (String) -> String?) -> [Source] {
+        var count: [String: Int] = [:]
+        var newest: [String: Date] = [:]
+        for artifact in artifacts where isReviewable(artifact) {
+            for sourceID in Set(artifact.sourceIDs) {
+                count[sourceID, default: 0] += 1
+                newest[sourceID] = max(newest[sourceID] ?? .distantPast, artifact.createdAt)
+            }
+        }
+        return count.keys
+            .sorted { a, b in
+                let newestA = newest[a] ?? .distantPast, newestB = newest[b] ?? .distantPast
+                return newestA == newestB ? a < b : newestA > newestB
+            }
+            .compactMap { id in title(id).map { Source(id: id, title: $0, count: count[id] ?? 0) } }
+    }
+
+    private static func card(_ artifact: ArtifactRecord) -> Card {
+        Card(id: artifact.id, title: artifact.title.isEmpty ? ArtifactKind.animation.label : artifact.title)
     }
 
     /// The order after a card is graded: a card not yet held goes to the
@@ -2170,6 +2245,12 @@ struct ConceptReview: Identifiable {
         let rest = Array(grading.dropFirst())
         return holdsIt ? rest : rest + [first]
     }
+}
+
+extension Notification.Name {
+    /// A source's menu asks the window in front for a concept pass; the
+    /// review rides in `userInfo["review"]`, the window's id in `object`.
+    static let requestConceptReview = Notification.Name("ForeverLMRequestConceptReview")
 }
 
 /// The review sheet. One by One shows each card's picture with Previous and
@@ -2191,8 +2272,10 @@ struct ConceptReviewSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(review.mode == .look ? "Concepts" : "Picture It First")
+                Text(review.heading)
                     .font(.headline)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
                 Spacer()
                 Text(progress)
                     .foregroundStyle(.secondary)
