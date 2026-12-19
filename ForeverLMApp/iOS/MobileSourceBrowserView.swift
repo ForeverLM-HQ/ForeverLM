@@ -195,6 +195,14 @@ struct MobileCompactPlaybackBar: View {
         // otherwise showing: audio already playing keeps its controls, and a
         // source still generating keeps its progress.
         VStack(spacing: 0) {
+            // A Debug build syncs iCloud's Development environment, a separate
+            // test library. On a real phone it looked like the learner's own
+            // library with books missing and strays in it (2026-12-19), so it
+            // says what it is on every screen, and cannot be dismissed.
+            if MobileCloudKitEnvironment.current == .development {
+                testLibraryRow
+            }
+
             if let message = vm.errorMessage {
                 errorRow(message)
             }
@@ -344,6 +352,23 @@ struct MobileCompactPlaybackBar: View {
         .padding(.bottom, MobileDesign.Spacing.small)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("shell.syncStatus")
+    }
+
+    private var testLibraryRow: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Image(systemName: "hammer.fill")
+                .font(.caption)
+                .foregroundStyle(.orange)
+            Text("Test build: this is iCloud's test library, not yours. Install ForeverLM from TestFlight or the App Store to see your library.")
+                .font(.caption)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, MobileDesign.Spacing.large)
+        .padding(.vertical, MobileDesign.Spacing.medium)
+        .mobileFloatingSurface(cornerRadius: MobileDesign.Radius.card)
+        .padding(.horizontal, MobileDesign.Spacing.medium)
+        .padding(.bottom, MobileDesign.Spacing.small)
+        .accessibilityIdentifier("shell.testLibrary")
     }
 
     private func errorRow(_ message: String) -> some View {
