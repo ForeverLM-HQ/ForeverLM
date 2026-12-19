@@ -437,7 +437,6 @@ struct StudioNavigationRail: View {
         case .row(.library): libraryButton(compact: true)
         case .row(.plugins): pluginsButton(compact: true)
         case .row(.home): homeButton().appTourSpot(.home)
-        case .row(.prof): profButton(compact: true)
         case .row(.newChat), .row(.concepts), .row(.browser), .footer: EmptyView()
         case .shortcut(let shortcut): shortcutButton(shortcut, isSelected: shortcut == litShortcut)
         }
@@ -609,7 +608,6 @@ struct StudioNavigationRail: View {
                     ForEach(topItems) { item in
                         switch item {
                         case .newChat: newChatButton()
-                        case .prof: profButton(compact: false)
                         case .concepts: conceptsButton()
                         case .browser: browserButton()
                         case .home, .space, .memory, .library, .plugins: EmptyView()
@@ -867,25 +865,6 @@ struct StudioNavigationRail: View {
         .onDrag {
             StudioDragVisibility.shared.begin(centerTab: .chat)
             return studioCenterTabDragProvider(for: .chat, startsBlankChat: true)
-        }
-    }
-
-    /// Prof, under New chat as Codex keeps Dot (docs/prof-design.md): the
-    /// learner's one standing conversation with a learning assistant, its
-    /// day's briefing posted when the learner opens it. Lit while the thread
-    /// is the chat on screen.
-    private func profButton(compact: Bool) -> some View {
-        RailButtonRow(
-            title: Prof.title,
-            assetImage: StudioRailItem.prof.assetImage,
-            railItem: .prof,
-            isSelected: Prof.isSessionID(sessionStore.activeSessionID)
-                && Self.isChatVisible(in: windowState),
-            help: "Prof: your assistant, with what is worth following up today",
-            identifier: compact ? "studio.navigation.prof.strip" : "studio.navigation.prof",
-            isCompact: compact
-        ) {
-            vm.inWindow(windowState) { vm.requestProf(in: windowState) }
         }
     }
 

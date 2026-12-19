@@ -32,6 +32,8 @@ import AppKit
 ///   2026-10-07: "canvases should be within spaces; just like sites, pages,
 ///   etc"): each opens from the Space's Canvases, its Recents or its Pinned,
 ///   as a page does (docs/knowledge-map-design.md).
+/// - Prof (`prof`): Home opens Prof's page for today, so its own row went
+///   (product owner, 2026-12-19: "can it be the prof page as the main page?").
 enum StudioRailItem: String, CaseIterable, Identifiable {
     /// Home, Codex's first icon, and the strip's + before it
     /// (product owner, 2026-10-16: "the home button should just replace that
@@ -41,9 +43,6 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
     /// pane of its own.
     case home
     case newChat
-    /// Prof (docs/prof-design.md): the learner's standing conversation with
-    /// a helpful assistant, drawn with the ForeverLM mark.
-    case prof
     /// The Space's Concepts: the picture cards that explain ideas, a row of
     /// Home's sidebar (product owner, 2026-12-18: "a spot in the left sidebar").
     case concepts
@@ -67,7 +66,6 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "Home"
         case .newChat: return "New chat"
-        case .prof: return Prof.title
         case .concepts: return "Concepts"
         case .memory: return "Memory"
         case .space: return "Spaces"
@@ -77,18 +75,10 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
         }
     }
 
-    /// A logo drawn in place of `systemImage` where a row can draw one.
-    var assetImage: String? {
-        self == .prof ? "BrandMark" : nil
-    }
-
     var systemImage: String {
         switch self {
         case .home: return "house"
         case .newChat: return "square.and.pencil"
-        // Drawn as the ForeverLM mark (`assetImage`); the symbol is for
-        // menus that take a symbol only.
-        case .prof: return "graduationcap"
         case .concepts: return SpaceDestination.animations.symbolName
         case .memory: return MemoryReviewSession.sidebarIcon
         case .space: return "square.on.square"
@@ -154,10 +144,10 @@ struct StudioRailHiddenItems: Equatable {
     /// The icon rail's rows, Codex's: Home, then Spaces, Memory, Library and
     /// Plugins, in that order, less any the learner hid. Plugins sit under the Library. New chat
     /// is Home's sidebar's row alone.
-    static let railOrder: [StudioRailItem] = [.home, .prof, .space, .memory, .library, .plugins]
+    static let railOrder: [StudioRailItem] = [.home, .space, .memory, .library, .plugins]
 
-    /// The rows at the top of Home's sidebar: New chat, Prof, Concepts and the Browser.
-    static let sidebarOrder: [StudioRailItem] = [.newChat, .prof, .concepts, .browser]
+    /// The rows at the top of Home's sidebar: New chat, Concepts and the Browser.
+    static let sidebarOrder: [StudioRailItem] = [.newChat, .concepts, .browser]
 
     func railItems() -> [StudioRailItem] {
         Self.railOrder.filter { !items.contains($0) }
