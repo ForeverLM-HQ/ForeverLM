@@ -6814,6 +6814,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.17 (build 366) — 2026-12-19
+
+**Highlights:**
+- **Home leads with your concepts.** Home opens on your newest concept cards as pictures, above the greeting, with **Review** (One by One or Picture It First) and **See All**. Click a card to open it.
+- **Concepts has its own row in the sidebar,** under Prof, and opens the grid of concept cards.
+- **On the iPhone, Home shows your concepts too,** as pictures under the menu button. Tap one to go through them from that card, or use **Review**.
+
 ## 1.1.16 (build 365) — 2026-12-18
 
 **Highlights:**
