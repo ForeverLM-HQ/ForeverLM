@@ -123,6 +123,28 @@ final class MobileSpaceStore {
         }
     }
 
+    /// The titles of the sources `ids` names, as this phone's library holds them; a source not on the
+    /// phone is left out. What By Source names a concept's source by.
+    func sourceTitles(_ ids: Set<String>) async -> [String: String] {
+        let ids = ids.sorted()
+        guard !ids.isEmpty, let backend = await connect() else { return [:] }
+        let marks = Array(repeating: "?", count: ids.count).joined(separator: ", ")
+        do {
+            return try await backend.writer.replica.read { replica in
+                var titles: [String: String] = [:]
+                try replica.connection.query("SELECT id, title FROM m_sources WHERE id IN (\(marks))", ids.map { .text($0) }) { row in
+                    guard let id = row.text(0), titles[id] == nil,
+                          let title = row.text(1)?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return }
+                    titles[id] = title
+                }
+                return titles
+            }
+        } catch {
+            Self.logger.error("Source titles could not be read: \(String(describing: error), privacy: .public)")
+            return [:]
+        }
+    }
+
     /// A page's Markdown, its revision (the hash a save names as `expectedRevision`) and its pictures, a
     /// `data:` URL per attachment token as the editor draws them. Its body is fetched the first time and
     /// kept on disk by hash after that. `.notArrived` while a Mac has not uploaded it yet.

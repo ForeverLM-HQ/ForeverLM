@@ -161,7 +161,8 @@ enum MobileSpaceReadModel {
         let wanted = ids.map { $0.sorted() }
         func placeholders(_ count: Int) -> String { Array(repeating: "?", count: count).joined(separator: ", ") }
         try connection.query("""
-            SELECT id, zone_key, kind, title, notebook_id, status, created_at, edited_at, linked_json, linked_url, body_hash, is_draft
+            SELECT id, zone_key, kind, title, notebook_id, status, created_at, edited_at, linked_json, linked_url, body_hash, is_draft,
+                   source_ids_json
             FROM m_artifacts WHERE zone_key IN (\(placeholders(keys.count)))\(wanted.map { " AND id IN (\(placeholders($0.count)))" } ?? "")
             ORDER BY CASE zone_key WHEN ? THEN 0 ELSE 1 END, zone_key, id
         """, keys.map { .text($0) } + (wanted ?? []).map { .text($0) } + [.text(libraryKey)]) { row in
@@ -183,7 +184,8 @@ enum MobileSpaceReadModel {
             let created = MobileReadModels.date(row.integer(6))
             let edited = MobileReadModels.date(row.integer(7))
             pages.append(MobileSpacePage(
-                id: id, title: row.text(3) ?? "", kind: kind, notebookID: home, linkedNotebookIDs: linked, teamID: teamID,
+                id: id, title: row.text(3) ?? "", kind: kind, notebookID: home, linkedNotebookIDs: linked,
+                sourceIDs: MobileReadModels.members(row.text(12)), teamID: teamID,
                 isDraft: row.integer(11) == 1, isTrashed: trashed, isHidden: marks.isHidden("art", id),
                 createdAt: created ?? edited ?? .distantPast, editedAt: edited ?? created ?? .distantPast, bodyRevision: row.text(10),
                 linkedURL: linkedURL, isDailyNote: teamID == nil && DailyNote.isDailyNoteID(id),

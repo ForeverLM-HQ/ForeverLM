@@ -30,6 +30,8 @@ struct MobileSpacePage: Identifiable, Equatable, Sendable {
     var notebookID: String?
     /// The other notebooks it is filed in.
     var linkedNotebookIDs: [String] = []
+    /// The sources it is about (`ArtifactRecord.sourceIDs`): what a concept card was drawn from.
+    var sourceIDs: [String] = []
     /// The space (a team, D4) whose record it is; nil for the learner's own.
     var teamID: String?
     var isDraft: Bool
@@ -251,7 +253,8 @@ enum MobileSpacePlace: Hashable, Sendable {
         case .all: return "All"
         case .notebooks: return "Notebooks"
         case .board: return NotebookTaskBoard.notebookTitle
-        case .animations: return "Animations"
+        // Concepts, as the Mac names the place since 2026-12-18; the key stays `animations`.
+        case .animations: return "Concepts"
         case .images: return "Images"
         case .list: return "Ideas"
         case .plan: return "Plan"
@@ -644,5 +647,88 @@ final class MobileSpaceRecents {
         guard let defaults else { return }
         let entries = items.map { ["k": "artifact", "id": $0.id, "t": $0.openedAt.timeIntervalSince1970] as [String: Any] }
         Preferences.withStorage(defaults) { Preferences.set(entries, for: Prefs.Mobile.spaceRecents) }
+    }
+}
+
+
+// MARK: - Concepts, gone through
+
+/// The phone's way through the concept cards (the Mac's `ConceptReview`; product owner, 2026-12-19: "I
+/// do really want to be able to go through the visual explainer cards easily for any source", "also
+/// from my phone"): every concept, newest first, or one source's, in the order they were drawn.
+enum MobileConcepts {
+    enum Mode: Equatable, Sendable { case look, recall }
+
+    /// A source with concept cards drawn from it, for By Source.
+    struct Source: Equatable, Identifiable, Sendable {
+        let id: String
+        let title: String
+        let count: Int
+    }
+
+    /// Whether a page is a concept card a pass shows: an animation in no Trash and not hidden.
+    static func isReviewable(_ page: MobileSpacePage) -> Bool {
+        page.spaceKind == .animation && !page.isTrashed && !page.isHidden
+    }
+
+    /// Every concept card, newest first.
+    static func cards(in pages: [MobileSpacePage]) -> [MobileSpacePage] {
+        pages.filter(isReviewable).sorted { $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt > $1.createdAt }
+    }
+
+    /// One source's concept cards, oldest first: a source's cards are drawn as a sequence, each
+    /// building on the one before.
+    static func cards(in pages: [MobileSpacePage], aboutSource sourceID: String) -> [MobileSpacePage] {
+        pages
+            .filter { isReviewable($0) && $0.sourceIDs.contains(sourceID) }
+            .sorted { $0.createdAt == $1.createdAt ? $0.id < $1.id : $0.createdAt < $1.createdAt }
+    }
+
+    /// The ids of the sources concept cards were drawn from.
+    static func sourceIDs(in pages: [MobileSpacePage]) -> Set<String> {
+        Set(pages.filter(isReviewable).flatMap(\.sourceIDs))
+    }
+
+    /// The sources concept cards were drawn from, the one with the newest card first; a source with no
+    /// title here (not on this phone) is left out.
+    static func sources(in pages: [MobileSpacePage], titles: [String: String]) -> [Source] {
+        var count: [String: Int] = [:]
+        var newest: [String: Date] = [:]
+        for page in pages where isReviewable(page) {
+            for sourceID in Set(page.sourceIDs) {
+                count[sourceID, default: 0] += 1
+                newest[sourceID] = max(newest[sourceID] ?? .distantPast, page.createdAt)
+            }
+        }
+        return count.keys
+            .sorted { a, b in
+                let newestA = newest[a] ?? .distantPast, newestB = newest[b] ?? .distantPast
+                return newestA == newestB ? a < b : newestA > newestB
+            }
+            .compactMap { id in titles[id].map { Source(id: id, title: $0, count: count[id] ?? 0) } }
+    }
+
+    /// Picture It First's order after a card is graded: a card not yet held goes to the back of what is
+    /// left, so it comes round again before the pass ends.
+    static func queue(after grading: [String], holdsIt: Bool) -> [String] {
+        guard let first = grading.first else { return [] }
+        let rest = Array(grading.dropFirst())
+        return holdsIt ? rest : rest + [first]
+    }
+}
+
+/// One pass through concept cards, as a cover presents it.
+struct MobileConceptReview: Identifiable, Equatable, Sendable {
+    let id = UUID()
+    let cards: [MobileSpacePage]
+    let mode: MobileConcepts.Mode
+    /// The source the pass is through; nil for every concept.
+    var sourceTitle: String? = nil
+
+    var heading: String {
+        switch mode {
+        case .look: return sourceTitle ?? "Concepts"
+        case .recall: return sourceTitle.map { "Picture It First \u{00B7} \($0)" } ?? "Picture It First"
+        }
     }
 }

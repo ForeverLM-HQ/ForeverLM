@@ -11,9 +11,10 @@ struct MobileSpaceModelsTests {
     // MARK: - Fixtures
 
     private static func page(_ id: String, title: String? = nil, kind: String = "doc", created: TimeInterval = 0, edited: TimeInterval? = nil,
-                             teamID: String? = nil, trashed: Bool = false, hidden: Bool = false, linkedURL: String? = nil) -> MobileSpacePage {
+                             teamID: String? = nil, trashed: Bool = false, hidden: Bool = false, linkedURL: String? = nil,
+                             sourceIDs: [String] = []) -> MobileSpacePage {
         MobileSpacePage(
-            id: id, title: title ?? id, kind: kind, notebookID: nil, teamID: teamID, isDraft: false, isTrashed: trashed, isHidden: hidden,
+            id: id, title: title ?? id, kind: kind, notebookID: nil, sourceIDs: sourceIDs, teamID: teamID, isDraft: false, isTrashed: trashed, isHidden: hidden,
             createdAt: Date(timeIntervalSince1970: created), editedAt: Date(timeIntervalSince1970: edited ?? created), bodyRevision: nil,
             linkedURL: linkedURL, isDailyNote: teamID == nil && DailyNote.isDailyNoteID(id),
             isEditableMarkdown: teamID == nil && linkedURL == nil && kind != MobileSpaceListing.readingKind
@@ -22,6 +23,35 @@ struct MobileSpaceModelsTests {
 
     private static let googleDoc = "https://docs.google.com/document/d/abc/edit"
     private static let claudeArtifact = "https://claude.ai/code/artifact/0123abcd-4567-89ef-0123-456789abcdef"
+
+    // MARK: - Concepts, gone through
+
+    @Test("A source's concepts run in the order they were drawn; By Source lists each named source once, newest card first")
+    func conceptsBySource() {
+        let pages = [
+            Self.page("c2", kind: "animation", created: 2, sourceIDs: ["s1"]),
+            Self.page("c1", kind: "animation", created: 1, sourceIDs: ["s1", "s2"]),
+            Self.page("c3", kind: "animation", created: 3, sourceIDs: ["s2"]),
+            Self.page("binned", kind: "animation", created: 4, trashed: true, sourceIDs: ["s1"]),
+            Self.page("hid", kind: "animation", created: 5, hidden: true, sourceIDs: ["s1"]),
+            Self.page("doc", created: 6, sourceIDs: ["s1"]),
+            Self.page("c4", kind: "animation", created: 7, sourceIDs: ["s3"]),
+        ]
+        #expect(MobileConcepts.cards(in: pages).map(\.id) == ["c4", "c3", "c2", "c1"])
+        #expect(MobileConcepts.cards(in: pages, aboutSource: "s1").map(\.id) == ["c1", "c2"])
+        #expect(MobileConcepts.cards(in: pages, aboutSource: "s2").map(\.id) == ["c1", "c3"])
+        #expect(MobileConcepts.sourceIDs(in: pages) == ["s1", "s2", "s3"])
+        // s3 is not on this phone, so By Source leaves it out.
+        #expect(MobileConcepts.sources(in: pages, titles: ["s1": "One", "s2": "Two"]) == [
+            MobileConcepts.Source(id: "s2", title: "Two", count: 2),
+            MobileConcepts.Source(id: "s1", title: "One", count: 2),
+        ])
+        #expect(MobileConcepts.queue(after: ["a", "b"], holdsIt: true) == ["b"])
+        #expect(MobileConcepts.queue(after: ["a", "b"], holdsIt: false) == ["b", "a"])
+        #expect(MobileConceptReview(cards: [], mode: .look).heading == "Concepts")
+        #expect(MobileConceptReview(cards: [], mode: .recall, sourceTitle: "One").heading == "Picture It First \u{00B7} One")
+        #expect(MobileSpacePlace.animations.title == "Concepts")
+    }
 
     // MARK: - Which records are pages
 

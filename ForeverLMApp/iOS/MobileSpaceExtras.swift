@@ -407,3 +407,276 @@ private struct MobileSpaceIdeaSheet: View {
         .interactiveDismissDisabled(saving)
     }
 }
+
+// MARK: - Concepts, gone through
+
+/// A pass through concept cards over the screen (the Mac's `ConceptReviewSheet`; product owner,
+/// 2026-12-19: "also from my phone"). One by One swipes from card to card, or Previous and Next; Picture
+/// It First shows a card's title, Show reveals the picture, Not Yet brings it round again and Had It
+/// moves on. Nothing is stored from a pass.
+struct MobileConceptReviewView: View {
+    let review: MobileConceptReview
+
+    @Environment(\.dismiss) private var dismiss
+    @State private var index = 0
+    @State private var queue: [String]
+    @State private var revealed = false
+    @State private var held = 0
+
+    init(review: MobileConceptReview) {
+        self.review = review
+        _queue = State(initialValue: review.cards.map(\.id))
+    }
+
+    var body: some View {
+        NavigationStack {
+            content
+                .navigationTitle(review.heading)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Done") { dismiss() }
+                            .accessibilityIdentifier("concepts.review.done")
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Text(progress)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                    }
+                }
+        }
+    }
+
+    private var progress: String {
+        switch review.mode {
+        case .look: return "\(min(index + 1, review.cards.count)) of \(review.cards.count)"
+        case .recall: return "\(held) of \(review.cards.count)"
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if review.cards.isEmpty {
+            finished
+        } else {
+            switch review.mode {
+            case .look: lookContent
+            case .recall: recallContent
+            }
+        }
+    }
+
+    private var lookContent: some View {
+        VStack(spacing: 0) {
+            TabView(selection: $index) {
+                ForEach(Array(review.cards.enumerated()), id: \.element.id) { offset, card in
+                    MobileConceptCardStage(card: card)
+                        .tag(offset)
+                }
+            }
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            Divider()
+            HStack(spacing: 12) {
+                Button {
+                    withAnimation { index = max(index - 1, 0) }
+                } label: {
+                    Label("Previous", systemImage: "chevron.left")
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                .disabled(index == 0)
+                .accessibilityIdentifier("concepts.review.previous")
+                Text(review.cards.indices.contains(index) ? MobileSpacePageTitle.display(review.cards[index]) : "")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                if index + 1 < review.cards.count {
+                    Button {
+                        withAnimation { index += 1 }
+                    } label: {
+                        Label("Next", systemImage: "chevron.right")
+                            .labelStyle(.iconOnly)
+                            .frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityIdentifier("concepts.review.next")
+                } else {
+                    Button("Finish") { dismiss() }
+                        .frame(minHeight: 44)
+                        .accessibilityIdentifier("concepts.review.finish")
+                }
+            }
+            .padding(.horizontal)
+            .padding(.vertical, 6)
+        }
+    }
+
+    @ViewBuilder
+    private var recallContent: some View {
+        if let id = queue.first, let card = review.cards.first(where: { $0.id == id }) {
+            if revealed {
+                VStack(spacing: 0) {
+                    MobileConceptCardStage(card: card)
+                        .id(card.id)
+                    Divider()
+                    HStack(spacing: 12) {
+                        Button {
+                            grade(holdsIt: false)
+                        } label: {
+                            Text("Not Yet").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.bordered)
+                        .accessibilityIdentifier("concepts.review.notYet")
+                        Button {
+                            grade(holdsIt: true)
+                        } label: {
+                            Text("Had It").frame(maxWidth: .infinity)
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .accessibilityIdentifier("concepts.review.hadIt")
+                    }
+                    .controlSize(.large)
+                    .padding()
+                }
+            } else {
+                VStack(spacing: 20) {
+                    Spacer()
+                    Text(MobileSpacePageTitle.display(card))
+                        .font(.title2.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 32)
+                    Text("Picture it, then show it.")
+                        .foregroundStyle(.secondary)
+                    Button("Show") { revealed = true }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.large)
+                        .accessibilityIdentifier("concepts.review.show")
+                    Spacer()
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        } else {
+            finished
+        }
+    }
+
+    private func grade(holdsIt: Bool) {
+        if holdsIt { held += 1 }
+        queue = MobileConcepts.queue(after: queue, holdsIt: holdsIt)
+        revealed = false
+    }
+
+    private var finished: some View {
+        VStack(spacing: 12) {
+            Text(review.cards.isEmpty ? "No concepts yet." : "All \(review.cards.count) pictured.")
+                .font(.title3.weight(.semibold))
+            Button("Done") { dismiss() }
+                .buttonStyle(.borderedProminent)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
+/// One concept card's picture, opened as the Space's Concepts open it: its local page, or a link out
+/// for one kept at a web address.
+struct MobileConceptCardStage: View {
+    let card: MobileSpacePage
+
+    @State private var page: MobileAnimationSiteStore.Page?
+    @State private var failure: String?
+
+    var body: some View {
+        Group {
+            if let url = MobileSpacePageMenuItems.webAddress(card) {
+                ContentUnavailableView {
+                    Label(MobileSpacePageTitle.display(card), systemImage: "play.rectangle")
+                } actions: {
+                    Link("Open", destination: url)
+                }
+            } else if let page {
+                MobileAnimationPageWebView(page: page)
+            } else if let failure {
+                ContentUnavailableView("Concept Unavailable", systemImage: "play.rectangle", description: Text(failure))
+            } else {
+                ProgressView()
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: card.bodyRevision) {
+            guard MobileSpacePageMenuItems.webAddress(card) == nil else { return }
+            do {
+                page = try await MobileAnimationSiteStore.shared.page(forArtifactID: card.id, isAnimation: true)
+                failure = nil
+            } catch {
+                if !Task.isCancelled { failure = error.localizedDescription }
+            }
+        }
+    }
+}
+
+/// By Source: every source concept cards were drawn from, the one with the newest card first, named as
+/// this phone's library names it. Tapping one starts a pass through its cards in the way chosen above.
+struct MobileConceptSourcePicker: View {
+    let onPick: (MobileConceptReview) -> Void
+
+    @Environment(MobileSpaceStore.self) private var store
+    @Environment(\.dismiss) private var dismiss
+    @State private var mode: MobileConcepts.Mode = .look
+    @State private var titles: [String: String]?
+
+    var body: some View {
+        let sources = titles.map { MobileConcepts.sources(in: store.pages, titles: $0) } ?? []
+        NavigationStack {
+            List {
+                Section {
+                    Picker("Way Through", selection: $mode) {
+                        Text("One by One").tag(MobileConcepts.Mode.look)
+                        Text("Picture It First").tag(MobileConcepts.Mode.recall)
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                }
+                Section {
+                    ForEach(sources) { source in
+                        Button {
+                            let cards = MobileConcepts.cards(in: store.pages, aboutSource: source.id)
+                            guard !cards.isEmpty else { return }
+                            onPick(MobileConceptReview(cards: cards, mode: mode, sourceTitle: source.title))
+                            dismiss()
+                        } label: {
+                            HStack {
+                                Text(source.title)
+                                    .foregroundStyle(.primary)
+                                    .lineLimit(2)
+                                Spacer()
+                                Text("\(source.count)")
+                                    .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                            }
+                        }
+                    }
+                }
+            }
+            .overlay {
+                if titles == nil {
+                    ProgressView()
+                } else if sources.isEmpty {
+                    ContentUnavailableView("No Sources", systemImage: "doc.text",
+                                           description: Text("None of your concepts names a source on this phone."))
+                }
+            }
+            .navigationTitle("By Source")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .task(id: MobileConcepts.sourceIDs(in: store.pages)) {
+            titles = await store.sourceTitles(MobileConcepts.sourceIDs(in: store.pages))
+        }
+    }
+}

@@ -316,6 +316,11 @@ struct MobileSpacePlaceList: View {
     @State private var actions = MobileSpaceActions()
     @State private var query = ""
     @State private var makesIdeaList = false
+    /// Concepts' pass through its cards, and By Source's list of sources to pick one from.
+    @State private var conceptReview: MobileConceptReview?
+    @State private var choosesConceptSource = false
+    /// The pass By Source picked, started once its sheet is down.
+    @State private var pickedConceptReview: MobileConceptReview?
     /// Which pages show their subpages: this device's, as the Mac's `space.pagesExpanded` is.
     @AppStorage(Prefs.Mobile.spacePagesExpanded) private var expandedRaw
     @AppStorage(Prefs.Mobile.spaceSort, default: MobileSpaceSort.standard.rawValue) private var sortRaw
@@ -371,6 +376,9 @@ struct MobileSpacePlaceList: View {
         .refreshable { await store.refresh() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if place == .animations {
+                    conceptReviewMenu
+                }
                 listMenu
                 if offersNewPage {
                     Button {
@@ -382,6 +390,15 @@ struct MobileSpacePlaceList: View {
                     .accessibilityIdentifier("space.list.newPage")
                 }
             }
+        }
+        .fullScreenCover(item: $conceptReview) { review in
+            MobileConceptReviewView(review: review)
+        }
+        .sheet(isPresented: $choosesConceptSource, onDismiss: {
+            conceptReview = pickedConceptReview
+            pickedConceptReview = nil
+        }) {
+            MobileConceptSourcePicker { pickedConceptReview = $0 }
         }
         .sheet(isPresented: $makesIdeaList) {
             MobileSpaceNameSheet(title: "New Ideas List", name: SpaceList.Kind.ideas.newName) { name in
@@ -402,6 +419,29 @@ struct MobileSpacePlaceList: View {
     private var isGoneSpace: Bool {
         guard let id = place.pageSpaceID, store.isAvailable else { return false }
         return store.organization.space(id) == nil
+    }
+
+    /// Concepts' two ways through its cards, as the Mac's stack button has them: One by One, or Picture
+    /// It First; By Source goes through one source's cards alone (product owner, 2026-12-19).
+    private var conceptReviewMenu: some View {
+        let cards = MobileConcepts.cards(in: store.pages)
+        return Menu {
+            Button("One by One", systemImage: "rectangle.stack") {
+                conceptReview = MobileConceptReview(cards: cards, mode: .look)
+            }
+            Button("Picture It First", systemImage: "eye.slash") {
+                conceptReview = MobileConceptReview(cards: cards, mode: .recall)
+            }
+            Divider()
+            Button("By Source\u{2026}", systemImage: "doc.text") {
+                choosesConceptSource = true
+            }
+        } label: {
+            Image(systemName: "rectangle.stack")
+        }
+        .disabled(cards.isEmpty)
+        .accessibilityLabel("Review concepts")
+        .accessibilityIdentifier("space.conceptReview")
     }
 
     /// New page files in a space while it is the place, as the Mac's New ▾ › Page does; Sites, Google

@@ -50,9 +50,31 @@ struct MobileSourceManagementMenu: View {
     @EnvironmentObject private var vm: MobileAudioReviewViewModel
     @State private var destination: MobileSourceActionDestination?
     @State private var confirmsDelete = false
+    /// A pass through this source's concept cards (product owner, 2026-12-19: "I do really want to be
+    /// able to go through the visual explainer cards easily for any source", "also from my phone").
+    @State private var conceptReview: MobileConceptReview?
+
+    /// The shared store, read here without the environment's: the Reader is pushed from places that
+    /// carry no Space.
+    private var spaceStore: MobileSpaceStore { MobileSpaceStore.shared }
 
     var body: some View {
         Menu {
+            let concepts = MobileConcepts.cards(in: spaceStore.pages, aboutSource: source.id)
+            if !concepts.isEmpty {
+                Menu {
+                    Button("One by One", systemImage: "rectangle.stack") {
+                        conceptReview = MobileConceptReview(cards: concepts, mode: .look, sourceTitle: source.title)
+                    }
+                    Button("Picture It First", systemImage: "eye.slash") {
+                        conceptReview = MobileConceptReview(cards: concepts, mode: .recall, sourceTitle: source.title)
+                    }
+                } label: {
+                    Label("Concepts (\(concepts.count))", systemImage: "photo.on.rectangle.angled")
+                }
+                .accessibilityIdentifier("source.concepts")
+                Divider()
+            }
             MobileSourceShareButtons(source: source)
             MobileOfflineSaveButton(source: source)
             Divider()
@@ -73,6 +95,13 @@ struct MobileSourceManagementMenu: View {
             Image(systemName: "ellipsis.circle")
         }
         .accessibilityLabel("Source actions")
+        .task {
+            // The Space is read once the phone has its session; a Reader opened first reads it here.
+            if !spaceStore.isAvailable { await spaceStore.refresh() }
+        }
+        .fullScreenCover(item: $conceptReview) { review in
+            MobileConceptReviewView(review: review)
+        }
         .mobileSourceActionSheets(
             destination: $destination,
             source: source,
