@@ -6814,6 +6814,12 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.18 (build 367) — 2026-12-19
+
+**Highlights:**
+- **Every concept card can quiz you.** **Review** now has **Quiz**: ForeverLM covers the parts of the picture that carry the idea, asks about each in turn, and uncovers it on **Show**, Space or a click on the cover. Grade each part **Missed**, **Partly** or **Got It** (1, 2, 3); a part you miss comes back sooner, on its own, under Memory's Review. The iPhone has **Quiz** too, in Concepts and on Home.
+- **Concept cards made over MCP come with their quiz.** Asking Claude or Codex to make a concept card now marks the parts to ask about and an opening question; a lone picture gets its parts as marked regions over it.
+
 ## 1.1.17 (build 366) — 2026-12-19
 
 **Highlights:**
