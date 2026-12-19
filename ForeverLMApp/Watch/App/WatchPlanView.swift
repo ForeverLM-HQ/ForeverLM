@@ -2,18 +2,18 @@ import SwiftUI
 
 /// The plan from the wrist: what this week (or, at the weekend, next week) is
 /// to deliver, ticked here and written into the quarter's plan Page on the
-/// iPhone; then the quarter's objectives. The week's hours are on the
+/// iPhone; then the quarter's objectives and goals. The week's hours are on the
 /// calendar, which the watch's own Calendar shows.
 struct WatchPlanView: View {
     @EnvironmentObject private var store: WatchStore
 
     var body: some View {
         List {
-            if let error = store.commandError ?? store.day.planError {
+            if let error = store.commandError {
                 Text(error).font(.footnote).foregroundStyle(.red)
             }
             if let plan = store.day.plan {
-                if plan.exists || plan.weeks.contains(where: { !$0.deliverables.isEmpty }) {
+                if plan.exists {
                     ForEach(plan.weeks) { week in
                         Section {
                             if week.deliverables.isEmpty {
@@ -43,7 +43,23 @@ struct WatchPlanView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-            } else if store.day.planError == nil {
+                if !plan.goals.isEmpty {
+                    Section("Goals") {
+                        ForEach(plan.goals) { goal in
+                            HStack(alignment: .top, spacing: 8) {
+                                Image(systemName: goal.isDone ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(goal.isDone ? .green : .secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(goal.title).font(.footnote)
+                                    Text(goal.deadline, format: .dateTime.month(.abbreviated).day())
+                                        .font(.caption2)
+                                        .foregroundStyle(.secondary)
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
                 Text(store.hasHeardFromPhone
                      ? "Your iPhone can’t read the plan yet. Turn on iCloud sync in ForeverLM on your iPhone."
                      : "Open ForeverLM on your iPhone.")

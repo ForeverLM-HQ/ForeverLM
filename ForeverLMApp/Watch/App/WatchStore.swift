@@ -10,7 +10,8 @@ import WidgetKit
 ///
 /// A grade is kept on the watch at once and sent with `transferUserInfo`,
 /// which the system holds until the phone takes it, so cards can be answered
-/// with the phone out of reach. Listen and End Break need the phone in reach.
+/// with the phone out of reach. Listen, End Break, moving a Board card and
+/// ticking a deliverable need the phone in reach.
 @MainActor
 final class WatchStore: NSObject, ObservableObject {
     static let shared = WatchStore()
@@ -20,15 +21,18 @@ final class WatchStore: NSObject, ObservableObject {
     @Published private(set) var answered: Set<String>
     /// Why the last command did not reach the phone; nil once one does.
     @Published private(set) var commandError: String?
+    @Published private(set) var gradeError: String?
     @Published private(set) var isSending = false
 
     private static let logger = Logger(subsystem: "com.foreverlm.watch", category: "WatchStore")
     private static let dayKey = "watch.day"
     private static let answeredKey = "watch.answered"
     private static let answeredDayKey = "watch.answered.day"
+    private static let openedReviewKey = "watch.review.opened"
     private static let boutAlertID = "com.foreverlm.watch.bout.end"
 
     private let defaults = UserDefaults(suiteName: WatchGlanceStore.suiteName) ?? .standard
+    private var closedReviewID: UUID?
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil
@@ -80,9 +84,54 @@ final class WatchStore: NSObject, ObservableObject {
 
     // MARK: Cards
 
-    /// Forgot or Remembered on a card whose back is shown.
+    func takeReviewStart() -> UUID? {
+        guard let start = day.reviewStart,
+              Calendar.current.isDateInToday(day.updatedAt),
+              defaults.string(forKey: Self.openedReviewKey) != start.id.uuidString else { return nil }
+        defaults.set(start.id.uuidString, forKey: Self.openedReviewKey)
+        return start.id
+    }
+
+    func finishReview(_ id: UUID) {
+        guard day.reviewStart?.id == id, closedReviewID != id,
+              let session, session.activationState == .activated else { return }
+        session.transferUserInfo([WatchBridge.finishedReviewKey: id.uuidString])
+        closedReviewID = id
+    }
+
+    func picture(for picture: WatchCardPicture, itemID: String) async throws -> Data {
+        guard let session, session.activationState == .activated, session.isReachable else {
+            throw PictureError.phoneUnreachable
+        }
+        let request = WatchPictureRequest(itemID: itemID, target: picture.target)
+        guard let data = WatchBridge.encode(request) else { throw PictureError.unavailable }
+        return try await withCheckedThrowingContinuation { continuation in
+            session.sendMessage([WatchBridge.pictureKey: data]) { reply in
+                if let data = reply[WatchBridge.pictureKey] as? Data {
+                    continuation.resume(returning: data)
+                } else {
+                    continuation.resume(throwing: PictureError.unavailable)
+                }
+            } errorHandler: { _ in
+                continuation.resume(throwing: PictureError.phoneUnreachable)
+            }
+        }
+    }
+
+    enum PictureError: LocalizedError {
+        case phoneUnreachable, unavailable
+
+        var errorDescription: String? {
+            switch self {
+            case .phoneUnreachable: "Connect to your iPhone to load this picture."
+            case .unavailable: "Picture unavailable."
+            }
+        }
+    }
+
+    /// Queue the grade before advancing, even if the paired iPhone is out of reach.
     func grade(_ card: WatchCard, remembered: Bool) {
-        guard !answered.contains(card.itemID) else { return }
+        guard cardsLeft.first?.itemID == card.itemID else { return }
         #if DEBUG
         if WatchSample.isOn {
             answered.insert(card.itemID)
@@ -96,9 +145,16 @@ final class WatchStore: NSObject, ObservableObject {
             sittingKey: day.sittingKey,
             answeredAt: Date()
         )
-        if let session, let data = WatchBridge.encode(grade) {
-            session.transferUserInfo([WatchBridge.gradeKey: data])
+        guard let session, session.activationState == .activated else {
+            gradeError = "Still connecting to your iPhone. Try again in a moment."
+            return
         }
+        guard let data = WatchBridge.encode(grade) else {
+            gradeError = "Couldn’t save this grade. Try again."
+            return
+        }
+        session.transferUserInfo([WatchBridge.gradeKey: data])
+        gradeError = nil
         answered.insert(card.itemID)
         saveAnswered()
         publishGlance()
@@ -157,8 +213,7 @@ final class WatchStore: NSObject, ObservableObject {
         if newDay.dayKey != day.dayKey {
             answered = []
         }
-        // A card the phone no longer deals was answered, here or elsewhere.
-        answered.formIntersection(newDay.cards.map(\.itemID))
+        // Keep locally queued grades even when the iPhone switches notebook scopes.
         day = newDay
         if let data = try? PropertyListEncoder().encode(newDay) {
             defaults.set(data, forKey: Self.dayKey)
@@ -201,6 +256,11 @@ final class WatchStore: NSObject, ObservableObject {
 }
 
 extension WatchStore: WCSessionDelegate {
+    nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any]) {
+        guard let day = WatchBridge.decode(WatchDay.self, from: message[WatchBridge.dayKey]) else { return }
+        Task { @MainActor in self.apply(day) }
+    }
+
     nonisolated func session(_ session: WCSession, activationDidCompleteWith activationState: WCSessionActivationState, error: Error?) {
         let context = session.receivedApplicationContext
         let day = WatchBridge.decode(WatchDay.self, from: context[WatchBridge.dayKey])

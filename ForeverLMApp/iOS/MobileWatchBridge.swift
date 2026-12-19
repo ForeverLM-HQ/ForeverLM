@@ -17,7 +17,9 @@ import WatchConnectivity
 //   Siri queues (`MobileSiriCommand`), handled by the same code.
 // - The bout: the widget's snapshot (`MobileTodayWidgetSnapshotStore`), which
 //   `MobileLearningBoutTimer` writes; End Break is the timer's own.
-// - Plan: the quarter's Page, read and saved through `MobileSpaceStore`.
+// - The Board and the plan: read from the Space (`MobileSpaceStore`) as the
+//   phone's own Board and Plan places read them; a card moved or a
+//   deliverable ticked on the watch is written through the same calls.
 
 @MainActor
 final class MobileWatchBridge: NSObject {
@@ -28,6 +30,8 @@ final class MobileWatchBridge: NSObject {
     /// limit, and a wrist does not get through more in one go.
     private static let cardLimit = 60
     private static let listenLimit = 25
+    /// Cards sent per Board column; the rest are counted.
+    private static let boardColumnLimit = 15
 
     private var started = false
     private var cancellables = Set<AnyCancellable>()
@@ -36,6 +40,8 @@ final class MobileWatchBridge: NSObject {
     private var gradeWrites: Task<Void, Never>?
     private var sittingDay = ""
     private var sittingKey = ""
+    private var isStartingReview = false
+    private var finishedReviewID: String?
 
     private var session: WCSession? {
         WCSession.isSupported() ? WCSession.default : nil
@@ -58,6 +64,7 @@ final class MobileWatchBridge: NSObject {
             vm.$currentItem.map { $0?.id }.removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             vm.$items.map(\.count).removeDuplicates().map { _ in () }.eraseToAnyPublisher(),
             vm.$scheduleItems.map { _ in () }.eraseToAnyPublisher(),
+            // The Board and the plan Page, changed here or by sync.
             NotificationCenter.default.publisher(for: .mobileReplicaDidChange).map { _ in () }.eraseToAnyPublisher()
         )
         .sink { [weak self] in self?.scheduleRefresh() }
@@ -77,19 +84,69 @@ final class MobileWatchBridge: NSObject {
 
     private func push() async {
         guard let session, session.activationState == .activated,
-              session.isPaired, session.isWatchAppInstalled else { return }
-        let day = await makeDay()
-        guard let data = WatchBridge.encode(day) else { return }
+              session.isPaired, session.isWatchAppInstalled, !isStartingReview else { return }
+        let reviewStart = sentReviewStart
+        let day = await makeDay(reviewStart: reviewStart)
+        guard !Task.isCancelled, !isStartingReview, reviewStart == sentReviewStart else { return }
         do {
-            try session.updateApplicationContext([WatchBridge.dayKey: data])
+            try publish(day, on: session)
         } catch {
             Self.logger.error("The watch's day was not sent: \(error.localizedDescription, privacy: .public)")
         }
     }
 
+    /// Queue the scoped deck for the next time ForeverLM opens on the Watch.
+    func startReview(scope: MemoryReviewScope) async throws {
+        guard let session, session.activationState == .activated,
+              session.isPaired, session.isWatchAppInstalled else {
+            throw WatchReviewError.unavailable
+        }
+        guard !isStartingReview else { return }
+        isStartingReview = true
+        defer { isStartingReview = false }
+        pushWork?.cancel()
+        let notebookID: String?
+        switch scope {
+        case .allNotebooks: notebookID = nil
+        case .notebook(let id): notebookID = id
+        }
+        let start = WatchReviewStart(id: UUID(), dayKey: MemoryReviewGoal.dayKey(for: Date()), notebookID: notebookID)
+        let day = await makeDay(reviewStart: start)
+        let message = try publish(day, on: session)
+        if session.isReachable {
+            // Application context still delivers if the Watch closes before the live message arrives.
+            session.sendMessage(message, replyHandler: nil, errorHandler: nil)
+        }
+    }
+
+    private var sentReviewStart: WatchReviewStart? {
+        guard let start = WatchBridge.decode(WatchDay.self, from: session?.applicationContext[WatchBridge.dayKey])?.reviewStart,
+              start.id.uuidString != finishedReviewID else { return nil }
+        return start
+    }
+
+    @discardableResult
+    private func publish(_ day: WatchDay, on session: WCSession) throws -> [String: Any] {
+        guard let data = WatchBridge.encode(day) else { throw WatchReviewError.encoding }
+        let message = [WatchBridge.dayKey: data]
+        try session.updateApplicationContext(message)
+        return message
+    }
+
+    private enum WatchReviewError: LocalizedError {
+        case unavailable, encoding
+
+        var errorDescription: String? {
+            switch self {
+            case .unavailable: "Connect your paired Apple Watch and confirm ForeverLM is installed."
+            case .encoding: "Couldn’t prepare this review for Apple Watch."
+            }
+        }
+    }
+
     // MARK: The day
 
-    private func makeDay() async -> WatchDay {
+    private func makeDay(reviewStart: WatchReviewStart?) async -> WatchDay {
         let vm = MobileAudioReviewViewModel.shared
         // Woken by the watch with nothing read yet: read the library first, as
         // a Siri command does.
@@ -103,7 +160,10 @@ final class MobileWatchBridge: NSObject {
             sittingKey = MemoryCardSitting.newKey(day: dayKey)
         }
 
-        let deal = await MobileCardReviewSession.Backend.live().deal(.today(.allNotebooks), .today, now)
+        let start = reviewStart.flatMap { $0.dayKey == dayKey ? $0 : nil }
+        let scope = start?.notebookID.map(MemoryReviewScope.notebook) ?? .allNotebooks
+        let key = sittingKey
+        let deal = await MobileCardReviewSession.Backend.live().deal(.today(scope), .today, now)
         let cards = deal.cards.prefix(Self.cardLimit).map { card in
             WatchCard(
                 itemID: card.itemID,
@@ -111,7 +171,9 @@ final class MobileWatchBridge: NSObject {
                 back: CardVisualization.words(card.back).cardPlainText(),
                 why: card.why,
                 sourceTitle: card.sourceID.flatMap { deal.sourceTitles[$0] },
-                isNew: card.isNew
+                isNew: card.isNew,
+                frontPictures: Self.pictures(card.occludedPicture.map { [$0] } ?? card.frontImages),
+                backPictures: Self.pictures(card.occludedPicture == nil ? card.backImages : [])
             )
         }
 
@@ -155,14 +217,85 @@ final class MobileWatchBridge: NSObject {
         }
         return WatchDay(
             dayKey: dayKey,
-            sittingKey: sittingKey,
+            sittingKey: key,
             cards: Array(cards),
             bout: bout,
             listen: Array(listen),
             nowPlaying: nowPlaying,
             updatedAt: now,
+            reviewStart: start,
+            board: await makeBoard(now: now),
             plan: plan,
             planError: planError
+        )
+    }
+
+    // MARK: The Board and the plan
+
+    /// The personal Board, column by column, Done only for today.
+    private func makeBoard(now: Date) async -> WatchBoard? {
+        let snapshot: MobileBoardSnapshot
+        do {
+            snapshot = try await MobileSpaceStore.shared.readBoard()
+        } catch {
+            Self.logger.info("The Board was not read for the watch: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+        let startOfDay = Calendar.autoupdatingCurrent.startOfDay(for: now)
+        let columns = NotebookTaskBoard.sections(snapshot.cards, lists: snapshot.lists).map { section in
+            let isDone = section.list == nil && section.status == .done
+            let tasks = isDone
+                ? section.tasks
+                    .filter { ($0.completedAt ?? .distantPast) >= startOfDay }
+                    .sorted { ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast) }
+                : section.tasks
+            let cards = tasks.prefix(Self.boardColumnLimit).map { task in
+                let notes = task.notes.cardPlainText().trimmingCharacters(in: .whitespacesAndNewlines)
+                return WatchBoardCard(
+                    cardID: task.id,
+                    title: task.title.cardPlainText(),
+                    notes: notes.isEmpty ? nil : String(notes.prefix(300)),
+                    status: WatchBoardCard.Status(rawValue: task.status.rawValue) ?? .todo,
+                    dueAt: task.dueAt,
+                    completedAt: task.completedAt,
+                    inList: section.list != nil
+                )
+            }
+            return WatchBoardColumn(
+                id: section.list?.id ?? section.status.rawValue,
+                title: isDone ? "Done Today" : section.title,
+                cards: Array(cards),
+                more: tasks.count - cards.count
+            )
+        }
+        return WatchBoard(columns: columns)
+    }
+
+    private static func pictures(_ images: [MemoryCardImage]) -> [WatchCardPicture]? {
+        let pictures = MemoryCardImage.split(images).pictures.map { image in
+            WatchCardPicture(target: image.target, alt: image.alt, masks: image.masks.map {
+                [$0.x, $0.y, $0.width, $0.height]
+            })
+        }
+        return pictures.isEmpty ? nil : pictures
+    }
+
+    private func picture(_ request: WatchPictureRequest) async -> Data? {
+        let backend = MobileCardReviewSession.Backend.live()
+        let endBackgroundWork = backend.keepAwake()
+        defer { endBackgroundWork() }
+        guard let context = await backend.answerContext(request.itemID),
+              let stored = MemoryCard.face(of: context.item, attempts: context.history) else { return nil }
+        let records = await MobileAudioReviewViewModel.shared.cardRecords(itemIDs: [request.itemID])
+        let state = stored.stateDeckID(in: context.item).flatMap { _ in records[request.itemID]?.state }
+        let card = stored.applying(state)
+        guard let image = (card.frontImages + card.backImages).first(where: { $0.target == request.target }),
+              !image.isAnimation else { return nil }
+        let anchor = context.item.sources.min {
+            ($0.sortIndex, $0.id) < ($1.sortIndex, $1.id)
+        }
+        return await MobileMemoryCardImageRenderer.shared.watchThumbnail(
+            for: image, sourceID: anchor?.sourceID, cardIDs: [request.itemID, card.cardID]
         )
     }
 
@@ -231,16 +364,29 @@ final class MobileWatchBridge: NSObject {
 
     // MARK: Commands
 
+    /// Does what the watch asked; why it could not, when it could not.
     private func perform(_ command: WatchCommand) async -> String? {
         let vm = MobileAudioReviewViewModel.shared
         switch command {
         case .refresh:
             return nil
+        case .moveBoardCard(let cardID, let status):
+            guard let status = NotebookTaskStatus(rawValue: status.rawValue) else { return nil }
+            do {
+                _ = try await MobileSpaceStore.shared.writeBoard {
+                    try $0.moveBoardCard(cardID, into: .status(status), before: nil, dueToday: false)
+                }
+                return nil
+            } catch {
+                Self.logger.error("A Board card from the watch was not moved: \(error.localizedDescription, privacy: .public)")
+                return error.localizedDescription
+            }
         case .setDeliverable(let quarterID, let monday, let source, let done):
             do {
                 try await setDeliverable(quarterID: quarterID, monday: monday, source: source, done: done)
                 return nil
             } catch {
+                Self.logger.error("A deliverable from the watch was not ticked: \(error.localizedDescription, privacy: .public)")
                 return error.localizedDescription
             }
         case .play(let sourceID, let title):
@@ -283,11 +429,26 @@ extension MobileWatchBridge: WCSessionDelegate {
     }
 
     nonisolated func session(_ session: WCSession, didReceiveUserInfo userInfo: [String: Any] = [:]) {
+        if let finishedID = userInfo[WatchBridge.finishedReviewKey] as? String {
+            Task { @MainActor in
+                guard self.sentReviewStart?.id.uuidString == finishedID else { return }
+                self.finishedReviewID = finishedID
+                self.scheduleRefresh()
+            }
+            return
+        }
         guard let grade = WatchBridge.decode(WatchGrade.self, from: userInfo[WatchBridge.gradeKey]) else { return }
         Task { @MainActor in self.record(grade) }
     }
 
     nonisolated func session(_ session: WCSession, didReceiveMessage message: [String: Any], replyHandler: @escaping ([String: Any]) -> Void) {
+        if let request = WatchBridge.decode(WatchPictureRequest.self, from: message[WatchBridge.pictureKey]) {
+            Task { @MainActor in
+                let data = await self.picture(request)
+                replyHandler(data.map { [WatchBridge.pictureKey: $0] } ?? [:])
+            }
+            return
+        }
         guard let command = WatchBridge.decode(WatchCommand.self, from: message[WatchBridge.commandKey]) else {
             replyHandler([:])
             return
@@ -298,8 +459,14 @@ extension MobileWatchBridge: WCSessionDelegate {
             if command != .refresh {
                 try? await Task.sleep(for: .milliseconds(400))
             }
-            let day = await self.makeDay()
-            var reply: [String: Any] = WatchBridge.encode(day).map { [WatchBridge.dayKey: $0] } ?? [:]
+            let start = self.sentReviewStart
+            let day = await self.makeDay(reviewStart: start)
+            var reply: [String: Any]
+            if start == self.sentReviewStart {
+                reply = WatchBridge.encode(day).map { [WatchBridge.dayKey: $0] } ?? [:]
+            } else {
+                reply = session.applicationContext
+            }
             if let failure { reply[WatchBridge.errorKey] = failure }
             replyHandler(reply)
         }

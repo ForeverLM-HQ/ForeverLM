@@ -2,8 +2,9 @@ import Foundation
 
 // What the iPhone and the Apple Watch say to each other over WatchConnectivity.
 // The watch holds no library of its own: the phone deals today's cards, says
-// what can be listened to and what is playing, and passes on the bout's clock.
-// The watch answers with grades and with commands for the phone's player.
+// what can be listened to and what is playing, passes on the bout's clock, and
+// shows the Board and the quarter's plan. The watch answers with grades, with
+// commands for the phone's player, and with a card moved or a deliverable ticked.
 //
 // Compiled into the iPhone app and the watch app, so it uses plain values
 // only: no model types of either side.
@@ -23,7 +24,12 @@ struct WatchDay: Codable, Equatable, Sendable {
     let listen: [WatchListenItem]
     let nowPlaying: WatchNowPlaying?
     let updatedAt: Date
+    var reviewStart: WatchReviewStart? = nil
+    /// The personal Board; nil while the phone cannot read it (no iCloud sync yet).
+    var board: WatchBoard? = nil
+    /// The quarter's plan and the week's deliverables; nil while the phone cannot read them.
     var plan: WatchPlan? = nil
+    /// Why the plan could not be read, when it could not.
     var planError: String? = nil
 
     static let empty = WatchDay(dayKey: "", sittingKey: "", cards: [], bout: nil, listen: [], nowPlaying: nil, updatedAt: .distantPast)
@@ -38,8 +44,28 @@ struct WatchCard: Codable, Equatable, Identifiable, Sendable {
     let why: [String]
     let sourceTitle: String?
     let isNew: Bool
+    var frontPictures: [WatchCardPicture]? = nil
+    var backPictures: [WatchCardPicture]? = nil
 
     var id: String { itemID }
+}
+
+struct WatchReviewStart: Codable, Equatable, Sendable {
+    let id: UUID
+    let dayKey: String
+    let notebookID: String?
+}
+
+struct WatchCardPicture: Codable, Hashable, Sendable {
+    let target: String
+    let alt: String
+    // Normalized rectangles in top-left image coordinates.
+    let masks: [[Double]]
+}
+
+struct WatchPictureRequest: Codable, Sendable {
+    let itemID: String
+    let target: String
 }
 
 /// The learning bout's clock, as the phone's widget draws it.
@@ -75,10 +101,64 @@ struct WatchNowPlaying: Codable, Equatable, Sendable {
     let readAt: Date
 }
 
+// MARK: The Board
+
+/// The personal Board (`NotebookTaskBoard`), column by column as the iPhone
+/// draws it: To do, In progress, the learner's own lists, then Done. Done holds
+/// only what was finished today, so the wrist sees the day's progress.
+struct WatchBoard: Codable, Equatable, Sendable {
+    let columns: [WatchBoardColumn]
+
+    var cards: [WatchBoardCard] { columns.flatMap(\.cards) }
+
+    /// The day's cards, as the Board's Today lens picks them: under way, due
+    /// today or overdue, and done today.
+    func today(now: Date = Date(), calendar: Calendar = .current) -> [WatchBoardCard] {
+        let startOfDay = calendar.startOfDay(for: now)
+        guard let tomorrow = calendar.date(byAdding: .day, value: 1, to: startOfDay) else { return [] }
+        return cards.filter { card in
+            switch card.status {
+            case .done: return (card.completedAt ?? .distantPast) >= startOfDay
+            case .doing: return true
+            case .todo: return card.dueAt.map { $0 < tomorrow } ?? false
+            }
+        }
+    }
+}
+
+struct WatchBoardColumn: Codable, Equatable, Identifiable, Sendable {
+    /// The status's name (`todo`, `doing`, `done`) or the list's id.
+    let id: String
+    let title: String
+    let cards: [WatchBoardCard]
+    /// Cards the column holds beyond those sent.
+    let more: Int
+}
+
+struct WatchBoardCard: Codable, Equatable, Identifiable, Sendable {
+    enum Status: String, Codable, Sendable { case todo, doing, done }
+
+    let cardID: String
+    /// Plain words: links read as their titles.
+    let title: String
+    let notes: String?
+    let status: Status
+    let dueAt: Date?
+    let completedAt: Date?
+    /// In one of the learner's lists, which sit just before Done.
+    let inList: Bool
+
+    var id: String { cardID }
+
+    func isOverdue(now: Date = Date()) -> Bool {
+        status != .done && (dueAt.map { $0 < now } ?? false)
+    }
+}
+
 // MARK: The plan
 
 /// The quarter's plan Page (`PlanQuarter`) as the wrist reads it: the
-/// quarter's objectives, and what this week and the next are to
+/// quarter's objectives and goals, and what this week and the next are to
 /// deliver (`PlanWeekDeliverables`, the task lines under the Page's Weeks).
 struct WatchPlan: Codable, Equatable, Sendable {
     /// `plan-2026-q4`.
@@ -88,9 +168,17 @@ struct WatchPlan: Codable, Equatable, Sendable {
     /// The quarter's plan Page has been made.
     let exists: Bool
     let objectives: [String]
+    let goals: [WatchPlanGoal]
     /// The week to look at first, then the other: this week, or next week once
     /// the weekend has come.
     let weeks: [WatchPlanWeek]
+}
+
+struct WatchPlanGoal: Codable, Equatable, Identifiable, Sendable {
+    let id: String
+    let title: String
+    let deadline: Date
+    let isDone: Bool
 }
 
 struct WatchPlanWeek: Codable, Equatable, Identifiable, Sendable {
@@ -139,6 +227,9 @@ enum WatchCommand: Codable, Equatable, Sendable {
     case resume
     case stop
     case endBreak
+    /// Move a Board card to a status: a card in a list leaves it.
+    case moveBoardCard(cardID: String, status: WatchBoardCard.Status)
+    /// Tick or untick a week's deliverable in the quarter's plan Page.
     case setDeliverable(quarterID: String, monday: Date, source: String, done: Bool)
 }
 
@@ -146,6 +237,9 @@ enum WatchBridge {
     static let dayKey = "day"
     static let gradeKey = "grade"
     static let commandKey = "command"
+    static let pictureKey = "picture"
+    static let finishedReviewKey = "finishedReview"
+    /// In a command's reply: why the phone could not do it.
     static let errorKey = "error"
 
     static func encode<T: Encodable>(_ value: T) -> Data? {

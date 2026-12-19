@@ -680,6 +680,10 @@ struct MobileCardReviewScreen: View {
     /// A card review by voice was started here: its grades move cards, so the
     /// deck is dealt again once it ends.
     @State private var startedVoiceReview = false
+    @State private var startedWatchReview = false
+    @State private var startingWatchReview = false
+    @State private var watchReviewMessage = ""
+    @State private var showsWatchReviewMessage = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -751,6 +755,15 @@ struct MobileCardReviewScreen: View {
             .task { await dictation.refreshAvailability() }
             .onChange(of: scenePhase) { _, phase in
                 goal.setSceneActive(phase == .active)
+                if phase == .active, startedWatchReview {
+                    startedWatchReview = false
+                    session.dealAgain()
+                }
+            }
+            .alert("Review on Apple Watch", isPresented: $showsWatchReviewMessage) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(watchReviewMessage)
             }
             .simultaneousGesture(TapGesture().onEnded { goal.noteActivity() })
             .sensoryFeedback(.selection, trigger: session.revealCount)
@@ -810,6 +823,21 @@ struct MobileCardReviewScreen: View {
         horizontalSizeClass == .regular && verticalSizeClass == .regular ? MobileDesign.Spacing.xxLarge : MobileDesign.Spacing.medium
     }
 
+    private func startWatchReview(scope: MemoryReviewScope) {
+        startingWatchReview = true
+        Task {
+            defer { startingWatchReview = false }
+            do {
+                try await MobileWatchBridge.shared.startReview(scope: scope)
+                startedWatchReview = true
+                watchReviewMessage = "Open ForeverLM on your Apple Watch to begin."
+            } catch {
+                watchReviewMessage = error.localizedDescription
+            }
+            showsWatchReviewMessage = true
+        }
+    }
+
     // MARK: Title and menu
 
     private var scopeTitle: String {
@@ -842,6 +870,12 @@ struct MobileCardReviewScreen: View {
                         Label("Review by Voice", systemImage: "waveform")
                     }
                     .disabled(realtime.isActive || session.phase != .reviewing)
+                    Button {
+                        startWatchReview(scope: scope)
+                    } label: {
+                        Label("Review on Apple Watch", systemImage: "applewatch")
+                    }
+                    .disabled(realtime.isActive || startingWatchReview || session.phase != .reviewing)
                     Button {
                         startedVoiceReview = true
                         Task { await MobileRealtimeVoice.startMemoryCheck() }

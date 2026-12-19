@@ -3,7 +3,7 @@ import Foundation
 
 // A sample day for screenshots and the Simulator, which has no iPhone to pair
 // with: `-foreverlm-watch-sample` loads it instead of talking to the phone.
-// `-foreverlm-watch-route cards|listen|plan` opens a screen, and
+// `-foreverlm-watch-route cards|listen|board|plan` opens a screen, and
 // `-foreverlm-watch-reveal` shows the first card's back. The sources are real
 // public ones, as every product shot uses (never a learner's own library).
 
@@ -16,6 +16,7 @@ enum WatchSample {
         switch arguments[index + 1] {
         case "cards": return .cards
         case "listen": return .listen
+        case "board": return .board
         case "plan": return .plan
         default: return nil
         }
@@ -76,35 +77,87 @@ enum WatchSample {
             ],
             nowPlaying: WatchNowPlaying(sourceID: "sample-cell", title: cell, isPlaying: true, elapsed: 11 * 60 + 42, duration: 38 * 60 + 10, readAt: now),
             updatedAt: now,
+            board: board(now: now),
             plan: plan(now: now)
         )
     }
-    private static func plan(now: Date) -> WatchPlan {
-        var calendar = Calendar(identifier: .iso8601)
-        calendar.timeZone = .current
-        let monday = calendar.dateInterval(of: .weekOfYear, for: now)!.start
-        return WatchPlan(quarterID: "plan-2026-q4", quarterTitle: "Q4 2026", exists: true,
-            objectives: ["Understand how cells communicate"],
-            weeks: [WatchPlanWeek(monday: monday, quarterID: "plan-2026-q4", label: "This week",
-                heading: "Week of November 30", deliverables: [
-                    WatchDeliverable(source: "Explain membrane voltage", text: "Explain membrane voltage", due: "Thu", isDone: false),
-                    WatchDeliverable(source: "Read the chapter", text: "Read the chapter", due: nil, isDone: true)
-                ])])
+
+    /// A Board move or a tick, made on the sample day as the phone would make it.
+    static func applying(_ command: WatchCommand, to day: WatchDay) -> WatchDay {
+        var day = day
+        switch command {
+        case .moveBoardCard(let cardID, let status):
+            guard let board = day.board, let card = board.cards.first(where: { $0.cardID == cardID }) else { return day }
+            let moved = WatchBoardCard(cardID: card.cardID, title: card.title, notes: card.notes, status: status,
+                                       dueAt: card.dueAt, completedAt: status == .done ? Date() : nil, inList: false)
+            day.board = WatchBoard(columns: board.columns.map { column in
+                var cards = column.cards.filter { $0.cardID != cardID }
+                if column.id == status.rawValue { cards.append(moved) }
+                return WatchBoardColumn(id: column.id, title: column.title, cards: cards, more: column.more)
+            })
+        case .setDeliverable(_, let monday, let source, let done):
+            guard let plan = day.plan else { return day }
+            day.plan = WatchPlan(
+                quarterID: plan.quarterID, quarterTitle: plan.quarterTitle, exists: plan.exists,
+                objectives: plan.objectives, goals: plan.goals,
+                weeks: plan.weeks.map { week in
+                    guard week.monday == monday else { return week }
+                    return WatchPlanWeek(monday: week.monday, quarterID: week.quarterID, label: week.label, heading: week.heading,
+                                         deliverables: week.deliverables.map {
+                                             $0.source == source ? WatchDeliverable(source: $0.source, text: $0.text, due: $0.due, isDone: done) : $0
+                                         })
+                }
+            )
+        default:
+            break
+        }
+        return day
     }
 
-    static func applying(_ command: WatchCommand, to day: WatchDay) -> WatchDay {
-        guard case .setDeliverable(let quarterID, let monday, let source, let done) = command,
-              let plan = day.plan else { return day }
-        var result = day
-        result.plan = WatchPlan(quarterID: plan.quarterID, quarterTitle: plan.quarterTitle, exists: plan.exists,
-            objectives: plan.objectives, weeks: plan.weeks.map { week in
-                WatchPlanWeek(monday: week.monday, quarterID: week.quarterID, label: week.label, heading: week.heading,
-                    deliverables: week.deliverables.map { item in
-                        WatchDeliverable(source: item.source, text: item.text, due: item.due,
-                            isDone: week.quarterID == quarterID && week.monday == monday && item.source == source ? done : item.isDone)
-                    })
-            })
-        return result
+    private static func board(now: Date) -> WatchBoard {
+        func card(_ id: String, _ title: String, _ status: WatchBoardCard.Status, due: Date? = nil, notes: String? = nil) -> WatchBoardCard {
+            WatchBoardCard(cardID: id, title: title, notes: notes, status: status, dueAt: due,
+                           completedAt: status == .done ? now : nil, inList: false)
+        }
+        return WatchBoard(columns: [
+            WatchBoardColumn(id: "todo", title: "To do", cards: [
+                card("b1", "Read the gap junction review", .todo, due: now, notes: "Sections 2 and 3, for the bioelectricity notebook."),
+                card("b2", "Draft questions for the planarian talk", .todo, due: now.addingTimeInterval(3 * 86_400)),
+                card("b3", "Order the voltage dye", .todo),
+            ], more: 0),
+            WatchBoardColumn(id: "doing", title: "In progress", cards: [
+                card("b4", "Write up the regeneration notes", .doing),
+            ], more: 0),
+            WatchBoardColumn(id: "done", title: "Done Today", cards: [
+                card("b5", "Review today's cards", .done),
+            ], more: 0),
+        ])
+    }
+
+    private static func plan(now: Date) -> WatchPlan {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.firstWeekday = 2
+        let monday = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? now
+        let next = monday.addingTimeInterval(7 * 86_400)
+        return WatchPlan(
+            quarterID: "plan-sample",
+            quarterTitle: "Q4 2026",
+            exists: true,
+            objectives: [
+                "Bioelectricity: understand how voltage patterns steer regeneration",
+                "Talk: a 20-minute talk on planarian memory",
+            ],
+            goals: [
+                WatchPlanGoal(id: "g1", title: "Talk given at the reading group", deadline: now.addingTimeInterval(14 * 86_400), isDone: false),
+            ],
+            weeks: [
+                WatchPlanWeek(monday: monday, quarterID: "plan-sample", label: "This week", heading: "Week of this Monday", deliverables: [
+                    WatchDeliverable(source: "d1", text: "Bioelectricity: notes on the Cell review written", due: "Wed", isDone: true),
+                    WatchDeliverable(source: "d2", text: "Talk: outline shared with the group", due: "Fri", isDone: false),
+                ]),
+                WatchPlanWeek(monday: next, quarterID: "plan-sample", label: "Next week", heading: "Week of next Monday", deliverables: []),
+            ]
+        )
     }
 
 }

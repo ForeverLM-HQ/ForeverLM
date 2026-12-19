@@ -1196,6 +1196,7 @@
 		79E8C65624FBDC005D9A6518 /* ActivationModeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 805D2D8620EF5D58D730787B /* ActivationModeTests.swift */; };
 		79EEF8712295AD372F83EDC4 /* CardDraftsPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 842FB113AEDE153B39DB4785 /* CardDraftsPlacement.swift */; };
 		7A13749563230B451959F916 /* StudioSidebar+BookAndPaperDrops.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9155A9AFB443944FF37FBCD4 /* StudioSidebar+BookAndPaperDrops.swift */; };
+		7A197E2D24F90C0B420B8399 /* WatchBoardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0386D2BC32CD24D69325CD8E /* WatchBoardView.swift */; };
 		7A34F05E54C538556F0673AA /* MobileSpaceModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 348B80802EB709B42459F143 /* MobileSpaceModels.swift */; };
 		7A3B2076CEFE6D2C9B7450D2 /* MobileSignInGate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BD30F7F87A6CCFC98F5BBC3 /* MobileSignInGate.swift */; };
 		7A3B28176A7FEB5578DE929A /* StudioViewModel+Artifacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF9828EDB8F55F0C80452143 /* StudioViewModel+Artifacts.swift */; };
@@ -2542,6 +2543,7 @@
 		033ED2C9DB5AA12D44934D71 /* WatchStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchStore.swift; sourceTree = "<group>"; };
 		03447DA94D6940060ADC4F8A /* ObjCExceptionHandler.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = ObjCExceptionHandler.m; sourceTree = "<group>"; };
 		0358AEFA50502B94E66402AC /* WebPageReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebPageReader.swift; sourceTree = "<group>"; };
+		0386D2BC32CD24D69325CD8E /* WatchBoardView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchBoardView.swift; sourceTree = "<group>"; };
 		039E4C054B51139C9786ECD3 /* CardsToCheckBanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardsToCheckBanner.swift; sourceTree = "<group>"; };
 		03B3F9F5FD25F244AEF257C6 /* OpeningIsAReadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpeningIsAReadTests.swift; sourceTree = "<group>"; };
 		03FAA7A3AD5BC14F478D6768 /* ReaderClipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderClipTests.swift; sourceTree = "<group>"; };
@@ -6872,6 +6874,7 @@
 				4A0A4BBE621620A78FFAC4ED /* ForeverLMWatch.entitlements */,
 				436CCF0F45F077F7067F2860 /* ForeverLMWatchApp.swift */,
 				EC1B14A8A8766EA435D031F1 /* Info.plist */,
+				0386D2BC32CD24D69325CD8E /* WatchBoardView.swift */,
 				CC4EC3DDCA66149F9338E4F5 /* WatchCardsView.swift */,
 				BA71F5498682A11288ABD89E /* WatchListenView.swift */,
 				0FCC9877726D9E8BB9C8FD6F /* WatchPlanView.swift */,
@@ -7889,6 +7892,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				C91B9B7FF98E414EB64578E6 /* ForeverLMWatchApp.swift in Sources */,
+				7A197E2D24F90C0B420B8399 /* WatchBoardView.swift in Sources */,
 				393F6B5B48351447802E9CF6 /* WatchBridgeMessages.swift in Sources */,
 				6F8B2B96C07F93BEEA71428A /* WatchCardsView.swift in Sources */,
 				961F0671D782E89DB30A21BC /* WatchGlance.swift in Sources */,

@@ -30,6 +30,10 @@ extension MobileWatchBridge {
         let sources = vm.allSources
         let notebooks = vm.notebooks
         let pages = store.pages
+        // The quarter's goals, by deadline (`MobileSpaceStore.goals`).
+        let goals = store.goals
+            .filter { quarter.contains($0.deadline, zone: calendar.timeZone) }
+            .sorted { $0.deadline < $1.deadline }
         let snapshot = bodies
         let periods = weekQuarters
         return try await Task.detached(priority: .utility) {
@@ -51,7 +55,9 @@ extension MobileWatchBridge {
             }
             if calendar.isDateInWeekend(now) { weeks.reverse() }
             return WatchPlan(quarterID: quarter.id, quarterTitle: quarter.title, exists: snapshot[quarter] != nil,
-                             objectives: objectives.map { renderer.plain($0) }, weeks: weeks)
+                             objectives: objectives.map { renderer.plain($0) },
+                             goals: goals.map { WatchPlanGoal(id: $0.id, title: renderer.plain($0.title), deadline: $0.deadline, isDone: $0.isDone) },
+                             weeks: weeks)
         }.value
     }
 }
