@@ -34,6 +34,9 @@ struct StudioWorkItem: Identifiable, Equatable {
         /// A visual explainer the learner asked for with Explain This
         /// Later, being drawn (`ExplainLaterCoordinator`).
         case explainLater(ExplainLaterCoordinator.Drawing)
+        /// A concept card drawn from part of another, being drawn
+        /// (`ConceptBranchCoordinator`).
+        case conceptBranch(ConceptBranchCoordinator.Drawing)
         /// A course, playlist, Teachable or Gemini import, by its status line
         /// (`StudioViewModel.visiblePlaylistImportStatus`).
         case courseImport(String)
@@ -50,6 +53,7 @@ struct StudioWorkItem: Identifiable, Equatable {
         case .assistant(let activity): return "assistant-\(activity.id.uuidString)"
         case .explainer(let writing): return "explainer-\(writing.id)"
         case .explainLater(let drawing): return "explain-later-\(drawing.id)"
+        case .conceptBranch(let drawing): return "concept-branch-\(drawing.id)"
         case .courseImport: return "import"
         }
     }
@@ -77,7 +81,7 @@ struct StudioWorkItem: Identifiable, Equatable {
         switch kind {
         case .assistant(let activity):
             return activity.hasEnded ? activity.title : activity.runningLine
-        case .explainer, .explainLater, .courseImport:
+        case .explainer, .explainLater, .conceptBranch, .courseImport:
             return listTitle
         }
     }
@@ -88,6 +92,7 @@ struct StudioWorkItem: Identifiable, Equatable {
         case .assistant(let activity): return activity.title
         case .explainer(let writing): return "Writing an explainer of \(writing.title)…"
         case .explainLater(let drawing): return "Drawing an explainer of \(drawing.title)…"
+        case .conceptBranch(let drawing): return "Drawing a new card: \(drawing.title)…"
         case .courseImport(let message): return message
         }
     }
@@ -114,6 +119,8 @@ struct StudioWorkItem: Identifiable, Equatable {
             return .symbol("lightbulb")
         case .explainLater:
             return .symbol("photo.on.rectangle.angled")
+        case .conceptBranch:
+            return .symbol("lasso")
         case .courseImport:
             return .symbol("square.and.arrow.down")
         }
@@ -206,6 +213,8 @@ struct StudioWorkButton: View {
         case cancelExplainer(String)
         /// Stop drawing an Explain This Later page, by its Board card's id.
         case cancelExplainLater(String)
+        /// Stop drawing a card from part of another.
+        case cancelConceptBranch(String)
         /// Hide the import's line for the rest of the import.
         case hideImport
     }
@@ -213,6 +222,7 @@ struct StudioWorkButton: View {
     @ObservedObject private var assistantWork = MCPToolActivityCenter.shared
     @ObservedObject private var explainers = ExplainerGenerationCoordinator.shared
     @ObservedObject private var explainLater = ExplainLaterCoordinator.shared
+    @ObservedObject private var conceptBranches = ConceptBranchCoordinator.shared
     @Environment(StudioViewModel.self) private var vm
     @State private var isShowingList = false
 
@@ -223,6 +233,7 @@ struct StudioWorkButton: View {
         assistantWork.shown.map { StudioWorkItem(kind: .assistant($0)) }
             + explainers.writings.map { StudioWorkItem(kind: .explainer($0)) }
             + explainLater.drawings.map { StudioWorkItem(kind: .explainLater($0)) }
+            + conceptBranches.drawings.map { StudioWorkItem(kind: .conceptBranch($0)) }
             + (vm.visiblePlaylistImportStatus.map { [StudioWorkItem(kind: .courseImport($0))] } ?? [])
     }
 
@@ -262,6 +273,7 @@ struct StudioWorkButton: View {
         case .dismiss(let id): assistantWork.dismiss(id)
         case .cancelExplainer(let sourceID): explainers.cancel(sourceID)
         case .cancelExplainLater(let taskID): explainLater.cancel(taskID)
+        case .cancelConceptBranch(let id): conceptBranches.cancel(id)
         case .hideImport: vm.playlistImportBannerHidden = true
         }
     }
@@ -412,6 +424,12 @@ private struct StudioWorkRow: View {
                 .buttonStyle(.hoverWash(tint: Color.accentColor))
                 .help("Stop drawing this explainer; the idea and its Board card are kept")
                 .accessibilityIdentifier("studio.explainLater.cancel")
+        case .conceptBranch(let drawing):
+            Button("Cancel") { perform(.cancelConceptBranch(drawing.id)) }
+                .font(.subheadline.weight(.semibold))
+                .buttonStyle(.hoverWash(tint: Color.accentColor))
+                .help("Stop drawing this card; nothing is saved")
+                .accessibilityIdentifier("studio.conceptBranch.cancel")
         case .courseImport:
             // Nothing to act on: hiding it is all (product owner, 2026-09-21, "this
             // should be hidable"), and the course's sidebar row spins on.

@@ -1,6 +1,6 @@
 ---
 name: foreverlm-daily-explainers
-description: Make the day's concept cards (one idea as one picture) for what came into ForeverLM since yesterday, on this client's own model, and save them to the library, learning from the learner's thumbs and notes. Use it on a daily schedule, or when the user asks for concept cards or visual explainers of their new sources, of what they added yesterday, or for their morning explainers.
+description: Make the day's concept cards (one idea as one picture) for what came into ForeverLM since yesterday, on this client's own model, and save them to the library, learning from the learner's thumbs and notes. Use it on a daily schedule, or when the user asks for concept cards or visual explainers of their new sources, of what they added yesterday, or for their morning explainers; and when they ask to draw the cards in their Concept image prompts Doc.
 ---
 
 # Daily concept cards
@@ -24,6 +24,9 @@ back to the next run, which keeps the learner's taste up to date.
 4. For each source whose `needs_explainer` is true, read it, pick its ideas, draw each, mark its 2–5
    quiz parts (an id and `data-recall` question on each, or `picture_parts` for a lone picture) and
    save it with `save_animation` and its `quiz_intro`, as the instructions say. Never call ForeverLM's paid generation tools for this.
+   Link the cards whose ideas work together with `save_animation`'s `links` (builds on, leads to,
+   works with, close-up of), to each other and to earlier cards `list_animations` lists, so the
+   learner can walk from card to card.
 5. When there is feedback the taste has not taken in yet (`unfolded_feedback` above zero), rewrite
    the taste with `set_memory_review_settings` `explainer_taste`.
 6. End with a short list of what you made, linked as the instructions show.
@@ -31,6 +34,21 @@ back to the next run, which keeps the learner's taste up to date.
 Give every part of a card that carries meaning its own `id`, and show a control's state in the
 markup (`aria-selected`, `aria-pressed`, real inputs), so a part can be pointed at and changed alone
 and the card can come back where the learner left it.
+
+## Cards from the learner's prompt bank
+
+The learner keeps concept cards still to be drawn as written prompts in a ForeverLM Doc titled
+**Concept image prompts** (find it with `list_docs`; read it in parts with `read_doc`'s `start` and
+`length`). Each card there has its idea, sources, picture prompt and quiz. When the learner asks
+you to draw cards from it, follow the instructions at the top of that Doc: one picture per card on
+your own model, saved with `save_animation` as a lone picture file with the card's `sources`,
+`description`, `quiz_intro`, `picture_parts` and `links` (the card's **Links:** line, by title),
+skipping a card whose title is already under Concepts. Draw from it only when asked, not on the
+daily run.
+
+The learner also draws new cards from old ones in the app: on an open card they circle a part and
+say what to show, and ForeverLM draws the new card on their chat model, linked to the old one as
+its close-up. Leave those cards to the app.
 
 When the learner reacts to an explainer in a chat, record it with `rate_explainer`. When they ask
 for a change, typed or out loud, call `get_app_context` if they say "this" without naming it: it

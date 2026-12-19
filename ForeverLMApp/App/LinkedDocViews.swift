@@ -14,6 +14,12 @@ final class LinkedDocBridge {
     var exportRefreshGeneration = 0
     /// The header's Select on a site: the page is picking an element.
     var isPickingElement = false
+    /// The header's Circle on a concept card: the page is a sheet the
+    /// learner loops parts of, for a new card drawn from them
+    /// (`ConceptBranchCoordinator`).
+    var isCircling = false
+    /// Bumped to take away the loops drawn so far.
+    var circleClearGeneration = 0
 }
 
 /// The Docs pane's page for a linked doc — a Google Doc, a Claude artifact or
@@ -67,6 +73,11 @@ struct LinkedDocView: View {
     /// The page Memory's Review opened this site at, with its due figures in
     /// the address (`SiteRecallRequest`); nil for the site's own address.
     @State private var recallURL: URL?
+    /// A concept card's links to other cards, both ways (`ConceptLinkGraph`).
+    @State private var conceptNeighbours: [ConceptNeighbour] = []
+    /// While circling: what the loops enclose, and what the learner types.
+    @State private var circle: ConceptCircle?
+    @State private var branchAsk = ""
 
     private var url: URL? { artifact.linkedURL.flatMap(URL.init(string:)) }
     /// Change is offered on a ForeverLM site kept in the learner's own entry
@@ -105,6 +116,43 @@ struct LinkedDocView: View {
                 bridge.reloadGeneration += 1
             }
         }
+    }
+
+    /// What the card's links are read again on: the card, and the newest
+    /// change to any card. Nil for everything but a concept card.
+    private var conceptLinksKey: String? {
+        guard artifact.isAnimation else { return nil }
+        var newest = Date.distantPast
+        var count = 0
+        for record in vm.artifacts where record.isAnimation {
+            count += 1
+            if record.updatedAt > newest { newest = record.updatedAt }
+        }
+        return "\(artifact.id)|\(count)|\(newest.timeIntervalSinceReferenceDate)"
+    }
+
+    private func loadConceptNeighbours() async {
+        guard artifact.isAnimation else {
+            conceptNeighbours = []
+            return
+        }
+        let cards = vm.artifacts.filter(\.isAnimation)
+        let titles = Dictionary(cards.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+        let manifests = await vm.storage.conceptManifests(of: cards.map(\.id))
+        guard !Task.isCancelled else { return }
+        conceptNeighbours = ConceptLinkGraph.neighbours(of: artifact.id, manifests: manifests, titles: titles)
+    }
+
+    /// Enter in the circling composer: the new card is drawn in the
+    /// background, and circling ends.
+    private func drawBranch() {
+        let ask = branchAsk.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ask.isEmpty else { return }
+        ConceptBranchCoordinator.shared.draw(from: artifact, ask: ask, circle: circle, in: vm, windowState: windowState)
+        vm.showToast("Drawing a new card from \u{201C}\(artifact.title)\u{201D}. It opens here when it is ready.")
+        branchAsk = ""
+        circle = nil
+        bridge.isCircling = false
     }
 
     /// Whether the page the web view landed on is the product's sign-in, not
@@ -183,6 +231,10 @@ struct LinkedDocView: View {
                     },
                     isPickingElement: bridge.isPickingElement,
                     onPickEnded: { bridge.isPickingElement = false },
+                    isCircling: bridge.isCircling && artifact.isAnimation,
+                    circleClearGeneration: bridge.circleClearGeneration,
+                    onCircle: { drawn in circle = drawn },
+                    onCircleEnded: { bridge.isCircling = false },
                     // A Site's `foreverlm://source/...` link is in-app
                     // navigation, not an external deep link. Keep the page
                     // that contained it visible and put Reader beside it.
@@ -259,6 +311,21 @@ struct LinkedDocView: View {
                     }
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // Circling a concept card: say what the new card should show.
+                .overlay(alignment: .bottom) {
+                    if bridge.isCircling, artifact.isAnimation {
+                        ConceptBranchComposer(
+                            ask: $branchAsk,
+                            circle: circle,
+                            onClear: { bridge.circleClearGeneration += 1 },
+                            onSubmit: { drawBranch() },
+                            onCancel: { bridge.isCircling = false }
+                        )
+                    }
+                }
+                .onChange(of: bridge.isCircling) { _, isCircling in
+                    if !isCircling { circle = nil }
+                }
                 // On screen only while its pane tab is in front: one kept
                 // behind another (`StudioKeptPaneTabs`) is not.
                 .onChange(of: paneTabIsShown, initial: true) { _, isShown in
@@ -299,8 +366,20 @@ struct LinkedDocView: View {
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            // The cards this one works with, under its picture (product
+            // owner, 2026-12-19: "if ideas in these visual explainers 'work
+            // together' or link to each other then those links should also
+            // be there").
+            if !conceptNeighbours.isEmpty {
+                ConceptLinkStrip(neighbours: conceptNeighbours) { cardID in
+                    vm.revealArtifact(cardID, in: windowState)
+                }
+            }
         }
         .background(Color(nsColor: .textBackgroundColor))
+        // A card saved or changed anywhere can add a link to this one or
+        // drop it, so the links are read again whenever a card changes.
+        .task(id: conceptLinksKey) { await loadConceptNeighbours() }
         // The page names the document; a doc still called by its placeholder
         // takes that name. Sign-in pages and the products' generic titles are
         // filtered out, so "Sign in - Google Accounts", "Claude Artifact" and
@@ -882,6 +961,14 @@ struct LinkedDocWebView: NSViewRepresentable {
     /// Escape, another page), and the header's toggle follows.
     var isPickingElement = false
     var onPickEnded: () -> Void = {}
+    /// The header's Circle: the page draws the learner's loops over itself
+    /// and reports what they enclose, with a picture of the card as it then
+    /// looks (`circleScript`). The page says when circling ends (Escape,
+    /// another page), and the header's toggle follows.
+    var isCircling = false
+    var circleClearGeneration = 0
+    var onCircle: (ConceptCircle) -> Void = { _ in }
+    var onCircleEnded: () -> Void = {}
     let onOpenSource: (ChatSourceLink) -> Void
     /// The source in a Studio window of its own: WebKit's "Open Link in New
     /// Window" on a source card, a Cmd-click, a `target="_blank"`.
@@ -1175,6 +1262,226 @@ struct LinkedDocWebView: NSViewRepresentable {
     /// change it"). Shadow DOM keeps authored CSS from restyling the controls,
     /// and every press must be a real user event before it posts anything
     /// back to the app.
+    /// The header's Circle on a concept card, in the page: a sheet over the
+    /// whole document the learner draws loops on, in amber, that scroll with
+    /// the page. Each loop closed reports how many there are, the parts of
+    /// the card's quiz (`data-recall`) they enclose, and the words inside
+    /// them; the app pictures the card with the loops on it
+    /// (`Coordinator.reportCircle`). A tap with no loop draws nothing.
+    /// Escape ends circling. Installed in the selection script's world, so
+    /// the page's own scripts never see the bridge.
+    static let circleScript = #"""
+    (function () {
+      if (window.__foreverlmSiteCircleInstalled) { return; }
+      window.__foreverlmSiteCircleInstalled = true;
+
+      var SVG = 'http://www.w3.org/2000/svg';
+      var host = null;
+      var sheet = null;
+      var loops = [];
+      var points = null;
+      var line = null;
+      var on = false;
+
+      function post(message) {
+        try { window.webkit.messageHandlers.\#(selectionMessageName).postMessage(message); } catch (error) {}
+      }
+
+      function pageSize() {
+        var root = document.documentElement;
+        var body = document.body;
+        return {
+          width: Math.max(root.scrollWidth, body ? body.scrollWidth : 0, root.clientWidth),
+          height: Math.max(root.scrollHeight, body ? body.scrollHeight : 0, root.clientHeight)
+        };
+      }
+
+      function fit() {
+        if (!host || !sheet) { return; }
+        var size = pageSize();
+        host.style.width = size.width + 'px';
+        host.style.height = size.height + 'px';
+        sheet.setAttribute('width', String(size.width));
+        sheet.setAttribute('height', String(size.height));
+      }
+
+      function build() {
+        if (host && host.isConnected) { fit(); return; }
+        host = document.createElement('div');
+        host.setAttribute('data-foreverlm-site-circle', '');
+        host.style.cssText = 'position:absolute;left:0;top:0;margin:0;padding:0;border:0;z-index:2147483646;display:none;';
+        var root = host.attachShadow({ mode: 'closed' });
+        root.innerHTML =
+          '<style>:host{all:initial}' +
+          'svg{position:absolute;left:0;top:0;cursor:crosshair;touch-action:none;-webkit-user-select:none;user-select:none}' +
+          'path{fill:rgba(245,158,11,.12);stroke:#f59e0b;stroke-width:3.5;stroke-linecap:round;stroke-linejoin:round}' +
+          '</style><svg xmlns="http://www.w3.org/2000/svg"></svg>';
+        sheet = root.querySelector('svg');
+        sheet.addEventListener('pointerdown', start);
+        sheet.addEventListener('pointermove', extend);
+        sheet.addEventListener('pointerup', finish);
+        sheet.addEventListener('pointercancel', finish);
+        document.documentElement.appendChild(host);
+        fit();
+      }
+
+      function pathData(list, closed) {
+        if (!list.length) { return ''; }
+        var data = 'M' + list[0][0].toFixed(1) + ' ' + list[0][1].toFixed(1);
+        for (var i = 1; i < list.length; i++) { data += 'L' + list[i][0].toFixed(1) + ' ' + list[i][1].toFixed(1); }
+        return closed ? data + 'Z' : data;
+      }
+
+      function bounds(list) {
+        var box = { left: Infinity, top: Infinity, right: -Infinity, bottom: -Infinity };
+        list.forEach(function (point) {
+          box.left = Math.min(box.left, point[0]);
+          box.top = Math.min(box.top, point[1]);
+          box.right = Math.max(box.right, point[0]);
+          box.bottom = Math.max(box.bottom, point[1]);
+        });
+        return box;
+      }
+
+      function start(event) {
+        if (!event.isTrusted || event.button !== 0) { return; }
+        event.preventDefault();
+        event.stopPropagation();
+        fit();
+        points = [[event.pageX, event.pageY]];
+        line = document.createElementNS(SVG, 'path');
+        sheet.appendChild(line);
+        try { sheet.setPointerCapture(event.pointerId); } catch (error) {}
+      }
+
+      function extend(event) {
+        if (!points || !line) { return; }
+        event.preventDefault();
+        var last = points[points.length - 1];
+        if (Math.abs(event.pageX - last[0]) + Math.abs(event.pageY - last[1]) < 3) { return; }
+        points.push([event.pageX, event.pageY]);
+        line.setAttribute('d', pathData(points, false));
+      }
+
+      function finish(event) {
+        if (!points || !line) { return; }
+        var list = points;
+        var drawn = line;
+        points = null;
+        line = null;
+        var box = bounds(list);
+        if (list.length < 4 || (box.right - box.left < 14 && box.bottom - box.top < 14)) {
+          if (drawn.parentNode) { drawn.parentNode.removeChild(drawn); }
+          return;
+        }
+        drawn.setAttribute('d', pathData(list, true));
+        loops.push(list);
+        report();
+      }
+
+      function inside(x, y, list) {
+        var hit = false;
+        for (var i = 0, j = list.length - 1; i < list.length; j = i++) {
+          var xi = list[i][0], yi = list[i][1], xj = list[j][0], yj = list[j][1];
+          if (((yi > y) !== (yj > y)) && (x < (xj - xi) * (y - yi) / (yj - yi) + xi)) { hit = !hit; }
+        }
+        return hit;
+      }
+
+      function insideAny(x, y) {
+        return loops.some(function (list) { return inside(x, y, list); });
+      }
+
+      function pageRect(element) {
+        var rect = element.getBoundingClientRect();
+        return { left: rect.left + window.scrollX, top: rect.top + window.scrollY, width: rect.width, height: rect.height };
+      }
+
+      function words(element) {
+        return (element.textContent || '').replace(/\s+/g, ' ').trim();
+      }
+
+      // A part is circled when its middle is inside a loop, or a loop's
+      // middle is inside the part: a loop around one piece of a large part.
+      function circledParts() {
+        var found = [];
+        document.querySelectorAll('[data-recall]').forEach(function (element) {
+          if (found.length >= 12) { return; }
+          var rect = pageRect(element);
+          if (rect.width < 1 || rect.height < 1) { return; }
+          var hit = insideAny(rect.left + rect.width / 2, rect.top + rect.height / 2) || loops.some(function (list) {
+            var box = bounds(list);
+            var x = (box.left + box.right) / 2;
+            var y = (box.top + box.bottom) / 2;
+            return x >= rect.left && x <= rect.left + rect.width && y >= rect.top && y <= rect.top + rect.height;
+          });
+          if (!hit) { return; }
+          found.push({
+            id: element.id || element.getAttribute('data-recall-id') || '',
+            question: element.getAttribute('data-recall') || '',
+            text: words(element).slice(0, 300)
+          });
+        });
+        return found;
+      }
+
+      function circledText() {
+        var seen = {};
+        var pieces = [];
+        var length = 0;
+        var candidates = document.querySelectorAll('text, h1, h2, h3, h4, h5, h6, p, li, span, figcaption, td, th, label, a, strong, em, b, div');
+        for (var i = 0; i < candidates.length && length < 1500; i++) {
+          var element = candidates[i];
+          if (element.tagName.toLowerCase() !== 'text' && element.children.length > 0) { continue; }
+          var text = words(element);
+          if (!text || text.length > 400 || seen[text]) { continue; }
+          var rect = pageRect(element);
+          if (rect.width < 1 || rect.height < 1 || !insideAny(rect.left + rect.width / 2, rect.top + rect.height / 2)) { continue; }
+          seen[text] = true;
+          pieces.push(text);
+          length += text.length + 3;
+        }
+        return pieces.join(' · ').slice(0, 1500);
+      }
+
+      function report() {
+        post({ type: 'circleDrawn', loops: loops.length, parts: circledParts(), text: circledText() });
+      }
+
+      function clear() {
+        loops = [];
+        points = null;
+        line = null;
+        if (sheet) { while (sheet.firstChild) { sheet.removeChild(sheet.firstChild); } }
+      }
+
+      window.__foreverlmSiteCircle = function (value) {
+        on = !!value;
+        clear();
+        if (on) {
+          build();
+          host.style.display = 'block';
+        } else if (host) {
+          host.style.display = 'none';
+        }
+      };
+
+      window.__foreverlmSiteCircleClear = function () {
+        clear();
+        if (on) { report(); }
+      };
+
+      document.addEventListener('keydown', function (event) {
+        if (!on || event.key !== 'Escape') { return; }
+        event.preventDefault();
+        event.stopPropagation();
+        window.__foreverlmSiteCircle(false);
+        post({ type: 'circleEnded' });
+      }, true);
+      window.addEventListener('resize', function () { if (on) { fit(); } }, { passive: true });
+    })();
+    """#
+
     static func selectionCalloutScript(canChange: Bool) -> String {
     """
     (function () {
@@ -1911,6 +2218,16 @@ struct LinkedDocWebView: NSViewRepresentable {
                 contentWorld: Self.selectionContentWorld,
                 name: Self.selectionMessageName
             )
+            if kind == .foreverlmSite {
+                config.userContentController.addUserScript(
+                    WKUserScript(
+                        source: Self.circleScript,
+                        injectionTime: .atDocumentEnd,
+                        forMainFrameOnly: true,
+                        in: Self.selectionContentWorld
+                    )
+                )
+            }
         }
         if kind == .googleDoc {
             config.userContentController.addUserScript(
@@ -1979,6 +2296,7 @@ struct LinkedDocWebView: NSViewRepresentable {
         }
         ArticleReaderZoom.apply(zoomScale, to: webView)
         context.coordinator.applyPicking(isPickingElement, to: webView)
+        context.coordinator.applyCircling(isCircling, clearGeneration: circleClearGeneration, to: webView)
         if let walkFocus, context.coordinator.appliedWalkFocusRevision != walkFocus.revision {
             context.coordinator.appliedWalkFocusRevision = walkFocus.revision
             context.coordinator.pendingWalkFocus = walkFocus
@@ -2089,6 +2407,18 @@ struct LinkedDocWebView: NSViewRepresentable {
             if message.name == LinkedDocWebView.selectionMessageName,
                (message.body as? [String: Any])?["type"] as? String == "pickEnded" {
                 if message.frameInfo.isMainFrame { parent.onPickEnded() }
+                return
+            }
+            if message.name == LinkedDocWebView.selectionMessageName,
+               let payload = message.body as? [String: Any],
+               let type = payload["type"] as? String, type == "circleDrawn" || type == "circleEnded" {
+                guard message.frameInfo.isMainFrame else { return }
+                if type == "circleEnded" {
+                    appliedCircling = false
+                    parent.onCircleEnded()
+                } else if appliedCircling {
+                    reportCircle(ConceptCircle(payload: payload), in: message.webView)
+                }
                 return
             }
             if message.name == LinkedDocWebView.selectionMessageName,
@@ -2255,6 +2585,74 @@ struct LinkedDocWebView: NSViewRepresentable {
                 appliedPicking = false
                 parent.onPickEnded()
             }
+            // And out of circling, the header's Circle with it.
+            if appliedCircling {
+                appliedCircling = false
+                parent.onCircleEnded()
+            }
+        }
+
+        /// Whether the page was last told to circle (`window.__foreverlmSiteCircle`).
+        var appliedCircling = false
+        var appliedCircleClear = 0
+        /// The latest report's number: a picture taken for an older one is
+        /// dropped when a newer loop has come in meanwhile.
+        private var circleReport = 0
+
+        /// The header's Circle, carried into the page's own world. Turned on,
+        /// the card is pictured at once, for a request typed with nothing
+        /// circled.
+        func applyCircling(_ on: Bool, clearGeneration: Int, to webView: WKWebView) {
+            if appliedCircling != on {
+                appliedCircling = on
+                appliedCircleClear = clearGeneration
+                webView.evaluateJavaScript(
+                    "window.__foreverlmSiteCircle && window.__foreverlmSiteCircle(\(on ? "true" : "false"));",
+                    in: nil,
+                    in: LinkedDocWebView.selectionContentWorld,
+                    completionHandler: nil
+                )
+                if on { reportCircle(ConceptCircle(), in: webView) }
+                return
+            }
+            if on, appliedCircleClear != clearGeneration {
+                appliedCircleClear = clearGeneration
+                webView.evaluateJavaScript(
+                    "window.__foreverlmSiteCircleClear && window.__foreverlmSiteCircleClear();",
+                    in: nil,
+                    in: LinkedDocWebView.selectionContentWorld,
+                    completionHandler: nil
+                )
+            }
+        }
+
+        /// What the loops enclose, with the card pictured as it looks now,
+        /// loops and all.
+        private func reportCircle(_ circle: ConceptCircle, in webView: WKWebView?) {
+            circleReport += 1
+            let report = circleReport
+            Task { @MainActor in
+                var pictured = circle
+                if let webView { pictured.picture = await Self.visiblePicture(of: webView) }
+                guard self.appliedCircling, report == self.circleReport else { return }
+                self.parent.onCircle(pictured)
+            }
+        }
+
+        /// The page as it shows in the web view, JPEG, at most 1,600 points
+        /// wide: the labels stay readable, and a model bills a picture the
+        /// same once it is within its limits.
+        static func visiblePicture(of webView: WKWebView) async -> Data? {
+            guard webView.bounds.width >= 4, webView.bounds.height >= 4 else { return nil }
+            let configuration = WKSnapshotConfiguration()
+            configuration.afterScreenUpdates = true
+            if webView.bounds.width > 1_600 {
+                configuration.snapshotWidth = NSNumber(value: 1_600)
+            }
+            guard let image = try? await webView.takeSnapshot(configuration: configuration),
+                  let tiff = image.tiffRepresentation,
+                  let bitmap = NSBitmapImageRep(data: tiff) else { return nil }
+            return bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.82])
         }
 
         /// Whether the page was last told to pick (`window.__foreverlmSitePick`).

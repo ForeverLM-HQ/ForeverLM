@@ -172,6 +172,7 @@ extension ArtifactCanvas {
                 // the thumbs teach the next ones (`ExplainerFeedback`).
                 if selectedArtifact.isAnimation {
                     ExplainerRatingButtons(artifact: selectedArtifact)
+                    circleButton
                 }
                 // A ForeverLM site is one page we serve: a Claude artifact or a
                 // Codex site draws its content in frames of its own.
@@ -224,6 +225,7 @@ extension ArtifactCanvas {
     /// draws the outline and the bar (`LinkedDocWebView.selectionCalloutScript`).
     private var pickElementButton: some View {
         Button {
+            linkedDoc.isCircling = false
             linkedDoc.isPickingElement.toggle()
         } label: {
             chromeChipLabel("Select", systemImage: "cursorarrow.rays", prominent: linkedDoc.isPickingElement)
@@ -238,6 +240,30 @@ extension ArtifactCanvas {
               : "Click an element of the page to add it to the chat, have it explained, or copy it")
         .accessibilityLabel("Select an element")
         .accessibilityAddTraits(linkedDoc.isPickingElement ? .isSelected : [])
+    }
+
+    /// Circle, on a concept card: loop a part of the card (or none) and say
+    /// what to draw, and a new card is drawn from it, linked to this one as
+    /// its close-up (product owner, 2026-12-19: "let me maybe circle some
+    /// stuff and then type"). The page draws the loops
+    /// (`LinkedDocWebView.circleScript`); the composer is the card's.
+    private var circleButton: some View {
+        Button {
+            linkedDoc.isPickingElement = false
+            linkedDoc.isCircling.toggle()
+        } label: {
+            chromeChipLabel("Circle", systemImage: "lasso", prominent: linkedDoc.isCircling)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(linkedDoc.isCircling ? Color.accentColor.opacity(0.16) : Color.clear)
+                )
+        }
+        .buttonStyle(.hoverWash)
+        .help(linkedDoc.isCircling
+              ? "Stop circling (Esc)"
+              : "Circle part of the card and say what to draw: a new card, linked to this one")
+        .accessibilityLabel("Circle and draw a new card")
+        .accessibilityAddTraits(linkedDoc.isCircling ? .isSelected : [])
     }
 
     /// The page menu's label: the record's mark and a chevron, ChatGPT's

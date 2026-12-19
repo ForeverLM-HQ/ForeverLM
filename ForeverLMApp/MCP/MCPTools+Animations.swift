@@ -56,6 +56,8 @@ extension MCPDataStore {
         changeNote: String? = nil,
         quizIntro: String? = nil,
         pictureParts rawPictureParts: [Any]? = nil,
+        links rawLinks: [Any]? = nil,
+        branch: ConceptCardManifest.Branch? = nil,
         readLocalFile: @Sendable (String) throws -> Data = { try Data(contentsOf: URL(fileURLWithPath: $0), options: [.mappedIfSafe]) }
     ) async throws -> String {
         // The animation being updated, when the handle names one. A handle
@@ -102,7 +104,9 @@ extension MCPDataStore {
             }
             siteFiles.append(file)
         }
-        guard !siteFiles.isEmpty else {
+        // An update may change only the cards it links to.
+        let changesOnlyLinks = existing != nil && rawLinks != nil && !replaceAll
+        guard !siteFiles.isEmpty || changesOnlyLinks else {
             throw MCPError.invalidInput("Pass the animation's files: html for a one-page animation, or files — HTML, SVG, CSS and JavaScript with index.html at the root, or one video file (mp4, webm, mov, m4v) with or without a page around it. A file can be passed as content, content_base64, or local_path to a file on this Mac.")
         }
 
@@ -113,6 +117,24 @@ extension MCPDataStore {
             let merge = try Self.mergeStoredSiteFiles(into: &siteFiles, stored: stored, removeFiles: removeFiles)
             kept = merge.kept
             removed = merge.removed
+        }
+
+        // The concept cards it works with (`ConceptLink`), kept with its own
+        // files as concept.json, so they sync with the card. Links passed
+        // replace the card's own; omitted, the stored ones stay.
+        var savedLinks: [ConceptLink]? = nil
+        if rawLinks != nil || branch != nil {
+            let storedManifest = siteFiles.first { $0.path.lowercased() == ConceptCardManifest.fileName }
+            var manifest = ConceptCardManifest.decoded(storedManifest?.data) ?? ConceptCardManifest()
+            if let rawLinks {
+                manifest.links = try await resolveConceptLinks(rawLinks, savingTitle: animationTitle, existingID: existing?.id)
+                savedLinks = manifest.links
+            }
+            if let branch { manifest.branch = branch }
+            siteFiles.removeAll { $0.path.lowercased() == ConceptCardManifest.fileName }
+            if !manifest.isEmpty {
+                siteFiles.append(SiteFile(path: ConceptCardManifest.fileName, data: manifest.encoded()))
+            }
         }
 
         // The quiz: the opening question, and for a lone picture the parts
@@ -242,6 +264,9 @@ extension MCPDataStore {
             message += "A page was written around the \(Self.isConceptPicturePath(siteFiles.dropFirst().first?.path ?? "") ? "picture" : "video"). "
         }
         message += Self.quizSummary(ofHTML: indexHTML)
+        if let savedLinks {
+            message += " " + Self.conceptLinkSummary(savedLinks)
+        }
         // A change the learner asked for is feedback on the explainer: the
         // next daily ones start with it (`ExplainerFeedback`).
         if existing != nil, Self.trimmedOrNil(changeNote) != nil {
@@ -257,8 +282,78 @@ extension MCPDataStore {
         payload.removeValue(forKey: "unresolved_sources")
         if !sources.unresolved.isEmpty { payload["unresolved_sources"] = sources.unresolved }
         if !sourceCards.unresolved.isEmpty { payload["unresolved_page_links"] = sourceCards.unresolved }
+        if let savedLinks {
+            payload["links"] = savedLinks.map { link -> [String: Any] in
+                var entry: [String: Any] = ["relation": link.relation.rawValue, "title": link.title ?? ""]
+                entry["animation_id"] = link.to.map { $0 as Any } ?? NSNull()
+                if let why = link.why { entry["why"] = why }
+                return entry
+            }
+        }
         payload["message"] = message
         return try jsonString(payload)
+    }
+
+    // MARK: Links between concept cards
+
+    /// The cards a `links` argument names, each found by its id, its
+    /// foreverlm-site:// address or its exact title. A title no card has yet
+    /// is kept as it is: a batch of cards is saved one at a time, so the
+    /// first ones name cards still to come, and the link joins the card of
+    /// that title once it is saved (`ConceptLinkGraph.target`).
+    func resolveConceptLinks(_ rawLinks: [Any], savingTitle: String, existingID: String?) async throws -> [ConceptLink] {
+        let cards = try await notebookFileStorage.loadArtifacts(notebookID: nil)
+            .filter { $0.isAnimation && !TeamContentIdentity.isDraftArtifactID($0.id) }
+        let titles = Dictionary(cards.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+        let ownKey = ConceptLinkGraph.titleKey(savingTitle)
+        var links: [ConceptLink] = []
+        var seen = Set<String>()
+        for (index, entry) in rawLinks.enumerated() {
+            guard let object = entry as? [String: Any] else {
+                throw MCPError.invalidInput("links[\(index)] must be an object with to and relation.")
+            }
+            guard let token = Self.trimmedOrNil(object["to"] as? String) else {
+                throw MCPError.invalidInput("links[\(index)].to is required: the other card's animation_id from list_animations, or its exact title when it is saved later.")
+            }
+            let rawRelation = Self.trimmedOrNil(object["relation"] as? String) ?? ConceptLink.Relation.worksWith.rawValue
+            guard let relation = ConceptLink.Relation.parse(rawRelation) else {
+                throw MCPError.invalidInput("links[\(index)].relation \u{2018}\(rawRelation)\u{2019} is not one of: \(ConceptLink.Relation.allCases.map(\.rawValue).joined(separator: ", ")).")
+            }
+            let why = Self.trimmedOrNil(object["why"] as? String).map { String($0.prefix(200)) }
+            let id = LinkedPage.localSiteID(fromURLString: token) ?? token
+            var link = ConceptLink(to: nil, title: token, relation: relation, why: why)
+            if let title = titles[id] {
+                link.to = id
+                link.title = title
+            } else if let found = ConceptLinkGraph.target(of: link, titles: titles) {
+                link.to = found
+                link.title = titles[found]
+            }
+            if let to = link.to, to == existingID {
+                throw MCPError.invalidInput("links[\(index)] names this card itself; a card links to other cards.")
+            }
+            if link.to == nil, ConceptLinkGraph.titleKey(token) == ownKey {
+                throw MCPError.invalidInput("links[\(index)] names this card\u{2019}s own title; a card links to other cards.")
+            }
+            guard seen.insert(link.to ?? ConceptLinkGraph.titleKey(token)).inserted else { continue }
+            links.append(link)
+        }
+        return links
+    }
+
+    /// The links a save kept, in a sentence for the caller.
+    static func conceptLinkSummary(_ links: [ConceptLink]) -> String {
+        guard !links.isEmpty else { return "It links to no other card." }
+        let found = links.filter { $0.to != nil }
+        let waiting = links.filter { $0.to == nil }
+        var parts: [String] = []
+        if !found.isEmpty {
+            parts.append("It links to \(found.count) card\(found.count == 1 ? "" : "s"): " + found.map { "\($0.relation.rawValue) \u{2018}\($0.title ?? "")\u{2019}" }.joined(separator: "; ") + ".")
+        }
+        if !waiting.isEmpty {
+            parts.append("\(waiting.count) link\(waiting.count == 1 ? " waits" : "s wait") for a card not saved yet (" + waiting.map { "\u{2018}\($0.title ?? "")\u{2019}" }.joined(separator: ", ") + "); \(waiting.count == 1 ? "it joins" : "each joins") the card of that title once it is saved.")
+        }
+        return parts.joined(separator: " ")
     }
 
     // MARK: list_animations
@@ -280,18 +375,31 @@ extension MCPDataStore {
             scopedSourceID = resolved
         }
         let screenScope = screenRecordScope()
-        let animations = try await notebookFileStorage.loadArtifacts(notebookID: nil)
+        let everyCard = try await notebookFileStorage.loadArtifacts(notebookID: nil)
             .filter { $0.isAnimation && !TeamContentIdentity.isDraftArtifactID($0.id) }
+        let animations = everyCard
             .filter { scopedSourceID == nil || $0.sourceIDs.contains(scopedSourceID!) }
             .filter { notebook?.contains($0) ?? true }
             // Screen record mode (admin only); nil scope keeps every one.
             .filter { artifact in screenScope.map { screenRecordAllowsArtifact(artifact, scope: $0) } ?? true }
             .sorted { $0.updatedAt > $1.updatedAt }
         let walked = try await notebookFileStorage.artifactIDsWithWalkthroughs()
+        // The cards each one works with, both the links it makes and those
+        // other cards make to it.
+        let cardTitles = Dictionary(everyCard.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+        let manifests = await notebookFileStorage.conceptManifests(of: everyCard.map(\.id))
         var entries: [[String: Any]] = []
         for artifact in animations {
             var entry = artifactPayload(artifact)
             entry["has_walkthrough"] = walked.contains(artifact.id)
+            let neighbours = ConceptLinkGraph.neighbours(of: artifact.id, manifests: manifests, titles: cardTitles)
+            if !neighbours.isEmpty {
+                entry["links"] = neighbours.map { neighbour -> [String: Any] in
+                    var link: [String: Any] = ["animation_id": neighbour.id, "title": neighbour.title, "relation": neighbour.label.lowercased()]
+                    if let why = neighbour.why { link["why"] = why }
+                    return link
+                }
+            }
             entry["url"] = artifact.linkedURL.map { $0 as Any } ?? NSNull()
             entry["sources"] = try animationSourceDescriptors(for: artifact.sourceIDs)
             if let copy = try? await notebookFileStorage.artifactMarkdown(artifact.id).markdown, !copy.isEmpty {
@@ -308,7 +416,7 @@ extension MCPDataStore {
         var payload: [String: Any] = scope
         payload["animation_count"] = entries.count
         payload["animations"] = entries
-        payload["guidance"] = "Each animation is a moving explanation of the sources listed under sources, kept in the library (its url is the library address the app plays it from) and listed in the app's Animations section. read_doc with its id returns the description and the page's text; read_site_file with its id lists or reads its files; save_animation with animation set to its id changes only the files passed. An animation is a read-only page here — write_doc and edit_doc refuse it. has_walkthrough says whether the chat can walk the learner through it step by step (get_walkthrough / save_walkthrough with animation set to its id)."
+        payload["guidance"] = "Each animation is a moving explanation of the sources listed under sources, kept in the library (its url is the library address the app plays it from) and listed in the app's Animations section. read_doc with its id returns the description and the page's text; read_site_file with its id lists or reads its files; save_animation with animation set to its id changes only the files passed. An animation is a read-only page here — write_doc and edit_doc refuse it. has_walkthrough says whether the chat can walk the learner through it step by step (get_walkthrough / save_walkthrough with animation set to its id). links lists the concept cards it works with and how they stand to it (builds on, leads to, works with, close-up of, close-up); save_animation's links changes them."
         return try jsonString(payload)
     }
 

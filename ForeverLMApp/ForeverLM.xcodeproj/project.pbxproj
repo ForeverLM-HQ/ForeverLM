@@ -1810,6 +1810,7 @@
 		BF2629703172DF8427A7D615 /* StorageService+ScheduledTasks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5659B132496125AA2A68F697 /* StorageService+ScheduledTasks.swift */; };
 		BF868CC7C2E9FB1E014C784D /* StudioViewModel+CanvasChat.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78A04C90EB6C3972DB860B07 /* StudioViewModel+CanvasChat.swift */; };
 		BF8A80C482B98F6F0CE62B3A /* KnowledgeStore+LearningGoalRecords.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8AC979CF43688B10FB0E9A9D /* KnowledgeStore+LearningGoalRecords.swift */; };
+		BFC0380B1AD8246C54DDEEAA /* ConceptBranching.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1B927718228BECAFAF5D588 /* ConceptBranching.swift */; };
 		BFD7B873FE51113E9D01F203 /* KnowledgeMapMarkdownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA6F7AD2AE9429F80A6B7A0B /* KnowledgeMapMarkdownTests.swift */; };
 		C0093574A72C81F185D136F1 /* LoadingIndicatorSpeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70208EAC2F2579469CFC05F3 /* LoadingIndicatorSpeed.swift */; };
 		C010CF43687014253A5D58DD /* ArticleSpeechPickRepair.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3C39552513B19DFC9DBA733 /* ArticleSpeechPickRepair.swift */; };
@@ -2253,6 +2254,7 @@
 		EFFA48CA4A98E5AA1C891FF8 /* StudioViewModel+NotebookHoming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C420596BD8FFD7DCAE86EBC /* StudioViewModel+NotebookHoming.swift */; };
 		F005AD5DA71E053A82F29E08 /* MemoryCardAnswerCheck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41ABE566435035B05786B066 /* MemoryCardAnswerCheck.swift */; };
 		F01EAC86D8DE2A954541FF4D /* StudioViewModel+WeekReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE830260F350BF1DD690AF71 /* StudioViewModel+WeekReview.swift */; };
+		F049B207761AACD63685A7A4 /* ConceptLinks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8310AC4898816B5B45F8B70C /* ConceptLinks.swift */; };
 		F0BE1B7377CF7188CA48929F /* KnowledgeMapVersions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 797F7EB333EB254535C22232 /* KnowledgeMapVersions.swift */; };
 		F179B6A18D99541A69CD4D57 /* DefaultsEscapeHatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EBC84B5155B780BE7ECC402 /* DefaultsEscapeHatch.swift */; };
 		F1C49CC5A31023D1A70FAE60 /* KnowledgeMapPopupView.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC8790C46EABF60CB08E5B4F /* KnowledgeMapPopupView.swift */; };
@@ -3648,6 +3650,7 @@
 		82ED01CAF13E43354D96C72F /* KnowledgeMapPopup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapPopup.swift; sourceTree = "<group>"; };
 		82FE52CBA9021E0D059A7031 /* NotebookSourceReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookSourceReading.swift; sourceTree = "<group>"; };
 		82FF77CCE6573FB8BC38C3B5 /* MCPTools+AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+AppSettings.swift"; sourceTree = "<group>"; };
+		8310AC4898816B5B45F8B70C /* ConceptLinks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConceptLinks.swift; sourceTree = "<group>"; };
 		83168BC534CFBC3BD1D806B8 /* ChatSourceImageRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSourceImageRenderingTests.swift; sourceTree = "<group>"; };
 		8347D297F133A5390F76BAFE /* ArticleSpeechService+NowPlaying.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ArticleSpeechService+NowPlaying.swift"; sourceTree = "<group>"; };
 		835013FE69DD1F9E80B51967 /* Prefs+System.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Prefs+System.swift"; sourceTree = "<group>"; };
@@ -4467,6 +4470,7 @@
 		E18565BF0083B043CFD1A280 /* SyncPacer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SyncPacer.swift; sourceTree = "<group>"; };
 		E18F3DC1308E88205AA6EC68 /* MCPTools+AISettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+AISettings.swift"; sourceTree = "<group>"; };
 		E1B1BC7D0444B2A40506E3EB /* CutoverSatellites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CutoverSatellites.swift; sourceTree = "<group>"; };
+		E1B927718228BECAFAF5D588 /* ConceptBranching.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConceptBranching.swift; sourceTree = "<group>"; };
 		E1C14A90E64B5AAB125E0459 /* ShellPlaces.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShellPlaces.swift; sourceTree = "<group>"; };
 		E1E025331F160B801CE71073 /* MemoryCardChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryCardChrome.swift; sourceTree = "<group>"; };
 		E230C7C1474770C0DD2EEFC3 /* CardScheduleFold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardScheduleFold.swift; sourceTree = "<group>"; };
@@ -5038,6 +5042,7 @@
 				AEDBAA3165104590CC2F3B1B /* ChatMarks.swift */,
 				2E3A0A7A48B1376E8A58EB46 /* ChatReviewPlan.swift */,
 				380E68B9248519DD63B2E3C7 /* CohortSessionPlan.swift */,
+				8310AC4898816B5B45F8B70C /* ConceptLinks.swift */,
 				5D1EFC140173119896D3F01C /* CourseCore.swift */,
 				42CD66FA12D468E9B21B856D /* CourseGeneration.swift */,
 				CE3EB9B2D07631825A6A189F /* CourseModels.swift */,
@@ -6284,6 +6289,7 @@
 				9C6180367DA5479B552DD4CD /* CitedSourcesPopover.swift */,
 				C1D50439A8A8CBA23AADC17A /* CommandMenu.swift */,
 				22685EF246D069B38A8EE8B0 /* ComposerChip.swift */,
+				E1B927718228BECAFAF5D588 /* ConceptBranching.swift */,
 				963DBEC96C7642F373071DA0 /* ConnectedAIAppsSection.swift */,
 				C67B2E0D7CCB45657E3FE7FA /* ConsumptionHistoryView.swift */,
 				D1342C358D3E8C7F5276B4D3 /* ContentView.swift */,
@@ -9113,6 +9119,8 @@
 				96CB25FE3C09912F025F90D4 /* CommandMenu.swift in Sources */,
 				E0DA5090505E496B10E8A931 /* CommentProjection.swift in Sources */,
 				4B6FB43308BBD4805B5926EA /* ComposerChip.swift in Sources */,
+				BFC0380B1AD8246C54DDEEAA /* ConceptBranching.swift in Sources */,
+				F049B207761AACD63685A7A4 /* ConceptLinks.swift in Sources */,
 				D9AC6A18136ECF50723DFA81 /* ConnectedAIAppsSection.swift in Sources */,
 				719C647F5B024D299937543B /* ConsumptionHistoryView.swift in Sources */,
 				9FF11F53BD2E85F62EFD8F68 /* ContentView.swift in Sources */,

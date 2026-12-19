@@ -203,7 +203,8 @@ extension MCPToolRegistry {
                 notebookIDs: arguments["notebook_ids"] as? [String] ?? [],
                 changeNote: arguments["change_note"] as? String,
                 quizIntro: arguments["quiz_intro"] as? String,
-                pictureParts: arguments["picture_parts"] as? [Any]
+                pictureParts: arguments["picture_parts"] as? [Any],
+                links: arguments["links"] as? [Any]
             )
         case "list_animations":
             return try await store.listAnimations(
