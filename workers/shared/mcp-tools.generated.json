@@ -7717,6 +7717,11 @@
     "description" : "Read a site or animation kept in the library. With path, one file — the current index.html before changing it, a stylesheet, a script; text comes back as content, an image as content_base64. Without path, the list of its files. Read only the files you are about to change: save_site and save_animation keep the rest.",
     "inputSchema" : {
       "properties" : {
+        "byte_offset" : {
+          "description" : "With path, return a bounded content_base64 chunk from this byte offset. Start at zero and follow next_byte_offset until absent. For media too large to read inline.",
+          "minimum" : 0,
+          "type" : "integer"
+        },
         "path" : {
           "description" : "Optional. The file's path inside the site, such as index.html or css/site.css. Omit to list the site's files.",
           "type" : "string"

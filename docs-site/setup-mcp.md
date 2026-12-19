@@ -69,6 +69,14 @@ Then run `/mcp` in Claude Code, choose **foreverlm**, and complete Sign in with 
 
 ChatGPT plan and workspace permissions determine whether custom MCP apps are available. See [OpenAI's current developer mode requirements](https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta).
 
+### Visual explainers inside Codex
+
+Open **ForeverLM** in the Codex sidebar, then **Visual explainers**. Keep ForeverLM open and connected on your Mac. Search by title, description or source, or choose **Start** to go through the full collection. The arrows beside the count move between explainers. Buttons inside a visual change that scene.
+
+Choose **Guide me** to discuss the open visual in chat. In a voice session that can call tools in the panel, try “Show my first visual explainer”, “What changed here?”, “Press Next in this diagram” or “Go to the next explainer”. The assistant can read visible labels and operate the controls the visual exposes. A drawing with no text may need the saved description or source. Voice runs in the host app.
+
+The panel plays saved HTML, scripts, pictures and media in isolation. External resources remain blocked. If your Mac cannot send a large file, choose **Open in ForeverLM**. Browsing does not start a review, change a grade or generate anything.
+
 ## Grok custom connector
 
 1. In Web Studio, choose **MCP** in Chat and authorize always-on iCloud access. **MCP ✓** confirms it is ready.

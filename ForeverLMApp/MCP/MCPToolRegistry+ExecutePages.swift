@@ -165,7 +165,8 @@ extension MCPToolRegistry {
         case "read_site_file":
             return try await store.readSiteFile(
                 site: arguments["site"] as? String ?? "",
-                path: arguments["path"] as? String
+                path: arguments["path"] as? String,
+                byteOffset: try MCPDataStore.intArgument(arguments, "byte_offset")
             )
         case "replace_site_text":
             return try await store.replaceSiteText(

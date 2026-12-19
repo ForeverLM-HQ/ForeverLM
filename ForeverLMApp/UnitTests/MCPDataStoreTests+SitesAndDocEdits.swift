@@ -10,6 +10,40 @@ import SQLite3
 #if os(macOS)
 
 extension MCPDataStoreTests {
+    @Test("A player can read a saved media file in order without changing ordinary site reads")
+    func mcpReadSiteFileChunks() async throws {
+        let (store, tmpPath) = try TestStores.mcp()
+        defer { cleanup(tmpPath) }
+        let media = Data(repeating: 0, count: 800_002)
+        let saved = try parseJSON(try await store.saveSite(
+            site: nil, title: "Waves", html: "<video src=\"wave.mp4\"></video>",
+            files: [["path": "wave.mp4", "content_base64": media.base64EncodedString()]],
+            repository: nil, repositoryPath: nil, ref: nil, homeNotebookID: nil, notebookIDs: []
+        ))
+        let id = try #require(saved["site_id"] as? String)
+        var joined = ""
+        var offset = 0
+        while offset < media.count {
+            let part = try parseJSON(try await store.readSiteFile(site: id, path: "wave.mp4", byteOffset: offset))
+            #expect(part["byte_offset"] as? Int == offset)
+            #expect(part["bytes"] as? Int == media.count)
+            joined += try #require(part["content_base64"] as? String)
+            guard let next = part["next_byte_offset"] as? Int else { break }
+            try #require(next > offset && next < media.count && next.isMultiple(of: 3))
+            offset = next
+        }
+        #expect(offset > 0)
+        #expect(Data(base64Encoded: joined) == media)
+        for invalid in [-1, media.count, Int.max] {
+            await #expect(throws: MCPError.self) {
+                try await store.readSiteFile(site: id, path: "wave.mp4", byteOffset: invalid)
+            }
+        }
+        await #expect(throws: MCPError.self) {
+            try await store.readSiteFile(site: id, path: nil, byteOffset: 0)
+        }
+    }
+
     @Test("save_site keeps the files in the library with a text copy, and nothing goes on the web")
     func mcpSaveSite() async throws {
         let (store, tmpPath) = try TestStores.mcp()

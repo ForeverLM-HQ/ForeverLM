@@ -381,6 +381,7 @@ extension MCPToolRegistry {
                     "properties": [
                         "site": ["type": "string", "description": "The site's site_id from save_site or the Sites list (or an animation_id); its foreverlm-site:// address also resolves."],
                         "path": ["type": "string", "description": "Optional. The file's path inside the site, such as index.html or css/site.css. Omit to list the site's files."],
+                        "byte_offset": ["type": "integer", "minimum": 0, "description": "With path, return a bounded content_base64 chunk from this byte offset. Start at zero and follow next_byte_offset until absent. For media too large to read inline."],
                     ],
                     "required": ["site"],
                 ]

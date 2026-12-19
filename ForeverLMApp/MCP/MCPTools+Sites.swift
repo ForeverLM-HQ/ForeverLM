@@ -248,13 +248,15 @@ extension MCPDataStore {
     /// reading each file back.
     func readSiteFile(
         site: String,
-        path rawPath: String?
+        path rawPath: String?,
+        byteOffset: Int? = nil
     ) async throws -> String {
         let artifact = try await librarySite(site)
         let stored = (try await notebookFileStorage.localSiteFilePaths(artifactID: artifact.id) ?? []).filter { !SiteSourceCards.isGenerated($0) }
         let saveTool = artifact.isAnimation ? "save_animation" : "save_site"
         let handleKey = artifact.isAnimation ? "animation" : "site"
         guard let rawPath = Self.trimmedOrNil(rawPath) else {
+            guard byteOffset == nil else { throw MCPError.invalidInput("byte_offset requires a file path.") }
             return try jsonString([
                 "site": artifact.id,
                 "url": artifact.linkedURL ?? "",
@@ -276,7 +278,18 @@ extension MCPDataStore {
             "content_type": UTType(filenameExtension: (path as NSString).pathExtension)?.preferredMIMEType ?? "application/octet-stream",
             "bytes": data.count,
         ]
-        if !SiteFile.looksBinary(data), let text = String(data: data, encoding: .utf8) {
+        if let byteOffset {
+            // The pinned player can join complete Base64 quanta without decoding
+            // a whole movie at once. Ordinary reads keep their existing limits.
+            guard byteOffset >= 0, byteOffset < data.count else {
+                throw MCPError.invalidInput("byte_offset must name a byte in this file.")
+            }
+            let chunkSize = 384 * 1024
+            let end = byteOffset + min(chunkSize, data.count - byteOffset)
+            payload["content_base64"] = data[byteOffset..<end].base64EncodedString()
+            payload["byte_offset"] = byteOffset
+            if end < data.count { payload["next_byte_offset"] = end }
+        } else if !SiteFile.looksBinary(data), let text = String(data: data, encoding: .utf8) {
             payload["content"] = text
         } else if data.count > LocalSite.maxInlineFileBytes {
             payload["note"] = "A binary file of \(data.count / 1_000_000) MB; not returned. A file under \(SiteSourceCards.folder)/ is ForeverLM's own, regenerated on every save."

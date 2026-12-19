@@ -371,10 +371,10 @@ const GATEWAY_OWNED_TOOLS: ToolDefinition[] = [
     },
     _meta: {
       ui: {
-        resourceUri: "ui://foreverlm/home-v11.html",
+        resourceUri: "ui://foreverlm/home-v12.html",
         visibility: ["app"],
       },
-      "openai/outputTemplate": "ui://foreverlm/home-v11.html",
+      "openai/outputTemplate": "ui://foreverlm/home-v12.html",
       "openai/ui": {
         entrypoints: [{ type: "global" }],
       },
