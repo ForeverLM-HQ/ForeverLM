@@ -255,6 +255,47 @@ final class MobileSpaceStore {
         }
     }
 
+    // MARK: Concept cards
+
+    /// A concept card's text copy and the sources it is about, as the phone holds them: what a card
+    /// drawn from it is written from (`MobileConceptBranchCoordinator`).
+    func conceptCard(_ id: String) async throws -> (markdown: String, sourceIDs: [String]) {
+        try await act { backend in
+            guard let held = try await backend.writer.read({ try $0.heldPage(id) }) else { throw MobileSpaceError.notFound }
+            let sourceIDs = (held.envelope.fields["sourceIDs"]?.objectValue ?? [:])
+                .filter { $0.value.boolValue == true }
+                .map(\.key)
+                .sorted()
+            guard let file = held.envelope.fields["body"].flatMap(FileRef.init(json:)) else { return ("", sourceIDs) }
+            let decoded = try await Self.decodedBody(file, ownerZoneKey: held.zoneKey, satellites: backend.satellites)
+            return (decoded.markdown, sourceIDs)
+        }
+    }
+
+    /// A concept card the phone drew, kept as the Mac's `save_animation` keeps one: its site's files
+    /// and its text copy in its body package, in My Library, about `sourceIDs`. Returns its row.
+    func saveConceptCard(title: String, markdown: String, siteFiles: [SiteFile], sourceIDs: [String]) async throws -> MobileSpacePage {
+        try await act { backend in
+            let writer = backend.writer
+            let id = writer.newID()
+            let encoded: ArtifactBodyPackage.Encoded
+            do {
+                encoded = try ArtifactBodyPackage.encode(markdown: markdown, attachmentDirectory: nil, siteFiles: siteFiles)
+            } catch let error as ArtifactBodyPackageError {
+                throw MobileSpaceError.refused(error.localizedDescription)
+            }
+            let file = try await writer.uploadPageBody(encoded.data, pageID: id, keeping: nil)
+            backend.satellites.hold(encoded.data, as: file)
+            let page = try await writer.transaction { write -> MobileSpacePage? in
+                try write.createConceptCard(id, title: title, body: file, markdown: markdown, sourceIDs: sourceIDs)
+                return try MobileSpaceReadModel.pages(in: write.replica, ids: [id]).first
+            }
+            guard let page else { throw MobileSpaceError.notFound }
+            publish(page)
+            return page
+        }
+    }
+
     /// The daily note of a day (`DailyNote`, `YYYY-MM-DD`), made in My Library with the day's title and
     /// an empty body when the phone holds none. Its id is its day, so the same day made here and on a
     /// Mac is one record. An existing note is returned as it is, in Trash or not.

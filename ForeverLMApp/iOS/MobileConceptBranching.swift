@@ -1,0 +1,558 @@
+import OSLog
+import SwiftUI
+
+// MARK: - Concept card links and Circle on the iPhone
+//
+// The Mac's two concept card features, on the phone (product owner,
+// 2026-12-19: "if ideas in these visual explainers 'work together' or link to
+// each other then those links should also be there; and i should be able to
+// dynamically click to generate new explanation visuals based on an existing
+// one; let me maybe circle some stuff and then type"). Under an open card, the
+// cards it links to and the cards that link to it (`ConceptLinkGraph`), each a
+// tap away; and Circle: loops drawn with a finger over the card and a line on
+// what the new card should show, drawn in the background on the learner's chat
+// model and saved under Concepts as a close-up of the card it came from. What
+// was circled, the writing call, the new card's page and the loop script are
+// the Mac's own (`Shared/Models/ConceptBranchWriting.swift`).
+
+// MARK: - Links
+
+/// The links between concept cards as the phone reads them: each card's
+/// `concept.json`, from its unpacked files
+/// (`MobileAnimationSiteStore.conceptManifest`), kept by card at the revision
+/// it was read from. A link is kept by the card that makes it, so the cards
+/// that link to an open card are found by reading every card; each is read
+/// once a revision, the open card first, and a strip fills in as they arrive.
+/// A card too large to fetch for its links alone (a video card) is read once
+/// it is shown, its files unpacked to play it (`shown`).
+@MainActor
+@Observable
+final class MobileConceptLinkStore {
+    static let shared = MobileConceptLinkStore()
+
+    /// A card's package is fetched for its links only up to this size: a video
+    /// card's stays in iCloud, its links unread until it is opened.
+    static let manifestFetchLimit: Int64 = 3 * 1_024 * 1_024
+
+    /// Each card's links, by card id: only the cards that keep some.
+    private(set) var manifests: [String: ConceptCardManifest] = [:]
+    /// The revision each card was last asked for at, and the one it was read at.
+    @ObservationIgnored private var revisions: [String: String] = [:]
+    @ObservationIgnored private var readRevisions: [String: String] = [:]
+    @ObservationIgnored private var queue: [(id: String, revision: String)] = []
+    @ObservationIgnored private var reading: Task<Void, Never>?
+    private static let logger = Logger(subsystem: "com.foreverlm.mobile", category: "ConceptLinks")
+
+    /// The cards linked to `cardID` among `cards`, both ways round, in the
+    /// strip's order.
+    func neighbours(of cardID: String, among cards: [ConceptReview.Card]) -> [ConceptNeighbour] {
+        let titles = Dictionary(cards.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
+        return ConceptLinkGraph.neighbours(of: cardID, manifests: manifests, titles: titles)
+    }
+
+    /// Reads the links of every card in `cards` not yet read at its current
+    /// revision, `first` before the rest.
+    func read(_ cards: [MobileSpacePage], first: String?) {
+        for card in cards { revisions[card.id] = card.bodyRevision ?? "" }
+        let queued = Set(queue.map(\.id))
+        let wanted = cards
+            .filter { readRevisions[$0.id] != ($0.bodyRevision ?? "") && !queued.contains($0.id) }
+            .map { (id: $0.id, revision: $0.bodyRevision ?? "") }
+        queue.append(contentsOf: wanted)
+        if let first, let index = queue.firstIndex(where: { $0.id == first }), index > 0 {
+            queue.insert(queue.remove(at: index), at: 0)
+        }
+        startReading()
+    }
+
+    /// A card on screen, its files unpacked to show it: its links, when they
+    /// were too large to fetch before.
+    func shown(_ cardID: String) {
+        guard let revision = revisions[cardID], readRevisions[cardID] != revision else { return }
+        queue.removeAll { $0.id == cardID }
+        queue.insert((id: cardID, revision: revision), at: 0)
+        startReading()
+    }
+
+    private func startReading() {
+        guard reading == nil, !queue.isEmpty else { return }
+        reading = Task { await self.drain() }
+    }
+
+    private func drain() async {
+        while !queue.isEmpty {
+            let next = queue.removeFirst()
+            do {
+                let read = try await MobileAnimationSiteStore.shared.conceptManifest(
+                    forArtifactID: next.id,
+                    revision: next.revision.isEmpty ? nil : next.revision,
+                    maxBytes: Self.manifestFetchLimit
+                )
+                if manifests[next.id] != read.manifest { manifests[next.id] = read.manifest }
+                // Not current: asked again when next shown.
+                if read.current { readRevisions[next.id] = next.revision }
+            } catch {
+                // Left unread: the next strip shown asks again.
+                Self.logger.error("A concept card's links could not be read: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        reading = nil
+    }
+}
+
+/// The cards an open card is linked to, under its picture, as the Mac's
+/// `ConceptLinkStrip`: how each stands to it and its title, each opening that
+/// card. Nothing is drawn while it has none.
+struct MobileConceptLinkStrip: View {
+    let cardID: String
+    let open: (String) -> Void
+    @Environment(MobileSpaceStore.self) private var spaceStore
+    private let links = MobileConceptLinkStore.shared
+
+    var body: some View {
+        let pages = spaceStore.pages.filter { $0.spaceKind == .animation }
+        let neighbours = links.neighbours(of: cardID, among: MobileConceptReviewView.cards(in: pages))
+        Group {
+            if !neighbours.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        Text("Linked")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .padding(.trailing, 2)
+                        ForEach(neighbours) { neighbour in
+                            Button {
+                                open(neighbour.id)
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Text(neighbour.label)
+                                        .foregroundStyle(.secondary)
+                                    Text(neighbour.title)
+                                        .foregroundStyle(.primary)
+                                        .lineLimit(1)
+                                }
+                                .font(.footnote)
+                                .padding(.horizontal, 12)
+                                .frame(height: 30)
+                                .background(Capsule().fill(Color.primary.opacity(0.06)))
+                                .contentShape(Capsule())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("\(neighbour.label) \(neighbour.title)")
+                            .accessibilityHint(neighbour.why ?? "Opens this card")
+                            .accessibilityIdentifier("concept.link.\(neighbour.id)")
+                        }
+                    }
+                    .padding(.horizontal)
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Linked concept cards")
+            }
+        }
+        .onAppear { links.read(pages, first: cardID) }
+        .onChange(of: pages) { _, now in links.read(now, first: cardID) }
+    }
+}
+
+// MARK: - Drawing a new card
+
+enum MobileConceptBranchError: LocalizedError {
+    case notSignedIn
+    case badResponse(String)
+
+    var errorDescription: String? {
+        switch self {
+        case .notSignedIn: return "Sign in to ForeverLM to draw a new card."
+        case .badResponse(let message): return message
+        }
+    }
+}
+
+/// The new cards being drawn on the phone, as the Mac's
+/// `ConceptBranchCoordinator`: each in the background on the learner's chat
+/// model (they asked for it), listed with a Cancel at the foot of the screens
+/// that show cards (`MobileConceptDrawingBanner`), and saved under Concepts as
+/// a close-up of the card it came from.
+@MainActor
+@Observable
+final class MobileConceptBranchCoordinator {
+    static let shared = MobileConceptBranchCoordinator()
+
+    struct Drawing: Identifiable, Equatable {
+        let id: String
+        /// What was asked, cut short.
+        let title: String
+    }
+
+    /// How a drawing ended, until the learner puts it away; a card drawn, or a
+    /// drawing stopped, goes by itself after a while.
+    struct Outcome: Identifiable, Equatable {
+        let id: String
+        let message: String
+        /// The card drawn; nil when drawing failed or was stopped.
+        let cardID: String?
+    }
+
+    private(set) var drawings: [Drawing] = []
+    private(set) var outcomes: [Outcome] = []
+    @ObservationIgnored private var tasks: [String: Task<Void, Never>] = [:]
+
+    func cancel(_ id: String) {
+        tasks[id]?.cancel()
+    }
+
+    func dismiss(_ outcomeID: String) {
+        outcomes.removeAll { $0.id == outcomeID }
+    }
+
+    /// Draw a new card from `card`: what the learner asked, with what they
+    /// circled. Returns at once.
+    func draw(from card: ConceptReview.Card, ask rawAsk: String, circle: ConceptCircle?, store: MobileSpaceStore) {
+        let ask = rawAsk.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ask.isEmpty else { return }
+        let id = UUID().uuidString
+        drawings.append(Drawing(id: id, title: ask.count > 60 ? String(ask.prefix(57)) + "…" : ask))
+        tasks[id] = Task {
+            await self.run(id: id, card: card, ask: ask, circle: circle, store: store)
+        }
+    }
+
+    private func run(id: String, card: ConceptReview.Card, ask: String, circle: ConceptCircle?, store: MobileSpaceStore) async {
+        defer {
+            tasks[id] = nil
+            drawings.removeAll { $0.id == id }
+        }
+        do {
+            let held = try await store.conceptCard(card.id)
+            let query = ([ask, circle?.text ?? ""] + (circle?.parts.flatMap { [$0.question, $0.text] } ?? [])).joined(separator: " ")
+            let sources = await Self.sources(held.sourceIDs, about: query)
+            let drawn = try await Self.write(
+                cardTitle: card.title,
+                cardText: held.markdown,
+                ask: ask,
+                circle: circle,
+                sources: sources.excerpts
+            )
+            try Task.checkCancellation()
+            let description = ConceptBranchWriting.description(of: drawn, from: card.title, ask: ask)
+            let manifest = ConceptBranchWriting.manifest(from: card.id, title: card.title, ask: ask, circle: circle)
+            let saved = try await store.saveConceptCard(
+                title: drawn.title,
+                markdown: ConceptBranchWriting.textCopy(description: description, card: drawn, sourceTitles: sources.titles),
+                siteFiles: [
+                    SiteFile(path: SiteFilePath.entryFile, data: Data(ConceptBranchWriting.page(for: drawn).utf8)),
+                    SiteFile(path: ConceptCardManifest.fileName, data: manifest.encoded()),
+                ],
+                sourceIDs: held.sourceIDs
+            )
+            finish(Outcome(id: id, message: "Drew \u{201C}\(drawn.title)\u{201D}, a close-up of \u{201C}\(card.title)\u{201D}", cardID: saved.id), fades: true)
+        } catch {
+            let stopped = error is CancellationError || Task.isCancelled || (error as? URLError)?.code == .cancelled
+            finish(Outcome(id: id, message: stopped ? "Stopped drawing the new card" : "Could not draw the new card: \(error.localizedDescription)", cardID: nil),
+                   fades: stopped)
+        }
+    }
+
+    private func finish(_ outcome: Outcome, fades: Bool) {
+        outcomes.append(outcome)
+        guard fades else { return }
+        Task { [weak self] in
+            try? await Task.sleep(for: .seconds(12))
+            self?.dismiss(outcome.id)
+        }
+    }
+
+    /// A few passages of the first sources the card explains, the passages
+    /// most about the request, and every source's title for the card's text.
+    nonisolated static func sources(_ ids: [String], about query: String) async -> (excerpts: [ConceptBranchWriting.SourceExcerpt], titles: [String]) {
+        let held = await MobileCloudSourceCatalog.shared.currentSources(ids: ids)
+        var excerpts: [ConceptBranchWriting.SourceExcerpt] = []
+        for source in held.prefix(ConceptBranchWriting.sourceLimit) {
+            guard let text = try? await MobileCloudSourceTextStore.shared.loadSourceText(sourceID: source.id),
+                  !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            excerpts.append(ConceptBranchWriting.SourceExcerpt(title: source.title, text: ConceptBranchWriting.excerpt(of: text, about: query)))
+        }
+        return (excerpts, held.map(\.title))
+    }
+
+    // MARK: The writing call
+
+    private struct PictureRefused: Error {}
+
+    /// Long enough for a card's whole answer: the timeout is the gap between
+    /// bytes, and the router's keepalive comments fill a slow model's silence.
+    private nonisolated static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        configuration.timeoutIntervalForRequest = 180
+        return URLSession(configuration: configuration)
+    }()
+
+    /// The new card, written on the chat model. The card as the learner saw it
+    /// goes along; a model that does not read pictures refuses it, and is asked
+    /// again with the words alone.
+    nonisolated static func write(
+        cardTitle: String,
+        cardText: String,
+        ask: String,
+        circle: ConceptCircle?,
+        sources: [ConceptBranchWriting.SourceExcerpt]
+    ) async throws -> ConceptBranchWriting.Card {
+        guard ManagedAI.isSignedIn else { throw MobileConceptBranchError.notSignedIn }
+        let route = try await MobileModelPreferenceStore.shared.resolve(.chat)
+        var picture = circle?.picture
+        while true {
+            let user = ConceptBranchWriting.userMessage(
+                cardTitle: cardTitle,
+                cardText: cardText,
+                ask: ask,
+                circle: circle,
+                hasPicture: picture != nil,
+                sources: sources
+            )
+            do {
+                let answer = try await streamedAnswer(route: route, user: user, picture: picture)
+                return try ConceptBranchWriting.card(in: answer, fallbackTitle: ask)
+            } catch is PictureRefused {
+                picture = nil
+            }
+        }
+    }
+
+    private nonisolated static func streamedAnswer(route: ResolvedAITextRoute, user: String, picture: Data?) async throws -> String {
+        var request = try MobileOpenRouterChat.request(
+            route: route,
+            system: ConceptBranchWriting.systemPrompt,
+            messages: [(role: "user", content: user)],
+            maxTokens: ConceptBranchWriting.maxTokens,
+            stream: true,
+            imageJPEGData: picture
+        )
+        request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+        request.timeoutInterval = 180
+        let (bytes, response) = try await session.bytes(for: request)
+        guard let http = response as? HTTPURLResponse else {
+            throw MobileConceptBranchError.badResponse("The AI provider did not return an HTTP response.")
+        }
+        guard (200...299).contains(http.statusCode) else {
+            var body = ""
+            for try await line in bytes.sseLines {
+                body += line
+                if body.count > 4_000 { break }
+            }
+            if picture != nil, ConceptBranchWriting.refusesPicture(status: http.statusCode, body: body) { throw PictureRefused() }
+            // OpenRouter's data-policy refusals answer a switch in Settings; say so, as the Mac does.
+            if AIDataPolicy.isTrainingPolicyRefusal(body) {
+                throw MobileConceptBranchError.badResponse(
+                    AIDataPolicy.trainingRefusalExplanation(providerMessage: AIProviderErrorText.fromResponseBody(Data(body.utf8)))
+                )
+            }
+            if route.deniesDataCollection, AIDataPolicy.isDataPolicyRefusal(body) {
+                throw MobileConceptBranchError.badResponse(
+                    AIDataPolicy.refusalExplanation(providerMessage: AIProviderErrorText.fromResponseBody(Data(body.utf8)))
+                )
+            }
+            throw MobileConceptBranchError.badResponse("Drawing the new card failed (\(http.statusCode)): \(body.isEmpty ? "No response body." : body)")
+        }
+        var answer = MobileOpenRouterChat.StreamedAnswer()
+        var checkedModel = false
+        for try await line in bytes.sseLines {
+            try Task.checkCancellation()
+            answer.consume(line: line)
+            if !checkedModel, let served = answer.servedModel {
+                var identity = AIUsageReport.empty
+                identity.servedModel = served
+                try MobileOpenRouterChat.requireSelectedModel(report: identity, route: route)
+                checkedModel = true
+            }
+            if answer.isFinished { break }
+        }
+        if let providerError = answer.providerError {
+            if picture != nil, ConceptBranchWriting.refusesPicture(status: 400, body: providerError) { throw PictureRefused() }
+            throw MobileConceptBranchError.badResponse("Drawing the new card failed: \(providerError)")
+        }
+        // A stream that closed without its end mark was cut off.
+        guard answer.isFinished else { throw URLError(.networkConnectionLost) }
+        return answer.text
+    }
+}
+
+// MARK: - Circle
+
+/// Circle on the phone, as on the Mac: the card as a sheet to draw loops on
+/// with a finger, and a line on what the new card should show. The arrow
+/// starts the drawing in the background and closes the sheet; the screen
+/// below shows it with its Cancel.
+struct MobileConceptCircleScreen: View {
+    let card: ConceptReview.Card
+    @Environment(\.dismiss) private var dismiss
+    @Environment(MobileSpaceStore.self) private var spaceStore
+    @State private var page: MobileAnimationSiteStore.Page?
+    @State private var failure: String?
+    @State private var circle: ConceptCircle?
+    @State private var ask = ""
+    @State private var clearGeneration = 0
+
+    var body: some View {
+        NavigationStack {
+            VStack(spacing: 0) {
+                Group {
+                    if let page {
+                        MobileAnimationPageWebView(
+                            page: page,
+                            onCircle: { circle = $0 },
+                            circleClearGeneration: clearGeneration
+                        )
+                    } else if let failure {
+                        ContentUnavailableView("Concept Unavailable", systemImage: "play.rectangle", description: Text(failure))
+                    } else {
+                        ProgressView()
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                MobileConceptCircleComposer(
+                    ask: $ask,
+                    circle: circle,
+                    onClear: { clearGeneration += 1 },
+                    onSubmit: submit
+                )
+            }
+            .navigationTitle(card.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+        .task(id: card.id) {
+            do { page = try await MobileAnimationSiteStore.shared.page(forArtifactID: card.id, isAnimation: true) }
+            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+    }
+
+    private func submit() {
+        guard !ask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        MobileConceptBranchCoordinator.shared.draw(from: card, ask: ask, circle: circle, store: spaceStore)
+        dismiss()
+    }
+}
+
+/// What the learner types while circling, at the foot of the card, as the
+/// chat's composer: it does not take the keyboard by itself, so the whole card
+/// stays clear to draw on.
+struct MobileConceptCircleComposer: View {
+    @Binding var ask: String
+    let circle: ConceptCircle?
+    let onClear: () -> Void
+    let onSubmit: () -> Void
+
+    private var hasLoops: Bool { (circle?.loopCount ?? 0) > 0 }
+    private var canSubmit: Bool { !ask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "lasso")
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(hasLoops ? Color.orange : Color.secondary)
+                .accessibilityHidden(true)
+            TextField(hasLoops ? "What should the new card show?" : "Circle a part, or say what to draw", text: $ask)
+                .submitLabel(.send)
+                .onSubmit { if canSubmit { onSubmit() } }
+                .accessibilityIdentifier("concept.circle.ask")
+            if hasLoops {
+                Button("Clear", action: onClear)
+                    .font(.subheadline)
+                    .accessibilityHint("Takes away the loops")
+                    .accessibilityIdentifier("concept.circle.clear")
+            }
+            Button(action: onSubmit) {
+                Image(systemName: "arrow.up")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(Color(uiColor: .systemBackground))
+                    .frame(width: 32, height: 32)
+                    .background(Circle().fill(canSubmit ? Color.primary : Color.secondary.opacity(0.35)))
+            }
+            .buttonStyle(.plain)
+            .disabled(!canSubmit)
+            .accessibilityLabel("Draw the new card")
+            .accessibilityIdentifier("concept.circle.draw")
+        }
+        .padding(.leading, 16)
+        .padding(.trailing, 6)
+        .padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+}
+
+/// The cards being drawn and how the last ones ended, at the foot of a screen
+/// that shows cards: each drawing with its Cancel, each card drawn with Open.
+/// Nothing is drawn while there is neither.
+struct MobileConceptDrawingBanner: View {
+    /// Opens a card drawn; nil where none can be opened from here.
+    var open: ((String) -> Void)? = nil
+    /// Its margin at the sides: none where the screen already has one.
+    var inset: CGFloat = 12
+    private let coordinator = MobileConceptBranchCoordinator.shared
+
+    var body: some View {
+        if !coordinator.drawings.isEmpty || !coordinator.outcomes.isEmpty {
+            VStack(spacing: 6) {
+                ForEach(coordinator.drawings) { drawing in
+                    row {
+                        ProgressView()
+                            .controlSize(.small)
+                        Text("Drawing \u{201C}\(drawing.title)\u{201D}")
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        Button("Cancel") { coordinator.cancel(drawing.id) }
+                            .accessibilityIdentifier("concept.drawing.cancel")
+                    }
+                }
+                ForEach(coordinator.outcomes) { outcome in
+                    row {
+                        Image(systemName: outcome.cardID == nil ? "exclamationmark.circle" : "checkmark.circle")
+                            .foregroundStyle(outcome.cardID == nil ? Color.secondary : Color.orange)
+                            .accessibilityHidden(true)
+                        Text(outcome.message)
+                            .lineLimit(3)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if let cardID = outcome.cardID, let open {
+                            Button("Open") {
+                                coordinator.dismiss(outcome.id)
+                                open(cardID)
+                            }
+                            .accessibilityIdentifier("concept.drawing.open")
+                        }
+                        Button {
+                            coordinator.dismiss(outcome.id)
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Dismiss")
+                    }
+                }
+            }
+            .padding(.horizontal, inset)
+            .padding(.bottom, 6)
+            .animation(.default, value: coordinator.drawings)
+            .animation(.default, value: coordinator.outcomes)
+        }
+    }
+
+    private func row<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            content()
+        }
+        .font(.subheadline)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.regularMaterial))
+        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+    }
+}

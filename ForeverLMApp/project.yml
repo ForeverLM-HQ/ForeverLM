@@ -464,6 +464,12 @@ targets:
       - iOS/MobileSpaceExtras.swift
       - Shared/Models/NotebookTaskBoard.swift
       - Shared/Models/SpaceLists.swift
+      # A concept card's links under it and Circle: the Mac's link graph, its
+      # writing call and loop script (`ConceptBranchWriting`), and the phone's
+      # strip, drawing and circling screen.
+      - Shared/Models/ConceptLinks.swift
+      - Shared/Models/ConceptBranchWriting.swift
+      - iOS/MobileConceptBranching.swift
       # Space › Plan: the quarters of a year, each opening its plan Page.
       - iOS/MobilePlanList.swift
       - Shared/Models/PageSpaces.swift

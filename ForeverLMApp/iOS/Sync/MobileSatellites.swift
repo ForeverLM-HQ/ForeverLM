@@ -185,13 +185,14 @@ actor MobileSatellites {
 
     /// An Artifact's body, from the first copy the phone holds: its `linkedURL`, and its `body`
     /// satellite's bytes with the FileRef's hash as the revision (§3.5.15). Nil when the phone holds
-    /// no copy.
-    func artifactBody(_ artifactID: String) async throws -> (linkedURL: String?, bodyRevision: String?, package: Data?)? {
+    /// no copy. A body larger than `maxBytes` is left unfetched: its revision comes back without bytes.
+    func artifactBody(_ artifactID: String, maxBytes: Int64? = nil) async throws -> (linkedURL: String?, bodyRevision: String?, package: Data?)? {
         for zoneKey in try await zonesHolding(.artifact, id: artifactID) {
             guard let envelope = try await projection.envelope(.artifact, id: artifactID, zoneKey: zoneKey) else { continue }
             let linkedURL = envelope.fields["linkedURL"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
             guard let file = envelope.fields["body"].flatMap(FileRef.init(json:)),
                   let body = try await satellite(file, ownerZoneKey: zoneKey) else { return (linkedURL, nil, nil) }
+            if let maxBytes, let size = file.size, size > maxBytes { return (linkedURL, file.hash, nil) }
             return (linkedURL, file.hash, try await data(body))
         }
         return nil

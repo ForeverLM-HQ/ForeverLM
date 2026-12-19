@@ -18,7 +18,8 @@ enum MobileOpenRouterChat {
         messages: [(role: String, content: String)],
         maxTokens: Int,
         jsonMode: Bool = false,
-        stream: Bool = false
+        stream: Bool = false,
+        imageJPEGData: Data? = nil
     ) throws -> URLRequest {
         guard route.provider == "OpenRouter" else {
             throw MobileSourceChatError.badResponse("The selected AI provider \(route.provider) is unsupported.")
@@ -66,6 +67,23 @@ enum MobileOpenRouterChat {
                     "text": text,
                     "cache_control": ["type": "ephemeral"],
                 ] as [String: Any]]
+            }
+        }
+
+        // A picture goes with the last turn, after its words, in the image
+        // part OpenRouter reads for every model it fronts that reads pictures
+        // (the Mac's `AIService`); one that does not refuses the request.
+        if let imageJPEGData,
+           let last = payloadMessages.indices.last,
+           payloadMessages[last]["role"] as? String == "user" {
+            let image: [String: Any] = [
+                "type": "image_url",
+                "image_url": ["url": "data:image/jpeg;base64,\(imageJPEGData.base64EncodedString())"],
+            ]
+            if let text = payloadMessages[last]["content"] as? String {
+                payloadMessages[last]["content"] = [["type": "text", "text": text] as [String: Any], image]
+            } else if let parts = payloadMessages[last]["content"] as? [[String: Any]] {
+                payloadMessages[last]["content"] = parts + [image]
             }
         }
 

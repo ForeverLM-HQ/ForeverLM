@@ -386,6 +386,7 @@ struct MobileSpacePlaceList: View {
         }
         .fullScreenCover(item: $conceptReview) { review in
             MobileConceptReviewView(review: review)
+                .environment(store)
         }
         .sheet(isPresented: $makesIdeaList) {
             MobileSpaceNameSheet(title: "New Ideas List", name: SpaceList.Kind.ideas.newName) { name in

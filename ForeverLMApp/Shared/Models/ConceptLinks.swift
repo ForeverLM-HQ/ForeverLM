@@ -156,17 +156,3 @@ enum ConceptLinkGraph {
         }
     }
 }
-
-extension StorageService {
-    /// The links each card keeps, by card id: only the cards that keep a
-    /// concept.json with something in it.
-    func conceptManifests(of artifactIDs: [String]) -> [String: ConceptCardManifest] {
-        var manifests: [String: ConceptCardManifest] = [:]
-        for id in artifactIDs {
-            guard let data = try? readLocalSiteFile(artifactID: id, path: ConceptCardManifest.fileName),
-                  let manifest = ConceptCardManifest.decoded(data), !manifest.isEmpty else { continue }
-            manifests[id] = manifest
-        }
-        return manifests
-    }
-}

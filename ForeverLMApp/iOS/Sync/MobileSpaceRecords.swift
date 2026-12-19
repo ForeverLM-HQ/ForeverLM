@@ -280,6 +280,28 @@ extension MobileWrite {
         try write(patch, in: Self.libraryKey)
     }
 
+    /// A new concept card of the learner's own, as the Mac's `save_animation` keeps one: an animation
+    /// whose site is its body package's files, served at `foreverlm-site://<id>/`, its text copy the
+    /// package's Markdown, about `sourceIDs`. A Mac fetches the body and lays its files out as its own.
+    mutating func createConceptCard(_ id: String, title: String, body: FileRef, markdown: String, sourceIDs: [String]) throws {
+        var patch = RecordPatch(.artifact, id: id)
+        patch.changes["kind"] = .value(.string("animation"))
+        patch.changes["title"] = .value(.string(title))
+        patch.changes["linkedURL"] = .value(.string("\(LocalSiteServing.scheme)://\(id.lowercased())/"))
+        if !sourceIDs.isEmpty {
+            patch.changes["sourceIDs"] = .elements(Dictionary(sourceIDs.map { ($0, SyncJSON.bool(true)) }, uniquingKeysWith: { first, _ in first }))
+        }
+        patch.changes["body"] = .value(body.value)
+        patch.changes["bodyFormat"] = .value(.string(MobileSpaceBody.packageFormat))
+        let preview = MobileSpaceBody.preview(markdown)
+        if preview != .null { patch.changes["preview"] = .value(preview) }
+        patch.changes["isDraft"] = .value(.bool(false))
+        patch.changes["status"] = .value(.string("active"))
+        patch.changes["madeBy"] = .value(MadeBy(route: "ios", device: deviceID, at: milliseconds).value)
+        patch.changes["createdAt"] = .value(SyncJSON(milliseconds))
+        try write(patch, in: Self.libraryKey)
+    }
+
     /// A page's new body, written only while the record still holds the revision the editor opened
     /// (`expectedRevision`, nil for a page that had none), as the web's `writeArtifact` refuses a save
     /// over a body that changed meanwhile: the sync keeps the server's body on a conflict

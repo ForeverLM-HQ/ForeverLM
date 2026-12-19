@@ -61,25 +61,56 @@ struct MobileSpaceItemScreen: View {
     }
 }
 
+/// A site or a concept card from the Space. A card shows the cards it is linked
+/// to under it, each opening on the stack, and offers Circle.
 private struct MobileSpaceLocalSiteScreen: View {
     let item: MobileSpacePage
+    @Environment(MobileSpaceStore.self) private var store
+    @Environment(\.spaceNavigation) private var navigation
     @State private var page: MobileAnimationSiteStore.Page?
     @State private var failure: String?
+    @State private var circling: ConceptReview.Card?
+
+    private var isAnimation: Bool { item.spaceKind == .animation }
 
     var body: some View {
         Group {
-            if let page {
+            if let page, isAnimation {
+                VStack(spacing: 0) {
+                    MobileAnimationPageWebView(page: page)
+                    MobileConceptLinkStrip(cardID: item.id) { navigation.openPage($0) }
+                        .padding(.vertical, 8)
+                }
+            } else if let page {
                 MobileAnimationPageWebView(page: page)
             } else if let failure {
-                let isAnimation = item.spaceKind == .animation
                 ContentUnavailableView(isAnimation ? "Concept Unavailable" : "Site Unavailable",
                                        systemImage: isAnimation ? "play.rectangle" : "globe", description: Text(failure))
             } else {
                 ProgressView()
             }
         }
+        .safeAreaInset(edge: .bottom) {
+            if isAnimation { MobileConceptDrawingBanner(open: { navigation.openPage($0) }) }
+        }
         .navigationTitle(MobileSpacePageTitle.display(item))
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if isAnimation, page != nil {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button {
+                        circling = ConceptReview.Card(id: item.id, title: MobileSpacePageTitle.display(item))
+                    } label: {
+                        Label("Circle", systemImage: "lasso")
+                    }
+                    .accessibilityIdentifier("concept.circle")
+                }
+            }
+        }
+        .fullScreenCover(item: $circling) { card in
+            MobileConceptCircleScreen(card: card)
+                .environment(store)
+        }
         .task(id: item.bodyRevision) {
             do { page = try await MobileAnimationSiteStore.shared.page(forArtifactID: item.id, isAnimation: item.spaceKind == .animation) }
             catch { if !Task.isCancelled { failure = error.localizedDescription } }
@@ -416,12 +447,22 @@ private struct MobileSpaceIdeaSheet: View {
 /// learner pictures the card, Show reveals it, Not Yet brings it round again.
 struct MobileConceptReviewView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(MobileSpaceStore.self) private var spaceStore
     let review: ConceptReview
 
     @State private var index = 0
     @State private var queue: [ConceptReview.Card] = []
     @State private var revealed = false
     @State private var held = 0
+    /// One by One's cards: the review's, and any card opened from a link or
+    /// drawn here that it did not hold, put after the card shown.
+    @State private var lookCards: [ConceptReview.Card]
+    @State private var circling: ConceptReview.Card?
+
+    init(review: ConceptReview) {
+        self.review = review
+        _lookCards = State(initialValue: review.cards)
+    }
 
     static func cards(in pages: [MobileSpacePage]) -> [ConceptReview.Card] {
         pages
@@ -441,6 +482,9 @@ struct MobileConceptReviewView: View {
             }
             .navigationTitle(review.mode == .look ? "Concepts" : ConceptReview.title(review.mode))
             .navigationBarTitleDisplayMode(.inline)
+            .safeAreaInset(edge: .bottom) {
+                MobileConceptDrawingBanner(open: review.mode == .look ? { show($0) } : nil)
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
@@ -448,16 +492,44 @@ struct MobileConceptReviewView: View {
                 ToolbarItem(placement: .primaryAction) {
                     Text(progress).foregroundStyle(.secondary).monospacedDigit()
                 }
+                if review.mode == .look, lookCards.indices.contains(index) {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button {
+                            circling = lookCards[index]
+                        } label: {
+                            Label("Circle", systemImage: "lasso")
+                        }
+                        .accessibilityIdentifier("concept.circle")
+                    }
+                }
             }
+        }
+        .fullScreenCover(item: $circling) { card in
+            MobileConceptCircleScreen(card: card)
+                .environment(spaceStore)
         }
         .onAppear { queue = review.cards }
     }
 
     private var progress: String {
         switch review.mode {
-        case .look, .quiz: return "\(min(index + 1, review.cards.count)) of \(review.cards.count)"
+        case .look: return "\(min(index + 1, lookCards.count)) of \(lookCards.count)"
+        case .quiz: return "\(min(index + 1, review.cards.count)) of \(review.cards.count)"
         case .recall: return "\(held) of \(review.cards.count)"
         }
+    }
+
+    /// One by One turns to `cardID`: a card it holds, or one it does not
+    /// (drawn just now), put after the card shown.
+    private func show(_ cardID: String) {
+        if let offset = lookCards.firstIndex(where: { $0.id == cardID }) {
+            withAnimation { index = offset }
+            return
+        }
+        guard let card = Self.cards(in: spaceStore.pages).first(where: { $0.id == cardID }) else { return }
+        let position = lookCards.isEmpty ? 0 : min(index + 1, lookCards.count)
+        lookCards.insert(card, at: position)
+        withAnimation { index = position }
     }
 
     /// One card at a time with every part it marks covered; the page asks
@@ -494,9 +566,10 @@ struct MobileConceptReviewView: View {
 
     private var look: some View {
         TabView(selection: $index) {
-            ForEach(Array(review.cards.enumerated()), id: \.element.id) { offset, card in
+            ForEach(Array(lookCards.enumerated()), id: \.element.id) { offset, card in
                 VStack(spacing: 8) {
                     MobileConceptCardPage(cardID: card.id)
+                    MobileConceptLinkStrip(cardID: card.id) { show($0) }
                     Text(card.title)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
@@ -585,8 +658,10 @@ private struct MobileConceptCardPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: cardID) {
-            do { page = try await MobileAnimationSiteStore.shared.page(forArtifactID: cardID, isAnimation: true) }
-            catch { if !Task.isCancelled { failure = error.localizedDescription } }
+            do {
+                page = try await MobileAnimationSiteStore.shared.page(forArtifactID: cardID, isAnimation: true)
+                MobileConceptLinkStore.shared.shown(cardID)
+            } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }
 
@@ -665,9 +740,14 @@ struct MobileHomeConceptStrip: View {
                         }
                     }
                 }
+                MobileConceptDrawingBanner(open: { id in
+                    guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
+                    review = ConceptReview(cards: Array(cards[index...] + cards[..<index]), mode: .look)
+                }, inset: 0)
             }
             .fullScreenCover(item: $review) { review in
                 MobileConceptReviewView(review: review)
+                    .environment(spaceStore)
             }
             .accessibilityIdentifier("home.concepts")
         }

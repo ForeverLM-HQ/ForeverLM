@@ -68,6 +68,31 @@ actor MobileAnimationSiteStore {
         }
     }
 
+    /// A concept card's links (`ConceptCardManifest`, its `concept.json`),
+    /// read from its unpacked files, and whether those files are the card's
+    /// at `revision` (nil: the card has no body to read). A card this phone
+    /// does not hold at `revision` is fetched and unpacked first, so opening
+    /// it later costs nothing more; a package over `maxBytes` (a video card)
+    /// is not fetched for its links, which are then whatever an earlier
+    /// unpacking left, not current until the card is opened. The manifest is
+    /// nil for a card that keeps no links.
+    func conceptManifest(forArtifactID id: String, revision: String?, maxBytes: Int64) async throws -> (manifest: ConceptCardManifest?, current: Bool) {
+        let directory = Self.siteDirectory(artifactID: id)
+        let marker = directory.appendingPathComponent(Self.revisionFile)
+        var held = try? String(contentsOf: marker, encoding: .utf8)
+        if let revision, held != revision {
+            guard let satellites = await MobileSatellites.current(),
+                  let body = try await satellites.artifactBody(id, maxBytes: maxBytes) else { return (nil, false) }
+            if body.package != nil || held != nil {
+                try unpackIfNeeded(artifactID: id, revision: body.bodyRevision, package: body.package)
+            }
+            held = try? String(contentsOf: marker, encoding: .utf8)
+        }
+        let file = directory.appendingPathComponent(ConceptCardManifest.fileName)
+        let manifest = ConceptCardManifest.decoded(try? Data(contentsOf: file)).flatMap { $0.isEmpty ? nil : $0 }
+        return (manifest, revision == nil || held == revision)
+    }
+
     /// The animation's address, once its record is fetched and its files
     /// unpacked here when this phone does not hold its current revision.
     private func siteAddress(animationID: String) async throws -> URL {
@@ -240,8 +265,18 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
     /// heard as the Mac hears them (`LocalSiteServing.recallBridgeScript`),
     /// and ForeverLM's recall mode drawn over it (`recallQuizScript`).
     var onRecall: ((String, String, SiteRecallGrade) -> Void)? = nil
+    /// Set while the learner circles part of a concept card: the page is a
+    /// sheet to draw loops on with a finger (`ConceptCircleScript`), and each
+    /// loop closed reports what the loops enclose, with a picture of the card
+    /// as it then looks.
+    var onCircle: ((ConceptCircle) -> Void)? = nil
+    /// Moved on to take the loops away.
+    var circleClearGeneration = 0
 
     private static let recallContentWorld = WKContentWorld.world(name: "ForeverLMConceptRecall")
+    /// Circle's own world, as on the Mac: the page cannot reach its handler.
+    private static let circleContentWorld = WKContentWorld.world(name: "ForeverLMConceptCircle")
+    private static let circleMessageName = "foreverlmConceptCircle"
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -269,6 +304,21 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
                 WKUserScript(source: LocalSiteServing.recallQuizScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
             )
         }
+        context.coordinator.onCircle = onCircle
+        context.coordinator.appliedCircleClear = circleClearGeneration
+        if onCircle != nil {
+            let controller = configuration.userContentController
+            controller.addUserScript(WKUserScript(
+                source: ConceptCircleScript.source(messageName: Self.circleMessageName),
+                injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.circleContentWorld
+            ))
+            // The sheet is up as soon as the page is: the screen is for drawing.
+            controller.addUserScript(WKUserScript(
+                source: "window.__foreverlmSiteCircle && window.__foreverlmSiteCircle(true);",
+                injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.circleContentWorld
+            ))
+            controller.add(context.coordinator, contentWorld: Self.circleContentWorld, name: Self.circleMessageName)
+        }
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
@@ -281,11 +331,20 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.onRecall = onRecall
+        context.coordinator.onCircle = onCircle
+        if onCircle != nil, context.coordinator.appliedCircleClear != circleClearGeneration {
+            context.coordinator.appliedCircleClear = circleClearGeneration
+            webView.evaluateJavaScript(
+                "window.__foreverlmSiteCircleClear && window.__foreverlmSiteCircleClear();",
+                in: nil, in: Self.circleContentWorld, completionHandler: nil
+            )
+        }
         load(into: webView, coordinator: context.coordinator)
     }
 
     static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
         webView.configuration.userContentController.removeScriptMessageHandler(forName: LocalSiteServing.recallMessageName, contentWorld: recallContentWorld)
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: circleMessageName, contentWorld: circleContentWorld)
     }
 
     private func load(into webView: WKWebView, coordinator: Coordinator) {
@@ -302,13 +361,63 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
         var loaded: MobileAnimationSiteStore.Page?
         var home: URL?
         var onRecall: ((String, String, SiteRecallGrade) -> Void)?
+        var onCircle: ((ConceptCircle) -> Void)?
+        var appliedCircleClear = 0
+        private var reports = 0
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == MobileAnimationPageWebView.circleMessageName {
+                guard let body = message.body as? [String: Any], body["type"] as? String == "circleDrawn",
+                      let webView = message.webView else { return }
+                report(ConceptCircle(payload: body), in: webView)
+                return
+            }
             guard message.name == LocalSiteServing.recallMessageName,
                   let body = message.body as? [String: Any],
                   let page = body["page"] as? String, let figure = body["figure"] as? String,
                   let grade = (body["grade"] as? String).flatMap(SiteRecallGrade.init(rawValue:)) else { return }
             onRecall?(page, figure, grade)
+        }
+
+        /// A card opened to circle reports at once, with no loops: the card as
+        /// it looks goes with a request that circles nothing, as on the Mac.
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard onCircle != nil else { return }
+            report(ConceptCircle(), in: webView)
+        }
+
+        /// What the loops enclose, with the card as it now looks, the loops
+        /// on it: the picture a model that reads pictures is shown.
+        private func report(_ circle: ConceptCircle, in webView: WKWebView) {
+            reports += 1
+            let report = reports
+            let configuration = WKSnapshotConfiguration()
+            configuration.afterScreenUpdates = true
+            webView.takeSnapshot(with: configuration) { [weak self] image, _ in
+                // A loop drawn while an earlier picture was taken wins.
+                guard let self, report == self.reports else { return }
+                var circle = circle
+                circle.picture = image.flatMap(Self.jpeg)
+                self.onCircle?(circle)
+            }
+        }
+
+        /// The picture as JPEG, at most 1600 pixels on its longer side.
+        static func jpeg(_ image: UIImage) -> Data? {
+            let width = image.size.width * image.scale
+            let height = image.size.height * image.scale
+            guard width > 0, height > 0 else { return nil }
+            let factor = min(1, 1_600 / max(width, height))
+            let size = CGSize(width: (width * factor).rounded(), height: (height * factor).rounded())
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            format.opaque = true
+            let drawn = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                UIColor.white.setFill()
+                context.fill(CGRect(origin: .zero, size: size))
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+            return drawn.jpegData(compressionQuality: 0.82)
         }
 
         func webView(
