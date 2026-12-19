@@ -889,11 +889,12 @@ struct StudioNavigationRail: View {
         }
     }
 
-    /// Home, Codex's first icon, which stands where the + was on the
-    /// strip: a blank chat with Home's sidebar beside it, New chat, the
-    /// notebooks and every chat. In a window holding a notebook it leaves the
-    /// notebook first (`requestBlankReviewChat`), and the notebook's row
-    /// brings it back. Lit while the window is on Home, the sidebar showing.
+    /// Home, Codex's first icon: Prof's page for today, with Home's sidebar
+    /// beside it, New chat, the notebooks and every chat (product owner,
+    /// 2026-12-19: "can it be the prof page as the main page?"). A blank
+    /// chat is New chat's. In a window holding a notebook it leaves the
+    /// notebook first (`requestProf`), and the notebook's row brings it
+    /// back. Lit while the window is on Home, the sidebar showing.
     private func homeButton() -> some View {
         RailButtonRow(
             title: StudioRailItem.home.title,
@@ -903,11 +904,11 @@ struct StudioNavigationRail: View {
             openBeside: {
                 vm.inWindow(windowState) {
                     vm.openCenterTabBeside(.chat)
-                    vm.requestBlankReviewChat()
+                    vm.requestProf(in: windowState)
                 }
             },
             otherWindowDestination: .newChat,
-            help: "Home: a new chat, with your notebooks and chats beside it",
+            help: "Home: Prof's page for today, with your notebooks and chats beside it",
             identifier: "studio.navigation.home",
             isCompact: true
         ) {
@@ -915,7 +916,7 @@ struct StudioNavigationRail: View {
             // --predicate 'category == "HomeClick"'`): whether the click
             // arrived, in which window, and whether Chat came to the front.
             let before = Self.isChatVisible(in: windowState)
-            vm.inWindow(windowState) { vm.requestBlankReviewChat() }
+            vm.inWindow(windowState) { vm.requestProf(in: windowState) }
             Self.homeClickLogger.notice("""
                 Home click window=\(windowState.id.uuidString, privacy: .public) \
                 chatVisibleBefore=\(before, privacy: .public) \
