@@ -52,10 +52,9 @@ enum LocalSiteServing {
     // MARK: Recall: a page's grades reach the learner's memory
 
     /// The query a page is opened with when Memory's Review sends the learner
-    /// to it: `?recall=<id>,<id>`, the figures due today. ForeverLM draws
-    /// nothing over the page (the product owner, 2026-12-08: "Not sure you
-    /// have to like block and unblock certain visual things in the app"); a
-    /// page with its own recall mode reads the list and hides those figures.
+    /// to it: `?recall=<id>,<id>`, the figures due today. ForeverLM's own
+    /// recall mode covers them (`recallQuizScript`); a page with its own
+    /// reads the list and hides those figures itself.
     static let recallQueryName = "recall"
 
     /// The script message a grade arrives on, in its own content world.
@@ -85,6 +84,203 @@ enum LocalSiteServing {
       });
     })();
     """
+
+    /// The `recall` value that asks for every figure the page marks, in page
+    /// order: a concept card's Quiz (`ConceptReview.Mode.quiz`).
+    static let recallEveryFigure = "*"
+
+    /// `url` asking for every marked figure: `?recall=*`.
+    static func quizURL(_ url: URL) -> URL {
+        guard var components = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        components.queryItems = [URLQueryItem(name: recallQueryName, value: recallEveryFigure)]
+        return components.url ?? url
+    }
+
+    /// ForeverLM's own recall mode, run at document end, main frame, in the
+    /// page's world, wherever a page's grades are heard
+    /// (`recallBridgeScript`), on the Mac and the iPhone alike (product
+    /// owner, 2026-12-18: "how can you implement questions and active recall
+    /// for me as part of that image? perhaps hiding parts of the image;
+    /// unhiding step by step"). Only when the address asks for figures
+    /// (`?recall=<id>,<id>`, or `*` for all of them):
+    ///
+    /// - the page's opening question, `data-recall-intro` on `html` or
+    ///   `body`, comes first, with Start;
+    /// - every figure asked for is covered by a numbered patch drawn over it
+    ///   (the element itself hidden, its space kept), and asked in turn with
+    ///   its `data-recall` question;
+    /// - Show, Space or a tap on the patch uncovers it; Missed, Partly and
+    ///   Got It (1, 2, 3) post the grade as a page would
+    ///   (`recallMessageKey`), so the bridge schedules that figure alone.
+    ///
+    /// A page with a recall mode of its own keeps it: one marked
+    /// `data-recall-mode="page"` on `html` or `body`, or one that has
+    /// already hidden the figures its address names once it has loaded.
+    static let recallQuizScript = #"""
+    (function () {
+      var asked = new URLSearchParams(location.search).get('\#(recallQueryName)');
+      if (!asked) return;
+      var ID = /^[A-Za-z0-9_-]{1,64}$/;
+      var root = document.documentElement;
+      function attr(name) {
+        var b = document.body;
+        return root.getAttribute(name) || (b && b.getAttribute(name)) || '';
+      }
+      function find(id) { return document.getElementById(id) || document.querySelector('[data-recall-id="' + id + '"]'); }
+      function figures() {
+        var out = [], seen = {};
+        if (asked === '\#(recallEveryFigure)') {
+          document.querySelectorAll('[data-recall]').forEach(function (el) {
+            var id = el.id || el.getAttribute('data-recall-id');
+            if (!id || !ID.test(id) || seen[id]) return;
+            seen[id] = true;
+            out.push({ id: id, el: el });
+          });
+          return out;
+        }
+        asked.split(',').forEach(function (id) {
+          if (!ID.test(id) || seen[id]) return;
+          var el = find(id);
+          if (!el) return;
+          seen[id] = true;
+          out.push({ id: id, el: el });
+        });
+        return out;
+      }
+      function hiddenByPage(el) {
+        if (!el.getClientRects().length) return true;
+        for (var n = el; n && n.nodeType === 1; n = n.parentElement) {
+          var s = getComputedStyle(n);
+          if (s.visibility === 'hidden' || s.display === 'none' || parseFloat(s.opacity) === 0) return true;
+        }
+        return false;
+      }
+      function make(tag, cls, text) {
+        var el = document.createElement(tag);
+        if (cls) el.className = cls;
+        if (text != null) el.textContent = text;
+        return el;
+      }
+      function start() {
+        if (attr('data-recall-mode') === 'page' || !document.body) return;
+        var list = figures();
+        if (asked !== '\#(recallEveryFigure)' && list.some(function (f) { return hiddenByPage(f.el); })) return;
+        var style = make('style');
+        style.textContent = [
+          '.flmq-cover{position:fixed;z-index:2147483600;box-sizing:border-box;border-radius:10px;background:#2c2c30;color:#fff;display:flex;align-items:center;justify-content:center;font:600 15px -apple-system,BlinkMacSystemFont,sans-serif;cursor:pointer;transition:opacity .2s}',
+          '.flmq-cover.flmq-now{outline:3px solid #fff;box-shadow:0 0 0 6px rgba(10,132,255,.55)}',
+          '.flmq-panel{position:fixed;z-index:2147483601;left:50%;bottom:14px;transform:translateX(-50%);width:min(560px,calc(100% - 24px));box-sizing:border-box;padding:14px 16px;border-radius:16px;background:rgba(28,28,30,.96);color:#fff;font:15px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.3)}',
+          '.flmq-step{font-size:12px;opacity:.65;margin-bottom:4px}',
+          '.flmq-q{font-size:17px;font-weight:600;margin-bottom:12px}',
+          '.flmq-row{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}',
+          '.flmq-row button{font:600 14px -apple-system,BlinkMacSystemFont,sans-serif;border:0;border-radius:999px;padding:8px 16px;background:rgba(255,255,255,.14);color:#fff;cursor:pointer}',
+          '.flmq-row button.flmq-main{background:#fff;color:#000}'
+        ].join('');
+        document.head ? document.head.appendChild(style) : root.appendChild(style);
+        var panel = make('div', 'flmq-panel');
+        panel.setAttribute('role', 'dialog');
+        document.body.appendChild(panel);
+        if (!list.length) {
+          if (asked === '\#(recallEveryFigure)') {
+            panel.appendChild(make('div', 'flmq-q', 'This concept has no quiz yet.'));
+            setTimeout(function () { panel.remove(); }, 2500);
+          } else {
+            panel.remove();
+          }
+          return;
+        }
+        var covers = list.map(function (f, i) {
+          var c = make('div', 'flmq-cover', String(i + 1));
+          c.setAttribute('aria-hidden', 'true');
+          c.addEventListener('click', function () { if (i === at && !shown) show(); });
+          document.body.appendChild(c);
+          f.before = f.el.style.getPropertyValue('visibility');
+          f.el.style.setProperty('visibility', 'hidden', 'important');
+          return c;
+        });
+        var at = -1, shown = false, got = 0, keys = null;
+        function place() {
+          list.forEach(function (f, i) {
+            var c = covers[i];
+            if (!c.isConnected) return;
+            var r = f.el.getBoundingClientRect();
+            c.style.left = (r.left - 3) + 'px';
+            c.style.top = (r.top - 3) + 'px';
+            c.style.width = (r.width + 6) + 'px';
+            c.style.height = (r.height + 6) + 'px';
+            c.style.display = r.width > 0 && r.height > 0 ? 'flex' : 'none';
+            c.classList.toggle('flmq-now', i === at && !shown);
+          });
+          requestAnimationFrame(place);
+        }
+        requestAnimationFrame(place);
+        function uncover(i) {
+          var f = list[i];
+          if (f.before) f.el.style.setProperty('visibility', f.before); else f.el.style.removeProperty('visibility');
+          covers[i].remove();
+        }
+        function render(step, question, buttons) {
+          panel.textContent = '';
+          if (step) panel.appendChild(make('div', 'flmq-step', step));
+          panel.appendChild(make('div', 'flmq-q', question));
+          var row = make('div', 'flmq-row');
+          keys = {};
+          buttons.forEach(function (b) {
+            var button = make('button', b.main ? 'flmq-main' : '', b.title);
+            button.addEventListener('click', b.run);
+            row.appendChild(button);
+            (b.keys || []).forEach(function (k) { keys[k] = b.run; });
+          });
+          panel.appendChild(row);
+        }
+        function question(f) {
+          var q = (f.el.getAttribute('data-recall') || '').replace(/\s+/g, ' ').trim();
+          return q || 'What is hidden here?';
+        }
+        function ask(i) {
+          at = i;
+          shown = false;
+          if (i >= list.length) {
+            render('Done', got + ' of ' + list.length + ' got', [{ title: 'Close', main: true, keys: [' ', 'Enter'], run: function () { panel.remove(); keys = null; } }]);
+            return;
+          }
+          try { list[i].el.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+          render('Part ' + (i + 1) + ' of ' + list.length, question(list[i]), [{ title: 'Show', main: true, keys: [' ', 'Enter'], run: show }]);
+        }
+        function show() {
+          shown = true;
+          uncover(at);
+          render('Part ' + (at + 1) + ' of ' + list.length, question(list[at]), [
+            { title: 'Missed', keys: ['1'], run: function () { grade('missed'); } },
+            { title: 'Partly', keys: ['2'], run: function () { grade('partly'); } },
+            { title: 'Got It', main: true, keys: ['3'], run: function () { grade('got'); } }
+          ]);
+        }
+        function grade(g) {
+          if (g === 'got') got += 1;
+          window.postMessage({ \#(recallMessageKey): { figure: list[at].id, grade: g } }, '*');
+          ask(at + 1);
+        }
+        document.addEventListener('keydown', function (event) {
+          if (!keys || event.metaKey || event.ctrlKey || event.altKey) return;
+          var t = event.target;
+          if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;
+          var run = keys[event.key];
+          if (!run) return;
+          event.preventDefault();
+          run();
+        }, true);
+        var intro = attr('data-recall-intro').replace(/\s+/g, ' ').trim();
+        if (intro) {
+          render('Picture it first', intro, [{ title: 'Start', main: true, keys: [' ', 'Enter'], run: function () { ask(0); } }]);
+        } else {
+          ask(0);
+        }
+      }
+      function later() { setTimeout(start, 350); }
+      if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
+    })();
+    """#
 
     /// Run at document end in a card's player, Mac and iPhone. When the
     /// address names a figure, the page shows that element alone: every

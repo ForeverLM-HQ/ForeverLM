@@ -269,8 +269,20 @@ struct SpaceLists: Equatable, Sendable {
 /// One looks at each in turn; Picture It First shows the title, the learner
 /// pictures the card, then reveals it (product owner, 2026-12-18: "they can be
 /// just reviewed one by one but they can also be reviewed in flashcard mode").
+/// Quiz opens each card with every part it marks for recall covered, asks
+/// each part's question and uncovers it on a tap, each grade scheduling that
+/// part (`LocalSiteServing.recallQuizScript`, `SiteRecallState`).
 struct ConceptReview: Identifiable {
-    enum Mode { case look, recall }
+    enum Mode { case look, recall, quiz }
+
+    /// The menu title each mode is offered under.
+    static func title(_ mode: Mode) -> String {
+        switch mode {
+        case .look: return "One by One"
+        case .recall: return "Picture It First"
+        case .quiz: return "Quiz"
+        }
+    }
     struct Card: Equatable, Identifiable { let id: String; let title: String }
 
     let id = UUID()

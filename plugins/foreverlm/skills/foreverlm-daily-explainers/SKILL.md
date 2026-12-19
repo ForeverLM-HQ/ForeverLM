@@ -7,8 +7,10 @@ description: Make the day's concept cards (one idea as one picture) for what cam
 
 Every morning the learner wants the new sources in their library made visual first: a few concept
 cards for each, every card one idea as one picture they take in and can then see in their head,
-animated where something moves, with words only as labels. Concept cards are not flashcards; the
-learner looks through them one by one under Concepts, or pictures each from its title first. This client draws them, on its own model and
+animated where something moves, with words only as labels. Each card carries a short quiz:
+ForeverLM covers the parts the card marks, asks each part's question and uncovers it on a tap,
+and schedules each part from the learner's grade. The learner sees the cards on Home and under
+Concepts, one by one, picturing each from its title first, or as a Quiz. This client draws them, on its own model and
 the learner's own plan, not ForeverLM's AI credit. ForeverLM keeps them, lists them in Prof's
 morning, and asks the learner for a thumb on each. The thumbs, notes and asked-for changes come
 back to the next run, which keeps the learner's taste up to date.
@@ -19,8 +21,9 @@ back to the next run, which keeps the learner's taste up to date.
    so every client makes the explainers the same way.
 3. Read `taste` and `feedback` before drawing anything. The taste is what the learner said they
    like, and it outranks everything else, these steps included.
-4. For each source whose `needs_explainer` is true, read it, pick its ideas, draw each and save it with
-   `save_animation`, as the instructions say. Never call ForeverLM's paid generation tools for this.
+4. For each source whose `needs_explainer` is true, read it, pick its ideas, draw each, mark its 2–5
+   quiz parts (an id and `data-recall` question on each, or `picture_parts` for a lone picture) and
+   save it with `save_animation` and its `quiz_intro`, as the instructions say. Never call ForeverLM's paid generation tools for this.
 5. When there is feedback the taste has not taken in yet (`unfolded_feedback` above zero), rewrite
    the taste with `set_memory_review_settings` `explainer_taste`.
 6. End with a short list of what you made, linked as the instructions show.

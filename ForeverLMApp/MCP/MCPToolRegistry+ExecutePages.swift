@@ -186,7 +186,9 @@ extension MCPToolRegistry {
                 replaceAll: arguments["replace_all"] as? Bool ?? false,
                 homeNotebookID: arguments["home_notebook_id"] as? String,
                 notebookIDs: arguments["notebook_ids"] as? [String] ?? [],
-                changeNote: arguments["change_note"] as? String
+                changeNote: arguments["change_note"] as? String,
+                quizIntro: arguments["quiz_intro"] as? String,
+                pictureParts: arguments["picture_parts"] as? [Any]
             )
         case "list_animations":
             return try await store.listAnimations(

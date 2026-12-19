@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 
 /// Shared by the phone's stack and iPad's split view.
@@ -435,9 +436,10 @@ struct MobileConceptReviewView: View {
                 switch review.mode {
                 case .look: look
                 case .recall: recall
+                case .quiz: quiz
                 }
             }
-            .navigationTitle(review.mode == .look ? "Concepts" : "Picture It First")
+            .navigationTitle(review.mode == .look ? "Concepts" : ConceptReview.title(review.mode))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -453,8 +455,40 @@ struct MobileConceptReviewView: View {
 
     private var progress: String {
         switch review.mode {
-        case .look: return "\(min(index + 1, review.cards.count)) of \(review.cards.count)"
+        case .look, .quiz: return "\(min(index + 1, review.cards.count)) of \(review.cards.count)"
         case .recall: return "\(held) of \(review.cards.count)"
+        }
+    }
+
+    /// One card at a time with every part it marks covered; the page asks
+    /// each part's question and uncovers it on a tap, and each grade
+    /// schedules that part. Previous and Next rather than a swipe, so the
+    /// page's own taps stay the page's.
+    @ViewBuilder
+    private var quiz: some View {
+        if review.cards.indices.contains(index) {
+            let card = review.cards[index]
+            VStack(spacing: 8) {
+                MobileConceptCardPage(cardID: card.id, quiz: true)
+                    .id(card.id)
+                HStack {
+                    Button("Previous") { index -= 1 }
+                        .disabled(index == 0)
+                    Spacer()
+                    Text(card.title)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                    Spacer()
+                    Button(index + 1 < review.cards.count ? "Next" : "Finish") {
+                        if index + 1 < review.cards.count { index += 1 } else { dismiss() }
+                    }
+                }
+                .padding(.horizontal)
+                .padding(.bottom, 12)
+            }
+        } else {
+            ContentUnavailableView("No concepts yet", systemImage: "rectangle.stack")
         }
     }
 
@@ -529,12 +563,19 @@ struct MobileConceptReviewView: View {
 /// One concept card's page, read from the synced animation as its Space row opens it.
 private struct MobileConceptCardPage: View {
     let cardID: String
+    /// Opens the page with every marked part covered (`?recall=*`), each grade
+    /// recorded in the concept's synced schedule.
+    var quiz = false
     @State private var page: MobileAnimationSiteStore.Page?
     @State private var failure: String?
 
     var body: some View {
         Group {
-            if let page {
+            if let page, quiz, case .local(let url) = page {
+                MobileAnimationPageWebView(page: .local(LocalSiteServing.quizURL(url)), onRecall: { [cardID] pagePath, figure, grade in
+                    Task { await Self.record(artifactID: cardID, page: pagePath, figureID: figure, grade: grade) }
+                })
+            } else if let page {
                 MobileAnimationPageWebView(page: page)
             } else if let failure {
                 ContentUnavailableView("Concept Unavailable", systemImage: "play.rectangle", description: Text(failure))
@@ -547,6 +588,32 @@ private struct MobileConceptCardPage: View {
             do { page = try await MobileAnimationSiteStore.shared.page(forArtifactID: cardID, isAnimation: true) }
             catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
+    }
+
+    /// One part's grade, written to the concept's synced row
+    /// (`site.recall.<artifactID>`), the row the Mac schedules from; graded in
+    /// order, so two grades in quick succession both land.
+    @MainActor private static var writes: Task<Void, Never>?
+
+    @MainActor
+    static func record(artifactID: String, page: String, figureID: String, grade: SiteRecallGrade) async {
+        guard LocalSiteServing.isFigureID(figureID), let page = SiteFilePath.normalize(page) else { return }
+        let previous = writes
+        let task = Task {
+            await previous?.value
+            let name = Prefs.Families.siteRecall.key(artifactID).name
+            let store = MobileModelPreferenceStore.shared
+            do {
+                let figure = SiteRecallFigure(page: page, id: figureID, question: "")
+                let next = SiteRecallState(storedValue: try await store.string(forKey: name)).graded(figure, grade, at: Date())
+                if let value = next.storedValue { try await store.setString(value, forKey: name) }
+            } catch {
+                Logger(subsystem: "com.foreverlm.mobile", category: "ConceptQuiz")
+                    .error("Saving a concept quiz grade failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        writes = task
+        await task.value
     }
 }
 
@@ -578,6 +645,7 @@ struct MobileHomeConceptStrip: View {
                     Menu {
                         Button("One by One") { review = ConceptReview(cards: cards, mode: .look) }
                         Button("Picture It First") { review = ConceptReview(cards: cards, mode: .recall) }
+                        Button("Quiz") { review = ConceptReview(cards: cards, mode: .quiz) }
                     } label: {
                         Label("Review", systemImage: "rectangle.stack")
                             .font(.subheadline.weight(.medium))

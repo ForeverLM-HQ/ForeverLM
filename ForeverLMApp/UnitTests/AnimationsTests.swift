@@ -160,6 +160,41 @@ struct AnimationRecordTests {
         #expect(page.contains("<p>Protons &lt;in&gt;</p>"))
     }
 
+    @Test("A picture's quiz parts become marked regions over it, read back as the quiz")
+    func picturePartsQuiz() throws {
+        let parts = try MCPDataStore.conceptPictureParts([
+            ["question": "Why do protons flow back <here>?", "x": 0.1, "y": 0.2, "width": 0.3, "height": 0.25],
+            ["question": "What turns?", "x": 0.5, "y": 0.5, "width": 0.5, "height": 0.5],
+        ])
+        let page = MCPDataStore.conceptPictureHTML(title: "ATP synthase", picturePath: "pump.png", intro: "Picture the motor.", parts: parts)
+        #expect(page.contains("<body data-recall-intro=\"Picture the motor.\">"))
+        #expect(page.contains("id=\"part-1\" data-recall=\"Why do protons flow back &lt;here&gt;?\""))
+        #expect(page.contains("left:10.000%;top:20.000%;width:30.000%;height:25.000%"))
+        #expect(page.contains(MCPDataStore.conceptPictureMarker))
+        let figures = SiteRecallFigures.figures(inHTML: page, page: "index.html")
+        #expect(figures.map(\.id) == ["part-1", "part-2"])
+        #expect(figures.first?.question == "Why do protons flow back <here>?")
+        #expect(MCPDataStore.quizSummary(ofHTML: page).hasPrefix("Its quiz covers 2 parts in this order: 1. Why do protons flow back <here>? 2. What turns?"))
+        #expect(MCPDataStore.quizSummary(ofHTML: "<body><svg></svg></body>").hasPrefix("It has no quiz yet"))
+        #expect(throws: MCPError.self) { try MCPDataStore.conceptPictureParts([["question": "Off the edge", "x": 0.8, "y": 0, "width": 0.5, "height": 0.1]]) }
+        #expect(throws: MCPError.self) { try MCPDataStore.conceptPictureParts([["question": " ", "x": 0, "y": 0, "width": 0.5, "height": 0.1]]) }
+    }
+
+    @Test("The opening question goes on a written page's body once")
+    func quizIntroOnBody() {
+        let page = MCPDataStore.addingQuizIntro("See the \"gradient\"", to: "<html><body class=\"x\"><svg/></body></html>")
+        #expect(page == "<html><body data-recall-intro=\"See the &quot;gradient&quot;\" class=\"x\"><svg/></body></html>")
+        #expect(MCPDataStore.addingQuizIntro("Again", to: page) == page)
+        #expect(MCPDataStore.addingQuizIntro("No body", to: "<svg/>") == "<svg/>")
+    }
+
+    @Test("Quiz asks for every marked figure")
+    func quizURL() throws {
+        let url = try #require(URL(string: "foreverlm-site://abc/"))
+        #expect(LocalSiteServing.quizURL(url).absoluteString == "foreverlm-site://abc/?recall=*")
+        #expect(ConceptReview.title(.quiz) == "Quiz")
+    }
+
     @Test("Picture It First brings a card not yet held round again")
     func conceptReviewQueue() {
         let a = ConceptReview.Card(id: "a", title: "A"), b = ConceptReview.Card(id: "b", title: "B")

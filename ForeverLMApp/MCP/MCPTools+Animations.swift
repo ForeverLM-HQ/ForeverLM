@@ -54,6 +54,8 @@ extension MCPDataStore {
         homeNotebookID: String?,
         notebookIDs: [String],
         changeNote: String? = nil,
+        quizIntro: String? = nil,
+        pictureParts rawPictureParts: [Any]? = nil,
         readLocalFile: @Sendable (String) throws -> Data = { try Data(contentsOf: URL(fileURLWithPath: $0), options: [.mappedIfSafe]) }
     ) async throws -> String {
         // The animation being updated, when the handle names one. A handle
@@ -113,6 +115,12 @@ extension MCPDataStore {
             removed = merge.removed
         }
 
+        // The quiz: the opening question, and for a lone picture the parts
+        // to cover, each with its question (`LocalSiteServing.recallQuizScript`).
+        let intro = quizIntro?.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let pictureParts = try Self.conceptPictureParts(rawPictureParts)
+
         // A lone video with no page around it gets one: the title, the
         // description and a looping player, from a fixed template.
         var playerPageWritten = false
@@ -124,7 +132,7 @@ extension MCPDataStore {
                 // 2026-12-18: "basically images that explain ideas; ... the
                 // exact implementation format should be fluid"): a page that
                 // shows the picture and nothing but its title.
-                let page = Self.conceptPictureHTML(title: animationTitle, picturePath: pictures[0].path)
+                let page = Self.conceptPictureHTML(title: animationTitle, picturePath: pictures[0].path, intro: intro, parts: pictureParts)
                 siteFiles.insert(SiteFile(path: Self.animationPlayerPage, data: Data(page.utf8)), at: 0)
                 playerPageWritten = true
             } else {
@@ -137,6 +145,27 @@ extension MCPDataStore {
                 siteFiles.insert(SiteFile(path: Self.animationPlayerPage, data: Data(page.utf8)), at: 0)
                 playerPageWritten = true
             }
+        }
+        var writtenAroundPicture = playerPageWritten && siteFiles.contains { Self.isConceptPicturePath($0.path) }
+        // New parts for a picture concept saved before: its page is written
+        // again around the same picture.
+        let storedPictures = siteFiles.filter { Self.isConceptPicturePath($0.path) }
+        if !pictureParts.isEmpty, !writtenAroundPicture, storedPictures.count == 1,
+           let index = siteFiles.firstIndex(where: { $0.path == LocalSite.entryFile }),
+           String(data: siteFiles[index].data, encoding: .utf8)?.contains(Self.conceptPictureMarker) == true {
+            let page = Self.conceptPictureHTML(title: animationTitle, picturePath: storedPictures[0].path, intro: intro, parts: pictureParts)
+            siteFiles[index] = SiteFile(path: LocalSite.entryFile, data: Data(page.utf8))
+            writtenAroundPicture = true
+        }
+        if !pictureParts.isEmpty, !writtenAroundPicture {
+            throw MCPError.invalidInput("picture_parts are for a concept given as one picture file with no index.html. On a page you wrote, mark each part to quiz with an id and data-recall=\"<its question>\" instead.")
+        }
+        // The opening question on a page the caller wrote goes on its body,
+        // unless the page already asks one.
+        if !intro.isEmpty, !writtenAroundPicture,
+           let index = siteFiles.firstIndex(where: { $0.path == LocalSite.entryFile }),
+           let html = String(data: siteFiles[index].data, encoding: .utf8) {
+            siteFiles[index] = SiteFile(path: LocalSite.entryFile, data: Data(Self.addingQuizIntro(intro, to: html).utf8))
         }
 
         // Library sources the pages link draw as the app's banner cards,
@@ -210,8 +239,9 @@ extension MCPDataStore {
             message += "No library source answers to \(sources.unresolved.joined(separator: ", ")); check the ids with list_sources. "
         }
         if playerPageWritten {
-            message += "A page was written around the \(Self.isConceptPicturePath(siteFiles.dropFirst().first?.path ?? "") ? "picture" : "video")."
+            message += "A page was written around the \(Self.isConceptPicturePath(siteFiles.dropFirst().first?.path ?? "") ? "picture" : "video"). "
         }
+        message += Self.quizSummary(ofHTML: indexHTML)
         // A change the learner asked for is feedback on the explainer: the
         // next daily ones start with it (`ExplainerFeedback`).
         if existing != nil, Self.trimmedOrNil(changeNote) != nil {
@@ -428,8 +458,68 @@ extension MCPDataStore {
     /// The page written around a lone picture: the picture as large as the
     /// window allows and its title under it, no other words. A fixed
     /// template; the caller's words are escaped as text.
-    static func conceptPictureHTML(title: String, picturePath: String) -> String {
+    /// One part of a lone picture to cover in its quiz: its question and
+    /// where it sits, as fractions of the picture's width and height from the
+    /// top left.
+    struct ConceptPicturePart: Equatable {
+        let question: String
+        let x: Double, y: Double, width: Double, height: Double
+    }
+
+    static let maximumPictureParts = 12
+
+    /// How a page ForeverLM wrote around a lone picture is known again.
+    static let conceptPictureMarker = "<div class=\"pic\">"
+
+    static func conceptPictureParts(_ raw: [Any]?) throws -> [ConceptPicturePart] {
+        guard let raw, !raw.isEmpty else { return [] }
+        guard raw.count <= maximumPictureParts else {
+            throw MCPError.invalidInput("A picture takes at most \(maximumPictureParts) parts; quiz the 2–5 that carry the idea.")
+        }
+        return try raw.enumerated().map { offset, entry in
+            let n = offset + 1
+            guard let object = entry as? [String: Any] else { throw MCPError.invalidInput("picture_parts[\(n)] must be an object: {question, x, y, width, height}.") }
+            let question = (object["question"] as? String ?? "").replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            func number(_ key: String) -> Double? { (object[key] as? NSNumber)?.doubleValue }
+            guard !question.isEmpty else { throw MCPError.invalidInput("picture_parts[\(n)] needs a question: what the learner should recall about the part it covers.") }
+            guard let x = number("x"), let y = number("y"), let width = number("width"), let height = number("height"),
+                  x >= 0, y >= 0, width > 0, height > 0, x + width <= 1.0001, y + height <= 1.0001 else {
+                throw MCPError.invalidInput("picture_parts[\(n)] needs x, y, width and height as fractions of the picture (0 to 1, from its top left), inside the picture.")
+            }
+            return ConceptPicturePart(question: question, x: x, y: y, width: width, height: height)
+        }
+    }
+
+    /// `html` with `data-recall-intro` on its body, unless the page already
+    /// carries one; unchanged when it has no body tag.
+    static func addingQuizIntro(_ intro: String, to html: String) -> String {
+        guard !html.contains("data-recall-intro"),
+              let body = html.range(of: #"<body\b"#, options: [.regularExpression, .caseInsensitive]) else { return html }
+        var out = html
+        out.replaceSubrange(body, with: "<body data-recall-intro=\"\(intro.htmlEscaped)\"")
+        return out
+    }
+
+    /// What the result says of the concept's quiz, so the caller knows what
+    /// the learner will be asked: the parts it marks, or how to add them.
+    static func quizSummary(ofHTML html: String) -> String {
+        let parts = SiteRecallFigures.figures(inHTML: html, page: LocalSite.entryFile)
+        guard !parts.isEmpty else {
+            return "It has no quiz yet: mark the 2–5 parts that carry the idea, each with an id and data-recall=\"<its question>\" (for a lone picture, pass picture_parts), and pass quiz_intro."
+        }
+        let hasIntro = html.contains("data-recall-intro")
+        let list = parts.enumerated().map { "\($0.offset + 1). \($0.element.question)" }.joined(separator: " ")
+        return "Its quiz covers \(parts.count) part\(parts.count == 1 ? "" : "s") in this order: \(list)" + (hasIntro ? "" : " It has no opening question; pass quiz_intro.")
+    }
+
+    static func conceptPictureHTML(title: String, picturePath: String, intro: String = "", parts: [ConceptPicturePart] = []) -> String {
         let escapedTitle = title.htmlEscaped
+        func percent(_ value: Double) -> String { String(format: "%.3f%%", value * 100) }
+        let partTags = parts.enumerated().map { offset, part in
+            "\n      <div class=\"part\" id=\"part-\(offset + 1)\" data-recall=\"\(part.question.htmlEscaped)\" style=\"left:\(percent(part.x));top:\(percent(part.y));width:\(percent(part.width));height:\(percent(part.height))\"></div>"
+        }.joined()
+        let introAttribute = intro.isEmpty ? "" : " data-recall-intro=\"\(intro.htmlEscaped)\""
         return """
         <!doctype html>
         <html lang="en">
@@ -442,13 +532,17 @@ extension MCPDataStore {
           html, body { height: 100%; }
           body { margin: 0; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; background: Canvas; color: CanvasText; }
           main { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 24px; }
+          .pic { position: relative; display: inline-block; max-width: 100%; }
           img { display: block; max-width: 100%; max-height: calc(100vh - 80px); object-fit: contain; border-radius: 10px; }
+          .part { position: absolute; }
           p { margin: 0; opacity: 0.7; text-align: center; }
         </style>
         </head>
-        <body>
+        <body\(introAttribute)>
           <main>
-            <img src="\(picturePath.htmlEscaped)" alt="\(escapedTitle)">
+            <div class="pic">
+              <img src="\(picturePath.htmlEscaped)" alt="\(escapedTitle)">\(partTags)
+            </div>
             <p>\(escapedTitle)</p>
           </main>
         </body>

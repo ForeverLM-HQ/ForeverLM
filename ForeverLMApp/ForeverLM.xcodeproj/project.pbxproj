@@ -2247,6 +2247,7 @@
 		EEF832099E2E9047D9A56465 /* FocusWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9A90E3B2C9C455656D86278 /* FocusWatch.swift */; };
 		EF114398149FB5A648B6DA7E /* MCPToolUsageCounter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96714AE1FD3EA0A2E735CC07 /* MCPToolUsageCounter.swift */; };
 		EF11D9503766C1FFE9529147 /* GoogleDriveService.swift in Sources */ = {isa = PBXBuildFile; fileRef = E771FDD5D8FB1585662DEF6C /* GoogleDriveService.swift */; };
+		EF386C98940538BF5AE1C4A2 /* SiteRecall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0BEE6281F171BA16BE0D18AE /* SiteRecall.swift */; };
 		EF5DC8A8E0F5B357BC0438C8 /* SourceDeleteKeepsPersonalStateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD58805246105D9705BC019C /* SourceDeleteKeepsPersonalStateTests.swift */; };
 		EFCF220CAA136E2250EAB3FB /* MacSyncSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA7C3DBCA2D22BB920C059D1 /* MacSyncSupport.swift */; };
 		EFFA48CA4A98E5AA1C891FF8 /* StudioViewModel+NotebookHoming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C420596BD8FFD7DCAE86EBC /* StudioViewModel+NotebookHoming.swift */; };
@@ -8797,6 +8798,7 @@
 				B9D7BC0657E9A6DC821DAC08 /* ShareService.swift in Sources */,
 				5922EBEC879A085A7EFE2079 /* SharingRightsAffirmation.swift in Sources */,
 				41883A8FD924012CE3998E47 /* SiteFile.swift in Sources */,
+				EF386C98940538BF5AE1C4A2 /* SiteRecall.swift in Sources */,
 				D7C4E7B2DF3FF71D80809961 /* SourceHighlight.swift in Sources */,
 				80DF469FCCEBF41AF886BF07 /* SourceIdea.swift in Sources */,
 				0C831E406E1D4712D16C7A40 /* SourceIdeaDrafting.swift in Sources */,

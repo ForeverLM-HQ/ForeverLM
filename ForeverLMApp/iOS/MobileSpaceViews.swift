@@ -469,6 +469,7 @@ struct MobileSpacePlaceList: View {
                 Section {
                     Button("One by One", systemImage: "rectangle.stack") { conceptReview = ConceptReview(cards: cards, mode: .look) }
                     Button("Picture It First", systemImage: "eye.slash") { conceptReview = ConceptReview(cards: cards, mode: .recall) }
+                    Button("Quiz", systemImage: "questionmark.square.dashed") { conceptReview = ConceptReview(cards: cards, mode: .quiz) }
                 }
                 .disabled(cards.isEmpty)
             }

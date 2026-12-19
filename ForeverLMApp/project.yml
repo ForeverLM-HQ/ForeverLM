@@ -607,6 +607,7 @@ targets:
       - iOS/MobileWalkthroughAnimationPages.swift
       - Shared/Services/Storage/ArtifactBodyPackage.swift
       - Shared/Models/SiteFile.swift
+      - Shared/Models/SiteRecall.swift
       - Shared/Utilities/LocalSiteServing.swift
       - iOS/MobileSourceHighlightEditor.swift
       - iOS/MobileStreamingChat.swift

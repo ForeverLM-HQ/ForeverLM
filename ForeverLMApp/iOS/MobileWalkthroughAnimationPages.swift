@@ -236,6 +236,12 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
     /// A Memory card's player: the card player's policy (no network), and the
     /// page scrolls inside its frame, where a walk's stage does not.
     var isCardPlayer = false
+    /// Set for a concept's Quiz: the page's grades (page, figure, grade),
+    /// heard as the Mac hears them (`LocalSiteServing.recallBridgeScript`),
+    /// and ForeverLM's recall mode drawn over it (`recallQuizScript`).
+    var onRecall: ((String, String, SiteRecallGrade) -> Void)? = nil
+
+    private static let recallContentWorld = WKContentWorld.world(name: "ForeverLMConceptRecall")
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -253,6 +259,16 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
         } else {
             MobileLocalSiteSchemeHandler.install(on: configuration)
         }
+        context.coordinator.onRecall = onRecall
+        if onRecall != nil {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: LocalSiteServing.recallBridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.recallContentWorld)
+            )
+            configuration.userContentController.add(context.coordinator, contentWorld: Self.recallContentWorld, name: LocalSiteServing.recallMessageName)
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: LocalSiteServing.recallQuizScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+            )
+        }
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
@@ -264,7 +280,12 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
     }
 
     func updateUIView(_ webView: WKWebView, context: Context) {
+        context.coordinator.onRecall = onRecall
         load(into: webView, coordinator: context.coordinator)
+    }
+
+    static func dismantleUIView(_ webView: WKWebView, coordinator: Coordinator) {
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: LocalSiteServing.recallMessageName, contentWorld: recallContentWorld)
     }
 
     private func load(into webView: WKWebView, coordinator: Coordinator) {
@@ -277,9 +298,18 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
         }
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var loaded: MobileAnimationSiteStore.Page?
         var home: URL?
+        var onRecall: ((String, String, SiteRecallGrade) -> Void)?
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == LocalSiteServing.recallMessageName,
+                  let body = message.body as? [String: Any],
+                  let page = body["page"] as? String, let figure = body["figure"] as? String,
+                  let grade = (body["grade"] as? String).flatMap(SiteRecallGrade.init(rawValue:)) else { return }
+            onRecall?(page, figure, grade)
+        }
 
         func webView(
             _ webView: WKWebView,

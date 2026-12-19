@@ -480,6 +480,7 @@ struct HomeConceptStrip: View {
                     Menu {
                         Button("One by One") { review = ConceptReview(cards: cards, mode: .look) }
                         Button("Picture It First") { review = ConceptReview(cards: cards, mode: .recall) }
+                        Button("Quiz") { review = ConceptReview(cards: cards, mode: .quiz) }
                     } label: {
                         Label("Review", systemImage: "rectangle.stack")
                             .zoomedSystemFont(size: 12, weight: .medium)

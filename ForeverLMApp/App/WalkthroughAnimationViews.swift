@@ -73,6 +73,12 @@ struct WalkthroughHostedAnimationWebView: NSViewRepresentable {
     /// Serves the page under the card player's policy, which refuses the
     /// network (`LocalSiteServing.cardContentSecurityPolicy`).
     var restrictsNetwork = false
+    /// Set for a concept's Quiz: the page's grades (page, figure, grade),
+    /// heard as the site pane hears them (`LocalSiteServing.recallBridgeScript`),
+    /// and ForeverLM's recall mode drawn over it (`recallQuizScript`).
+    var onRecall: ((String, String, SiteRecallGrade) -> Void)? = nil
+
+    private static let recallContentWorld = WKContentWorld.world(name: "ForeverLMConceptRecall")
 
     func makeCoordinator() -> Coordinator { Coordinator() }
 
@@ -90,6 +96,16 @@ struct WalkthroughHostedAnimationWebView: NSViewRepresentable {
         configuration.userContentController.addUserScript(
             WKUserScript(source: LocalSiteServing.figureFocusScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
         )
+        context.coordinator.onRecall = onRecall
+        if onRecall != nil {
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: LocalSiteServing.recallBridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.recallContentWorld)
+            )
+            configuration.userContentController.add(context.coordinator, contentWorld: Self.recallContentWorld, name: LocalSiteServing.recallMessageName)
+            configuration.userContentController.addUserScript(
+                WKUserScript(source: LocalSiteServing.recallQuizScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+            )
+        }
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
@@ -101,7 +117,12 @@ struct WalkthroughHostedAnimationWebView: NSViewRepresentable {
     func updateNSView(_ webView: WKWebView, context: Context) {
         // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
         StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: webView)
+        context.coordinator.onRecall = onRecall
         load(url, into: webView, coordinator: context.coordinator)
+    }
+
+    static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
+        webView.configuration.userContentController.removeScriptMessageHandler(forName: LocalSiteServing.recallMessageName, contentWorld: recallContentWorld)
     }
 
     private func load(_ url: URL, into webView: WKWebView, coordinator: Coordinator) {
@@ -110,8 +131,17 @@ struct WalkthroughHostedAnimationWebView: NSViewRepresentable {
         webView.load(URLRequest(url: url))
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
         var loadedURL: URL?
+        var onRecall: ((String, String, SiteRecallGrade) -> Void)?
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == LocalSiteServing.recallMessageName,
+                  let body = message.body as? [String: Any],
+                  let page = body["page"] as? String, let figure = body["figure"] as? String,
+                  let grade = (body["grade"] as? String).flatMap(SiteRecallGrade.init(rawValue:)) else { return }
+            onRecall?(page, figure, grade)
+        }
 
         func webView(
             _ webView: WKWebView,

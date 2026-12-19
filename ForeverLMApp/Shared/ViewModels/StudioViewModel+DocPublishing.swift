@@ -178,11 +178,7 @@ extension StudioViewModel {
     /// (`LocalSiteServing.recallBridgeScript`): the figure's next review is
     /// scheduled in the site's row (`SiteRecallState`).
     func recordSiteRecall(artifactID: String, page: String, figureID: String, grade: SiteRecallGrade) {
-        guard LocalSiteServing.isFigureID(figureID), let page = SiteFilePath.normalize(page) else { return }
-        let key = Prefs.Families.siteRecall.key(artifactID)
-        let figure = SiteRecallFigure(page: page, id: figureID, question: "")
-        let next = SiteRecallState(storedValue: Preferences.value(key)).graded(figure, grade, at: Date())
-        Preferences.set(next.storedValue, for: key)
+        guard SiteRecallState.record(artifactID: artifactID, page: page, figureID: figureID, grade: grade) else { return }
         siteRecallGeneration += 1
     }
 

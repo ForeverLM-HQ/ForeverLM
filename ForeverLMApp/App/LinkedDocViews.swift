@@ -1941,6 +1941,10 @@ struct LinkedDocWebView: NSViewRepresentable {
                 WKUserScript(source: LocalSiteServing.recallBridgeScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.recallContentWorld)
             )
             config.userContentController.add(context.coordinator, contentWorld: Self.recallContentWorld, name: LocalSiteServing.recallMessageName)
+            // ForeverLM's own recall mode, for a page that has none.
+            config.userContentController.addUserScript(
+                WKUserScript(source: LocalSiteServing.recallQuizScript, injectionTime: .atDocumentEnd, forMainFrameOnly: true)
+            )
         }
         let webView = ForeverLMWebView(frame: .zero, configuration: config)
         webView.sourceLinkActions = ForeverLMWebView.SourceLinkActions(

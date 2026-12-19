@@ -1451,6 +1451,7 @@ struct SpaceBrowseView: View {
         return Menu {
             Button("One by One") { conceptReview = ConceptReview(cards: cards, mode: .look) }
             Button("Picture It First") { conceptReview = ConceptReview(cards: cards, mode: .recall) }
+            Button("Quiz") { conceptReview = ConceptReview(cards: cards, mode: .quiz) }
         } label: {
             Image(systemName: "rectangle.stack")
                 .zoomedSystemFont(size: 12, weight: .medium)
@@ -2161,6 +2162,7 @@ extension ConceptReview {
 /// in their head, then Show reveals it and they say whether they had it.
 struct ConceptReviewSheet: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(StudioViewModel.self) private var vm
     let review: ConceptReview
 
     @State private var index = 0
@@ -2169,13 +2171,13 @@ struct ConceptReviewSheet: View {
     @State private var held = 0
 
     private var current: ConceptReview.Card? {
-        review.mode == .look ? (review.cards.indices.contains(index) ? review.cards[index] : nil) : queue.first
+        review.mode == .recall ? queue.first : (review.cards.indices.contains(index) ? review.cards[index] : nil)
     }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(review.mode == .look ? "Concepts" : "Picture It First")
+                Text(review.mode == .look ? "Concepts" : ConceptReview.title(review.mode))
                     .font(.headline)
                 Spacer()
                 Text(progress)
@@ -2199,7 +2201,7 @@ struct ConceptReviewSheet: View {
 
     private var progress: String {
         switch review.mode {
-        case .look: return "\(min(index + 1, review.cards.count)) of \(review.cards.count)"
+        case .look, .quiz: return "\(min(index + 1, review.cards.count)) of \(review.cards.count)"
         case .recall: return "\(held) of \(review.cards.count) pictured"
         }
     }
@@ -2207,10 +2209,22 @@ struct ConceptReviewSheet: View {
     @ViewBuilder
     private func cardView(_ card: ConceptReview.Card) -> some View {
         switch review.mode {
-        case .look:
+        case .look, .quiz:
             VStack(spacing: 0) {
-                WalkthroughHostedAnimationWebView(url: LinkedPage.localSiteURL(artifactID: card.id), restrictsNetwork: true)
+                if review.mode == .quiz {
+                    // Each part's grade schedules that part (`SiteRecallState`).
+                    WalkthroughHostedAnimationWebView(
+                        url: LocalSiteServing.quizURL(LinkedPage.localSiteURL(artifactID: card.id)),
+                        restrictsNetwork: true,
+                        onRecall: { page, figure, grade in
+                            vm.recordSiteRecall(artifactID: card.id, page: page, figureID: figure, grade: grade)
+                        }
+                    )
                     .id(card.id)
+                } else {
+                    WalkthroughHostedAnimationWebView(url: LinkedPage.localSiteURL(artifactID: card.id), restrictsNetwork: true)
+                        .id(card.id)
+                }
                 Divider()
                 HStack {
                     Button("Previous") { index -= 1 }

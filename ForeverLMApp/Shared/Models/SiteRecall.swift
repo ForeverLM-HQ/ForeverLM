@@ -17,10 +17,13 @@ import Foundation
 // it is. No card is made and nothing needs a library source: the page is what
 // is reviewed.
 //
-// ForeverLM draws nothing over the page ("Not sure you have to like block and
-// unblock certain visual things in the app"): the page's own recall mode hides
-// and reveals, and reports each grade with `window.postMessage`
-// (`LocalSiteServing.recallBridgeScript`). What ForeverLM adds is the link into
+// At first ForeverLM drew nothing over the page ("Not sure you have to like
+// block and unblock certain visual things in the app") and each page carried
+// its own recall mode. Since 2026-12-18 ForeverLM draws one
+// (`LocalSiteServing.recallQuizScript`; "perhaps hiding parts of the image;
+// unhiding step by step"): it covers the figures asked for, asks each, and
+// posts each grade as a page would (`LocalSiteServing.recallBridgeScript`);
+// a page with its own mode keeps it. What ForeverLM adds is the link into
 // memory ("we still need some kind of tentacles of such kind of things into
 // our memory system"): a schedule per figure, and the sites with figures due
 // in Memory's Review, opened with `?recall=<due ids>` so the page knows which
@@ -358,3 +361,23 @@ extension SiteRecallFigures {
         return result
     }
 }
+
+// MARK: - Recording a grade
+
+#if os(macOS)
+extension SiteRecallState {
+    /// Records one figure's grade in the site's synced row
+    /// (`site.recall.<artifactID>`), the same row on every device. False when
+    /// the figure id or page is not one a page may name. The iPhone writes
+    /// the same row through its own store (`MobileConceptCardPage`).
+    @discardableResult
+    static func record(artifactID: String, page: String, figureID: String, grade: SiteRecallGrade, at now: Date = Date()) -> Bool {
+        guard LocalSiteServing.isFigureID(figureID), let page = SiteFilePath.normalize(page) else { return false }
+        let key = Prefs.Families.siteRecall.key(artifactID)
+        let figure = SiteRecallFigure(page: page, id: figureID, question: "")
+        let next = SiteRecallState(storedValue: Preferences.value(key)).graded(figure, grade, at: now)
+        Preferences.set(next.storedValue, for: key)
+        return true
+    }
+}
+#endif
