@@ -1576,6 +1576,156 @@ enum EPUBParser {
         ["html", "htm", "xhtml"].contains(URL(fileURLWithPath: path).pathExtension.lowercased())
     }
 
+    /// A book chapter prepared for a device that does not have the book file:
+    /// the iPhone's `readerHTML` satellite (`SourceSatelliteRoles`).
+    ///
+    /// The phone otherwise holds only a chapter's text, which has no headings,
+    /// no figures and the book's running header as its first line. This is the
+    /// chapter's own markup as one self-contained string, each local image
+    /// inlined as a `data:` URI, so it renders with a nil base URL and cannot
+    /// reach the network.
+    struct ReaderDocument: Sendable, Equatable {
+        /// Sanitized body HTML: no script, no stylesheet link, and no reference
+        /// that leaves the document.
+        let html: String
+        /// Images inlined as `data:` URIs.
+        let inlinedImageCount: Int
+        /// Images replaced by a visible note — unreadable, or past the byte
+        /// budget. Silently dropping one would look like the book never had it.
+        let omittedImageCount: Int
+    }
+
+    /// Whole-document ceiling. A photographic chapter stops adding images here
+    /// rather than making a satellite the phone takes minutes to fetch.
+    static let maxReaderDocumentBytes = 12 * 1024 * 1024
+
+    /// The reader document for a chapter's markup, at its stored address: a
+    /// file, or an entry of a book kept as one file (`EPUBBookFiles`), with its
+    /// images resolved the same way. Nil when the address is not markup or
+    /// cannot be read.
+    ///
+    /// File and ImageIO work: callers must stay off the main actor.
+    static func readerDocument(
+        forMarkupAt path: String,
+        maximumBytes: Int = EPUBParser.maxReaderDocumentBytes
+    ) -> ReaderDocument? {
+        guard isMarkupChapter(path), let html = EPUBBookFiles.text(atPath: path) else { return nil }
+        return readerDocument(fromHTML: html, chapterPath: path, maximumBytes: maximumBytes)
+    }
+
+    /// Testable core: the same transformation with the markup already in hand.
+    /// `chapterPath` still resolves image references, exactly as the Mac reader's
+    /// base URL does.
+    static func readerDocument(
+        fromHTML html: String,
+        chapterPath: String,
+        maximumBytes: Int = EPUBParser.maxReaderDocumentBytes
+    ) -> ReaderDocument {
+        let body = removingUnsafeMarkup(
+            in: extractBodyHTML(normalizeImageDataURIs(in: html), removesMedia: false)
+        )
+        var remaining = max(0, maximumBytes - body.utf8.count)
+        var inlined = 0
+        var omitted = 0
+        let inlinedBody = inliningMediaReferences(
+            in: body,
+            chapterPath: chapterPath,
+            remainingBytes: &remaining,
+            inlinedCount: &inlined,
+            omittedCount: &omitted
+        )
+        return ReaderDocument(html: inlinedBody, inlinedImageCount: inlined, omittedImageCount: omitted)
+    }
+
+    /// Everything a chapter must not carry onto another device. `extractBodyHTML`
+    /// has already removed `<script>` and `<style>` blocks; this removes what is
+    /// left that can execute, load, or navigate. Publisher inline styles stay,
+    /// because the reader stylesheet overrides the ones that matter.
+    private static func removingUnsafeMarkup(in html: String) -> String {
+        var body = html
+        let removals = [
+            #"<(iframe|object|embed|form|noscript)\b[\s\S]*?</\1>"#,
+            #"<(link|meta|base|input|button|source|track)\b[^>]*/?>"#,
+            #"\s(on[a-z]+)\s*=\s*("[^"]*"|'[^']*')"#,
+            #"\s(srcset|data-srcset)\s*=\s*("[^"]*"|'[^']*')"#,
+            // A javascript: URL cannot run in the reader (taps never navigate), but
+            // it has no business travelling with the chapter either.
+            #"(href|src)\s*=\s*(["'])\s*javascript:[^"']*\2"#,
+        ]
+        for pattern in removals {
+            guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive) else { continue }
+            body = regex.stringByReplacingMatches(
+                in: body,
+                range: NSRange(body.startIndex..<body.endIndex, in: body),
+                withTemplate: ""
+            )
+        }
+        return body
+    }
+
+    /// Rewrites every `<img>`/`<image>` reference to an inlined `data:` URI.
+    /// Counts forward, so a budget used up mid-chapter omits the later images
+    /// in reading order, then applies the edits last-first so earlier
+    /// replacements cannot invalidate later ranges.
+    private static func inliningMediaReferences(
+        in html: String,
+        chapterPath: String,
+        remainingBytes: inout Int,
+        inlinedCount: inout Int,
+        omittedCount: inout Int
+    ) -> String {
+        guard let regex = try? NSRegularExpression(pattern: #"<(img|image)\b[^>]*?/?>"#, options: .caseInsensitive) else {
+            return html
+        }
+        var rewritten = html
+        var replacements: [(range: Range<String.Index>, markup: String)] = []
+        for match in regex.matches(in: html, range: NSRange(html.startIndex..<html.endIndex, in: html)) {
+            guard let range = Range(match.range(at: 0), in: rewritten) else { continue }
+            let tag = String(rewritten[range])
+            guard let attribute = ["src", "data-src", "xlink:href", "href"].first(where: { attributeValue($0, in: tag) != nil }),
+                  let reference = attributeValue(attribute, in: tag) else {
+                // A tag with no reference at all: nothing to inline, nothing lost.
+                continue
+            }
+            if reference.lowercased().hasPrefix("data:") {
+                inlinedCount += 1
+                continue
+            }
+            guard let imagePath = resolveImageReference(reference, relativeTo: chapterPath),
+                  let dataURI = imageDataURI(atPath: imagePath),
+                  dataURI.utf8.count <= remainingBytes else {
+                omittedCount += 1
+                replacements.append((range, omittedImageMarkup))
+                continue
+            }
+            remainingBytes -= dataURI.utf8.count
+            inlinedCount += 1
+            replacements.append((range, settingAttribute(attribute, to: dataURI, in: tag)))
+        }
+        for replacement in replacements.reversed() {
+            rewritten.replaceSubrange(replacement.range, with: replacement.markup)
+        }
+        return rewritten
+    }
+
+    /// Inline so it can sit inside a paragraph without splitting it. The phone's
+    /// reader stylesheet styles this class as a muted note.
+    private static let omittedImageMarkup =
+        "<span class=\"flm-image-omitted\">Image not synced — open this book on your Mac.</span>"
+
+    private static func settingAttribute(_ name: String, to value: String, in tag: String) -> String {
+        let escaped = NSRegularExpression.escapedPattern(for: name)
+        let pattern = #"(?<![\w:.-])\#(escaped)\s*=\s*(?:"[^"]*"|'[^']*')"#
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..<tag.endIndex, in: tag)),
+              let range = Range(match.range(at: 0), in: tag) else {
+            return tag
+        }
+        var updated = tag
+        updated.replaceSubrange(range, with: "\(name)=\"\(escapeHTMLAttribute(value))\"")
+        return updated
+    }
+
     /// One image as a `data:` URI, re-encoded only when it has to be. nil for a
     /// file ImageIO cannot read, which the caller turns into a visible note.
     static func imageDataURI(atPath path: String) -> String? {

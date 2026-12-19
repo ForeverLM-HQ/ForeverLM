@@ -36,6 +36,9 @@ struct SourceLocalSatellite: Equatable, Sendable {
 ///, `ideas` (packed from `source_ideas`), `citedPapers` and `explainer`. A pointer the publisher
 /// wrote keeps no path; the seed builds its body here again (`SeedSatellite.Origin.table`).
 enum SourceSatelliteRoles {
+    /// An EPUB chapter's markup for the iPhone (`EPUBParser.readerDocument`), read by `MobileSourceFileStore.fetchReaderHTML`.
+    static let bookReaderDocumentRole = "readerHTML"
+
     static func localSatellites(sourceID: String, connection: SQLiteConnection, resolve: (String) -> URL) throws -> [SourceLocalSatellite] {
         var satellites: [SourceLocalSatellite] = []
         var filePath: String?
@@ -65,6 +68,17 @@ enum SourceSatelliteRoles {
                     owner: bookOwner.map { (id: $0, type: SyncRecordType.collection) }
                 ))
             }
+        }
+        // An EPUB chapter's own markup, figures inlined, for the iPhone, which holds no book file: without it
+        // the phone reads the chapter as its bare text (no headings, no pictures, the running header first).
+        if let filePath, EPUBParser.isMarkupChapter(filePath),
+           try connection.scalarInteger("SELECT COUNT(*) FROM sources WHERE id = ? AND source_type = 'book'", [.text(sourceID)]) == 1,
+           let document = EPUBParser.readerDocument(forMarkupAt: resolve(filePath).path),
+           !document.html.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            satellites.append(SourceLocalSatellite(
+                map: .files, role: bookReaderDocumentRole, mime: "text/html", encoding: .gzip, body: Data(document.html.utf8),
+                localPath: nil, input: nil
+            ))
         }
         func text(_ sql: String, map: SourceLocalSatellite.Map, role: String, mime: String) throws {
             try connection.query(sql, [.text(sourceID)]) { row in
@@ -878,6 +892,35 @@ extension KnowledgeStore {
         return ids.count
     }
 
+    /// The engine-state scope that marks this library's EPUB chapters as queued once for their reader documents.
+    static let bookReaderDocumentsQueuedScope = "bookReaderDocuments.v1"
+
+    /// Once per library, queues every EPUB chapter already published without a reader document, so the iPhone
+    /// reads it as the book's own pages, not bare text. Generation 2 laid out and published book chapters with
+    /// their text alone, and the publisher's sweep (`queueUnpublishedSourceFiles`) only looks for missing text or
+    /// PDFs. Once, not on every sweep: a chapter whose markup cannot be read here has no document to send and
+    /// would be queued again every round. A chapter imported from now on gets its document with its first
+    /// publish. Returns the chapters it queued.
+    @discardableResult
+    func queueBookReaderDocumentsOnce() throws -> Int {
+        guard try replica.engineState(Self.bookReaderDocumentsQueuedScope) == nil else { return 0 }
+        var ids: [String] = []
+        try query("""
+            SELECT s.id FROM sources s JOIN book_sources bs ON bs.source_id = s.id
+            WHERE s.source_type = 'book' AND s.team_id IS NULL AND s.wire_key = s.id AND s.status = 'active' AND s.state = 'ready'
+              AND (LOWER(COALESCE(bs.local_file_path, '')) LIKE '%.xhtml'
+                   OR LOWER(COALESCE(bs.local_file_path, '')) LIKE '%.html'
+                   OR LOWER(COALESCE(bs.local_file_path, '')) LIKE '%.htm')
+              AND EXISTS (SELECT 1 FROM source_files f WHERE f.source_id = s.id AND f.role = 'text')
+              AND NOT EXISTS (SELECT 1 FROM source_files f WHERE f.source_id = s.id AND f.role = ?)
+        """, [.text(SourceSatelliteRoles.bookReaderDocumentRole)]) { row in
+            if let id = row.text(0) { ids.append(id) }
+        }
+        for id in ids { try queueSourceFilesRefresh(sourceID: id) }
+        try replica.setEngineState(Self.bookReaderDocumentsQueuedScope, Data("\(ids.count)".utf8))
+        return ids.count
+    }
+
     /// Queues one source for publishing again: its text, PDF or a derived output changed. A source already
     /// queued is stamped again with its tries cleared, since what it holds is new: a publish whose upload
     /// was under way read the rows before this change, and the new stamp keeps the source on the queue when
@@ -1019,7 +1062,10 @@ struct SourceFilePublisher: Sendable {
         var tried = Set<Int64>()
         do {
             guard let zone = try await store.perform({ try BlobZone.resolve(zoneKey: PrivateSyncZones.key(PrivateSyncZones.content), in: $0) }) else { return 0 }
-            _ = try await store.onStore { try $0.queueUnpublishedSourceFiles() }
+            _ = try await store.onStore { store in
+                try store.queueBookReaderDocumentsOnce()
+                return try store.queueUnpublishedSourceFiles()
+            }
             let batch = self.batch
             while true {
                 let due = try await store.onStore { try $0.dueSourcePublishItems(limit: batch) }.filter { !tried.contains($0.id) }
