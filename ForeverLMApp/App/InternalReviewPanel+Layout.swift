@@ -430,16 +430,9 @@ extension InternalReviewPanelContent {
                 columnWidth: idleWelcomeColumnWidth
             )
         } else {
-            // Home leads with the concept cards (`HomeConceptStrip`), then the
-            // greeting alone, with no subtitle: the day's plan is the first
-            // suggestion under the composer.
-            // A chat about a canvas keeps its own starting points.
-            if manager.canvasContext == nil {
-                HomeConceptStrip(windowState: windowState)
-                    .frame(maxWidth: chatColumnMaxWidth)
-                    .frame(maxWidth: .infinity)
-                    .padding(.bottom, StudioDesign.Spacing.large)
-            }
+            // The greeting alone, with no subtitle and nothing above it, as
+            // the Codex app opens: the concepts and the reading list are quiet
+            // lists under the composer.
             Text(idleGreetingTitle)
                 .font(.system(size: 24, weight: .medium))
                 // Notebook titles run longer than "Good afternoon".
@@ -489,6 +482,16 @@ extension InternalReviewPanelContent {
     @ViewBuilder
     private var homeOffers: some View {
         let waiting = vm.toReadSources()
+        VStack(alignment: .leading, spacing: StudioDesign.Spacing.large) {
+            HomeConceptList(windowState: windowState)
+            homeReadingOffers(waiting)
+        }
+    }
+
+    /// Under Home's concepts: what waits to be read, or the suggestions when
+    /// nothing does.
+    @ViewBuilder
+    private func homeReadingOffers(_ waiting: [StudioArticle]) -> some View {
         if waiting.isEmpty {
             idleSuggestions
         } else {
