@@ -438,7 +438,7 @@ struct StudioNavigationRail: View {
         case .row(.plugins): pluginsButton(compact: true)
         case .row(.home): homeButton().appTourSpot(.home)
         case .row(.prof): profButton(compact: true)
-        case .row(.newChat), .row(.browser), .footer: EmptyView()
+        case .row(.newChat), .row(.concepts), .row(.browser), .footer: EmptyView()
         case .shortcut(let shortcut): shortcutButton(shortcut, isSelected: shortcut == litShortcut)
         }
     }
@@ -610,6 +610,7 @@ struct StudioNavigationRail: View {
                         switch item {
                         case .newChat: newChatButton()
                         case .prof: profButton(compact: false)
+                        case .concepts: conceptsButton()
                         case .browser: browserButton()
                         case .home, .space, .memory, .library, .plugins: EmptyView()
                         }
@@ -944,6 +945,24 @@ struct StudioNavigationRail: View {
     /// separate logins. A place, so every click lands on the pane with the
     /// tabs it had; a fresh window opens on a blank tab. In a window holding a
     /// notebook it opens in a pane of the notebook's window.
+    /// The Space on Concepts, its picture grid with One by One and Picture It
+    /// First in the header.
+    private func conceptsButton() -> some View {
+        RailButtonRow(
+            title: StudioRailItem.concepts.title,
+            systemImage: StudioRailItem.concepts.systemImage,
+            railItem: .concepts,
+            isSelected: vm.visibleCenterTabs(in: windowState).contains(.artifacts)
+                && windowState.spaceDestinationKey == SpaceDestination.animations.key
+                && !windowState.isVoiceWorkspacePresented,
+            openBeside: nil,
+            help: "Open Concepts",
+            identifier: "studio.navigation.concepts"
+        ) {
+            vm.inWindow(windowState) { vm.showSpace(.animations, in: windowState) }
+        }
+    }
+
     private func browserButton(compact: Bool = false) -> some View {
         RailButtonRow(
             title: "Browser",

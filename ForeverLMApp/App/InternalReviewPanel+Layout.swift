@@ -430,8 +430,16 @@ extension InternalReviewPanelContent {
                 columnWidth: idleWelcomeColumnWidth
             )
         } else {
-            // The greeting alone, with no subtitle: the day's plan is the first
+            // Home leads with the concept cards (`HomeConceptStrip`), then the
+            // greeting alone, with no subtitle: the day's plan is the first
             // suggestion under the composer.
+            // A chat about a canvas keeps its own starting points.
+            if manager.canvasContext == nil {
+                HomeConceptStrip(windowState: windowState)
+                    .frame(maxWidth: chatColumnMaxWidth)
+                    .frame(maxWidth: .infinity)
+                    .padding(.bottom, StudioDesign.Spacing.large)
+            }
             Text(idleGreetingTitle)
                 .font(.system(size: 24, weight: .medium))
                 // Notebook titles run longer than "Good afternoon".

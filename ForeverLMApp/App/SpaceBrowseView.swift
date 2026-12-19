@@ -2103,7 +2103,7 @@ struct SpaceBrowseView: View {
                         SpaceDarkPillButton(title: ArtifactSection.sites.linkActionTitle, systemImage: nil, image: nil) { onLink(.sites) }
                     }
                 case .animations:
-                    emptyLine(systemImage: SpaceDestination.animations.symbolName, "No animations yet")
+                    emptyLine(systemImage: SpaceDestination.animations.symbolName, "No concepts yet")
                     if !vm.isActiveLibraryReadOnly {
                         SpaceDarkPillButton(title: ArtifactSection.animations.linkActionTitle, systemImage: nil, image: nil) {
                             vm.requestAnimationChat()

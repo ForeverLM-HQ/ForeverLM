@@ -44,6 +44,9 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
     /// Prof (docs/prof-design.md): the learner's standing conversation with
     /// a helpful assistant, drawn with the ForeverLM mark.
     case prof
+    /// The Space's Concepts: the picture cards that explain ideas, a row of
+    /// Home's sidebar (product owner, 2026-12-18: "a spot in the left sidebar").
+    case concepts
     case memory
     /// The Space: the Pages home, ChatGPT's Space with its own sidebar.
     /// Today's note is one page in the Space (docs/notes-graph-design.md), and
@@ -65,6 +68,7 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
         case .home: return "Home"
         case .newChat: return "New chat"
         case .prof: return Prof.title
+        case .concepts: return "Concepts"
         case .memory: return "Memory"
         case .space: return "Spaces"
         case .browser: return "Browser"
@@ -85,6 +89,7 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
         // Drawn as the ForeverLM mark (`assetImage`); the symbol is for
         // menus that take a symbol only.
         case .prof: return "graduationcap"
+        case .concepts: return SpaceDestination.animations.symbolName
         case .memory: return MemoryReviewSession.sidebarIcon
         case .space: return "square.on.square"
         case .browser: return "safari"
@@ -151,8 +156,8 @@ struct StudioRailHiddenItems: Equatable {
     /// is Home's sidebar's row alone.
     static let railOrder: [StudioRailItem] = [.home, .prof, .space, .memory, .library, .plugins]
 
-    /// The rows at the top of Home's sidebar: New chat, Prof and the Browser.
-    static let sidebarOrder: [StudioRailItem] = [.newChat, .prof, .browser]
+    /// The rows at the top of Home's sidebar: New chat, Prof, Concepts and the Browser.
+    static let sidebarOrder: [StudioRailItem] = [.newChat, .prof, .concepts, .browser]
 
     func railItems() -> [StudioRailItem] {
         Self.railOrder.filter { !items.contains($0) }

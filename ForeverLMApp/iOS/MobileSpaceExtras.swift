@@ -549,3 +549,80 @@ private struct MobileConceptCardPage: View {
         }
     }
 }
+
+// MARK: - Home's concepts
+
+/// Home leads with the concept cards, newest first, as pictures (product owner,
+/// 2026-12-18: "i want these visual cards to be way more central to the app").
+/// A tap goes through them One by One from that card; Review offers One by
+/// One and Picture It First over all of them. Nothing is drawn while there
+/// are no concepts.
+struct MobileHomeConceptStrip: View {
+    @Environment(MobileSpaceStore.self) private var spaceStore
+    @State private var review: ConceptReview?
+
+    static let limit = 6
+    private static let cardSize = CGSize(width: 156, height: 104)
+    /// The page is laid out at a phone's width and shrunk, so a card shows
+    /// the concept as it is drawn rather than squeezed into a thumbnail.
+    private static let pageScale: CGFloat = 0.4
+
+    var body: some View {
+        let cards = MobileConceptReviewView.cards(in: spaceStore.pages)
+        if !cards.isEmpty {
+            VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
+                HStack {
+                    Text("Concepts")
+                        .font(.headline)
+                    Spacer(minLength: 0)
+                    Menu {
+                        Button("One by One") { review = ConceptReview(cards: cards, mode: .look) }
+                        Button("Picture It First") { review = ConceptReview(cards: cards, mode: .recall) }
+                    } label: {
+                        Label("Review", systemImage: "rectangle.stack")
+                            .font(.subheadline.weight(.medium))
+                    }
+                    .accessibilityIdentifier("home.concepts.review")
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: MobileDesign.Spacing.medium) {
+                        ForEach(Array(cards.prefix(Self.limit).enumerated()), id: \.element.id) { index, card in
+                            Button {
+                                review = ConceptReview(cards: Array(cards[index...] + cards[..<index]), mode: .look)
+                            } label: {
+                                cardView(card)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("home.concept.\(card.id)")
+                        }
+                    }
+                }
+            }
+            .fullScreenCover(item: $review) { review in
+                MobileConceptReviewView(review: review)
+            }
+            .accessibilityIdentifier("home.concepts")
+        }
+    }
+
+    private func cardView(_ card: ConceptReview.Card) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        let size = Self.cardSize
+        return VStack(alignment: .leading, spacing: 6) {
+            MobileConceptCardPage(cardID: card.id)
+                .frame(width: size.width / Self.pageScale, height: size.height / Self.pageScale)
+                .scaleEffect(Self.pageScale)
+                .frame(width: size.width, height: size.height)
+                .allowsHitTesting(false)
+                .background(Color.secondary.opacity(0.08))
+                .clipShape(shape)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+            Text(card.title)
+                .font(.footnote.weight(.medium))
+                .lineLimit(1)
+                .frame(width: size.width, alignment: .leading)
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+}

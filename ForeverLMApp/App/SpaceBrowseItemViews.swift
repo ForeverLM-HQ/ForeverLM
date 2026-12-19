@@ -451,3 +451,97 @@ enum SpaceDateText {
     }
 }
 #endif
+
+// MARK: - Home's concepts
+
+/// Home leads with the concept cards, newest first, as pictures (product owner,
+/// 2026-12-18: "i want these visual cards to be way more central to the app").
+/// A card opens its concept; Review goes through them One by One or Picture
+/// It First; See All opens the Space's Concepts. Nothing is drawn while
+/// there are no concepts.
+struct HomeConceptStrip: View {
+    @Environment(StudioViewModel.self) private var vm
+    let windowState: StudioWindowState?
+    @State private var review: ConceptReview?
+
+    static let limit = 8
+    private let previews = ArtifactPreviewStore.shared
+
+    var body: some View {
+        let cards = ConceptReview.cards(in: vm.artifacts)
+        if !cards.isEmpty {
+            let byID = Dictionary(vm.artifacts.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            let shown = cards.prefix(Self.limit).compactMap { byID[$0.id] }
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text("Concepts")
+                        .zoomedSystemFont(size: 13, weight: .semibold)
+                    Spacer(minLength: 0)
+                    Menu {
+                        Button("One by One") { review = ConceptReview(cards: cards, mode: .look) }
+                        Button("Picture It First") { review = ConceptReview(cards: cards, mode: .recall) }
+                    } label: {
+                        Label("Review", systemImage: "rectangle.stack")
+                            .zoomedSystemFont(size: 12, weight: .medium)
+                    }
+                    .menuStyle(.button)
+                    .menuIndicator(.hidden)
+                    .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10))
+                    .fixedSize()
+                    .accessibilityIdentifier("home.concepts.review")
+                    Button("See All") {
+                        vm.inWindow(windowState ?? vm.activeWindowState) {
+                            vm.showSpace(.animations, in: windowState)
+                        }
+                    }
+                    .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10))
+                    .zoomedSystemFont(size: 12)
+                    .foregroundStyle(.secondary)
+                    .accessibilityIdentifier("home.concepts.all")
+                }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(alignment: .top, spacing: 12) {
+                        ForEach(shown) { artifact in
+                            card(artifact)
+                        }
+                    }
+                }
+            }
+            .sheet(item: $review) { review in
+                ConceptReviewSheet(review: review)
+            }
+            .accessibilityIdentifier("home.concepts")
+        }
+    }
+
+    private func card(_ artifact: ArtifactRecord) -> some View {
+        let item = SpaceItem(
+            id: artifact.id,
+            kind: .animation,
+            title: artifact.title.isEmpty ? ArtifactKind.animation.label : artifact.title,
+            createdAt: artifact.createdAt,
+            updatedAt: artifact.updatedAt,
+            artifact: artifact
+        )
+        let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+        return Button {
+            vm.revealArtifact(artifact.id, in: windowState)
+        } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                SpaceItemPicture(item: item, previews: previews, loadExcerpt: { _ in "" })
+                    .frame(width: 176, height: 110)
+                    .clipShape(shape)
+                    .overlay { shape.strokeBorder(Color.primary.opacity(0.09), lineWidth: 1) }
+                Text(item.title)
+                    .zoomedSystemFont(size: 12, weight: .medium)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(width: 176, alignment: .leading)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(item.title)
+        .accessibilityIdentifier("home.concept.\(artifact.id)")
+    }
+}
