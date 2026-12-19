@@ -93,6 +93,8 @@ struct MobileHomeDashboard<Top: View>: View {
         }
         // Past this the drawer's one-line rows have no room left to grow into.
         .dynamicTypeSize(...DynamicTypeSize.accessibility2)
+        // The shell's tabs give the drawer the whole height while it is out, as its sheet does.
+        .toolbar(drawerIsOpen ? .hidden : .automatic, for: .tabBar)
     }
 
     // MARK: - Home

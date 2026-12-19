@@ -59,6 +59,9 @@ struct MobileSourceReaderView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { readerToolbar }
             .toolbar(barsHidden ? .hidden : .automatic, for: .navigationBar, .bottomBar)
+            // The shell's tabs step aside however the Reader was opened (Library pushes it itself):
+            // its own bottom bar holds Listen, Voice and Ask.
+            .toolbar(.hidden, for: .tabBar)
             .statusBarHidden(barsHidden)
             .task(id: current.textRevision) {
                 await viewModel.load(source: current, catalog: audio.allSources, readingPaperAsText: paperReadsAsText)

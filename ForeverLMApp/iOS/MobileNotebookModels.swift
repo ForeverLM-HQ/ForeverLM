@@ -657,6 +657,57 @@ enum MobileDeepLink: Equatable, Hashable, Sendable {
 
 /// Where the shell's stack can go. Typed, so a link and the cold launch can
 /// push a notebook or a source the same way a tap does.
+/// The phone's tabs along the bottom (product owner, 2026-12-19: "can you make the foreverlm app more
+/// like the chatgpt app; with those tabs at the bottom maybe?"). Each tab keeps its own stack, so going
+/// to Library and back to Home finds Home as it was left. Home is the first, voice and the composer as
+/// before; Home's drawer still holds the places with no tab of their own (To Read, Follow Up, Spaces,
+/// Settings, Prof).
+enum MobileShellTab: String, CaseIterable, Hashable, Sendable {
+    case home, notebooks, library, concepts, memory
+
+    var title: String {
+        switch self {
+        case .home: return "Home"
+        case .notebooks: return "Notebooks"
+        case .library: return "Library"
+        case .concepts: return "Concepts"
+        case .memory: return "Memory"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .home: return "waveform"
+        // The drawer's own marks for these places (`MobileNotebookGlyph`, `MemoryReviewSession`).
+        case .notebooks: return "text.book.closed"
+        case .library: return "books.vertical"
+        case .concepts: return "photo.on.rectangle.angled"
+        case .memory: return "brain"
+        }
+    }
+
+    var accessibilityIdentifier: String { "shell.tab.\(rawValue)" }
+
+    /// The tabs shown: Concepts only once the phone can read the Space (generation 2), as Home's drawer
+    /// offers Spaces.
+    static func visible(spaceAvailable: Bool) -> [MobileShellTab] {
+        allCases.filter { $0 != .concepts || spaceAvailable }
+    }
+
+    /// The tab whose root a route Home asked for is, so Home's drawer and suggestions switch to it
+    /// instead of pushing a second copy on Home; nil for a route that is pushed. The Space's Concepts
+    /// is a tab only where the Space is pushed: on a roomy screen it opens in the Space's split view.
+    static func tab(forRoot route: MobileShellRoute, roomy: Bool) -> MobileShellTab? {
+        switch route {
+        case .notebooks(.all): return .notebooks
+        case .library: return .library
+        case .memory: return .memory
+        case .space(.some(.animations)) where !roomy: return .concepts
+        default: return nil
+        }
+    }
+}
+
 enum MobileShellRoute: Hashable, Sendable {
     case notebook(String)
     /// A source in the Reader, inside the notebook it was opened from, if any.

@@ -1579,4 +1579,20 @@ struct MobileNotebookTests {
         let many = (0..<5).map { source("m\($0)", title: "Complex \($0)") }
         #expect(!MobileNotebookSourceSearch.needsMeaning(in: many, query: "complex"))
     }
+
+    @Test("Home's places with a tab of their own switch to it; Concepts is a tab only once the Space is read")
+    func shellTabs() {
+        #expect(MobileShellTab.visible(spaceAvailable: true) == [.home, .notebooks, .library, .concepts, .memory])
+        #expect(MobileShellTab.visible(spaceAvailable: false) == [.home, .notebooks, .library, .memory])
+        #expect(MobileShellTab.tab(forRoot: .notebooks(.all), roomy: false) == .notebooks)
+        #expect(MobileShellTab.tab(forRoot: .library, roomy: false) == .library)
+        #expect(MobileShellTab.tab(forRoot: .memory, roomy: true) == .memory)
+        #expect(MobileShellTab.tab(forRoot: .space(.animations), roomy: false) == .concepts)
+        // On a roomy screen the Space opens in its split view, and a filtered list or a pushed screen stays pushed.
+        #expect(MobileShellTab.tab(forRoot: .space(.animations), roomy: true) == nil)
+        #expect(MobileShellTab.tab(forRoot: .space(nil), roomy: false) == nil)
+        #expect(MobileShellTab.tab(forRoot: .notebooks(.uncategorized), roomy: false) == nil)
+        #expect(MobileShellTab.tab(forRoot: .toRead, roomy: false) == nil)
+        #expect(MobileShellTab.tab(forRoot: .settings, roomy: false) == nil)
+    }
 }

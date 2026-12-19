@@ -13,7 +13,11 @@ import SwiftUI
 struct MobileAudioReviewView: View {
     @EnvironmentObject private var vm: MobileAudioReviewViewModel
     @ObservedObject private var realtime = MobileRealtimeVoice.controller
+    /// Home's stack, where links and the system's requests land.
     @State private var path: [MobileShellRoute] = []
+    /// The tab on show, and each other tab's own stack (`MobileShellTab`).
+    @State private var selectedTab: MobileShellTab = .home
+    @State private var tabPaths: [MobileShellTab: [MobileShellRoute]] = [:]
     @State private var isEndingVoiceSession = false
     /// What the cover's presentation is set to; it follows
     /// `isVoiceCoverPresented`, and is asked again when UIKit refused it.
@@ -37,20 +41,18 @@ struct MobileAudioReviewView: View {
 
 
     var body: some View {
-        NavigationStack(path: $path) {
-            homeRoot
-                .modifier(MobileShellBarClearance())
-                .navigationDestination(for: MobileShellRoute.self) { route in
-                    if case .source = route {
-                        // The Reader measures itself (`MobileSourceReaderView`),
-                        // wherever it was opened from; measured here too, the
-                        // second measurement would read the padding of the first.
-                        destination(route)
-                    } else {
-                        destination(route)
-                            .modifier(MobileShellBarClearance())
-                    }
-                }
+        // The tabs along the bottom, as ChatGPT has them (product owner, 2026-12-19). Each tab keeps
+        // its own stack; the shell's bar (session banner and player) rides in the tab on show.
+        TabView(selection: tabSelection) {
+            ForEach(visibleTabs, id: \.self) { tab in
+                tabStack(tab)
+                    .tabItem { Label(tab.title, systemImage: tab.symbolName) }
+                    .tag(tab)
+            }
+        }
+        .onChange(of: visibleTabs) { _, tabs in
+            // Concepts leaves with the Space: whoever was in it is taken Home.
+            if !tabs.contains(selectedTab) { selectedTab = .home }
         }
         .environment(\.mobileShellBarTop, bottomBarTop)
         .environment(screenBottoms)
@@ -71,6 +73,7 @@ struct MobileAudioReviewView: View {
                 },
                 onOpenRoute: { route in
                     spaceCover = nil
+                    selectedTab = .home
                     path.append(route)
                 }
             )
@@ -86,32 +89,6 @@ struct MobileAudioReviewView: View {
             follow(link, fromInsideApp: true)
             return .handled
         })
-        // Playback belongs to the app shell, not to any one destination. Keeping
-        // the bar outside the NavigationStack's presented content makes it stay
-        // in place while the learner moves between Home, a notebook, the
-        // reader, the library, Settings, and the rest of the stack.
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: 0) {
-                // A hands-free review or source chat (Siri, a notebook's
-                // Quiz) speaks wherever it was started; this says what it is
-                // doing on every screen. Playback has the bar below.
-                if vm.isReviewActive || vm.isSourceChatActive {
-                    MobileSessionBanner()
-                        .environmentObject(vm)
-                }
-                MobileCompactPlaybackBar()
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
-            // The Reader's Listen, Voice and Ask are a bottom toolbar, drawn
-            // at the bottom of the window, where this bar sat on top of them:
-            // with something playing, the next chapter's Listen could not be
-            // reached. The bar rises to sit above such a toolbar. Measured
-            // outside the padding, so the resting place does not move with it.
-            .padding(.bottom, bottomBarLift)
-            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bottomBarRestingBottom = $0 }
-            .animation(.default, value: bottomBarLift)
-        }
         .fullScreenCover(isPresented: voiceCoverBinding) {
             MobileVoiceSessionCover(isEnding: $isEndingVoiceSession)
             .environmentObject(vm)
@@ -169,6 +146,112 @@ struct MobileAudioReviewView: View {
         }
     }
 
+    // MARK: - Tabs
+
+    private var visibleTabs: [MobileShellTab] {
+        MobileShellTab.visible(spaceAvailable: MobileSpaceStore.shared.isAvailable)
+    }
+
+    /// The tab bar's selection. Tapping the tab on show again goes back to its first screen, as
+    /// every iPhone app's tabs do.
+    private var tabSelection: Binding<MobileShellTab> {
+        Binding(
+            get: { selectedTab },
+            set: { tapped in
+                if tapped == selectedTab { pathBinding(tapped).wrappedValue = [] }
+                selectedTab = tapped
+            }
+        )
+    }
+
+    private func pathBinding(_ tab: MobileShellTab) -> Binding<[MobileShellRoute]> {
+        if tab == .home { return $path }
+        return Binding(
+            get: { tabPaths[tab] ?? [] },
+            set: { tabPaths[tab] = $0 }
+        )
+    }
+
+    private func push(_ route: MobileShellRoute, in tab: MobileShellTab) {
+        pathBinding(tab).wrappedValue.append(route)
+    }
+
+    /// One tab: its own stack, its first screen and everything pushed on it. Only a tab's first
+    /// screen shows the tabs; a screen pushed on it has the whole height, the Reader's own bottom
+    /// bar included.
+    private func tabStack(_ tab: MobileShellTab) -> some View {
+        NavigationStack(path: pathBinding(tab)) {
+            tabRoot(tab)
+                .modifier(MobileShellBarClearance())
+                .navigationDestination(for: MobileShellRoute.self) { route in
+                    Group {
+                        if case .source = route {
+                            // The Reader measures itself (`MobileSourceReaderView`),
+                            // wherever it was opened from; measured here too, the
+                            // second measurement would read the padding of the first.
+                            destination(route, in: tab)
+                        } else {
+                            destination(route, in: tab)
+                                .modifier(MobileShellBarClearance())
+                        }
+                    }
+                    .toolbar(.hidden, for: .tabBar)
+                }
+        }
+        // The Space's screens push on this tab's stack.
+        .environment(\.spaceNavigation, .stack(pathBinding(tab)))
+        // Playback belongs to the app shell, not to any one destination. Keeping
+        // the bar outside the NavigationStack's presented content makes it stay
+        // in place while the learner moves between a notebook, the reader, the
+        // library, Settings, and the rest of the stack. Only the tab on show
+        // draws it, so only one bar is measured.
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if tab == selectedTab {
+                shellBar
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func tabRoot(_ tab: MobileShellTab) -> some View {
+        switch tab {
+        case .home:
+            homeRoot
+        case .notebooks:
+            MobileNotebooksScreen(filter: .all) { route in push(route, in: .notebooks) }
+        case .library:
+            MobileSourceBrowserView()
+        case .concepts:
+            MobileSpaceScreen(place: .animations)
+        case .memory:
+            MobileMemoryScreen { route in push(route, in: .memory) }
+        }
+    }
+
+    /// The bar the shell keeps under the tab on show: a hands-free session's banner and the player.
+    private var shellBar: some View {
+        VStack(spacing: 0) {
+            // A hands-free review or source chat (Siri, a notebook's
+            // Quiz) speaks wherever it was started; this says what it is
+            // doing on every screen. Playback has the bar below.
+            if vm.isReviewActive || vm.isSourceChatActive {
+                MobileSessionBanner()
+                    .environmentObject(vm)
+            }
+            MobileCompactPlaybackBar()
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { bottomBarTop = $0 }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { bottomBarHeight = $0 }
+        // The Reader's Listen, Voice and Ask are a bottom toolbar, drawn
+        // at the bottom of the window, where this bar sat on top of them:
+        // with something playing, the next chapter's Listen could not be
+        // reached. The bar rises to sit above such a toolbar. Measured
+        // outside the padding, so the resting place does not move with it.
+        .padding(.bottom, bottomBarLift)
+        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: { bottomBarRestingBottom = $0 }
+        .animation(.default, value: bottomBarLift)
+    }
+
     private var bottomBarLift: CGFloat {
         MobileShellBarLift.lift(
             barTop: bottomBarRestingBottom - bottomBarHeight,
@@ -195,7 +278,7 @@ struct MobileAudioReviewView: View {
     }
 
     @ViewBuilder
-    private func destination(_ route: MobileShellRoute) -> some View {
+    private func destination(_ route: MobileShellRoute, in tab: MobileShellTab) -> some View {
         switch route {
         case .notebook(let notebookID):
             MobileNotebookScreen(notebookID: notebookID)
@@ -210,7 +293,7 @@ struct MobileAudioReviewView: View {
         case .savedChat(let sessionID, let title):
             MobileNotebookSavedChatScreen(sessionID: sessionID, title: title)
         case .memory:
-            MobileMemoryScreen { route in path.append(route) }
+            MobileMemoryScreen { route in push(route, in: tab) }
         case .cardReview(let scope):
             MobileCardReviewScreen(mode: .today(scope))
         case .cardPractice(let scope):
@@ -219,12 +302,12 @@ struct MobileAudioReviewView: View {
             MobileCardReviewScreen(mode: .notebookPractice(notebookID: notebookID))
         case .cardsToCheck(let notebookID):
             MobileCardsToCheckScreen(notebookID: notebookID) { sourceID in
-                path.append(.source(sourceID, notebookID: notebookID))
+                push(.source(sourceID, notebookID: notebookID), in: tab)
             }
         case .course(let courseID):
             MobileCoursePageScreen(courseID: courseID)
         case .notebooks(let filter):
-            MobileNotebooksScreen(filter: filter) { route in path.append(route) }
+            MobileNotebooksScreen(filter: filter) { route in push(route, in: tab) }
         case .library:
             MobileSourceBrowserView()
         case .toRead:
@@ -244,6 +327,12 @@ struct MobileAudioReviewView: View {
     private func open(_ route: MobileShellRoute) {
         let roomy = MobileSpaceLayout.usesSplitView(isRegularWidth: horizontalSizeClass == .regular,
                                                     isRegularHeight: verticalSizeClass == .regular)
+        if let tab = MobileShellTab.tab(forRoot: route, roomy: roomy), visibleTabs.contains(tab) {
+            // A place with a tab of its own is that tab, at its first screen, not a second copy on Home.
+            pathBinding(tab).wrappedValue = []
+            selectedTab = tab
+            return
+        }
         switch route {
         case .space(let place) where roomy:
             spaceCover = MobileSpaceCoverRequest(place: place ?? .all)
@@ -261,6 +350,14 @@ struct MobileAudioReviewView: View {
     /// one linked from inside the app (a Doc, a chat) is pushed, so Back
     /// returns to where it was linked from.
     private func follow(_ link: MobileDeepLink, fromInsideApp: Bool = false) {
+        // A link tapped inside another tab opens on that tab's stack, so Back returns to it; a
+        // request from outside the app lands on Home.
+        if fromInsideApp, selectedTab != .home {
+            let tabPath = pathBinding(selectedTab)
+            tabPath.wrappedValue = MobileShellRoute.following(link, from: tabPath.wrappedValue, fromInsideApp: true)
+            return
+        }
+        selectedTab = .home
         path = MobileShellRoute.following(link, from: path, fromInsideApp: fromInsideApp)
     }
 
