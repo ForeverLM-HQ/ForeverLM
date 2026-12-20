@@ -423,6 +423,12 @@ struct ArtifactCanvas: View {
             .onChange(of: windowState.pendingArtifactID) { _, _ in
                 openPendingArtifactIfNeeded()
             }
+            // A concept card asked for in this window (`showConceptCard`):
+            // the Space turns to Concepts, which takes the card.
+            .onChange(of: windowState.conceptViewerNextCardID, initial: true) { _, cardID in
+                guard isSpaceCanvas, cardID != nil, !(showsSpaceList && spaceDestination == .animations) else { return }
+                showSpacePlace(.animations)
+            }
             .onChange(of: vm.artifactRevealRequest) { _, request in
                 // Only the window and the section the request names answer;
                 // another window's canvas, and the other section's, leave it
@@ -458,6 +464,16 @@ struct ArtifactCanvas: View {
                     let previous = previousID.flatMap { id in vm.artifacts.first { $0.id == id } }
                     let keepsPrevious = previous.map { $0.id != artifactID && vm.siteBrowserAddress(for: $0) == nil } ?? false
                     selectedArtifactID = keepsPrevious ? previousID : nil
+                    return
+                }
+                // A concept card picked here by any route (the Space's
+                // recents, a restored window) is shown in Concepts, one at a
+                // time, where its words, sources and neighbours are
+                // (`ConceptViewer`).
+                if isSpaceCanvas, let artifactID, let record = vm.artifacts.first(where: { $0.id == artifactID }),
+                   vm.showsInConceptViewer(record) {
+                    windowState.conceptViewerNextCardID = artifactID
+                    showSpacePlace(.animations)
                     return
                 }
                 // The replacement editor publishes its own caret state once it

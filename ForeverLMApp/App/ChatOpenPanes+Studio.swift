@@ -100,7 +100,10 @@ extension ChatOpenPanes {
             case .sites: kind = "Site"
             case .animations: kind = "animation"
             }
-            return .artifact(id: id, title: record.title, kind: kind)
+            // A library site's own page reports where it stands and what
+            // the pointer rests on (`LinkedDocWebView.sitePageID`).
+            let place = LinkedPage.localSiteID(fromURLString: record.linkedURL).flatMap { BrowserSitePage.chatPlace(ofSitePage: $0) }
+            return .artifact(id: id, title: record.title, kind: kind, place: place)
         }
         func chatTitle(_ sessionID: String?) -> String {
             guard let sessionID else { return "New chat" }

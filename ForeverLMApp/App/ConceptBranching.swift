@@ -143,13 +143,7 @@ final class ConceptBranchCoordinator: ObservableObject {
             }
             await vm.loadArtifacts()
             if windowState.linkedArtifactIDsOnScreen.contains(card.id) {
-                if windowState.conceptViewerCardID == card.id {
-                    // Circled in Concepts' one-card view: the new card takes
-                    // the old one's place there.
-                    windowState.conceptViewerNextCardID = newID
-                } else {
-                    vm.revealArtifact(newID, in: windowState)
-                }
+                vm.revealArtifact(newID, in: windowState)
                 vm.showToast("Drew \u{201C}\(drawn.title)\u{201D}, a close-up of \u{201C}\(card.title)\u{201D}")
             } else {
                 vm.showToast(

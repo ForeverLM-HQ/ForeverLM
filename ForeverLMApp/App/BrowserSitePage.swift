@@ -30,6 +30,18 @@ enum BrowserSitePage {
         """
     }
 
+    /// The same three reports for a site's page drawn at its library address
+    /// (`foreverlm-site://<id>/`): a concept card on its own page in the
+    /// Space (`LinkedDocWebView`), where the selection bar is installed
+    /// already.
+    static var libraryPageScript: String {
+        """
+        \(placeScript)
+        \(pointScript)
+        \(stateScript)
+        """
+    }
+
     /// Reports the part of the page the pointer rests on, so an assistant the
     /// learner is talking to knows what "this piece" is without a click or a
     /// picker (product owner, 2026-12-19: "i need to be able to say like
@@ -293,7 +305,7 @@ enum BrowserSitePage {
             .filter(shown).map((el) => clean(el.getAttribute('aria-label') || el.textContent)).filter(Boolean).slice(0, 3);
           const describe = () => {
             const parts = [];
-            const page = location.pathname.split('/').slice(2).join('/');
+            const page = location.pathname.split('/').slice(location.protocol === 'http:' ? 2 : 1).join('/');
             if (page && page !== 'index.html') parts.push(page);
             if (location.hash.length > 1) parts.push(decodeURIComponent(location.hash));
             const open = [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].filter(shown);
@@ -355,17 +367,34 @@ enum BrowserSitePage {
     static func chatPlace(of tab: BrowserTab, url: URL, siteID: String, now: Date = Date()) -> String? {
         var parts = [place(of: tab, url: url, siteID: siteID)].compactMap { $0 }
         if let page = MCPOpenSitePages.current.first(where: { $0.tabID == tab.id && $0.siteID == siteID }) {
-            if let pointed = page.pointed, now.timeIntervalSince(pointed.at) < 300 {
-                var note = "the pointer last rested on \(pointed.element)"
-                if !pointed.text.isEmpty { note += " reading \u{201C}\(pointed.text.prefix(80))\u{201D}" }
-                if !pointed.named.isEmpty {
-                    note += " (element ids around it, innermost first: \(pointed.named.map(\.id).joined(separator: ", ")))"
-                }
-                parts.append(note)
-            }
-            if !page.selectedText.isEmpty { parts.append("selected words \u{201C}\(page.selectedText.prefix(200))\u{201D}") }
+            parts += pointerNotes(of: page, now: now)
         }
         return parts.isEmpty ? nil : parts.joined(separator: "; ")
+    }
+
+    /// The same for a site's page drawn outside the Browser, a concept card
+    /// on its own page: what that page last reported. Nil when no page of
+    /// the site has reported anything worth saying.
+    static func chatPlace(ofSitePage siteID: String, now: Date = Date()) -> String? {
+        guard let page = MCPOpenSitePages.current.first(where: { $0.siteID == siteID }) else { return nil }
+        let parts = (page.place.isEmpty ? [] : [page.place]) + pointerNotes(of: page, now: now)
+        return parts.isEmpty ? nil : parts.joined(separator: "; ")
+    }
+
+    /// What the pointer last rested on, while that is recent, and the words
+    /// selected.
+    private static func pointerNotes(of page: MCPOpenSitePages.Page, now: Date) -> [String] {
+        var notes: [String] = []
+        if let pointed = page.pointed, now.timeIntervalSince(pointed.at) < 300 {
+            var note = "the pointer last rested on \(pointed.element)"
+            if !pointed.text.isEmpty { note += " reading \u{201C}\(pointed.text.prefix(80))\u{201D}" }
+            if !pointed.named.isEmpty {
+                note += " (element ids around it, innermost first: \(pointed.named.map(\.id).joined(separator: ", ")))"
+            }
+            notes.append(note)
+        }
+        if !page.selectedText.isEmpty { notes.append("selected words \u{201C}\(page.selectedText.prefix(200))\u{201D}") }
+        return notes
     }
 
     /// The part a `pointed` message describes; nil for any other message.

@@ -82,6 +82,9 @@ struct LinkedDocView: View {
     @State private var recallURL: URL?
     /// A concept card's links to other cards, both ways (`ConceptLinkGraph`).
     @State private var conceptNeighbours: [ConceptNeighbour] = []
+    /// What this page reports itself under to an assistant
+    /// (`LinkedDocWebView.sitePageID`).
+    @State private var sitePageID = UUID()
     /// While circling: what the loops enclose, and what the learner types.
     @State private var circle: ConceptCircle?
     @State private var branchAsk = ""
@@ -315,7 +318,8 @@ struct LinkedDocView: View {
                     reportsRecall: kind == .foreverlmSite,
                     onRecallGrade: { page, figure, grade in
                         vm.recordSiteRecall(artifactID: artifact.id, page: page, figureID: figure, grade: grade)
-                    }
+                    },
+                    sitePageID: canChangeSite ? sitePageID : nil
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Circling a concept card: say what the new card should show.
@@ -485,14 +489,42 @@ struct LinkedDocView: View {
         // files: the page reloads once its stored files differ from the ones
         // it was loaded with. Keyed on the files, not on the record's date,
         // which the text copy's own writes move too.
-        .task(id: artifact.updatedAt) {
-            guard let siteID = LinkedPage.localSiteID(fromURLString: artifact.linkedURL) else { return }
-            let fingerprint = await Task.detached(priority: .utility) { Self.siteFingerprint(siteID: siteID) }.value
-            if let loaded = loadedSiteFingerprint, loaded != fingerprint {
-                bridge.reloadGeneration += 1
-            }
-            loadedSiteFingerprint = fingerprint
+        .task(id: artifact.updatedAt) { await redrawIfSiteFilesChanged() }
+        // The same at once when a change says so itself (an assistant's
+        // `edit_site_file`, a restore), without waiting on the record.
+        .onReceive(NotificationCenter.default.publisher(for: .localSiteFilesDidChange)) { note in
+            guard (note.userInfo?["artifactID"] as? String)?.lowercased() == artifact.id.lowercased() else { return }
+            Task { await redrawIfSiteFilesChanged() }
         }
+        // The change kept what it replaced: one click puts it back. A change
+        // asked for out loud misses often, and taking it back must cost one
+        // click. Only a page in front says it.
+        .onReceive(NotificationCenter.default.publisher(for: .localSiteVersionKept)) { note in
+            guard canChangeSite, paneTabIsShown,
+                  (note.userInfo?["artifactID"] as? String)?.lowercased() == artifact.id.lowercased(),
+                  let versionID = note.userInfo?["versionID"] as? String else { return }
+            let title = note.userInfo?["title"] as? String ?? artifact.title
+            let restored = note.userInfo?["restored"] as? Bool ?? false
+            let siteID = artifact.id
+            vm.showToast(restored ? "Restored \u{2018}\(title)\u{2019}" : "Changed \u{2018}\(title)\u{2019}", undo: {
+                do {
+                    _ = try await MCPDataStore().restoreSiteVersion(site: siteID, versionID: versionID)
+                } catch {
+                    await MainActor.run { vm.showToast(error.localizedDescription) }
+                }
+            })
+        }
+    }
+
+    /// Draws the site's page again when its stored files are not the ones it
+    /// was loaded with.
+    private func redrawIfSiteFilesChanged() async {
+        guard let siteID = LinkedPage.localSiteID(fromURLString: artifact.linkedURL) else { return }
+        let fingerprint = await Task.detached(priority: .utility) { Self.siteFingerprint(siteID: siteID) }.value
+        if let loaded = loadedSiteFingerprint, loaded != fingerprint {
+            bridge.reloadGeneration += 1
+        }
+        loadedSiteFingerprint = fingerprint
     }
 
     /// The names, sizes and dates of a local site's files, one line each; two
@@ -1053,6 +1085,13 @@ struct LinkedDocWebView: NSViewRepresentable {
     /// Off for every other kind of page.
     var reportsRecall = false
     var onRecallGrade: (String, String, SiteRecallGrade) -> Void = { _, _, _ in }
+    /// A site in the learner's own library says, under this id, where its
+    /// page stands, what the pointer rests on and which words are selected
+    /// (`BrowserSitePage.libraryPageScript`, `MCPOpenSitePages`), so an
+    /// assistant the learner is talking to knows what "this piece" is; and a
+    /// change to its files redraws the page where the learner left it. Nil
+    /// for every other page.
+    var sitePageID: UUID? = nil
 
     /// One open Studio window a source can be sent to, by the label the
     /// sidebar's menu gives it ("Window 2 — Title").
@@ -2077,6 +2116,16 @@ struct LinkedDocWebView: NSViewRepresentable {
                         in: Self.selectionContentWorld
                     )
                 )
+                if sitePageID != nil {
+                    config.userContentController.addUserScript(
+                        WKUserScript(
+                            source: BrowserSitePage.libraryPageScript,
+                            injectionTime: .atDocumentEnd,
+                            forMainFrameOnly: true,
+                            in: Self.selectionContentWorld
+                        )
+                    )
+                }
             }
         }
         if kind == .googleDoc {
@@ -2127,7 +2176,9 @@ struct LinkedDocWebView: NSViewRepresentable {
         webView.customUserAgent = SharedWebKit.desktopSafariUserAgent
         webView.allowsBackForwardNavigationGestures = false
         context.coordinator.observeTitle(of: webView)
+        context.coordinator.observeSitePage(of: webView)
         context.coordinator.loadedGeneration = reloadGeneration
+        context.coordinator.loadedURL = url
         ArticleReaderZoom.apply(zoomScale, to: webView)
         webView.load(URLRequest(url: url))
         return webView
@@ -2142,7 +2193,14 @@ struct LinkedDocWebView: NSViewRepresentable {
         context.coordinator.onOpenSource = onOpenSource
         if context.coordinator.loadedGeneration != reloadGeneration {
             context.coordinator.loadedGeneration = reloadGeneration
-            webView.load(URLRequest(url: url))
+            if sitePageID != nil, context.coordinator.loadedURL == url, webView.url != nil {
+                // The same page with new files, or the header's Reload: the
+                // learner keeps their place on it.
+                context.coordinator.redrawSite(in: webView)
+            } else {
+                webView.load(URLRequest(url: url))
+            }
+            context.coordinator.loadedURL = url
         }
         ArticleReaderZoom.apply(zoomScale, to: webView)
         context.coordinator.applyPicking(isPickingElement, to: webView)
@@ -2269,6 +2327,12 @@ struct LinkedDocWebView: NSViewRepresentable {
                 } else if appliedCircling {
                     reportCircle(ConceptCircle(payload: payload), in: message.webView)
                 }
+                return
+            }
+            if message.name == LinkedDocWebView.selectionMessageName,
+               let payload = message.body as? [String: Any],
+               let type = payload["type"] as? String, ["place", "pointed", "selected"].contains(type) {
+                reportSitePage(payload, type: type, isMainFrame: message.frameInfo.isMainFrame)
                 return
             }
             if message.name == LinkedDocWebView.selectionMessageName,
@@ -2418,6 +2482,144 @@ struct LinkedDocWebView: NSViewRepresentable {
             titleObservation?.invalidate()
             titleObservation = nil
             cancelSlowLoadWatchdog()
+            siteObservers.forEach { NotificationCenter.default.removeObserver($0) }
+            siteObservers = []
+            if let pageID = parent.sitePageID { MCPOpenSitePages.remove(tabID: pageID) }
+            endSiteRedraw()
+        }
+
+        // MARK: A library site's page: what it reports, and its files changing under it
+
+        /// The address the web view was last asked to load.
+        var loadedURL: URL?
+        private var siteObservers: [NSObjectProtocol] = []
+        private weak var siteWebView: WKWebView?
+        /// A redraw under way: the learner's place as the old page gave it,
+        /// and the picture of that page that covers the load.
+        private struct SiteRedraw {
+            var state: String?
+            var cover: NSView?
+            var isLoading = false
+        }
+        private var siteRedraw: SiteRedraw?
+
+        func observeSitePage(of webView: WKWebView) {
+            guard parent.sitePageID != nil else { return }
+            siteWebView = webView
+            siteObservers = [
+                // An assistant was told what the pointer rests on: the page
+                // marks it, so the learner sees what "this" was taken to be.
+                NotificationCenter.default.addObserver(forName: .openSitePartWasRead, object: nil, queue: .main) { [weak self] note in
+                    guard let pageID = note.userInfo?["tabID"] as? UUID else { return }
+                    let elementID = note.userInfo?["elementID"] as? String
+                    MainActor.assumeIsolated { self?.markPointedPart(pageID: pageID, elementID: elementID) }
+                },
+            ]
+        }
+
+        /// Where the page stands, the part under the pointer and the words
+        /// selected, kept for `get_app_context` and the chat beside the page
+        /// under the page's address on this Mac, the form the site tools take.
+        private func reportSitePage(_ payload: [String: Any], type: String, isMainFrame: Bool) {
+            guard isMainFrame, let pageID = parent.sitePageID,
+                  let href = (payload["href"] as? String).flatMap(URL.init(string:)),
+                  let siteID = LocalSiteServing.siteID(from: href),
+                  let address = LocalSiteWebAddress.webURL(forLibraryURL: href) else { return }
+            let pointed = BrowserSitePage.pointedPart(payload)
+            MCPOpenSitePages.report(tabID: pageID, siteID: siteID, address: address.absoluteString) { page in
+                switch type {
+                case "place": page.place = String((payload["place"] as? String ?? "").prefix(600))
+                case "selected": page.selectedText = String((payload["text"] as? String ?? "").prefix(600))
+                default: if let pointed { page.pointed = pointed }
+                }
+            }
+        }
+
+        private func markPointedPart(pageID: UUID, elementID: String?) {
+            guard pageID == parent.sitePageID, let webView = siteWebView,
+                  let json = try? JSONSerialization.data(withJSONObject: elementID.map { [$0] } ?? []),
+                  let ids = String(data: json, encoding: .utf8) else { return }
+            webView.evaluateJavaScript(
+                "window.__foreverlmSiteMark && window.__foreverlmSiteMark(\(ids), 900);",
+                in: nil,
+                in: LinkedDocWebView.selectionContentWorld,
+                completionHandler: nil
+            )
+        }
+
+        /// Loads the site's page again where the learner left it, as the
+        /// Browser does for a site in a tab (`BrowserTabController`): its
+        /// state is read first, a picture of the page as it stands covers the
+        /// load so the pane never flashes white, and `didFinish` puts the
+        /// state back and marks what changed (`BrowserSitePage.stateScript`).
+        func redrawSite(in webView: WKWebView) {
+            // A second change before the first has drawn: the state already
+            // read is the learner's, so only the load starts over; while it
+            // is still being read, the load that follows shows both changes.
+            if let pending = siteRedraw {
+                if pending.isLoading { webView.reloadFromOrigin() }
+                return
+            }
+            siteRedraw = SiteRedraw()
+            Task { @MainActor [weak self, weak webView] in
+                guard let webView else { return }
+                let state = try? await webView.evaluateJavaScript(
+                    "window.__foreverlmSiteState ? window.__foreverlmSiteState() : null",
+                    in: nil,
+                    contentWorld: LinkedDocWebView.selectionContentWorld
+                ) as? String
+                var cover: NSView?
+                if webView.window != nil, webView.bounds.width > 0, webView.bounds.height > 0,
+                   let image = try? await webView.takeSnapshot(configuration: nil) {
+                    let picture = NSImageView(frame: webView.bounds)
+                    picture.image = image
+                    picture.imageScaling = .scaleAxesIndependently
+                    picture.autoresizingMask = [.width, .height]
+                    webView.addSubview(picture)
+                    cover = picture
+                }
+                guard let self, let pending = self.siteRedraw, !pending.isLoading else {
+                    cover?.removeFromSuperview()
+                    return
+                }
+                self.siteRedraw = SiteRedraw(state: state, cover: cover, isLoading: true)
+                webView.reloadFromOrigin()
+            }
+        }
+
+        /// The new page has loaded: the learner's place goes back and the
+        /// cover comes off.
+        private func finishSiteRedraw(in webView: WKWebView) {
+            guard let redraw = siteRedraw, redraw.isLoading else { return }
+            guard let state = redraw.state,
+                  let json = try? JSONSerialization.data(withJSONObject: [state]),
+                  let argument = String(data: json, encoding: .utf8) else {
+                endSiteRedraw()
+                return
+            }
+            // The state travels as a JSON string inside a one-element array,
+            // so no character of the page's own labels can end the script.
+            webView.evaluateJavaScript(
+                "window.__foreverlmSiteRestore && window.__foreverlmSiteRestore(\(argument)[0]);",
+                in: nil,
+                in: LinkedDocWebView.selectionContentWorld
+            ) { [weak self] _ in
+                MainActor.assumeIsolated { self?.endSiteRedraw() }
+            }
+        }
+
+        private func endSiteRedraw() {
+            guard let cover = siteRedraw?.cover else {
+                siteRedraw = nil
+                return
+            }
+            siteRedraw = nil
+            NSAnimationContext.runAnimationGroup({ context in
+                context.duration = 0.18
+                cover.animator().alphaValue = 0
+            }, completionHandler: {
+                MainActor.assumeIsolated { cover.removeFromSuperview() }
+            })
         }
 
         /// A main-frame load is under way: whatever the last one had to say
@@ -2541,6 +2743,7 @@ struct LinkedDocWebView: NSViewRepresentable {
             parent.currentURL = webView.url
             parent.pageTitle = webView.title
             applyWalkFocus(to: webView)
+            finishSiteRedraw(in: webView)
             fetchGoogleDocExport(in: webView)
         }
 
@@ -2605,6 +2808,9 @@ struct LinkedDocWebView: NSViewRepresentable {
         }
 
         private func noteLoadFailure(_ error: Error) {
+            // A load that a newer one took over is still on its way; any
+            // other failure leaves nothing for a redraw's cover to wait on.
+            if (error as NSError).code != NSURLErrorCancelled { endSiteRedraw() }
             cancelSlowLoadWatchdog()
             guard let notice = LinkedPage.loadFailureNotice(error) else { return }
             parent.loadNotice = notice

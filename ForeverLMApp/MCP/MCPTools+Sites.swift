@@ -611,8 +611,8 @@ extension MCPDataStore {
         }
         var lines = [
             described.count == 1
-                ? "Open in ForeverLM's Browser:"
-                : "Open in ForeverLM's Browser, the page the learner touched last first:",
+                ? "Open in ForeverLM:"
+                : "Open in ForeverLM, the page the learner touched last first:",
             "- \(name(front.artifact)), at \(front.page.address)",
         ]
         if !front.page.place.isEmpty { lines.append("  Where the page stands: \(front.page.place)") }

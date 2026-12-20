@@ -134,7 +134,10 @@ extension StudioViewModel {
     /// serve), and one Memory's Review is opening at its figures, whose
     /// grades come back through the pane's recall bridge.
     func siteBrowserAddress(for record: ArtifactRecord) -> URL? {
-        guard record.isLinked, let kind = record.linkedKind, kind.section == .sites,
+        // A concept card is a site's files too, but it is not browsed: it is
+        // gone through in Concepts, with its words, its sources and the
+        // cards beside it (`showConceptCard`).
+        guard record.isLinked, !record.isAnimation, let kind = record.linkedKind, kind.section == .sites,
               siteRecallRequest?.artifactID != record.id else { return nil }
         if kind == .foreverlmSite {
             guard record.teamID == nil, activeTeamID == nil,
@@ -160,6 +163,39 @@ extension StudioViewModel {
         // The Space's recents list it the way they list a page opened there.
         SpaceRecents.shared.note(.artifact, id: record.id)
         return true
+    }
+
+    /// Whether a concept card is shown in Concepts' one-card view
+    /// (`ConceptViewer`): the learner's own card in My Library. A team's
+    /// card keeps its own page, as does one Memory's Review is opening at
+    /// its figures.
+    func showsInConceptViewer(_ record: ArtifactRecord) -> Bool {
+        record.isAnimation && record.teamID == nil && activeTeamID == nil
+            && siteRecallRequest?.artifactID != record.id
+            && LinkedPage.localSiteID(fromURLString: record.linkedURL) != nil
+    }
+
+    /// A concept card in Concepts, alone, with the rest a key away, in the
+    /// window in scope (or the one named): where a card opens by any route
+    /// (product owner, 2026-12-20, of a card that opened as a bare page in
+    /// the Browser: "is there now a nice interface where i can go through
+    /// the concept cards"). With `companion` the Space comes forward beside
+    /// that surface, which stays where it is.
+    func showConceptCard(
+        _ cardID: String,
+        in destinationWindowState: StudioWindowState? = nil,
+        beside companion: StudioCenterTab? = nil
+    ) {
+        let destination = destinationWindowState ?? activeWindowState
+        destination.conceptViewerNextCardID = cardID
+        let place = SpaceDestination.animations
+        if destination.spaceDestinationKey != place.key { destination.spaceDestinationKey = place.key }
+        if let companion {
+            revealCenterTab(.artifacts, beside: companion, in: destination)
+        } else {
+            activateCenterTab(.artifacts, in: destination)
+        }
+        SpaceRecents.shared.note(.artifact, id: cardID)
     }
 
     /// Opens a page in the Browser pane, in a new tab. The Library profile
@@ -196,6 +232,10 @@ extension StudioViewModel {
     func revealArtifact(_ artifactID: String, in destinationWindowState: StudioWindowState? = nil, beside companion: StudioCenterTab? = nil, pane: UUID? = nil) {
         let destination = destinationWindowState ?? activeWindowState
         if let record = artifacts.first(where: { $0.id == artifactID }), openSiteInBrowser(record, in: destination) {
+            return
+        }
+        if let record = artifacts.first(where: { $0.id == artifactID }), showsInConceptViewer(record) {
+            showConceptCard(artifactID, in: destination, beside: companion)
             return
         }
         let section = artifactSection(of: artifactID)

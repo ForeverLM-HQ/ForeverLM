@@ -490,7 +490,7 @@ struct SpaceBrowseView: View {
         let selected = selection.isEmpty ? [] : shown.filter { selection.contains($0.id) }
         // Concepts with one card up: the head stays, and the card takes the
         // rest of the pane in place of the grid.
-        let viewed = conceptViewerItem(in: inPlace)
+        let viewed = conceptViewerItem(in: all)
         Group {
             if let viewed, let card = viewed.artifact {
                 conceptViewer(viewed, card: card, inPlace: inPlace, shown: shown)
@@ -501,18 +501,13 @@ struct SpaceBrowseView: View {
         .task(id: listsImages) { await loadImages() }
         // The card on screen went (deleted, hidden, or another library came
         // up): Concepts is its grid again.
-        .onChange(of: viewed?.id, initial: true) { _, id in
+        .onChange(of: viewed?.id) { _, id in
             if id == nil { conceptCardID = nil }
-            windowState?.conceptViewerCardID = id
         }
-        .onDisappear {
-            if windowState?.conceptViewerCardID == viewed?.id { windowState?.conceptViewerCardID = nil }
-        }
-        // A close-up drawn from the card on screen takes its place.
-        .onChange(of: windowState?.conceptViewerNextCardID) { _, next in
-            guard let next else { return }
-            windowState?.conceptViewerNextCardID = nil
-            if destination == .animations, conceptCardID != nil { conceptCardID = next }
+        // A card asked for from elsewhere (a link, a chat, a close-up just
+        // drawn) is shown here, alone.
+        .onChange(of: windowState?.conceptViewerNextCardID, initial: true) { _, _ in
+            takeRequestedConceptCard()
         }
         // What pages say, searched off the main actor once the typing rests.
         .task(id: searchesPageText ? query : "") {
@@ -534,6 +529,7 @@ struct SpaceBrowseView: View {
             conceptSource = nil
             conceptCardID = nil
             selection.clear()
+            takeRequestedConceptCard()
         }
         .onChange(of: drawn) { _, drawn in
             selection.keep(only: Set(drawn))
@@ -712,11 +708,22 @@ struct SpaceBrowseView: View {
     // MARK: One concept card at a time
 
     /// The card Concepts shows alone: the one asked for, while the place is
-    /// Concepts, the window can hold its page, and the card is still listed
-    /// there. Nil shows the grid.
-    private func conceptViewerItem(in inPlace: [SpaceItem]) -> SpaceItem? {
+    /// Concepts, the window can hold its page, and the library still holds
+    /// the card (one Concepts does not list, hidden or in Trash, is shown
+    /// when a link asks for it). Nil shows the grid.
+    private func conceptViewerItem(in all: [SpaceItem]) -> SpaceItem? {
         guard destination == .animations, windowState != nil, let conceptCardID else { return nil }
-        return inPlace.first { $0.id == conceptCardID && $0.artifact != nil }
+        return all.first { $0.id == conceptCardID && $0.kind == .animation && $0.artifact != nil }
+    }
+
+    /// The card this window was asked to show (`StudioViewModel.showConceptCard`),
+    /// once Concepts is the place on screen. The filters that could leave it
+    /// out of the walk are cleared, so the arrows start from it.
+    private func takeRequestedConceptCard() {
+        guard destination == .animations, let windowState, let cardID = windowState.conceptViewerNextCardID else { return }
+        windowState.conceptViewerNextCardID = nil
+        if conceptCardID == nil { conceptSource = nil }
+        conceptCardID = cardID
     }
 
     /// Concepts' head over one card (`ConceptViewer`): the source filter and
@@ -746,13 +753,6 @@ struct SpaceBrowseView: View {
                     }
                 }
             ) {
-                // Where pointing at a part and asking for a change works
-                // (`BrowserSitePage`): the card as a page in the Browser,
-                // for a card that has an address there.
-                if vm.siteBrowserAddress(for: card) != nil {
-                    Button("Open in ForeverLM Browser", systemImage: "safari") { onOpen(card) }
-                    Divider()
-                }
                 menuItems(for: item)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2053,7 +2053,10 @@ struct SpaceBrowseView: View {
             // the rest a key away (`ConceptViewer`).
             if destination == .animations, item.kind == .animation, windowState != nil {
                 conceptCardID = artifact.id
+                SpaceRecents.shared.note(.artifact, id: artifact.id)
             } else {
+                // From any other place the Space turns to Concepts for an
+                // own card (`ArtifactCanvas`, on the page it is asked to open).
                 onOpen(artifact)
             }
         }
