@@ -687,7 +687,9 @@ struct ConceptRequestButton: View {
         .help(cardID == nil
               ? "Changes you asked for on your concept cards, made by your assistant when this Mac is online"
               : "Ask for a change to this card: kept here, and made by your assistant when this Mac is online")
-        .accessibilityIdentifier("concept.request")
+        // Not "concept.request.…": that is the prefix of the Setting family
+        // the requests are stored in, and check_preference_keys.sh refuses it.
+        .accessibilityIdentifier("concept.changeRequest")
         .popover(isPresented: $isOpen, arrowEdge: .bottom) {
             ConceptRequestPanel(cardID: cardID, scope: openScope)
         }
@@ -740,7 +742,7 @@ private struct ConceptRequestPanel: View {
                 .lineLimit(2...8)
                 .textFieldStyle(.roundedBorder)
                 .focused($fieldFocused)
-                .accessibilityIdentifier("concept.request.field")
+                .accessibilityIdentifier("concept.changeRequest.field")
             HStack(spacing: 8) {
                 about(titles: titles)
                 Spacer(minLength: 8)
@@ -753,7 +755,7 @@ private struct ConceptRequestPanel: View {
                 Button("Save", action: save)
                     .keyboardShortcut(.defaultAction)
                     .disabled(trimmed.isEmpty || isTooLong)
-                    .accessibilityIdentifier("concept.request.save")
+                    .accessibilityIdentifier("concept.changeRequest.save")
             }
             if !shown.isEmpty {
                 Divider()
@@ -817,7 +819,7 @@ private struct ConceptRequestPanel: View {
             .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
             .help(copiedLink ? "Copied" : "Copy a link to this card")
             .accessibilityLabel("Copy Link")
-            .accessibilityIdentifier("concept.request.copyLink")
+            .accessibilityIdentifier("concept.changeRequest.copyLink")
         } else if let scope {
             Toggle(isOn: $aboutScope) {
                 Text("The \(scope.cardIDs.count) card\(scope.cardIDs.count == 1 ? "" : "s") about \u{201C}\(scope.sourceTitle)\u{201D}")
@@ -946,7 +948,7 @@ private struct ConceptRequestRow: View {
             .accessibilityLabel(request.isPending ? "Take this request back" : "Remove")
         }
         .onHover { isHovering = $0 }
-        .accessibilityIdentifier(request.isPending ? "concept.request.waiting" : "concept.request.done")
+        .accessibilityIdentifier(request.isPending ? "concept.changeRequest.waiting" : "concept.changeRequest.done")
     }
 }
 #endif
