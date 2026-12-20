@@ -812,6 +812,9 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // The order of a source's concept cards is a Setting of the learner's the
   // Mac writes, checked against the cards in its library.
   "reorder_concept_cards",
+  // A set of concept cards is a Setting of the learner's the Mac writes,
+  // checked against the cards in its library.
+  "save_concept_set",
   // One part of a site's file replaced in place, and the versions the Mac
   // keeps of a site beside knowledge.db: nothing syncs those, so only the Mac
   // that made a change can list or restore what it replaced.

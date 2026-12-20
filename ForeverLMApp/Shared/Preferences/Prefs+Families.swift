@@ -175,6 +175,13 @@ extension Prefs {
         /// case. No row means the order the cards were made in. One row per
         /// source, so a device reads one source's order by its key.
         static let conceptOrder = AccountFamily<String, Any?>(prefix: "concept.order.", coding: .any)
+
+        /// `concept.set.<setID>` — a named run of concept cards in a chosen
+        /// order (`ConceptSet`), as a JSON string `{name, cards, position}`:
+        /// the cards' ids first to last, and where the set stands among the
+        /// sets. One row per set, so a set changed on one device never
+        /// overwrites another changed elsewhere.
+        static let conceptSet = AccountFamily<String, Any?>(prefix: "concept.set.", coding: .any)
         /// `site.folder.<artifactID>` — the folder on this Mac a Site was last
         /// added or updated from (Add Site from Folder…, or `save_site` with a
         /// folder), so Update from Folder can read it again without asking. A
@@ -243,6 +250,7 @@ extension Prefs {
             siteRecall.erased,
             conceptRequest.erased,
             conceptOrder.erased,
+            conceptSet.erased,
             siteFolder.erased,
             movableOverlay.erased,
             screenRecordMode.erased,

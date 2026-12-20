@@ -521,6 +521,8 @@ struct ConceptPointLine: View {
 struct ConceptCardStrip: View {
     let cards: [ArtifactRecord]
     let currentID: String
+    /// What the cards are, for VoiceOver: a source's, or a set's.
+    var label = "The cards about this source"
     let open: (String) -> Void
 
     var body: some View {
@@ -544,7 +546,7 @@ struct ConceptCardStrip: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("The cards about this source")
+        .accessibilityLabel(label)
     }
 }
 
@@ -618,6 +620,9 @@ struct ConceptViewer<TitleMenu: View>: View {
     /// False while the list is one source's cards and nothing else: the
     /// strip under the picture then says where the card stands.
     var showsCount = true
+    /// Where the card stands in its set, with the set's name, while the list
+    /// is under the sets' headings: shown in place of the count.
+    var placeText: String?
     /// Puts another card on screen.
     let show: (String) -> Void
     /// The card's own menu, under its name.
@@ -679,7 +684,18 @@ struct ConceptViewer<TitleMenu: View>: View {
             .fixedSize()
             .accessibilityIdentifier("space.concepts.viewer.title")
             Spacer(minLength: 8)
-            if showsCount, let index, listed.count > 1 {
+            if let placeText {
+                Text(placeText)
+                    .zoomedSystemFont(size: 12)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .textSelection(.disabled)
+                    .padding(.trailing, 6)
+                    .layoutPriority(-1)
+                    .accessibilityIdentifier("space.concepts.viewer.place")
+            } else if showsCount, let index, listed.count > 1 {
                 Text("\(index + 1) of \(listed.count)")
                     .zoomedSystemFont(size: 12)
                     .monospacedDigit()
@@ -1019,6 +1035,323 @@ final class ConceptOrderStore {
         let sequence = ConceptOrder.sequence(about: sourceID, in: cards, chosen: chosen)
         guard let ids = ConceptOrder.moving(cardID, step, in: sequence) else { return }
         set(ids, for: sourceID)
+    }
+}
+
+// MARK: - Sets
+
+/// The Mac's reads and writes of the learner's sets of concept cards
+/// (`ConceptSet`), one synced row per set. A write lands in this Mac's own
+/// store and is queued for the account; a set made on another device, or by
+/// an assistant through `save_concept_set`, arrives with the account's
+/// Settings and is read again here, and Concepts follows.
+@MainActor @Observable
+final class ConceptSetStore {
+    static let shared = ConceptSetStore()
+
+    /// The sets in their order, each card in one of them at most.
+    private(set) var sets: [ConceptSet] = []
+    /// The set each filed card is in, by the card's id in lower case: a
+    /// card's menu asks this for every card on screen.
+    @ObservationIgnored private var homes: [String: String] = [:]
+    @ObservationIgnored private var tokens: [NSObjectProtocol] = []
+
+    private init() {
+        // Read after this turn of the run loop: the first view to list cards
+        // must not walk the stored preferences while it draws.
+        Task { @MainActor [weak self] in self?.reload() }
+        let prefix = Prefs.Families.conceptSet.prefix
+        for name in [PreferenceStore.didChangeLocally, PreferenceStore.didChangeRemotely] {
+            tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                if let keys = note.userInfo?[PreferenceStore.changedKeysKey] as? Set<String>,
+                   !keys.contains(where: { $0.hasPrefix(prefix) }) { return }
+                MainActor.assumeIsolated { self?.reload() }
+            })
+        }
+    }
+
+    /// The sets as stored now, for a reader that is not a view (a tool's
+    /// handler): one scan of the stored preferences.
+    nonisolated static func stored() -> [ConceptSet] {
+        ConceptSets.listed(rows: Prefs.Families.conceptSet.rows())
+    }
+
+    func reload() {
+        let read = Self.stored()
+        guard read != sets else { return }
+        var homes: [String: String] = [:]
+        for set in read {
+            for cardID in set.cardIDs { homes[cardID.lowercased()] = set.id }
+        }
+        self.homes = homes
+        sets = read
+    }
+
+    /// The set a card is in.
+    func home(of cardID: String) -> ConceptSet? {
+        // Read `sets` first, so a view that asks is redrawn when they change.
+        let sets = sets
+        guard let setID = homes[cardID.lowercased()] else { return nil }
+        return sets.first { $0.id == setID }
+    }
+
+    /// Keeps `changed` as the sets: writes each one that differs from what
+    /// is stored and drops the row of each one no longer among them. A set
+    /// left with no card is dropped too: it would have no heading in
+    /// Concepts to rename or delete it from.
+    func keep(_ changed: [ConceptSet]) {
+        let changed = changed.filter { !$0.cardIDs.isEmpty }
+        reload()
+        let before = Dictionary(sets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let kept = Set(changed.map(\.id))
+        for set in changed where before[set.id] != set {
+            if let stored = ConceptSets.storedValue(set) {
+                Preferences.set(stored, for: Prefs.Families.conceptSet.key(set.id))
+            }
+        }
+        for id in before.keys where !kept.contains(id) {
+            Preferences.reset(Prefs.Families.conceptSet.key(id))
+        }
+        reload()
+    }
+
+    /// A new set, after every other, holding `cardIDs` (which leave the set
+    /// they were in). Nil for a name with nothing in it, and for no cards.
+    @discardableResult
+    func create(named name: String, adding cardIDs: [String]) -> ConceptSet? {
+        let name = ConceptSets.cleanName(name)
+        guard !name.isEmpty, !cardIDs.isEmpty else { return nil }
+        reload()
+        let made = ConceptSet(id: ConceptSets.newID(), name: name, cardIDs: [], position: ConceptSets.nextPosition(in: sets))
+        keep(ConceptSets.adding(cardIDs, to: made.id, in: sets + [made]))
+        return sets.first { $0.id == made.id }
+    }
+
+    func rename(_ setID: String, to name: String) {
+        let name = ConceptSets.cleanName(name)
+        guard !name.isEmpty else { return }
+        reload()
+        keep(sets.map { set in
+            var changed = set
+            if set.id == setID { changed.name = name }
+            return changed
+        })
+    }
+
+    /// Drops the set; its cards stay, in no set.
+    func delete(_ setID: String) {
+        reload()
+        keep(sets.filter { $0.id != setID })
+    }
+
+    func add(_ cardIDs: [String], to setID: String) {
+        reload()
+        keep(ConceptSets.adding(cardIDs, to: setID, in: sets))
+    }
+
+    func remove(_ cardIDs: [String]) {
+        reload()
+        keep(ConceptSets.removing(cardIDs, from: sets))
+    }
+
+    /// Moves a set one place earlier (-1) or later (1) among the sets.
+    func move(_ setID: String, by step: Int) {
+        reload()
+        guard let index = sets.firstIndex(where: { $0.id == setID }) else { return }
+        keep(ConceptSets.placing(setID, at: index + step, in: sets))
+    }
+}
+
+/// A set's heading over its cards in Concepts: its name and how many cards
+/// it shows. The right-click, and the ⋯ under the pointer, go through the
+/// set one card at a time, rename it, move it among the sets or delete it;
+/// the cards stay. The run of cards in no set has a heading and no actions.
+struct ConceptSetHeading: View {
+    struct Actions {
+        let goThrough: () -> Void
+        let rename: () -> Void
+        /// Nil for the first set.
+        let moveEarlier: (() -> Void)?
+        /// Nil for the last.
+        let moveLater: (() -> Void)?
+        let delete: () -> Void
+    }
+
+    let title: String
+    let count: Int
+    var actions: Actions?
+    @State private var isHovering = false
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .zoomedSystemFont(size: 13, weight: .semibold)
+                .lineLimit(1)
+                .truncationMode(.tail)
+            Text("\(count)")
+                .zoomedSystemFont(size: 12)
+                .monospacedDigit()
+                .foregroundStyle(.tertiary)
+            Spacer(minLength: 0)
+            if let actions {
+                SwiftUI.Menu {
+                    menuItems(actions)
+                } label: {
+                    Image(systemName: "ellipsis")
+                        .zoomedSystemFont(size: 11, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                        .frame(width: 24, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10))
+                .fixedSize()
+                .opacity(isHovering ? 1 : 0)
+                .help("Set actions")
+                .accessibilityLabel("Actions for \(title)")
+            }
+        }
+        .textSelection(.disabled)
+        .padding(.horizontal, 8)
+        .padding(.top, 18)
+        .padding(.bottom, 6)
+        .contentShape(Rectangle())
+        .onHover { isHovering = $0 }
+        .contextMenu {
+            if let actions { menuItems(actions) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isHeader)
+        .accessibilityLabel("\(title), \(count)")
+        .accessibilityIdentifier("space.concepts.setHeading")
+    }
+
+    @ViewBuilder
+    private func menuItems(_ actions: Actions) -> some View {
+        Button("Go Through One by One", systemImage: "rectangle", action: actions.goThrough)
+        Divider()
+        Button("Rename Set…", systemImage: "pencil", action: actions.rename)
+        if let moveEarlier = actions.moveEarlier {
+            Button("Move Earlier", systemImage: "arrow.up", action: moveEarlier)
+        }
+        if let moveLater = actions.moveLater {
+            Button("Move Later", systemImage: "arrow.down", action: moveLater)
+        }
+        Divider()
+        Button("Delete Set", systemImage: "trash", role: .destructive, action: actions.delete)
+    }
+}
+
+/// A card's place among the sets, in its menu: Add to Set with every set
+/// (the one it is in ticked) and New Set, then Remove from Set while it is
+/// in one. With several cards chosen it files them all.
+struct ConceptSetMenuItems: View {
+    let cardIDs: [String]
+    let newSet: () -> Void
+
+    var body: some View {
+        let store = ConceptSetStore.shared
+        let sets = store.sets
+        let homes = Set(cardIDs.compactMap { store.home(of: $0)?.id })
+        Menu("Add to Set", systemImage: "rectangle.stack") {
+            ForEach(sets) { set in
+                Button {
+                    store.add(cardIDs, to: set.id)
+                } label: {
+                    if homes == [set.id] {
+                        Label(set.name, systemImage: "checkmark")
+                    } else {
+                        Text(set.name)
+                    }
+                }
+            }
+            if !sets.isEmpty { Divider() }
+            Button("New Set\u{2026}", systemImage: "plus", action: newSet)
+        }
+        if !homes.isEmpty {
+            Button("Remove from Set", systemImage: "rectangle.stack.badge.minus") {
+                store.remove(cardIDs)
+            }
+        }
+    }
+}
+
+/// A set's name, asked for: a new set (holding the cards it was asked for
+/// on), or another name for one.
+struct ConceptSetNameRequest: Identifiable, Equatable {
+    enum Purpose: Equatable {
+        case create(adding: [String])
+        case rename(ConceptSet)
+    }
+
+    let id = UUID()
+    let purpose: Purpose
+
+    static func create(adding cardIDs: [String]) -> ConceptSetNameRequest { .init(purpose: .create(adding: cardIDs)) }
+    static func rename(_ set: ConceptSet) -> ConceptSetNameRequest { .init(purpose: .rename(set)) }
+
+    var title: String {
+        switch purpose {
+        case .create: return "New Set"
+        case .rename: return "Rename Set"
+        }
+    }
+
+    var confirmTitle: String {
+        switch purpose {
+        case .create: return "Create"
+        case .rename: return "Rename"
+        }
+    }
+
+    var initialName: String {
+        switch purpose {
+        case .create: return ""
+        case .rename(let set): return set.name
+        }
+    }
+}
+
+private struct ConceptSetNamePrompt: ViewModifier {
+    @Binding var request: ConceptSetNameRequest?
+    @State private var draft = ""
+
+    func body(content: Content) -> some View {
+        content
+            .alert(
+                request?.title ?? "",
+                isPresented: Binding(
+                    get: { request != nil },
+                    set: { if !$0 { request = nil } }
+                ),
+                presenting: request
+            ) { request in
+                TextField("Name", text: $draft)
+                Button("Cancel", role: .cancel) {}
+                Button(request.confirmTitle) { commit(request) }
+                    .disabled(ConceptSets.cleanName(draft).isEmpty)
+            }
+            .onChange(of: request?.id) { _, _ in
+                draft = request?.initialName ?? ""
+            }
+    }
+
+    private func commit(_ request: ConceptSetNameRequest) {
+        defer { draft = "" }
+        switch request.purpose {
+        case .create(let cardIDs):
+            ConceptSetStore.shared.create(named: draft, adding: cardIDs)
+        case .rename(let set):
+            ConceptSetStore.shared.rename(set.id, to: draft)
+        }
+    }
+}
+
+extension View {
+    /// Asks for a set's name while `request` is set.
+    func conceptSetNamePrompt(_ request: Binding<ConceptSetNameRequest?>) -> some View {
+        modifier(ConceptSetNamePrompt(request: request))
     }
 }
 

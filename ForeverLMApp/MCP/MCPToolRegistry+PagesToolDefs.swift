@@ -515,7 +515,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "list_animations",
-                description: "List the animations saved in ForeverLM — every one, only those about one source (pass source_id: a source id, a foreverlm://source/<id> link, or a web address the library holds), or only those that live in one Notebook (pass notebook_id). Each entry carries its url, the sources it explains, a summary from its text copy, the concept cards it links to (links), and the record fields list_docs reports. Use it to answer \"is there an animation of this?\" before making another, and to find the animation_id an update needs.",
+                description: "List the animations saved in ForeverLM — every one, only those about one source (pass source_id: a source id, a foreverlm://source/<id> link, or a web address the library holds), or only those that live in one Notebook (pass notebook_id). Each entry carries its url, the sources it explains, a summary from its text copy, the concept cards it links to (links), the set of cards it is filed in (set), and the record fields list_docs reports. Listing the whole library also returns sets: the learner's sets of cards in order, each with its animation_ids (save_concept_set). Use it to answer \"is there an animation of this?\" before making another, and to find the animation_id an update needs.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -534,6 +534,20 @@ extension MCPToolRegistry {
                         "animation_ids": ["type": "array", "items": ["type": "string"], "description": "The cards in the order they should read (first = shown first), each an animation_id from list_animations or the card's link. May be a subset; [] goes back to the order the cards were made in."],
                     ],
                     "required": ["source_id", "animation_ids"],
+                ]
+            ),
+            MCPToolDef(
+                name: "save_concept_set",
+                description: "Make or change a set of concept cards: a named run of the learner's cards in a chosen order, whatever sources they came from. Concepts lists each set under its name, its cards in the set's order, ahead of the cards in no set, and One by One goes through them that way. Use it when the learner asks for cards to be grouped, or put in the order to learn them in, across sources (\"put these in teaching order\", \"group the mitochondria cards\"): file the cards in sets, one per theme, never write a Page of links to cards. To make a set pass name and animation_ids. To change one pass set_id (from list_animations' sets, or the set's exact name) with any of name (renames it), animation_ids (the set's cards from now on, first to last; a card left out is then in no set) and position (where it stands among the sets, 1 = first). Pass set_id with animation_ids [] to delete the set; its cards stay. A card is in one set, so a card named here leaves the set it was in. Each animation takes an animation_id or the card's link (https://foreverlm.com/open/site/<animation_id>); one that is not a concept card of the learner's own refuses the call and nothing changes. Sets are the learner's own and follow their account. Returns the set (set_id, name, position, cards_in_order) and every set in order (sets).",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "set_id": ["type": "string", "description": "The set to change: its set_id from list_animations' sets or an earlier answer of this tool, or its exact name. Omit to make a new set."],
+                        "name": ["type": "string", "description": "The set's name, as its heading in Concepts shows it: a few words naming what the cards teach (\"Mitochondrial energy and how to measure it\"). Required for a new set; with set_id it renames the set."],
+                        "animation_ids": ["type": "array", "items": ["type": "string"], "description": "The set's cards in the order they should be learned (first = shown first), each an animation_id from list_animations or the card's link. Required for a new set. With set_id it replaces the set's cards; [] deletes the set."],
+                        "position": ["type": "integer", "description": "Optional. Where the set stands among the sets, 1 = first. A new set goes last when omitted."],
+                    ],
+                    "required": [] as [String],
                 ]
             ),
             MCPToolDef(

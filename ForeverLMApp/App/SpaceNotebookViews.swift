@@ -178,8 +178,11 @@ struct SpaceCollectionSection: Identifiable {
     /// nil for the run of everything no collection holds.
     let collection: NotebookCollection?
     let items: [SpaceItem]
+    /// In Concepts, the set of cards this run is (`ConceptSet`); nil for a
+    /// collection's run and for the cards in no set.
+    var conceptSet: ConceptSet?
 
-    var id: String { collection?.id ?? "none" }
+    var id: String { collection?.id ?? conceptSet.map { "set:" + $0.id } ?? "none" }
 }
 
 extension SpaceCatalog {

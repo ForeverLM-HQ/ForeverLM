@@ -404,6 +404,12 @@ extension MCPDataStore {
             animations = made
         }
         let walked = try await notebookFileStorage.artifactIDsWithWalkthroughs()
+        // The set each card is filed in (`save_concept_set`, or Add to Set).
+        let sets = ConceptSetStore.stored()
+        var setOfCard: [String: ConceptSet] = [:]
+        for set in sets {
+            for cardID in set.cardIDs { setOfCard[cardID.lowercased()] = set }
+        }
         // The cards each one works with, both the links it makes and those
         // other cards make to it.
         let cardTitles = Dictionary(everyCard.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first })
@@ -422,6 +428,9 @@ extension MCPDataStore {
             }
             entry["url"] = artifact.linkedURL.map { $0 as Any } ?? NSNull()
             entry["sources"] = try animationSourceDescriptors(for: artifact.sourceIDs)
+            if let set = setOfCard[artifact.id.lowercased()] {
+                entry["set"] = ["set_id": set.id, "name": set.name]
+            }
             if let copy = try? await notebookFileStorage.artifactMarkdown(artifact.id).markdown, !copy.isEmpty {
                 entry["summary"] = String(copy.prefix(280))
             }
@@ -437,8 +446,201 @@ extension MCPDataStore {
         var payload: [String: Any] = scope
         payload["animation_count"] = entries.count
         payload["animations"] = entries
+        if scopedSourceID == nil, notebook == nil, !sets.isEmpty {
+            let held = Set(everyCard.map { $0.id.lowercased() })
+            payload["sets"] = sets.enumerated().map { index, set -> [String: Any] in
+                ["set_id": set.id, "name": set.name, "position": index + 1,
+                 "animation_ids": set.cardIDs.filter { held.contains($0.lowercased()) }]
+            }
+        }
         payload["guidance"] = "Each animation is a moving explanation of the sources listed under sources, kept in the library (its url is the library address the app plays it from) and listed in the app's Animations section. read_doc with its id returns the description and the page's text; read_site_file with its id lists or reads its files; save_animation with animation set to its id changes only the files passed. An animation is a read-only page here — write_doc and edit_doc refuse it. has_walkthrough says whether the chat can walk the learner through it step by step (get_walkthrough / save_walkthrough with animation set to its id). links lists the concept cards it works with and how they stand to it (builds on, leads to, works with, close-up of, close-up); save_animation's links changes them."
         return try jsonString(payload)
+    }
+
+    // MARK: A card's page in another app's browser
+
+    /// What a concept card's page shows around the picture where it is
+    /// opened at its address on this Mac (`ConceptCardCaption`): its words,
+    /// its sources by name, and its place in its set, or among the cards
+    /// about its first source where it is in no set. Nil for a site that is
+    /// not a concept card of the learner's, and when there is nothing to add.
+    func conceptCardCaption(siteID: String) async -> ConceptCardCaption? {
+        let key = siteID.lowercased()
+        guard let cards = try? await notebookFileStorage.loadArtifacts(notebookID: nil)
+            .filter({ $0.isAnimation && !TeamContentIdentity.isDraftArtifactID($0.id) }),
+            let card = cards.first(where: { LinkedPage.localSiteID(fromURLString: $0.linkedURL)?.lowercased() == key }) else { return nil }
+        let own = cards.filter { $0.teamID == card.teamID }
+        var place: ConceptCardCaption.Place?
+        let byID = Dictionary(own.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        if card.teamID == nil, let set = ConceptSets.home(of: card.id, in: ConceptSetStore.stored()) {
+            let inSet = set.cardIDs.compactMap { byID[$0.lowercased()]?.id }
+            if inSet.count > 1, let index = inSet.firstIndex(of: card.id) {
+                place = ConceptCardCaption.Place(
+                    name: set.name, number: index + 1, count: inSet.count,
+                    previousID: index > 0 ? inSet[index - 1] : nil,
+                    nextID: index + 1 < inSet.count ? inSet[index + 1] : nil
+                )
+            }
+        }
+        let descriptors = (try? animationSourceDescriptors(for: card.sourceIDs)) ?? []
+        let sources = descriptors.compactMap { descriptor -> ConceptCardCaption.Source? in
+            guard let id = descriptor["id"] as? String, let title = descriptor["title"] as? String, title != id else { return nil }
+            return ConceptCardCaption.Source(id: id, title: title)
+        }
+        if place == nil,
+           let among = ConceptOrder.place(of: card.id, in: own.map(ConceptCardRef.init), chosen: ConceptOrderStore.stored()) {
+            place = ConceptCardCaption.Place(
+                name: sources.first { $0.id == among.sourceID }?.title ?? card.title,
+                number: among.index + 1, count: among.count,
+                previousID: among.previous, nextID: among.next
+            )
+        }
+        let caption = ConceptCardCaption(
+            title: card.title.isEmpty ? ArtifactKind.animation.label : card.title,
+            point: await notebookFileStorage.conceptPoint(of: card.id),
+            sources: sources,
+            place: place
+        )
+        return caption.isEmpty ? nil : caption
+    }
+
+    // MARK: save_concept_set
+
+    /// Makes, changes or deletes a set of the learner's concept cards
+    /// (`ConceptSet`): a named run of cards in a chosen order, across
+    /// sources. The sets are the learner's own (a synced Setting each), so
+    /// only their own cards are filed.
+    func saveConceptSet(
+        setID rawSetID: String?,
+        name rawName: String?,
+        animationIDs rawHandles: [String]?,
+        position: Int?
+    ) async throws -> String {
+        let name = rawName.map(ConceptSets.cleanName)
+        if let name, name.isEmpty {
+            throw MCPError.invalidInput("name is empty. Pass a few words naming what the set's cards teach, or leave name out to keep the set's name.")
+        }
+        if let position, position < 1 {
+            throw MCPError.invalidInput("position counts from 1, the first set.")
+        }
+        let token = Self.trimmedOrNil(rawSetID)
+        guard token != nil || (name != nil && rawHandles?.isEmpty == false) else {
+            throw MCPError.invalidInput("To make a set pass name and animation_ids (at least one card). To change a set pass its set_id, from list_animations' sets.")
+        }
+        let cards = try await notebookFileStorage.loadArtifacts(notebookID: nil)
+            .filter { $0.isAnimation && $0.teamID == nil && !TeamContentIdentity.isDraftArtifactID($0.id) }
+        let byID = Dictionary(cards.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        var named: [String]? = nil
+        if let rawHandles {
+            var ids: [String] = []
+            var seen = Set<String>()
+            var unknown: [String] = []
+            for raw in rawHandles {
+                guard let handle = Self.siteHandle(raw)?.lowercased(), let card = byID[handle] else {
+                    unknown.append(raw)
+                    continue
+                }
+                guard seen.insert(handle).inserted else {
+                    throw MCPError.invalidInput("\(raw) is named twice in animation_ids. Name each card once, in the order they should be learned.")
+                }
+                ids.append(card.id)
+            }
+            guard unknown.isEmpty else {
+                throw MCPError.invalidInput("Not concept cards of the learner's own: \(unknown.joined(separator: ", ")). Pass animation_ids from list_animations; nothing was changed.")
+            }
+            named = ids
+        }
+        enum Outcome {
+            case unknownSet([ConceptSet])
+            case nameTaken(ConceptSet)
+            case deleted(ConceptSet, [ConceptSet])
+            case kept(String, [ConceptSet], movedFrom: [String])
+        }
+        let cardsNamed = named
+        let outcome: Outcome = await MainActor.run {
+            let store = ConceptSetStore.shared
+            store.reload()
+            var sets = store.sets
+            let targetID: String
+            if let token {
+                let key = ConceptSets.key(for: token)
+                let byName = sets.filter { $0.name.compare(token, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+                guard let found = sets.first(where: { $0.id == key }) ?? (byName.count == 1 ? byName.first : nil) else {
+                    return .unknownSet(sets)
+                }
+                if let cardsNamed, cardsNamed.isEmpty {
+                    store.delete(found.id)
+                    return .deleted(found, store.sets)
+                }
+                targetID = found.id
+            } else {
+                let wanted = name ?? ""
+                if let taken = sets.first(where: { $0.name.compare(wanted, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) {
+                    return .nameTaken(taken)
+                }
+                let made = ConceptSet(id: ConceptSets.newID(), name: wanted, cardIDs: [], position: ConceptSets.nextPosition(in: sets))
+                sets.append(made)
+                targetID = made.id
+            }
+            if let name {
+                sets = sets.map { set in
+                    var changed = set
+                    if set.id == targetID { changed.name = name }
+                    return changed
+                }
+            }
+            var movedFrom: [String] = []
+            if let cardsNamed {
+                let moving = Set(cardsNamed.map { $0.lowercased() })
+                movedFrom = sets.filter { $0.id != targetID && $0.cardIDs.contains { moving.contains($0.lowercased()) } }.map(\.name)
+                sets = ConceptSets.setting(cardsNamed, as: targetID, in: sets)
+            }
+            if let position {
+                sets = ConceptSets.placing(targetID, at: position - 1, in: sets)
+            }
+            store.keep(sets)
+            return .kept(targetID, store.sets, movedFrom: movedFrom)
+        }
+        await PreferenceStore.flushPendingWrites()
+        func listing(_ sets: [ConceptSet]) -> [[String: Any]] {
+            sets.enumerated().map { index, set in
+                ["set_id": set.id, "name": set.name, "position": index + 1,
+                 "card_count": set.cardIDs.filter { byID[$0.lowercased()] != nil }.count]
+            }
+        }
+        switch outcome {
+        case .unknownSet(let sets):
+            let known = sets.map { "\($0.name) (\($0.id))" }.joined(separator: "; ")
+            throw MCPError.invalidInput("No set answers to \(token ?? ""). \(known.isEmpty ? "There are no sets yet: leave set_id out and pass name and animation_ids to make one." : "The sets are: \(known).")")
+        case .nameTaken(let set):
+            throw MCPError.invalidInput("A set called \(set.name) already exists. Pass set_id \(set.id) to change it, or another name for a new set; nothing was changed.")
+        case .deleted(let set, let sets):
+            return try jsonString([
+                "deleted": true,
+                "set_id": set.id,
+                "name": set.name,
+                "sets": listing(sets),
+                "message": "The set is deleted. Its cards stay in Concepts, in no set.",
+            ] as [String: Any])
+        case .kept(let setID, let sets, let movedFrom):
+            guard let index = sets.firstIndex(where: { $0.id == setID }) else {
+                // Every card it held is gone from the library, so no row was kept.
+                throw MCPError.invalidInput("The set holds no card of the learner's, so it was not kept. Pass animation_ids from list_animations.")
+            }
+            let set = sets[index]
+            var payload: [String: Any] = [
+                "set_id": set.id,
+                "name": set.name,
+                "position": index + 1,
+                "cards_in_order": set.cardIDs.compactMap { byID[$0.lowercased()] }.map { card -> [String: Any] in
+                    ["animation_id": card.id, "title": card.title, "open_url": ConceptCardLink.address(card.id)]
+                },
+                "sets": listing(sets),
+                "message": "Kept. Concepts lists the set under its name with these cards in this order, ahead of the cards in no set, and One by One goes through them that way, on the Mac; the set follows the learner's account.",
+            ]
+            if !movedFrom.isEmpty { payload["moved_out_of"] = movedFrom }
+            return try jsonString(payload)
+        }
     }
 
     // MARK: reorder_concept_cards

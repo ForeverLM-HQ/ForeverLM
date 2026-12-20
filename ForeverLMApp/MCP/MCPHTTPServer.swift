@@ -385,7 +385,8 @@ final class LocalSiteHTTPServer {
         let contentRoot = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
         let http = MCPHTTPServer()
         http.route("*", "/") { request in
-            Self.response(to: request, port: port, contentRoot: contentRoot)
+            let answer = Self.response(to: request, port: port, contentRoot: contentRoot)
+            return await Self.captioned(answer, for: request)
         }
         do {
             try http.start(port: port)
@@ -442,6 +443,22 @@ final class LocalSiteHTTPServer {
             headers: headers,
             body: request.method == "HEAD" ? Data() : answer.body
         )
+    }
+
+    /// A concept card's own page with what ForeverLM shows around the card
+    /// (`ConceptCardCaption`): its words, its sources and the cards beside
+    /// it, so the card is not a bare picture in another app's browser. Every
+    /// other answer is returned as it is: a card's other files, a site that
+    /// is not a card, a part of a page (`Range`), and a request with
+    /// `bare=1`.
+    nonisolated static func captioned(_ answer: HTTPResponse, for request: HTTPRequest) async -> HTTPResponse {
+        guard answer.status == 200, request.method == "GET", request.headers["range"] == nil,
+              answer.headers.contains(where: { $0.key.lowercased() == "content-type" && $0.value.lowercased().hasPrefix("text/html") }),
+              !ConceptCardCaption.asksForBarePage(query: request.queryString),
+              let cardID = ConceptCardCaption.cardID(forEntryPath: request.path),
+              let caption = await MCPDataStore().conceptCardCaption(siteID: cardID) else { return answer }
+        let page = caption.adding(to: String(decoding: answer.body, as: UTF8.self))
+        return HTTPResponse(status: answer.status, statusText: answer.statusText, headers: answer.headers, body: Data(page.utf8))
     }
 
     nonisolated private static func page(_ text: String, status: Int) -> HTTPResponse {

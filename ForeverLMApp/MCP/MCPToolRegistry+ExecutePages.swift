@@ -216,6 +216,13 @@ extension MCPToolRegistry {
                 sourceID: arguments["source_id"] as? String,
                 animationIDs: arguments["animation_ids"] as? [String] ?? []
             )
+        case "save_concept_set":
+            return try await store.saveConceptSet(
+                setID: arguments["set_id"] as? String,
+                name: arguments["name"] as? String,
+                animationIDs: arguments["animation_ids"] as? [String],
+                position: (arguments["position"] as? NSNumber)?.intValue
+            )
         case "delete_animation":
             return try await store.deleteAnimation(animation: arguments["animation"] as? String ?? "")
         case "list_source_artifacts":

@@ -431,9 +431,25 @@ struct LinkedDocView: View {
                         open: openCard
                     )
                 }
-                // The source's cards as pictures, the open one outlined: any
-                // card of the explanation is one click away.
-                if let place, place.count > 1 {
+                // The cards it is taught with as pictures, the open one
+                // outlined, any of them one click away: its set's cards
+                // where it is in a set (`ConceptSet`), else the cards about
+                // its source.
+                if let set = ConceptSetStore.shared.home(of: artifact.id), set.cardIDs.count > 1 {
+                    let cardsByID = Dictionary(
+                        vm.artifacts.lazy.filter(\.isAnimation).map { ($0.id.lowercased(), $0) },
+                        uniquingKeysWith: { first, _ in first }
+                    )
+                    let inSet = set.cardIDs.compactMap { cardsByID[$0.lowercased()] }
+                    if inSet.count > 1 {
+                        ConceptCardStrip(
+                            cards: inSet,
+                            currentID: artifact.id,
+                            label: "The cards in \u{201C}\(set.name)\u{201D}",
+                            open: openCard
+                        )
+                    }
+                } else if let place, place.count > 1 {
                     let sequence = ConceptOrder.sequence(about: place.sourceID, in: cardRefs, chosen: chosenOrder)
                     ConceptCardStrip(
                         cards: sequence.compactMap { ref in vm.artifacts.first { $0.id == ref.id } },

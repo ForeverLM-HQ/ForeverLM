@@ -232,6 +232,135 @@ struct ConceptOrderTests {
         #expect(ConceptOrder.sequence(about: "talk", in: cards, chosen: chosen).map(\.id) == ["talk-2", "paper-2", "talk-1"])
     }
 
+    // MARK: The caption on a card's page in another app's browser
+
+    @Test("Only a card's own page gets the caption, and a bare page is asked for by name")
+    func theCaptionGoesOnTheCardsOwnPage() {
+        #expect(ConceptCardCaption.cardID(forEntryPath: "/ABC-1/") == "abc-1")
+        #expect(ConceptCardCaption.cardID(forEntryPath: "/abc-1/index.html") == "abc-1")
+        // A file of the card's, and another page of a site, are served as stored.
+        #expect(ConceptCardCaption.cardID(forEntryPath: "/abc-1/app.js") == nil)
+        #expect(ConceptCardCaption.cardID(forEntryPath: "/abc-1/figures/two.html") == nil)
+        #expect(ConceptCardCaption.cardID(forEntryPath: "/") == nil)
+        #expect(ConceptCardCaption.asksForBarePage(query: "bare=1"))
+        #expect(ConceptCardCaption.asksForBarePage(query: "v=3&bare=1"))
+        #expect(!ConceptCardCaption.asksForBarePage(query: "bare=0"))
+        #expect(!ConceptCardCaption.asksForBarePage(query: ""))
+    }
+
+    @Test("The caption carries the words, the sources and the cards beside it, inside the page's body")
+    func theCaptionSaysWhatTheAppShowsAroundACard() {
+        let caption = ConceptCardCaption(
+            title: "The rotor",
+            point: "Protons <turn> the rotor & the stalk",
+            sources: [.init(id: "src 1", title: "Walker \"1997\"")],
+            place: .init(name: "Energy", number: 2, count: 3, previousID: "Card-A", nextID: nil)
+        )
+        let page = caption.adding(to: "<html><body><p>Picture</p></body></html>")
+        // In the body, after the page's own content.
+        let picture = try? #require(page.range(of: "<p>Picture</p>"))
+        let host = try? #require(page.range(of: "data-foreverlm-card-caption"))
+        let end = try? #require(page.range(of: "</body>"))
+        if let picture, let host, let end {
+            #expect(picture.upperBound <= host.lowerBound && host.upperBound <= end.lowerBound)
+        }
+        // The page's own text is escaped, never markup.
+        #expect(page.contains("Protons &lt;turn&gt; the rotor &amp; the stalk"))
+        #expect(page.contains("Walker &quot;1997&quot;"))
+        #expect(page.contains("href=\"https://foreverlm.com/open/source/src%201\""))
+        // The card before is a link to its own page; there is none after.
+        #expect(page.contains("href=\"../card-a/\""))
+        #expect(page.contains("<span class=\"b off\" aria-hidden=\"true\">\u{203A}</span>"))
+        #expect(page.contains("<span class=\"p\">2 of 3</span><span class=\"g\">Energy</span>"))
+        // The app's own marks skip it, as they skip their outlines.
+        #expect(page.contains("data-foreverlm-site-mark"))
+    }
+
+    @Test("A page with nothing to add is left as it is, and one with no closing tag still gets its caption")
+    func theCaptionLeavesAPageAloneWhenItHasNothingToSay() {
+        let page = "<html><body><p>Picture</p></body></html>"
+        let empty = ConceptCardCaption(title: "The rotor", point: nil, sources: [], place: nil)
+        #expect(empty.isEmpty)
+        #expect(empty.adding(to: page) == page)
+        let words = ConceptCardCaption(title: "The rotor", point: "It turns.", sources: [], place: nil)
+        let open = words.adding(to: "<p>Picture</p>")
+        #expect(open.hasPrefix("<p>Picture</p><div data-foreverlm-site-mark"))
+        // With no place the strip is headed by the card's name.
+        #expect(open.contains("<span class=\"g\">The rotor</span>"))
+    }
+
+    // MARK: Sets
+
+    private func set(_ id: String, _ name: String, _ cards: [String], at position: Double) -> ConceptSet {
+        ConceptSet(id: id, name: name, cardIDs: cards, position: position)
+    }
+
+    @Test("A set reads back from its stored row, and a row that is no set is none")
+    func aSetSurvivesItsStoredForm() throws {
+        let kept = set("set-1a2b3c4d", "Mitochondrial energy", ["c1", "c2"], at: 2)
+        let stored = try #require(ConceptSets.storedValue(kept))
+        #expect(ConceptSets.set(id: "SET-1A2B3C4D", storedValue: stored) == kept)
+        // A row that is not a set, and a set with no name, are no set.
+        #expect(ConceptSets.set(id: "x", storedValue: "[\"c1\"]") == nil)
+        #expect(ConceptSets.set(id: "x", storedValue: "{\"name\":\"  \",\"cards\":[\"c1\"]}") == nil)
+        #expect(ConceptSets.set(id: "x", storedValue: nil) == nil)
+    }
+
+    @Test("Sets are listed by position, and a card two sets name is in the first")
+    func setsAreListedInOrderAndACardHasOneHome() {
+        let rows: [String: Any?] = [
+            "b": ConceptSets.storedValue(set("b", "Origins", ["c3", "c1"], at: 2)),
+            "a": ConceptSets.storedValue(set("a", "Energy", ["c1", "c2"], at: 1)),
+            "junk": "not a set",
+        ]
+        let sets = ConceptSets.listed(rows: rows)
+        #expect(sets.map(\.id) == ["a", "b"])
+        // c1 is named by both: the set that stands first keeps it.
+        #expect(sets.map(\.cardIDs) == [["c1", "c2"], ["c3"]])
+        #expect(ConceptSets.home(of: "C3", in: sets)?.id == "b")
+        #expect(ConceptSets.home(of: "c9", in: sets) == nil)
+    }
+
+    @Test("Concepts' cards run under their sets, in the sets' order, then the cards in no set")
+    func aListOfCardsRunsUnderItsSets() {
+        let sets = [set("a", "Energy", ["c2", "gone", "c1"], at: 1), set("b", "Origins", ["c5"], at: 2), set("c", "Aging", ["c9"], at: 3)]
+        // As Concepts lists them: the source explained last first.
+        let listed = ["c4", "c1", "c2", "c5", "c3"]
+        let runs = ConceptSets.runs(of: listed, in: sets)
+        #expect(runs.map { $0.set?.id } == ["a", "b", nil])
+        // A set's own order, an id whose card is gone passed over; then the
+        // cards in no set as they were listed. A set with none of the listed
+        // cards has no run.
+        #expect(runs.map(\.cardIDs) == [["c2", "c1"], ["c5"], ["c4", "c3"]])
+        #expect(ConceptSets.arranged(listed, in: sets) == ["c2", "c1", "c5", "c4", "c3"])
+        // With no sets the list is as it was, under no set's heading.
+        #expect(ConceptSets.arranged(listed, in: []) == listed)
+        #expect(ConceptSets.runs(of: listed, in: []).map { $0.set?.id } == [nil])
+    }
+
+    @Test("Filing a card in a set takes it out of the set it was in")
+    func filingACardMovesItOutOfTheSetItWasIn() {
+        let sets = [set("a", "Energy", ["c1", "c2"], at: 1), set("b", "Origins", ["c3"], at: 2)]
+        let added = ConceptSets.adding(["c2", "c3", "c4"], to: "b", in: sets)
+        #expect(added.map(\.cardIDs) == [["c1"], ["c3", "c2", "c4"]])
+        // The whole of a set at once, each card named once.
+        let replaced = ConceptSets.setting(["c2", "c1", "c2"], as: "b", in: sets)
+        #expect(replaced.map(\.cardIDs) == [[], ["c2", "c1"]])
+        #expect(ConceptSets.removing(["C1"], from: sets).map(\.cardIDs) == [["c2"], ["c3"]])
+    }
+
+    @Test("A set moved among the sets renumbers them all")
+    func aSetTakesAPlaceAmongTheSets() {
+        let sets = [set("a", "Energy", ["c1"], at: 1), set("b", "Origins", ["c2"], at: 2), set("c", "Aging", ["c3"], at: 7)]
+        let first = ConceptSets.placing("c", at: 0, in: sets)
+        #expect(first.map(\.id) == ["c", "a", "b"])
+        #expect(first.map(\.position) == [1, 2, 3])
+        // A place past the end is the end.
+        #expect(ConceptSets.placing("a", at: 9, in: sets).map(\.id) == ["b", "c", "a"])
+        #expect(ConceptSets.nextPosition(in: sets) == 8)
+        #expect(ConceptSets.nextPosition(in: []) == 1)
+    }
+
     @Test("Stepping through the listed cards stops at the ends, and a card the list dropped steps to the first")
     func steppingThroughTheListedCards() {
         let listed = ["a", "b", "c"]

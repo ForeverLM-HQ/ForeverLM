@@ -373,6 +373,360 @@ enum ConceptOrder {
     }
 }
 
+// MARK: - Sets: cards in an order of their own
+
+/// A named run of concept cards in an order the learner, or an assistant for
+/// them, chose: a subject taught card by card, whatever sources the cards
+/// came from (product owner, 2026-12-20, of 83 cards an assistant had put in
+/// teaching order under six headings, as a Page of links: "you should be
+/// able to give those concept cards a better home than it has right now;
+/// where it's just a page with links"). `ConceptOrder` cannot hold that: it
+/// orders the cards about one source, and a set's cards are about many.
+///
+/// Concepts lists each set under its name, in the sets' order and each
+/// set's cards in theirs, ahead of the cards in no set, and One by One walks
+/// them that way. A set is one synced account Setting, `concept.set.<set
+/// id>`, so it follows the account, and a set changed on one device never
+/// overwrites another set changed elsewhere. A card has one home: it is in
+/// at most one set.
+struct ConceptSet: Equatable, Identifiable, Sendable {
+    /// Lower-case, and the tail of the Setting's name.
+    let id: String
+    var name: String
+    /// The cards, first to last. An id whose card is gone is passed over
+    /// wherever cards are listed.
+    var cardIDs: [String]
+    /// Where the set stands among the sets, the lowest first.
+    var position: Double
+}
+
+enum ConceptSets {
+    /// An id for a new set.
+    static func newID() -> String { "set-" + UUID().uuidString.lowercased().prefix(8) }
+
+    static func key(for id: String) -> String {
+        id.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// A name as it is kept: trimmed, on one line.
+    static func cleanName(_ name: String) -> String {
+        name.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A set as its Setting holds it: `{"name", "cards", "position"}`.
+    static func storedValue(_ set: ConceptSet) -> String? {
+        let object: [String: Any] = ["name": set.name, "cards": set.cardIDs, "position": set.position]
+        return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]))
+            .map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// The set a stored row holds; nil for a row that is not one, and for a
+    /// set with no name.
+    static func set(id: String, storedValue: Any?) -> ConceptSet? {
+        guard let text = storedValue as? String, let data = text.data(using: .utf8),
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        let name = cleanName(object["name"] as? String ?? "")
+        guard !name.isEmpty else { return nil }
+        let cards = (object["cards"] as? [String] ?? [])
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+        return ConceptSet(
+            id: key(for: id), name: name, cardIDs: cards,
+            position: (object["position"] as? NSNumber)?.doubleValue ?? 0
+        )
+    }
+
+    /// The sets a family's rows hold, in their order (`inOrder`), each card
+    /// in the first set that names it.
+    static func listed(rows: [String: Any?]) -> [ConceptSet] {
+        oneHomeEach(inOrder(rows.compactMap { set(id: $0.key, storedValue: $0.value) }))
+    }
+
+    /// Sets by position, then by name, then by id.
+    static func inOrder(_ sets: [ConceptSet]) -> [ConceptSet] {
+        sets.sorted { lhs, rhs in
+            if lhs.position != rhs.position { return lhs.position < rhs.position }
+            let order = lhs.name.localizedStandardCompare(rhs.name)
+            return order != .orderedSame ? order == .orderedAscending : lhs.id < rhs.id
+        }
+    }
+
+    /// Every card in one set only: the first that names it, where it is
+    /// named first. Two devices can each file a card while apart.
+    static func oneHomeEach(_ sets: [ConceptSet]) -> [ConceptSet] {
+        var placed = Set<String>()
+        return sets.map { set in
+            var kept = set
+            kept.cardIDs = set.cardIDs.filter { placed.insert($0.lowercased()).inserted }
+            return kept
+        }
+    }
+
+    /// The set a card is in.
+    static func home(of cardID: String, in sets: [ConceptSet]) -> ConceptSet? {
+        let key = cardID.lowercased()
+        return sets.first { $0.cardIDs.contains { $0.lowercased() == key } }
+    }
+
+    /// One heading's worth of a list of cards: a set's cards, or (`set`
+    /// nil) the cards in no set.
+    struct Run: Equatable, Sendable {
+        let set: ConceptSet?
+        let cardIDs: [String]
+    }
+
+    /// `listed` (the cards a list shows, in its own order) under the sets:
+    /// each set that holds any of them, in the sets' order with its cards in
+    /// the set's, then the cards in no set as they were listed. A set none
+    /// of whose cards are listed has no run.
+    static func runs(of listed: [String], in sets: [ConceptSet]) -> [Run] {
+        var byKey: [String: String] = [:]
+        for id in listed where byKey[id.lowercased()] == nil { byKey[id.lowercased()] = id }
+        var placed = Set<String>()
+        var runs: [Run] = []
+        for set in sets {
+            var ids: [String] = []
+            for cardID in set.cardIDs {
+                let key = cardID.lowercased()
+                guard let id = byKey[key], placed.insert(key).inserted else { continue }
+                ids.append(id)
+            }
+            if !ids.isEmpty { runs.append(Run(set: set, cardIDs: ids)) }
+        }
+        let rest = listed.filter { !placed.contains($0.lowercased()) }
+        if !rest.isEmpty { runs.append(Run(set: nil, cardIDs: rest)) }
+        return runs
+    }
+
+    /// `listed` in the order the sets give it (`runs`): what One by One
+    /// steps through.
+    static func arranged(_ listed: [String], in sets: [ConceptSet]) -> [String] {
+        runs(of: listed, in: sets).flatMap(\.cardIDs)
+    }
+
+    // MARK: Changes
+
+    /// The sets after `cardIDs` are filed in one of them, at its end and in
+    /// the order given: a card already there stays where it stands, and a
+    /// card in another set leaves it.
+    static func adding(_ cardIDs: [String], to setID: String, in sets: [ConceptSet]) -> [ConceptSet] {
+        let target = key(for: setID)
+        let moved = Set(cardIDs.map { $0.lowercased() })
+        return sets.map { set in
+            var changed = set
+            if set.id == target {
+                var held = Set(set.cardIDs.map { $0.lowercased() })
+                changed.cardIDs = set.cardIDs + cardIDs.filter { held.insert($0.lowercased()).inserted }
+            } else {
+                changed.cardIDs = set.cardIDs.filter { !moved.contains($0.lowercased()) }
+            }
+            return changed
+        }
+    }
+
+    /// The sets after `cardIDs` are the whole of one of them, in the order
+    /// given, each named once: those cards leave any other set.
+    static func setting(_ cardIDs: [String], as setID: String, in sets: [ConceptSet]) -> [ConceptSet] {
+        let target = key(for: setID)
+        var seen = Set<String>()
+        let unique = cardIDs.filter { seen.insert($0.lowercased()).inserted }
+        return sets.map { set in
+            var changed = set
+            changed.cardIDs = set.id == target ? unique : set.cardIDs.filter { !seen.contains($0.lowercased()) }
+            return changed
+        }
+    }
+
+    /// The sets after `cardIDs` are in none of them.
+    static func removing(_ cardIDs: [String], from sets: [ConceptSet]) -> [ConceptSet] {
+        let gone = Set(cardIDs.map { $0.lowercased() })
+        return sets.map { set in
+            var changed = set
+            changed.cardIDs = set.cardIDs.filter { !gone.contains($0.lowercased()) }
+            return changed
+        }
+    }
+
+    /// The sets, in order, after one of them is put at `index` (zero-based,
+    /// held within the list): every set's position is its place, 1 up.
+    static func placing(_ setID: String, at index: Int, in sets: [ConceptSet]) -> [ConceptSet] {
+        var ordered = inOrder(sets)
+        guard let from = ordered.firstIndex(where: { $0.id == key(for: setID) }) else { return ordered }
+        let moved = ordered.remove(at: from)
+        ordered.insert(moved, at: min(max(index, 0), ordered.count))
+        return ordered.enumerated().map { place, set in
+            var numbered = set
+            numbered.position = Double(place + 1)
+            return numbered
+        }
+    }
+
+    /// The position a set made now takes: after every other.
+    static func nextPosition(in sets: [ConceptSet]) -> Double {
+        (sets.map(\.position).max() ?? 0) + 1
+    }
+}
+
+// MARK: - A card's page in another app's browser
+
+/// What ForeverLM adds to a concept card's page where the card is opened
+/// outside the app: at its address on this Mac, `http://127.0.0.1:<port>/<card
+/// id>/`, in the in-app browser of Codex or ChatGPT or any browser (product
+/// owner, 2026-12-20: "also make sure the design within the within-codex app
+/// foreverlm viewer is also nice"). There the page stood alone, a picture
+/// with none of what the app shows around it. The caption gives it the same
+/// three things, in one floating strip at the foot of the page: the words
+/// that say what the picture shows, the sources it explains (each a link
+/// that opens the source in ForeverLM), and the card before and after it in
+/// its set or among its source's cards.
+///
+/// It is markup only, in a shadow tree of its own, so the page's styles do
+/// not reach it and it runs no script on the page; its × folds it away. A
+/// request with `bare=1` gets the page as stored, for an assistant checking
+/// its own drawing.
+struct ConceptCardCaption: Equatable, Sendable {
+    struct Source: Equatable, Sendable {
+        let id: String
+        let title: String
+    }
+
+    /// Where the card stands among the cards it is taught with.
+    struct Place: Equatable, Sendable {
+        /// The set's name, or the source's title.
+        let name: String
+        /// One-based.
+        let number: Int
+        let count: Int
+        let previousID: String?
+        let nextID: String?
+    }
+
+    let title: String
+    /// What the picture shows, in a sentence or two; nil when the page says
+    /// it itself (`ConceptCardPoint`).
+    let point: String?
+    let sources: [Source]
+    let place: Place?
+
+    /// Nothing to add: no words, no source, no neighbour.
+    var isEmpty: Bool { (point ?? "").isEmpty && sources.isEmpty && place == nil }
+
+    /// The card a request path asks for the page of: `/<id>/` or
+    /// `/<id>/index.html`, the only page the caption is added to. Nil for a
+    /// file of the card's and for any other path.
+    static func cardID(forEntryPath path: String) -> String? {
+        let segments = path.split(separator: "/", omittingEmptySubsequences: true)
+        guard segments.count == 1 || (segments.count == 2 && segments[1].lowercased() == "index.html") else { return nil }
+        return segments.first.map { String($0).lowercased() }
+    }
+
+    /// Whether the request asks for the page alone.
+    static func asksForBarePage(query: String) -> Bool {
+        query.split(separator: "&").contains { $0 == "bare=1" || $0 == "bare" }
+    }
+
+    /// `page` with the caption in it: before the end of its body, or at the
+    /// end of a page with no closing tag.
+    func adding(to page: String) -> String {
+        guard !isEmpty else { return page }
+        let caption = html
+        if let end = page.range(of: "</body>", options: [.caseInsensitive, .backwards]) {
+            return page.replacingCharacters(in: end.lowerBound..<end.lowerBound, with: caption)
+        }
+        return page + caption
+    }
+
+    static func escaped(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+    }
+
+    private static func pathSegment(_ id: String) -> String {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-_.~")
+        return id.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
+    }
+
+    private static func step(_ glyph: String, to cardID: String?, label: String) -> String {
+        guard let cardID, !pathSegment(cardID).isEmpty else {
+            return "<span class=\"b off\" aria-hidden=\"true\">\(glyph)</span>"
+        }
+        return "<a class=\"b\" href=\"../\(pathSegment(cardID.lowercased()))/\" title=\"\(label)\" aria-label=\"\(label)\">\(glyph)</a>"
+    }
+
+    var html: String {
+        var head = ""
+        if let place {
+            head += Self.step("\u{2039}", to: place.previousID, label: "Previous card")
+            head += Self.step("\u{203A}", to: place.nextID, label: "Next card")
+            head += "<span class=\"p\">\(place.number) of \(place.count)</span>"
+            head += "<span class=\"g\">\(Self.escaped(place.name))</span>"
+        } else {
+            head += "<span class=\"g\">\(Self.escaped(title))</span>"
+        }
+        var body = "<div class=\"r\">\(head)<label class=\"b x\" for=\"h\" title=\"Hide\">\u{00D7}</label></div>"
+        if let point, !point.isEmpty {
+            body += "<div class=\"t\">\(Self.escaped(point))</div>"
+        }
+        if !sources.isEmpty {
+            let chips = sources.map { source in
+                "<a href=\"https://foreverlm.com/open/source/\(Self.pathSegment(source.id))\" target=\"_blank\" rel=\"noopener\" title=\"Open in ForeverLM\">\(Self.escaped(source.title))</a>"
+            }
+            body += "<div class=\"s\">\(chips.joined())</div>"
+        }
+        // What the folded strip says: where the card stands, or what it is.
+        let folded = Self.escaped(place.map { "\($0.number) of \($0.count)" } ?? "About this card")
+        return """
+        <div data-foreverlm-site-mark data-foreverlm-card-caption><template shadowrootmode="open"><style>\(Self.style)</style>\
+        <div class="w"><input type="checkbox" id="h" aria-label="Hide the card's caption">\
+        <div class="c">\(body)</div>\
+        <label class="o" for="h" title="Show the card's words and sources">\(folded)</label>\
+        </div></template></div>
+        """
+    }
+
+    /// One strip, floating at the foot of the page and no wider than it;
+    /// light or dark with the system. Nothing in it can grow the page.
+    static let style = """
+    :host{all:initial}\
+    .w{position:fixed;left:0;right:0;bottom:10px;display:flex;justify-content:center;pointer-events:none;\
+    z-index:2147483000;font:13px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#1d1d1f}\
+    #h{position:absolute;opacity:0;pointer-events:none}\
+    .c,.o{pointer-events:auto;box-sizing:border-box;background:rgba(255,255,255,.93);border:1px solid rgba(0,0,0,.1);\
+    box-shadow:0 6px 24px rgba(0,0,0,.14);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}\
+    .c{width:max-content;max-width:min(860px,calc(100vw - 20px));padding:7px 8px 9px 12px;border-radius:14px}\
+    .r{display:flex;align-items:center;gap:6px;min-width:0}\
+    a{color:inherit;text-decoration:none}\
+    .b{flex:none;display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;\
+    color:#555;font-size:17px;line-height:1}\
+    a.b:hover,.x:hover{background:rgba(0,0,0,.07)}\
+    .off{opacity:.3}\
+    .p{flex:none;color:#6e6e73;white-space:nowrap;font-variant-numeric:tabular-nums}\
+    .g{flex:1 1 auto;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}\
+    .x{margin-left:auto;cursor:pointer}\
+    .t{margin:4px 4px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}\
+    .s{display:flex;flex-wrap:wrap;gap:6px;margin:7px 4px 0 0}\
+    .s a{max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:2px 9px;border-radius:999px;\
+    background:rgba(0,0,0,.06);font-size:12px;color:#3a3a3c}\
+    .s a:hover{background:rgba(0,0,0,.11)}\
+    .o{display:none;margin-left:auto;margin-right:10px;padding:3px 10px;border-radius:999px;cursor:pointer;font-size:12px;\
+    color:#3a3a3c;font-variant-numeric:tabular-nums}\
+    #h:checked~.c{display:none}\
+    #h:checked~.o{display:inline-flex}\
+    #h:focus-visible~.c .x,#h:focus-visible~.o{outline:2px solid #0a84ff;outline-offset:1px}\
+    @media (prefers-color-scheme:dark){\
+    .w{color:#f5f5f7}\
+    .c,.o{background:rgba(44,44,46,.92);border-color:rgba(255,255,255,.14)}\
+    .b{color:#c7c7cc}.p{color:#a1a1a6}\
+    a.b:hover,.x:hover{background:rgba(255,255,255,.12)}\
+    .s a,.o{color:#e5e5ea}.s a{background:rgba(255,255,255,.12)}\
+    .s a:hover{background:rgba(255,255,255,.2)}}\
+    @media print{.w{display:none}}
+    """
+}
+
 // MARK: - The words beside a card
 
 /// A picture alone can leave its point unsaid (product owner, 2026-12-20, of

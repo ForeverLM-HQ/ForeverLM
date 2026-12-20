@@ -203,7 +203,7 @@ test("the settings catalog gives every key a value type, a scope and the route a
   // Setting that only its own writers set, so the catalog leaves it out by name (§3.5.3).
   assert.deepEqual(catalog.records["notebook.collections."], { match: "prefix", record: "NotebookState", field: "collections" });
   assert.deepEqual(catalog.records["notebook.chatContextNotebooks."], { match: "prefix", record: "NotebookState", field: "contextNotebooks", origin: "spec" });
-  assert.deepEqual(Object.keys(catalog.leftOut).sort(), ["aiSeeded.task.", "chat.pinned.", "concept.order.", "concept.request.", "images.notebookCoverBackfill.", "map.layout.", "notebook.naming.", "notebook.questions.", "notebookCollection.", "page.parent.", "page.pinned.", "page.space.", "pageSpace.", "pageSpaceTrash.", "reader.pdfRotations.", "site.recall.", "spaceList.", "spaceListItem.", "studio.workspaceView."]);
+  assert.deepEqual(Object.keys(catalog.leftOut).sort(), ["aiSeeded.task.", "chat.pinned.", "concept.order.", "concept.request.", "concept.set.", "images.notebookCoverBackfill.", "map.layout.", "notebook.naming.", "notebook.questions.", "notebookCollection.", "page.parent.", "page.pinned.", "page.space.", "pageSpace.", "pageSpaceTrash.", "reader.pdfRotations.", "site.recall.", "spaceList.", "spaceListItem.", "studio.workspaceView."]);
   assert.equal(catalog.leftOut["notebook.questions."].type, "string");
   assert.equal(catalog.leftOut["notebookCollection."].type, "string");
   // A space of pages' name and a page's one space (PageSpaces) are their writers' Settings too.
@@ -220,6 +220,7 @@ test("the settings catalog gives every key a value type, a scope and the route a
   // A change asked for on concept cards (ConceptChangeRequest): one Setting per request, finished over MCP.
   assert.equal(catalog.leftOut["concept.request."].type, "string");
   assert.equal(catalog.leftOut["concept.order."].type, "string");
+  assert.equal(catalog.leftOut["concept.set."].type, "string");
   // The notebook cover Setting is a key (D53); its backfill's marker is a dict that only the backfill writes, so it is left out.
   assert.equal(catalog.keys["images.drawNotebookCovers.automatic"].type, "bool");
   assert.equal(catalog.leftOut["images.notebookCoverBackfill."].type, "dict");

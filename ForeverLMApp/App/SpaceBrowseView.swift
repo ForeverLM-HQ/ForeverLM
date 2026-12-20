@@ -428,6 +428,8 @@ struct SpaceBrowseView: View {
     @State private var collectionNameRequest: NotebookCollectionNameRequest?
     /// The collection a heading's Delete Collection… asks about.
     @State private var collectionToDelete: NotebookCollection?
+    /// A set of concept cards whose name is being asked for.
+    @State private var conceptSetNameRequest: ConceptSetNameRequest?
     /// The rows chosen for the selection bar (`SpaceSelection`).
     @State private var selection = SpaceSelection()
     /// The pages whose text holds the search's words (`pageIDsMatchingText`),
@@ -483,7 +485,7 @@ struct SpaceBrowseView: View {
         let filtered = sorted(inPlace.filter { passesFilters($0, filters) })
         // Trash lists what was trashed first, then the archived notebooks.
         let shown = destination == .trash ? SpaceCatalog.trashOrder(filtered) : filtered
-        let sections = collectionSections(shown)
+        let sections = collectionSections(shown) ?? conceptSetSections(shown)
         let runs = sections ?? [SpaceCollectionSection(collection: nil, items: shown)]
         // The rows as they are drawn, for a ⇧-click's run and Select All.
         let drawn = selectsRows ? drawnOrder(runs) : []
@@ -549,6 +551,7 @@ struct SpaceBrowseView: View {
         }
         .spaceListRenameAlert($renamingList)
         .notebookCollectionNamePrompt($collectionNameRequest)
+        .conceptSetNamePrompt($conceptSetNameRequest)
         .notebookCollectionDeleteConfirmation($collectionToDelete)
         .sheet(item: $conceptReview) { review in
             ConceptReviewSheet(review: review)
@@ -743,6 +746,7 @@ struct SpaceBrowseView: View {
                 // One source's cards and nothing else: the strip under the
                 // picture already says "2 of 4".
                 showsCount: effectiveConceptSource == nil || !query.isEmpty,
+                placeText: conceptSetPlaceText(of: card.id, in: shown),
                 // A linked card Concepts does not list (a team's, seen from
                 // My Library) opens as any page does.
                 show: { cardID in
@@ -917,6 +921,67 @@ struct SpaceBrowseView: View {
         )
     }
 
+    /// The learner's sets of concept cards while Concepts lists under them:
+    /// in My Library, every source's cards, in any order but by name. None
+    /// elsewhere.
+    private var conceptSetsInUse: [ConceptSet] {
+        guard destination == .animations, vm.activeTeamID == nil, effectiveConceptSource == nil,
+              effectiveSort != .name else { return [] }
+        return ConceptSetStore.shared.sets
+    }
+
+    /// `shown` (already in the sets' order, `sorted`) under each set's
+    /// heading, then the cards in no set; nil while no card shown is in a
+    /// set, and wherever sets do not apply.
+    private func conceptSetSections(_ shown: [SpaceItem]) -> [SpaceCollectionSection]? {
+        let sets = conceptSetsInUse
+        guard !sets.isEmpty else { return nil }
+        let runs = ConceptSets.runs(of: shown.map(\.id), in: sets)
+        guard runs.contains(where: { $0.set != nil }) else { return nil }
+        let byID = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return runs.map { run in
+            SpaceCollectionSection(collection: nil, items: run.cardIDs.compactMap { byID[$0] }, conceptSet: run.set)
+        }
+    }
+
+    /// "Mitochondrial energy · 3 of 14" over a card shown alone, while the
+    /// list is under the sets' headings and the card is in a set.
+    private func conceptSetPlaceText(of cardID: String, in shown: [SpaceItem]) -> String? {
+        guard !conceptSetsInUse.isEmpty, let set = ConceptSetStore.shared.home(of: cardID) else { return nil }
+        let inSet = ConceptSets.runs(of: shown.map(\.id), in: [set]).first { $0.set != nil }?.cardIDs ?? []
+        guard inSet.count > 1, let index = inSet.firstIndex(of: cardID) else { return nil }
+        return "\(set.name) \u{00B7} \(index + 1) of \(inSet.count)"
+    }
+
+    /// A set's heading in Concepts, or the heading of the cards in no set.
+    @ViewBuilder
+    private func conceptSetHeading(for section: SpaceCollectionSection) -> some View {
+        if let set = section.conceptSet {
+            let sets = ConceptSetStore.shared.sets
+            ConceptSetHeading(
+                title: set.name,
+                count: section.items.count,
+                actions: ConceptSetHeading.Actions(
+                    goThrough: { conceptCardID = section.items.first?.id },
+                    rename: { conceptSetNameRequest = .rename(set) },
+                    moveEarlier: sets.first?.id == set.id ? nil : { ConceptSetStore.shared.move(set.id, by: -1) },
+                    moveLater: sets.last?.id == set.id ? nil : { ConceptSetStore.shared.move(set.id, by: 1) },
+                    delete: {
+                        // The cards stay; the set and its order come back
+                        // with Undo.
+                        let before = ConceptSetStore.shared.sets
+                        ConceptSetStore.shared.delete(set.id)
+                        vm.showToast("Deleted the set \u{201C}\(set.name)\u{201D}", undo: {
+                            await MainActor.run { ConceptSetStore.shared.keep(before) }
+                        })
+                    }
+                )
+            )
+        } else {
+            ConceptSetHeading(title: "In no set", count: section.items.count)
+        }
+    }
+
     /// The order as it applies here: a chat keeps no date of its last turn,
     /// so Chats offers Date Created and Name, and Last Activity is Date Created.
     private var effectiveSort: SpaceSort {
@@ -939,7 +1004,9 @@ struct SpaceBrowseView: View {
             let ordered = effectiveConceptSource.map { ConceptOrder.sequence(about: $0, in: refs, chosen: chosen) }
                 ?? ConceptOrder.listing(refs, by: effectiveSort == .activity ? .activity : .created, chosen: chosen)
             let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            return ordered.compactMap { byID[$0.id] }
+            // The sets lead, in their order and each set's cards in its own
+            // (`ConceptSet`); the cards in no set follow as above.
+            return ConceptSets.arranged(ordered.map(\.id), in: conceptSetsInUse).compactMap { byID[$0] }
         }
         return items.sorted { lhs, rhs in
             switch effectiveSort {
@@ -1112,6 +1179,16 @@ struct SpaceBrowseView: View {
         } else {
             if !targets.pages.isEmpty || !targets.filedIDs.isEmpty {
                 PageSpaceMenu(pages: targets.pages, itemIDs: targets.filedIDs)
+            }
+            // The chosen cards into a set, in the order they are listed.
+            if destination == .animations, vm.activeTeamID == nil {
+                let cardIDs = items.filter { $0.kind == .animation && $0.isOwnedHere }
+                    .compactMap { $0.artifact }.filter { $0.teamID == nil }.map(\.id)
+                if !cardIDs.isEmpty {
+                    ConceptSetMenuItems(cardIDs: cardIDs) {
+                        conceptSetNameRequest = .create(adding: cardIDs)
+                    }
+                }
             }
             if !targets.pinIDs.isEmpty {
                 let allPinned = targets.pinIDs.allSatisfy { vm.isPagePinned($0) }
@@ -1826,7 +1903,9 @@ struct SpaceBrowseView: View {
     /// The collection's heading over its notebooks, or the last run's.
     @ViewBuilder
     private func collectionHeading(for section: SpaceCollectionSection) -> some View {
-        if let collection = section.collection {
+        if destination == .animations {
+            conceptSetHeading(for: section)
+        } else if let collection = section.collection {
             let title = NotebookTitle(collection.name)
             SpaceCollectionHeading(
                 title: title.text.isEmpty ? collection.name : title.text,
@@ -1952,7 +2031,7 @@ struct SpaceBrowseView: View {
                             isSelected: selection.contains(item.id),
                             previews: previews,
                             loadExcerpt: { id in try await vm.artifactMarkdown(id).markdown },
-                            dateText: conceptPlaceText(of: item, in: section.items) ?? SpaceDateText.short(date(for: item)),
+                            dateText: conceptPlaceText(of: item, in: section) ?? SpaceDateText.short(date(for: item)),
                             open: { activate(item, order: order) },
                             menu: { menuItems(for: item, selected: selected) }
                         )
@@ -1968,8 +2047,10 @@ struct SpaceBrowseView: View {
 
     /// "2 of 5" under a card while Concepts lists one source's cards in the
     /// order they explain it, where its date is otherwise; nil elsewhere.
-    private func conceptPlaceText(of item: SpaceItem, in items: [SpaceItem]) -> String? {
-        guard effectiveConceptSource != nil, effectiveSort != .name, items.count > 1,
+    private func conceptPlaceText(of item: SpaceItem, in section: SpaceCollectionSection) -> String? {
+        let items = section.items
+        // A set's cards are numbered the same way, under its heading.
+        guard (effectiveConceptSource != nil && effectiveSort != .name) || section.conceptSet != nil, items.count > 1,
               let index = items.firstIndex(where: { $0.id == item.id }) else { return nil }
         return "\(index + 1) of \(items.count)"
     }
@@ -2189,6 +2270,12 @@ struct SpaceBrowseView: View {
                         }
                     }
                     SpacePagePinItem(artifact: artifact)
+                    // A set is the learner's own arrangement of their cards.
+                    if item.kind == .animation, vm.activeTeamID == nil, artifact.teamID == nil {
+                        ConceptSetMenuItems(cardIDs: [artifact.id]) {
+                            conceptSetNameRequest = .create(adding: [artifact.id])
+                        }
+                    }
                     if item.kind == .animation {
                         // An animation has no Trash, as in the Animations
                         // pane: it is deleted, after the question.

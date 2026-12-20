@@ -2514,6 +2514,11 @@
       "synced": true
     },
     {
+      "prefix": "concept.set.",
+      "scope": "account",
+      "synced": true
+    },
+    {
       "prefix": "connectorHealth.",
       "record": "device",
       "scope": "account",
