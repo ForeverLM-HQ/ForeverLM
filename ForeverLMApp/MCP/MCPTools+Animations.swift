@@ -384,7 +384,7 @@ extension MCPDataStore {
         let screenScope = screenRecordScope()
         let everyCard = try await notebookFileStorage.loadArtifacts(notebookID: nil)
             .filter { $0.isAnimation && !TeamContentIdentity.isDraftArtifactID($0.id) }
-        let animations = everyCard
+        let made = everyCard
             .filter { scopedSourceID == nil || $0.sourceIDs.contains(scopedSourceID!) }
             .filter { notebook?.contains($0) ?? true }
             // Screen record mode (admin only); nil scope keeps every one.
@@ -393,6 +393,16 @@ extension MCPDataStore {
             // they explain it in (`ConceptOrder`); every card, the latest
             // changed first.
             .sorted { scopedSourceID == nil ? $0.updatedAt > $1.updatedAt : ConceptOrder.madeBefore(ConceptCardRef($0), ConceptCardRef($1)) }
+        // The learner's own order for that source's cards, where they chose
+        // one (`reorder_concept_cards`, or Move Earlier / Move Later).
+        let chosenOrder = scopedSourceID.flatMap { ConceptOrderStore.stored()[ConceptOrder.key(for: $0)] }
+        let animations: [ArtifactRecord]
+        if let chosenOrder {
+            let byID = Dictionary(made.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            animations = ConceptOrder.arranged(made.map(ConceptCardRef.init), as: chosenOrder).compactMap { byID[$0.id] }
+        } else {
+            animations = made
+        }
         let walked = try await notebookFileStorage.artifactIDsWithWalkthroughs()
         // The cards each one works with, both the links it makes and those
         // other cards make to it.
@@ -422,12 +432,84 @@ extension MCPDataStore {
         if let scopedSourceID {
             scope["source_id"] = scopedSourceID
             scope["source_title"] = try animationSourceDescriptors(for: [scopedSourceID]).first?["title"] ?? scopedSourceID
+            scope["order"] = chosenOrder == nil ? "made" : "chosen"
         }
         var payload: [String: Any] = scope
         payload["animation_count"] = entries.count
         payload["animations"] = entries
         payload["guidance"] = "Each animation is a moving explanation of the sources listed under sources, kept in the library (its url is the library address the app plays it from) and listed in the app's Animations section. read_doc with its id returns the description and the page's text; read_site_file with its id lists or reads its files; save_animation with animation set to its id changes only the files passed. An animation is a read-only page here — write_doc and edit_doc refuse it. has_walkthrough says whether the chat can walk the learner through it step by step (get_walkthrough / save_walkthrough with animation set to its id). links lists the concept cards it works with and how they stand to it (builds on, leads to, works with, close-up of, close-up); save_animation's links changes them."
         return try jsonString(payload)
+    }
+
+    // MARK: reorder_concept_cards
+
+    /// Sets the order of the concept cards about one source: the cards named
+    /// lead, as named, and the source's other cards follow as they stand
+    /// now. An empty list drops the chosen order, and the cards stand in the
+    /// order they were made. The order is the learner's own (a synced
+    /// Setting per source, `ConceptOrder.Chosen`), so a team's copy of a card
+    /// is not theirs to place.
+    func reorderConceptCards(sourceID rawSourceID: String?, animationIDs rawHandles: [String]) async throws -> String {
+        guard let token = Self.trimmedOrNil(rawSourceID) else {
+            throw MCPError.invalidInput("Pass source_id: the source whose concept cards to put in order, as list_animations takes it.")
+        }
+        guard let sourceID = try resolveAnimationSources([token]).resolved.first else {
+            throw MCPError.invalidInput("No library source answers to \(token). Pass a source id from list_sources or search_sources_semantic, a foreverlm://source/<id> link, or a web address the library holds.")
+        }
+        let cards = try await notebookFileStorage.loadArtifacts(notebookID: nil)
+            .filter { $0.isAnimation && $0.teamID == nil && !TeamContentIdentity.isDraftArtifactID($0.id) }
+            .filter { $0.sourceIDs.contains(sourceID) }
+        guard !cards.isEmpty else {
+            throw MCPError.invalidInput("No concept card of the learner's is about that source. list_animations with source_id lists a source's cards.")
+        }
+        let byID = Dictionary(cards.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        var named: [String] = []
+        var seen = Set<String>()
+        var unknown: [String] = []
+        for raw in rawHandles {
+            guard let handle = Self.siteHandle(raw)?.lowercased(), let card = byID[handle] else {
+                unknown.append(raw)
+                continue
+            }
+            guard seen.insert(handle).inserted else {
+                throw MCPError.invalidInput("\(raw) is named twice in animation_ids. Name each card once, in the order they should read.")
+            }
+            named.append(card.id)
+        }
+        guard unknown.isEmpty else {
+            throw MCPError.invalidInput("Not concept cards of the learner's about that source: \(unknown.joined(separator: ", ")). Pass animation_ids from list_animations with this source_id; nothing was changed.")
+        }
+        let refs = cards.map(ConceptCardRef.init)
+        let placed = named
+        let placedKeys = seen
+        let outcome: (before: [String], after: [ConceptCardRef], chosen: Bool) = await MainActor.run {
+            let store = ConceptOrderStore.shared
+            store.reload()
+            let before = ConceptOrder.sequence(about: sourceID, in: refs, chosen: store.chosen)
+            if placed.isEmpty {
+                store.set([], for: sourceID)
+            } else {
+                // Every card's id is kept, so the order holds whatever is
+                // made later: the named ones, then the rest as they stood.
+                let rest = before.map(\.id).filter { !placedKeys.contains($0.lowercased()) }
+                store.set(placed + rest, for: sourceID)
+            }
+            let after = ConceptOrder.sequence(about: sourceID, in: refs, chosen: store.chosen)
+            return (before.map(\.id), after, store.chosen[ConceptOrder.key(for: sourceID)] != nil)
+        }
+        await PreferenceStore.flushPendingWrites()
+        return try jsonString([
+            "source_id": sourceID,
+            "source_title": try animationSourceDescriptors(for: [sourceID]).first?["title"] ?? sourceID,
+            "order": outcome.chosen ? "chosen" : "made",
+            "changed": outcome.before != outcome.after.map(\.id),
+            "cards_in_order": outcome.after.map { ref -> [String: Any] in
+                ["animation_id": ref.id, "title": ref.title, "open_url": ConceptCardLink.address(ref.id)]
+            },
+            "message": outcome.chosen
+                ? "Kept. Concepts, the card's own \u{2039} n of m \u{203A} strip, One by One and list_animations with this source_id all follow this order, on every device signed in to the learner's account. A card made later follows the ones placed here."
+                : "The chosen order is dropped: the source's cards stand in the order they were made.",
+        ] as [String: Any])
     }
 
     // MARK: delete_animation

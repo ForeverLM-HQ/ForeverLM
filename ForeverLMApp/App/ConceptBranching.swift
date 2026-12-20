@@ -248,6 +248,14 @@ struct ConceptLinkStrip: View {
     var place: ConceptOrder.Place? = nil
     /// The source those cards explain, by name.
     var sourceTitle: String? = nil
+    /// Whether the learner chose this order; false while the cards stand in
+    /// the order they were made.
+    var isChosenOrder = false
+    /// Moves this card among its source's cards. With it, the count is a
+    /// menu: Move Earlier, Move Later, to the start, to the end.
+    var move: ((ConceptOrder.Move) -> Void)? = nil
+    /// Puts the source's cards back in the order they were made.
+    var useMadeOrder: (() -> Void)? = nil
     let open: (String) -> Void
 
     var body: some View {
@@ -299,15 +307,52 @@ struct ConceptLinkStrip: View {
         let about = sourceTitle.map { " about \u{201C}\($0)\u{201D}" } ?? ""
         return HStack(spacing: 2) {
             stepButton("chevron.left", to: place.previous, help: "Previous card\(about)", id: "concept.step.previous")
-            Text("\(place.index + 1) of \(place.count)")
-                .font(.system(size: 12))
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-                .textSelection(.disabled)
-                .padding(.horizontal, 4)
-                .help(sourceTitle.map { "Card \(place.index + 1) of \(place.count) about \u{201C}\($0)\u{201D}" } ?? "")
+            if let move {
+                // The count is where the card stands, so it is also where
+                // the card is moved from (product owner, 2026-12-20: "i
+                // don't like the order of the concept cards related to this
+                // source").
+                Menu {
+                    Button("Move Earlier") { move(.earlier) }
+                        .disabled(place.previous == nil)
+                    Button("Move Later") { move(.later) }
+                        .disabled(place.next == nil)
+                    Divider()
+                    Button("Move to Start") { move(.first) }
+                        .disabled(place.previous == nil)
+                    Button("Move to End") { move(.last) }
+                        .disabled(place.next == nil)
+                    if isChosenOrder, let useMadeOrder {
+                        Divider()
+                        Button("Use the Order They Were Made In", action: useMadeOrder)
+                    }
+                } label: {
+                    count(place)
+                        .frame(height: 24)
+                        .contentShape(Rectangle())
+                }
+                .menuStyle(.button)
+                .menuIndicator(.hidden)
+                .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+                .fixedSize()
+                .help(sourceTitle.map { "Card \(place.index + 1) of \(place.count) about \u{201C}\($0)\u{201D}. Click to move it" } ?? "Click to move this card")
+                .accessibilityLabel("Card \(place.index + 1) of \(place.count), move")
+                .accessibilityIdentifier("concept.step.move")
+            } else {
+                count(place)
+                    .help(sourceTitle.map { "Card \(place.index + 1) of \(place.count) about \u{201C}\($0)\u{201D}" } ?? "")
+            }
             stepButton("chevron.right", to: place.next, help: "Next card\(about)", id: "concept.step.next")
         }
+    }
+
+    private func count(_ place: ConceptOrder.Place) -> some View {
+        Text("\(place.index + 1) of \(place.count)")
+            .font(.system(size: 12))
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .textSelection(.disabled)
+            .padding(.horizontal, 4)
     }
 
     private func stepButton(_ systemImage: String, to cardID: String?, help: String, id: String) -> some View {
@@ -540,6 +585,66 @@ struct ConceptSourcePicker: View {
         proxy.scrollTo(ids[next])
     }
 }
+// MARK: - The order chosen for a source's cards
+
+/// The Mac's reads and writes of the order the learner chose for each
+/// source's cards (`ConceptOrder.Chosen`), one synced row per source. A write
+/// lands in this Mac's own store and is queued for the account; an order set
+/// on another device, or by an assistant through `reorder_concept_cards`,
+/// arrives with the account's Settings and is read again here, and every
+/// view that lists cards follows.
+@MainActor @Observable
+final class ConceptOrderStore {
+    static let shared = ConceptOrderStore()
+
+    private(set) var chosen: ConceptOrder.Chosen = [:]
+    @ObservationIgnored private var tokens: [NSObjectProtocol] = []
+
+    private init() {
+        // Read after this turn of the run loop: the first view to list cards
+        // must not walk the stored preferences while it draws.
+        Task { @MainActor [weak self] in self?.reload() }
+        let prefix = Prefs.Families.conceptOrder.prefix
+        for name in [PreferenceStore.didChangeLocally, PreferenceStore.didChangeRemotely] {
+            tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                if let keys = note.userInfo?[PreferenceStore.changedKeysKey] as? Set<String>,
+                   !keys.contains(where: { $0.hasPrefix(prefix) }) { return }
+                MainActor.assumeIsolated { self?.reload() }
+            })
+        }
+    }
+
+    /// The chosen orders as stored now, for a reader that is not a view (a
+    /// tool's handler): one scan of the stored preferences.
+    nonisolated static func stored() -> ConceptOrder.Chosen {
+        ConceptOrder.chosen(rows: Prefs.Families.conceptOrder.rows())
+    }
+
+    func reload() {
+        let read = Self.stored()
+        if read != chosen { chosen = read }
+    }
+
+    /// Keeps `cardIDs` as the order of the cards about a source. An empty
+    /// list drops the chosen order, and the cards stand as they were made.
+    func set(_ cardIDs: [String], for sourceID: String) {
+        let key = Prefs.Families.conceptOrder.key(ConceptOrder.key(for: sourceID))
+        if cardIDs.isEmpty {
+            Preferences.reset(key)
+        } else if let stored = ConceptOrder.storedValue(cardIDs) {
+            Preferences.set(stored, for: key)
+        }
+        reload()
+    }
+
+    /// Moves one card among the cards about a source and keeps the result.
+    func move(_ cardID: String, _ step: ConceptOrder.Move, about sourceID: String, in cards: [ConceptCardRef]) {
+        let sequence = ConceptOrder.sequence(about: sourceID, in: cards, chosen: chosen)
+        guard let ids = ConceptOrder.moving(cardID, step, in: sequence) else { return }
+        set(ids, for: sourceID)
+    }
+}
+
 // MARK: - Changes asked for, to be made later
 
 /// The Mac's reads and writes of the learner's change requests

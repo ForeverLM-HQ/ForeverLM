@@ -380,12 +380,25 @@ struct LinkedDocView: View {
                 }
                 // Where the card stands among the cards about its source, so
                 // an explanation in several cards is stepped through in order.
-                let place = ConceptOrder.place(of: artifact.id, in: ConceptReview.refs(in: vm.artifacts))
+                let chosenOrder = ConceptOrderStore.shared.chosen
+                let place = ConceptOrder.place(of: artifact.id, in: ConceptReview.refs(in: vm.artifacts), chosen: chosenOrder)
                 if place != nil || !conceptNeighbours.isEmpty {
                     ConceptLinkStrip(
                         neighbours: conceptNeighbours,
                         place: place,
-                        sourceTitle: place.flatMap { vm.conceptSourceTitle($0.sourceID) }
+                        sourceTitle: place.flatMap { vm.conceptSourceTitle($0.sourceID) },
+                        isChosenOrder: place.map { chosenOrder[ConceptOrder.key(for: $0.sourceID)] != nil } ?? false,
+                        // Only the learner's own cards are theirs to order.
+                        move: place == nil || artifact.teamID != nil ? nil : { step in
+                            guard let sourceID = place?.sourceID else { return }
+                            ConceptOrderStore.shared.move(
+                                artifact.id, step, about: sourceID, in: ConceptReview.refs(in: vm.artifacts)
+                            )
+                        },
+                        useMadeOrder: {
+                            guard let sourceID = place?.sourceID else { return }
+                            ConceptOrderStore.shared.set([], for: sourceID)
+                        }
                     ) { cardID in
                         vm.revealArtifact(cardID, in: windowState)
                     }

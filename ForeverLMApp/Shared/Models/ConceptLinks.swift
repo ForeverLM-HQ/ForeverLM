@@ -176,6 +176,15 @@ struct ConceptCardRef: Equatable, Identifiable, Sendable {
 /// explanation backwards. A source's cards therefore stay together and in
 /// that order wherever cards are listed, and a list narrowed to one source is
 /// that sequence alone.
+///
+/// The learner can choose another order for a source's cards, or have an
+/// assistant set one (product owner, 2026-12-20: "i don't like the order of
+/// the concept cards related to this source ... can you please change xyz").
+/// The chosen order is one synced account Setting per source,
+/// `concept.order.<source id>` (`Chosen`), so it follows the account and a
+/// device reads one source's order by its key. It names cards by id: the
+/// cards it names lead, in its order, and a card it does not name (one made
+/// since) follows in the order it was made.
 enum ConceptOrder {
     /// Which date puts one source's cards before another's.
     enum Recency: Sendable { case created, activity }
@@ -185,19 +194,98 @@ enum ConceptOrder {
         lhs.createdAt != rhs.createdAt ? lhs.createdAt < rhs.createdAt : lhs.id < rhs.id
     }
 
+    /// The order chosen for each source's cards, by the source's id in
+    /// lower case: card ids, first to last. A source with no entry keeps the
+    /// order its cards were made in.
+    typealias Chosen = [String: [String]]
+
+    /// How a chosen order is keyed: by the source's id in lower case, in the
+    /// Setting's name and in `Chosen` alike.
+    static func key(for sourceID: String) -> String {
+        sourceID.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    /// Cards in the order they were made, put in a chosen order: the cards
+    /// it names first, as it names them, then the rest as made. An id that
+    /// names none of these cards is passed over, and a card named twice
+    /// stands where it was named first.
+    static func arranged(_ made: [ConceptCardRef], as chosen: [String]?) -> [ConceptCardRef] {
+        guard let chosen, !chosen.isEmpty else { return made }
+        var byID: [String: ConceptCardRef] = [:]
+        for card in made { byID[card.id.lowercased()] = card }
+        var placed = Set<String>()
+        var result: [ConceptCardRef] = []
+        for id in chosen {
+            let key = id.lowercased()
+            guard let card = byID[key], placed.insert(key).inserted else { continue }
+            result.append(card)
+        }
+        return result + made.filter { !placed.contains($0.id.lowercased()) }
+    }
+
     /// The cards about one source, in the order they explain it: every card
     /// that names the source, first or not.
-    static func sequence(about sourceID: String, in cards: [ConceptCardRef]) -> [ConceptCardRef] {
-        cards.filter { $0.sourceIDs.contains(sourceID) }.sorted(by: madeBefore)
+    static func sequence(about sourceID: String, in cards: [ConceptCardRef], chosen: Chosen = [:]) -> [ConceptCardRef] {
+        arranged(cards.filter { $0.sourceIDs.contains(sourceID) }.sorted(by: madeBefore), as: chosen[key(for: sourceID)])
+    }
+
+    /// A chosen order as its Setting holds it: the card ids as a JSON list.
+    static func storedValue(_ cardIDs: [String]) -> String? {
+        (try? JSONSerialization.data(withJSONObject: cardIDs, options: [.withoutEscapingSlashes]))
+            .map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// The card ids a stored row holds; nil for a row that is not a list of
+    /// ids, and for an empty one.
+    static func cardIDs(storedValue: Any?) -> [String]? {
+        guard let text = storedValue as? String, let data = text.data(using: .utf8),
+              let ids = (try? JSONSerialization.jsonObject(with: data)) as? [String] else { return nil }
+        let kept = ids.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        return kept.isEmpty ? nil : kept
+    }
+
+    /// The chosen orders a family's rows hold, by source.
+    static func chosen(rows: [String: Any?]) -> Chosen {
+        var chosen: Chosen = [:]
+        for (sourceID, value) in rows {
+            if let ids = cardIDs(storedValue: value) { chosen[key(for: sourceID)] = ids }
+        }
+        return chosen
+    }
+
+    /// A step a card takes among its source's cards.
+    enum Move: Sendable { case earlier, later, first, last }
+
+    /// The order to keep after one card of `sequence` takes a step: every
+    /// card's id, so the order holds whatever is made later. Nil when the
+    /// card is not among them or already stands there.
+    static func moving(_ cardID: String, _ move: Move, in sequence: [ConceptCardRef]) -> [String]? {
+        var ids = sequence.map(\.id)
+        guard let index = ids.firstIndex(where: { $0.lowercased() == cardID.lowercased() }) else { return nil }
+        let target: Int
+        switch move {
+        case .earlier: target = index - 1
+        case .later: target = index + 1
+        case .first: target = 0
+        case .last: target = ids.count - 1
+        }
+        guard target != index, ids.indices.contains(target) else { return nil }
+        ids.insert(ids.remove(at: index), at: target)
+        return ids
     }
 
     /// Every card once, a source's cards together and in the order they were
     /// made: the source with the newest card first. A card is listed with the
     /// first source it names; a card about no source stands alone.
-    static func listing(_ cards: [ConceptCardRef], by recency: Recency = .created) -> [ConceptCardRef] {
+    static func listing(
+        _ cards: [ConceptCardRef],
+        by recency: Recency = .created,
+        chosen: Chosen = [:]
+    ) -> [ConceptCardRef] {
+        let sourcePrefix = "source:"
         var runs: [String: [ConceptCardRef]] = [:]
         for card in cards {
-            runs[card.sourceIDs.first.map { "source:" + $0 } ?? "card:" + card.id, default: []].append(card)
+            runs[card.sourceIDs.first.map { sourcePrefix + $0 } ?? "card:" + card.id, default: []].append(card)
         }
         struct Run {
             let key: String
@@ -206,7 +294,9 @@ enum ConceptOrder {
         }
         let ordered: [Run] = runs.map { key, run in
             let dates: [Date] = run.map { recency == .created ? $0.createdAt : $0.updatedAt }
-            return Run(key: key, newest: dates.max() ?? .distantPast, cards: run.sorted(by: madeBefore))
+            let order: [String]? = key.hasPrefix(sourcePrefix)
+                ? chosen[self.key(for: String(key.dropFirst(sourcePrefix.count)))] : nil
+            return Run(key: key, newest: dates.max() ?? .distantPast, cards: arranged(run.sorted(by: madeBefore), as: order))
         }
         .sorted { lhs, rhs in
             lhs.newest != rhs.newest ? lhs.newest > rhs.newest : lhs.key < rhs.key
@@ -251,10 +341,15 @@ enum ConceptOrder {
     /// The card's place among the cards about `sourceID`, or about the first
     /// source it names. Nil for a card about no source, a card that does not
     /// name the source, and a card that is the only one about it.
-    static func place(of cardID: String, in cards: [ConceptCardRef], about sourceID: String? = nil) -> Place? {
+    static func place(
+        of cardID: String,
+        in cards: [ConceptCardRef],
+        about sourceID: String? = nil,
+        chosen: Chosen = [:]
+    ) -> Place? {
         guard let card = cards.first(where: { $0.id == cardID }),
               let sourceID = sourceID ?? card.sourceIDs.first else { return nil }
-        let sequence = sequence(about: sourceID, in: cards)
+        let sequence = sequence(about: sourceID, in: cards, chosen: chosen)
         guard sequence.count > 1, let index = sequence.firstIndex(where: { $0.id == cardID }) else { return nil }
         return Place(
             sourceID: sourceID,

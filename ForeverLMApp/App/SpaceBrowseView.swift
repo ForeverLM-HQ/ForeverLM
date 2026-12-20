@@ -809,8 +809,11 @@ struct SpaceBrowseView: View {
         // narrowed to one source it is that sequence. By Name is by name.
         if destination == .animations, effectiveSort != .name {
             let refs = items.compactMap { $0.artifact.map(ConceptCardRef.init) }
-            let ordered = effectiveConceptSource.map { ConceptOrder.sequence(about: $0, in: refs) }
-                ?? ConceptOrder.listing(refs, by: effectiveSort == .activity ? .activity : .created)
+            // A source's cards stand in the order the learner chose for
+            // them, where they chose one (`ConceptOrderStore`).
+            let chosen = ConceptOrderStore.shared.chosen
+            let ordered = effectiveConceptSource.map { ConceptOrder.sequence(about: $0, in: refs, chosen: chosen) }
+                ?? ConceptOrder.listing(refs, by: effectiveSort == .activity ? .activity : .created, chosen: chosen)
             let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             return ordered.compactMap { byID[$0.id] }
         }
@@ -1436,7 +1439,9 @@ struct SpaceBrowseView: View {
     private var conceptRequestScope: ConceptRequestScope? {
         guard let sourceID = effectiveConceptSource,
               let title = conceptSourceChoices.first(where: { $0.id == sourceID })?.title else { return nil }
-        let cards = ConceptOrder.sequence(about: sourceID, in: ConceptReview.refs(in: vm.artifacts))
+        let cards = ConceptOrder.sequence(
+            about: sourceID, in: ConceptReview.refs(in: vm.artifacts), chosen: ConceptOrderStore.shared.chosen
+        )
         return ConceptRequestScope(sourceID: sourceID, sourceTitle: title, cardIDs: cards.map(\.id))
     }
 
@@ -2282,8 +2287,8 @@ extension ConceptReview {
 
     /// Every card, as Concepts lists them: a source's cards together and in
     /// the order they explain it, the source explained last first.
-    static func cards(in artifacts: [ArtifactRecord]) -> [Card] {
-        ConceptOrder.listing(refs(in: artifacts))
+    static func cards(in artifacts: [ArtifactRecord], chosen: ConceptOrder.Chosen = [:]) -> [Card] {
+        ConceptOrder.listing(refs(in: artifacts), chosen: chosen)
             .map { Card(id: $0.id, title: $0.title.isEmpty ? ArtifactKind.animation.label : $0.title) }
     }
 }

@@ -26,7 +26,8 @@ back to the next run, which keeps the learner's taste up to date.
    take it, in their words, with the cards it is about (a link
    `https://foreverlm.com/open/site/<animation_id>` in the text names a card, and every site and
    animation tool takes the link as given). Make the change with `edit_site_file` or
-   `save_animation`, passing their words as `change_note`, then call `finish_concept_request` with
+   `save_animation`, passing their words as `change_note` (a change to the order of a source's
+   cards is `reorder_concept_cards`), then call `finish_concept_request` with
    the `request_id` and a sentence on what you changed. A request you cannot make stays waiting;
    say why when you finish.
 3. Read `taste` and `feedback` before drawing anything. The taste is what the learner said they

@@ -169,6 +169,12 @@ extension Prefs {
         /// written on one device never overwrites one written on another;
         /// what the learner asked follows the account.
         static let conceptRequest = AccountFamily<String, Any?>(prefix: "concept.request.", coding: .any)
+        /// `concept.order.<sourceID>` — the order the learner chose for the
+        /// concept cards about one source (`ConceptOrder.Chosen`), as a JSON
+        /// list of card ids, first to last; the source's id is in lower
+        /// case. No row means the order the cards were made in. One row per
+        /// source, so a device reads one source's order by its key.
+        static let conceptOrder = AccountFamily<String, Any?>(prefix: "concept.order.", coding: .any)
         /// `site.folder.<artifactID>` — the folder on this Mac a Site was last
         /// added or updated from (Add Site from Folder…, or `save_site` with a
         /// folder), so Update from Folder can read it again without asking. A
@@ -236,6 +242,7 @@ extension Prefs {
             pdfRotations.erased,
             siteRecall.erased,
             conceptRequest.erased,
+            conceptOrder.erased,
             siteFolder.erased,
             movableOverlay.erased,
             screenRecordMode.erased,

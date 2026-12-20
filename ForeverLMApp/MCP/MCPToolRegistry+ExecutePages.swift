@@ -211,6 +211,11 @@ extension MCPToolRegistry {
                 sourceID: arguments["source_id"] as? String,
                 notebookID: arguments["notebook_id"] as? String
             )
+        case "reorder_concept_cards":
+            return try await store.reorderConceptCards(
+                sourceID: arguments["source_id"] as? String,
+                animationIDs: arguments["animation_ids"] as? [String] ?? []
+            )
         case "delete_animation":
             return try await store.deleteAnimation(animation: arguments["animation"] as? String ?? "")
         case "list_source_artifacts":

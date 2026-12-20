@@ -415,6 +415,7 @@ extension MCPDataStore {
             ]
         }
         let refs = ConceptReview.refs(in: studio.artifacts)
+        let chosen = ConceptOrderStore.stored()
         return waiting.map { request -> [String: Any] in
             var row: [String: Any] = [
                 "request_id": request.id,
@@ -428,7 +429,7 @@ extension MCPDataStore {
                 row["source"] = [
                     "source_id": sourceID,
                     "title": studio.conceptSourceTitle(sourceID) ?? NSNull(),
-                    "cards_in_order": ConceptOrder.sequence(about: sourceID, in: refs).map { ref -> [String: Any] in
+                    "cards_in_order": ConceptOrder.sequence(about: sourceID, in: refs, chosen: chosen).map { ref -> [String: Any] in
                         ["animation_id": ref.id, "title": ref.title]
                     },
                 ] as [String: Any]

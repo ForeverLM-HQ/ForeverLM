@@ -519,9 +519,21 @@ extension MCPToolRegistry {
                 inputSchema: [
                     "type": "object",
                     "properties": [
-                        "source_id": ["type": "string", "description": "Optional. Only the animations about this source: its id (or a unique prefix), a foreverlm://source/<id> link, or a web address the library holds. They come in the order they were made, which is the order they explain the source in."],
+                        "source_id": ["type": "string", "description": "Optional. Only the animations about this source: its id (or a unique prefix), a foreverlm://source/<id> link, or a web address the library holds. They come in the order the learner chose for that source's cards (reorder_concept_cards), or else the order they were made, which is the order they explain the source in; `order` says which."],
                         "notebook_id": ["type": "string", "description": "Optional Notebook ID from list_notebooks: only the animations that live in it or are linked to it. Explaining one of its sources is not enough."],
                     ],
+                ]
+            ),
+            MCPToolDef(
+                name: "reorder_concept_cards",
+                description: "Set the order of the concept cards about one source: the order Concepts lists them in with that source picked, the order One by One and Quiz go through them, and the order list_animations returns them with source_id. Use it when the learner asks to change the order of a source's cards (\"put the card on the rotor before the one on the gradient\"), in a chat or in a change request from get_explainer_digest. animation_ids may be a subset: the cards named come first, in the given order, and the source's other cards follow in the order they already stand; a card made later follows those. Pass [] to drop the chosen order and go back to the order the cards were made in. Each animation takes an animation_id or the card's link (https://foreverlm.com/open/site/<animation_id>); a card that is not the learner's own card about that source refuses the call and nothing changes. The order is the learner's own and follows their account. Returns the source, order (chosen or made), changed, and cards_in_order.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "source_id": ["type": "string", "description": "The source whose cards to put in order: its id (or a unique prefix), a foreverlm://source/<id> link, or a web address the library holds."],
+                        "animation_ids": ["type": "array", "items": ["type": "string"], "description": "The cards in the order they should read (first = shown first), each an animation_id from list_animations or the card's link. May be a subset; [] goes back to the order the cards were made in."],
+                    ],
+                    "required": ["source_id", "animation_ids"],
                 ]
             ),
             MCPToolDef(

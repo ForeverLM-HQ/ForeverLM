@@ -186,6 +186,80 @@ struct ConceptOrderTests {
         #expect(ConceptOrder.place(of: "missing", in: cards) == nil)
     }
 
+    // MARK: A chosen order
+
+    @Test("A chosen order leads with the cards it names; the rest follow as made, and a gone card is passed over")
+    func chosenOrderRule() {
+        let cards = [
+            card("a", ["Paper"], day: 1),
+            card("b", ["Paper"], day: 2),
+            card("c", ["Paper"], day: 3),
+            card("d", ["Paper"], day: 4),
+        ]
+        let made = ConceptOrder.sequence(about: "Paper", in: cards)
+        #expect(made.map(\.id) == ["a", "b", "c", "d"])
+        #expect(ConceptOrder.arranged(made, as: nil).map(\.id) == ["a", "b", "c", "d"])
+        #expect(ConceptOrder.arranged(made, as: []).map(\.id) == ["a", "b", "c", "d"])
+        // Named cards first, in the order named; the unnamed keep the order they were made in.
+        #expect(ConceptOrder.arranged(made, as: ["c", "a"]).map(\.id) == ["c", "a", "b", "d"])
+        // An id whose card is gone is passed over, a card named twice stands where first named, and case does not matter.
+        #expect(ConceptOrder.arranged(made, as: ["gone", "D", "b", "d"]).map(\.id) == ["d", "b", "a", "c"])
+
+        // The order is kept by the source's id in lower case, however the card spells it.
+        let chosen: ConceptOrder.Chosen = ["paper": ["c", "a"]]
+        #expect(ConceptOrder.key(for: " Paper ") == "paper")
+        #expect(ConceptOrder.sequence(about: "Paper", in: cards, chosen: chosen).map(\.id) == ["c", "a", "b", "d"])
+        #expect(ConceptOrder.place(of: "a", in: cards, chosen: chosen)
+            == ConceptOrder.Place(sourceID: "Paper", index: 1, count: 4, previous: "c", next: "b"))
+        // Another source's order changes nothing here.
+        #expect(ConceptOrder.sequence(about: "Paper", in: cards, chosen: ["talk": ["d"]]).map(\.id) == ["a", "b", "c", "d"])
+    }
+
+    @Test("Concepts lists each source's cards in its chosen order, and a card only under the source it leads with")
+    func listingFollowsChosenOrder() {
+        let cards = [
+            card("paper-1", ["paper"], day: 10),
+            card("paper-2", ["paper", "talk"], day: 11),
+            card("paper-3", ["paper"], day: 12),
+            card("talk-1", ["talk"], day: 20),
+            card("talk-2", ["talk"], day: 21),
+            card("loose", [], day: 15),
+        ]
+        let chosen: ConceptOrder.Chosen = ["paper": ["paper-3", "paper-1"], "talk": ["talk-2", "paper-2", "talk-1"]]
+        #expect(ConceptOrder.listing(cards, chosen: chosen).map(\.id)
+            == ["talk-2", "talk-1", "loose", "paper-3", "paper-1", "paper-2"])
+        // Narrowed to the talk, the card that also explains it stands where the talk's order puts it.
+        #expect(ConceptOrder.sequence(about: "talk", in: cards, chosen: chosen).map(\.id) == ["talk-2", "paper-2", "talk-1"])
+    }
+
+    @Test("Moving a card gives every card's id in the new order, or nothing when it cannot move")
+    func movingACard() {
+        let sequence = [card("a", ["p"], day: 1), card("b", ["p"], day: 2), card("c", ["p"], day: 3)]
+        #expect(ConceptOrder.moving("b", .earlier, in: sequence) == ["b", "a", "c"])
+        #expect(ConceptOrder.moving("b", .later, in: sequence) == ["a", "c", "b"])
+        #expect(ConceptOrder.moving("c", .first, in: sequence) == ["c", "a", "b"])
+        #expect(ConceptOrder.moving("A", .last, in: sequence) == ["b", "c", "a"])
+        #expect(ConceptOrder.moving("a", .earlier, in: sequence) == nil)
+        #expect(ConceptOrder.moving("a", .first, in: sequence) == nil)
+        #expect(ConceptOrder.moving("c", .later, in: sequence) == nil)
+        #expect(ConceptOrder.moving("missing", .later, in: sequence) == nil)
+    }
+
+    @Test("A chosen order survives its stored row, and a row that is not a list of ids is no order")
+    func chosenOrderStored() throws {
+        let stored = try #require(ConceptOrder.storedValue(["c", "a/b"]))
+        #expect(stored == #"["c","a/b"]"#)
+        #expect(ConceptOrder.cardIDs(storedValue: stored) == ["c", "a/b"])
+        #expect(ConceptOrder.cardIDs(storedValue: "[]") == nil)
+        #expect(ConceptOrder.cardIDs(storedValue: #"[" ", "a "]"#) == ["a"])
+        #expect(ConceptOrder.cardIDs(storedValue: #"{"a":1}"#) == nil)
+        #expect(ConceptOrder.cardIDs(storedValue: "not json") == nil)
+        #expect(ConceptOrder.cardIDs(storedValue: nil) == nil)
+        #expect(ConceptOrder.cardIDs(storedValue: ["a"]) == nil)
+        let rows: [String: Any?] = ["Paper": stored, "talk": "[]", "junk": 4]
+        #expect(ConceptOrder.chosen(rows: rows) == ["paper": ["c", "a/b"]])
+    }
+
     @Test("The filter offers every source a card names, the one explained last first")
     func sourcesForTheFilter() {
         let cards = [
