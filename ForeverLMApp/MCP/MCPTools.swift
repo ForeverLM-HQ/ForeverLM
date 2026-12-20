@@ -867,6 +867,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         // Starting a card over retires it and restarts its schedule, and a
         // retired card is never asked again.
         "update_card",
+        // Replaces the overview card's relationships; an empty list removes them all.
+        "set_card_details",
         "delete_notebook",
         "update_course",
         "delete_course",
