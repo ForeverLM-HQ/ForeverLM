@@ -339,7 +339,7 @@ enum InstallerImage {
         alert.messageText = "ForeverLM is installed. Move the installer to the Trash?"
         alert.addButton(withTitle: "Move to Trash")
         alert.addButton(withTitle: "Keep")
-        guard alert.runModal() == .alertFirstButtonReturn else {
+        guard await AppModal.response(to: alert) == .alertFirstButtonReturn else {
             Preferences.set(Array(kept.union([installer.imagePath])), for: Prefs.Lifecycle.installerKeptImagePaths)
             return
         }
@@ -347,7 +347,7 @@ enum InstallerImage {
             try await trash(installer)
         } catch {
             logger.error("Could not move the installer to the Trash: \(error.localizedDescription, privacy: .public)")
-            NSAlert(error: error).runModal()
+            AppModal.show(NSAlert(error: error))
         }
     }
 

@@ -350,3 +350,69 @@ struct SidebarAlertsGroup2: ViewModifier {
 }
 
 // MARK: - MCP Context Tray
+
+// MARK: - Modal dialogs
+
+/// The one way the app runs a modal alert or panel. `runModal()` anywhere else
+/// fails the build (`scripts/check_main_thread_blocking.py`).
+///
+/// The main dispatch queue is serial: while one of its blocks is running, the
+/// next waits. Every `@MainActor` task and every `DispatchQueue.main.async`
+/// block is such a block, so a `runModal()` called from async code, or from
+/// anything a task calls, holds all the others back until the dialog is
+/// answered. The dialog itself still takes clicks, so nothing looks stuck;
+/// meanwhile sync, imports, scheduled work and every other answer the app owes
+/// stand still (measured 2026-12-20: 0 of 7 main-queue blocks and 0 of 7
+/// main-actor tasks ran while such a dialog was up). A question left on screen
+/// overnight stopped the night's work.
+///
+/// Run from a block on the main run loop instead, the modal loop is nested in
+/// the run loop and not in a queue block, and the queue goes on draining
+/// inside it (7 of 7 and 7 of 7). The dialog is as modal for the learner
+/// either way. So the answer never comes back from a plain call: async code
+/// awaits it, and other code takes it in `then`.
+@MainActor
+enum AppModal {
+    /// Shows `alert` and waits for the answer, from async code. Other
+    /// main-actor work runs while the alert is up, so re-check afterwards any
+    /// state the question was about.
+    static func response(to alert: NSAlert) async -> NSApplication.ModalResponse {
+        await withCheckedContinuation { continuation in
+            onMainRunLoop {
+                continuation.resume(returning: alert.runModal()) // main-thread-check: allow the modal loop runs from the main run loop, not a main-queue block
+            }
+        }
+    }
+
+    /// Shows `alert` and hands the answer to `finish`. Returns at once, before
+    /// the alert is on screen.
+    static func show(
+        _ alert: NSAlert,
+        then finish: @escaping @MainActor (NSApplication.ModalResponse) -> Void = { _ in }
+    ) {
+        onMainRunLoop {
+            finish(alert.runModal()) // main-thread-check: allow the modal loop runs from the main run loop, not a main-queue block
+        }
+    }
+
+    /// Shows an open or save panel and hands the answer to `finish`. Returns
+    /// at once, before the panel is on screen.
+    static func show(
+        _ panel: NSSavePanel,
+        then finish: @escaping @MainActor (NSApplication.ModalResponse) -> Void
+    ) {
+        onMainRunLoop {
+            finish(panel.runModal()) // main-thread-check: allow the modal loop runs from the main run loop, not a main-queue block
+        }
+    }
+
+    /// Runs `work` on the main thread from the main run loop, in a modal or
+    /// tracking loop too, and never as a main-queue block.
+    static func onMainRunLoop(_ work: @escaping @MainActor () -> Void) {
+        let mainLoop = CFRunLoopGetMain()
+        CFRunLoopPerformBlock(mainLoop, CFRunLoopMode.commonModes.rawValue) {
+            MainActor.assumeIsolated { work() }
+        }
+        CFRunLoopWakeUp(mainLoop)
+    }
+}

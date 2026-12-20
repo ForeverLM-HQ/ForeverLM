@@ -86,7 +86,7 @@ enum GeneratedImageActions {
             try await Task.detached(priority: .userInitiated) { try work() }.value
             return true
         } catch {
-            NSAlert(error: error).runModal()
+            _ = await AppModal.response(to: NSAlert(error: error))
             return false
         }
     }

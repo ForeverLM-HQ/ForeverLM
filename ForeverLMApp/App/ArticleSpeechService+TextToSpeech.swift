@@ -190,7 +190,7 @@ extension ArticleSpeechService {
         let willGenerate = provider.isCloudProvider
             && preparation.manifest == nil
             && preparation.uncachedCharacterCount > 0
-        guard acceptLanguageResolution(selection, article: article, isBillable: willGenerate) else {
+        guard await acceptLanguageResolution(selection, article: article, isBillable: willGenerate) else {
             languageNotice = nil
             preparingArticleID = nil
             isLoading = false
@@ -230,7 +230,7 @@ extension ArticleSpeechService {
                 )
                 guard preparationRequestID == requestID,
                       preparingArticleID == article.id else { return }
-                let approved = Self.confirmGenerationCost(
+                let approved = await Self.confirmGenerationCost(
                     provider: provider,
                     model: preparation.model,
                     uncachedCharacters: preparation.uncachedCharacterCount,
@@ -364,7 +364,7 @@ extension ArticleSpeechService {
         let isBillable = preparation.uncachedCharacterCount > 0
         switch interaction {
         case .interactive:
-            guard acceptLanguageResolution(
+            guard await acceptLanguageResolution(
                 selection,
                 article: article,
                 isBillable: isBillable,
@@ -374,7 +374,7 @@ extension ArticleSpeechService {
             if isBillable,
                MacArticleSpeechSettings.confirmsCostBeforeListening(for: preparation.model) {
                 setNarrationStage("Waiting for your OK on the price", for: article.id)
-                let approved = Self.confirmGenerationCost(
+                let approved = await Self.confirmGenerationCost(
                     provider: provider,
                     model: preparation.model,
                     uncachedCharacters: preparation.uncachedCharacterCount

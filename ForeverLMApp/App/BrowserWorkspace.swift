@@ -741,8 +741,10 @@ enum WebPagePolicy {
             alert.beginSheetModal(for: window) { response in
                 if response == .alertFirstButtonReturn { NSWorkspace.shared.open(url) }
             }
-        } else if alert.runModal() == .alertFirstButtonReturn {
-            NSWorkspace.shared.open(url)
+        } else {
+            AppModal.show(alert) { response in
+                if response == .alertFirstButtonReturn { NSWorkspace.shared.open(url) }
+            }
         }
     }
 

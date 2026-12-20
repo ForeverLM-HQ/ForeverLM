@@ -1150,8 +1150,10 @@ private struct SourcesSettingsDetailView: View {
         panel.message = "Choose the folder Zoom saves its transcripts to."
         panel.directoryURL = URL(fileURLWithPath: zoomFolder ?? StudioViewModel
             .zoomLocalTranscriptDefaultFolder(homeDir: BookmarkAccessManager.realHomeDirectory))
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        setZoomFolder(url.path)
+        AppModal.show(panel) { response in
+            guard response == .OK, let url = panel.url else { return }
+            setZoomFolder(url.path)
+        }
     }
 
     private func setZoomFolder(_ path: String?) {

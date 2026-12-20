@@ -128,7 +128,7 @@ enum ArticleSpeechCacheDeletion {
         if let window = NSApp.keyWindow ?? NSApp.mainWindow {
             alert.beginSheetModal(for: window, completionHandler: finish)
         } else {
-            finish(alert.runModal())
+            AppModal.show(alert, then: finish)
         }
     }
 

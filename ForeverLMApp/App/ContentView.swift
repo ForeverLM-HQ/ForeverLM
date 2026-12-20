@@ -300,7 +300,7 @@ struct ContentView: View {
             ), let action else { return }
             if action.spendsMoney {
                 let title = vm.articlesById[resolvedSourceID]?.title ?? "this source"
-                guard SourceLinkAction.confirm(action, sourceTitle: title) else { return }
+                guard await SourceLinkAction.confirm(action, sourceTitle: title) else { return }
             }
             switch action {
             case .findMentionedPapers:
@@ -356,13 +356,13 @@ enum SourceLinkAction: String, CaseIterable {
     }
 
     @MainActor
-    static func confirm(_ action: SourceLinkAction, sourceTitle: String) -> Bool {
+    static func confirm(_ action: SourceLinkAction, sourceTitle: String) async -> Bool {
         let alert = NSAlert()
         alert.messageText = action.question(title: sourceTitle)
         alert.informativeText = "A link asked for this, and it calls a paid AI model."
         alert.addButton(withTitle: "Continue")
         alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
+        return await AppModal.response(to: alert) == .alertFirstButtonReturn
     }
 }
 

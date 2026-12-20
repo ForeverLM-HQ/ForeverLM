@@ -1270,8 +1270,10 @@ final class ArticleReadingViewMaker {
         alert.accessoryView = field
         alert.addButton(withTitle: "Make Reading View")
         alert.addButton(withTitle: "Cancel")
-        guard alert.runModal() == .alertFirstButtonReturn else { return }
-        make(article, instruction: field.stringValue)
+        AppModal.show(alert) { [weak self] response in
+            guard response == .alertFirstButtonReturn else { return }
+            self?.make(article, instruction: field.stringValue)
+        }
     }
 
     func make(_ article: StudioArticle, instruction: String) {
@@ -1299,7 +1301,7 @@ final class ArticleReadingViewMaker {
         alert.messageText = title
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
-        alert.runModal()
+        AppModal.show(alert)
     }
 }
 
@@ -1396,7 +1398,7 @@ final class PaperReadingViewMaker {
         alert.messageText = title
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
-        alert.runModal()
+        AppModal.show(alert)
     }
 }
 

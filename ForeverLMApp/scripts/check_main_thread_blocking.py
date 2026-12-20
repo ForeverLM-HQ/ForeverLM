@@ -29,6 +29,10 @@ holds the keyboard moves the focus at once, and the search for the next key
 view reads SwiftUI's graph from inside its own update, which never returns
 (build 368 hung for good, 2026-12-20). Hide with `hideFromViewUpdate()`.
 
+And it fails on `runModal()` on an alert or panel anywhere but `AppModal`: the
+main dispatch queue is serial, so a modal loop run from async code holds back
+every other `@MainActor` task until the dialog is answered (2026-12-20).
+
 A blocking call is one that waits for something else: `DispatchQueue.main.sync`,
 `.wait()` on a semaphore, group or condition, `waitUntilExit()`,
 `waitUntilAllOperationsAreFinished()`, `Thread.sleep`, `sleep`/`usleep`,
@@ -468,6 +472,31 @@ for i in focuses:
                    f"keyboard focus there ({' -> '.join(focus_chain(i))}); that can re-enter SwiftUI's update and "
                    f"beachball for good. Hide a view with hideFromViewUpdate(), and move any other focus change, "
                    f"removal or key-view walk into DispatchQueue.main.async (scripts/check_main_thread_blocking.py)")
+
+# ---------------------------------------------------------------- modal dialogs outside AppModal
+#
+# `runModal()` on an NSAlert or a panel runs a nested event loop until the
+# dialog is answered. Called from a `@MainActor` task or a
+# `DispatchQueue.main.async` block, which is what nearly all of the app's
+# code runs in, that loop sits inside a block of the main dispatch queue. The
+# queue is serial, so every later block and every other main-actor task waits
+# for the answer: sync, imports and scheduled work stand still behind a
+# question nobody is at the Mac to answer. Sparkle's "You're up to date" did
+# that on 2026-12-18 and 12-19, and 22 of our own dialogs could. `AppModal`
+# (StudioSidebarAlerts.swift) runs the loop from the main run loop instead,
+# where the queue goes on draining inside it. So no other code calls
+# `runModal()`; a sheet (`beginSheetModal`) and SwiftUI's `.alert` are fine.
+
+MODAL = re.compile(r'\.\s*runModal\s*\(\s*\)')
+for p in files:
+    if not is_appkit_source(p):
+        continue
+    for m in MODAL.finditer(texts[p]):
+        ln = tree.line_of(p, m.start())
+        if not tree.waived(p, ln, WAIVER):
+            errors.add(f"{p}:{ln}: error: runModal() here holds the main dispatch queue, and with it every other "
+                       f"@MainActor task, until the dialog is answered. Use `await AppModal.response(to:)` from async "
+                       f"code or `AppModal.show(_:then:)` elsewhere (scripts/check_main_thread_blocking.py)")
 
 for x in sorted(errors):
     print(x)

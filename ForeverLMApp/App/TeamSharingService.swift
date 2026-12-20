@@ -131,22 +131,24 @@ final class TeamSharingService: NSObject, @preconcurrency NSCloudSharingServiceD
         alert.addButton(withTitle: "Copy View-Only Link")
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Copy Editing Link")
-        let canEdit: Bool
-        switch alert.runModal() {
-        case .alertFirstButtonReturn: canEdit = false
-        case .alertThirdButtonReturn: canEdit = true
-        default: return
-        }
-        Task {
-            do {
-                let opened = try await StorageService().openTeamShareToAnyoneWithLink(team, canEdit: canEdit)
-                Self.copyToPasteboard(opened)
-                toast(canEdit
-                    ? "Invitation link copied — anyone with it can join and edit"
-                    : "Invitation link copied — anyone with it can join and read")
-            } catch {
-                logger.error("Opening the team share to the link failed: \(error.localizedDescription, privacy: .public)")
-                toast("Could not open the link: \(error.localizedDescription)")
+        AppModal.show(alert) { [logger] response in
+            let canEdit: Bool
+            switch response {
+            case .alertFirstButtonReturn: canEdit = false
+            case .alertThirdButtonReturn: canEdit = true
+            default: return
+            }
+            Task {
+                do {
+                    let opened = try await StorageService().openTeamShareToAnyoneWithLink(team, canEdit: canEdit)
+                    Self.copyToPasteboard(opened)
+                    toast(canEdit
+                        ? "Invitation link copied — anyone with it can join and edit"
+                        : "Invitation link copied — anyone with it can join and read")
+                } catch {
+                    logger.error("Opening the team share to the link failed: \(error.localizedDescription, privacy: .public)")
+                    toast("Could not open the link: \(error.localizedDescription)")
+                }
             }
         }
     }

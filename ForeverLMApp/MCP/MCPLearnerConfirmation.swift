@@ -39,7 +39,7 @@ enum MCPLearnerConfirmation {
         }
         RunLoop.main.add(timer, forMode: .modalPanel)
         defer { timer.invalidate() }
-        return alert.runModal() == .alertFirstButtonReturn
+        return await AppModal.response(to: alert) == .alertFirstButtonReturn
         #else
         return false
         #endif

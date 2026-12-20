@@ -418,7 +418,7 @@ final class GeneratedImageRedrawCenter {
             } else {
                 let alert = NSAlert()
                 alert.messageText = message
-                alert.runModal()
+                AppModal.show(alert)
             }
         }
     }

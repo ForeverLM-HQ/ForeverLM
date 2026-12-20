@@ -50,7 +50,7 @@ final class ExplainerVideoGenerationCoordinator: ObservableObject {
     @discardableResult
     func generate(_ request: ExplainerVideoRequest, in vm: StudioViewModel) async -> Bool {
         guard let (model, resolution) = await Self.filmingChoice(),
-              Self.confirmCost(request: request, model: model, resolution: resolution) else { return false }
+              await Self.confirmCost(request: request, model: model, resolution: resolution) else { return false }
         let jobID = UUID().uuidString
         let job = Job(
             id: jobID,
@@ -77,7 +77,7 @@ final class ExplainerVideoGenerationCoordinator: ObservableObject {
     /// so the pool is its home there; docs/notebooks-design.md, "Homing").
     func start(_ request: ExplainerVideoRequest, in vm: StudioViewModel, lectureID: String? = nil, notebookID: String? = nil) async -> Job? {
         guard let (model, resolution) = await Self.filmingChoice(),
-              Self.confirmCost(request: request, model: model, resolution: resolution) else { return nil }
+              await Self.confirmCost(request: request, model: model, resolution: resolution) else { return nil }
         let job = Job(
             id: UUID().uuidString,
             concept: request.concept.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -209,7 +209,7 @@ final class ExplainerVideoGenerationCoordinator: ObservableObject {
             alert.messageText = "The video model is not available"
             alert.informativeText = error.localizedDescription
             alert.addButton(withTitle: "OK")
-            alert.runModal()
+            _ = await AppModal.response(to: alert)
             return nil
         }
     }
@@ -224,7 +224,7 @@ final class ExplainerVideoGenerationCoordinator: ObservableObject {
         request: ExplainerVideoRequest,
         model: VideoGenerationModel,
         resolution: VideoGenerationCatalog.Resolution
-    ) -> Bool {
+    ) async -> Bool {
         let alert = NSAlert()
         alert.messageText = "Make a video explainer?"
         let detail = request.length.detail(clipSeconds: model.clipSeconds)
@@ -241,12 +241,12 @@ final class ExplainerVideoGenerationCoordinator: ObservableObject {
         } else {
             alert.informativeText = "\(model.name) is not priced at \(resolution.displayName). Choose another resolution in Settings › Videos."
             alert.addButton(withTitle: "OK")
-            alert.runModal()
+            _ = await AppModal.response(to: alert)
             return false
         }
         alert.addButton(withTitle: "Make Video")
         alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
+        return await AppModal.response(to: alert) == .alertFirstButtonReturn
     }
 }
 #endif

@@ -107,7 +107,7 @@ extension ArticleSpeechService {
     /// Asks once for the whole book. The suppression switch is deliberately
     /// absent: "don't ask again" belongs to a single chapter's small charge,
     /// not to an answer that authorizes a book-sized one.
-    static func confirmAudiobookGeneration(_ plan: AudiobookPlan) -> Bool {
+    static func confirmAudiobookGeneration(_ plan: AudiobookPlan) async -> Bool {
         let alert = NSAlert()
         alert.messageText = "Generate the audiobook for \u{201C}\(plan.title)\u{201D}?"
         var lines = [plan.model, plan.estimate.summary(countingSourcesAs: "chapter")]
@@ -118,7 +118,7 @@ extension ArticleSpeechService {
         alert.informativeText = lines.joined(separator: "\n")
         alert.addButton(withTitle: "Generate")
         alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
+        return await AppModal.response(to: alert) == .alertFirstButtonReturn
     }
 
     /// Upfront price check before billable text-to-speech generation. Returns true
@@ -130,7 +130,7 @@ extension ArticleSpeechService {
         model: String,
         uncachedCharacters: Int,
         book: BookGenerationEstimate? = nil
-    ) -> Bool {
+    ) async -> Bool {
         let source = ArticleSpeechCostEstimate(
             characters: uncachedCharacters,
             provider: provider.rawValue,
@@ -155,7 +155,7 @@ extension ArticleSpeechService {
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = "Don’t ask again for this model"
 
-        let confirmed = alert.runModal() == .alertFirstButtonReturn
+        let confirmed = await AppModal.response(to: alert) == .alertFirstButtonReturn
         if confirmed, alert.suppressionButton?.state == .on {
             MacArticleSpeechSettings.setConfirmsCostBeforeListening(false, for: model)
         }
@@ -337,13 +337,13 @@ extension ArticleSpeechService {
     /// Last stop before paying to generate narration no voice can pronounce.
     /// Unlike the price check this is not suppressible: the cost dialog answers
     /// "how much", and this answers "will the audio be usable at all".
-    private static func confirmUnnarratableLanguage(message: String) -> Bool {
+    private static func confirmUnnarratableLanguage(message: String) async -> Bool {
         let alert = NSAlert()
         alert.messageText = "Generate audio in a language no voice speaks?"
         alert.informativeText = message
         alert.addButton(withTitle: "Generate Anyway")
         alert.addButton(withTitle: "Cancel")
-        return alert.runModal() == .alertFirstButtonReturn
+        return await AppModal.response(to: alert) == .alertFirstButtonReturn
     }
 
     /// Presents the language decision for `article` and returns false when the
@@ -357,7 +357,7 @@ extension ArticleSpeechService {
         article: StudioArticle,
         isBillable: Bool,
         showsNotice: Bool = true
-    ) -> Bool {
+    ) async -> Bool {
         if showsNotice { languageNotice = resolution.notice }
         guard let language = resolution.unnarratableLanguage,
               let message = resolution.notice?.message,
@@ -365,7 +365,7 @@ extension ArticleSpeechService {
 
         let scope = article.parentGroup ?? article.id
         if acknowledgedUnnarratableLanguages[scope] == language { return true }
-        guard Self.confirmUnnarratableLanguage(message: message) else { return false }
+        guard await Self.confirmUnnarratableLanguage(message: message) else { return false }
         acknowledgedUnnarratableLanguages[scope] = language
         return true
     }
@@ -409,7 +409,7 @@ extension StudioViewModel {
             )
             return
         }
-        if plan.isBillable, !ArticleSpeechService.confirmAudiobookGeneration(plan) { return }
+        if plan.isBillable, !(await ArticleSpeechService.confirmAudiobookGeneration(plan)) { return }
         let outcome = SourceAudioGenerationQueue.shared.enqueue(plan.chapters, allowsUnsupportedLanguages: false)
         guard !outcome.queued.isEmpty else {
             showToast("This book's chapters are already being generated")

@@ -281,7 +281,7 @@ final class ForeverLMApplicationDelegate: NSObject, NSApplicationDelegate {
                 }
                 try await spaces.mirrorTeams()
             } catch {
-                _ = await MainActor.run { NSAlert(error: error).runModal() }
+                await MainActor.run { AppModal.show(NSAlert(error: error)) }
             }
         }
     }
