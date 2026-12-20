@@ -397,6 +397,9 @@ struct SpaceBrowseView: View {
     @State private var images: [GeneratedImageStore.ImageGroup] = []
     @State private var openedImage: GeneratedImageStore.ImageGroup?
     @State private var conceptReview: ConceptReview?
+    /// The source Concepts is narrowed to, and whether its picker is open.
+    @State private var conceptSource: String?
+    @State private var pickingConceptSource = false
     @State private var renaming: SpaceItem?
     @State private var renameDraft = ""
     /// The page Move to Page… is asking a parent for.
@@ -471,7 +474,8 @@ struct SpaceBrowseView: View {
             scope: effectiveScope,
             notebookFilter: effectiveNotebookFilter,
             query: query,
-            textMatches: textMatchesQuery == query ? textMatches : []
+            textMatches: textMatchesQuery == query ? textMatches : [],
+            conceptSource: effectiveConceptSource
         )
         let filtered = sorted(inPlace.filter { passesFilters($0, filters) })
         // Trash lists what was trashed first, then the archived notebooks.
@@ -535,6 +539,7 @@ struct SpaceBrowseView: View {
         }
         .onChange(of: destination) { _, _ in
             scope = .all
+            conceptSource = nil
             selection.clear()
         }
         .onChange(of: drawn) { _, drawn in
@@ -713,6 +718,8 @@ struct SpaceBrowseView: View {
         let query: String
         /// The pages whose text holds the search's words.
         var textMatches: Set<String> = []
+        /// The source Concepts is narrowed to.
+        var conceptSource: String? = nil
     }
 
     /// Whether the place's search reads what pages say as well as names:
@@ -741,6 +748,7 @@ struct SpaceBrowseView: View {
         }
         if effectiveNotebookFilter != .all,
            !effectiveNotebookFilter.admits(livingIn: vm.notebooksHolding(item.filing)) { return false }
+        if let source = filters.conceptSource, item.artifact?.sourceIDs.contains(source) != true { return false }
         // An empty daily note is reached by its day; one with writing is listed, and a search finds any.
         if item.kind == .page,
            !NotesGraphDocListing.isListed(id: item.id, title: item.title, createdAt: item.createdAt,
@@ -796,7 +804,17 @@ struct SpaceBrowseView: View {
     }
 
     private func sorted(_ items: [SpaceItem]) -> [SpaceItem] {
-        items.sorted { lhs, rhs in
+        // Concepts keeps a source's cards together and in the order they
+        // explain it (`ConceptOrder`), the source explained last first;
+        // narrowed to one source it is that sequence. By Name is by name.
+        if destination == .animations, effectiveSort != .name {
+            let refs = items.compactMap { $0.artifact.map(ConceptCardRef.init) }
+            let ordered = effectiveConceptSource.map { ConceptOrder.sequence(about: $0, in: refs) }
+                ?? ConceptOrder.listing(refs, by: effectiveSort == .activity ? .activity : .created)
+            let byID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+            return ordered.compactMap { byID[$0.id] }
+        }
+        return items.sorted { lhs, rhs in
             switch effectiveSort {
             case .created where lhs.createdAt != rhs.createdAt:
                 return lhs.createdAt > rhs.createdAt
@@ -854,6 +872,22 @@ struct SpaceBrowseView: View {
     /// A notebook gone since it was chosen is every notebook again.
     private var effectiveNotebookFilter: ArtifactsNotebookFilter {
         notebookFilter.effective(notebookIDs: Set(vm.notebooks.map(\.id)))
+    }
+
+    /// The sources the concept cards here explain, for the filter: those
+    /// still in the library, the one explained most recently first.
+    private var conceptSourceChoices: [ConceptSourceChoice] {
+        ConceptOrder.sources(of: ConceptReview.refs(in: vm.artifacts)).compactMap { source in
+            vm.conceptSourceTitle(source.id).map { ConceptSourceChoice(id: source.id, title: $0, count: source.count) }
+        }
+    }
+
+    /// The source Concepts is narrowed to: none anywhere else, and none once
+    /// no card names it any more.
+    private var effectiveConceptSource: String? {
+        guard destination == .animations, let conceptSource,
+              vm.artifacts.contains(where: { $0.isAnimation && $0.sourceIDs.contains(conceptSource) }) else { return nil }
+        return conceptSource
     }
 
     private func loadImages() async {
@@ -1109,7 +1143,7 @@ struct SpaceBrowseView: View {
                     HStack(spacing: 8) {
                         scopePills(scopes)
                         Spacer(minLength: 8)
-                        viewControls
+                        viewControls(shown: shown)
                     }
                 }
             } else {
@@ -1138,7 +1172,7 @@ struct SpaceBrowseView: View {
                 Spacer(minLength: 12)
                 placeSearch
                     .frame(width: SpacePlaceMetrics.searchWidth)
-                viewControls
+                viewControls(shown: shown)
                 primaryActions(shown: shown)
             }
             VStack(alignment: .leading, spacing: 12) {
@@ -1149,7 +1183,7 @@ struct SpaceBrowseView: View {
                 HStack(spacing: 8) {
                     scopePills(scopes)
                     Spacer(minLength: 8)
-                    viewControls
+                    viewControls(shown: shown)
                 }
             }
         }
@@ -1380,14 +1414,59 @@ struct SpaceBrowseView: View {
                     }
                     .accessibilityIdentifier("space.scope.\(pill.rawValue)")
                 }
+                if destination == .animations {
+                    conceptSourcePill
+                }
             }
         }
         .scrollBounceBehavior(.basedOnSize)
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    /// Concepts' source filter, beside its scopes: Source while every card
+    /// is listed, the source's name while the list is narrowed to it, with
+    /// its own × to list every card again. A click opens the sources that
+    /// have cards (`ConceptSourcePicker`).
+    @ViewBuilder
+    private var conceptSourcePill: some View {
+        let choices = conceptSourceChoices
+        let chosen = effectiveConceptSource.flatMap { id in choices.first { $0.id == id } }
+        if !choices.isEmpty {
+            HStack(spacing: 0) {
+                SpaceScopePill(title: chosen?.title.truncatedForPill ?? "Source", isSelected: chosen != nil) {
+                    pickingConceptSource = true
+                }
+                .help(chosen.map { "Showing the \($0.count) card\($0.count == 1 ? "" : "s") about \u{201C}\($0.title)\u{201D}" } ?? "Show one source\u{2019}s cards")
+                .accessibilityIdentifier("space.concepts.source")
+                .popover(isPresented: $pickingConceptSource, arrowEdge: .bottom) {
+                    ConceptSourcePicker(
+                        sources: choices,
+                        chosenID: chosen?.id,
+                        pick: { conceptSource = $0 },
+                        close: { pickingConceptSource = false }
+                    )
+                }
+                if chosen != nil {
+                    Button {
+                        conceptSource = nil
+                    } label: {
+                        Image(systemName: "xmark")
+                            .zoomedSystemFont(size: 9, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20, height: 22)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
+                    .help("Show every source\u{2019}s cards")
+                    .accessibilityLabel("Show every source\u{2019}s cards")
+                    .accessibilityIdentifier("space.concepts.source.clear")
+                }
+            }
+        }
+    }
+
     /// The order and the notebook filter in one menu, then List | Grid.
-    private var viewControls: some View {
+    private func viewControls(shown: [SpaceItem]) -> some View {
         HStack(spacing: 2) {
             Menu {
                 Picker("Sort By", selection: Binding(get: { effectiveSort }, set: { sort = $0 })) {
@@ -1437,7 +1516,7 @@ struct SpaceBrowseView: View {
                 layoutButton(.grid, systemImage: "square.grid.2x2", help: "Grid")
             }
             if destination == .animations {
-                conceptReviewMenu
+                conceptReviewMenu(shown: shown)
             }
         }
     }
@@ -1446,12 +1525,19 @@ struct SpaceBrowseView: View {
     /// just reviewed one by one but they can also be reviewed in flashcard
     /// mode"): look at each in turn, or see its title, picture it, then
     /// reveal it.
-    private var conceptReviewMenu: some View {
-        let cards = ConceptReview.cards(in: vm.artifacts)
+    ///
+    /// It goes through the cards as they are listed: every card, a source's
+    /// cards in the order they explain it, or only the cards the source
+    /// filter and the search leave.
+    private func conceptReviewMenu(shown: [SpaceItem]) -> some View {
+        let cards = shown.compactMap { item in
+            item.artifact.map { ConceptReview.Card(id: $0.id, title: $0.title.isEmpty ? ArtifactKind.animation.label : $0.title) }
+        }
+        let heading = effectiveConceptSource.flatMap { vm.conceptSourceTitle($0) }
         return Menu {
-            Button("One by One") { conceptReview = ConceptReview(cards: cards, mode: .look) }
-            Button("Picture It First") { conceptReview = ConceptReview(cards: cards, mode: .recall) }
-            Button("Quiz") { conceptReview = ConceptReview(cards: cards, mode: .quiz) }
+            Button("One by One") { conceptReview = ConceptReview(cards: cards, mode: .look, heading: heading) }
+            Button("Picture It First") { conceptReview = ConceptReview(cards: cards, mode: .recall, heading: heading) }
+            Button("Quiz") { conceptReview = ConceptReview(cards: cards, mode: .quiz, heading: heading) }
         } label: {
             Image(systemName: "rectangle.stack")
                 .zoomedSystemFont(size: 12, weight: .medium)
@@ -1716,7 +1802,7 @@ struct SpaceBrowseView: View {
                             isSelected: selection.contains(item.id),
                             previews: previews,
                             loadExcerpt: { id in try await vm.artifactMarkdown(id).markdown },
-                            dateText: SpaceDateText.short(date(for: item)),
+                            dateText: conceptPlaceText(of: item, in: section.items) ?? SpaceDateText.short(date(for: item)),
                             open: { activate(item, order: order) },
                             menu: { menuItems(for: item, selected: selected) }
                         )
@@ -1728,6 +1814,14 @@ struct SpaceBrowseView: View {
                 }
             }
         }
+    }
+
+    /// "2 of 5" under a card while Concepts lists one source's cards in the
+    /// order they explain it, where its date is otherwise; nil elsewhere.
+    private func conceptPlaceText(of item: SpaceItem, in items: [SpaceItem]) -> String? {
+        guard effectiveConceptSource != nil, effectiveSort != .name, items.count > 1,
+              let index = items.firstIndex(where: { $0.id == item.id }) else { return nil }
+        return "\(index + 1) of \(items.count)"
     }
 
     // MARK: Tiles
@@ -2148,12 +2242,40 @@ struct SpaceBrowseView: View {
 
 // MARK: - Concept review
 
+extension ConceptCardRef {
+    init(_ artifact: ArtifactRecord) {
+        self.init(
+            id: artifact.id,
+            title: artifact.title,
+            sourceIDs: artifact.sourceIDs,
+            createdAt: artifact.createdAt,
+            updatedAt: artifact.updatedAt
+        )
+    }
+}
+
 extension ConceptReview {
-    static func cards(in artifacts: [ArtifactRecord]) -> [Card] {
+    /// The concept cards the learner has, as the order and the source filter
+    /// read them: hidden and trashed ones and a team's drafts left out.
+    static func refs(in artifacts: [ArtifactRecord]) -> [ConceptCardRef] {
         artifacts
             .filter { $0.isAnimation && !$0.isHidden && !$0.isArchived && !TeamContentIdentity.isDraftArtifactID($0.id) }
-            .sorted { $0.createdAt > $1.createdAt }
+            .map(ConceptCardRef.init)
+    }
+
+    /// Every card, as Concepts lists them: a source's cards together and in
+    /// the order they explain it, the source explained last first.
+    static func cards(in artifacts: [ArtifactRecord]) -> [Card] {
+        ConceptOrder.listing(refs(in: artifacts))
             .map { Card(id: $0.id, title: $0.title.isEmpty ? ArtifactKind.animation.label : $0.title) }
+    }
+}
+
+private extension String {
+    /// A source's name as a filter pill shows it: cut to what fits beside
+    /// the other pills, the whole name in the pill's help.
+    var truncatedForPill: String {
+        count > 44 ? String(prefix(42)).trimmingCharacters(in: .whitespaces) + "\u{2026}" : self
     }
 }
 
@@ -2179,6 +2301,13 @@ struct ConceptReviewSheet: View {
             HStack {
                 Text(review.mode == .look ? "Concepts" : ConceptReview.title(review.mode))
                     .font(.headline)
+                // The source whose cards these are, when they are one's.
+                if let heading = review.heading {
+                    Text(heading)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
                 Spacer()
                 Text(progress)
                     .foregroundStyle(.secondary)
@@ -2224,6 +2353,10 @@ struct ConceptReviewSheet: View {
                 } else {
                     WalkthroughHostedAnimationWebView(url: LinkedPage.localSiteURL(artifactID: card.id), restrictsNetwork: true)
                         .id(card.id)
+                    // What the picture shows, in words. A quiz leaves it
+                    // out: it would answer the covered parts.
+                    ConceptPointLine(artifactID: card.id)
+                        .id(card.id)
                 }
                 Divider()
                 HStack {
@@ -2244,6 +2377,8 @@ struct ConceptReviewSheet: View {
             if revealed {
                 VStack(spacing: 0) {
                     WalkthroughHostedAnimationWebView(url: LinkedPage.localSiteURL(artifactID: card.id), restrictsNetwork: true)
+                        .id(card.id)
+                    ConceptPointLine(artifactID: card.id)
                         .id(card.id)
                     Divider()
                     HStack {

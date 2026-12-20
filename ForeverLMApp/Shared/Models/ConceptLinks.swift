@@ -156,3 +156,154 @@ enum ConceptLinkGraph {
         }
     }
 }
+
+// MARK: - A source's cards, in the order they explain it
+
+/// What the order and the source filter read of a concept card.
+struct ConceptCardRef: Equatable, Identifiable, Sendable {
+    let id: String
+    let title: String
+    /// The sources it is about; the first is the one it is listed with.
+    let sourceIDs: [String]
+    let createdAt: Date
+    let updatedAt: Date
+}
+
+/// The order concept cards are shown and reviewed in. Several cards about one
+/// source are made one after another, each building on the one before, so
+/// they are a sequence: the order they were made in is the order they explain
+/// the source in, and showing the newest first would run a paper's
+/// explanation backwards. A source's cards therefore stay together and in
+/// that order wherever cards are listed, and a list narrowed to one source is
+/// that sequence alone.
+enum ConceptOrder {
+    /// Which date puts one source's cards before another's.
+    enum Recency: Sendable { case created, activity }
+
+    /// The order cards were made in: the earlier first, then by id.
+    static func madeBefore(_ lhs: ConceptCardRef, _ rhs: ConceptCardRef) -> Bool {
+        lhs.createdAt != rhs.createdAt ? lhs.createdAt < rhs.createdAt : lhs.id < rhs.id
+    }
+
+    /// The cards about one source, in the order they explain it: every card
+    /// that names the source, first or not.
+    static func sequence(about sourceID: String, in cards: [ConceptCardRef]) -> [ConceptCardRef] {
+        cards.filter { $0.sourceIDs.contains(sourceID) }.sorted(by: madeBefore)
+    }
+
+    /// Every card once, a source's cards together and in the order they were
+    /// made: the source with the newest card first. A card is listed with the
+    /// first source it names; a card about no source stands alone.
+    static func listing(_ cards: [ConceptCardRef], by recency: Recency = .created) -> [ConceptCardRef] {
+        var runs: [String: [ConceptCardRef]] = [:]
+        for card in cards {
+            runs[card.sourceIDs.first.map { "source:" + $0 } ?? "card:" + card.id, default: []].append(card)
+        }
+        struct Run {
+            let key: String
+            let newest: Date
+            let cards: [ConceptCardRef]
+        }
+        let ordered: [Run] = runs.map { key, run in
+            let dates: [Date] = run.map { recency == .created ? $0.createdAt : $0.updatedAt }
+            return Run(key: key, newest: dates.max() ?? .distantPast, cards: run.sorted(by: madeBefore))
+        }
+        .sorted { lhs, rhs in
+            lhs.newest != rhs.newest ? lhs.newest > rhs.newest : lhs.key < rhs.key
+        }
+        return ordered.flatMap(\.cards)
+    }
+
+    /// A source some card is about, for the filter: how many cards name it
+    /// and when the newest of them was made.
+    struct SourceCount: Equatable, Identifiable, Sendable {
+        let id: String
+        let count: Int
+        let newest: Date
+    }
+
+    /// Every source the cards name, the one explained most recently first.
+    static func sources(of cards: [ConceptCardRef]) -> [SourceCount] {
+        var counts: [String: (count: Int, newest: Date)] = [:]
+        for card in cards {
+            for sourceID in Set(card.sourceIDs) {
+                let held = counts[sourceID] ?? (0, .distantPast)
+                counts[sourceID] = (held.count + 1, max(held.newest, card.createdAt))
+            }
+        }
+        let found: [SourceCount] = counts.map { SourceCount(id: $0.key, count: $0.value.count, newest: $0.value.newest) }
+        return found.sorted { lhs, rhs in
+            lhs.newest != rhs.newest ? lhs.newest > rhs.newest : lhs.id < rhs.id
+        }
+    }
+
+    /// Where a card stands among the cards about a source: the one before it
+    /// and the one after, for stepping through an explanation.
+    struct Place: Equatable, Sendable {
+        let sourceID: String
+        /// Zero-based.
+        let index: Int
+        let count: Int
+        let previous: String?
+        let next: String?
+    }
+
+    /// The card's place among the cards about `sourceID`, or about the first
+    /// source it names. Nil for a card about no source, a card that does not
+    /// name the source, and a card that is the only one about it.
+    static func place(of cardID: String, in cards: [ConceptCardRef], about sourceID: String? = nil) -> Place? {
+        guard let card = cards.first(where: { $0.id == cardID }),
+              let sourceID = sourceID ?? card.sourceIDs.first else { return nil }
+        let sequence = sequence(about: sourceID, in: cards)
+        guard sequence.count > 1, let index = sequence.firstIndex(where: { $0.id == cardID }) else { return nil }
+        return Place(
+            sourceID: sourceID,
+            index: index,
+            count: sequence.count,
+            previous: index > 0 ? sequence[index - 1].id : nil,
+            next: index + 1 < sequence.count ? sequence[index + 1].id : nil
+        )
+    }
+}
+
+// MARK: - The words beside a card
+
+/// A picture alone can leave its point unsaid (product owner, 2026-12-20, of
+/// a card drawn with labels only: "there still has to be some relevant text;
+/// either besides the image or inside the image. something still needs to
+/// make the point. but it can't be a 'wall of text'"). Every card is saved
+/// with a sentence or two saying what it shows (`save_animation`'s
+/// description), and that is shown beside the picture wherever the card is.
+///
+/// The description is kept as the head of the card's text copy, which
+/// `MCPDataStore.animationTextCopy` writes as the description, then what the
+/// page says, then "About: " and the sources' names. This reads it back out.
+enum ConceptCardPoint {
+    /// The paragraph a text copy ends on when the card names sources.
+    static let sourcesPrefix = "About: "
+
+    /// The description a card was saved with, given its text copy and what
+    /// its page says now (`LocalSite.visibleText`). Nil when it was saved
+    /// with none, and when the copy is not laid out as it was written (the
+    /// learner reloaded it from the rendered page): nothing is guessed.
+    static func point(inTextCopy copy: String, pageText: String) -> String? {
+        var rest = copy.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let last = rest.range(of: "\n\n", options: .backwards), rest[last.upperBound...].hasPrefix(sourcesPrefix) {
+            rest = String(rest[..<last.lowerBound])
+        } else if rest.hasPrefix(sourcesPrefix), !rest.contains("\n\n") {
+            return nil
+        }
+        let page = pageText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if page.isEmpty { return rest.isEmpty ? nil : rest }
+        guard rest != page, rest.hasSuffix("\n\n" + page) else { return nil }
+        let point = rest.dropLast(page.count + 2).trimmingCharacters(in: .whitespacesAndNewlines)
+        return point.isEmpty ? nil : point
+    }
+
+    /// Whether the page already says the point in its own words, so saying
+    /// it again beside the page would repeat it: case and spacing ignored.
+    static func isSaid(_ point: String, byPageText pageText: String) -> Bool {
+        let needle = ConceptLinkGraph.titleKey(point)
+        return !needle.isEmpty && ConceptLinkGraph.titleKey(pageText).contains(needle)
+    }
+}

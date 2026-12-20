@@ -80,7 +80,14 @@ extension MCPDataStore {
             throw MCPError.invalidInput("title is required for a new animation: what the Animations list and the page call it.")
         }
         let animationTitle = trimmedTitle.isEmpty ? existing!.title : trimmedTitle
-        let description = rawDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        // What the card shows, in words: shown beside its picture
+        // (`ConceptCardPoint`). An update that passes none keeps the one the
+        // card has, read back out of its text copy before its files change;
+        // without that, changing a card's links or quiz dropped its words.
+        var description = rawDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if description.isEmpty, let existing {
+            description = await notebookFileStorage.conceptDescription(of: existing.id) ?? ""
+        }
 
         // The sources it is about. A new animation that names sources none
         // of which resolve is refused: a typo must never save an unlinked
@@ -382,7 +389,10 @@ extension MCPDataStore {
             .filter { notebook?.contains($0) ?? true }
             // Screen record mode (admin only); nil scope keeps every one.
             .filter { artifact in screenScope.map { screenRecordAllowsArtifact(artifact, scope: $0) } ?? true }
-            .sorted { $0.updatedAt > $1.updatedAt }
+            // One source's cards come in the order they were made, the order
+            // they explain it in (`ConceptOrder`); every card, the latest
+            // changed first.
+            .sorted { scopedSourceID == nil ? $0.updatedAt > $1.updatedAt : ConceptOrder.madeBefore(ConceptCardRef($0), ConceptCardRef($1)) }
         let walked = try await notebookFileStorage.artifactIDsWithWalkthroughs()
         // The cards each one works with, both the links it makes and those
         // other cards make to it.

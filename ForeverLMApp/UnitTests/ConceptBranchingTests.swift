@@ -132,3 +132,97 @@ struct ConceptBranchingTests {
         #expect(cached[1]["type"] as? String == "image_url")
     }
 }
+
+/// The order concept cards are listed and reviewed in, and the words shown
+/// beside a card (`ConceptOrder`, `ConceptCardPoint`).
+@Suite("Concept card order and point")
+struct ConceptOrderTests {
+    private func card(_ id: String, _ sources: [String], day: Int, changed: Int? = nil) -> ConceptCardRef {
+        ConceptCardRef(
+            id: id,
+            title: id,
+            sourceIDs: sources,
+            createdAt: Date(timeIntervalSince1970: Double(day) * 86_400),
+            updatedAt: Date(timeIntervalSince1970: Double(changed ?? day) * 86_400)
+        )
+    }
+
+    @Test("A source's cards stay together, in the order they were made, the newest source first")
+    func listingKeepsRuns() {
+        let cards = [
+            card("paper-3", ["paper"], day: 12),
+            card("talk-1", ["talk"], day: 20),
+            card("paper-1", ["paper"], day: 10),
+            card("loose", [], day: 15),
+            card("paper-2", ["paper", "talk"], day: 11),
+            card("talk-2", ["talk"], day: 21),
+        ]
+        #expect(ConceptOrder.listing(cards).map(\.id) == ["talk-1", "talk-2", "loose", "paper-1", "paper-2", "paper-3"])
+        // By last activity, a source whose card changed last leads; its cards keep their order.
+        let touched = cards.map { $0.id == "paper-1" ? card("paper-1", ["paper"], day: 10, changed: 30) : $0 }
+        #expect(ConceptOrder.listing(touched, by: .activity).map(\.id) == ["paper-1", "paper-2", "paper-3", "talk-1", "talk-2", "loose"])
+        #expect(ConceptOrder.listing([]).isEmpty)
+    }
+
+    @Test("One source's sequence holds every card that names it, and each card knows its neighbours")
+    func sequenceAndPlace() {
+        let cards = [
+            card("b", ["paper"], day: 2),
+            card("c", ["talk", "paper"], day: 3),
+            card("a", ["paper"], day: 1),
+            card("other", ["talk"], day: 4),
+            card("alone", ["solo"], day: 5),
+            card("loose", [], day: 6),
+        ]
+        #expect(ConceptOrder.sequence(about: "paper", in: cards).map(\.id) == ["a", "b", "c"])
+        #expect(ConceptOrder.place(of: "b", in: cards) == ConceptOrder.Place(sourceID: "paper", index: 1, count: 3, previous: "a", next: "c"))
+        #expect(ConceptOrder.place(of: "a", in: cards)?.previous == nil)
+        // A card is placed among its first source's cards unless another source is asked for.
+        #expect(ConceptOrder.place(of: "c", in: cards) == ConceptOrder.Place(sourceID: "talk", index: 0, count: 2, previous: nil, next: "other"))
+        #expect(ConceptOrder.place(of: "c", in: cards, about: "paper")?.index == 2)
+        #expect(ConceptOrder.place(of: "alone", in: cards) == nil)
+        #expect(ConceptOrder.place(of: "loose", in: cards) == nil)
+        #expect(ConceptOrder.place(of: "other", in: cards, about: "paper") == nil)
+        #expect(ConceptOrder.place(of: "missing", in: cards) == nil)
+    }
+
+    @Test("The filter offers every source a card names, the one explained last first")
+    func sourcesForTheFilter() {
+        let cards = [
+            card("a", ["paper"], day: 1),
+            card("b", ["paper", "talk"], day: 5),
+            card("c", ["book", "book"], day: 3),
+            card("loose", [], day: 9),
+        ]
+        #expect(ConceptOrder.sources(of: cards).map(\.id) == ["paper", "talk", "book"])
+        #expect(ConceptOrder.sources(of: cards).map(\.count) == [2, 1, 1])
+    }
+
+    @Test("A card's description is read back out of the text copy save_animation wrote")
+    func pointReadBack() {
+        let page = "Play  Pause\n\nStep 1: citrate"
+        let copy = MCPDataStore.animationTextCopy(
+            description: "How EMPA shifts the TCA cycle.\n\nWatch citrate.",
+            pageText: page,
+            sourceTitles: ["Empagliflozin improves cardiac energetics"]
+        )
+        #expect(ConceptCardPoint.point(inTextCopy: copy, pageText: page) == "How EMPA shifts the TCA cycle.\n\nWatch citrate.")
+        // No sources, and a page with no words of its own (a drawing).
+        #expect(ConceptCardPoint.point(inTextCopy: MCPDataStore.animationTextCopy(description: "The point.", pageText: page, sourceTitles: []), pageText: page) == "The point.")
+        #expect(ConceptCardPoint.point(inTextCopy: MCPDataStore.animationTextCopy(description: "The point.", pageText: "", sourceTitles: ["A"]), pageText: "") == "The point.")
+        // Saved with no description: the copy is the page, and nothing is made up.
+        #expect(ConceptCardPoint.point(inTextCopy: MCPDataStore.animationTextCopy(description: "", pageText: page, sourceTitles: ["A"]), pageText: page) == nil)
+        #expect(ConceptCardPoint.point(inTextCopy: MCPDataStore.animationTextCopy(description: "", pageText: "", sourceTitles: ["A"]), pageText: "") == nil)
+        #expect(ConceptCardPoint.point(inTextCopy: MCPDataStore.animationTextCopy(description: "Same", pageText: "Same", sourceTitles: []), pageText: "Same") == nil)
+        // A copy that no longer ends on the page's words is not guessed at.
+        #expect(ConceptCardPoint.point(inTextCopy: "Rendered text of the page", pageText: page) == nil)
+        #expect(ConceptCardPoint.point(inTextCopy: "", pageText: "") == nil)
+    }
+
+    @Test("Words the page already says are not said again beside it")
+    func pointAlreadyOnThePage() {
+        #expect(ConceptCardPoint.isSaid("Protons  turn the rotor.", byPageText: "ATP synthase\nprotons turn the rotor. Then ADP binds."))
+        #expect(!ConceptCardPoint.isSaid("Protons turn the rotor.", byPageText: "ATP synthase"))
+        #expect(!ConceptCardPoint.isSaid("", byPageText: "ATP synthase"))
+    }
+}

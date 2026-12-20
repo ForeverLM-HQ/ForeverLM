@@ -264,8 +264,9 @@ struct SpaceLists: Equatable, Sendable {
 
 // MARK: - Concept review
 
-/// One pass through the concept cards, newest first, on the Mac
-/// (`ConceptReviewSheet`) and the iPhone (`MobileConceptReviewView`): One by
+/// One pass through the concept cards, on the Mac (`ConceptReviewSheet`, in
+/// the order Concepts lists them, `ConceptOrder`) and the iPhone
+/// (`MobileConceptReviewView`, newest first: its rows carry no sources): One by
 /// One looks at each in turn; Picture It First shows the title, the learner
 /// pictures the card, then reveals it (product owner, 2026-12-18: "they can be
 /// just reviewed one by one but they can also be reviewed in flashcard mode").
@@ -288,6 +289,9 @@ struct ConceptReview: Identifiable {
     let id = UUID()
     let cards: [Card]
     let mode: Mode
+    /// The source whose cards these are, by name, when the pass is through
+    /// one source's cards; nil for a pass through every card.
+    var heading: String? = nil
 
     /// The order after a card is graded: a card not yet held goes to the
     /// back of what is left, so it comes round again before the pass ends.

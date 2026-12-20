@@ -370,9 +370,25 @@ struct LinkedDocView: View {
             // owner, 2026-12-19: "if ideas in these visual explainers 'work
             // together' or link to each other then those links should also
             // be there").
-            if !conceptNeighbours.isEmpty {
-                ConceptLinkStrip(neighbours: conceptNeighbours) { cardID in
-                    vm.revealArtifact(cardID, in: windowState)
+            if artifact.isAnimation {
+                // What the picture shows, in words, beside it (product owner,
+                // 2026-12-20: "something still needs to make the point. but
+                // it can't be a 'wall of text'"). While a quiz covers the
+                // card's parts the words would give them away.
+                if recallURL == nil {
+                    ConceptPointLine(artifactID: artifact.id, changedAt: artifact.updatedAt)
+                }
+                // Where the card stands among the cards about its source, so
+                // an explanation in several cards is stepped through in order.
+                let place = ConceptOrder.place(of: artifact.id, in: ConceptReview.refs(in: vm.artifacts))
+                if place != nil || !conceptNeighbours.isEmpty {
+                    ConceptLinkStrip(
+                        neighbours: conceptNeighbours,
+                        place: place,
+                        sourceTitle: place.flatMap { vm.conceptSourceTitle($0.sourceID) }
+                    ) { cardID in
+                        vm.revealArtifact(cardID, in: windowState)
+                    }
                 }
             }
         }
