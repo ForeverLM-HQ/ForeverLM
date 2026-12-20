@@ -89,4 +89,26 @@ final class MobileNotebookColumnLayoutTests: XCTestCase {
         XCTAssertFalse(Layout.usesGallery(isRegularWidth: true, isRegularHeight: false))
         XCTAssertFalse(Layout.usesGallery(isRegularWidth: false, isRegularHeight: false))
     }
+
+    /// Home's Concepts tab (`MobileHomeConcepts`): one picture across a phone,
+    /// a column more each time another 280 points and its gap fit, the width
+    /// shared evenly, decided by the width alone.
+    func testHomeConceptsFitAsManyPicturesAcrossAsTheWidthHolds() {
+        // A phone, between Home's margins.
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 350).columns, 1)
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 350).cardWidth, 350)
+        // Two need 280 + 12 + 280.
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 571).columns, 1)
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 572).columns, 2)
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 572).cardWidth, 280)
+        // An iPad upright (768 wide) and on its side (1366 wide).
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 728).columns, 2)
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 728).cardWidth, 358)
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 1326).columns, 4)
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 1326).cardWidth, 322.5)
+        // Before the page has a width, nothing is drawn wider than it.
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 0).columns, 1)
+        XCTAssertEqual(MobileHomeConcepts.grid(width: 0).cardWidth, 0)
+        XCTAssertEqual(MobileHomeConcepts.grid(width: -40).cardWidth, 0)
+    }
 }

@@ -4,7 +4,8 @@ import SwiftUI
 // `-foreverlm-uitest-home`: Home (`MobileHomeDashboard`) with no account and no iCloud, for a
 // Simulator screenshot of Home. The menu's items push a stand-in screen naming the route Home
 // would open, through a NavigationStack path as the shell's (`MobileAudioReviewView`), so a tap
-// shows the menu works; voice goes nowhere.
+// shows the menu works; voice goes nowhere. The Concepts tab is there with a stand-in page, since
+// the cards come from the Space store.
 enum MobileHomeHarness {
     static let launchArgument = "-foreverlm-uitest-home"
     static var isEnabled: Bool {
@@ -20,6 +21,7 @@ struct MobileHomeHarnessView: View {
         NavigationStack(path: $path) {
             MobileHomeDashboard(
                 showsSpaces: true,
+                hasConcepts: true,
                 recents: [
                     MobileHomeRecent(id: "n1", title: "Mitochondrial disease programs"),
                     MobileHomeRecent(id: "n2", title: "Power analysis"),
@@ -29,7 +31,8 @@ struct MobileHomeHarnessView: View {
             ) {
                 EmptyView()
             } concepts: {
-                EmptyView()
+                ContentUnavailableView("Concepts", systemImage: MobileSpacePlace.animations.symbolName)
+                    .accessibilityIdentifier("home.harness.concepts")
             }
             .navigationTitle("")
             .toolbar(.hidden, for: .navigationBar)

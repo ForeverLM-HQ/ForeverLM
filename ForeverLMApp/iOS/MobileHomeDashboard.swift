@@ -13,6 +13,13 @@ import SwiftUI
 /// Home's (product owner, 2026-11-09: "let's not have that logo so prominently,
 /// except when we go into voice mode").
 ///
+/// Home has two tabs once there are concept cards, switched at the top beside
+/// the menu button: Chat, which is all of the above, and Concepts, the cards
+/// as pictures with nothing else on the page (product owner, 2026-12-20:
+/// "concept cards should be on a separate tab from the main chat", "on ipad
+/// and iphone etc"). They sat on the chat's own page before, under the menu
+/// button on a phone and over the suggestions on an iPad.
+///
 /// The drawer holds what Home's menu holds, laid out as ChatGPT's sidebar:
 /// the title with a search circle, one row per place (Prof, Concepts,
 /// notebooks, the library, To Read, Follow Up, the Space, Review Cards,
@@ -26,21 +33,19 @@ struct MobileHomeDashboard<Top: View, Concepts: View>: View {
     /// Whether the drawer offers the Space (it opens on generation 2), and
     /// with it the Space's Concepts.
     let showsSpaces: Bool
+    /// Whether there are concept cards, and so a Concepts tab beside Chat.
+    /// Without any, Home is the chat alone and draws no switch.
+    let hasConcepts: Bool
     /// The notebooks worked in last, newest first, for the drawer's list.
     var recents: [MobileHomeRecent] = []
     let actions: MobileHomeActions
     /// What sits under the menu button while it matters: a running bout.
     @ViewBuilder let top: () -> Top
-    /// Home's concept cards (`MobileHomeConceptStrip`). A phone keeps them
-    /// under the menu button. A screen with room draws them in the middle
-    /// column over the suggestions, where Home's eye already is, instead of a
-    /// phone's strip in the corner of an empty page (product owner,
-    /// 2026-12-20, of the iPad's Home: "we also need concept cards centrally
-    /// on the ipad now").
+    /// The Concepts tab's page (`MobileHomeConcepts`): everything under the
+    /// top row while that tab is shown.
     @ViewBuilder let concepts: () -> Concepts
 
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @State private var tab = MobileHomeTab.chat
     @State private var drawerIsOpen = false
     @GestureState private var dragOffset: CGFloat = 0
     @State private var draft = ""
@@ -110,11 +115,24 @@ struct MobileHomeDashboard<Top: View, Concepts: View>: View {
 
     private var home: some View {
         VStack(spacing: 0) {
-            HStack {
+            HStack(spacing: MobileDesign.Spacing.small) {
                 MobileHomeCircleButton(label: "Menu", identifier: "home.menu", action: openDrawer) {
                     MobileHomeMenuGlyph()
                 }
                 Spacer(minLength: 0)
+                if hasConcepts {
+                    MobileHomeTabSwitch(selection: shownTab) { picked in
+                        // The keyboard belongs to the chat's composer.
+                        if picked != .chat { composerIsFocused = false }
+                        tab = picked
+                    }
+                    Spacer(minLength: 0)
+                    // As wide as the menu button, so the switch sits in the
+                    // middle of the screen.
+                    Color.clear
+                        .frame(width: MobileHomeMetrics.circle, height: 1)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, MobileHomeMetrics.margin)
             .padding(.top, MobileDesign.Spacing.small)
@@ -123,41 +141,31 @@ struct MobileHomeDashboard<Top: View, Concepts: View>: View {
                 .padding(.horizontal, MobileHomeMetrics.margin)
                 .padding(.top, MobileDesign.Spacing.small)
 
-            if !isRoomy {
-                // The gap the strip had inside `top()` with its own padding.
-                concepts()
-                    .padding(.horizontal, MobileHomeMetrics.margin)
-                    .padding(.top, MobileDesign.Spacing.large)
-            }
+            switch shownTab {
+            case .chat:
+                Spacer(minLength: MobileDesign.Spacing.medium)
 
-            Spacer(minLength: MobileDesign.Spacing.medium)
-
-            // On an iPad the rows and the composer keep a readable measure in
-            // the middle, as ChatGPT's do, instead of a field a thousand points
-            // wide; the concepts lead that column.
-            VStack(spacing: 0) {
-                if isRoomy {
-                    // Inset as the suggestion rows are, so the cards and the
-                    // rows' glyphs share one left edge.
-                    concepts()
-                        .padding(.horizontal, MobileHomeMetrics.margin + MobileDesign.Spacing.small)
-                        .padding(.bottom, MobileDesign.Spacing.xLarge)
+                // On an iPad the rows and the composer keep a readable measure
+                // in the middle, as ChatGPT's do, instead of a field a thousand
+                // points wide.
+                VStack(spacing: 0) {
+                    suggestions
+                    composer
                 }
-                suggestions
-                composer
+                .mobileReadableWidth()
+            case .concepts:
+                concepts()
+                    .padding(.top, MobileDesign.Spacing.medium)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
-            .mobileReadableWidth()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// An iPad, or an iPhone Duo opened: the screens on which Home's notebooks
-    /// are a gallery (`MobileNotebookColumnLayout.usesGallery`).
-    private var isRoomy: Bool {
-        MobileNotebookColumnLayout.usesGallery(
-            isRegularWidth: horizontalSizeClass == .regular,
-            isRegularHeight: verticalSizeClass == .regular
-        )
+    /// The tab on screen: Chat whenever there are no concept cards to show,
+    /// whichever was picked last.
+    private var shownTab: MobileHomeTab {
+        hasConcepts ? tab : .chat
     }
 
     /// Three ways in, each a place Home can open, in ChatGPT's suggestion rows:
@@ -314,6 +322,22 @@ enum MobileHomeMetrics {
     })
 }
 
+/// Home's two tabs: the chat, and the concept cards.
+enum MobileHomeTab: String, CaseIterable, Identifiable {
+    case chat, concepts
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .chat: "Chat"
+        case .concepts: "Concepts"
+        }
+    }
+
+    var identifier: String { "home.tab.\(rawValue)" }
+}
+
 /// The three rows above the composer.
 enum MobileHomeSuggestion: CaseIterable, Identifiable {
     case cards, notebooks, toRead
@@ -375,6 +399,48 @@ struct MobileHomeCircleButton<Content: View>: View {
         .buttonStyle(MobileHomePressStyle())
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// Home's switch between its tabs, at the top beside the menu button and drawn
+/// as that button is (the raised disc, stretched to a capsule): the tab shown
+/// is in the primary colour on a neutral capsule, the other in grey, as the
+/// Notebooks screen's chips are.
+struct MobileHomeTabSwitch: View {
+    let selection: MobileHomeTab
+    let pick: (MobileHomeTab) -> Void
+
+    /// Its words follow the text size set in iOS Settings up to the size at
+    /// which the two still fit between the menu button and the screen's edge.
+    @ScaledMetric(relativeTo: .subheadline) private var textSize: CGFloat = 16
+    private static let largestTextSize: CGFloat = 20
+    /// The room between the capsule and the tab inside it.
+    private static let inset: CGFloat = 4
+
+    var body: some View {
+        HStack(spacing: 0) {
+            ForEach(MobileHomeTab.allCases) { tab in
+                let isShown = tab == selection
+                Button { pick(tab) } label: {
+                    Text(tab.title)
+                        .font(.system(size: min(textSize, Self.largestTextSize), weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .foregroundStyle(isShown ? Color.primary : Color.secondary)
+                        .padding(.horizontal, 14)
+                        .frame(height: MobileHomeMetrics.circle - 2 * Self.inset)
+                        .background(Capsule().fill(Color.primary.opacity(isShown ? 0.08 : 0)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(MobileHomePressStyle())
+                .accessibilityIdentifier(tab.identifier)
+                .accessibilityAddTraits(isShown ? .isSelected : [])
+            }
+        }
+        .padding(Self.inset)
+        .background(Capsule().fill(MobileHomeMetrics.raisedSurface))
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.07), radius: 8, y: 3)
     }
 }
 

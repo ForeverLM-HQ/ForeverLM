@@ -431,8 +431,8 @@ extension InternalReviewPanelContent {
             )
         } else {
             // The greeting alone, with no subtitle and nothing above it, as
-            // the Codex app opens: the concepts and the reading list are quiet
-            // lists under the composer.
+            // the Codex app opens: the reading list is a quiet list under the
+            // composer.
             Text(idleGreetingTitle)
                 .font(.system(size: 24, weight: .medium))
                 // Notebook titles run longer than "Good afternoon".
@@ -479,19 +479,12 @@ extension InternalReviewPanelContent {
     /// (product owner, 2026-11-09: "it just opens cleanly and it shows basically
     /// a list of recent things we added to the reading list"). With nothing
     /// waiting, the suggestions.
+    /// The concept cards are not here: they have a tab of their own, the
+    /// sidebar's Concepts (product owner, 2026-12-20: "concept cards should
+    /// be on a separate tab from the main chat").
     @ViewBuilder
     private var homeOffers: some View {
         let waiting = vm.toReadSources()
-        VStack(alignment: .leading, spacing: StudioDesign.Spacing.large) {
-            HomeConceptList(windowState: windowState)
-            homeReadingOffers(waiting)
-        }
-    }
-
-    /// Under Home's concepts: what waits to be read, or the suggestions when
-    /// nothing does.
-    @ViewBuilder
-    private func homeReadingOffers(_ waiting: [StudioArticle]) -> some View {
         if waiting.isEmpty {
             idleSuggestions
         } else {

@@ -464,9 +464,15 @@ struct MobileConceptReviewView: View {
         _lookCards = State(initialValue: review.cards)
     }
 
+    /// A page that is a concept card to go through: an animation that is
+    /// neither trashed, hidden nor a draft.
+    static func isCard(_ page: MobileSpacePage) -> Bool {
+        page.spaceKind == .animation && !page.isTrashed && !page.isHidden && !page.isDraft
+    }
+
     static func cards(in pages: [MobileSpacePage]) -> [ConceptReview.Card] {
         pages
-            .filter { $0.spaceKind == .animation && !$0.isTrashed && !$0.isHidden && !$0.isDraft }
+            .filter(isCard)
             .sorted { $0.createdAt > $1.createdAt }
             .map { ConceptReview.Card(id: $0.id, title: MobileSpacePageTitle.display($0)) }
     }
@@ -694,85 +700,116 @@ private struct MobileConceptCardPage: View {
 
 // MARK: - Home's concepts
 
-/// Home leads with the concept cards, newest first, as pictures (product owner,
-/// 2026-12-18: "i want these visual cards to be way more central to the app").
-/// A tap goes through them One by One from that card; Review offers One by
-/// One and Picture It First over all of them. Nothing is drawn while there
-/// are no concepts.
-struct MobileHomeConceptStrip: View {
+/// Home's Concepts tab: the newest concept cards as pictures, with nothing
+/// else on the page (product owner, 2026-12-18: "i want these visual cards to
+/// be way more central to the app"; 2026-12-20: "concept cards should be on a
+/// separate tab from the main chat"). One picture across a phone, a grid on a
+/// wider screen. A tap goes through them One by One from that card; Review
+/// offers One by One, Picture It First and Quiz over all of them.
+struct MobileHomeConcepts: View {
+    /// Opens the Space's Concepts, which lists every card.
+    let showAll: () -> Void
+
     @Environment(MobileSpaceStore.self) private var spaceStore
-    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var review: ConceptReview?
 
-    static let limit = 6
-    /// The page is laid out at a phone's width and shrunk to the card, so a
+    /// As many pictures as the tab draws. Each is a live page, so the rest
+    /// are reached through Review and See all.
+    static let limit = 12
+    /// The page is laid out at a phone's width and scaled to the card, so a
     /// card shows the concept as it is drawn rather than squeezed into a
     /// thumbnail.
     private static let pageSize = CGSize(width: 390, height: 260)
-    /// A phone's card, two and a bit across its screen.
-    static let compactCardWidth: CGFloat = 156
-    /// An iPad's card in Home's middle column (`MobileHomeDashboard`): two and
-    /// a bit across it too, large enough that a concept's labels still read.
-    static let roomyCardWidth: CGFloat = 296
+    /// The narrowest a picture is drawn: a second column starts once two of
+    /// these fit side by side.
+    static let minimumCardWidth: CGFloat = 280
+    static let gap: CGFloat = MobileDesign.Spacing.medium
 
-    /// The same screens on which the dashboard puts the strip in its middle
-    /// column.
-    private var isRoomy: Bool {
-        MobileNotebookColumnLayout.usesGallery(
-            isRegularWidth: horizontalSizeClass == .regular,
-            isRegularHeight: verticalSizeClass == .regular
-        )
+    /// Whether Home has a Concepts tab at all.
+    static func hasCards(in pages: [MobileSpacePage]) -> Bool {
+        pages.contains(where: MobileConceptReviewView.isCard)
+    }
+
+    /// How many pictures go across a page this wide (between its margins),
+    /// and how wide each is: as many columns as fit at `minimumCardWidth`,
+    /// sharing the width evenly.
+    static func grid(width: CGFloat) -> (columns: Int, cardWidth: CGFloat) {
+        guard width > 0 else { return (1, 0) }
+        let columns = max(1, Int((width + gap) / (minimumCardWidth + gap)))
+        return (columns, (width - gap * CGFloat(columns - 1)) / CGFloat(columns))
     }
 
     var body: some View {
         let cards = MobileConceptReviewView.cards(in: spaceStore.pages)
-        if !cards.isEmpty {
-            VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
-                HStack {
-                    Text("Concepts")
-                        .font(.headline)
-                    Spacer(minLength: 0)
-                    Menu {
-                        Button("One by One") { review = ConceptReview(cards: cards, mode: .look) }
-                        Button("Picture It First") { review = ConceptReview(cards: cards, mode: .recall) }
-                        Button("Quiz") { review = ConceptReview(cards: cards, mode: .quiz) }
-                    } label: {
-                        Label("Review", systemImage: "rectangle.stack")
-                            .font(.subheadline.weight(.medium))
+        GeometryReader { proxy in
+            let grid = Self.grid(width: proxy.size.width - 2 * MobileHomeMetrics.margin)
+            ScrollView {
+                VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
+                    HStack {
+                        Text(cards.count == 1 ? "1 concept" : "\(cards.count) concepts")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                        Spacer(minLength: 0)
+                        Menu {
+                            Button("One by One") { review = ConceptReview(cards: cards, mode: .look) }
+                            Button("Picture It First") { review = ConceptReview(cards: cards, mode: .recall) }
+                            Button("Quiz") { review = ConceptReview(cards: cards, mode: .quiz) }
+                        } label: {
+                            Label("Review", systemImage: "rectangle.stack")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .accessibilityIdentifier("home.concepts.review")
                     }
-                    .accessibilityIdentifier("home.concepts.review")
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(alignment: .top, spacing: MobileDesign.Spacing.medium) {
-                        ForEach(Array(cards.prefix(Self.limit).enumerated()), id: \.element.id) { index, card in
-                            Button {
-                                review = ConceptReview(cards: Array(cards[index...] + cards[..<index]), mode: .look)
-                            } label: {
-                                cardView(card)
+                    MobileConceptDrawingBanner(open: { id in open(id, in: cards) }, inset: 0)
+                    LazyVGrid(
+                        columns: Array(
+                            repeating: GridItem(.fixed(grid.cardWidth), spacing: Self.gap, alignment: .top),
+                            count: grid.columns
+                        ),
+                        alignment: .leading,
+                        spacing: MobileDesign.Spacing.large
+                    ) {
+                        ForEach(cards.prefix(Self.limit)) { card in
+                            Button { open(card.id, in: cards) } label: {
+                                cardView(card, width: grid.cardWidth)
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("home.concept.\(card.id)")
                         }
                     }
+                    if cards.count > Self.limit {
+                        Button(action: showAll) {
+                            Text("See all\u{2026}")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, minHeight: MobileDesign.Metrics.minimumTouchTarget, alignment: .leading)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("home.concepts.all")
+                    }
                 }
-                MobileConceptDrawingBanner(open: { id in
-                    guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
-                    review = ConceptReview(cards: Array(cards[index...] + cards[..<index]), mode: .look)
-                }, inset: 0)
+                .padding(.horizontal, MobileHomeMetrics.margin)
+                .padding(.bottom, MobileDesign.Spacing.large)
             }
-            .fullScreenCover(item: $review) { review in
-                MobileConceptReviewView(review: review)
-                    .environment(spaceStore)
-            }
-            .accessibilityIdentifier("home.concepts")
         }
+        .fullScreenCover(item: $review) { review in
+            MobileConceptReviewView(review: review)
+                .environment(spaceStore)
+        }
+        .accessibilityIdentifier("home.concepts")
     }
 
-    private func cardView(_ card: ConceptReview.Card) -> some View {
+    /// One by One over every card, starting at this one.
+    private func open(_ id: String, in cards: [ConceptReview.Card]) {
+        guard let index = cards.firstIndex(where: { $0.id == id }) else { return }
+        review = ConceptReview(cards: Array(cards[index...] + cards[..<index]), mode: .look)
+    }
+
+    private func cardView(_ card: ConceptReview.Card, width: CGFloat) -> some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        let scale = (isRoomy ? Self.roomyCardWidth : Self.compactCardWidth) / Self.pageSize.width
-        let size = CGSize(width: Self.pageSize.width * scale, height: Self.pageSize.height * scale)
+        let scale = width / Self.pageSize.width
+        let size = CGSize(width: width, height: Self.pageSize.height * scale)
         return VStack(alignment: .leading, spacing: 6) {
             MobileConceptCardPage(cardID: card.id)
                 .frame(width: Self.pageSize.width, height: Self.pageSize.height)
