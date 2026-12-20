@@ -232,6 +232,24 @@ struct ConceptOrderTests {
         #expect(ConceptOrder.sequence(about: "talk", in: cards, chosen: chosen).map(\.id) == ["talk-2", "paper-2", "talk-1"])
     }
 
+    @Test("Stepping through the listed cards stops at the ends, and a card the list dropped steps to the first")
+    func steppingThroughTheListedCards() {
+        let listed = ["a", "b", "c"]
+        #expect(ConceptOrder.step(from: "a", by: 1, in: listed) == "b")
+        #expect(ConceptOrder.step(from: "b", by: -1, in: listed) == "a")
+        #expect(ConceptOrder.step(from: "c", by: -1, in: listed) == "b")
+        // No card before the first or after the last: the arrows stop there.
+        #expect(ConceptOrder.step(from: "a", by: -1, in: listed) == nil)
+        #expect(ConceptOrder.step(from: "c", by: 1, in: listed) == nil)
+        // A search left the card on screen out of the list.
+        #expect(ConceptOrder.step(from: "gone", by: 1, in: listed) == "a")
+        #expect(ConceptOrder.step(from: "gone", by: -1, in: listed) == "a")
+        // One card, or none, has nowhere to step to.
+        #expect(ConceptOrder.step(from: "a", by: 1, in: ["a"]) == nil)
+        #expect(ConceptOrder.step(from: "a", by: 0, in: listed) == nil)
+        #expect(ConceptOrder.step(from: "a", by: 1, in: []) == nil)
+    }
+
     @Test("Moving a card gives every card's id in the new order, or nothing when it cannot move")
     func movingACard() {
         let sequence = [card("a", ["p"], day: 1), card("b", ["p"], day: 2), card("c", ["p"], day: 3)]

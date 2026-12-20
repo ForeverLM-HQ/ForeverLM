@@ -143,7 +143,13 @@ final class ConceptBranchCoordinator: ObservableObject {
             }
             await vm.loadArtifacts()
             if windowState.linkedArtifactIDsOnScreen.contains(card.id) {
-                vm.revealArtifact(newID, in: windowState)
+                if windowState.conceptViewerCardID == card.id {
+                    // Circled in Concepts' one-card view: the new card takes
+                    // the old one's place there.
+                    windowState.conceptViewerNextCardID = newID
+                } else {
+                    vm.revealArtifact(newID, in: windowState)
+                }
                 vm.showToast("Drew \u{201C}\(drawn.title)\u{201D}, a close-up of \u{201C}\(card.title)\u{201D}")
             } else {
                 vm.showToast(
@@ -256,6 +262,15 @@ struct ConceptLinkStrip: View {
     var move: ((ConceptOrder.Move) -> Void)? = nil
     /// Puts the source's cards back in the order they were made.
     var useMadeOrder: (() -> Void)? = nil
+    /// The sources the card explains, each one click from the Reader
+    /// (product owner, 2026-12-20: "and perhaps the link to the source(s) it
+    /// came from too").
+    var sources: [ConceptCardSource] = []
+    var openSource: (String) -> Void = { _ in }
+    /// False where the arrows that step through the cards are drawn already
+    /// (`ConceptViewer`'s line over the card): the count, and its Move menu,
+    /// then stand alone.
+    var showsStepButtons = true
     let open: (String) -> Void
 
     var body: some View {
@@ -263,12 +278,16 @@ struct ConceptLinkStrip: View {
             HStack(spacing: 6) {
                 if let place {
                     stepper(place)
-                        .padding(.trailing, neighbours.isEmpty ? 0 : 8)
+                        .padding(.trailing, sources.isEmpty && neighbours.isEmpty ? 0 : 2)
+                }
+                ForEach(sources) { source in
+                    sourceChip(source)
                 }
                 if !neighbours.isEmpty {
                     Text("Linked")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(.tertiary)
+                        .padding(.leading, place == nil && sources.isEmpty ? 0 : 8)
                         .padding(.trailing, 2)
                 }
                 ForEach(neighbours) { neighbour in
@@ -299,14 +318,46 @@ struct ConceptLinkStrip: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .overlay(alignment: .top) { Divider().opacity(0.6) }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Linked concept cards")
+        .accessibilityLabel("This card\u{2019}s place, sources and linked cards")
+    }
+
+    /// A source the card explains, by name: a click opens it in the Reader
+    /// beside the card.
+    private func sourceChip(_ source: ConceptCardSource) -> some View {
+        Button {
+            openSource(source.id)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "book")
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                Text(source.title)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 340, alignment: .leading)
+                Image(systemName: "arrow.up.right")
+                    .font(.system(size: 8.5, weight: .semibold))
+                    .foregroundStyle(.tertiary)
+            }
+            .font(.system(size: 12))
+            .padding(.horizontal, 10)
+            .frame(height: 24)
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 12, inset: 0))
+        .help("Open \u{201C}\(source.title)\u{201D} in the Reader")
+        .accessibilityLabel("Source: \(source.title)")
+        .accessibilityIdentifier("concept.cardSource.\(source.id)")
     }
 
     /// ‹ 2 of 4 ›: the card before, where this one stands, the card after.
     private func stepper(_ place: ConceptOrder.Place) -> some View {
         let about = sourceTitle.map { " about \u{201C}\($0)\u{201D}" } ?? ""
         return HStack(spacing: 2) {
-            stepButton("chevron.left", to: place.previous, help: "Previous card\(about)", id: "concept.step.previous")
+            if showsStepButtons {
+                stepButton("chevron.left", to: place.previous, help: "Previous card\(about)", id: "concept.step.previous")
+            }
             if let move {
                 // The count is where the card stands, so it is also where
                 // the card is moved from (product owner, 2026-12-20: "i
@@ -342,7 +393,9 @@ struct ConceptLinkStrip: View {
                 count(place)
                     .help(sourceTitle.map { "Card \(place.index + 1) of \(place.count) about \u{201C}\($0)\u{201D}" } ?? "")
             }
-            stepButton("chevron.right", to: place.next, help: "Next card\(about)", id: "concept.step.next")
+            if showsStepButtons {
+                stepButton("chevron.right", to: place.next, help: "Next card\(about)", id: "concept.step.next")
+            }
         }
     }
 
@@ -375,12 +428,29 @@ struct ConceptLinkStrip: View {
 
 // MARK: - The words beside a card
 
+/// A source a concept card explains, as the card names it under its picture.
+struct ConceptCardSource: Identifiable, Equatable {
+    let id: String
+    let title: String
+}
+
 extension StudioViewModel {
     /// A source's name, for the cards that explain it; nil for a source that
     /// is no longer in the library.
     func conceptSourceTitle(_ sourceID: String) -> String? {
         let title = articlesById[canonicalSourceID(sourceID)]?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return title.isEmpty ? nil : title
+    }
+
+    /// The sources a card explains that the library still holds, each once,
+    /// in the order the card names them.
+    func conceptSources(of card: ArtifactRecord) -> [ConceptCardSource] {
+        var seen = Set<String>()
+        return card.sourceIDs.compactMap { sourceID in
+            guard seen.insert(canonicalSourceID(sourceID)).inserted,
+                  let title = conceptSourceTitle(sourceID) else { return nil }
+            return ConceptCardSource(id: sourceID, title: title)
+        }
     }
 }
 
@@ -443,6 +513,319 @@ struct ConceptPointLine: View {
             let found = await vm.storage.conceptPoint(of: artifactID)
             guard !Task.isCancelled else { return }
             point = found
+        }
+    }
+}
+
+// MARK: - A source's cards as pictures
+
+/// The cards about one source as small pictures under the open card, in the
+/// order they explain it, the open one outlined: where the learner is in the
+/// explanation, and any card of it one click away. The pictures are the ones
+/// Concepts' grid already made (`ArtifactPreviewStore`), so no page is drawn
+/// for them here.
+struct ConceptCardStrip: View {
+    let cards: [ArtifactRecord]
+    let currentID: String
+    let open: (String) -> Void
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(cards.enumerated()), id: \.element.id) { index, card in
+                        ConceptCardThumbnail(card: card, number: index + 1, isCurrent: card.id == currentID) {
+                            open(card.id)
+                        }
+                        .id(card.id)
+                    }
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 2)
+                .padding(.bottom, 10)
+            }
+            .onChange(of: currentID, initial: true) { _, id in
+                proxy.scrollTo(id, anchor: .center)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("The cards about this source")
+    }
+}
+
+private struct ConceptCardThumbnail: View {
+    let card: ArtifactRecord
+    /// Where the card stands in its source's cards, shown until its picture is ready.
+    let number: Int
+    let isCurrent: Bool
+    let open: () -> Void
+    private let previews = ArtifactPreviewStore.shared
+
+    private var previewKey: String { ArtifactPreviewStore.cacheKey(id: card.id, updatedAt: card.updatedAt) }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        let title = card.title.isEmpty ? ArtifactKind.animation.label : card.title
+        Button(action: open) {
+            Color.primary.opacity(0.05)
+                .overlay {
+                    if let image = previews.image(for: previewKey) {
+                        Image(nsImage: image)
+                            .resizable()
+                            .scaledToFill()
+                    } else {
+                        Text("\(number)")
+                            .font(.system(size: 11, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(.tertiary)
+                    }
+                }
+                .frame(width: 72, height: 45)
+                .clipShape(shape)
+                .overlay {
+                    shape.strokeBorder(
+                        isCurrent ? Color.accentColor : Color.primary.opacity(0.10),
+                        lineWidth: isCurrent ? 2 : 1
+                    )
+                }
+                .contentShape(shape)
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 8, inset: -3))
+        .help(title)
+        .accessibilityLabel("Card \(number): \(title)")
+        .accessibilityAddTraits(isCurrent ? .isSelected : [])
+        .accessibilityIdentifier("concept.strip.\(card.id)")
+        .task(id: previewKey) {
+            // An animation's page is photographed as a site's is.
+            guard let request = ArtifactsHomePane.previewRequest(
+                kind: .site, linkedURL: card.linkedURL, linkedKind: card.linkedKind
+            ) else { return }
+            previews.request(request, for: previewKey, earlierKey: ArtifactPreviewStore.earlierKey(id: card.id))
+        }
+        .onDisappear { previews.withdraw(previewKey) }
+    }
+}
+
+// MARK: - Going through the cards, one at a time
+
+/// Concepts with one card on screen instead of the grid: the card's own
+/// page, its words, its sources and the cards beside it, under a line that
+/// steps through the cards as Concepts lists them (product owner, 2026-12-20:
+/// "is there now a nice interface where i can go through the concept cards
+/// that were generated?"). The page is the one an open card has
+/// (`LinkedDocView`), so Circle, Request and the thumbs work here as they do
+/// there, and the list's source filter and search above it decide which
+/// cards the arrows walk.
+struct ConceptViewer<TitleMenu: View>: View {
+    let card: ArtifactRecord
+    /// The cards Concepts lists now, in its order: what ← and → step through.
+    let listed: [String]
+    /// False while the list is one source's cards and nothing else: the
+    /// strip under the picture then says where the card stands.
+    var showsCount = true
+    /// Puts another card on screen.
+    let show: (String) -> Void
+    /// The card's own menu, under its name.
+    @ViewBuilder let titleMenu: () -> TitleMenu
+    @State private var bridge = LinkedDocBridge()
+
+    private var index: Int? { listed.firstIndex(of: card.id) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            cardLine
+            LinkedDocView(artifact: card, bridge: bridge, openConceptCard: show)
+                .id(card.id)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        // While loops are being drawn the arrows stay with the card, so a
+        // stray key does not leave it and lose them.
+        .background { ConceptStepKeys(isEnabled: !bridge.isCircling) { step($0) } }
+        .onChange(of: card.id) { _, _ in
+            bridge.isCircling = false
+            bridge.isPickingElement = false
+        }
+    }
+
+    /// The card before (-1) or after (1) in the list (`ConceptOrder.step`).
+    private func step(_ direction: Int) {
+        if let next = ConceptOrder.step(from: card.id, by: direction, in: listed) { show(next) }
+    }
+
+    private func canStep(_ direction: Int) -> Bool {
+        ConceptOrder.step(from: card.id, by: direction, in: listed) != nil
+    }
+
+    private var cardLine: some View {
+        HStack(spacing: 4) {
+            stepButton("chevron.left", direction: -1, help: "Previous card (\u{2190})", id: "space.concepts.viewer.previous")
+            stepButton("chevron.right", direction: 1, help: "Next card (\u{2192})", id: "space.concepts.viewer.next")
+            Menu {
+                titleMenu()
+            } label: {
+                HStack(spacing: 5) {
+                    Text(card.title.isEmpty ? ArtifactKind.animation.label : card.title)
+                        .zoomedSystemFont(size: 13, weight: .semibold)
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: 420, alignment: .leading)
+                    Image(systemName: "chevron.down")
+                        .zoomedSystemFont(size: 8, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 6)
+                .frame(height: 26)
+                .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+            .fixedSize()
+            .accessibilityIdentifier("space.concepts.viewer.title")
+            Spacer(minLength: 8)
+            if showsCount, let index, listed.count > 1 {
+                Text("\(index + 1) of \(listed.count)")
+                    .zoomedSystemFont(size: 12)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    .textSelection(.disabled)
+                    .padding(.trailing, 6)
+            }
+            // What an open card's top line carries: the thumbs that teach
+            // the next cards, a change asked for now and made later, and a
+            // new card drawn from a circled part.
+            ExplainerRatingButtons(artifact: card)
+            ConceptRequestButton(cardID: card.id)
+            circleButton
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
+        .overlay(alignment: .bottom) { Divider().opacity(0.6) }
+    }
+
+    private func stepButton(_ systemImage: String, direction: Int, help: String, id: String) -> some View {
+        let isOn = canStep(direction)
+        return Button {
+            step(direction)
+        } label: {
+            Image(systemName: systemImage)
+                .zoomedSystemFont(size: 12, weight: .semibold)
+                .foregroundStyle(isOn ? Color.secondary : Color.secondary.opacity(0.4))
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .disabled(!isOn)
+        .help(help)
+        .accessibilityLabel(direction < 0 ? "Previous card" : "Next card")
+        .accessibilityIdentifier(id)
+    }
+
+    /// Circle, as on an open card's top line: loop a part of the card and
+    /// say what to draw, and a new card is drawn from it.
+    private var circleButton: some View {
+        Button {
+            bridge.isPickingElement = false
+            bridge.isCircling.toggle()
+        } label: {
+            Label("Circle", systemImage: "lasso")
+                .zoomedSystemFont(size: 11, weight: .medium)
+                .foregroundStyle(bridge.isCircling ? Color.primary : Color.secondary)
+                .lineLimit(1)
+                .padding(.horizontal, 6)
+                .frame(height: 24)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(bridge.isCircling ? Color.accentColor.opacity(0.16) : Color.clear)
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.hoverWash)
+        .help(bridge.isCircling
+              ? "Stop circling (Esc)"
+              : "Circle part of the card and say what to draw: a new card, linked to this one")
+        .accessibilityLabel("Circle and draw a new card")
+        .accessibilityAddTraits(bridge.isCircling ? .isSelected : [])
+    }
+}
+
+/// ← and → for `ConceptViewer`: the card before and the card after. The keys
+/// are the viewer's only while the keyboard is in it (its page, or one of its
+/// own controls) or nowhere in the window; a field being typed in, and a
+/// pane beside this one that holds the keyboard, keep them. A card's page
+/// that reads the arrow keys itself does not get them here: stepping through
+/// the cards is what they are for in this view, as in the review sheet.
+struct ConceptStepKeys: NSViewRepresentable {
+    var isEnabled = true
+    let step: (Int) -> Void
+
+    func makeNSView(context: Context) -> KeyView {
+        let view = KeyView(frame: .zero)
+        view.step = step
+        view.isEnabled = isEnabled
+        return view
+    }
+
+    func updateNSView(_ view: KeyView, context: Context) {
+        // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
+        StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view, suspendsMedia: false)
+        view.step = step
+        view.isEnabled = isEnabled
+    }
+
+    static func dismantleNSView(_ view: KeyView, coordinator: ()) {
+        view.stopMonitoring()
+    }
+
+    final class KeyView: NSView {
+        var step: (Int) -> Void = { _ in }
+        var isEnabled = true
+        private var monitor: Any?
+
+        private static let leftArrow: UInt16 = 123
+        private static let rightArrow: UInt16 = 124
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stopMonitoring()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                let consumed = MainActor.assumeIsolated { self?.consume(event) ?? false }
+                return consumed ? nil : event
+            }
+        }
+
+        // Never in the way of the pointer: the card over it takes every click.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        func stopMonitoring() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+
+        private func consume(_ event: NSEvent) -> Bool {
+            guard isEnabled, let window, event.window === window, window.attachedSheet == nil,
+                  !isHiddenOrHasHiddenAncestor,
+                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return false }
+            let direction: Int
+            switch event.keyCode {
+            case Self.leftArrow: direction = -1
+            case Self.rightArrow: direction = 1
+            default: return false
+            }
+            let responder = window.firstResponder
+            // A field being typed in moves its own caret.
+            if responder is NSText { return false }
+            // The keyboard is in some view: the keys are the viewer's only
+            // when that view is inside it.
+            if let view = responder as? NSView, view !== window.contentView {
+                let held = view.convert(view.bounds, to: nil)
+                guard convert(bounds, to: nil).contains(CGPoint(x: held.midX, y: held.midY)) else { return false }
+            }
+            step(direction)
+            return true
         }
     }
 }

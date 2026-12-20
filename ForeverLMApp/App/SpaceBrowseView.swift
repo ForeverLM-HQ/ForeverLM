@@ -400,6 +400,9 @@ struct SpaceBrowseView: View {
     /// The source Concepts is narrowed to, and whether its picker is open.
     @State private var conceptSource: String?
     @State private var pickingConceptSource = false
+    /// The card Concepts shows alone, in place of its grid (`ConceptViewer`);
+    /// nil while the grid is up.
+    @State private var conceptCardID: String?
     @State private var renaming: SpaceItem?
     @State private var renameDraft = ""
     /// The page Move to Page… is asking a parent for.
@@ -485,43 +488,32 @@ struct SpaceBrowseView: View {
         // The rows as they are drawn, for a ⇧-click's run and Select All.
         let drawn = selectsRows ? drawnOrder(runs) : []
         let selected = selection.isEmpty ? [] : shown.filter { selection.contains($0.id) }
-        ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
-                header(inPlace: inPlace, shown: shown)
-                if showsCreateStrip {
-                    SpaceCreateStrip(spaceID: destination.pageSpaceID, onNewPage: onNewPage)
-                        .padding(.top, 18)
-                }
-                if let list = openList {
-                    SpaceListPage(list: list, query: searchText)
-                        .padding(.top, 16)
-                } else if shown.isEmpty {
-                    emptyState
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, SpacePlaceMetrics.emptyTopPadding)
-                        .padding(.bottom, 32)
-                } else if destination == .images || destination == .animations || (layout == .grid && destination != .chats) {
-                    grid(runs, headings: sections != nil, order: drawn, selected: selected)
-                        .padding(.top, 18)
-                } else {
-                    list(runs, headings: sections != nil, order: drawn, selected: selected)
-                        .padding(.top, 14)
-                }
-            }
-            .spacePlaceColumn()
-            // Room under the last row for the selection bar.
-            .padding(.bottom, selected.isEmpty ? 0 : 64)
-        }
-        .scrollIndicators(.automatic)
-        .overlay(alignment: .bottom) {
-            if !selected.isEmpty {
-                selectionBar(selected, drawn: drawn)
-                    .padding(.bottom, 18)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+        // Concepts with one card up: the head stays, and the card takes the
+        // rest of the pane in place of the grid.
+        let viewed = conceptViewerItem(in: inPlace)
+        Group {
+            if let viewed, let card = viewed.artifact {
+                conceptViewer(viewed, card: card, inPlace: inPlace, shown: shown)
+            } else {
+                placeScroll(inPlace: inPlace, shown: shown, sections: sections, runs: runs, drawn: drawn, selected: selected)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: selected.isEmpty)
         .task(id: listsImages) { await loadImages() }
+        // The card on screen went (deleted, hidden, or another library came
+        // up): Concepts is its grid again.
+        .onChange(of: viewed?.id, initial: true) { _, id in
+            if id == nil { conceptCardID = nil }
+            windowState?.conceptViewerCardID = id
+        }
+        .onDisappear {
+            if windowState?.conceptViewerCardID == viewed?.id { windowState?.conceptViewerCardID = nil }
+        }
+        // A close-up drawn from the card on screen takes its place.
+        .onChange(of: windowState?.conceptViewerNextCardID) { _, next in
+            guard let next else { return }
+            windowState?.conceptViewerNextCardID = nil
+            if destination == .animations, conceptCardID != nil { conceptCardID = next }
+        }
         // What pages say, searched off the main actor once the typing rests.
         .task(id: searchesPageText ? query : "") {
             let asked = searchesPageText ? query : ""
@@ -540,6 +532,7 @@ struct SpaceBrowseView: View {
         .onChange(of: destination) { _, _ in
             scope = .all
             conceptSource = nil
+            conceptCardID = nil
             selection.clear()
         }
         .onChange(of: drawn) { _, drawn in
@@ -666,6 +659,137 @@ struct SpaceBrowseView: View {
         } message: {
             Text("This can’t be undone. A linked Google Doc or site is only unlinked; the page itself is not touched. A list’s goals and ideas are kept, and a space’s pages stay in All.")
         }
+    }
+
+    /// The place as a scrolling list: its head, then its items as a list or
+    /// a grid, with the selection bar over the foot while rows are chosen.
+    private func placeScroll(
+        inPlace: [SpaceItem],
+        shown: [SpaceItem],
+        sections: [SpaceCollectionSection]?,
+        runs: [SpaceCollectionSection],
+        drawn: [String],
+        selected: [SpaceItem]
+    ) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 0) {
+                header(inPlace: inPlace, shown: shown)
+                if showsCreateStrip {
+                    SpaceCreateStrip(spaceID: destination.pageSpaceID, onNewPage: onNewPage)
+                        .padding(.top, 18)
+                }
+                if let list = openList {
+                    SpaceListPage(list: list, query: searchText)
+                        .padding(.top, 16)
+                } else if shown.isEmpty {
+                    emptyState
+                        .frame(maxWidth: .infinity)
+                        .padding(.top, SpacePlaceMetrics.emptyTopPadding)
+                        .padding(.bottom, 32)
+                } else if destination == .images || destination == .animations || (layout == .grid && destination != .chats) {
+                    grid(runs, headings: sections != nil, order: drawn, selected: selected)
+                        .padding(.top, 18)
+                } else {
+                    list(runs, headings: sections != nil, order: drawn, selected: selected)
+                        .padding(.top, 14)
+                }
+            }
+            .spacePlaceColumn()
+            // Room under the last row for the selection bar.
+            .padding(.bottom, selected.isEmpty ? 0 : 64)
+        }
+        .scrollIndicators(.automatic)
+        .overlay(alignment: .bottom) {
+            if !selected.isEmpty {
+                selectionBar(selected, drawn: drawn)
+                    .padding(.bottom, 18)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: selected.isEmpty)
+    }
+
+    // MARK: One concept card at a time
+
+    /// The card Concepts shows alone: the one asked for, while the place is
+    /// Concepts, the window can hold its page, and the card is still listed
+    /// there. Nil shows the grid.
+    private func conceptViewerItem(in inPlace: [SpaceItem]) -> SpaceItem? {
+        guard destination == .animations, windowState != nil, let conceptCardID else { return nil }
+        return inPlace.first { $0.id == conceptCardID && $0.artifact != nil }
+    }
+
+    /// Concepts' head over one card (`ConceptViewer`): the source filter and
+    /// the search still decide which cards the arrows step through, and the
+    /// grid is one click away in the view controls.
+    private func conceptViewer(_ item: SpaceItem, card: ArtifactRecord, inPlace: [SpaceItem], shown: [SpaceItem]) -> some View {
+        VStack(spacing: 0) {
+            header(inPlace: inPlace, shown: shown)
+                .padding(.horizontal, SpacePlaceMetrics.horizontalPadding)
+                .padding(.top, SpacePlaceMetrics.topPadding)
+                .padding(.bottom, 10)
+                .frame(maxWidth: SpacePlaceMetrics.maxWidth, alignment: .leading)
+                .frame(maxWidth: .infinity, alignment: .center)
+            ConceptViewer(
+                card: card,
+                listed: shown.map(\.id),
+                // One source's cards and nothing else: the strip under the
+                // picture already says "2 of 4".
+                showsCount: effectiveConceptSource == nil || !query.isEmpty,
+                // A linked card Concepts does not list (a team's, seen from
+                // My Library) opens as any page does.
+                show: { cardID in
+                    if inPlace.contains(where: { $0.id == cardID }) {
+                        conceptCardID = cardID
+                    } else if let record = vm.artifacts.first(where: { $0.id == cardID }) {
+                        onOpen(record)
+                    }
+                }
+            ) {
+                // Where pointing at a part and asking for a change works
+                // (`BrowserSitePage`): the card as a page in the Browser,
+                // for a card that has an address there.
+                if vm.siteBrowserAddress(for: card) != nil {
+                    Button("Open in ForeverLM Browser", systemImage: "safari") { onOpen(card) }
+                    Divider()
+                }
+                menuItems(for: item)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .accessibilityIdentifier("space.concepts.viewer")
+    }
+
+    /// Concepts' two views, as List | Grid is elsewhere: every card as a
+    /// picture, or one card at a time.
+    @ViewBuilder
+    private func conceptViewButtons(shown: [SpaceItem]) -> some View {
+        conceptViewButton(isOn: conceptCardID == nil, systemImage: "square.grid.2x2", help: "Grid", id: "space.concepts.grid") {
+            conceptCardID = nil
+        }
+        conceptViewButton(isOn: conceptCardID != nil, systemImage: "rectangle", help: "One by One", id: "space.concepts.oneByOne") {
+            if conceptCardID == nil { conceptCardID = shown.first?.id }
+        }
+        .disabled(conceptCardID == nil && shown.isEmpty)
+    }
+
+    private func conceptViewButton(isOn: Bool, systemImage: String, help: String, id: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .zoomedSystemFont(size: 12, weight: .medium)
+                .foregroundStyle(isOn ? Color.primary : Color.secondary)
+                .frame(width: 28, height: 26)
+                .background(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(Color.primary.opacity(isOn ? 0.07 : 0))
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .help(help)
+        .accessibilityLabel(help)
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+        .accessibilityIdentifier(id)
     }
 
     // MARK: Which items
@@ -1538,15 +1662,20 @@ struct SpaceBrowseView: View {
                 layoutButton(.grid, systemImage: "square.grid.2x2", help: "Grid")
             }
             if destination == .animations {
+                // The one-card view needs the window its page opens in.
+                if windowState != nil {
+                    conceptViewButtons(shown: shown)
+                }
                 conceptReviewMenu(shown: shown)
             }
         }
     }
 
-    /// Concepts' two ways through (product owner, 2026-12-18: "they can be
+    /// Concepts' ways to be tested (product owner, 2026-12-18: "they can be
     /// just reviewed one by one but they can also be reviewed in flashcard
-    /// mode"): look at each in turn, or see its title, picture it, then
-    /// reveal it.
+    /// mode"): see a card's title, picture it, then reveal it; or have its
+    /// parts covered and asked. Looking at each in turn is the one-card view
+    /// beside this menu (`ConceptViewer`), where a sheet used to be.
     ///
     /// It goes through the cards as they are listed: every card, a source's
     /// cards in the order they explain it, or only the cards the source
@@ -1557,7 +1686,6 @@ struct SpaceBrowseView: View {
         }
         let heading = effectiveConceptSource.flatMap { vm.conceptSourceTitle($0) }
         return Menu {
-            Button("One by One") { conceptReview = ConceptReview(cards: cards, mode: .look, heading: heading) }
             Button("Picture It First") { conceptReview = ConceptReview(cards: cards, mode: .recall, heading: heading) }
             Button("Quiz") { conceptReview = ConceptReview(cards: cards, mode: .quiz, heading: heading) }
         } label: {
@@ -1921,7 +2049,13 @@ struct SpaceBrowseView: View {
             SpaceRecents.shared.note(.image, id: group.imageID, title: GeneratedImageActions.title(for: group), createdAt: group.updatedAt)
             openedImage = group
         } else if let artifact = item.artifact {
-            onOpen(artifact)
+            // A card picked in Concepts is shown there, one at a time, with
+            // the rest a key away (`ConceptViewer`).
+            if destination == .animations, item.kind == .animation, windowState != nil {
+                conceptCardID = artifact.id
+            } else {
+                onOpen(artifact)
+            }
         }
     }
 

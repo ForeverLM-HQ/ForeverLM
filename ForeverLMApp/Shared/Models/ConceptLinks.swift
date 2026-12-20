@@ -359,6 +359,18 @@ enum ConceptOrder {
             next: index + 1 < sequence.count ? sequence[index + 1].id : nil
         )
     }
+
+    /// Going through the cards one at a time: the card one step before
+    /// (`-1`) or after (`1`) `cardID` in `listed`, the cards as Concepts
+    /// lists them now. Nil at the list's ends, where there is no card to
+    /// step to. A card the list no longer holds (a search or a source filter
+    /// left it out while it was on screen) steps to the list's first card,
+    /// either way, so the learner is never stranded on it.
+    static func step(from cardID: String, by direction: Int, in listed: [String]) -> String? {
+        guard let index = listed.firstIndex(of: cardID) else { return listed.first }
+        let target = index + direction
+        return listed.indices.contains(target) && target != index ? listed[target] : nil
+    }
 }
 
 // MARK: - The words beside a card

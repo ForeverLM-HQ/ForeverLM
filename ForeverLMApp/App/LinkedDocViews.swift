@@ -43,6 +43,13 @@ struct LinkedDocView: View {
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     let artifact: ArtifactRecord
     let bridge: LinkedDocBridge
+    /// Where a concept card's step, link or strip click shows the card it
+    /// names; nil opens it as any page is opened. Concepts' one-card view
+    /// gives it, so the card changes in place (`ConceptViewer`).
+    var openConceptCard: ((String) -> Void)? = nil
+    /// The tab of the pane this page is in: what a source opened from the
+    /// card's strip opens beside.
+    @Environment(\.studioPaneTab) private var paneTab
 
     @State private var currentURL: URL?
     @State private var pageTitle: String?
@@ -381,8 +388,18 @@ struct LinkedDocView: View {
                 // Where the card stands among the cards about its source, so
                 // an explanation in several cards is stepped through in order.
                 let chosenOrder = ConceptOrderStore.shared.chosen
-                let place = ConceptOrder.place(of: artifact.id, in: ConceptReview.refs(in: vm.artifacts), chosen: chosenOrder)
-                if place != nil || !conceptNeighbours.isEmpty {
+                let cardRefs = ConceptReview.refs(in: vm.artifacts)
+                let place = ConceptOrder.place(of: artifact.id, in: cardRefs, chosen: chosenOrder)
+                // The sources it explains, each one click from the Reader.
+                let sources = vm.conceptSources(of: artifact)
+                let openCard: (String) -> Void = { cardID in
+                    if let openConceptCard {
+                        openConceptCard(cardID)
+                    } else {
+                        vm.revealArtifact(cardID, in: windowState)
+                    }
+                }
+                if place != nil || !conceptNeighbours.isEmpty || !sources.isEmpty {
                     ConceptLinkStrip(
                         neighbours: conceptNeighbours,
                         place: place,
@@ -398,10 +415,27 @@ struct LinkedDocView: View {
                         useMadeOrder: {
                             guard let sourceID = place?.sourceID else { return }
                             ConceptOrderStore.shared.set([], for: sourceID)
-                        }
-                    ) { cardID in
-                        vm.revealArtifact(cardID, in: windowState)
-                    }
+                        },
+                        sources: sources,
+                        openSource: { sourceID in
+                            let beside = paneTab ?? artifact.section.centerTab
+                            Task { await vm.openLinkedSourceInReader(sourceID, beside: beside) }
+                        },
+                        // Concepts' one-card view steps through the cards
+                        // from its own line, over the card.
+                        showsStepButtons: openConceptCard == nil,
+                        open: openCard
+                    )
+                }
+                // The source's cards as pictures, the open one outlined: any
+                // card of the explanation is one click away.
+                if let place, place.count > 1 {
+                    let sequence = ConceptOrder.sequence(about: place.sourceID, in: cardRefs, chosen: chosenOrder)
+                    ConceptCardStrip(
+                        cards: sequence.compactMap { ref in vm.artifacts.first { $0.id == ref.id } },
+                        currentID: artifact.id,
+                        open: openCard
+                    )
                 }
             }
         }

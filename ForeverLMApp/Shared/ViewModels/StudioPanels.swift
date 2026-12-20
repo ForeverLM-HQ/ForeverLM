@@ -1143,6 +1143,13 @@ final class StudioWindowState: Identifiable {
     /// it shows while mounted. A walkthrough step that shows an animation on
     /// screen here points the pane at the step and draws no card of its own.
     var linkedArtifactIDsOnScreen: Set<String> = []
+    /// The card Concepts shows alone in this window, one at a time
+    /// (`ConceptViewer`); nil while Concepts shows its grid. Presentation,
+    /// so not in `Snapshot`.
+    var conceptViewerCardID: String?
+    /// A card that view is asked to show in place of the one it has: a
+    /// close-up just drawn from it. The view takes it and clears it.
+    var conceptViewerNextCardID: String?
     /// The Page, Site or animation each Pages, Sites or Space view in this
     /// window shows right now, by the view (`ArtifactCanvas`'s own key), with
     /// the pane it stands in (`StudioCenterTabGroups.Group.id`). Each canvas
