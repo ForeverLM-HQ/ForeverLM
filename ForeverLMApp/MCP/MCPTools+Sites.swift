@@ -742,14 +742,18 @@ extension MCPDataStore {
 
 
     /// The record id in a `foreverlm-site://` address, in the site's address
-    /// on this Mac (`http://127.0.0.1:<port>/<id>/`, what Copy Link copies),
-    /// or the argument itself trimmed. Never nil for non-empty input. Shared
-    /// with the animation tools.
+    /// on this Mac (`http://127.0.0.1:<port>/<id>/`, what a site's Copy Link
+    /// copies), in its link (`https://foreverlm.com/open/site/<id>`, what a
+    /// concept card's Copy Link copies and what a save returns as open_url)
+    /// or the app's own `foreverlm://doc/<id>`; else the argument itself
+    /// trimmed. Never nil for non-empty input. Shared with the animation
+    /// tools, so a link pasted into a request names its card to every one.
     static func siteHandle(_ raw: String) -> String? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         if let url = URL(string: text), let id = LinkedPage.localSiteID(from: url) { return id }
         if let url = URL(string: text), let id = LocalSiteWebAddress.siteID(from: url) { return id }
+        if let url = URL(string: text), case .doc(let id)? = StudioEntityLink.parse(url) { return id }
         return text
     }
 

@@ -540,4 +540,413 @@ struct ConceptSourcePicker: View {
         proxy.scrollTo(ids[next])
     }
 }
+// MARK: - Changes asked for, to be made later
+
+/// The Mac's reads and writes of the learner's change requests
+/// (`ConceptChangeRequest`), one synced row each. A write lands in this Mac's
+/// own store and is queued for the account, so it needs no network and is
+/// still there after a quit; a request made or finished on another device
+/// arrives with the account's Settings and is read again here.
+@MainActor @Observable
+final class ConceptRequestStore {
+    static let shared = ConceptRequestStore()
+
+    /// Every request, the waiting ones first (`ConceptChangeRequest.listed`).
+    private(set) var requests: [ConceptChangeRequest] = []
+    @ObservationIgnored private var tokens: [NSObjectProtocol] = []
+
+    private init() {
+        // Read after this turn of the run loop: the first view to show a
+        // count must not walk the stored preferences while it draws.
+        Task { @MainActor [weak self] in self?.reload() }
+        let prefix = Prefs.Families.conceptRequest.prefix
+        for name in [PreferenceStore.didChangeLocally, PreferenceStore.didChangeRemotely] {
+            tokens.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] note in
+                // Only when a request's row is among the changed ones: the
+                // read walks every stored preference.
+                if let keys = note.userInfo?[PreferenceStore.changedKeysKey] as? Set<String>,
+                   !keys.contains(where: { $0.hasPrefix(prefix) }) { return }
+                MainActor.assumeIsolated { self?.reload() }
+            })
+        }
+    }
+
+    var waiting: [ConceptChangeRequest] { requests.filter(\.isPending) }
+
+    /// The requests about one card, the waiting ones first.
+    func requests(about cardID: String) -> [ConceptChangeRequest] {
+        let key = cardID.lowercased()
+        return requests.filter { request in request.cardIDs.contains { $0.lowercased() == key } }
+    }
+
+    func reload() {
+        let rows = Prefs.Families.conceptRequest.rows()
+        let read = ConceptChangeRequest.listed(rows.compactMap { ConceptChangeRequest(id: $0.key, storedValue: $0.value) })
+        if read != requests { requests = read }
+    }
+
+    /// Keeps what the learner asked. Nil when there are no words or they run
+    /// past `ConceptChangeRequest.textLimit`: nothing is cut to fit.
+    @discardableResult
+    func add(
+        text: String,
+        about cardIDs: [String] = [],
+        sourceID: String? = nil,
+        isCard: ((String) -> Bool)? = nil
+    ) -> ConceptChangeRequest? {
+        guard let request = ConceptChangeRequest.made(text: text, about: cardIDs, sourceID: sourceID, isCard: isCard),
+              let stored = request.storedValue else { return nil }
+        Preferences.set(stored, for: Prefs.Families.conceptRequest.key(request.id))
+        reload()
+        return request
+    }
+
+    /// Marks a request finished with what was done, and drops the finished
+    /// ones past the latest few. Nil when no request has that id; one
+    /// already finished is returned as it stands.
+    @discardableResult
+    func finish(_ id: String, outcome: String?) -> ConceptChangeRequest? {
+        guard let request = requests.first(where: { $0.id == id }) else { return nil }
+        guard request.isPending else { return request }
+        let finished = request.finished(outcome: outcome)
+        guard let stored = finished.storedValue else { return nil }
+        Preferences.set(stored, for: Prefs.Families.conceptRequest.key(id))
+        reload()
+        for old in ConceptChangeRequest.outdated(requests) {
+            Preferences.reset(Prefs.Families.conceptRequest.key(old.id))
+        }
+        reload()
+        return finished
+    }
+
+    func remove(_ id: String) {
+        Preferences.reset(Prefs.Families.conceptRequest.key(id))
+        reload()
+    }
+}
+
+/// What a request written in Concepts is about while the list shows one
+/// source's cards: the source and those cards, in the order they explain it.
+struct ConceptRequestScope: Equatable {
+    let sourceID: String
+    let sourceTitle: String
+    let cardIDs: [String]
+}
+
+/// **Request**, on an open concept card, in a pass through cards and in
+/// Concepts: the learner says what should change and it is kept until an
+/// assistant connected to ForeverLM makes it (product owner, 2026-12-20:
+/// "reviewing some concept cards and then i might want to introduce some
+/// changes ... then as soon as i have internet again; codex should be able to
+/// take that one"). The control carries how many requests wait, so it is the
+/// state of the card as much as a way in; its popover holds the field and
+/// the requests, waiting and finished. No chat is opened and no model runs.
+struct ConceptRequestButton: View {
+    enum Style { case chip, pill }
+
+    /// The card it is on; nil in Concepts, where a request is about the
+    /// cards its words link to, or about `scope`.
+    var cardID: String? = nil
+    /// Asked when the popover opens, so the list that shows the control
+    /// reads nothing for it while it draws.
+    var scope: (() -> ConceptRequestScope?)? = nil
+    var style: Style = .chip
+
+    @State private var isOpen = false
+    @State private var openScope: ConceptRequestScope?
+
+    private var waiting: Int {
+        let store = ConceptRequestStore.shared
+        return (cardID.map(store.requests(about:)) ?? store.requests).filter(\.isPending).count
+    }
+
+    var body: some View {
+        let waiting = waiting
+        Group {
+            switch style {
+            case .pill:
+                SpaceScopePill(title: waiting == 1 ? "Request" : "Requests", isSelected: isOpen, count: waiting) {
+                    open()
+                }
+            case .chip:
+                Button {
+                    open()
+                } label: {
+                    Label(waiting > 0 ? "\(waiting) Waiting" : "Request", systemImage: "text.badge.plus")
+                        .zoomedSystemFont(size: 11, weight: .medium)
+                        .foregroundStyle(waiting > 0 || isOpen ? Color.primary : Color.secondary)
+                        .lineLimit(1)
+                        .padding(.horizontal, 6)
+                        .frame(height: StudioDesign.Metrics.chromeButtonHeight)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.hoverWash)
+                .accessibilityLabel(waiting > 0 ? "Requests, \(waiting) waiting" : "Request a change")
+            }
+        }
+        .help(cardID == nil
+              ? "Changes you asked for on your concept cards, made by your assistant when this Mac is online"
+              : "Ask for a change to this card: kept here, and made by your assistant when this Mac is online")
+        .accessibilityIdentifier("concept.request")
+        .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+            ConceptRequestPanel(cardID: cardID, scope: openScope)
+        }
+    }
+
+    private func open() {
+        openScope = scope?()
+        isOpen = true
+    }
+}
+
+/// The popover: the field, what the request is about, and the requests.
+private struct ConceptRequestPanel: View {
+    @Environment(StudioViewModel.self) private var vm
+    let cardID: String?
+    let scope: ConceptRequestScope?
+
+    @State private var words = ""
+    /// Whether a request written with a source's cards in view is about them.
+    @State private var aboutScope = true
+    /// Whether the card's link was just copied, which the glyph shows.
+    @State private var copiedLink = false
+    @FocusState private var fieldFocused: Bool
+
+    private var store: ConceptRequestStore { .shared }
+
+    private var shown: [ConceptChangeRequest] {
+        cardID.map(store.requests(about:)) ?? store.requests
+    }
+
+    private var trimmed: String { words.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var isTooLong: Bool { trimmed.count > ConceptChangeRequest.textLimit }
+
+    /// Concept card titles by lowercased id, for drawing a card's link as
+    /// its name: read once when the popover opens, not on every keystroke.
+    @State private var titles: [String: String] = [:]
+
+    private func readTitles() {
+        var read: [String: String] = [:]
+        for artifact in vm.artifacts where artifact.isAnimation {
+            read[artifact.id.lowercased()] = artifact.title
+        }
+        titles = read
+    }
+
+    var body: some View {
+        let shown = shown
+        VStack(alignment: .leading, spacing: 10) {
+            TextField("What should change?", text: $words, axis: .vertical)
+                .lineLimit(2...8)
+                .textFieldStyle(.roundedBorder)
+                .focused($fieldFocused)
+                .accessibilityIdentifier("concept.request.field")
+            HStack(spacing: 8) {
+                about(titles: titles)
+                Spacer(minLength: 8)
+                if isTooLong {
+                    Text("\(trimmed.count - ConceptChangeRequest.textLimit) too long")
+                        .font(.caption)
+                        .foregroundStyle(.red)
+                        .textSelection(.disabled)
+                }
+                Button("Save", action: save)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(trimmed.isEmpty || isTooLong)
+                    .accessibilityIdentifier("concept.request.save")
+            }
+            if !shown.isEmpty {
+                Divider()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 12) {
+                        ForEach(shown) { request in
+                            ConceptRequestRow(request: request, titles: titles, ownCardID: cardID) {
+                                store.remove(request.id)
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 280)
+                .scrollBounceBehavior(.basedOnSize)
+            }
+        }
+        .padding(14)
+        .frame(width: 380)
+        // A card's name in a request opens that card in this window.
+        .environment(\.openURL, OpenURLAction { url in
+            guard let id = ConceptCardLink.cardID(from: url) else { return .systemAction }
+            NotificationCenter.default.post(name: .requestOpenStudioEntityLink, object: StudioEntityLink.doc(id))
+            return .handled
+        })
+        .onAppear {
+            readTitles()
+            store.reload()
+            fieldFocused = true
+        }
+    }
+
+    /// What the request being written is about, as a quiet line: the card it
+    /// is on, or the source whose cards are in view, which can be left out.
+    @ViewBuilder
+    private func about(titles: [String: String]) -> some View {
+        if let cardID {
+            Label(titles[cardID.lowercased()] ?? "This card", systemImage: ArtifactKind.animation.symbolName)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .textSelection(.disabled)
+            // The card's link, for pointing at it from another card's
+            // request or from a chat: one click, and no network.
+            Button {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(ConceptCardLink.address(cardID), forType: .string)
+                copiedLink = true
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(1.6))
+                    copiedLink = false
+                }
+            } label: {
+                Image(systemName: copiedLink ? "checkmark" : "link")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
+            .help(copiedLink ? "Copied" : "Copy a link to this card")
+            .accessibilityLabel("Copy Link")
+            .accessibilityIdentifier("concept.request.copyLink")
+        } else if let scope {
+            Toggle(isOn: $aboutScope) {
+                Text("The \(scope.cardIDs.count) card\(scope.cardIDs.count == 1 ? "" : "s") about \u{201C}\(scope.sourceTitle)\u{201D}")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+            .toggleStyle(.checkbox)
+            .controlSize(.small)
+        }
+    }
+
+    private func save() {
+        guard !trimmed.isEmpty, !isTooLong else { return }
+        let about: [String]
+        let sourceID: String?
+        if let cardID {
+            about = [cardID]
+            sourceID = nil
+        } else if let scope, aboutScope {
+            about = scope.cardIDs
+            sourceID = scope.sourceID
+        } else {
+            about = []
+            sourceID = nil
+        }
+        let known = titles
+        guard store.add(text: trimmed, about: about, sourceID: sourceID, isCard: { known[$0.lowercased()] != nil }) != nil
+        else { return }
+        words = ""
+    }
+}
+
+/// One request: the learner's words with each card link drawn as the card's
+/// name, the cards it was written on, and whether it waits or what was done.
+private struct ConceptRequestRow: View {
+    @Environment(StudioViewModel.self) private var vm
+    let request: ConceptChangeRequest
+    let titles: [String: String]
+    /// The card the popover is on, which the row does not name again.
+    let ownCardID: String?
+    let remove: () -> Void
+    @State private var isHovering = false
+
+    /// The cards the request was written on that its words do not link to.
+    private var attached: [String] {
+        let linked = Set(
+            ConceptCardLink.cardIDs(in: request.text, isCard: { titles[$0.lowercased()] != nil }).map { $0.lowercased() }
+        )
+        return request.cardIDs.filter { !linked.contains($0.lowercased()) && $0.lowercased() != ownCardID?.lowercased() }
+    }
+
+    private var words: AttributedString {
+        let markdown = request.markdown { titles[$0.lowercased()] }
+        return (try? AttributedString(
+            markdown: markdown,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        )) ?? AttributedString(request.text)
+    }
+
+    private var aboutLine: String? {
+        if let sourceID = request.sourceID {
+            let count = request.cardIDs.count
+            let name = vm.conceptSourceTitle(sourceID).map { " about \u{201C}\($0)\u{201D}" } ?? ""
+            return "The \(count) card\(count == 1 ? "" : "s")\(name)"
+        }
+        let names = attached.map { titles[$0.lowercased()] ?? "Missing card" }
+        return names.isEmpty ? nil : names.joined(separator: " \u{00B7} ")
+    }
+
+    private var status: String {
+        if let doneAt = request.doneAt {
+            return "Done \(Self.relative.localizedString(for: doneAt, relativeTo: Date()))"
+        }
+        return "Waiting \u{00B7} asked \(Self.relative.localizedString(for: request.at, relativeTo: Date()))"
+    }
+
+    private static let relative: RelativeDateTimeFormatter = {
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .short
+        return formatter
+    }()
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 8) {
+            Image(systemName: request.isPending ? "clock" : "checkmark.circle.fill")
+                .font(.system(size: 12))
+                .foregroundStyle(request.isPending ? Color.secondary : Color.green)
+                .frame(width: 16, height: 16)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(words)
+                    .font(.system(size: 12.5))
+                    .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let aboutLine {
+                    Text(aboutLine)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                        .textSelection(.disabled)
+                }
+                if let outcome = request.outcome {
+                    Text(outcome)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text(status)
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .textSelection(.disabled)
+            }
+            Button(action: remove) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary)
+                    .frame(width: 20, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
+            .opacity(isHovering ? 1 : 0)
+            .help(request.isPending ? "Take this request back" : "Remove")
+            .accessibilityLabel(request.isPending ? "Take this request back" : "Remove")
+        }
+        .onHover { isHovering = $0 }
+        .accessibilityIdentifier(request.isPending ? "concept.request.waiting" : "concept.request.done")
+    }
+}
 #endif

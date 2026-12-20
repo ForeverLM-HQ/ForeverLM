@@ -307,3 +307,251 @@ enum ConceptCardPoint {
         return !needle.isEmpty && ConceptLinkGraph.titleKey(pageText).contains(needle)
     }
 }
+
+// MARK: - A card's link
+
+/// The link that names one concept card to a person, to the chat and to an
+/// assistant reading a request (product owner, 2026-12-20: "i'll need a way
+/// to easily get a link for a concept card ... to easily point to those cards
+/// in chat; with some link or something"). It is the web form every library
+/// page already has, `https://foreverlm.com/open/site/<card id>`
+/// (`StudioEntityLink.webAddress`): a click opens the card in ForeverLM, a
+/// chat outside the app makes it clickable, and the id in it is the card's
+/// `animation_id`, which every site and animation tool takes as given. It is
+/// made from the id alone, so copying one needs no network.
+enum ConceptCardLink {
+    static let hosts: Set<String> = ["foreverlm.com", "www.foreverlm.com"]
+
+    /// The link Copy Link copies.
+    static func address(_ cardID: String) -> String {
+        "https://foreverlm.com/open/site/" + (cardID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cardID)
+    }
+
+    /// The card an address names, in any form a card is addressed by: the
+    /// link above, the app's own `foreverlm://doc/<id>`, the card's page
+    /// `foreverlm-site://<id>/…`, or its address on this Mac
+    /// `http://127.0.0.1:<port>/<id>/…`. Nil for any other address. Whether a
+    /// card of that id exists is the caller's to check, and for the last
+    /// form it has to be (`isLoose`).
+    static func cardID(from url: URL) -> String? {
+        guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        let parts = url.pathComponents.filter { $0 != "/" }
+        let raw: String?
+        switch scheme {
+        case "https" where hosts.contains(host):
+            guard parts.count == 3, parts[0] == "open", ["site", "doc"].contains(parts[1].lowercased()) else { return nil }
+            raw = parts[2]
+        case "foreverlm", "foreverlm-dev":
+            guard ["doc", "site"].contains(host) else { return nil }
+            raw = parts.first
+        case "foreverlm-site":
+            raw = host
+        case "http" where host == "127.0.0.1" || host == "localhost":
+            raw = parts.first
+        default:
+            return nil
+        }
+        let id = (raw?.removingPercentEncoding ?? raw)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return id.isEmpty ? nil : id
+    }
+
+    /// Whether an address names a card only if a card of that id exists: an
+    /// address on this Mac, which any local server's page has too.
+    static func isLoose(_ url: URL) -> Bool {
+        url.scheme?.lowercased() == "http"
+    }
+
+    /// An address in running text, up to the space, bracket or quote that
+    /// ends it.
+    private static let addressExpression = try? NSRegularExpression(
+        pattern: #"(?:https?|foreverlm(?:-dev)?(?:-site)?)://[^\s<>()\[\]"'`]+"#,
+        options: [.caseInsensitive]
+    )
+
+    /// Each address in `text` that names a card, with where it stands, in
+    /// order. The full stop or comma a sentence ends on is not part of it.
+    /// `loose` marks an address that names a card only if one of that id
+    /// exists.
+    static func mentions(in text: String) -> [(range: Range<String.Index>, cardID: String, loose: Bool)] {
+        guard let addressExpression else { return [] }
+        let whole = NSRange(text.startIndex..<text.endIndex, in: text)
+        return addressExpression.matches(in: text, range: whole).compactMap { match in
+            guard var range = Range(match.range, in: text) else { return nil }
+            while let last = text[range].last, ".,;:!?".contains(last) {
+                range = range.lowerBound..<text.index(before: range.upperBound)
+            }
+            guard let url = URL(string: String(text[range])), let id = cardID(from: url) else { return nil }
+            return (range, id, isLoose(url))
+        }
+    }
+
+    /// The cards `text` points at by link, each once, in the order named.
+    /// An address on this Mac counts only for an id `isCard` knows, and not
+    /// at all without it.
+    static func cardIDs(in text: String, isCard: ((String) -> Bool)? = nil) -> [String] {
+        var seen = Set<String>()
+        return mentions(in: text).compactMap { mention in
+            if mention.loose, isCard?(mention.cardID) != true { return nil }
+            return seen.insert(mention.cardID.lowercased()).inserted ? mention.cardID : nil
+        }
+    }
+}
+
+// MARK: - Changes asked for, to be made later
+
+/// A change the learner asked for while no assistant could take it: on a
+/// flight, going through their cards (product owner, 2026-12-20: "i imagine
+/// i'll be flying (offline mode); and reviewing some concept cards and then i
+/// might want to introduce some changes; e.g. i don't like the order of the
+/// concept cards related to this source ... then as soon as i have internet
+/// again; codex should be able to take that one"). It holds their words, the
+/// cards it is about and when it was said, and waits until an assistant
+/// connected to ForeverLM takes it (`get_explainer_digest`) and says what it
+/// did (`finish_concept_request`).
+///
+/// One synced account Setting per request (`concept.request.<id>`), so a
+/// request written on one device never overwrites one written on another.
+/// Writing one touches nothing but this device's own store.
+struct ConceptChangeRequest: Codable, Equatable, Identifiable, Sendable {
+    /// `req-` and eight hex digits.
+    var id: String
+    /// What the learner typed, as typed, links included.
+    var text: String
+    /// The cards it is about: the ones it was written on, then the ones its
+    /// text links to.
+    var cardIDs: [String]
+    /// The source whose cards it is about as a set (their order, a card
+    /// missing from them), when it was written on one source's cards.
+    var sourceID: String?
+    var at: Date
+    /// When an assistant finished it; nil while it waits.
+    var doneAt: Date?
+    /// What the assistant did, in its words.
+    var outcome: String?
+
+    var isPending: Bool { doneAt == nil }
+
+    /// The longest request kept. A longer one is refused, never cut.
+    static let textLimit = 4_000
+    static let outcomeLimit = 600
+    /// Finished requests kept for the learner to read; older ones go.
+    static let finishedKept = 20
+
+    enum CodingKeys: String, CodingKey {
+        case id, text, cardIDs = "cards", sourceID = "source", at, doneAt = "done_at", outcome
+    }
+
+    static func newID() -> String {
+        "req-" + UUID().uuidString.replacingOccurrences(of: "-", with: "").prefix(8).lowercased()
+    }
+
+    /// A request as written: the words trimmed, and the cards it was written
+    /// on joined by the cards its words link to, each once (`isCard` says
+    /// which ids are cards, for a link that is an address on this Mac). Nil
+    /// with no words, and for words past `textLimit`.
+    static func made(
+        text raw: String,
+        about attached: [String] = [],
+        sourceID: String? = nil,
+        isCard: ((String) -> Bool)? = nil,
+        at now: Date = Date(),
+        id: String = newID()
+    ) -> ConceptChangeRequest? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, text.count <= textLimit else { return nil }
+        var seen = Set<String>()
+        let cards = (attached + ConceptCardLink.cardIDs(in: text, isCard: isCard))
+            .filter { seen.insert($0.lowercased()).inserted }
+        return ConceptChangeRequest(id: id, text: text, cardIDs: cards, sourceID: sourceID, at: now, doneAt: nil, outcome: nil)
+    }
+
+    /// The request finished, with what was done; an outcome past
+    /// `outcomeLimit` is cut, since it is the assistant's summary.
+    func finished(outcome raw: String?, at now: Date = Date()) -> ConceptChangeRequest {
+        var copy = self
+        copy.doneAt = now
+        let words = raw?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        copy.outcome = words.isEmpty ? nil
+            : (words.count > Self.outcomeLimit ? String(words.prefix(Self.outcomeLimit - 1)) + "\u{2026}" : words)
+        return copy
+    }
+
+    // The stored row: JSON text, dates as whole seconds since 1970.
+
+    init(id: String, text: String, cardIDs: [String], sourceID: String?, at: Date, doneAt: Date?, outcome: String?) {
+        self.id = id
+        self.text = text
+        self.cardIDs = cardIDs
+        self.sourceID = sourceID
+        self.at = at
+        self.doneAt = doneAt
+        self.outcome = outcome
+    }
+
+    /// The request a stored row holds; nil for a row that is not one.
+    init?(id: String, storedValue: Any?) {
+        guard let text = storedValue as? String, let data = text.data(using: .utf8) else { return nil }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .secondsSince1970
+        guard var request = try? decoder.decode(ConceptChangeRequest.self, from: data) else { return nil }
+        request.id = id
+        self = request
+    }
+
+    var storedValue: String? {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            var container = encoder.singleValueContainer()
+            try container.encode(Int(date.timeIntervalSince1970.rounded()))
+        }
+        encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+        return (try? encoder.encode(self)).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// The requests as the learner reads them: the waiting ones first, the
+    /// newest at the top, then the finished ones, the latest finished first.
+    static func listed(_ requests: [ConceptChangeRequest]) -> [ConceptChangeRequest] {
+        let waiting = requests.filter(\.isPending).sorted { ($0.at, $0.id) > ($1.at, $1.id) }
+        let finished = requests.filter { !$0.isPending }
+            .sorted { ($0.doneAt ?? $0.at, $0.id) > ($1.doneAt ?? $1.at, $1.id) }
+        return waiting + finished
+    }
+
+    /// The waiting requests in the order to take them: the oldest first.
+    static func queue(_ requests: [ConceptChangeRequest]) -> [ConceptChangeRequest] {
+        requests.filter(\.isPending).sorted { ($0.at, $0.id) < ($1.at, $1.id) }
+    }
+
+    /// The finished requests past the `finishedKept` latest: the rows to drop.
+    static func outdated(_ requests: [ConceptChangeRequest]) -> [ConceptChangeRequest] {
+        Array(listed(requests).filter { !$0.isPending }.dropFirst(finishedKept))
+    }
+
+    /// The request's words with each card link it holds drawn as the card's
+    /// title (DESIGN.md: an app address is never shown as text), as inline
+    /// Markdown. `title` gives a card's name by id, nil for a card that is
+    /// gone, which reads "Missing card". An address on this Mac that names
+    /// no card is some other page, and stays as written.
+    func markdown(title: (String) -> String?) -> String {
+        var result = ""
+        var cursor = text.startIndex
+        for mention in ConceptCardLink.mentions(in: text) {
+            let name = title(mention.cardID)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            if mention.loose, name.isEmpty { continue }
+            result += Self.escaped(String(text[cursor..<mention.range.lowerBound]))
+            result += "[\(Self.escaped(name.isEmpty ? "Missing card" : name))](\(ConceptCardLink.address(mention.cardID)))"
+            cursor = mention.range.upperBound
+        }
+        return result + Self.escaped(String(text[cursor...]))
+    }
+
+    /// Plain words as inline Markdown reads them: nothing in them is markup.
+    private static func escaped(_ plain: String) -> String {
+        var out = ""
+        for character in plain {
+            if "\\`*_[]<>~".contains(character) { out.append("\\") }
+            out.append(character)
+        }
+        return out
+    }
+}

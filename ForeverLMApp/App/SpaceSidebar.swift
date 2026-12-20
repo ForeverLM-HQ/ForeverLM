@@ -1441,6 +1441,12 @@ struct SpacePageRowMenuItems: View {
 /// "fix this site: <link>" reaches it (product owner, 2026-12-11: "i have a
 /// site here in foreverlm; i want to open it in codex and paste a link in the
 /// in-app browser").
+///
+/// A concept card's link is the one that names it anywhere, not only on this
+/// Mac: `https://foreverlm.com/open/site/<id>` (`ConceptCardLink`), which
+/// opens the card in ForeverLM when clicked and names it to a chat or an
+/// assistant when pasted, on any device (product owner, 2026-12-20: "i'll
+/// need a way to easily get a link for a concept card").
 struct LibrarySiteCopyLinkItem: View {
     @Environment(StudioViewModel.self) private var vm
     let artifact: ArtifactRecord
@@ -1452,11 +1458,16 @@ struct LibrarySiteCopyLinkItem: View {
     var body: some View {
         if let siteID = LinkedPage.localSiteID(fromURLString: artifact.linkedURL) {
             Button("Copy Link", systemImage: "link") {
+                let link = artifact.isAnimation
+                    ? ConceptCardLink.address(artifact.id)
+                    : LocalSiteWebAddress.url(artifactID: siteID).absoluteString
                 NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(LocalSiteWebAddress.url(artifactID: siteID).absoluteString, forType: .string)
+                NSPasteboard.general.setString(link, forType: .string)
                 vm.showToast("Link copied")
             }
-            .help("This site's address on this Mac: paste it into a browser such as Codex's or ChatGPT's to open it, or into a chat connected to ForeverLM to change it")
+            .help(artifact.isAnimation
+                  ? "A link to this card: paste it into a chat or a request to point at it, or click it to open the card"
+                  : "This site's address on this Mac: paste it into a browser such as Codex's or ChatGPT's to open it, or into a chat connected to ForeverLM to change it")
         }
     }
 }

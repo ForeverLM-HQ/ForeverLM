@@ -225,4 +225,121 @@ struct ConceptOrderTests {
         #expect(!ConceptCardPoint.isSaid("Protons turn the rotor.", byPageText: "ATP synthase"))
         #expect(!ConceptCardPoint.isSaid("", byPageText: "ATP synthase"))
     }
+
+    // MARK: A card's link, and changes asked for later
+
+    @Test("A card's link is made from its id and read back in every form a card is addressed by")
+    func cardLinkRoundTrip() throws {
+        let link = ConceptCardLink.address("A1B2-c3")
+        #expect(link == "https://foreverlm.com/open/site/A1B2-c3")
+        #expect(ConceptCardLink.cardID(from: try #require(URL(string: link))) == "A1B2-c3")
+        // The link is the one every library page has, so the app opens it.
+        #expect(link == StudioEntityLink.webAddress(kind: "site", id: "A1B2-c3"))
+
+        func id(_ address: String) -> String? { URL(string: address).flatMap(ConceptCardLink.cardID(from:)) }
+        #expect(id("https://www.foreverlm.com/open/doc/abc") == "abc")
+        #expect(id("foreverlm://doc/abc") == "abc")
+        #expect(id("foreverlm-dev://site/abc") == "abc")
+        #expect(id("foreverlm-site://abc/index.html") == "abc")
+        #expect(id("http://127.0.0.1:8765/abc/") == "abc")
+        // A source's link, another site's page and a bare open page name no card.
+        #expect(id("https://foreverlm.com/open/source/abc") == nil)
+        #expect(id("https://example.com/open/site/abc") == nil)
+        #expect(id("https://foreverlm.com/open/site") == nil)
+        #expect(id("foreverlm://source/abc") == nil)
+    }
+
+    @Test("Links in a sentence name their cards once each, without the sentence's punctuation")
+    func cardLinksInText() {
+        let text = """
+        Swap https://foreverlm.com/open/site/one, and (https://foreverlm.com/open/site/two). \
+        Then foreverlm://doc/ONE again, see https://example.com/x and http://127.0.0.1:3000/three/.
+        """
+        #expect(ConceptCardLink.cardIDs(in: text) == ["one", "two"])
+        // An address on this Mac names a card only when a card of that id exists.
+        #expect(ConceptCardLink.cardIDs(in: text, isCard: { $0 == "three" }) == ["one", "two", "three"])
+        let mentions = ConceptCardLink.mentions(in: text)
+        #expect(mentions.map(\.cardID) == ["one", "two", "ONE", "three"])
+        #expect(String(text[mentions[0].range]) == "https://foreverlm.com/open/site/one")
+        #expect(String(text[mentions[1].range]) == "https://foreverlm.com/open/site/two")
+        #expect(mentions.map(\.loose) == [false, false, false, true])
+    }
+
+    @Test("A request keeps the learner's words, the cards it was written on and the cards it links to")
+    func requestAsWritten() throws {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let request = try #require(ConceptChangeRequest.made(
+            text: "  Put https://foreverlm.com/open/site/two before this one.  ",
+            about: ["one", "TWO"],
+            sourceID: "src",
+            at: at,
+            id: "req-0000abcd"
+        ))
+        #expect(request.text == "Put https://foreverlm.com/open/site/two before this one.")
+        #expect(request.cardIDs == ["one", "TWO"])
+        #expect(request.sourceID == "src")
+        #expect(request.isPending)
+        #expect(ConceptChangeRequest.newID().hasPrefix("req-"))
+        #expect(ConceptChangeRequest.newID().count == 12)
+
+        // No words is no request, and words past the limit are refused, never cut.
+        #expect(ConceptChangeRequest.made(text: " \n ") == nil)
+        #expect(ConceptChangeRequest.made(text: String(repeating: "a", count: ConceptChangeRequest.textLimit)) != nil)
+        #expect(ConceptChangeRequest.made(text: String(repeating: "a", count: ConceptChangeRequest.textLimit + 1)) == nil)
+    }
+
+    @Test("A request survives its stored row, waiting and finished")
+    func requestStoredRoundTrip() throws {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let waiting = try #require(ConceptChangeRequest.made(text: "Fix the arrow", about: ["one"], at: at, id: "req-1"))
+        let stored = try #require(waiting.storedValue)
+        #expect(stored == #"{"at":1800000000,"cards":["one"],"id":"req-1","text":"Fix the arrow"}"#)
+        #expect(ConceptChangeRequest(id: "req-1", storedValue: stored) == waiting)
+        // The row's key is the id, whatever the value says.
+        #expect(ConceptChangeRequest(id: "req-9", storedValue: stored)?.id == "req-9")
+
+        let done = waiting.finished(outcome: "  Redrew the arrow.  ", at: at.addingTimeInterval(60))
+        #expect(!done.isPending)
+        #expect(done.outcome == "Redrew the arrow.")
+        let doneStored = try #require(done.storedValue)
+        #expect(ConceptChangeRequest(id: "req-1", storedValue: doneStored) == done)
+        #expect(waiting.finished(outcome: " ").outcome == nil)
+        let long = waiting.finished(outcome: String(repeating: "b", count: ConceptChangeRequest.outcomeLimit + 50))
+        #expect(long.outcome?.count == ConceptChangeRequest.outcomeLimit)
+
+        #expect(ConceptChangeRequest(id: "req-1", storedValue: nil) == nil)
+        #expect(ConceptChangeRequest(id: "req-1", storedValue: "not json") == nil)
+        #expect(ConceptChangeRequest(id: "req-1", storedValue: 4) == nil)
+    }
+
+    @Test("Waiting requests lead the list newest first, are taken oldest first, and old finished ones go")
+    func requestOrder() throws {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        func request(_ number: Int, done: Bool = false) throws -> ConceptChangeRequest {
+            let made = try #require(ConceptChangeRequest.made(
+                text: "Change \(number)", at: start.addingTimeInterval(Double(number)), id: "req-\(number)"
+            ))
+            return done ? made.finished(outcome: "Did \(number)", at: start.addingTimeInterval(Double(1_000 + number))) : made
+        }
+        let mixed = [try request(1), try request(2, done: true), try request(3), try request(4, done: true)]
+        #expect(ConceptChangeRequest.listed(mixed).map(\.id) == ["req-3", "req-1", "req-4", "req-2"])
+        #expect(ConceptChangeRequest.queue(mixed).map(\.id) == ["req-1", "req-3"])
+        #expect(ConceptChangeRequest.outdated(mixed).isEmpty)
+
+        let many = try (1...(ConceptChangeRequest.finishedKept + 2)).map { try request($0, done: true) } + [try request(99)]
+        #expect(ConceptChangeRequest.outdated(many).map(\.id) == ["req-2", "req-1"])
+    }
+
+    @Test("A request's card links are drawn as the cards' names, and its other words are not markup")
+    func requestMarkdown() throws {
+        let request = try #require(ConceptChangeRequest.made(
+            text: "Move https://foreverlm.com/open/site/one after foreverlm://doc/gone. *Not* [markup], see http://localhost:3000/docs/"
+        ))
+        let markdown = request.markdown { $0 == "one" ? "Rotor [F0]" : nil }
+        #expect(markdown == """
+        Move [Rotor \\[F0\\]](https://foreverlm.com/open/site/one) after [Missing card](https://foreverlm.com/open/site/gone). \
+        \\*Not\\* \\[markup\\], see http://localhost:3000/docs/
+        """)
+        #expect(request.cardIDs == ["one", "gone"])
+    }
 }

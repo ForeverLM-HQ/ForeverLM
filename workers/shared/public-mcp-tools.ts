@@ -551,6 +551,9 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // preferences, written there.
   "get_explainer_digest",
   "rate_explainer",
+  // A change the learner asked for on their concept cards is a synced
+  // preference row the Mac reads and closes.
+  "finish_concept_request",
   // A source's cards to check live in its private draft deck, a Markdown body
   // in the Mac's library the hosted account cannot write, and what the learner
   // kept or skipped is the app's own synced preference row; a kept card is a

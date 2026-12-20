@@ -162,6 +162,13 @@ extension Prefs {
         /// never rides on the site's record; one row per site, merged figure by
         /// figure (the later review wins).
         static let siteRecall = AccountFamily<String, Any?>(prefix: "site.recall.", coding: .any)
+        /// `concept.request.<requestID>` — a change the learner asked for on
+        /// their concept cards, to be made later by an assistant connected to
+        /// ForeverLM (`ConceptChangeRequest`), as JSON `{id, text, cards,
+        /// source, at, done_at, outcome}`. One row per request, so a request
+        /// written on one device never overwrites one written on another;
+        /// what the learner asked follows the account.
+        static let conceptRequest = AccountFamily<String, Any?>(prefix: "concept.request.", coding: .any)
         /// `site.folder.<artifactID>` — the folder on this Mac a Site was last
         /// added or updated from (Add Site from Folder…, or `save_site` with a
         /// folder), so Update from Folder can read it again without asking. A
@@ -228,6 +235,7 @@ extension Prefs {
             spaceListItem.erased,
             pdfRotations.erased,
             siteRecall.erased,
+            conceptRequest.erased,
             siteFolder.erased,
             movableOverlay.erased,
             screenRecordMode.erased,

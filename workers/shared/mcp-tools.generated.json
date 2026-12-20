@@ -3479,6 +3479,28 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Mark a change the learner asked for on their concept cards as made. The learner leaves these requests in ForeverLM while no assistant can take them, often offline: their words, the cards they are about, each named by its link (https://foreverlm.com/open/site/<animation_id>). get_explainer_digest lists the ones that wait under change_requests. Make the change first, with edit_site_file or save_animation and the learner's words as change_note, then call this with the request_id and one or two sentences on what you changed; the learner reads that beside their request, which then shows as done. Finish only a request you made: one you cannot make stays waiting, and you tell the learner why. Returns the request and how many still wait.",
+    "inputSchema" : {
+      "properties" : {
+        "outcome" : {
+          "description" : "What you changed, in one or two plain sentences (at most 600 characters).",
+          "type" : "string"
+        },
+        "request" : {
+          "description" : "The request_id from get_explainer_digest's change_requests.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "request",
+        "outcome"
+      ],
+      "type" : "object"
+    },
+    "name" : "finish_concept_request",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Fly the learner's Canvas to cards or a region and ring them for a moment, or select them, so what you are talking about is on screen. Moves the view only, never a card. Opens the Canvas beside the chat if it is not showing.",
     "inputSchema" : {
       "properties" : {
@@ -4505,7 +4527,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "The daily visual explainers, for an assistant that makes them on its own model and the learner's own plan (a scheduled Codex task, say) rather than ForeverLM's AI: `instructions` (how to read, plan, draw and save each one, and how to keep the learner's taste; follow them), `taste` (how the learner likes visual explainers, in short lines kept from their feedback; follow it above all), `sources` (what came into the library since the start of the day `days` before today, newest first, each with its source_id, title, source_type, added_at, open_url, the explainers already made for it with the learner's thumb on each, and needs_explainer), `to_make` (how many still need one), `feedback` (the learner's thumbs, notes and asked-for changes on earlier explainers, newest first, each folded or not into the taste yet) and `unfolded_feedback` (how many are not). Explainers are saved with save_animation and show in Prof's morning, where the learner rates them. Reads only.",
+    "description" : "The daily visual explainers, for an assistant that makes them on its own model and the learner's own plan (a scheduled Codex task, say) rather than ForeverLM's AI: `instructions` (how to read, plan, draw and save each one, and how to keep the learner's taste; follow them), `taste` (how the learner likes visual explainers, in short lines kept from their feedback; follow it above all), `sources` (what came into the library since the start of the day `days` before today, newest first, each with its source_id, title, source_type, added_at, open_url, the explainers already made for it with the learner's thumb on each, and needs_explainer), `to_make` (how many still need one), `feedback` (the learner's thumbs, notes and asked-for changes on earlier explainers, newest first, each folded or not into the taste yet) and `unfolded_feedback` (how many are not), and `change_requests` (changes the learner asked for on their concept cards while no assistant could take them, often offline, the oldest first: each with its request_id, their words, the cards it is about and, when it is about one source's cards, that source with its cards in order; `waiting_requests` counts them; make each and close it with finish_concept_request). Call it too when the learner says to take or do their concept card requests. Explainers are saved with save_animation and show in Prof's morning, where the learner rates them. Reads only.",
     "inputSchema" : {
       "properties" : {
         "days" : {

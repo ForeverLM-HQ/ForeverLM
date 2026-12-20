@@ -210,6 +210,11 @@ extension MCPToolRegistry {
                 note: arguments["note"] as? String,
                 change: arguments["change"] as? String
             )
+        case "finish_concept_request":
+            return try await store.finishConceptRequest(
+                request: arguments["request"] as? String ?? "",
+                outcome: arguments["outcome"] as? String
+            )
         case "set_memory_review_settings":
             return try await store.setMemoryReviewSettings(
                 budgetMinutes: arguments["budget_minutes"] as? Int,

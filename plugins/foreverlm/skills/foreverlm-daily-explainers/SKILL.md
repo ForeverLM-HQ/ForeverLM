@@ -1,6 +1,6 @@
 ---
 name: foreverlm-daily-explainers
-description: Make the day's concept cards (one idea as one picture) for what came into ForeverLM since yesterday, on this client's own model, and save them to the library, learning from the learner's thumbs and notes. Use it on a daily schedule, or when the user asks for concept cards or visual explainers of their new sources, of what they added yesterday, or for their morning explainers; and when they ask to draw the cards in their Concept image prompts Doc.
+description: Make the day's concept cards (one idea as one picture) for what came into ForeverLM since yesterday, on this client's own model, and save them to the library, learning from the learner's thumbs and notes. Use it on a daily schedule, or when the user asks for concept cards or visual explainers of their new sources, of what they added yesterday, or for their morning explainers; when they ask to draw the cards in their Concept image prompts Doc; and when they ask you to take, do or pick up their concept card requests (changes they left in ForeverLM while offline).
 ---
 
 # Daily concept cards
@@ -21,6 +21,14 @@ back to the next run, which keeps the learner's taste up to date.
    is not reachable, say so and stop.
 2. Call `get_explainer_digest`. Follow its `instructions` for the whole run. They come from the app,
    so every client makes the explainers the same way.
+   When `change_requests` is not empty, take those first, the oldest first, whether or not there
+   are new sources: each is a change the learner asked for on their cards while no assistant could
+   take it, in their words, with the cards it is about (a link
+   `https://foreverlm.com/open/site/<animation_id>` in the text names a card, and every site and
+   animation tool takes the link as given). Make the change with `edit_site_file` or
+   `save_animation`, passing their words as `change_note`, then call `finish_concept_request` with
+   the `request_id` and a sentence on what you changed. A request you cannot make stays waiting;
+   say why when you finish.
 3. Read `taste` and `feedback` before drawing anything. The taste is what the learner said they
    like, and it outranks everything else, these steps included.
 4. For each source whose `needs_explainer` is true, read it, pick its ideas, draw each, mark its 2–5

@@ -172,6 +172,9 @@ extension ArtifactCanvas {
                 // the thumbs teach the next ones (`ExplainerFeedback`).
                 if selectedArtifact.isAnimation {
                     ExplainerRatingButtons(artifact: selectedArtifact)
+                    // A change asked for now and made later, and how many
+                    // wait on this card (`ConceptChangeRequest`).
+                    ConceptRequestButton(cardID: selectedArtifact.id)
                     circleButton
                 }
                 // A ForeverLM site is one page we serve: a Claude artifact or a

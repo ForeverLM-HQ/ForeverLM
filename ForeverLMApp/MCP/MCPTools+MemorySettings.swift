@@ -323,8 +323,11 @@ extension MCPDataStore {
                 "folded": entry.isFolded,
             ]
         }
+        let requests = conceptRequestEntries(studio: studio)
         return [
             "instructions": ExplainerDigest.instructions,
+            "change_requests": requests,
+            "waiting_requests": requests.count,
             "taste": ExplainerTaste.current,
             "window": [
                 "since": receiptFormatter.string(from: ExplainerDigest.windowStart(now: now, days: days)),
@@ -382,6 +385,86 @@ extension MCPDataStore {
             "title": artifact.title,
             "rating": standing?.rawValue ?? NSNull(),
             "message": "Recorded. The next get_explainer_digest hands it over with the rest of the feedback, to be folded into explainer_taste.",
+        ] as [String: Any])
+    }
+
+    /// The changes the learner asked for that still wait
+    /// (`ConceptChangeRequest`), the oldest first, each with their words and
+    /// the cards it is about as an assistant needs them: the card's id, its
+    /// name, its link and the sources it explains. A request written on one
+    /// source's cards also carries that source and its cards in the order
+    /// they are listed now.
+    @MainActor
+    static func conceptRequestEntries(studio: StudioViewModel) -> [[String: Any]] {
+        let store = ConceptRequestStore.shared
+        store.reload()
+        let waiting = ConceptChangeRequest.queue(store.requests)
+        guard !waiting.isEmpty else { return [] }
+        var cards: [String: ArtifactRecord] = [:]
+        for artifact in studio.artifacts where artifact.isAnimation && artifact.teamID == nil {
+            cards[artifact.id.lowercased()] = artifact
+        }
+        func entry(_ card: ArtifactRecord) -> [String: Any] {
+            [
+                "animation_id": card.id,
+                "title": card.title,
+                "open_url": ConceptCardLink.address(card.id),
+                "sources": card.sourceIDs.map { id -> [String: Any] in
+                    ["source_id": id, "title": studio.conceptSourceTitle(id) ?? NSNull()]
+                },
+            ]
+        }
+        let refs = ConceptReview.refs(in: studio.artifacts)
+        return waiting.map { request -> [String: Any] in
+            var row: [String: Any] = [
+                "request_id": request.id,
+                "text": request.text,
+                "asked_at": receiptFormatter.string(from: request.at),
+                "cards": request.cardIDs.compactMap { cards[$0.lowercased()].map(entry) },
+            ]
+            let missing = request.cardIDs.filter { cards[$0.lowercased()] == nil }
+            if !missing.isEmpty { row["missing_cards"] = missing }
+            if let sourceID = request.sourceID {
+                row["source"] = [
+                    "source_id": sourceID,
+                    "title": studio.conceptSourceTitle(sourceID) ?? NSNull(),
+                    "cards_in_order": ConceptOrder.sequence(about: sourceID, in: refs).map { ref -> [String: Any] in
+                        ["animation_id": ref.id, "title": ref.title]
+                    },
+                ] as [String: Any]
+            }
+            return row
+        }
+    }
+
+    /// `finish_concept_request`: a request the learner left is done, with
+    /// what was done in a sentence. The learner reads it where they wrote
+    /// the request.
+    func finishConceptRequest(request rawID: String, outcome rawOutcome: String?) async throws -> String {
+        guard let id = Self.trimmedOrNil(rawID) else {
+            throw MCPError.invalidInput("Pass request: the request_id from get_explainer_digest's change_requests.")
+        }
+        guard let outcome = Self.trimmedOrNil(rawOutcome) else {
+            throw MCPError.invalidInput("Pass outcome: one or two sentences on what you changed, which the learner reads beside their request.")
+        }
+        let result: (finished: ConceptChangeRequest?, wasWaiting: Bool, waiting: Int) = await MainActor.run {
+            let store = ConceptRequestStore.shared
+            store.reload()
+            let wasWaiting = store.requests.first { $0.id == id }?.isPending ?? false
+            let finished = store.finish(id, outcome: outcome)
+            return (finished, wasWaiting, store.waiting.count)
+        }
+        guard let finished = result.finished else {
+            throw MCPError.invalidInput("No request of the learner's is named \(id). get_explainer_digest lists the ones that wait under change_requests.")
+        }
+        await PreferenceStore.flushPendingWrites()
+        return try jsonString([
+            "finished": true,
+            "request_id": finished.id,
+            "text": finished.text,
+            "outcome": finished.outcome ?? NSNull(),
+            "already_finished": !result.wasWaiting,
+            "waiting_requests": result.waiting,
         ] as [String: Any])
     }
 

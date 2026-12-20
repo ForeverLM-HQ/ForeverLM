@@ -1419,11 +1419,25 @@ struct SpaceBrowseView: View {
                 }
                 if destination == .animations {
                     conceptSourcePill
+                    // The changes asked for on these cards, and a way to
+                    // ask for one about the source in view.
+                    ConceptRequestButton(scope: { conceptRequestScope }, style: .pill)
                 }
             }
         }
         .scrollBounceBehavior(.basedOnSize)
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    /// What a request written here is about while Concepts shows one
+    /// source's cards: that source and its cards, in the order they explain
+    /// it. Nil while every source's cards are listed. Read when the request
+    /// popover opens, not while the list draws.
+    private var conceptRequestScope: ConceptRequestScope? {
+        guard let sourceID = effectiveConceptSource,
+              let title = conceptSourceChoices.first(where: { $0.id == sourceID })?.title else { return nil }
+        let cards = ConceptOrder.sequence(about: sourceID, in: ConceptReview.refs(in: vm.artifacts))
+        return ConceptRequestScope(sourceID: sourceID, sourceTitle: title, cardIDs: cards.map(\.id))
     }
 
     /// Concepts' source filter, beside its scopes: Source while every card
@@ -2312,6 +2326,11 @@ struct ConceptReviewSheet: View {
                         .truncationMode(.tail)
                 }
                 Spacer()
+                // A change to the card in view, asked for without leaving
+                // the pass.
+                if let card = current {
+                    ConceptRequestButton(cardID: card.id)
+                }
                 Text(progress)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
