@@ -104,16 +104,54 @@ enum MobileSpaceReadModel {
         var lists = SpaceLists()
         var goals: [MobileSpaceGoal] = []
         var libraryItems: [MobileSpaceLibraryItem] = []
+        /// The names of the sources concept cards are about, by source id: what Concepts' source
+        /// filter and a card's row show. Only those, not the library's.
+        var conceptSourceTitles: [String: String] = [:]
+        /// The order chosen for a source's concept cards, by source (`ConceptOrder.Chosen`): what the
+        /// Mac's drag or an assistant's `reorder_concept_cards` wrote.
+        var conceptOrder: ConceptOrder.Chosen = [:]
     }
 
     static func snapshot(in replica: MobileReplica) throws -> Snapshot {
         let structure = try MobileProjection.notebookStructure(in: replica)
-        return Snapshot(pages: try pages(in: replica, spaces: structure.spaces, notebookIDs: Set(structure.notebooks.map(\.notebookID))),
+        let pages = try pages(in: replica, spaces: structure.spaces, notebookIDs: Set(structure.notebooks.map(\.notebookID)))
+        return Snapshot(pages: pages,
                         organization: try organization(in: replica.connection),
                         teams: teams(in: structure.spaces),
                         lists: try lists(in: replica.connection),
                         goals: try goals(in: replica.connection),
-                        libraryItems: try libraryItems(in: replica.connection, structure: structure))
+                        libraryItems: try libraryItems(in: replica.connection, structure: structure),
+                        conceptSourceTitles: try conceptSourceTitles(for: pages, in: replica.connection),
+                        conceptOrder: try conceptOrder(in: replica.connection))
+    }
+
+    /// The chosen orders of concept cards, from the account's `concept.order.<source id>` Settings.
+    static func conceptOrder(in connection: SQLiteConnection) throws -> ConceptOrder.Chosen {
+        let prefix = Prefs.Families.conceptOrder.prefix
+        let settings = try MobileProjection.settings(withPrefixes: [prefix], in: connection)
+        var rows: [String: Any?] = [:]
+        for (key, value) in settings { rows[String(key.dropFirst(prefix.count))] = MobileSettingValue.plist(value) }
+        return ConceptOrder.chosen(rows: rows)
+    }
+
+    /// The name of every source a concept card in `pages` is about, by its id. A source held in
+    /// several zones is named by the library's copy first.
+    static func conceptSourceTitles(for pages: [MobileSpacePage], in connection: SQLiteConnection) throws -> [String: String] {
+        let ids = Set(pages.filter(MobileSpaceListing.isConceptCard).flatMap(\.sourceIDs)).sorted()
+        var titles: [String: String] = [:]
+        // SQLite's default limit on bound values is far above this, but a library of cards grows.
+        let chunk = 500
+        for start in stride(from: 0, to: ids.count, by: chunk) {
+            let part = Array(ids[start..<min(start + chunk, ids.count)])
+            try connection.query("""
+                SELECT id, title FROM m_sources WHERE id IN (\(Array(repeating: "?", count: part.count).joined(separator: ", ")))
+                ORDER BY CASE zone_key WHEN ? THEN 0 ELSE 1 END, zone_key
+            """, part.map { .text($0) } + [.text(libraryKey)]) { row in
+                guard let id = row.text(0), let title = row.text(1), !title.isEmpty, titles[id] == nil else { return }
+                titles[id] = title
+            }
+        }
+        return titles
     }
 
     /// The teams this phone holds, by name: the spaces whose root is a team's or a family's (§2.4, the Mac's
@@ -161,7 +199,8 @@ enum MobileSpaceReadModel {
         let wanted = ids.map { $0.sorted() }
         func placeholders(_ count: Int) -> String { Array(repeating: "?", count: count).joined(separator: ", ") }
         try connection.query("""
-            SELECT id, zone_key, kind, title, notebook_id, status, created_at, edited_at, linked_json, linked_url, body_hash, is_draft
+            SELECT id, zone_key, kind, title, notebook_id, status, created_at, edited_at, linked_json, linked_url, body_hash, is_draft,
+                   source_ids_json
             FROM m_artifacts WHERE zone_key IN (\(placeholders(keys.count)))\(wanted.map { " AND id IN (\(placeholders($0.count)))" } ?? "")
             ORDER BY CASE zone_key WHEN ? THEN 0 ELSE 1 END, zone_key, id
         """, keys.map { .text($0) } + (wanted ?? []).map { .text($0) } + [.text(libraryKey)]) { row in
@@ -183,7 +222,8 @@ enum MobileSpaceReadModel {
             let created = MobileReadModels.date(row.integer(6))
             let edited = MobileReadModels.date(row.integer(7))
             pages.append(MobileSpacePage(
-                id: id, title: row.text(3) ?? "", kind: kind, notebookID: home, linkedNotebookIDs: linked, teamID: teamID,
+                id: id, title: row.text(3) ?? "", kind: kind, notebookID: home, linkedNotebookIDs: linked,
+                sourceIDs: MobileReadModels.members(row.text(12)), teamID: teamID,
                 isDraft: row.integer(11) == 1, isTrashed: trashed, isHidden: marks.isHidden("art", id),
                 createdAt: created ?? edited ?? .distantPast, editedAt: edited ?? created ?? .distantPast, bodyRevision: row.text(10),
                 linkedURL: linkedURL, isDailyNote: teamID == nil && DailyNote.isDailyNoteID(id),

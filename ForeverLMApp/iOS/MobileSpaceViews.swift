@@ -317,6 +317,9 @@ struct MobileSpacePlaceList: View {
     @State private var query = ""
     @State private var makesIdeaList = false
     @State private var conceptReview: ConceptReview?
+    /// Concepts narrowed to the cards about one source, by its id; nil lists every card.
+    @State private var conceptSource: String?
+    @State private var picksConceptSource = false
     /// Which pages show their subpages: this device's, as the Mac's `space.pagesExpanded` is.
     @AppStorage(Prefs.Mobile.spacePagesExpanded) private var expandedRaw
     @AppStorage(Prefs.Mobile.spaceSort, default: MobileSpaceSort.standard.rawValue) private var sortRaw
@@ -347,8 +350,27 @@ struct MobileSpacePlaceList: View {
         }
     }
 
+    /// The sources Concepts' filter offers: those some card is about and this phone has a name for.
+    private var conceptSources: [MobileSpaceListing.ConceptSource] {
+        place == .animations ? MobileSpaceListing.conceptSources(of: store.pages, titles: store.conceptSourceTitles) : []
+    }
+
+    /// The source Concepts is narrowed to, while some card is still about it.
+    private var shownConceptSource: MobileSpaceListing.ConceptSource? {
+        guard let conceptSource else { return nil }
+        return conceptSources.first { $0.id == conceptSource }
+    }
+
+    /// What the list shows: the place's pages that pass the search, in order; in Concepts, a source's
+    /// cards together and in the order they explain it, or the one source's cards alone.
+    private var shownPages: [MobileSpacePage] {
+        MobileSpaceListing.pages(in: place, from: store.pages, organization: store.organization, query: query, sort: sort,
+                                 conceptSource: shownConceptSource?.id, conceptOrder: store.conceptOrder)
+    }
+
     var body: some View {
-        let shown = MobileSpaceListing.pages(in: place, from: store.pages, organization: store.organization, query: query, sort: sort)
+        let shown = shownPages
+        let source = shownConceptSource
         let nests = MobileSpaceListing.nests(place, query: query, organization: store.organization)
         let entries = MobileSpaceListing.entries(shown, nests: nests, organization: store.organization,
                                                  expanded: MobileSpaceExpansion.ids(expandedRaw))
@@ -357,8 +379,11 @@ struct MobileSpacePlaceList: View {
         let ideas = ideaLists
         let items = libraryItems
         List(selection: selection) {
+            if let source {
+                MobileConceptSourceRow(source: source, change: { picksConceptSource = true }, clear: { conceptSource = nil })
+            }
             ForEach(entries) { entry in
-                row(entry, reservesDisclosure: reservesDisclosure)
+                row(entry, reservesDisclosure: reservesDisclosure, conceptSource: source)
             }
             ForEach(ideas) { MobileSpaceIdeaListRow(list: $0) }
             ForEach(items) { MobileSpaceLibraryRow(item: $0) }
@@ -372,6 +397,16 @@ struct MobileSpacePlaceList: View {
         .refreshable { await store.refresh() }
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
+                if place == .animations, !conceptSources.isEmpty {
+                    Button {
+                        picksConceptSource = true
+                    } label: {
+                        Image(systemName: source == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                    }
+                    .accessibilityLabel("Source")
+                    .accessibilityValue(source?.title ?? "All sources")
+                    .accessibilityIdentifier("space.concepts.source")
+                }
                 listMenu
                 if offersNewPage {
                     Button {
@@ -387,6 +422,9 @@ struct MobileSpacePlaceList: View {
         .fullScreenCover(item: $conceptReview) { review in
             MobileConceptReviewView(review: review)
                 .environment(store)
+        }
+        .sheet(isPresented: $picksConceptSource) {
+            MobileConceptSourcePicker(sources: conceptSources, selected: source?.id) { conceptSource = $0 }
         }
         .sheet(isPresented: $makesIdeaList) {
             MobileSpaceNameSheet(title: "New Ideas List", name: SpaceList.Kind.ideas.newName) { name in
@@ -419,10 +457,10 @@ struct MobileSpacePlaceList: View {
     }
 
     @ViewBuilder
-    private func row(_ entry: MobileSpaceListing.Entry, reservesDisclosure: Bool) -> some View {
+    private func row(_ entry: MobileSpaceListing.Entry, reservesDisclosure: Bool, conceptSource: MobileSpaceListing.ConceptSource?) -> some View {
         let content = MobileSpacePageRow(
             page: entry.page,
-            detail: detail(entry.page),
+            detail: detail(entry.page, conceptSource: conceptSource),
             level: entry.level,
             reservesDisclosure: reservesDisclosure,
             disclosure: entry.hasChildren ? MobileSpacePageRow.Disclosure(isExpanded: entry.isExpanded) { toggle(entry.page.id) } : nil,
@@ -447,7 +485,19 @@ struct MobileSpacePlaceList: View {
 
     /// The row's second line: the notebook the page is in, else the team it is shared with, then its
     /// short date — when it went to Trash, in Trash.
-    private func detail(_ page: MobileSpacePage) -> String {
+    private func detail(_ page: MobileSpacePage, conceptSource: MobileSpaceListing.ConceptSource?) -> String {
+        if page.spaceKind == .animation, place != .trash {
+            // A card of the source Concepts is narrowed to says where it stands among that
+            // source's cards; any other card names the source it is listed with.
+            if let source = conceptSource {
+                let cards = MobileSpaceListing.conceptRefs(in: store.pages)
+                if let stands = ConceptOrder.place(of: page.id, in: cards, about: source.id, chosen: store.conceptOrder) {
+                    return "\(stands.index + 1) of \(stands.count)"
+                }
+            } else if let name = page.sourceIDs.first.flatMap({ store.conceptSourceTitles[$0] }) {
+                return name + " · " + MobileSpaceDateText.short(MobileSpaceListing.date(of: page, in: place, sort: sort))
+            }
+        }
         var parts: [String] = []
         if let notebookID = page.notebookIDs.first, let name = notebookTitles[notebookID] {
             parts.append(name)
@@ -466,11 +516,20 @@ struct MobileSpacePlaceList: View {
                 Button("New Ideas List", systemImage: "lightbulb") { makesIdeaList = true }
             }
             if place == .animations {
-                let cards = MobileConceptReviewView.cards(in: store.pages)
+                // The cards as listed: narrowed to a source or by a search, and in the list's order.
+                let cards = shownPages.filter(MobileSpaceListing.isConceptCard)
+                    .map { ConceptReview.Card(id: $0.id, title: MobileSpacePageTitle.display($0)) }
+                let heading = shownConceptSource?.title
                 Section {
-                    Button("One by One", systemImage: "rectangle.stack") { conceptReview = ConceptReview(cards: cards, mode: .look) }
-                    Button("Picture It First", systemImage: "eye.slash") { conceptReview = ConceptReview(cards: cards, mode: .recall) }
-                    Button("Quiz", systemImage: "questionmark.square.dashed") { conceptReview = ConceptReview(cards: cards, mode: .quiz) }
+                    Button("One by One", systemImage: "rectangle.stack") {
+                        conceptReview = ConceptReview(cards: cards, mode: .look, heading: heading)
+                    }
+                    Button("Picture It First", systemImage: "eye.slash") {
+                        conceptReview = ConceptReview(cards: cards, mode: .recall, heading: heading)
+                    }
+                    Button("Quiz", systemImage: "questionmark.square.dashed") {
+                        conceptReview = ConceptReview(cards: cards, mode: .quiz, heading: heading)
+                    }
                 }
                 .disabled(cards.isEmpty)
             }
@@ -880,7 +939,7 @@ struct MobileSpaceSplitView: View {
     /// cards centrally on the ipad now").
     private func showNewestConcept() {
         guard place == .animations, pageID == nil,
-              let newest = MobileConceptReviewView.cards(in: store.pages).first else { return }
+              let newest = MobileConceptReviewView.cards(in: store.pages, chosen: store.conceptOrder).first else { return }
         pageID = newest.id
     }
 

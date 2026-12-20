@@ -45,6 +45,12 @@ actor MobileAnimationSiteStore {
     }
 
     private static let revisionFile = ".revision"
+    /// The record's text copy, kept beside the unpacked files: a concept card's
+    /// copy opens with the sentence it was saved with (`conceptPoint`).
+    private static let textCopyFile = ".textcopy"
+    /// The largest package fetched again only to read a card's text copy,
+    /// for a card unpacked before the copy was kept.
+    private static let textCopyFetchLimit: Int64 = 3_000_000
 
     /// The page for a step's reference: the record fetched, its files
     /// unpacked when this phone does not hold its current revision.
@@ -93,6 +99,30 @@ actor MobileAnimationSiteStore {
         return (manifest, revision == nil || held == revision)
     }
 
+    /// The sentence or two a concept card was saved with, to show beside its
+    /// picture (`ConceptCardPoint`): read from the text copy and the page this
+    /// phone unpacked, the card fetched first when it is not held. Nil when
+    /// the card keeps none, when its page already says it, and when the card
+    /// cannot be read here yet.
+    func conceptPoint(forArtifactID id: String) async -> String? {
+        guard (try? await siteAddress(animationID: id)) != nil else { return nil }
+        let directory = Self.siteDirectory(artifactID: id)
+        let copyFile = directory.appendingPathComponent(Self.textCopyFile)
+        if !FileManager.default.fileExists(atPath: copyFile.path) {
+            // Unpacked by a build that kept no copy: read it out of the body
+            // once, when that body is still the one unpacked here.
+            let held = try? String(contentsOf: directory.appendingPathComponent(Self.revisionFile), encoding: .utf8)
+            guard let held, let satellites = await MobileSatellites.current(),
+                  let body = try? await satellites.artifactBody(id, maxBytes: Self.textCopyFetchLimit),
+                  body.bodyRevision == held, let package = body.package,
+                  let decoded = try? ArtifactBodyPackage.decode(package, expectedRevision: held) else { return nil }
+            try? Data(decoded.markdown.utf8).write(to: copyFile, options: .atomic)
+        }
+        guard let copy = try? String(contentsOf: copyFile, encoding: .utf8),
+              let html = try? String(contentsOf: directory.appendingPathComponent(SiteFilePath.entryFile), encoding: .utf8) else { return nil }
+        return ConceptCardPoint.shown(inTextCopy: copy, pageHTML: html)
+    }
+
     /// The animation's address, once its record is fetched and its files
     /// unpacked here when this phone does not hold its current revision.
     private func siteAddress(animationID: String) async throws -> URL {
@@ -134,6 +164,7 @@ actor MobileAnimationSiteStore {
                 try fileManager.createDirectory(at: target.deletingLastPathComponent(), withIntermediateDirectories: true)
                 try file.data.write(to: target, options: .atomic)
             }
+            try Data(decoded.markdown.utf8).write(to: staging.appendingPathComponent(Self.textCopyFile), options: .atomic)
             try Data(decoded.revision.utf8).write(to: staging.appendingPathComponent(Self.revisionFile), options: .atomic)
             if fileManager.fileExists(atPath: directory.path) {
                 _ = try fileManager.replaceItemAt(directory, withItemAt: staging)

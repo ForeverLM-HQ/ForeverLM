@@ -30,6 +30,10 @@ struct MobileSpacePage: Identifiable, Equatable, Sendable {
     var notebookID: String?
     /// The other notebooks it is filed in.
     var linkedNotebookIDs: [String] = []
+    /// The sources it is about (`Artifact.sourceIDs`, a set): in id order, the order a Mac lists
+    /// them in too, since it links every source of a record at one moment. A concept card is listed
+    /// with the first (`ConceptOrder`).
+    var sourceIDs: [String] = []
     /// The space (a team, D4) whose record it is; nil for the learner's own.
     var teamID: String?
     var isDraft: Bool
@@ -387,10 +391,68 @@ enum MobileSpaceListing {
         return page.title.localizedCaseInsensitiveContains(query)
     }
 
-    /// What a place shows: the pages it lists that pass the filters, in the order asked for.
+    /// What a place shows: the pages it lists that pass the filters, in the order asked for. Concepts
+    /// keeps a source's cards together and in the order they explain it (the order chosen for the
+    /// source, `conceptOrder`, where one was), and with `conceptSource` lists that source's cards
+    /// alone (`conceptOrdered`).
     static func pages(in place: MobileSpacePlace, from pages: [MobileSpacePage], organization: MobileSpaceOrganization,
-                      query: String = "", sort: MobileSpaceSort = .created) -> [MobileSpacePage] {
-        sorted(pages.filter { lists(place, $0, organization: organization) && passesFilters($0, in: place, query: query) }, by: sort)
+                      query: String = "", sort: MobileSpaceSort = .created, conceptSource: String? = nil,
+                      conceptOrder: ConceptOrder.Chosen = [:]) -> [MobileSpacePage] {
+        let listed = pages.filter { lists(place, $0, organization: organization) && passesFilters($0, in: place, query: query) }
+        guard place == .animations else { return sorted(listed, by: sort) }
+        return conceptOrdered(listed, sort: sort, about: conceptSource, chosen: conceptOrder)
+    }
+
+    // MARK: Concept cards
+
+    /// A page that is a concept card to go through: an animation that is neither trashed, hidden nor
+    /// a draft.
+    static func isConceptCard(_ page: MobileSpacePage) -> Bool {
+        page.spaceKind == .animation && !page.isTrashed && !page.isHidden && !page.isDraft
+    }
+
+    /// What the order and the source filter read of a concept card.
+    static func conceptRef(_ page: MobileSpacePage) -> ConceptCardRef {
+        let title = page.title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return ConceptCardRef(id: page.id, title: title.isEmpty ? untitledTitle : title, sourceIDs: page.sourceIDs,
+                              createdAt: page.createdAt, updatedAt: page.editedAt)
+    }
+
+    /// Every concept card to go through, as the order and the filter read them.
+    static func conceptRefs(in pages: [MobileSpacePage]) -> [ConceptCardRef] {
+        pages.filter(isConceptCard).map(conceptRef)
+    }
+
+    /// Concept cards in the order they are shown and reviewed in, as the Mac's Concepts orders them
+    /// (`ConceptOrder`): a source's cards together and in the order they were made, or in the order
+    /// chosen for that source (`chosen`, the synced `concept.order.<source id>` Settings), the source
+    /// explained last first (by Last Activity, the one changed last); with `sourceID`, the cards
+    /// that name that source alone, in that order. By Name stays by name, the filter still applied.
+    static func conceptOrdered(_ pages: [MobileSpacePage], sort: MobileSpaceSort = .created, about sourceID: String? = nil,
+                               chosen: ConceptOrder.Chosen = [:]) -> [MobileSpacePage] {
+        let about = sourceID.map { id in pages.filter { $0.sourceIDs.contains(id) } } ?? pages
+        guard sort != .name else { return sorted(about, by: .name) }
+        let refs = about.map(conceptRef)
+        let ordered = sourceID.map { ConceptOrder.sequence(about: $0, in: refs, chosen: chosen) }
+            ?? ConceptOrder.listing(refs, by: sort == .activity ? .activity : .created, chosen: chosen)
+        let byID = Dictionary(about.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return ordered.compactMap { byID[$0.id] }
+    }
+
+    /// A source some concept card is about, for the filter: its name, and how many cards name it.
+    struct ConceptSource: Equatable, Identifiable, Sendable {
+        let id: String
+        let title: String
+        let count: Int
+    }
+
+    /// The sources the filter offers, the one explained last first. A source this phone holds no
+    /// name for is left out rather than listed by its id.
+    static func conceptSources(of pages: [MobileSpacePage], titles: [String: String]) -> [ConceptSource] {
+        ConceptOrder.sources(of: conceptRefs(in: pages)).compactMap { source in
+            guard let title = titles[source.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+            return ConceptSource(id: source.id, title: title, count: source.count)
+        }
     }
 
     /// Newest made first, newest activity first, or by name; ties by id, so two devices list alike.

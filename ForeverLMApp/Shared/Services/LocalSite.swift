@@ -53,80 +53,20 @@ enum LocalSite {
     // MARK: - The text copy
 
     /// The visible text of an HTML page, as the text copy a linked site keeps
-    /// for chat: scripts, styles and tags dropped, entities decoded, block
-    /// boundaries kept as line breaks. Good enough for a chat to know what a
-    /// page says; the app refreshes it from the rendered page when the site is
-    /// next opened.
+    /// for chat (`SitePageText.visible`, which the phone reads a concept
+    /// card's page with too).
     static func visibleText(ofHTML html: String) -> String {
-        var text = html
-        for tag in ["script", "style", "noscript", "template", "svg", "head"] {
-            text = text.replacingOccurrences(of: "(?is)<\(tag)\\b[^>]*>.*?</\(tag)>", with: " ", options: .regularExpression)
-        }
-        text = text.replacingOccurrences(of: "(?is)<!--.*?-->", with: " ", options: .regularExpression)
-        text = text.replacingOccurrences(of: "(?i)<br\\s*/?>", with: "\n", options: .regularExpression)
-        text = text.replacingOccurrences(of: "(?i)</?(p|div|h[1-6]|li|ul|ol|tr|td|th|section|article|header|footer|nav|main|aside|blockquote|pre|table|figure|figcaption|dt|dd|hr)\\b[^>]*>", with: "\n", options: .regularExpression)
-        text = text.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
-        text = decodeEntities(text)
-        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
-            .map { $0.replacingOccurrences(of: "[ \\t\\u{00A0}]+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) }
-        return LinkedPage.normalizedText(lines.joined(separator: "\n"))
+        SitePageText.visible(ofHTML: html)
     }
 
-    /// The named entities a page's text is likely to carry, decoded. The
-    /// numeric forms (`&#8217;`, `&#x2019;`) are decoded by rule.
-    static let namedEntities: [String: Character] = [
-        "nbsp": " ", "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'",
-        "mdash": "\u{2014}", "ndash": "\u{2013}", "hellip": "\u{2026}", "copy": "\u{00A9}",
-        "lsquo": "\u{2018}", "rsquo": "\u{2019}", "ldquo": "\u{201C}", "rdquo": "\u{201D}",
-        "middot": "\u{00B7}", "bull": "\u{2022}", "times": "\u{00D7}", "deg": "\u{00B0}",
-        "reg": "\u{00AE}", "trade": "\u{2122}", "laquo": "\u{00AB}", "raquo": "\u{00BB}",
-    ]
-
     static func decodeEntities(_ text: String) -> String {
-        guard text.contains("&") else { return text }
-        let chars = Array(text)
-        var out = ""
-        out.reserveCapacity(text.count)
-        var index = 0
-        while index < chars.count {
-            if chars[index] == "&", let (char, length) = decodeEntity(in: chars, at: index) {
-                out.append(char)
-                index += length
-            } else {
-                out.append(chars[index])
-                index += 1
-            }
-        }
-        return out
+        SitePageText.decodeEntities(text)
     }
 
     /// The character an entity at `index` stands for and how many source
     /// characters it spans, or nil when the `&` there begins no entity.
     static func decodeEntity(in chars: [Character], at index: Int) -> (Character, Int)? {
-        guard index < chars.count, chars[index] == "&" else { return nil }
-        var end = index + 1
-        let limit = min(chars.count, index + 12)
-        while end < limit, chars[end] != ";" {
-            let char = chars[end]
-            guard char.isLetter || char.isNumber || char == "#" else { return nil }
-            end += 1
-        }
-        guard end < limit, chars[end] == ";", end > index + 1 else { return nil }
-        let body = String(chars[(index + 1)..<end])
-        let length = end - index + 1
-        if body.hasPrefix("#") {
-            let digits = body.dropFirst()
-            let value: UInt32?
-            if digits.hasPrefix("x") || digits.hasPrefix("X") {
-                value = UInt32(digits.dropFirst(), radix: 16)
-            } else {
-                value = UInt32(digits)
-            }
-            guard let value, let scalar = Unicode.Scalar(value) else { return nil }
-            return (Character(scalar), length)
-        }
-        guard let char = namedEntities[body] else { return nil }
-        return (char, length)
+        SitePageText.decodeEntity(in: chars, at: index)
     }
 }
 

@@ -78,6 +78,11 @@ private struct MobileSpaceLocalSiteScreen: View {
             if let page, isAnimation {
                 VStack(spacing: 0) {
                     MobileAnimationPageWebView(page: page)
+                    // What the picture shows, in words, then where the card stands among its
+                    // source's cards, then the cards it is linked to. Each keeps its own
+                    // margin, so a card with none of them gives the picture the whole screen.
+                    MobileConceptPointLine(cardID: item.id, revision: item.bodyRevision, margin: 8)
+                    MobileConceptStepper(cardID: item.id) { navigation.replacePage(item.id, $0) }
                     MobileConceptLinkStrip(cardID: item.id) { navigation.openPage($0) }
                         .padding(.vertical, 8)
                 }
@@ -111,7 +116,7 @@ private struct MobileSpaceLocalSiteScreen: View {
             MobileConceptCircleScreen(card: card)
                 .environment(store)
         }
-        .task(id: item.bodyRevision) {
+        .task(id: [item.id, item.bodyRevision]) {
             do { page = try await MobileAnimationSiteStore.shared.page(forArtifactID: item.id, isAnimation: item.spaceKind == .animation) }
             catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
@@ -467,14 +472,16 @@ struct MobileConceptReviewView: View {
     /// A page that is a concept card to go through: an animation that is
     /// neither trashed, hidden nor a draft.
     static func isCard(_ page: MobileSpacePage) -> Bool {
-        page.spaceKind == .animation && !page.isTrashed && !page.isHidden && !page.isDraft
+        MobileSpaceListing.isConceptCard(page)
     }
 
-    static func cards(in pages: [MobileSpacePage]) -> [ConceptReview.Card] {
-        pages
-            .filter(isCard)
-            .sorted { $0.createdAt > $1.createdAt }
-            .map { ConceptReview.Card(id: $0.id, title: MobileSpacePageTitle.display($0)) }
+    /// Every card, in the order Concepts lists them: a source's cards
+    /// together and in the order they explain it (the order chosen for the
+    /// source, where one was), the source explained last first
+    /// (`ConceptOrder`).
+    static func cards(in pages: [MobileSpacePage], chosen: ConceptOrder.Chosen = [:]) -> [ConceptReview.Card] {
+        ConceptOrder.listing(MobileSpaceListing.conceptRefs(in: pages), chosen: chosen)
+            .map { ConceptReview.Card(id: $0.id, title: $0.title) }
     }
 
     var body: some View {
@@ -486,12 +493,27 @@ struct MobileConceptReviewView: View {
                 case .quiz: quiz
                 }
             }
-            .navigationTitle(review.mode == .look ? "Concepts" : ConceptReview.title(review.mode))
+            .navigationTitle(modeTitle)
             .navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 MobileConceptDrawingBanner(open: review.mode == .look ? { show($0) } : nil)
             }
             .toolbar {
+                // A pass through one source's cards names the source under the mode.
+                if let heading = review.heading {
+                    ToolbarItem(placement: .principal) {
+                        VStack(spacing: 0) {
+                            Text(modeTitle)
+                                .font(.subheadline.weight(.semibold))
+                            Text(heading)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("concepts.review.heading")
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Done") { dismiss() }
                 }
@@ -515,6 +537,10 @@ struct MobileConceptReviewView: View {
                 .environment(spaceStore)
         }
         .onAppear { queue = review.cards }
+    }
+
+    private var modeTitle: String {
+        review.mode == .look ? "Concepts" : ConceptReview.title(review.mode)
     }
 
     private var progress: String {
@@ -575,6 +601,7 @@ struct MobileConceptReviewView: View {
             ForEach(Array(lookCards.enumerated()), id: \.element.id) { offset, card in
                 VStack(spacing: 8) {
                     MobileConceptCardPage(cardID: card.id)
+                    MobileConceptPointLine(cardID: card.id)
                     MobileConceptLinkStrip(cardID: card.id) { show($0) }
                     Text(card.title)
                         .font(.subheadline)
@@ -596,6 +623,8 @@ struct MobileConceptReviewView: View {
             if revealed {
                 VStack(spacing: 12) {
                     MobileConceptCardPage(cardID: card.id)
+                        .id(card.id)
+                    MobileConceptPointLine(cardID: card.id)
                         .id(card.id)
                     HStack(spacing: 12) {
                         Button("Not Yet") { grade(holdsIt: false) }
@@ -698,9 +727,223 @@ private struct MobileConceptCardPage: View {
     }
 }
 
+// MARK: - A source's concept cards
+
+/// The sentence or two a card was saved with, under its picture: what the
+/// picture shows, in words, so a card drawn with labels alone still makes its
+/// point (product owner, 2026-12-20: "there still has to be some relevant
+/// text; either besides the image or inside the image ... but it can't be a
+/// 'wall of text'"). A few lines at most; nothing is drawn for a card that
+/// keeps none, and a quiz leaves it out, since it would answer the covered
+/// parts.
+struct MobileConceptPointLine: View {
+    let cardID: String
+    /// The card's body revision where the screen knows it: the words are read
+    /// again after the card changes.
+    var revision: String? = nil
+    /// Room above and below the words, where the screen stacks without
+    /// spacing; none is taken by a card that has no words.
+    var margin: CGFloat = 0
+    @State private var point: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if let point {
+                Text(point)
+                    .font(.callout)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(5)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: 640)
+                    .padding(.horizontal)
+                    .padding(.vertical, margin)
+                    .accessibilityIdentifier("concept.point")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .task(id: cardID + "\n" + (revision ?? "")) {
+            let read = await MobileAnimationSiteStore.shared.conceptPoint(forArtifactID: cardID)
+            if !Task.isCancelled, read != point { point = read }
+        }
+    }
+}
+
+/// Where an open card stands among the cards about its source, with the card
+/// before and the card after one tap away, so an explanation in several cards
+/// is read in order. Nothing for a card that is the only one about its source.
+struct MobileConceptStepper: View {
+    let cardID: String
+    let open: (String) -> Void
+    @Environment(MobileSpaceStore.self) private var spaceStore
+
+    var body: some View {
+        let stands = ConceptOrder.place(of: cardID, in: MobileSpaceListing.conceptRefs(in: spaceStore.pages),
+                                        chosen: spaceStore.conceptOrder)
+        VStack(spacing: 0) {
+            if let stands {
+                let source = spaceStore.conceptSourceTitles[stands.sourceID]
+                HStack(spacing: 2) {
+                    step("chevron.left", to: stands.previous, label: "Previous card", identifier: "concept.step.previous")
+                    Text("\(stands.index + 1) of \(stands.count)")
+                        .font(.footnote.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(source.map { "Card \(stands.index + 1) of \(stands.count) about \($0)" }
+                                            ?? "Card \(stands.index + 1) of \(stands.count)")
+                    step("chevron.right", to: stands.next, label: "Next card", identifier: "concept.step.next")
+                    if let source {
+                        Text(source)
+                            .font(.footnote)
+                            .foregroundStyle(.tertiary)
+                            .lineLimit(1)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .padding(.horizontal)
+                .accessibilityElement(children: .contain)
+            }
+        }
+    }
+
+    private func step(_ symbol: String, to cardID: String?, label: String, identifier: String) -> some View {
+        Button {
+            if let cardID { open(cardID) }
+        } label: {
+            Image(systemName: symbol)
+                .font(.footnote.weight(.semibold))
+                .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: 36)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(cardID == nil ? .tertiary : .primary)
+        .disabled(cardID == nil)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(identifier)
+    }
+}
+
+/// The source Concepts is narrowed to, at the head of its list: its name, how
+/// many cards explain it, a tap to pick another and a button to list every
+/// card again.
+struct MobileConceptSourceRow: View {
+    let source: MobileSpaceListing.ConceptSource
+    let change: () -> Void
+    let clear: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Button(action: change) {
+                HStack(spacing: 12) {
+                    Image(systemName: "line.3.horizontal.decrease")
+                        .foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(source.title)
+                            .font(.subheadline.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        Text(source.count == 1 ? "1 concept" : "\(source.count) concepts, in order")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Source: \(source.title)")
+            .accessibilityHint("Picks another source")
+            .accessibilityIdentifier("space.concepts.source.shown")
+            Button(action: clear) {
+                Image(systemName: "xmark.circle.fill")
+                    .foregroundStyle(.tertiary)
+                    .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: MobileDesign.Metrics.minimumTouchTarget)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Show all concepts")
+            .accessibilityIdentifier("space.concepts.source.clear")
+        }
+    }
+}
+
+/// Picks the source Concepts is narrowed to: the sources that have cards, the
+/// one explained last first, searched by name. A list to search rather than a
+/// menu, since a library's cards are about a hundred sources.
+struct MobileConceptSourcePicker: View {
+    let sources: [MobileSpaceListing.ConceptSource]
+    let selected: String?
+    let choose: (String?) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var query = ""
+
+    private var matches: [MobileSpaceListing.ConceptSource] {
+        let words = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return words.isEmpty ? sources : sources.filter { $0.title.localizedCaseInsensitiveContains(words) }
+    }
+
+    var body: some View {
+        let matches = matches
+        NavigationStack {
+            List {
+                if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    row(id: nil, title: "All Sources", detail: nil)
+                        .accessibilityIdentifier("concept.source.all")
+                }
+                ForEach(matches) { source in
+                    row(id: source.id, title: source.title, detail: source.count == 1 ? "1 concept" : "\(source.count) concepts")
+                        .accessibilityIdentifier("concept.source.\(source.id)")
+                }
+            }
+            .overlay {
+                if matches.isEmpty { ContentUnavailableView.search(text: query) }
+            }
+            .navigationTitle("Source")
+            .navigationBarTitleDisplayMode(.inline)
+            .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search sources")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+            }
+        }
+    }
+
+    private func row(id: String?, title: String, detail: String?) -> some View {
+        Button {
+            choose(id)
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .foregroundStyle(.primary)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                    if let detail {
+                        Text(detail)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 0)
+                if id == selected {
+                    Image(systemName: "checkmark")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .accessibilityAddTraits(id == selected ? .isSelected : [])
+    }
+}
+
 // MARK: - Home's concepts
 
-/// Home's Concepts tab: the newest concept cards as pictures, with nothing
+/// Home's Concepts tab: the concept cards as pictures, the source explained
+/// last first and its cards in the order they explain it, with nothing
 /// else on the page (product owner, 2026-12-18: "i want these visual cards to
 /// be way more central to the app"; 2026-12-20: "concept cards should be on a
 /// separate tab from the main chat"). One picture across a phone, a grid on a
@@ -740,7 +983,7 @@ struct MobileHomeConcepts: View {
     }
 
     var body: some View {
-        let cards = MobileConceptReviewView.cards(in: spaceStore.pages)
+        let cards = MobileConceptReviewView.cards(in: spaceStore.pages, chosen: spaceStore.conceptOrder)
         GeometryReader { proxy in
             let grid = Self.grid(width: proxy.size.width - 2 * MobileHomeMetrics.margin)
             ScrollView {

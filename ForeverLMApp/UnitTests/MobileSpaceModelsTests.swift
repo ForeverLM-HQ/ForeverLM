@@ -265,6 +265,94 @@ struct MobileSpaceModelsTests {
         #expect(DailyNote.title(forDayKey: "2026-10-07") == "October 7th, 2026")
     }
 
+    // MARK: - Concept cards
+
+    private static func card(_ id: String, about sources: [String] = [], created: TimeInterval, edited: TimeInterval? = nil,
+                             title: String? = nil, trashed: Bool = false, hidden: Bool = false) -> MobileSpacePage {
+        var page = Self.page(id, title: title, kind: "animation", created: created, edited: edited, trashed: trashed, hidden: hidden)
+        page.sourceIDs = sources
+        return page
+    }
+
+    /// Two cards about a paper made at 1 and 5, one about a talk at 3, one about nothing at 4.
+    private static let concepts = [
+        card("talk1", about: ["talk"], created: 3),
+        card("paper2", about: ["paper"], created: 5, title: "Alpha"),
+        card("loose", created: 4, title: "Zulu"),
+        card("paper1", about: ["paper"], created: 1, edited: 2, title: "Mid"),
+    ]
+
+    @Test("Concepts keeps a source's cards together and in the order they were made, the source explained last first")
+    func conceptsKeepASourcesCardsInOrder() {
+        let listed = MobileSpaceListing.pages(in: .animations, from: Self.concepts + [Self.page("doc", created: 9)],
+                                              organization: MobileSpaceOrganization(), sort: .created)
+        #expect(listed.map(\.id) == ["paper1", "paper2", "loose", "talk1"])
+
+        // By Last Activity the source changed last leads; its cards still run oldest made first.
+        let touched = Self.concepts.map { page -> MobileSpacePage in
+            var page = page
+            if page.id == "talk1" { page.editedAt = Date(timeIntervalSince1970: 50) }
+            return page
+        }
+        #expect(MobileSpaceListing.conceptOrdered(touched, sort: .activity).map(\.id) == ["talk1", "paper1", "paper2", "loose"])
+        // By Name is by name.
+        #expect(MobileSpaceListing.conceptOrdered(Self.concepts, sort: .name).map(\.id) == ["paper2", "paper1", "talk1", "loose"])
+    }
+
+    @Test("Narrowed to a source, Concepts lists every card that names it, in the order they explain it")
+    func conceptsNarrowedToASource() {
+        let cards = Self.concepts + [Self.card("both", about: ["paper", "talk"], created: 2)]
+        let paper = MobileSpaceListing.pages(in: .animations, from: cards, organization: MobileSpaceOrganization(),
+                                             sort: .activity, conceptSource: "paper")
+        #expect(paper.map(\.id) == ["paper1", "both", "paper2"])
+        #expect(MobileSpaceListing.conceptOrdered(cards, about: "talk").map(\.id) == ["both", "talk1"], "named second still counts")
+        #expect(MobileSpaceListing.conceptOrdered(cards, sort: .name, about: "paper").map(\.id) == ["paper2", "both", "paper1"])
+        #expect(MobileSpaceListing.conceptOrdered(cards, about: "gone").isEmpty)
+        // An order chosen for the source on the Mac is the order here: the cards it names first,
+        // the rest as made; another source's cards are untouched.
+        let chosen = ConceptOrder.chosen(rows: ["PAPER": ConceptOrder.storedValue(["paper2", "gone", "paper1"])])
+        #expect(MobileSpaceListing.conceptOrdered(cards, about: "paper", chosen: chosen).map(\.id) == ["paper2", "paper1", "both"])
+        #expect(MobileSpaceListing.conceptOrdered(cards, about: "talk", chosen: chosen).map(\.id) == ["both", "talk1"])
+        let all = MobileSpaceListing.pages(in: .animations, from: cards, organization: MobileSpaceOrganization(),
+                                           sort: .created, conceptOrder: chosen)
+        #expect(all.map(\.id) == ["paper2", "paper1", "both", "loose", "talk1"])
+        // A search narrows the source's cards.
+        let found = MobileSpaceListing.pages(in: .animations, from: cards, organization: MobileSpaceOrganization(),
+                                             query: "alpha", sort: .created, conceptSource: "paper")
+        #expect(found.map(\.id) == ["paper2"])
+    }
+
+    @Test("The source filter offers the sources that have cards, by name, the one explained last first")
+    func conceptSources() {
+        let cards = Self.concepts + [
+            Self.card("gone", about: ["talk"], created: 90, trashed: true),
+            Self.card("kept", about: ["talk"], created: 95, hidden: true),
+            Self.card("unnamed", about: ["mystery"], created: 99),
+        ]
+        let sources = MobileSpaceListing.conceptSources(of: cards, titles: ["paper": "A Paper", "talk": " A Talk ", "mystery": " "])
+        #expect(sources == [
+            MobileSpaceListing.ConceptSource(id: "paper", title: "A Paper", count: 2),
+            MobileSpaceListing.ConceptSource(id: "talk", title: "A Talk", count: 1),
+        ], "a trashed or hidden card is not counted, and a source with no name here is not offered by its id")
+        #expect(MobileSpaceListing.conceptRefs(in: cards).map(\.id).sorted() == ["loose", "paper1", "paper2", "talk1", "unnamed"])
+        #expect(MobileSpaceListing.conceptRef(Self.card("blank", created: 1, title: "  ")).title == MobileSpaceListing.untitledTitle)
+    }
+
+    @Test("The sentence a card was saved with is read from its text copy and its page, and left out when the page says it")
+    func conceptPointFromThePage() {
+        let page = "<html><head><title>Tunnelling</title><style>p{}</style></head><body><img src=\"a.png\"><h1>Electron tunnelling</h1><p>3 &Aring;ngstr&ouml;m &amp; more</p></body></html>"
+        let pageText = SitePageText.visible(ofHTML: page)
+        #expect(pageText == LocalSite.visibleText(ofHTML: page), "the phone and the Mac read a page alike")
+        let point = "Electrons hop between redox centres only across short gaps."
+        #expect(ConceptCardPoint.shown(inTextCopy: point + "\n\n" + pageText + "\n\nAbout: A Paper", pageHTML: page) == point)
+        #expect(ConceptCardPoint.shown(inTextCopy: pageText + "\n\nAbout: A Paper", pageHTML: page) == nil, "no sentence was saved")
+        #expect(ConceptCardPoint.shown(inTextCopy: "Something the page no longer ends with.\n\nOther words", pageHTML: page) == nil, "nothing is guessed")
+        let said = "<body><h1>Electron tunnelling</h1><p>\(point)</p></body>"
+        #expect(ConceptCardPoint.shown(inTextCopy: point + "\n\n" + SitePageText.visible(ofHTML: said), pageHTML: said) == nil,
+                "a page that says it itself is not said twice")
+        #expect(SitePageText.normalized("a\r\n\n\n  - b\n") == LinkedPage.normalizedText("a\r\n\n\n  - b\n"))
+    }
+
     // MARK: - Recents
 
     @Test("Recents keep the latest opening first, once, within the Mac's capacity, in the shape the Mac's Recents read")

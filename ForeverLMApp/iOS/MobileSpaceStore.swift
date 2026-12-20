@@ -46,6 +46,10 @@ final class MobileSpaceStore {
     private(set) var lists = SpaceLists()
     private(set) var goals: [MobileSpaceGoal] = []
     private(set) var libraryItems: [MobileSpaceLibraryItem] = []
+    /// The names of the sources concept cards are about, by source id (Concepts' source filter).
+    private(set) var conceptSourceTitles: [String: String] = [:]
+    /// The order chosen for a source's concept cards, by source, as the account's Settings hold it.
+    private(set) var conceptOrder: ConceptOrder.Chosen = [:]
     /// False until the phone's session runs.
     private(set) var isAvailable = false
     private(set) var isLoading = false
@@ -98,6 +102,8 @@ final class MobileSpaceStore {
             if lists != SpaceLists() { lists = SpaceLists() }
             if !goals.isEmpty { goals = [] }
             if !libraryItems.isEmpty { libraryItems = [] }
+            if !conceptSourceTitles.isEmpty { conceptSourceTitles = [:] }
+            if !conceptOrder.isEmpty { conceptOrder = [:] }
             return
         }
         isAvailable = true
@@ -118,6 +124,8 @@ final class MobileSpaceStore {
             if snapshot.lists != lists { lists = snapshot.lists }
             if snapshot.goals != goals { goals = snapshot.goals }
             if snapshot.libraryItems != libraryItems { libraryItems = snapshot.libraryItems }
+            if snapshot.conceptSourceTitles != conceptSourceTitles { conceptSourceTitles = snapshot.conceptSourceTitles }
+            if snapshot.conceptOrder != conceptOrder { conceptOrder = snapshot.conceptOrder }
         } catch {
             Self.logger.error("The Space could not be read: \(String(describing: error), privacy: .public)")
         }

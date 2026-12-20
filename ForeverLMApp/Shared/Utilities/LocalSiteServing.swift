@@ -519,3 +519,133 @@ enum LocalSiteWebAddress {
         return loopbackHosts.contains { value == "\($0):\(port)" }
     }
 }
+
+// MARK: - What a page says
+
+/// The words a saved page shows, read from its HTML. Here, beside the serving
+/// rules, because the Mac and the phone both compile this file: the Mac keeps
+/// them as a site's text copy (`LocalSite.visibleText`), and both read a
+/// concept card's page with them to find the sentence the card was saved with
+/// (`ConceptCardPoint`), which only comes out when the two read alike.
+enum SitePageText {
+    /// The visible text of an HTML page: scripts, styles and tags dropped,
+    /// entities decoded, block boundaries kept as line breaks. Good enough
+    /// for a chat to know what a page says; the Mac refreshes a linked site's
+    /// copy from the rendered page when the site is next opened.
+    static func visible(ofHTML html: String) -> String {
+        var text = html
+        for tag in ["script", "style", "noscript", "template", "svg", "head"] {
+            text = text.replacingOccurrences(of: "(?is)<\(tag)\\b[^>]*>.*?</\(tag)>", with: " ", options: .regularExpression)
+        }
+        text = text.replacingOccurrences(of: "(?is)<!--.*?-->", with: " ", options: .regularExpression)
+        text = text.replacingOccurrences(of: "(?i)<br\\s*/?>", with: "\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: "(?i)</?(p|div|h[1-6]|li|ul|ol|tr|td|th|section|article|header|footer|nav|main|aside|blockquote|pre|table|figure|figcaption|dt|dd|hr)\\b[^>]*>", with: "\n", options: .regularExpression)
+        text = text.replacingOccurrences(of: "<[^>]+>", with: " ", options: .regularExpression)
+        text = decodeEntities(text)
+        let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
+            .map { $0.replacingOccurrences(of: "[ \\t\\u{00A0}]+", with: " ", options: .regularExpression).trimmingCharacters(in: .whitespaces) }
+        return normalized(lines.joined(separator: "\n"))
+    }
+
+    /// The named entities a page's text is likely to carry, decoded. The
+    /// numeric forms (`&#8217;`, `&#x2019;`) are decoded by rule.
+    static let namedEntities: [String: Character] = [
+        "nbsp": " ", "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'",
+        "mdash": "\u{2014}", "ndash": "\u{2013}", "hellip": "\u{2026}", "copy": "\u{00A9}",
+        "lsquo": "\u{2018}", "rsquo": "\u{2019}", "ldquo": "\u{201C}", "rdquo": "\u{201D}",
+        "middot": "\u{00B7}", "bull": "\u{2022}", "times": "\u{00D7}", "deg": "\u{00B0}",
+        "reg": "\u{00AE}", "trade": "\u{2122}", "laquo": "\u{00AB}", "raquo": "\u{00BB}",
+    ]
+
+    static func decodeEntities(_ text: String) -> String {
+        guard text.contains("&") else { return text }
+        let chars = Array(text)
+        var out = ""
+        out.reserveCapacity(text.count)
+        var index = 0
+        while index < chars.count {
+            if chars[index] == "&", let (char, length) = decodeEntity(in: chars, at: index) {
+                out.append(char)
+                index += length
+            } else {
+                out.append(chars[index])
+                index += 1
+            }
+        }
+        return out
+    }
+
+    /// The character an entity at `index` stands for and how many source
+    /// characters it spans, or nil when the `&` there begins no entity.
+    static func decodeEntity(in chars: [Character], at index: Int) -> (Character, Int)? {
+        guard index < chars.count, chars[index] == "&" else { return nil }
+        var end = index + 1
+        let limit = min(chars.count, index + 12)
+        while end < limit, chars[end] != ";" {
+            let char = chars[end]
+            guard char.isLetter || char.isNumber || char == "#" else { return nil }
+            end += 1
+        }
+        guard end < limit, chars[end] == ";", end > index + 1 else { return nil }
+        let body = String(chars[(index + 1)..<end])
+        let length = end - index + 1
+        if body.hasPrefix("#") {
+            let digits = body.dropFirst()
+            let value: UInt32?
+            if digits.hasPrefix("x") || digits.hasPrefix("X") {
+                value = UInt32(digits.dropFirst(), radix: 16)
+            } else {
+                value = UInt32(digits)
+            }
+            guard let value, let scalar = Unicode.Scalar(value) else { return nil }
+            return (Character(scalar), length)
+        }
+        guard let char = namedEntities[body] else { return nil }
+        return (char, length)
+    }
+
+    /// A page's text made storable: runs of blank lines folded to one,
+    /// surrounding spaces dropped, nothing when there is nothing. A list item
+    /// keeps the spaces before its marker, because the text is Markdown and
+    /// that indentation is the nesting (`LinkedPage.normalizedText`).
+    static func normalized(_ raw: String) -> String {
+        var lines: [String] = []
+        var blankRun = 0
+        for line in raw.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if trimmed.isEmpty {
+                blankRun += 1
+                if blankRun == 1, !lines.isEmpty { lines.append("") }
+            } else {
+                blankRun = 0
+                if isListItem(trimmed) {
+                    let leading = line.prefix(while: { $0 == " " || $0 == "\t" }).replacingOccurrences(of: "\t", with: "  ")
+                    lines.append(leading + trimmed)
+                } else {
+                    lines.append(trimmed)
+                }
+            }
+        }
+        while lines.last == "" { lines.removeLast() }
+        return lines.joined(separator: "\n")
+    }
+
+    /// A Markdown list item: `- `, `* `, `+ ` or `1. ` after any indentation.
+    static func isListItem(_ trimmedLine: String) -> Bool {
+        if trimmedLine.hasPrefix("- ") || trimmedLine.hasPrefix("* ") || trimmedLine.hasPrefix("+ ") { return true }
+        let digits = trimmedLine.prefix(while: \.isNumber)
+        guard !digits.isEmpty, digits.count < 4 else { return false }
+        return trimmedLine.dropFirst(digits.count).hasPrefix(". ")
+    }
+}
+
+extension ConceptCardPoint {
+    /// The sentence or two a card was saved with, read from its text copy
+    /// and its page's HTML: what is shown beside the picture. Nil when the
+    /// copy keeps none, and when the page already says it itself.
+    static func shown(inTextCopy copy: String, pageHTML: String) -> String? {
+        let pageText = SitePageText.visible(ofHTML: pageHTML)
+        guard let point = point(inTextCopy: copy, pageText: pageText), !isSaid(point, byPageText: pageText) else { return nil }
+        return point
+    }
+}

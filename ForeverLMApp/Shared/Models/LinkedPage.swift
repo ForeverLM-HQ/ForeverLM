@@ -466,33 +466,12 @@ enum LinkedPage {
     /// item keeps the spaces before its marker, because the report is Markdown
     /// and that indentation is the nesting.
     static func normalizedText(_ raw: String) -> String {
-        var lines: [String] = []
-        var blankRun = 0
-        for line in raw.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
-            let trimmed = line.trimmingCharacters(in: .whitespaces)
-            if trimmed.isEmpty {
-                blankRun += 1
-                if blankRun == 1, !lines.isEmpty { lines.append("") }
-            } else {
-                blankRun = 0
-                if isListItem(trimmed) {
-                    let leading = line.prefix(while: { $0 == " " || $0 == "\t" }).replacingOccurrences(of: "\t", with: "  ")
-                    lines.append(leading + trimmed)
-                } else {
-                    lines.append(trimmed)
-                }
-            }
-        }
-        while lines.last == "" { lines.removeLast() }
-        return lines.joined(separator: "\n")
+        SitePageText.normalized(raw)
     }
 
     /// A Markdown list item: `- `, `* `, `+ ` or `1. ` after any indentation.
     static func isListItem(_ trimmedLine: String) -> Bool {
-        if trimmedLine.hasPrefix("- ") || trimmedLine.hasPrefix("* ") || trimmedLine.hasPrefix("+ ") { return true }
-        let digits = trimmedLine.prefix(while: \.isNumber)
-        guard !digits.isEmpty, digits.count < 4 else { return false }
-        return trimmedLine.dropFirst(digits.count).hasPrefix(". ")
+        SitePageText.isListItem(trimmedLine)
     }
 }
 
