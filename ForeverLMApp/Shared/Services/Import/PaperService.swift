@@ -882,8 +882,24 @@ enum PaperService {
     /// whole year. A version that would be the whole suffix is kept.
     static func unversionedDOI(_ doi: String) -> String {
         let value = doi.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard let version = value.range(of: #"(?<=[0-9./])v[0-9]+$"#, options: .regularExpression) else { return value }
-        var unversioned = String(value[..<version.lowerBound])
+        // Read by hand, as `(?<=[0-9./])v[0-9]+$` would: this runs once per
+        // paper each time the library's identity table is rebuilt, on the main
+        // thread, and a regular expression per call cost 110 ms of a stalled
+        // second there (2026-12-15), waiting on Foundation's pattern cache lock.
+        let bytes = value.utf8
+        var digitsStart = bytes.endIndex
+        while digitsStart > bytes.startIndex {
+            let previous = bytes.index(before: digitsStart)
+            guard (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(bytes[previous]) else { break }
+            digitsStart = previous
+        }
+        guard digitsStart < bytes.endIndex, digitsStart > bytes.startIndex else { return value }
+        let versionStart = bytes.index(before: digitsStart)
+        guard bytes[versionStart] == UInt8(ascii: "v"), versionStart > bytes.startIndex else { return value }
+        let before = bytes[bytes.index(before: versionStart)]
+        guard (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(before)
+            || before == UInt8(ascii: ".") || before == UInt8(ascii: "/") else { return value }
+        var unversioned = String(value[..<versionStart])
         while let last = unversioned.last, "./".contains(last) { unversioned.removeLast() }
         guard let slash = unversioned.firstIndex(of: "/"), unversioned.index(after: slash) < unversioned.endIndex else { return value }
         return unversioned

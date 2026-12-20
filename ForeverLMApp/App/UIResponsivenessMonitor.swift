@@ -33,6 +33,22 @@ import OSLog
 /// rest of the app, this monitor included, runs throughout. So sampling starts as
 /// soon as a stall is real (`stallThreshold`), at launch too, and a stall over
 /// within a second is never sampled.
+///
+/// **Sleep was counted as a stall.** Delays were differences of `Date`, which
+/// runs on while the Mac sleeps. A probe sent just before a maintenance sleep was
+/// read on wake as a main thread that had not answered for the whole sleep: 360 s
+/// on 2026-12-15 and 162 s on 2026-12-16, each matching `pmset -g log` to the
+/// second. Delays are now differences of `systemUptime`, which stops in sleep.
+///
+/// **An open alert was counted as a stall.** The probe was a block on the main
+/// dispatch queue. That queue is serial: while one of its blocks is still
+/// running, the next waits, even when the running block is inside a modal loop
+/// that takes every click. Sparkle shows "You're up to date" from a main-queue
+/// block with `NSAlert.runModal()`, so each such alert read as a stall for as
+/// long as it stayed up (three of them, 2026-12-18 and 12-19). A beachball is
+/// the main run loop not turning, so the probe is now a block on the main run
+/// loop in the common modes: it runs in a modal or tracking loop too, and waits
+/// only when the loop itself does.
 final class UIResponsivenessMonitor {
     static let shared = UIResponsivenessMonitor()
 
@@ -58,8 +74,8 @@ final class UIResponsivenessMonitor {
     /// the watchdog. A lock rather than a queue hop so no background scheduling
     /// delay can contaminate the measurement.
     private let stateLock = AppLock()
-    private var probeSentAt: Date?
-    private var lastProbeRanAt = Date()
+    private var probeSentAt: TimeInterval?
+    private var lastProbeRanAt = UIResponsivenessMonitor.uptime()
     /// Whether the app was frontmost when the main thread last answered, read
     /// there (`NSApp` belongs to the main thread). A stall in a background app
     /// shows no beachball until the learner comes back to it.
@@ -71,10 +87,17 @@ final class UIResponsivenessMonitor {
     private var lastRetainedSampleAt: Date?
 
     private var isRunning = false
-    private var currentStallStart: Date?
-    private var lastStallLog: Date?
+    private var currentStallStart: TimeInterval?
+    private var lastStallLog: TimeInterval?
 
     private init() {}
+
+    /// Seconds the Mac has been awake since it started. Every delay here is a
+    /// difference of two of these, never of two `Date`s, so time asleep is not
+    /// time the main thread failed to answer.
+    private static func uptime() -> TimeInterval {
+        ProcessInfo.processInfo.systemUptime
+    }
 
     /// Call on the main thread, as early as possible: the sampler is made there,
     /// because it has to keep that thread's port and stack bounds.
@@ -85,7 +108,7 @@ final class UIResponsivenessMonitor {
             self.isRunning = true
             self.sampler = sampler
             self.stateLock.lock()
-            self.lastProbeRanAt = Date()
+            self.lastProbeRanAt = Self.uptime()
             self.probeSentAt = nil
             self.stateLock.unlock()
             self.sampleQueue.async { [weak self] in
@@ -108,7 +131,7 @@ final class UIResponsivenessMonitor {
     }
 
     private func checkMainThread() {
-        let now = Date()
+        let now = Self.uptime()
         stateLock.lock()
         let outstandingSince = probeSentAt
         let lastRan = lastProbeRanAt
@@ -116,7 +139,7 @@ final class UIResponsivenessMonitor {
 
         // No probe outstanding means the main thread answered the last one; there
         // is nothing in flight to be late.
-        let delay = outstandingSince.map { now.timeIntervalSince($0) } ?? 0
+        let delay = outstandingSince.map { now - $0 } ?? 0
 
         if delay >= stallThreshold, let outstandingSince {
             if currentStallStart == nil {
@@ -131,7 +154,7 @@ final class UIResponsivenessMonitor {
                 var load = [Double](repeating: 0, count: 3)
                 let loadRead = getloadavg(&load, 3) > 0
                 logger.fault("UI_STALL_BEGIN duration=\(delay, format: .fixed(precision: 2))s threshold=\(self.stallThreshold, format: .fixed(precision: 1))s load=\(loadRead ? load[0] : -1, format: .fixed(precision: 1)) cores=\(ProcessInfo.processInfo.activeProcessorCount) active=\(wasActive ? 1 : 0)")
-                beginCapture(now: now, stalledFor: delay)
+                beginCapture(now: Date(), stalledFor: delay)
             } else if shouldLogOngoingStall(now: now) {
                 lastStallLog = now
                 logger.error("UI_STALL_ONGOING duration=\(delay, format: .fixed(precision: 2))s")
@@ -140,7 +163,7 @@ final class UIResponsivenessMonitor {
 
         if outstandingSince == nil {
             if let stallStart = currentStallStart {
-                logger.error("UI_STALL_END duration=\(lastRan.timeIntervalSince(stallStart), format: .fixed(precision: 2))s")
+                logger.error("UI_STALL_END duration=\(lastRan - stallStart, format: .fixed(precision: 2))s")
                 currentStallStart = nil
                 lastStallLog = nil
                 sampler?.end()
@@ -149,29 +172,37 @@ final class UIResponsivenessMonitor {
         }
     }
 
-    /// Dispatch one liveness probe. It records the time it ran *on the main
+    /// Send one liveness probe. It records the time it ran *on the main
     /// thread*, so the value can never include this monitor's own scheduling
     /// delay.
+    ///
+    /// The probe is a block on the main run loop in the common modes, not on
+    /// the main dispatch queue: it runs whenever that loop turns, inside a
+    /// modal alert or a menu's tracking loop too, which is what keeps the
+    /// beachball away. A main-queue block would wait behind any main-queue
+    /// block that is itself running such a loop (see the type's comment).
     private func sendProbe() {
         stateLock.lock()
-        probeSentAt = Date()
+        probeSentAt = Self.uptime()
         stateLock.unlock()
 
-        DispatchQueue.main.async { [weak self] in
+        let mainLoop = CFRunLoopGetMain()
+        CFRunLoopPerformBlock(mainLoop, CFRunLoopMode.commonModes.rawValue) { [weak self] in
             guard let self else { return }
-            let ranAt = Date()
-            let active = NSApp?.isActive ?? true
+            let ranAt = Self.uptime()
+            let active = MainActor.assumeIsolated { NSApp?.isActive ?? true }
             self.stateLock.lock()
             self.probeSentAt = nil
             self.lastProbeRanAt = ranAt
             self.activeAtLastProbe = active
             self.stateLock.unlock()
         }
+        CFRunLoopWakeUp(mainLoop)
     }
 
-    private func shouldLogOngoingStall(now: Date) -> Bool {
+    private func shouldLogOngoingStall(now: TimeInterval) -> Bool {
         guard let lastStallLog else { return true }
-        return now.timeIntervalSince(lastStallLog) >= 2.0
+        return now - lastStallLog >= 2.0
     }
 
     // MARK: - Stall sampling

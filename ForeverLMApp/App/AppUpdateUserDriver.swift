@@ -216,11 +216,34 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
     }
 
     func showUpdateNotFoundWithError(_ error: Error, acknowledgement: @escaping () -> Void) {
-        standardDriver.showUpdateNotFoundWithError(error, acknowledgement: acknowledgement)
+        showOutsideTheMainQueue { [standardDriver] in
+            standardDriver.showUpdateNotFoundWithError(error, acknowledgement: acknowledgement)
+        }
     }
 
     func showUpdaterError(_ error: Error, acknowledgement: @escaping () -> Void) {
-        standardDriver.showUpdaterError(error, acknowledgement: acknowledgement)
+        showOutsideTheMainQueue { [standardDriver] in
+            standardDriver.showUpdaterError(error, acknowledgement: acknowledgement)
+        }
+    }
+
+    /// Shows one of the standard driver's alerts from the main run loop
+    /// rather than from the main-queue block Sparkle calls this driver in.
+    ///
+    /// Those alerts are `NSAlert.runModal()`. The main dispatch queue is
+    /// serial, so a modal loop run inside one of its blocks holds back every
+    /// later block, and with them every `@MainActor` task in the app, until
+    /// the alert is answered: "You're up to date" left on screen stopped sync,
+    /// imports and scheduled work for as long as it stayed there (measured in
+    /// a harness: 0 of 7 main-queue blocks and 0 of 7 main-actor tasks ran
+    /// during the alert; all 7 of each with this). The alert is as modal for
+    /// the learner either way.
+    private func showOutsideTheMainQueue(_ show: @escaping @MainActor () -> Void) {
+        let mainLoop = CFRunLoopGetMain()
+        CFRunLoopPerformBlock(mainLoop, CFRunLoopMode.commonModes.rawValue) {
+            MainActor.assumeIsolated { show() }
+        }
+        CFRunLoopWakeUp(mainLoop)
     }
 
     func showDownloadInitiated(cancellation: @escaping () -> Void) {

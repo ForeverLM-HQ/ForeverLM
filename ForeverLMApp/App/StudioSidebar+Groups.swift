@@ -212,7 +212,12 @@ extension StudioSidebar {
 
         // Show all review sessions linked to any item in this group
         let groupItemIds = vm.sourceIdsForGroup(groupName)
-        let groupSessionCount = vm.reviewSessionLinks.filter { !Set($0.sourceIDs).isDisjoint(with: groupItemIds) }.count
+        // Counted without a Set per session: this menu is built with each
+        // group row, and the Sets were a third of those rows' cost in a
+        // stalled second (2026-12-15).
+        let groupSessionCount = vm.reviewSessionLinks.reduce(0) { count, link in
+            link.sourceIDs.contains(where: groupItemIds.contains) ? count + 1 : count
+        }
         Button {
             vm.showReviewSessionsForGroup(groupName)
         } label: {

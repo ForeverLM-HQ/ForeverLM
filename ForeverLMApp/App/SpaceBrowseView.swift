@@ -1361,13 +1361,16 @@ struct SpaceBrowseView: View {
         if vm.listsCanvases {
             make.append(SpaceMenuItem(id: "space.new.canvas", title: "Canvas", systemImage: KnowledgeMap.symbolName) { newCanvas() })
             // The sources selected in the Sources list, on a canvas of their own.
-            if let windowState {
-                let selected = vm.inWindow(windowState) { vm.sourceIDsInCurrentDisplayOrder(windowState.sidebarSelectedSourceIDs) }
-                if !selected.isEmpty {
-                    make.append(SpaceMenuItem(id: "space.new.canvasFromSources", title: "Canvas from Selected Sources", systemImage: "square.on.square.dashed") {
-                        vm.makeCanvasFromSources(sourceIDs: selected, in: windowState)
-                    })
-                }
+            // Whether any is selected is all the row needs; their order in
+            // the list is read on the click. Read here, it built the window's
+            // whole source listing each time this header redrew (35 of 271
+            // samples of a 2.8 s stall, 2026-12-15).
+            if let windowState, !windowState.sidebarSelectedSourceIDs.isEmpty {
+                make.append(SpaceMenuItem(id: "space.new.canvasFromSources", title: "Canvas from Selected Sources", systemImage: "square.on.square.dashed") {
+                    let selected = vm.inWindow(windowState) { vm.sourceIDsInCurrentDisplayOrder(windowState.sidebarSelectedSourceIDs) }
+                    guard !selected.isEmpty else { return }
+                    vm.makeCanvasFromSources(sourceIDs: selected, in: windowState)
+                })
             }
         }
         let space: [SpaceMenuItem] = vm.activeTeamID == nil
