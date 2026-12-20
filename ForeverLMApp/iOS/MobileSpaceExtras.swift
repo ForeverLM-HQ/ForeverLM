@@ -701,13 +701,29 @@ private struct MobileConceptCardPage: View {
 /// are no concepts.
 struct MobileHomeConceptStrip: View {
     @Environment(MobileSpaceStore.self) private var spaceStore
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var review: ConceptReview?
 
     static let limit = 6
-    private static let cardSize = CGSize(width: 156, height: 104)
-    /// The page is laid out at a phone's width and shrunk, so a card shows
-    /// the concept as it is drawn rather than squeezed into a thumbnail.
-    private static let pageScale: CGFloat = 0.4
+    /// The page is laid out at a phone's width and shrunk to the card, so a
+    /// card shows the concept as it is drawn rather than squeezed into a
+    /// thumbnail.
+    private static let pageSize = CGSize(width: 390, height: 260)
+    /// A phone's card, two and a bit across its screen.
+    static let compactCardWidth: CGFloat = 156
+    /// An iPad's card in Home's middle column (`MobileHomeDashboard`): two and
+    /// a bit across it too, large enough that a concept's labels still read.
+    static let roomyCardWidth: CGFloat = 296
+
+    /// The same screens on which the dashboard puts the strip in its middle
+    /// column.
+    private var isRoomy: Bool {
+        MobileNotebookColumnLayout.usesGallery(
+            isRegularWidth: horizontalSizeClass == .regular,
+            isRegularHeight: verticalSizeClass == .regular
+        )
+    }
 
     var body: some View {
         let cards = MobileConceptReviewView.cards(in: spaceStore.pages)
@@ -755,11 +771,12 @@ struct MobileHomeConceptStrip: View {
 
     private func cardView(_ card: ConceptReview.Card) -> some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
-        let size = Self.cardSize
+        let scale = (isRoomy ? Self.roomyCardWidth : Self.compactCardWidth) / Self.pageSize.width
+        let size = CGSize(width: Self.pageSize.width * scale, height: Self.pageSize.height * scale)
         return VStack(alignment: .leading, spacing: 6) {
             MobileConceptCardPage(cardID: card.id)
-                .frame(width: size.width / Self.pageScale, height: size.height / Self.pageScale)
-                .scaleEffect(Self.pageScale)
+                .frame(width: Self.pageSize.width, height: Self.pageSize.height)
+                .scaleEffect(scale)
                 .frame(width: size.width, height: size.height)
                 .allowsHitTesting(false)
                 .background(Color.secondary.opacity(0.08))

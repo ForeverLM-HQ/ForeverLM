@@ -28,6 +28,8 @@ struct MobileHomeHarnessView: View {
                 actions: MobileHomeActions(open: { path.append($0) }, talk: {}, send: { _ in })
             ) {
                 EmptyView()
+            } concepts: {
+                EmptyView()
             }
             .navigationTitle("")
             .toolbar(.hidden, for: .navigationBar)

@@ -867,11 +867,21 @@ struct MobileSpaceSplitView: View {
         .environment(\.openURL, OpenURLAction { url in follow(url) })
         .onChange(of: place) { _, _ in
             if usesDetailForPlace { pageID = nil }
+            showNewestConcept()
         }
         .task {
             // Opened on a page (today's note from Home): its place is the one that lists it.
-            if let pageID { open(pageID) }
+            if let pageID { open(pageID) } else { showNewestConcept() }
         }
+    }
+
+    /// Concepts shows its newest card beside the list when nothing else is open, so the page column
+    /// holds a picture rather than "No page open" (product owner, 2026-12-20: "we also need concept
+    /// cards centrally on the ipad now").
+    private func showNewestConcept() {
+        guard place == .animations, pageID == nil,
+              let newest = MobileConceptReviewView.cards(in: store.pages).first else { return }
+        pageID = newest.id
     }
 
     private var sidebar: some View {

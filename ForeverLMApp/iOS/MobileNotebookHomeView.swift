@@ -57,9 +57,9 @@ struct MobileNotebookHomeView: View {
             if let bout = boutTimer.bout, bout.phase().isLive {
                 MobileLearningBoutCard(timer: boutTimer)
             }
+        } concepts: {
             // Home leads with the concept cards.
             MobileHomeConceptStrip()
-                .padding(.top, MobileDesign.Spacing.small)
         }
         .task {
             if !spaceStore.isAvailable { await spaceStore.refresh() }

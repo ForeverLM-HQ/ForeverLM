@@ -14,22 +14,33 @@ import SwiftUI
 /// except when we go into voice mode").
 ///
 /// The drawer holds what Home's menu holds, laid out as ChatGPT's sidebar:
-/// the title with a search circle, one row per place (notebooks, the library,
-/// To Read, Follow Up, the Space, Review Cards, Memory), a rule, the notebooks
-/// worked in last with "See all…", and at the foot a Voice pill and Settings.
-/// Swipe right opens it, swipe left or a tap on Home closes it.
+/// the title with a search circle, one row per place (Prof, Concepts,
+/// notebooks, the library, To Read, Follow Up, the Space, Review Cards,
+/// Memory), a rule, the notebooks worked in last with "See all…", and at the
+/// foot a Voice pill and Settings. Swipe right opens it, swipe left or a tap
+/// on Home closes it.
 ///
 /// It draws only what it is handed, so Home (`MobileNotebookHomeView`) and the
 /// DEBUG harness (`MobileHomeHarness`) draw the same screen.
-struct MobileHomeDashboard<Top: View>: View {
-    /// Whether the drawer offers the Space (it opens on generation 2).
+struct MobileHomeDashboard<Top: View, Concepts: View>: View {
+    /// Whether the drawer offers the Space (it opens on generation 2), and
+    /// with it the Space's Concepts.
     let showsSpaces: Bool
     /// The notebooks worked in last, newest first, for the drawer's list.
     var recents: [MobileHomeRecent] = []
     let actions: MobileHomeActions
     /// What sits under the menu button while it matters: a running bout.
     @ViewBuilder let top: () -> Top
+    /// Home's concept cards (`MobileHomeConceptStrip`). A phone keeps them
+    /// under the menu button. A screen with room draws them in the middle
+    /// column over the suggestions, where Home's eye already is, instead of a
+    /// phone's strip in the corner of an empty page (product owner,
+    /// 2026-12-20, of the iPad's Home: "we also need concept cards centrally
+    /// on the ipad now").
+    @ViewBuilder let concepts: () -> Concepts
 
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var drawerIsOpen = false
     @GestureState private var dragOffset: CGFloat = 0
     @State private var draft = ""
@@ -112,17 +123,41 @@ struct MobileHomeDashboard<Top: View>: View {
                 .padding(.horizontal, MobileHomeMetrics.margin)
                 .padding(.top, MobileDesign.Spacing.small)
 
+            if !isRoomy {
+                // The gap the strip had inside `top()` with its own padding.
+                concepts()
+                    .padding(.horizontal, MobileHomeMetrics.margin)
+                    .padding(.top, MobileDesign.Spacing.large)
+            }
+
             Spacer(minLength: MobileDesign.Spacing.medium)
 
             // On an iPad the rows and the composer keep a readable measure in
-            // the middle, as ChatGPT's do, instead of a field a thousand points wide.
+            // the middle, as ChatGPT's do, instead of a field a thousand points
+            // wide; the concepts lead that column.
             VStack(spacing: 0) {
+                if isRoomy {
+                    // Inset as the suggestion rows are, so the cards and the
+                    // rows' glyphs share one left edge.
+                    concepts()
+                        .padding(.horizontal, MobileHomeMetrics.margin + MobileDesign.Spacing.small)
+                        .padding(.bottom, MobileDesign.Spacing.xLarge)
+                }
                 suggestions
                 composer
             }
             .mobileReadableWidth()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    /// An iPad, or an iPhone Duo opened: the screens on which Home's notebooks
+    /// are a gallery (`MobileNotebookColumnLayout.usesGallery`).
+    private var isRoomy: Bool {
+        MobileNotebookColumnLayout.usesGallery(
+            isRegularWidth: horizontalSizeClass == .regular,
+            isRegularHeight: verticalSizeClass == .regular
+        )
     }
 
     /// Three ways in, each a place Home can open, in ChatGPT's suggestion rows:
@@ -394,6 +429,19 @@ struct MobileHomeDrawer: View {
                 route: .savedChat(sessionID: ProfThread.sessionIDPrefix, title: ProfThread.title),
                 identifier: "home.drawer.prof"
             ),
+        ]
+        // The concept cards under Prof, as the Mac's sidebar has them
+        // (`StudioRailItem.concepts`): the Space's Concepts, which an iPad
+        // opens on its newest card. They are Space pages, so they come with it.
+        if showsSpaces {
+            places.append(Place(
+                title: MobileSpacePlace.animations.title,
+                symbol: MobileSpacePlace.animations.symbolName,
+                route: .space(.animations),
+                identifier: "home.drawer.concepts"
+            ))
+        }
+        places += [
             Place(title: "Notebooks", symbol: MobileNotebookGlyph.symbolName, route: .notebooks(.all), identifier: "home.drawer.notebooks"),
             Place(title: "Library", symbol: "books.vertical", route: .library, identifier: "home.drawer.library"),
             Place(title: "To Read", symbol: "bookmark", route: .toRead, identifier: "home.drawer.toRead"),
