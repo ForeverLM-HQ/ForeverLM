@@ -567,7 +567,10 @@ struct ChatMarkdownView: NSViewRepresentable {
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
         if let reusable = webView as? ChatMarkdownWebView, reusableWebViews.count < reusePoolCapacity {
-            reusable.removeFromSuperview()
+            // SwiftUI takes this view out of the window in this same update
+            // whether or not it is kept for reuse, so taking it out here
+            // moves no focus that SwiftUI would not move itself.
+            reusable.removeFromSuperview() // main-thread-check: allow SwiftUI removes the dismantled view in this update either way
             reusable.forgetSourceCards()
             reusable.forgetPictures()
             reusable.sourceLinkActions = nil

@@ -19,11 +19,15 @@ call in code that runs on the main thread:
     main-queue notification closures anywhere, and a `Task { }` started from
     main code (it inherits the main actor).
 
-It also fails on a first-responder change made synchronously from code that
+It also fails on a keyboard-focus change made synchronously from code that
 AppKit or SwiftUI runs mid-update (`updateNSView`, `makeNSView`,
 `viewWillMove(toWindow:)`, `layout`, …), directly or through our functions:
 a web view giving up the keyboard waits on its input method in a nested run
-loop that re-enters SwiftUI (a 30 s beachball on 2026-12-13).
+loop that re-enters SwiftUI (a 30 s beachball on 2026-12-13). On the Mac that
+includes the changes AppKit makes by itself: hiding or removing a view that
+holds the keyboard moves the focus at once, and the search for the next key
+view reads SwiftUI's graph from inside its own update, which never returns
+(build 368 hung for good, 2026-12-20). Hide with `hideFromViewUpdate()`.
 
 A blocking call is one that waits for something else: `DispatchQueue.main.sync`,
 `.wait()` on a semaphore, group or condition, `waitUntilExit()`,
@@ -350,14 +354,37 @@ for p in files:
 # thread for 30 s+ (StudioKeptPaneTabs.apply). So code that AppKit or SwiftUI
 # calls mid-update never changes the first responder synchronously, directly
 # or through our own functions; it does so from `DispatchQueue.main.async`.
+#
+# AppKit also moves the focus by itself (MOVES). `isHidden = true` on a view
+# that holds the keyboard calls `nextValidKeyView` at once, which asks every
+# NSHostingView in the window for its focusable views; mid-update that reads
+# SwiftUI's graph from inside its own update, finds a cycle and spins for
+# good. Build 368 hung that way on 2026-12-20, with the 12-13 fix in place:
+# the resign had moved to the next turn, the hide had not. Removing such a
+# view, ending its editing and walking the key-view loop do the same. So
+# mid-update code hides a view with `NSView.hideFromViewUpdate()` (hidden now
+# when it holds no keyboard, on the next turn when it does) and leaves the
+# rest to `DispatchQueue.main.async`. UIKit moves no focus on a hide, so the
+# iOS sources are held to FOCUS only.
 
 FOCUS = re.compile(r'(?<!super)\.\s*(?:makeFirstResponder\s*\(|becomeFirstResponder\s*\(\s*\)|resignFirstResponder\s*\(\s*\))'
                    r'|(?<![\w.])makeFirstResponder\s*\(')
+MOVES = re.compile(r'(?<!let )(?<!var )(?<!\w)isHidden\s*=(?!=)(?!\s*false\b)'
+                   r'|(?<!super\.)(?<!\w)removeFromSuperview\s*\(\s*\)'
+                   r'|\.\s*(?:selectKeyView\s*\(|selectNextKeyView\s*\(|selectPreviousKeyView\s*\('
+                   r'|endEditing\s*\(\s*for\s*:|recalculateKeyViewLoop\s*\(|nextValidKeyView\b|previousValidKeyView\b)')
 UPDATE_ROOTS = {'makeNSView', 'updateNSView', 'dismantleNSView', 'makeUIView', 'updateUIView', 'dismantleUIView',
                 'makeNSViewController', 'updateNSViewController', 'makeUIViewController', 'updateUIViewController',
                 'sizeThatFits', 'viewWillMove', 'viewDidMoveToWindow', 'viewWillMoveToWindow',
                 'viewDidMoveToSuperview', 'layout', 'layoutSubviews'}
-focus_hits = {p: [m for m in FOCUS.finditer(texts[p])] for p in files}
+
+
+def is_appkit_source(p):
+    return not any(part.startswith(('iOS', 'Watch', 'Vision')) for part in tree.rel(p).split(os.sep))
+
+
+focus_hits = {p: sorted(list(FOCUS.finditer(texts[p])) + (list(MOVES.finditer(texts[p])) if is_appkit_source(p) else []),
+                        key=lambda m: m.start()) for p in files}
 focuses, focus_why = {}, {}
 for i, f in enumerate(funcs):
     if f['is_async']:
@@ -437,9 +464,10 @@ def focus_chain(j, depth=0):
 for i in focuses:
     f = funcs[i]
     if f['name'] in UPDATE_ROOTS and f['main']:
-        errors.add(f"{f['file']}:{f['line']}: error: {f['name']} runs inside a view update and changes the first "
-                   f"responder there ({' -> '.join(focus_chain(i))}); a web view giving up the keyboard can re-enter "
-                   f"SwiftUI and beachball. Move the change into DispatchQueue.main.async (scripts/check_main_thread_blocking.py)")
+        errors.add(f"{f['file']}:{f['line']}: error: {f['name']} runs inside a view update and changes or moves the "
+                   f"keyboard focus there ({' -> '.join(focus_chain(i))}); that can re-enter SwiftUI's update and "
+                   f"beachball for good. Hide a view with hideFromViewUpdate(), and move any other focus change, "
+                   f"removal or key-view walk into DispatchQueue.main.async (scripts/check_main_thread_blocking.py)")
 
 for x in sorted(errors):
     print(x)

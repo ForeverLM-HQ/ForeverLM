@@ -577,23 +577,14 @@ enum StudioKeptPaneTabs {
             if suspendsMedia { setMediaSuspended(false, in: view) }
             return
         }
-        guard !view.isHidden else { return }
+        // In `hiddenHere` and not hidden yet: its hide is waiting for the
+        // next turn (`hideFromViewUpdate`).
+        guard !view.isHidden, !hiddenHere.contains(view) else { return }
         hiddenHere.add(view)
-        view.isHidden = true
         if suspendsMedia { setMediaSuspended(true, in: view) }
-        // Never change the first responder here: `apply` runs inside
-        // SwiftUI's update (`updateNSView`, mid layout). A WKWebView giving up
-        // first responder makes the input method wait on an XPC reply in a
-        // nested run loop, which re-enters SwiftUI's graph update and spun the
-        // main thread for 30 s+ (2026-12-13: Library clicked with the Browser
-        // tab focused behind it). Resign on the next turn instead, if the view
-        // is still hidden by us and still holds focus.
-        DispatchQueue.main.async { [weak view] in
-            guard let view, hiddenHere.contains(view), view.isHidden,
-                  let window = view.window,
-                  let responder = window.firstResponder as? NSView,
-                  responder === view || responder.isDescendant(of: view) else { return }
-            window.makeFirstResponder(nil)
+        view.hideFromViewUpdate { [weak view] in
+            guard let view else { return false }
+            return hiddenHere.contains(view)
         }
     }
 
@@ -608,6 +599,47 @@ enum StudioKeptPaneTabs {
 
     /// The views `apply` hid, held weakly.
     @MainActor private static let hiddenHere = NSHashTable<NSView>.weakObjects()
+}
+
+extension NSView {
+    /// Whether this view, or a view inside it, holds its window's keyboard
+    /// focus.
+    var holdsFirstResponder: Bool {
+        guard let responder = window?.firstResponder as? NSView else { return false }
+        return responder === self || responder.isDescendant(of: self)
+    }
+
+    /// Hides this view from code that runs inside a view update
+    /// (`updateNSView`, `layout`, `viewDidMoveToWindow`, …). The one way such
+    /// code hides a view that can hold the keyboard; the build check
+    /// `check_main_thread_blocking.py` refuses any other.
+    ///
+    /// AppKit moves the keyboard focus itself when a view holding it is
+    /// hidden: `isHidden = true` looks for the next key view at once, and that
+    /// search asks every `NSHostingView` in the window for its focusable
+    /// views. Asked while SwiftUI is mid-update, SwiftUI's graph is read from
+    /// inside its own update, finds a cycle and never returns: the main
+    /// thread spun for good (build 368, 2026-12-20: a pane tab switched with
+    /// the Browser's page holding the keyboard behind it). A WKWebView giving
+    /// up the keyboard also waits on its input method in a nested run loop
+    /// (2026-12-13). So a view that holds the keyboard is hidden on the next
+    /// turn of the main queue, outside the update, after giving the keyboard
+    /// up there; any other view is hidden now, which moves no focus.
+    ///
+    /// `stillWanted` is asked on that next turn, so a view shown again in
+    /// between stays shown.
+    func hideFromViewUpdate(stillWanted: @escaping @MainActor () -> Bool = { true }) {
+        guard !isHidden else { return }
+        guard holdsFirstResponder else {
+            isHidden = true // main-thread-check: allow holds no keyboard focus (checked above), so hiding moves none
+            return
+        }
+        DispatchQueue.main.async { [weak self] in
+            guard let self, !self.isHidden, stillWanted() else { return }
+            if self.holdsFirstResponder { self.window?.makeFirstResponder(nil) }
+            self.isHidden = true
+        }
+    }
 }
 
 /// A `.task` id that also changes when its pane tab comes forward or goes
