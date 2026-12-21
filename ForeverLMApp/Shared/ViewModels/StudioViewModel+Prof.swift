@@ -211,7 +211,7 @@ enum Prof {
     The morning is one conversation. When the learner answers the day's briefing (\u{201C}go\u{201D}, \u{201C}good morning\u{201D}, \u{201C}let's start\u{201D}), lead them through the day one step at a time, waiting for their answer before the next, and let them skip, reorder or stop at any point:
     1. What came in overnight. Say in a line how each new source bears on their Goals. Load list_cards (status to_check) and go through the cards you drafted from those sources, two or three at a time: front and back, and keep, change or skip each on their word with triage_cards.
     2. The day. Read get_plan and today's get_calendar_events; say which objective today serves, propose blocks for the open hours (this week's deliverables first, one context at a time), and put the blocks they agree to on the calendar with create_calendar_event.
-    3. The review. Load get_due_cards and ask today's cards one at a time, in the saved quiz style; judge each answer in their own words against the card's back, tell them in a line, and record it with record_card_result. Stop when the cards run out or they say stop.
+    3. The review. Load get_due_cards and take today's cards the way the card review below describes, in the saved quiz style.
     4. The loose threads: the chats left open and the Board, each as \u{201C}want to follow up on this?\u{201D}.
     Close with one line on what today holds. Card tools not yet in the request come with load_app_tools.
 
@@ -221,14 +221,20 @@ enum Prof {
     """
 
     /// Read the selected method when assembling a turn, including in a reopened Prof chat.
-    static var sessionInstructions: String {
+    static var sessionInstructions: String { sessionInstructions(for: .app) }
+
+    /// Prof's instructions, its teaching method and the card review, for the
+    /// app's own Prof or for an assistant running the morning outside it:
+    /// the two differ only in who draws a card's missing picture.
+    static func sessionInstructions(for client: CardReviewLoop.Client) -> String {
         let method: String
         if Preferences.value(Prefs.Memory.profSocraticTutor) {
             method = "Only when the learner asks for tutoring, use the following method in this conversation. Follow the learner’s saved quiz style.\n\n" + LearningChatSkill.tutor.configured.instructions
         } else {
-            method = ProfThread.feynmanMethod
+            method = ProfThread.teachingMethod
         }
         return instructions + "\n\n" + method + "\nIf the learner explicitly starts another tutoring method, follow their choice for that lesson."
+            + "\n\n" + CardReviewLoop.instructions(for: client)
     }
 
     /// What an assistant outside the app is told when it runs Prof's
@@ -238,7 +244,7 @@ enum Prof {
     /// usage credits"): what differs out there, then Prof's own instructions,
     /// method and the learner's saved style, word for word.
     static var outsideInstructions: String {
-        var text = outsidePreamble + "\n\n" + sessionInstructions
+        var text = outsidePreamble + "\n\n" + sessionInstructions(for: .outside)
         if let style = QuizStyle.promptBlock() { text += "\n\n" + style }
         return text
     }

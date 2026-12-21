@@ -900,7 +900,7 @@ final class MobileProfChat: ObservableObject {
             await self?.show(streamed, in: replyID)
         }
         do {
-            var system = ProfThread.phoneInstructions + "\n\n" + ProfThread.feynmanMethod + (await MobileQuizStyle.promptBlock())
+            var system = ProfThread.phoneInstructions + "\n\n" + ProfThread.teachingMethod + (await MobileQuizStyle.promptBlock())
             if let sourceID {
                 let sourceText = try await MobileCloudSourceTextStore.shared.loadSourceText(sourceID: sourceID)
                 system += "\n\nSelected paper (saved source id \(sourceID)). The app loaded this text for this turn; ground your questions in it.\n--- BEGIN SOURCE TEXT ---\n" + String(sourceText.prefix(MobileStreamingChat.maxSourceCharacters)) + "\n--- END SOURCE TEXT ---"

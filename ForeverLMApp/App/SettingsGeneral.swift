@@ -57,7 +57,7 @@ private struct LearningChatSkillsSection: View {
             SettingsCard {
                 SettingsRow("Prof’s tutoring method") {
                     Picker("Prof’s tutoring method", selection: $profUsesSocraticTutor) {
-                        Text("Explain first, then Socratic questions").tag(false)
+                        Text("Picture first, you explain, then Socratic questions").tag(false)
                         Text("Jane Street Socratic tutor").tag(true)
                     }
                     .labelsHidden()

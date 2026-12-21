@@ -81,7 +81,7 @@ struct ReviewSlashCommandTests {
             #expect(QuizStyle.set("Ask about published figures."))
             // Prof's morning run outside the app carries Prof's own words and the saved style.
             #expect(Prof.outsideInstructions.hasPrefix(Prof.outsidePreamble))
-            #expect(Prof.outsideInstructions.contains(Prof.sessionInstructions))
+            #expect(Prof.outsideInstructions.contains(Prof.sessionInstructions(for: .outside)))
             #expect(Prof.outsideInstructions.contains("Ask about published figures."))
             #expect(Prompts.mcpServerInstructions.contains("call get_prof_morning"))
             let chat = ReviewSessionManager()
@@ -95,6 +95,42 @@ struct ReviewSlashCommandTests {
             #expect(ChatSkillRequest.parse(contextContent: snapshot) == saved)
             #expect(LearningChatSkill.course.configured.instructions == "Custom instructions for course")
         }
+    }
+
+    @MainActor
+    @Test("The card review is one wording in the app and outside it, and only who draws differs")
+    func cardReviewLoop() throws {
+        let name = "ReviewSlashCommandTests." + UUID().uuidString
+        let storage = try #require(UserDefaults(suiteName: name))
+        defer { storage.removePersistentDomain(forName: name) }
+        Preferences.withStorage(storage) {
+            let app = CardReviewLoop.instructions(for: .app)
+            let outside = CardReviewLoop.instructions(for: .outside)
+            // Prof's own review draws on the learner's key; an outside assistant
+            // draws with its own image generation and keeps the picture.
+            #expect(app.contains("generate_image"))
+            #expect(!app.contains("save_image"))
+            #expect(outside.contains("save_image"))
+            #expect(!outside.contains("generate_image"))
+            for text in [app, outside] {
+                #expect(text.contains("Picture first"))
+                #expect(text.contains("record_card_result"))
+                #expect(text.contains("At most \(CardReviewLoop.maximumDrawings) new drawings"))
+            }
+            // Whichever method Prof teaches by, the morning's cards go this way.
+            #expect(Prof.sessionInstructions.contains(app))
+            #expect(Prof.sessionInstructions.contains(ProfThread.teachingMethod))
+            #expect(Prof.outsideInstructions.contains(outside))
+            Preferences.set(true, for: Prefs.Memory.profSocraticTutor)
+            #expect(Prof.sessionInstructions.contains(app))
+            #expect(!Prof.sessionInstructions.contains(ProfThread.teachingMethod))
+        }
+        // An outside assistant gets the review with the cards it is about to ask.
+        let cards = MCPToolRegistry.addingCardReviewMethod(to: #"{"cards":[],"sitting_id":"s1"}"#)
+        let object = try #require(try JSONSerialization.jsonObject(with: Data(cards.utf8)) as? [String: Any])
+        #expect(object["review_method"] as? String == CardReviewLoop.instructions(for: .outside))
+        #expect(object["sitting_id"] as? String == "s1")
+        #expect(MCPToolRegistry.addingCardReviewMethod(to: "Error: no cards") == "Error: no cards")
     }
 
     @MainActor

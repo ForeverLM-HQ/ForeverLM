@@ -14,6 +14,10 @@ Reading Prof’s briefing does not require an API key; a key is needed when you 
 
 Prof is your standing conversation on Mac and iPhone. Opening it again keeps the same messages and review progress. Its overnight briefing stays available even before you have replied.
 
+**Review cards** goes through today's cards one at a time, and each starts from something to look at. Prof shows the card's picture, or a figure from the card's source that sets the question without giving the answer away, and asks you to answer in your own words. Your first answer is the one that is recorded, as **Remembered** or **Forgot**. After a miss Prof does not tell you the answer: it asks a narrower question about the part of the picture that settles it, a second one if needed, and only then tells you. A card you missed that had no picture of its answer gets one, kept on the card for next time: the source's own figure when there is one, otherwise a new drawing on your image model (at most three a review, and Prof says when it is drawing). Before the review ends the cards you missed come back once from another angle, unrecorded, and Prof closes with a short map of what today covered and how it went. Say "just tell me" for a straight answer to one question, or "harder" and "easier" to change the level.
+
+Outside the review, Prof teaches the same way: a picture first, your explanation before its own, then one question at a time at the biggest gap. **Settings → Learning → Chat skills → Prof's tutoring method** switches its lessons to the Jane Street Socratic tutor, which adds a diagnostic and a skill map; the card review stays as described here either way.
+
 ## What Chat does
 
 Use in-app Chat when you want to:

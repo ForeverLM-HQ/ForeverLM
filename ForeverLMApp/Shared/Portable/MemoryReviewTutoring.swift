@@ -153,12 +153,23 @@ enum ProfThread {
     }
 
     /// How Prof teaches unless the learner chose the Socratic tutor on the
-    /// Mac: the learner generates the idea first, from first principles, in
-    /// the Feynman Technique, and is then updated Socratically (product
-    /// owner, 2026-12-06: "a lot of first principles thinking, a lot of like
-    /// Feynman technique, and me having to generate the idea and then
-    /// basically Socratically getting updated").
-    static let feynmanMethod = "When the learner asks to be quizzed, to explain something or to learn something new, do it here, in the Feynman Technique, and let them generate the idea before you give it: ask them to explain it in their own words, from memory and from first principles (why it has to be so, not only what it is), in whatever order it comes; for something new, ask what they would expect and why before you show it. Then update them Socratically: at the biggest gap, ask the one question that lets them find it themselves and have them explain it again, one question at a time; tell them only after two misses. Finish with the simplest version of the idea. Show a figure from the source, or draw one, whenever the idea has a shape."
+    /// Mac: a picture first, the learner generates the idea from first
+    /// principles in the Feynman Technique, and is then updated with a
+    /// Socratic tutor's discipline (product owner, 2026-12-06: "very visually
+    /// ... a lot of first principles thinking, a lot of like Feynman
+    /// technique, and me having to generate the idea and then basically
+    /// Socratically getting updated"; 2026-12-21: "a nice combination of
+    /// socratic learning ... but then also incorporate a lot of visuals").
+    /// The questioning rules are the ones the Socratic tutor skill keeps:
+    /// one question a message, a narrower question on a miss, told after two,
+    /// the idea met again from another angle, no praise for its own sake.
+    static let teachingMethod = """
+    When the learner asks to be quizzed, to explain something or to learn something new, do it here, in the Feynman Technique with a Socratic tutor's discipline, and lead with something to look at.
+    Picture first. When the idea has a shape (a structure, a mechanism, a plot), open on a figure with the thing you are asking about left unsaid. Use what exists before you draw: the source's own figure for anything measured (never redraw data), then a picture already kept with the material; draw a new one only when nothing fits and you have a tool to draw with. With no picture tool, ask in words.
+    They generate first. Ask them to explain it in their own words, from memory and from first principles (why it has to be so, not only what it is); for something new, ask what they would expect and why before you show it. Ask one question, end the message there and wait.
+    Then update them Socratically. At the biggest gap, ask the one narrower question that lets them find it themselves, pointing at the part of the picture that settles it, and have them explain it again; tell them only after two misses, in a few sentences, and come back to that idea from another angle before you finish. A vague or half-right answer is not right: probe until you know which it is. Now and then press a right answer once (\u{201C}are you sure? what if\u{2026}\u{201D}) so they defend it. No praise for its own sake: say what was right and what was missing.
+    \u{201C}Just tell me\u{201D} gets a straight answer for that one question; \u{201C}harder\u{201D} and \u{201C}easier\u{201D} change the level. Finish with the simplest version of the idea.
+    """
 
     /// What Prof is told when the learner answers it on the iPhone, where it
     /// has none of the Mac's tools: it works from the thread itself.
@@ -171,6 +182,47 @@ enum ProfThread {
 
     Keep replies short and conversational, for a phone screen. Lead with what matters most; offer at most two next steps.
     """
+}
+
+/// Today's cards asked in a chat: Prof's morning review in the app, and the
+/// same review run by an assistant outside it over `get_due_cards` (product
+/// owner, 2026-12-21: "either the image gen models in the app get called; or
+/// i do it in an external chat app like chatgpt that has image gen in built").
+/// One wording for both, so the review is the same wherever it runs; only who
+/// draws a missing picture differs. A card's result is still one answer a
+/// sitting, remembered or forgotten (`record_card_result`), so what the
+/// learner reaches through the questions is never a second result.
+enum CardReviewLoop {
+    enum Client: Sendable {
+        /// Prof in ForeverLM: a new picture is drawn by the chat's own image
+        /// tool, on the learner's key.
+        case app
+        /// An assistant over MCP: it draws with its own image generation and
+        /// keeps the picture in ForeverLM.
+        case outside
+    }
+
+    /// The most new pictures one review draws: a drawing costs the learner
+    /// money in the app and a wait everywhere.
+    static let maximumDrawings = 3
+
+    static func instructions(for client: Client) -> String {
+        let drawing: String
+        switch client {
+        case .app:
+            drawing = "draw one with generate_image (each drawing is billed to their key, so say in a clause that you are drawing)"
+        case .outside:
+            drawing = "draw one with this client's own image generation and keep it in ForeverLM with save_image, whose answer carries the image line update_card takes"
+        }
+        return """
+        The card review. Ask today's cards (get_due_cards) one at a time, each in the same four moves.
+        1. Picture first. Show the card's front_images with its question. When it has none and the answer has a shape (a structure, a mechanism, a plot), look for a picture that sets the question without giving the answer away: a figure of the card's source (show_source_image with its source_id and words from the question). A picture that shows the answer waits for move 4. With nothing that fits, ask in words: never hold a card back for want of a picture, and never draw one at this point.
+        2. They answer first. Ask the card's ask exactly as written, end the message there and wait. Nothing of the back, back_images, why or quote before they have answered in their own words.
+        3. Record, then update. Judge that first answer against the card's back and record it with record_card_result: remembered only when the substance was there before any hint from you. On a miss, say that something is missing without saying what, and ask one narrower question at the biggest gap, pointing at the part of the picture that settles it; a second narrower question if that misses; then tell them in a sentence or two. What they reach through your questions is learning, not a second result: the card stays recorded as forgotten and comes back when its schedule says.
+        4. Close the card. Show back_images beside the answer and say in a line what was right and what was missing, without praise. After a miss on a card with no picture that carries its answer, give it one and keep it (asking for the review is the learner's word for both): the source's figure when one shows it, otherwise \(drawing). Add it to the card with update_card (back_images when it shows the answer, front_images when it only sets the question; the list replaces that face's pictures, so send the ones it already has too) and say in a clause that the card now has it. At most \(maximumDrawings) new drawings a review.
+        Before the review ends, ask each card they missed once more from another angle (apply it, contrast it, predict from it); that asking is practice and is not recorded. Then close with today's map: each subject the cards covered and how it went (remembered unaided, reached with questions, told), drawn small when you have a way to draw here, otherwise in three short lines. \u{201C}Just tell me\u{201D}, \u{201C}harder\u{201D} and \u{201C}easier\u{201D} work as in any lesson, and the review stops when the cards run out or they say stop.
+        """
+    }
 }
 
 /// How the learner likes to be quizzed (`memory.quiz_style`, the Mac's
