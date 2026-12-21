@@ -3806,6 +3806,12 @@ plus `import_epub` and `open_foreverlm`, which the gateway answers itself
 ChatGPT and Codex, not a tool for the model). See [Connect an AI Assistant](/setup-mcp) for setup. Many tools
 need the learner's Mac open and connected; each section says which.
 
+The hosted plugin warns assistants when an action can replace or remove
+something you saved. This includes moving a scheduled source, moving ideas
+into a new list, changing card links, order or sets, and clearing your
+review preferences. Saving a concept card can also contact external sites
+to import papers it links that your library lacks. The card stays private.
+
 The open [ForeverLM panel in Codex](/setup-mcp#visual-explainers-inside-codex)
 also offers five tools to hosts that support app controls. They operate only
 on that panel. `show_foreverlm_place` changes tabs. `browse_visual_explainers`
