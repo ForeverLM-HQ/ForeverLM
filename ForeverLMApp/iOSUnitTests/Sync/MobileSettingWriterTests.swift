@@ -65,6 +65,65 @@ struct MobileSettingWriterTests {
 
     // MARK: - Settings
 
+    @Test("Concept Quiz writes a private, synced schedule and preserves the other parts of a picture")
+    func conceptGrades() async throws {
+        let replica = try await Fixture.replica()
+        let store = Self.store(Fixture.writer(replica))
+        let key = Prefs.Families.siteRecall.key("art-cloud").name
+        let time = Date(timeIntervalSince1970: 1_800_000_000)
+        let first = MobileConceptGrade(artifactID: "art-cloud", page: "/index.html", figureID: "rain", grade: .missed, at: time)
+        let second = MobileConceptGrade(artifactID: "art-cloud", page: "index.html", figureID: "wind", grade: .partly, at: time)
+        async let rain: Void = store.recordConceptGrade(first)
+        async let wind: Void = store.recordConceptGrade(second)
+        try await rain
+        try await wind
+        let held = try #require(try await Self.setting(replica, key))
+        #expect(held.fields["value"]?["t"] == .string("string"))
+        #expect(try await Fixture.patch(replica, .setting, key, in: Fixture.library) != nil)
+        #expect(try await Fixture.patch(replica, .setting, key, in: Fixture.space) == nil)
+        let state = SiteRecallState(storedValue: held.fields["value"]?["v"]?.stringValue)
+        #expect(state.entries["index.html#rain"]?.lapses == 1)
+        #expect(state.entries["index.html#wind"]?.lastGrade == .partly)
+        let invalid = MobileConceptGrade(artifactID: "art-cloud", page: "../index.html", figureID: "rain", grade: .got, at: time)
+        await #expect(throws: MobileRecordWriterError.self) { try await store.recordConceptGrade(invalid) }
+        let after = try await store.string(forKey: key)
+        #expect(SiteRecallState(storedValue: after) == state)
+    }
+
+    @Test("Retry commits only the unsaved grades in tap order at their original times")
+    @MainActor
+    func retryConceptGrades() async throws {
+        actor Connection {
+            var calls = 0
+            func available() -> Bool {
+                calls += 1
+                return calls != 2
+            }
+        }
+        let connection = Connection()
+        let replica = try await Fixture.replica(space: nil)
+        let writer = Fixture.writer(replica)
+        let store = MobileModelPreferenceStore(writer: { await connection.available() ? writer : nil })
+        let queue = MobileConceptGradeQueue(store: store)
+        let time = Date(timeIntervalSince1970: 1_800_000_000)
+        for (index, grade) in [SiteRecallGrade.missed, .partly, .got].enumerated() {
+            queue.enqueue(MobileConceptGrade(artifactID: "art-rain", page: "index.html", figureID: "drop",
+                                             grade: grade, at: time.addingTimeInterval(Double(index))))
+        }
+        await queue.saving?.value
+        #expect(queue.failed && queue.hasPending)
+        queue.retry()
+        queue.retry()
+        await queue.saving?.value
+        #expect(!queue.failed && !queue.hasPending)
+        let raw = try await store.string(forKey: Prefs.Families.siteRecall.key("art-rain").name)
+        let entry = try #require(SiteRecallState(storedValue: raw).entries["index.html#drop"])
+        #expect(entry.reviews == 3)
+        #expect(entry.lapses == 1)
+        #expect(entry.lastReviewed == time.addingTimeInterval(2))
+        #expect(entry.lastGrade == .got)
+    }
+
     @Test("A Setting is written with its key, typed value and device; the same value again writes nothing; nil clears it")
     func writeSetting() async throws {
         let replica = try await Fixture.replica(space: nil)

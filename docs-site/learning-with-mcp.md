@@ -100,8 +100,11 @@ Then take the review wherever you like:
 
 - **In that chat**: say "go". The assistant asks the cards one at a time, a picture first, and corrects a miss with narrower questions before it tells you.
 - **In ForeverLM**: **Review cards** in Prof, or **Start Review** in Memory. The same cards wait there with the pictures the task gave them.
+- On iPhone, open the Home menu and tap **Review Cards** → **Start Review**. Let the library sync when you switch devices.
 
 An answer counts once wherever you give it, so you can start in one place and finish in the other. Your Mac has to be on with ForeverLM open when the task runs: the figures come from the library on your Mac.
+
+For extra practice with a particular picture, open **Concepts** and tap **Quiz** beside its set. Each **Missed**, **Partly** or **Got It** schedules that part of the picture separately. If iPhone shows **Grade not saved**, tap **Retry** before leaving the quiz. Those grades stay private even when you share the picture.
 
 ## Socratic dialogue
 

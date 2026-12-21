@@ -44,6 +44,12 @@ enum MobileSettingCatalog {
         LeftOut(prefix: "chat.pinned.", type: "string", scopes: ["account"]),
         // The pages of a PDF the learner turned in the Mac's reader; the phone does not read it yet.
         LeftOut(prefix: "reader.pdfRotations.", type: "string", scopes: ["account"]),
+        // A quiz grades each part of a concept card in the learner's own account.
+        // Set membership, order and change requests stay separate from that grade.
+        LeftOut(prefix: Prefs.Families.siteRecall.prefix, type: "string", scopes: ["account"]),
+        LeftOut(prefix: Prefs.Families.conceptSet.prefix, type: "string", scopes: ["account"]),
+        LeftOut(prefix: Prefs.Families.conceptOrder.prefix, type: "string", scopes: ["account"]),
+        LeftOut(prefix: Prefs.Families.conceptRequest.prefix, type: "string", scopes: ["account"]),
         // That a task was given its starting model once for the account; only the Mac's Keychain seeding writes it.
         LeftOut(prefix: "aiSeeded.task.", type: "bool", scopes: ["account"]),
     ]
@@ -414,7 +420,7 @@ extension MobileWrite {
 
     // MARK: - Settings only their own writer sets (§3.5.3, R7-m2)
 
-    /// A Notebook Collection's name or a notebook's naming mark, checked against the catalog's
+    /// An account string written by its own feature, checked against the catalog's
     /// `leftOut` entry; nil clears it (Settings are never deleted).
     mutating func writeLeftOutSetting(_ key: String, _ value: String?) throws {
         guard let entry = MobileSettingCatalog.leftOutEntry(for: key), entry.type == "string", entry.scopes.contains("account") else {

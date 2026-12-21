@@ -449,9 +449,48 @@ private struct MobileSpaceIdeaSheet: View {
 
 // MARK: - Concept review
 
-/// Concepts' two ways through on the iPhone, as the Mac's `ConceptReviewSheet`:
-/// One by One swipes from card to card; Picture It First shows the title, the
-/// learner pictures the card, Show reveals it, Not Yet brings it round again.
+/// A quiz can receive more than one tap while a replica transaction is in flight.
+/// Keep the first uncommitted grade and any later taps in order until Retry succeeds.
+@MainActor @Observable
+final class MobileConceptGradeQueue {
+    private let store: MobileModelPreferenceStore
+    private var pending: [MobileConceptGrade] = []
+    @ObservationIgnored private(set) var saving: Task<Void, Never>?
+    private(set) var failed = false
+    var hasPending: Bool { !pending.isEmpty }
+
+    init(store: MobileModelPreferenceStore = .shared) {
+        self.store = store
+    }
+
+    func enqueue(_ result: MobileConceptGrade) {
+        pending.append(result)
+        if saving == nil && !failed { saving = Task { await drain() } }
+    }
+
+    func retry() {
+        guard failed else { return }
+        failed = false
+        saving = Task { await drain() }
+    }
+
+    private func drain() async {
+        defer { saving = nil }
+        while let result = pending.first {
+            do {
+                try await store.recordConceptGrade(result)
+                pending.removeFirst()
+            } catch {
+                Logger(subsystem: "com.foreverlm.mobile", category: "ConceptQuiz")
+                    .error("Saving a concept quiz grade failed: \(error.localizedDescription, privacy: .private)")
+                failed = true
+                return
+            }
+        }
+    }
+}
+
+/// One by One, Picture It First and Quiz over the cards in this pass.
 struct MobileConceptReviewView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(MobileSpaceStore.self) private var spaceStore
@@ -464,6 +503,8 @@ struct MobileConceptReviewView: View {
     @State private var queue: [ConceptReview.Card] = []
     @State private var revealed = false
     @State private var held = 0
+    @State private var grades = MobileConceptGradeQueue()
+    @State private var confirmDiscard = false
     /// One by One's cards: the review's, and any card opened from a link or
     /// drawn here that it did not hold, put after the card shown.
     @State private var lookCards: [ConceptReview.Card]
@@ -530,7 +571,14 @@ struct MobileConceptReviewView: View {
                     }
                 }
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Done") { dismiss() }
+                    Button("Done") {
+                        if grades.failed { confirmDiscard = true } else { dismiss() }
+                    }
+                    .disabled(grades.hasPending && !grades.failed)
+                    .confirmationDialog("Discard unsaved grades?", isPresented: $confirmDiscard, titleVisibility: .visible) {
+                        Button("Discard", role: .destructive) { dismiss() }
+                        Button("Cancel", role: .cancel) {}
+                    }
                 }
                 ToolbarItem(placement: .primaryAction) {
                     Text(progress).foregroundStyle(.secondary).monospacedDigit()
@@ -547,6 +595,7 @@ struct MobileConceptReviewView: View {
                 }
             }
         }
+        .interactiveDismissDisabled(grades.hasPending)
         .fullScreenCover(item: $circling) { card in
             MobileConceptCircleScreen(card: card)
                 .environment(spaceStore)
@@ -588,19 +637,33 @@ struct MobileConceptReviewView: View {
         if review.cards.indices.contains(index) {
             let card = review.cards[index]
             VStack(spacing: 8) {
-                MobileConceptCardPage(cardID: card.id, quiz: true)
-                    .id(card.id)
+                MobileConceptCardPage(cardID: card.id, onRecall: { page, figure, grade in
+                    grades.enqueue(MobileConceptGrade(artifactID: card.id, page: page, figureID: figure, grade: grade, at: Date()))
+                })
+                .id(card.id)
+                .allowsHitTesting(!grades.failed)
                 HStack {
-                    Button("Previous") { index -= 1 }
-                        .disabled(index == 0)
-                    Spacer()
-                    Text(card.title)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                    Spacer()
-                    Button(index + 1 < review.cards.count ? "Next" : "Finish") {
-                        if index + 1 < review.cards.count { index += 1 } else { dismiss() }
+                    if grades.failed {
+                        Text("Grade not saved")
+                        Spacer()
+                        Button("Retry") { grades.retry() }
+                    } else {
+                        Button("Previous") { index -= 1 }
+                            .disabled(index == 0 || grades.hasPending)
+                        Spacer()
+                        if grades.hasPending {
+                            ProgressView("Saving grade")
+                        } else {
+                            Text(card.title)
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Button(index + 1 < review.cards.count ? "Next" : "Finish") {
+                            if index + 1 < review.cards.count { index += 1 } else { dismiss() }
+                        }
+                        .disabled(grades.hasPending)
                     }
                 }
                 .padding(.horizontal)
@@ -740,16 +803,14 @@ private struct MobileConceptCardPage: View {
     let cardID: String
     /// Opens the page with every marked part covered (`?recall=*`), each grade
     /// recorded in the concept's synced schedule.
-    var quiz = false
+    var onRecall: ((String, String, SiteRecallGrade) -> Void)? = nil
     @State private var page: MobileAnimationSiteStore.Page?
     @State private var failure: String?
 
     var body: some View {
         Group {
-            if let page, quiz, case .local(let url) = page {
-                MobileAnimationPageWebView(page: .local(LocalSiteServing.quizURL(url)), onRecall: { [cardID] pagePath, figure, grade in
-                    Task { await Self.record(artifactID: cardID, page: pagePath, figureID: figure, grade: grade) }
-                })
+            if let page, let onRecall, case .local(let url) = page {
+                MobileAnimationPageWebView(page: .local(LocalSiteServing.quizURL(url)), onRecall: onRecall)
             } else if let page {
                 MobileAnimationPageWebView(page: page)
             } else if let failure {
@@ -765,32 +826,6 @@ private struct MobileConceptCardPage: View {
                 MobileConceptLinkStore.shared.shown(cardID)
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
-    }
-
-    /// One part's grade, written to the concept's synced row
-    /// (`site.recall.<artifactID>`), the row the Mac schedules from; graded in
-    /// order, so two grades in quick succession both land.
-    @MainActor private static var writes: Task<Void, Never>?
-
-    @MainActor
-    static func record(artifactID: String, page: String, figureID: String, grade: SiteRecallGrade) async {
-        guard LocalSiteServing.isFigureID(figureID), let page = SiteFilePath.normalize(page) else { return }
-        let previous = writes
-        let task = Task {
-            await previous?.value
-            let name = Prefs.Families.siteRecall.key(artifactID).name
-            let store = MobileModelPreferenceStore.shared
-            do {
-                let figure = SiteRecallFigure(page: page, id: figureID, question: "")
-                let next = SiteRecallState(storedValue: try await store.string(forKey: name)).graded(figure, grade, at: Date())
-                if let value = next.storedValue { try await store.setString(value, forKey: name) }
-            } catch {
-                Logger(subsystem: "com.foreverlm.mobile", category: "ConceptQuiz")
-                    .error("Saving a concept quiz grade failed: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-        writes = task
-        await task.value
     }
 }
 

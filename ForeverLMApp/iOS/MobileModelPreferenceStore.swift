@@ -1,6 +1,30 @@
 import CloudKit
 import Foundation
 
+/// A single tap in a concept quiz. Keep its original time if the learner retries a failed write.
+struct MobileConceptGrade: Sendable {
+    let artifactID: String
+    let page: String
+    let figureID: String
+    let grade: SiteRecallGrade
+    let at: Date
+
+    /// Read the latest pending grades and write this one in the same replica transaction.
+    func record(in write: inout MobileWrite) throws {
+        guard !artifactID.isEmpty, LocalSiteServing.isFigureID(figureID),
+              let path = SiteFilePath.normalize(page) else {
+            throw MobileRecordWriterError.refused("This part of the picture could not be identified.")
+        }
+        let key = Prefs.Families.siteRecall.key(artifactID).name
+        let figure = SiteRecallFigure(page: path, id: figureID, question: "")
+        let state = SiteRecallState(storedValue: try write.stringSetting(key))
+        guard let value = state.graded(figure, grade, at: at).storedValue else {
+            throw MobileRecordWriterError.refused("This grade could not be saved.")
+        }
+        try write.writeLeftOutSetting(key, value)
+    }
+}
+
 /// Resolves the account's model settings for iPhone and CarPlay.
 ///
 /// Every key is read from and written to the replica as what §10 makes of it
@@ -18,6 +42,10 @@ actor MobileModelPreferenceStore {
 
     private func requiredWriter() async throws -> MobileRecordWriter {
         try await MobileRecordWriter.required(from: recordWriter)
+    }
+
+    func recordConceptGrade(_ result: MobileConceptGrade) async throws {
+        try await requiredWriter().transaction { try result.record(in: &$0) }
     }
 
     /// The route for `task`, after refreshing the account's settings. A transient
