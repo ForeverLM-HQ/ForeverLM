@@ -384,6 +384,64 @@ struct GettingStartedTests {
         #expect(!merged.isComplete)
     }
 
+    @Test("Future-only liked sync keeps a fresh like the Liked playlist has not caught up with")
+    func futureOnlyKeepsFreshRatingsOnlyLike() {
+        let cutoff = Date(timeIntervalSince1970: 1_000)
+        let sinceCutoff = YouTubePlaylistItem(
+            videoId: "since",
+            title: "Liked after the cutoff",
+            likedAt: Date(timeIntervalSince1970: 2_000)
+        )
+        let beforeCutoff = YouTubePlaylistItem(
+            videoId: "before",
+            title: "Liked before the cutoff",
+            likedAt: Date(timeIntervalSince1970: 500)
+        )
+        // Newest like first, as the ratings lookup lists them; "fresh" and
+        // "between" are not in the Liked playlist yet.
+        let merged = YouTubeService.mergeLikedVideoFeeds(
+            playlist: ([sinceCutoff, beforeCutoff], true),
+            ratings: ([
+                YouTubePlaylistItem(videoId: "fresh", title: "Fresh"),
+                YouTubePlaylistItem(videoId: "since", title: "Liked after the cutoff"),
+                YouTubePlaylistItem(videoId: "between", title: "Between"),
+                YouTubePlaylistItem(videoId: "before", title: "Liked before the cutoff"),
+            ], true)
+        )
+
+        #expect(merged.items.map(\.videoId) == ["fresh", "since", "between", "before"])
+        #expect(merged.items[0].likedAt == nil)
+        #expect(merged.items[0].likedNoEarlierThan == sinceCutoff.likedAt)
+        #expect(merged.items[2].likedNoEarlierThan == beforeCutoff.likedAt)
+
+        let filtered = StudioViewModel.eligibleLikedVideoItems(
+            merged.items,
+            policy: .futureOnly,
+            cutoff: cutoff,
+            existingURLKeys: []
+        )
+
+        // "between" may predate the cutoff — only an older like before it is
+        // dated — so it waits for the Liked playlist to date it.
+        #expect(filtered.map(\.videoId) == ["fresh", "since"])
+    }
+
+    @Test("A ratings-only like with no dated like after it stays out of a future-only sync")
+    func futureOnlyDropsUndatableRatingsOnlyLike() {
+        let merged = YouTubeService.mergeLikedVideoFeeds(
+            playlist: ([], true),
+            ratings: ([YouTubePlaylistItem(videoId: "undated", title: "Undated")], true)
+        )
+
+        #expect(merged.items[0].likedNoEarlierThan == nil)
+        #expect(StudioViewModel.eligibleLikedVideoItems(
+            merged.items,
+            policy: .futureOnly,
+            cutoff: Date(timeIntervalSince1970: 1_000),
+            existingURLKeys: []
+        ).isEmpty)
+    }
+
     @Test("Getting-started and YouTube setup choices use the synced SQLite preference rail")
     func setupPreferencesAreSynced() {
         #expect(SyncedPreferenceKeys.isSynced("gettingStarted.completed"))

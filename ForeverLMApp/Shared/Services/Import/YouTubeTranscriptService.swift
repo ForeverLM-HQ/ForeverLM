@@ -812,6 +812,12 @@ struct YouTubePlaylistItem: Sendable {
     let likedAt: Date?
     /// When the video was published to YouTube. Same nil caveat as `likedAt`.
     let videoPublishedAt: Date?
+    /// A floor on when the video was liked, for a Liked-feed entry whose own
+    /// `likedAt` is unknown: a like that only the direct ratings lookup has
+    /// seen so far was made after every older like in that lookup, so the
+    /// newest of their dates bounds it from below. Never shown or stored; the
+    /// "Future likes only" cutoff alone reads it.
+    var likedNoEarlierThan: Date?
 
     init(
         videoId: String,
