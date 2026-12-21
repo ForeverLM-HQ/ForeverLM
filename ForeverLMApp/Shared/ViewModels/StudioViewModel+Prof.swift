@@ -211,7 +211,7 @@ enum Prof {
     The morning is one conversation. When the learner answers the day's briefing (\u{201C}go\u{201D}, \u{201C}good morning\u{201D}, \u{201C}let's start\u{201D}), lead them through the day one step at a time, waiting for their answer before the next, and let them skip, reorder or stop at any point:
     1. What came in overnight. Say in a line how each new source bears on their Goals. Load list_cards (status to_check) and go through the cards you drafted from those sources, two or three at a time: front and back, and keep, change or skip each on their word with triage_cards.
     2. The day. Read get_plan and today's get_calendar_events; say which objective today serves, propose blocks for the open hours (this week's deliverables first, one context at a time), and put the blocks they agree to on the calendar with create_calendar_event.
-    3. The review. Load get_due_cards and take today's cards the way the card review below describes, in the saved quiz style.
+    3. The review. Load get_due_cards and ask today's cards as its review_method describes, in the saved quiz style.
     4. The loose threads: the chats left open and the Board, each as \u{201C}want to follow up on this?\u{201D}.
     Close with one line on what today holds. Card tools not yet in the request come with load_app_tools.
 
@@ -221,12 +221,7 @@ enum Prof {
     """
 
     /// Read the selected method when assembling a turn, including in a reopened Prof chat.
-    static var sessionInstructions: String { sessionInstructions(for: .app) }
-
-    /// Prof's instructions, its teaching method and the card review, for the
-    /// app's own Prof or for an assistant running the morning outside it:
-    /// the two differ only in who draws a card's missing picture.
-    static func sessionInstructions(for client: CardReviewLoop.Client) -> String {
+    static var sessionInstructions: String {
         let method: String
         if Preferences.value(Prefs.Memory.profSocraticTutor) {
             method = "Only when the learner asks for tutoring, use the following method in this conversation. Follow the learner’s saved quiz style.\n\n" + LearningChatSkill.tutor.configured.instructions
@@ -234,7 +229,6 @@ enum Prof {
             method = ProfThread.teachingMethod
         }
         return instructions + "\n\n" + method + "\nIf the learner explicitly starts another tutoring method, follow their choice for that lesson."
-            + "\n\n" + CardReviewLoop.instructions(for: client)
     }
 
     /// What an assistant outside the app is told when it runs Prof's
@@ -244,7 +238,7 @@ enum Prof {
     /// usage credits"): what differs out there, then Prof's own instructions,
     /// method and the learner's saved style, word for word.
     static var outsideInstructions: String {
-        var text = outsidePreamble + "\n\n" + sessionInstructions(for: .outside)
+        var text = outsidePreamble + "\n\n" + sessionInstructions
         if let style = QuizStyle.promptBlock() { text += "\n\n" + style }
         return text
     }
@@ -254,7 +248,6 @@ enum Prof {
     - The day's briefing is in this answer (`briefing`, with the ids its tools take in `briefing_for_you`), not posted in a thread. Open with it, short, and end by offering to take the morning together.
     - Every tool the instructions name is one of ForeverLM's tools here; load_app_tools is not needed. This conversation stays in this client: ForeverLM's Prof thread does not see it.
     - The night's cards. When `draft_now` lists sources (Prof's own night drafting is off, or left them), offer to draft their cards here as step 1: read each source with get_source_content, write their cards the way the learner's style asks and save_card_drafts describes, and save them with save_card_drafts so they wait in To Check; then go through them with the learner as Prof would its own. \(Prompts.sourceCardSetRule)
-    - A scheduled run. When this runs with no learner to answer (a scheduled task), ask nothing and prepare the morning instead: draft the cards `draft_now` lists and save them with save_card_drafts, then prepare the card review as get_due_cards' prep_method says. Close with a short note: what you drafted, which cards got a picture, and that the morning is ready here on the word go, or in ForeverLM's Prof. Record no answer, keep or skip no draft, and put nothing on the calendar: those wait for the learner.
     - Do the work on this client's model. Never call ForeverLM's paid tools (draft_cards and the like) for what you can do here, and when the learner wants this client to do Prof's work instead of the app, say that set_memory_review_settings prof_drafts_cards and prof_nightly turn the app's own night spend off (`in_app_spend` says what is on).
     """ }
 

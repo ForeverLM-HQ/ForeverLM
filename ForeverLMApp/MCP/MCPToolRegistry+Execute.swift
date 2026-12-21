@@ -22,30 +22,10 @@ extension MCPToolRegistry {
                 return "Error: Could not open a read-only library snapshot for \(name): \(error.localizedDescription)"
             }
         }
-        var result = await executeToolUnstyled(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access)
+        let result = await executeToolUnstyled(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access)
         guard Self.quizStyleToolNames.contains(name) else { return result }
-        // Prof in the app has the card review in its own instructions; an
-        // assistant outside gets it with the cards it is about to ask.
-        if name == "get_due_cards", access != .internalFullAccess {
-            result = Self.addingCardReviewMethod(to: result)
-        }
         let style = await MainActor.run { QuizStyle.current }
         return Self.addingQuizStyle(style, to: result)
-    }
-
-    /// Today's cards with how to ask them (`CardReviewLoop`, the wording
-    /// Prof follows in the app) as `review_method`, and what a scheduled run
-    /// with no learner present prepares instead as `prep_method`. Unchanged
-    /// for an error and for a result that is not a JSON object.
-    static func addingCardReviewMethod(to result: String) -> String {
-        guard !result.hasPrefix("Error:"),
-              let data = result.data(using: .utf8),
-              var object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return result }
-        object["review_method"] = CardReviewLoop.instructions(for: .outside)
-        object["prep_method"] = CardReviewLoop.preparation
-        guard let encoded = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
-              let text = String(data: encoded, encoding: .utf8) else { return result }
-        return text
     }
 
     /// A quiz tool's result with the learner's quiz style in it: a JSON

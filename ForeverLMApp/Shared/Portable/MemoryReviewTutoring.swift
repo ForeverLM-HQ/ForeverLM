@@ -184,24 +184,16 @@ enum ProfThread {
     """
 }
 
-/// Today's cards asked in a chat: Prof's morning review in the app, and the
-/// same review run by an assistant outside it over `get_due_cards` (product
-/// owner, 2026-12-21: "either the image gen models in the app get called; or
-/// i do it in an external chat app like chatgpt that has image gen in built").
-/// One wording for both, so the review is the same wherever it runs; only who
-/// draws a missing picture differs. A card's result is still one answer a
+/// Today's cards asked in a chat: one wording, carried by `get_due_cards` in
+/// its answer as `review_method`, so Prof in the app and an assistant outside
+/// it read the same text with the cards they are about to ask (product owner,
+/// 2026-12-21: "either the image gen models in the app get called; or i do it
+/// in an external chat app like chatgpt that has image gen in built"; and, of
+/// a scheduled task outside the app: "i should be able to do the daily quiz
+/// in chatgpt itself or in foreverlm"). A card's result is still one answer a
 /// sitting, remembered or forgotten (`record_card_result`), so what the
 /// learner reaches through the questions is never a second result.
 enum CardReviewLoop {
-    enum Client: Sendable {
-        /// Prof in ForeverLM: a new picture is drawn by the chat's own image
-        /// tool, on the learner's key.
-        case app
-        /// An assistant over MCP: it draws with its own image generation and
-        /// keeps the picture in ForeverLM.
-        case outside
-    }
-
     /// The most new pictures one review draws: a drawing costs the learner
     /// money in the app and a wait everywhere.
     static let maximumDrawings = 3
@@ -211,40 +203,15 @@ enum CardReviewLoop {
     /// may draw more than a live review does.
     static let maximumPreparedDrawings = 10
 
-    /// What an assistant outside the app does with today's cards when no
-    /// learner is there to answer: a scheduled task that readies the review
-    /// before the learner sits down (product owner, 2026-12-21: "let's assume
-    /// that chatgpt scheduled task always actually does the work and spends
-    /// the tokens of prepping a review ... i should be able to do the daily
-    /// quiz in chatgpt itself or in foreverlm"). Everything it prepares is
-    /// kept on the cards, so the review opens on the same pictures in the
-    /// app's own card review, in Prof and in that client's chat.
-    static let preparation = """
-    Preparing the card review, for a run with no learner present (a scheduled task). Ask nothing and record nothing: record_card_result is only for an answer the learner gave. Go through the cards in this answer, the ones asked first first, and give each card that needs a picture one, so the review opens on pictures wherever the learner takes it, here or in ForeverLM.
-    - A card needs a front picture when it has no front_images and its answer has a shape (a structure, a mechanism, a plot): one that sets the question without giving the answer away. It needs a back picture when it has no back_images and a picture would carry the answer. A card that reads well in words is left as it is.
-    - Take the source's own figure first (show_source_image with the card's source_id and words from the card), and always for anything measured: never redraw data. Draw only when no figure fits, with this client's own image generation, and keep the drawing in ForeverLM with save_image, whose answer carries the image line update_card takes. At most \(maximumPreparedDrawings) drawings a run.
-    - Put each picture on its card with update_card (front_images or back_images; the list replaces that face's pictures, so send the ones it already has too). Change no card's words, sources or schedule.
-    - If ForeverLM's Mac does not answer, stop and say so: nothing can be prepared without it.
-    End with a short note for the learner: how many cards are due today, which got a picture, any you could not picture and why, and that the review is ready in two places: here, on the word go, or in ForeverLM under Prof's Review cards or Memory's Start Review, where the same cards and pictures wait. An answer given in either place counts once, so a review begun in one can be finished in the other.
+    static let method = """
+    The card review. Ask the cards in this answer one at a time, each in the same four moves.
+    1. Picture first. Show the card's front_images with its question. When it has none and the answer has a shape (a structure, a mechanism, a plot), look for a picture that sets the question without giving the answer away: a figure of the card's source (show_source_image with its source_id and words from the question). A picture that shows the answer waits for move 4. With nothing that fits, ask in words: never hold a card back for want of a picture, and never draw one at this point.
+    2. They answer first. Ask the card's ask exactly as written, end the message there and wait. Nothing of the back, back_images, why or quote before they have answered in their own words.
+    3. Record, then update. Judge that first answer against the card's back and record it with record_card_result: remembered only when the substance was there before any hint from you. On a miss, say that something is missing without saying what, and ask one narrower question at the biggest gap, pointing at the part of the picture that settles it; a second narrower question if that misses; then tell them in a sentence or two. What they reach through your questions is learning, not a second result: the card stays recorded as forgotten and comes back when its schedule says.
+    4. Close the card. Show back_images beside the answer and say in a line what was right and what was missing, without praise. After a miss on a card with no picture that carries its answer, give it one and keep it (asking for the review is the learner's word for both): the source's figure when one shows it, otherwise a drawing. In ForeverLM's own chat draw it with generate_image (billed to the learner's key, so say in a clause that you are drawing); in any other client draw it with that client's own image generation and keep it in ForeverLM with save_image, whose answer carries the image line update_card takes. Add the picture to the card with update_card (back_images when it shows the answer, front_images when it only sets the question; the list replaces that face's pictures, so send the ones it already has too) and say in a clause that the card now has it. At most \(maximumDrawings) new drawings a review.
+    Before the review ends, ask each card they missed once more from another angle (apply it, contrast it, predict from it); that asking is practice and is not recorded. Then close with today's map: each subject the cards covered and how it went (remembered unaided, reached with questions, told), drawn small when you have a way to draw here, otherwise in three short lines. \u{201C}Just tell me\u{201D}, \u{201C}harder\u{201D} and \u{201C}easier\u{201D} work as in any lesson, and the review stops when the cards run out or they say stop.
+    With no learner present (a scheduled run), ask nothing and record nothing: prepare the review instead. Give each card that needs one a picture, as moves 1 and 4 describe (a front picture that sets the question, a back picture that carries the answer): the source's own figure first (never redraw data) and a drawing only when no figure fits, at most \(maximumPreparedDrawings) drawings a run, and put each on its card with update_card; change nothing else on a card. If ForeverLM's Mac does not answer, stop and say so. End with a note for the learner: how many cards are due, which got a picture, and that the review is ready here on the word go or in ForeverLM, with the same cards and pictures; an answer counts once in either place.
     """
-
-    static func instructions(for client: Client) -> String {
-        let drawing: String
-        switch client {
-        case .app:
-            drawing = "draw one with generate_image (each drawing is billed to their key, so say in a clause that you are drawing)"
-        case .outside:
-            drawing = "draw one with this client's own image generation and keep it in ForeverLM with save_image, whose answer carries the image line update_card takes"
-        }
-        return """
-        The card review. Ask today's cards (get_due_cards) one at a time, each in the same four moves.
-        1. Picture first. Show the card's front_images with its question. When it has none and the answer has a shape (a structure, a mechanism, a plot), look for a picture that sets the question without giving the answer away: a figure of the card's source (show_source_image with its source_id and words from the question). A picture that shows the answer waits for move 4. With nothing that fits, ask in words: never hold a card back for want of a picture, and never draw one at this point.
-        2. They answer first. Ask the card's ask exactly as written, end the message there and wait. Nothing of the back, back_images, why or quote before they have answered in their own words.
-        3. Record, then update. Judge that first answer against the card's back and record it with record_card_result: remembered only when the substance was there before any hint from you. On a miss, say that something is missing without saying what, and ask one narrower question at the biggest gap, pointing at the part of the picture that settles it; a second narrower question if that misses; then tell them in a sentence or two. What they reach through your questions is learning, not a second result: the card stays recorded as forgotten and comes back when its schedule says.
-        4. Close the card. Show back_images beside the answer and say in a line what was right and what was missing, without praise. After a miss on a card with no picture that carries its answer, give it one and keep it (asking for the review is the learner's word for both): the source's figure when one shows it, otherwise \(drawing). Add it to the card with update_card (back_images when it shows the answer, front_images when it only sets the question; the list replaces that face's pictures, so send the ones it already has too) and say in a clause that the card now has it. At most \(maximumDrawings) new drawings a review.
-        Before the review ends, ask each card they missed once more from another angle (apply it, contrast it, predict from it); that asking is practice and is not recorded. Then close with today's map: each subject the cards covered and how it went (remembered unaided, reached with questions, told), drawn small when you have a way to draw here, otherwise in three short lines. \u{201C}Just tell me\u{201D}, \u{201C}harder\u{201D} and \u{201C}easier\u{201D} work as in any lesson, and the review stops when the cards run out or they say stop.
-        """
-    }
 }
 
 /// How the learner likes to be quizzed (`memory.quiz_style`, the Mac's

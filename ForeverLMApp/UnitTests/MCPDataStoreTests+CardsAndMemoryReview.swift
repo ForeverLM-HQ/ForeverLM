@@ -593,6 +593,8 @@ extension MCPDataStoreTests {
         #expect(payload["new_count"] as? Int == 1)
         #expect((payload["sitting_id"] as? String)?.hasPrefix("mcp-cards-") == true)
         #expect((payload["instructions"] as? String)?.contains("record_card_result") == true)
+        // How to ask them rides with the cards, for Prof in the app and an assistant outside alike.
+        #expect(payload["review_method"] as? String == CardReviewLoop.method)
 
         // The learner's own rewording is the wording to ask.
         let deckID = MemoryCard.draftDeckID(sourceID: "source-cards")
