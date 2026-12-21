@@ -365,14 +365,32 @@ struct MobileSpacePlaceList: View {
     /// cards together and in the order they explain it, or the one source's cards alone.
     private var shownPages: [MobileSpacePage] {
         MobileSpaceListing.pages(in: place, from: store.pages, organization: store.organization, query: query, sort: sort,
-                                 conceptSource: shownConceptSource?.id, conceptOrder: store.conceptOrder)
+                                 conceptSource: shownConceptSource?.id, conceptOrder: store.conceptOrder,
+                                 conceptSets: store.conceptSets)
+    }
+
+    /// Concepts as its sets and the cards in no set, where a set is one row to open and swipe
+    /// through; nil wherever the plain list of cards is shown: another place, a library with no
+    /// set, one source's cards, by name, and a search, which finds single cards.
+    private func conceptStories(_ shown: [MobileSpacePage]) -> [MobileSpaceListing.ConceptSetSection]? {
+        guard place == .animations, query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        let sets = MobileSpaceListing.conceptSetsInUse(store.conceptSets, sort: sort, about: shownConceptSource?.id)
+        return MobileSpaceListing.conceptSetSections(shown.filter(MobileSpaceListing.isConceptCard), sets: sets)
+    }
+
+    /// Opens a source a card is about, from a pass through cards.
+    private func openConceptSource(_ sourceID: String) {
+        navigation.openRoute(.source(sourceID, notebookID: nil))
     }
 
     var body: some View {
         let shown = shownPages
         let source = shownConceptSource
         let nests = MobileSpaceListing.nests(place, query: query, organization: store.organization)
-        let entries = MobileSpaceListing.entries(shown, nests: nests, organization: store.organization,
+        let stories = conceptStories(shown)
+        // Under the sets only the cards in no set are rows; a set's cards are in its story.
+        let listed = stories.map { $0.first { $0.set == nil }?.pages ?? [] } ?? shown
+        let entries = MobileSpaceListing.entries(listed, nests: nests, organization: store.organization,
                                                  expanded: MobileSpaceExpansion.ids(expandedRaw))
         // Every row keeps the chevron's column while any has one, so the tiles line up.
         let reservesDisclosure = nests && entries.contains { $0.hasChildren }
@@ -382,14 +400,31 @@ struct MobileSpacePlaceList: View {
             if let source {
                 MobileConceptSourceRow(source: source, change: { picksConceptSource = true }, clear: { conceptSource = nil })
             }
-            ForEach(entries) { entry in
-                row(entry, reservesDisclosure: reservesDisclosure, conceptSource: source)
+            if let stories {
+                Section("Sets") {
+                    ForEach(stories.filter { $0.set != nil }) { story in
+                        MobileConceptSetRow(section: story) { mode in
+                            conceptReview = ConceptReview(cards: story.cards, mode: mode, heading: story.title)
+                        }
+                    }
+                }
+                if !entries.isEmpty {
+                    Section("In no set") {
+                        ForEach(entries) { entry in
+                            row(entry, reservesDisclosure: reservesDisclosure, conceptSource: source)
+                        }
+                    }
+                }
+            } else {
+                ForEach(entries) { entry in
+                    row(entry, reservesDisclosure: reservesDisclosure, conceptSource: source)
+                }
             }
             ForEach(ideas) { MobileSpaceIdeaListRow(list: $0) }
             ForEach(items) { MobileSpaceLibraryRow(item: $0) }
         }
         .overlay {
-            if entries.isEmpty && ideas.isEmpty && items.isEmpty { emptyState }
+            if entries.isEmpty && stories == nil && ideas.isEmpty && items.isEmpty { emptyState }
         }
         .animation(.easeInOut(duration: 0.2), value: entries.map(\.id))
         .navigationTitle(title)
@@ -420,7 +455,7 @@ struct MobileSpacePlaceList: View {
             }
         }
         .fullScreenCover(item: $conceptReview) { review in
-            MobileConceptReviewView(review: review)
+            MobileConceptReviewView(review: review, openSource: openConceptSource)
                 .environment(store)
         }
         .sheet(isPresented: $picksConceptSource) {

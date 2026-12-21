@@ -394,13 +394,13 @@ enum MobileSpaceListing {
     /// What a place shows: the pages it lists that pass the filters, in the order asked for. Concepts
     /// keeps a source's cards together and in the order they explain it (the order chosen for the
     /// source, `conceptOrder`, where one was), and with `conceptSource` lists that source's cards
-    /// alone (`conceptOrdered`).
+    /// alone (`conceptOrdered`). The cards filed in a set lead, set by set (`conceptSets`).
     static func pages(in place: MobileSpacePlace, from pages: [MobileSpacePage], organization: MobileSpaceOrganization,
                       query: String = "", sort: MobileSpaceSort = .created, conceptSource: String? = nil,
-                      conceptOrder: ConceptOrder.Chosen = [:]) -> [MobileSpacePage] {
+                      conceptOrder: ConceptOrder.Chosen = [:], conceptSets: [ConceptSet] = []) -> [MobileSpacePage] {
         let listed = pages.filter { lists(place, $0, organization: organization) && passesFilters($0, in: place, query: query) }
         guard place == .animations else { return sorted(listed, by: sort) }
-        return conceptOrdered(listed, sort: sort, about: conceptSource, chosen: conceptOrder)
+        return conceptOrdered(listed, sort: sort, about: conceptSource, chosen: conceptOrder, sets: conceptSets)
     }
 
     // MARK: Concept cards
@@ -428,15 +428,84 @@ enum MobileSpaceListing {
     /// chosen for that source (`chosen`, the synced `concept.order.<source id>` Settings), the source
     /// explained last first (by Last Activity, the one changed last); with `sourceID`, the cards
     /// that name that source alone, in that order. By Name stays by name, the filter still applied.
+    /// The cards filed in a set lead, in the sets' order and each set's cards in its own, ahead of
+    /// the cards in no set (`sets`, as the Mac's Concepts lists them; `conceptSetsInUse` says when).
     static func conceptOrdered(_ pages: [MobileSpacePage], sort: MobileSpaceSort = .created, about sourceID: String? = nil,
-                               chosen: ConceptOrder.Chosen = [:]) -> [MobileSpacePage] {
+                               chosen: ConceptOrder.Chosen = [:], sets: [ConceptSet] = []) -> [MobileSpacePage] {
         let about = sourceID.map { id in pages.filter { $0.sourceIDs.contains(id) } } ?? pages
         guard sort != .name else { return sorted(about, by: .name) }
         let refs = about.map(conceptRef)
         let ordered = sourceID.map { ConceptOrder.sequence(about: $0, in: refs, chosen: chosen) }
             ?? ConceptOrder.listing(refs, by: sort == .activity ? .activity : .created, chosen: chosen)
         let byID = Dictionary(about.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return ordered.compactMap { byID[$0.id] }
+        let inUse = conceptSetsInUse(sets, sort: sort, about: sourceID)
+        return ConceptSets.arranged(ordered.map(\.id), in: inUse).compactMap { byID[$0] }
+    }
+
+    // MARK: Sets of concept cards
+
+    /// The sets while Concepts lists under them: every source's cards, in any order but by name, as
+    /// on the Mac (`SpaceBrowseView.conceptSetsInUse`). Narrowed to one source, or by name, a card
+    /// stands where that order puts it and no set is shown.
+    static func conceptSetsInUse(_ sets: [ConceptSet], sort: MobileSpaceSort, about sourceID: String?) -> [ConceptSet] {
+        sourceID == nil && sort != .name ? sets : []
+    }
+
+    /// One part of Concepts: a set with its cards in the set's order, or (`set` nil) the cards in
+    /// no set. A set is one row that opens as a story to swipe through, not a run of rows (product
+    /// owner, 2026-12-20: "the stories need to be kind of clear; now it's just a long list on the
+    /// side that i can scroll through; but i should be able to swipe through some").
+    struct ConceptSetSection: Equatable, Identifiable, Sendable {
+        let set: ConceptSet?
+        let pages: [MobileSpacePage]
+
+        var id: String { self.set.map { "set:" + $0.id } ?? "none" }
+        /// The set's name, or the Mac's words for the rest.
+        var title: String { self.set?.name ?? "In no set" }
+        var countText: String { pages.count == 1 ? "1 card" : "\(pages.count) cards" }
+        /// The set's cards as a pass goes through them.
+        var cards: [ConceptReview.Card] {
+            pages.map(MobileSpaceListing.conceptRef).map { ConceptReview.Card(id: $0.id, title: $0.title) }
+        }
+    }
+
+    /// `shown` (the cards Concepts lists, already in the sets' order) as each set with its cards,
+    /// then the cards in no set. Nil while no card shown is in a set, so a library without sets
+    /// keeps its plain list.
+    static func conceptSetSections(_ shown: [MobileSpacePage], sets: [ConceptSet]) -> [ConceptSetSection]? {
+        guard !sets.isEmpty else { return nil }
+        let runs = ConceptSets.runs(of: shown.map(\.id), in: sets)
+        guard runs.contains(where: { $0.set != nil }) else { return nil }
+        let byID = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return runs.map { run in ConceptSetSection(set: run.set, pages: run.cardIDs.compactMap { byID[$0] }) }
+    }
+
+    /// Where a card stands in its set: the set, the card before and the card after, for a row's
+    /// "3 of 14" and for stepping through a set on an open card.
+    struct ConceptSetPlace: Equatable, Sendable {
+        let set: ConceptSet
+        /// Zero-based.
+        let index: Int
+        let count: Int
+        let previous: String?
+        let next: String?
+    }
+
+    /// The card's place among the cards of its set that are still cards to go through (`cards`, so
+    /// a card trashed since is passed over). Nil for a card in no set.
+    static func conceptSetPlace(of cardID: String, among cards: [ConceptCardRef], sets: [ConceptSet]) -> ConceptSetPlace? {
+        guard let set = ConceptSets.home(of: cardID, in: sets) else { return nil }
+        let inSet = ConceptSets.runs(of: cards.map(\.id), in: [set]).first { $0.set != nil }?.cardIDs ?? []
+        guard let index = inSet.firstIndex(of: cardID) else { return nil }
+        return ConceptSetPlace(set: set, index: index, count: inSet.count,
+                               previous: index > 0 ? inSet[index - 1] : nil,
+                               next: index + 1 < inSet.count ? inSet[index + 1] : nil)
+    }
+
+    /// A set with the cards of it this phone holds, for Home's rows: the sets in their order, each
+    /// with its cards in the set's. A set none of whose cards are here is left out.
+    static func conceptSetRuns(in pages: [MobileSpacePage], sets: [ConceptSet]) -> [ConceptSetSection] {
+        (conceptSetSections(pages.filter(isConceptCard), sets: sets) ?? []).filter { $0.set != nil }
     }
 
     /// A source some concept card is about, for the filter: its name, and how many cards name it.
@@ -452,6 +521,24 @@ enum MobileSpaceListing {
         ConceptOrder.sources(of: conceptRefs(in: pages)).compactMap { source in
             guard let title = titles[source.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
             return ConceptSource(id: source.id, title: title, count: source.count)
+        }
+    }
+
+    /// A source a card is about, under its picture: its id, to open it, and its name.
+    struct ConceptCardSource: Equatable, Identifiable, Sendable {
+        let id: String
+        let title: String
+    }
+
+    /// The sources one card is about, in the card's order, each once. A source this phone holds no
+    /// name for is left out rather than shown by its id.
+    static func conceptSources(ofCard cardID: String, in pages: [MobileSpacePage], titles: [String: String]) -> [ConceptCardSource] {
+        guard let card = pages.first(where: { $0.id == cardID }) else { return [] }
+        var seen = Set<String>()
+        return card.sourceIDs.compactMap { id in
+            guard seen.insert(id).inserted,
+                  let title = titles[id]?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+            return ConceptCardSource(id: id, title: title)
         }
     }
 

@@ -338,6 +338,57 @@ struct MobileSpaceModelsTests {
         #expect(MobileSpaceListing.conceptRef(Self.card("blank", created: 1, title: "  ")).title == MobileSpaceListing.untitledTitle)
     }
 
+    @Test("A set is one story: its cards lead in its order, Concepts lists it as one part, and a card stands in its set")
+    func conceptSetsAreStories() {
+        let sets = ConceptSets.listed(rows: [
+            "set-b": ConceptSets.storedValue(ConceptSet(id: "set-b", name: "Second", cardIDs: ["loose"], position: 2)),
+            "set-a": ConceptSets.storedValue(ConceptSet(id: "set-a", name: "First", cardIDs: ["talk1", "gone", "paper2"], position: 1)),
+        ])
+        #expect(sets.map(\.id) == ["set-a", "set-b"])
+        let listed = MobileSpaceListing.pages(in: .animations, from: Self.concepts, organization: MobileSpaceOrganization(),
+                                              sort: .created, conceptSets: sets)
+        #expect(listed.map(\.id) == ["talk1", "paper2", "loose", "paper1"], "the sets lead, a card that is gone passed over")
+        // By name, and narrowed to one source, a card stands where that order puts it.
+        #expect(MobileSpaceListing.conceptOrdered(Self.concepts, sort: .name, sets: sets).map(\.id) == ["paper2", "paper1", "talk1", "loose"])
+        #expect(MobileSpaceListing.conceptOrdered(Self.concepts, about: "paper", sets: sets).map(\.id) == ["paper1", "paper2"])
+        #expect(MobileSpaceListing.conceptSetsInUse(sets, sort: .name, about: nil).isEmpty)
+        #expect(MobileSpaceListing.conceptSetsInUse(sets, sort: .activity, about: "paper").isEmpty)
+
+        let stories = MobileSpaceListing.conceptSetSections(listed, sets: sets)
+        #expect(stories?.map(\.title) == ["First", "Second", "In no set"])
+        #expect(stories?.map { $0.pages.map(\.id) } == [["talk1", "paper2"], ["loose"], ["paper1"]])
+        #expect(stories?.map(\.countText) == ["2 cards", "1 card", "1 card"])
+        #expect(stories?.first?.cards.map(\.id) == ["talk1", "paper2"])
+        #expect(Set(stories?.map(\.id) ?? []).count == 3)
+        // A library with no set, and a list none of whose cards is in one, keep the plain list.
+        #expect(MobileSpaceListing.conceptSetSections(listed, sets: []) == nil)
+        #expect(MobileSpaceListing.conceptSetSections(listed.filter { $0.id == "paper1" }, sets: sets) == nil)
+        // Home's shelf holds the sets alone, a trashed card left out of its set.
+        let home = MobileSpaceListing.conceptSetRuns(in: Self.concepts + [Self.card("gone", created: 1, trashed: true)], sets: sets)
+        #expect(home.map(\.title) == ["First", "Second"])
+        #expect(home.first?.pages.map(\.id) == ["talk1", "paper2"])
+
+        let refs = MobileSpaceListing.conceptRefs(in: Self.concepts)
+        let place = MobileSpaceListing.conceptSetPlace(of: "paper2", among: refs, sets: sets)
+        #expect(place?.set.name == "First")
+        #expect(place?.index == 1)
+        #expect(place?.count == 2)
+        #expect(place?.previous == "talk1")
+        #expect(place?.next == nil)
+        #expect(MobileSpaceListing.conceptSetPlace(of: "paper1", among: refs, sets: sets) == nil, "a card in no set")
+    }
+
+    @Test("A card names the sources it is about, each once, those this phone can name")
+    func conceptCardSources() {
+        let cards = [Self.card("both", about: ["paper", "talk", "paper", "mystery"], created: 1)]
+        let sources = MobileSpaceListing.conceptSources(ofCard: "both", in: cards, titles: ["paper": " A Paper ", "talk": "A Talk"])
+        #expect(sources == [
+            MobileSpaceListing.ConceptCardSource(id: "paper", title: "A Paper"),
+            MobileSpaceListing.ConceptCardSource(id: "talk", title: "A Talk"),
+        ])
+        #expect(MobileSpaceListing.conceptSources(ofCard: "gone", in: cards, titles: ["paper": "A Paper"]).isEmpty)
+    }
+
     @Test("The sentence a card was saved with is read from its text copy and its page, and left out when the page says it")
     func conceptPointFromThePage() {
         let page = "<html><head><title>Tunnelling</title><style>p{}</style></head><body><img src=\"a.png\"><h1>Electron tunnelling</h1><p>3 &Aring;ngstr&ouml;m &amp; more</p></body></html>"

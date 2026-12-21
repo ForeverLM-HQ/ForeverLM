@@ -60,7 +60,7 @@ struct MobileNotebookHomeView: View {
                 MobileLearningBoutCard(timer: boutTimer)
             }
         } concepts: {
-            MobileHomeConcepts(showAll: { open(.space(.animations)) })
+            MobileHomeConcepts(showAll: { open(.space(.animations)) }, openSource: { open(.source($0, notebookID: nil)) })
         }
         .task {
             if !spaceStore.isAvailable { await spaceStore.refresh() }

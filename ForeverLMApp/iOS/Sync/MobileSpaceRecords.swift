@@ -110,6 +110,9 @@ enum MobileSpaceReadModel {
         /// The order chosen for a source's concept cards, by source (`ConceptOrder.Chosen`): what the
         /// Mac's drag or an assistant's `reorder_concept_cards` wrote.
         var conceptOrder: ConceptOrder.Chosen = [:]
+        /// The sets of concept cards, in their order (`ConceptSets.listed`): what the Mac's Add to
+        /// Set or an assistant's `save_concept_set` wrote.
+        var conceptSets: [ConceptSet] = []
     }
 
     static func snapshot(in replica: MobileReplica) throws -> Snapshot {
@@ -122,7 +125,17 @@ enum MobileSpaceReadModel {
                         goals: try goals(in: replica.connection),
                         libraryItems: try libraryItems(in: replica.connection, structure: structure),
                         conceptSourceTitles: try conceptSourceTitles(for: pages, in: replica.connection),
-                        conceptOrder: try conceptOrder(in: replica.connection))
+                        conceptOrder: try conceptOrder(in: replica.connection),
+                        conceptSets: try conceptSets(in: replica.connection))
+    }
+
+    /// The sets of concept cards, from the account's `concept.set.<set id>` Settings.
+    static func conceptSets(in connection: SQLiteConnection) throws -> [ConceptSet] {
+        let prefix = Prefs.Families.conceptSet.prefix
+        let settings = try MobileProjection.settings(withPrefixes: [prefix], in: connection)
+        var rows: [String: Any?] = [:]
+        for (key, value) in settings { rows[String(key.dropFirst(prefix.count))] = MobileSettingValue.plist(value) }
+        return ConceptSets.listed(rows: rows)
     }
 
     /// The chosen orders of concept cards, from the account's `concept.order.<source id>` Settings.
