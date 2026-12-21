@@ -8900,6 +8900,32 @@
                       "description" : "A short accessible description of the picture.",
                       "type" : "string"
                     },
+                    "masks" : {
+                      "description" : "On one still picture per card, hide rectangles in order. Each is [x, y, width, height] in fractions of the image from the top left and must fit inside it.",
+                      "items" : {
+                        "items" : {
+                          "maximum" : 1,
+                          "minimum" : 0,
+                          "type" : "number"
+                        },
+                        "maxItems" : 4,
+                        "minItems" : 4,
+                        "type" : "array"
+                      },
+                      "maxItems" : 24,
+                      "minItems" : 1,
+                      "type" : "array"
+                    },
+                    "prompts" : {
+                      "description" : "Only with masks. Supply an opening question followed by one question per rectangle.",
+                      "items" : {
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 25,
+                      "minItems" : 2,
+                      "type" : "array"
+                    },
                     "target" : {
                       "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
                       "type" : "string"
@@ -8931,6 +8957,32 @@
                     "alt" : {
                       "description" : "A short accessible description of the picture.",
                       "type" : "string"
+                    },
+                    "masks" : {
+                      "description" : "On one still picture per card, hide rectangles in order. Each is [x, y, width, height] in fractions of the image from the top left and must fit inside it.",
+                      "items" : {
+                        "items" : {
+                          "maximum" : 1,
+                          "minimum" : 0,
+                          "type" : "number"
+                        },
+                        "maxItems" : 4,
+                        "minItems" : 4,
+                        "type" : "array"
+                      },
+                      "maxItems" : 24,
+                      "minItems" : 1,
+                      "type" : "array"
+                    },
+                    "prompts" : {
+                      "description" : "Only with masks. Supply an opening question followed by one question per rectangle.",
+                      "items" : {
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 25,
+                      "minItems" : 2,
+                      "type" : "array"
                     },
                     "target" : {
                       "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
@@ -11712,6 +11764,32 @@
                       "description" : "A short accessible description of the picture.",
                       "type" : "string"
                     },
+                    "masks" : {
+                      "description" : "On one still picture per card, hide rectangles in order. Each is [x, y, width, height] in fractions of the image from the top left and must fit inside it.",
+                      "items" : {
+                        "items" : {
+                          "maximum" : 1,
+                          "minimum" : 0,
+                          "type" : "number"
+                        },
+                        "maxItems" : 4,
+                        "minItems" : 4,
+                        "type" : "array"
+                      },
+                      "maxItems" : 24,
+                      "minItems" : 1,
+                      "type" : "array"
+                    },
+                    "prompts" : {
+                      "description" : "Only with masks. Supply an opening question followed by one question per rectangle.",
+                      "items" : {
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 25,
+                      "minItems" : 2,
+                      "type" : "array"
+                    },
                     "target" : {
                       "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
                       "type" : "string"
@@ -11743,6 +11821,32 @@
                     "alt" : {
                       "description" : "A short accessible description of the picture.",
                       "type" : "string"
+                    },
+                    "masks" : {
+                      "description" : "On one still picture per card, hide rectangles in order. Each is [x, y, width, height] in fractions of the image from the top left and must fit inside it.",
+                      "items" : {
+                        "items" : {
+                          "maximum" : 1,
+                          "minimum" : 0,
+                          "type" : "number"
+                        },
+                        "maxItems" : 4,
+                        "minItems" : 4,
+                        "type" : "array"
+                      },
+                      "maxItems" : 24,
+                      "minItems" : 1,
+                      "type" : "array"
+                    },
+                    "prompts" : {
+                      "description" : "Only with masks. Supply an opening question followed by one question per rectangle.",
+                      "items" : {
+                        "minLength" : 1,
+                        "type" : "string"
+                      },
+                      "maxItems" : 25,
+                      "minItems" : 2,
+                      "type" : "array"
                     },
                     "target" : {
                       "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
@@ -12132,7 +12236,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Edit a kept card or a draft in To Check when the learner asks. Use card_id or item_id. An ordinary edit preserves the schedule and past answers across devices. The front field rewords the card (the words it was kept with clear the rewording), back and why change its answer, and front_images or back_images replace that face's pictures ([] removes them). To turn an existing figure into an image-occlusion card, inspect it and send {target, alt, masks} in its image list. Pass masks as ordered [x, y, width, height] fractions of the rendered figure, measured from its top left. Only start_over true makes a new card: the old card is retired with its answers and a new card is kept on the same passages, first asked the next day, returned as card_id beside previous_card_id. always_ask true asks the card in its own words every time, never a rewording; false lets its wording vary again. retire true retires the card, never asked again, its answers kept; it takes no other change. Pass card_id (or item_id) as get_due_cards or list_cards status kept returns it. A card still in Memory's To Check (its card_id from list_cards) is edited too, without being kept or skipped: front, back, why, front_images and back_images change it where it waits, whether or not it is on screen, and the learner's Keep keeps it as it then reads (Skip drops it); start_over, always_ask and retire are for kept cards, and keeping or skipping it is triage_cards'. Supply final, standalone wording for each edited face. This tool makes no model call. Returns the card's card_id, item_id, ask and always_ask after the change.",
+    "description" : "Edit a saved card in place when the learner asks. Use card_id from list_cards for a draft in To Check or a kept card. A kept card also accepts item_id from get_due_cards. Supply only the fields to change. Text and picture edits preserve the card's schedule and answer history. An image list replaces that face's pictures, and [] removes them. Editing a draft leaves it in To Check. For kept cards only, start_over=true retires the old card and creates a new one due tomorrow, always_ask controls whether the question may be reworded, and retire=true stops future reviews and must be sent alone with the ID. Returns card_id and the outcome. A restart also returns previous_card_id. Editing makes no model call.",
     "inputSchema" : {
       "properties" : {
         "always_ask" : {
@@ -12140,16 +12244,42 @@
           "type" : "boolean"
         },
         "back" : {
-          "description" : "A new answer: starts the card over. It may end with one interactive visualization when clicking or moving something teaches the answer better than words (a chart whose bars open to the items behind them): a fenced code block whose language is visualization, holding one self-contained HTML document written as a chat visualization is (inline script, style and SVG; no network). The review runs it under the words, so the words stay a complete answer without it.",
+          "description" : "The replacement answer. It may end with one interactive visualization when clicking or moving something teaches the answer better than words (a chart whose bars open to the items behind them): a fenced code block whose language is visualization, holding one self-contained HTML document written as a chat visualization is (inline script, style and SVG; no network). The review runs it under the words, so the words stay a complete answer without it.",
           "type" : "string"
         },
         "back_images" : {
-          "description" : "Replacement pictures for the answer face; starts the card over. Pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
+          "description" : "Replacement pictures for the answer face. Pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
           "items" : {
             "properties" : {
               "alt" : {
                 "description" : "A short accessible description of the picture.",
                 "type" : "string"
+              },
+              "masks" : {
+                "description" : "On one still picture per card, hide rectangles in order. Each is [x, y, width, height] in fractions of the image from the top left and must fit inside it.",
+                "items" : {
+                  "items" : {
+                    "maximum" : 1,
+                    "minimum" : 0,
+                    "type" : "number"
+                  },
+                  "maxItems" : 4,
+                  "minItems" : 4,
+                  "type" : "array"
+                },
+                "maxItems" : 24,
+                "minItems" : 1,
+                "type" : "array"
+              },
+              "prompts" : {
+                "description" : "Only with masks. Supply an opening question followed by one question per rectangle.",
+                "items" : {
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 25,
+                "minItems" : 2,
+                "type" : "array"
               },
               "target" : {
                 "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
@@ -12168,7 +12298,7 @@
           "type" : "array"
         },
         "card_id" : {
-          "description" : "A card_id from get_due_cards or list_cards status kept.",
+          "description" : "The card_id of a kept card or draft from list_cards.",
           "type" : "string"
         },
         "front" : {
@@ -12176,12 +12306,38 @@
           "type" : "string"
         },
         "front_images" : {
-          "description" : "Replacement pictures for the question face; starts the card over. Pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
+          "description" : "Replacement pictures for the question face. Pass [] to remove them. Each entry is the exact Markdown image line a ForeverLM image tool returned, or an object with its target and alt text. One entry per face may be a saved animation (from save_animation or list_animations), by its foreverlm-site://<animation_id>/ address: the card plays it inline with its own controls, on the back only once the back shows. Add ?figure=<element-id> to show one figure of it alone (an element its index.html names by id or data-recall-id): a recall card asks on the front what that figure shows and the back shows it, so the learner rebuilds the picture from memory before checking.",
           "items" : {
             "properties" : {
               "alt" : {
                 "description" : "A short accessible description of the picture.",
                 "type" : "string"
+              },
+              "masks" : {
+                "description" : "On one still picture per card, hide rectangles in order. Each is [x, y, width, height] in fractions of the image from the top left and must fit inside it.",
+                "items" : {
+                  "items" : {
+                    "maximum" : 1,
+                    "minimum" : 0,
+                    "type" : "number"
+                  },
+                  "maxItems" : 4,
+                  "minItems" : 4,
+                  "type" : "array"
+                },
+                "maxItems" : 24,
+                "minItems" : 1,
+                "type" : "array"
+              },
+              "prompts" : {
+                "description" : "Only with masks. Supply an opening question followed by one question per rectangle.",
+                "items" : {
+                  "minLength" : 1,
+                  "type" : "string"
+                },
+                "maxItems" : 25,
+                "minItems" : 2,
+                "type" : "array"
               },
               "target" : {
                 "description" : "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it.",
@@ -12200,7 +12356,7 @@
           "type" : "array"
         },
         "item_id" : {
-          "description" : "The card's item_id, instead of card_id.",
+          "description" : "A kept card's item_id, instead of card_id.",
           "type" : "string"
         },
         "retire" : {
@@ -12208,11 +12364,11 @@
           "type" : "boolean"
         },
         "start_over" : {
-          "description" : "Start the card over as it is asked now: a new card, first asked tomorrow.",
+          "description" : "For a kept card only. True retires this card and creates a new one due tomorrow. Defaults to false.",
           "type" : "boolean"
         },
         "why" : {
-          "description" : "A new line on why the answer is right: starts the card over.",
+          "description" : "An explanation of why the answer is right.",
           "type" : "string"
         }
       },

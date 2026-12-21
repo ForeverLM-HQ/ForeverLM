@@ -121,6 +121,19 @@ final class MCPToolRegistry: @unchecked Sendable {
                 "properties": [
                     "target": ["type": "string", "description": "A foreverlm://image source or generated-image address, or a saved animation's foreverlm-site://<animation_id>/ address, optionally with ?figure=<element-id> for one figure of it."],
                     "alt": ["type": "string", "description": "A short accessible description of the picture."],
+                    "masks": [
+                        "type": "array", "minItems": 1, "maxItems": MemoryCardImage.maximumMasks,
+                        "description": "On one still picture per card, hide rectangles in order. Each is [x, y, width, height] in fractions of the image from the top left and must fit inside it.",
+                        "items": [
+                            "type": "array", "minItems": 4, "maxItems": 4,
+                            "items": ["type": "number", "minimum": 0, "maximum": 1] as [String: Any],
+                        ] as [String: Any],
+                    ] as [String: Any],
+                    "prompts": [
+                        "type": "array", "minItems": 2, "maxItems": MemoryCardImage.maximumMasks + 1,
+                        "items": ["type": "string", "minLength": 1] as [String: Any],
+                        "description": "Only with masks. Supply an opening question followed by one question per rectangle.",
+                    ] as [String: Any],
                 ],
                 "required": [] as [String],
             ] as [String: Any],
