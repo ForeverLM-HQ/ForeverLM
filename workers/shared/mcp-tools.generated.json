@@ -8006,6 +8006,64 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Save one answered question in an active review started with start_review_session and an operation_id. Use the next sequence number, starting at 1. An identical retry is safe. Does not complete the review, mark sources reviewed or change card schedules. Read back with get_review_session_transcript. When the learner confirms they are finished, call end_review_session without a second transcript.",
+    "inputSchema" : {
+      "properties" : {
+        "evaluation" : {
+          "description" : "Feedback given, including any hints and links to saved visuals.",
+          "type" : "string"
+        },
+        "knowledge_note" : {
+          "description" : "What to revisit or test for transfer next time.",
+          "type" : "string"
+        },
+        "learner_answer" : {
+          "description" : "The learner’s actual answer in their own words.",
+          "type" : "string"
+        },
+        "question" : {
+          "description" : "The question as asked.",
+          "type" : "string"
+        },
+        "score" : {
+          "description" : "Understanding demonstrated in this answer, from 0 to 1.",
+          "maximum" : 1,
+          "minimum" : 0,
+          "type" : "number"
+        },
+        "sequence_number" : {
+          "description" : "Next exchange in this session. Keep the same number when retrying.",
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "session_id" : {
+          "description" : "Session ID from start_review_session.",
+          "type" : "string"
+        },
+        "source_ids" : {
+          "description" : "Only the linked sources tested by this question.",
+          "items" : {
+            "type" : "string"
+          },
+          "minItems" : 1,
+          "type" : "array"
+        }
+      },
+      "required" : [
+        "session_id",
+        "sequence_number",
+        "source_ids",
+        "question",
+        "learner_answer",
+        "evaluation",
+        "score"
+      ],
+      "type" : "object"
+    },
+    "name" : "record_review_exchange",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Close a cohort review. Rewrite what the learner now understands about each source actually discussed — the complete replacement document, compacted, not a patch — and record a short session summary. Only sources the session covered may be written; anything else is rejected.",
     "inputSchema" : {
       "properties" : {

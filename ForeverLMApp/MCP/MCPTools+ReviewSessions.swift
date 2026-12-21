@@ -200,15 +200,20 @@ extension MCPDataStore {
 
             // Bound to the in-app chat, the transcript is already being written turn
             // by turn, so asking for an export would only duplicate it.
-            let closingLine = hostSession == nil
-                ? "Only after the learner explicitly asks to stop or confirms they want to finish, call end_review_session with this Session ID, the score, a summary, and the full transcript to save it."
-                : "This chat is the review session — every message is already recorded, so no transcript needs to be exported. Only after the learner explicitly asks to stop or confirms they want to finish, call end_review_session with this Session ID, the score, and a summary."
+            let closingLine: String
+            if hostSession != nil {
+                closingLine = "This chat is the review session — every message is already recorded, so no transcript needs to be exported. Only after the learner explicitly asks to stop or confirms they want to finish, call end_review_session with this Session ID, the score, and a summary."
+            } else if operationSession != nil, !sourceIDs.isEmpty {
+                closingLine = "Use record_review_exchange for each answer. Check get_review_session_transcript before resuming. Only after the learner explicitly asks to stop or confirms they want to finish, call end_review_session with this Session ID, the score and summary. Omit the transcript for recorded exchanges. If you did not save individual exchanges, supply the full review transcript."
+            } else {
+                closingLine = "Only after the learner explicitly asks to stop or confirms they want to finish, call end_review_session with this Session ID, the score, a summary, and the full transcript to save it."
+            }
 
             // Load source content for context
             var context = """
             Review session started: \(normalizedTopic)
             Session ID: \(sessionID)
-            (The Session ID above is internal bookkeeping for your end_review_session call only — never show it to the learner.)
+            (The Session ID above is internal bookkeeping for the review tools — never show it to the learner.)
             \(destinationLine)
             \(closingLine)
 
@@ -357,6 +362,54 @@ extension MCPDataStore {
         return sourceIDs.compactMap { rowsByID[$0] }
     }
 
+    // Only an external start with an operation id identifies an assistant-owned
+    // review unambiguously. In-app chats and Memory already persist their turns.
+    func recordReviewExchange(arguments: [String: Any], hostSessionID: String?) throws -> String {
+        let sessionID = Self.reviewSessionID(from: arguments["session_id"])
+        guard hostSessionID == nil, sessionID.hasPrefix("mcp-review-session-operation-") else {
+            throw MCPError.invalidInput("Use an external start_review_session with an operation_id. In-app chats record their own answers.")
+        }
+        guard let number = ToolArgumentNumber.value(arguments["sequence_number"]),
+              let sequence = Int32(exactly: number), sequence > 0 else {
+            throw MCPError.invalidInput("sequence_number must be a positive integer.")
+        }
+        guard let score = ToolArgumentNumber.value(arguments["score"]), (0.0...1.0).contains(score) else {
+            throw MCPError.invalidInput("score must be a finite number from 0 to 1.")
+        }
+        func requiredText(_ key: String) throws -> String {
+            guard let value = arguments[key] as? String, !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw MCPError.invalidInput("\(key) is required for an answered question.")
+            }
+            return value
+        }
+        let question = try requiredText("question")
+        let answer = try requiredText("learner_answer")
+        let evaluation = try requiredText("evaluation")
+        let note = try arguments["knowledge_note"] == nil ? nil : requiredText("knowledge_note")
+        guard let refs = arguments["source_ids"] as? [String], !refs.isEmpty,
+              sanitizedSourceIDs(refs) == refs else {
+            throw MCPError.invalidInput("source_ids must contain the distinct linked sources for this answer.")
+        }
+        let knowledge = try knowledgeStore()
+        guard try knowledge.knowledgeSearchExcludedSourceIDs().isDisjoint(with: refs) else {
+            throw MCPError.invalidInput("A source is off screen while screen record mode is on.")
+        }
+        let exchangeID = try deterministicMCPMemoryID(
+            prefix: "mcp-review-exchange",
+            fields: ["session_id": sessionID, "sequence_number": Int(sequence)],
+            context: "review exchange"
+        )
+        let saved = try knowledge.addReviewExchange(
+            sessionID: sessionID, question: question, answer: answer, evaluation: evaluation,
+            score: score, knowledgeNote: note, sourceRefs: refs.sorted(),
+            externalTurn: (id: exchangeID, sequence: Int(sequence))
+        )
+        return try jsonString([
+            "session_id": sessionID, "exchange_id": exchangeID, "sequence_number": saved,
+            "source_ids": refs.sorted(), "score": score, "status": "active",
+        ])
+    }
+
     func endReviewSession(
         sessionID rawSessionID: String,
         hostSessionID: String? = nil,
@@ -482,6 +535,15 @@ extension MCPDataStore {
         let sessionSourceIDs = try reviewSessionSourceIDs(sessionID: sessionID)
         guard let persistedSession = try knowledgeStore().loadReviewSessionForSync(sessionID) else {
             throw MCPError.notFound("Review session \(sessionID) disappeared before completion.")
+        }
+        let recorded = persistedSession.exchanges.filter { $0.id.hasPrefix("mcp-review-exchange-") }
+        if !recorded.isEmpty {
+            guard trimmedTranscript?.isEmpty != false else {
+                throw MCPError.invalidInput("The answers are already saved. Omit transcript and chat_export when finishing this review.")
+            }
+            guard Set(recorded.flatMap(\.sourceRefs)) == Set(sessionSourceIDs) else {
+                throw MCPError.invalidInput("Use update_review_session_sources to link just the sources with recorded answers before finishing.")
+            }
         }
         let launchedCurriculumFingerprints = hostSession == nil
             ? try mcpExpectedCurriculumFingerprints(cardIDs: persistedSession.cardIDs)

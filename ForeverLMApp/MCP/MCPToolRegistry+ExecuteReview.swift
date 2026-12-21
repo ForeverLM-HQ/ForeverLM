@@ -163,6 +163,8 @@ extension MCPToolRegistry {
                 operationID: arguments["operation_id"] as? String,
                 hostSessionID: hostSessionID
             )
+        case "record_review_exchange":
+            return try store.recordReviewExchange(arguments: arguments, hostSessionID: hostSessionID)
         case "end_review_session":
             guard let overallScore = ToolArgumentNumber.value(arguments["overall_score"]),
                   overallScore.isFinite,

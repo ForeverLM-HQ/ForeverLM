@@ -1294,6 +1294,68 @@ extension MCPDataStoreTests {
         #expect(try scalarString(dbPath: dbPath, "SELECT status FROM review_sessions WHERE id = '\(hostID)'") == "completed")
     }
 
+    @Test("An external tutor resumes a live review without duplicate answers or credit for untouched sources")
+    func saveReviewAnswersAsTheyHappen() async throws {
+        let (store, path) = try TestStores.mcp()
+        defer { cleanup(path) }
+        let dbPath = URL(fileURLWithPath: path).appendingPathComponent("knowledge.db").path
+        for id in ["pond", "forest"] {
+            try insertSource(dbPath: dbPath, id: id, title: id, content: "The light available for growth varies with depth.")
+        }
+        let started = try await store.startReviewSession(
+            topic: "Light and growth", sourceIDs: ["pond", "forest"], operationID: "study-1"
+        )
+        let sessionID = parsedSessionID(from: started)
+        let registry = MCPToolRegistry(store: store)
+        let first: [String: Any] = [
+            "session_id": sessionID, "sequence_number": 1, "source_ids": ["pond"],
+            "question": "Why would growth change at depth?", "learner_answer": "There is less light.",
+            "evaluation": "Yes. [Light profile](https://example.org/diagram)", "score": 0.75,
+            "knowledge_note": "Probe the effect of mixing.",
+        ]
+        let result = await registry.callToolDetailed(name: "record_review_exchange", arguments: first, access: .internalFullAccess)
+        #expect(!result.isError)
+        let second = first.merging(["sequence_number": 2, "question": "What if the water mixes?",
+                                    "learner_answer": "Cells spend time near the surface.", "score": 1.0]) { _, new in new }
+        _ = try store.recordReviewExchange(arguments: second, hostSessionID: nil)
+        _ = try store.recordReviewExchange(arguments: first, hostSessionID: nil)
+        let live = try store.getReviewSessionTranscript(sessionID: sessionID)
+        #expect(live.contains("Status: active"))
+        #expect(live.contains("Probe the effect of mixing."))
+        #expect(live.contains("https://example.org/diagram"))
+        #expect(live.contains("There is less light."))
+        #expect(live.contains("Exchange score: 75%"))
+        #expect(live.contains("Cells spend time near the surface."))
+        let changes: [[String: Any]] = [
+            ["score": true], ["score": 1.2], ["sequence_number": 0], ["sequence_number": 4],
+            ["learner_answer": "Conflicting retry"], ["sequence_number": 3, "learner_answer": " "],
+            ["sequence_number": 3, "source_ids": ["unrelated"]], ["session_id": "memory-2030-01-01"],
+        ]
+        for change in changes {
+            let args = first.merging(change) { _, new in new }
+            #expect(throws: (any Error).self) { try store.recordReviewExchange(arguments: args, hostSessionID: nil) }
+        }
+        #expect(throws: (any Error).self) { try store.recordReviewExchange(arguments: first, hostSessionID: sessionID) }
+        #expect(throws: (any Error).self) {
+            try store.endReviewSession(sessionID: sessionID, overallScore: 0.875, summary: "Would credit both sources")
+        }
+        _ = try store.updateReviewSessionLinkedSources(sessionID: sessionID, sourceIDs: ["pond"])
+        #expect(throws: (any Error).self) {
+            try store.endReviewSession(sessionID: sessionID, overallScore: 0.875, summary: "Duplicate", transcript: live)
+        }
+        _ = try store.endReviewSession(sessionID: sessionID, overallScore: 0.875, summary: "Light and mixing")
+        let latest = try store.knowledgeStore().loadReviewSessionForSync(sessionID)
+        let finished = try #require(latest)
+        #expect(finished.status == "completed")
+        #expect(finished.overallScore == 0.875)
+        #expect(finished.exchangeCount == 2)
+        #expect(finished.exchanges.map(\.sequenceNumber) == [1, 2])
+        #expect(finished.exchanges.allSatisfy { $0.sourceRefs == ["pond"] })
+        #expect(finished.sourceIDs == ["pond"])
+        let after = first.merging(["sequence_number": 3]) { _, new in new }
+        #expect(throws: (any Error).self) { try store.recordReviewExchange(arguments: after, hostSessionID: nil) }
+    }
+
     @Test("end_review_session rejects missing, nonfinite, boolean, and out-of-range scores")
     func endReviewSessionRequiresStrictScore() async throws {
         let (store, tmpPath) = try TestStores.mcp()

@@ -402,6 +402,24 @@ extension MCPToolRegistry {
                 ]
             ),
             MCPToolDef(
+                name: "record_review_exchange",
+                description: "Save one answered question in an active review started with start_review_session and an operation_id. Use the next sequence number, starting at 1. An identical retry is safe. Does not complete the review, mark sources reviewed or change card schedules. Read back with get_review_session_transcript. When the learner confirms they are finished, call end_review_session without a second transcript.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "session_id": ["type": "string", "description": "Session ID from start_review_session."],
+                        "sequence_number": ["type": "integer", "minimum": 1, "description": "Next exchange in this session. Keep the same number when retrying."],
+                        "source_ids": ["type": "array", "items": ["type": "string"], "minItems": 1, "description": "Only the linked sources tested by this question."],
+                        "question": ["type": "string", "description": "The question as asked."],
+                        "learner_answer": ["type": "string", "description": "The learner’s actual answer in their own words."],
+                        "evaluation": ["type": "string", "description": "Feedback given, including any hints and links to saved visuals."],
+                        "score": ["type": "number", "minimum": 0, "maximum": 1, "description": "Understanding demonstrated in this answer, from 0 to 1."],
+                        "knowledge_note": ["type": "string", "description": "What to revisit or test for transfer next time."],
+                    ],
+                    "required": ["session_id", "sequence_number", "source_ids", "question", "learner_answer", "evaluation", "score"],
+                ]
+            ),
+            MCPToolDef(
                 name: "end_review_session",
                 description: "End a review session only after the learner explicitly asks to stop or confirms they want to finish; covering the planned concepts or reaching a question count is not permission to end. Records the score and summary and saves the review with its transcript. Pass the session_id from start_review_session or daily_quiz (the \"Session ID:\" line). If that id is lost, call this anyway with transcript and source_ids — the review is then saved as a completed imported review, never discarded. For daily_quiz sessions, pass any gaps you observed so they carry into future quizzes; source study state updates automatically.",
                 inputSchema: [

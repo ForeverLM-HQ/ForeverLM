@@ -13,20 +13,54 @@ extension KnowledgeStore {
         score: Double?,
         knowledgeNote: String?,
         sourceRefs: [String],
-        answeredAt: Date = Date()
+        answeredAt: Date = Date(),
+        externalTurn: (id: String, sequence: Int)? = nil
     ) throws -> Int {
-        var nextSequence = 1
-        try queryBind("SELECT exchange_count FROM review_sessions WHERE id = ?", bind: { stmt in
-            bind(stmt, 1, sessionID)
-        }) { stmt in
-            nextSequence = Int(sqlite3_column_int(stmt, 0)) + 1
-        }
-
-        let exchangeID = UUID().uuidString
+        let exchangeID = externalTurn?.id ?? UUID().uuidString
         let refsJSON = jsonString(from: sourceRefs)
 
+        // Reserve the sequence under the same write lock as the insert. An
+        // external tutor can retry a lost reply after later answers arrived.
         try exec("BEGIN IMMEDIATE")
         do {
+            var nextSequence: Int?
+            try queryBind("SELECT exchange_count, status, source_ids FROM review_sessions WHERE id = ?", bind: { stmt in
+                bind(stmt, 1, sessionID)
+            }) { stmt in
+                if externalTurn != nil {
+                    guard self.string(stmt, 1) == "active",
+                          let linked = self.decodeStringArray(json: self.string(stmt, 2)),
+                          !sourceRefs.isEmpty, Set(sourceRefs).isSubset(of: Set(linked)) else {
+                        throw KnowledgeStoreError.invalidData("The review must be active and include every source for this answer.")
+                    }
+                }
+                nextSequence = Int(sqlite3_column_int(stmt, 0)) + 1
+            }
+            guard let nextSequence else {
+                throw KnowledgeStoreError.invalidData("The review session no longer exists.")
+            }
+            if let turn = externalTurn, turn.sequence != nextSequence {
+                var matches = false
+                try queryBind("""
+                    SELECT question, user_answer, evaluation, score, source_refs, knowledge_note
+                    FROM review_exchanges WHERE id = ? AND session_id = ? AND sequence_number = ?
+                """, bind: { stmt in
+                    bind(stmt, 1, exchangeID)
+                    bind(stmt, 2, sessionID)
+                    bind(stmt, 3, turn.sequence)
+                }) { stmt in
+                    matches = self.string(stmt, 0) == question && self.string(stmt, 1) == answer
+                        && self.string(stmt, 2) == evaluation && sqlite3_column_type(stmt, 3) != SQLITE_NULL
+                        && sqlite3_column_double(stmt, 3) == score
+                        && self.decodeStringArray(json: self.string(stmt, 4)) == sourceRefs
+                        && self.string(stmt, 5) == knowledgeNote
+                }
+                guard matches else {
+                    throw KnowledgeStoreError.invalidData("Unexpected or conflicting review exchange. Read the transcript before continuing.")
+                }
+                try exec("COMMIT")
+                return turn.sequence
+            }
             try execBind("""
                 INSERT INTO review_exchanges (id, session_id, sequence_number, question, user_answer, evaluation, score, source_refs, knowledge_note, answered_at)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -50,14 +84,13 @@ extension KnowledgeStore {
                 sqlite3_bind_int(stmt, 1, Int32(nextSequence))
                 bind(stmt, 2, sessionID)
             })
-            noteStoreChanged()
             try exec("COMMIT")
+            noteStoreChanged()
+            return nextSequence
         } catch {
             try? exec("ROLLBACK")
             throw error
         }
-
-        return nextSequence
     }
 
     @discardableResult

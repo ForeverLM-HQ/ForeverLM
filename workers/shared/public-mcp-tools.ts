@@ -595,6 +595,8 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // card's wording and state are its own rows.
   "get_due_cards",
   "record_card_result",
+  // An open review's answers are written atomically by the Mac that owns it.
+  "record_review_exchange",
   "update_card",
   // Which card takes which point of another's answer further is the cards'
   // own synced rows on the Mac.

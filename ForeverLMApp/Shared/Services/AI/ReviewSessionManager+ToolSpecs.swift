@@ -221,6 +221,8 @@ extension ReviewSessionManager {
     /// what the assistant can do is not quietly lost every time someone adds a tool.
     /// Excluding one is a deliberate act. Nothing here is removed from MCP itself.
     static let chatExcludedToolNames: Set<String> = [
+        // In-app reviews already save each answer with its evaluation.
+        "record_review_exchange",
         // The sidebar's selected Notebook. An in-app chat already knows its scope:
         // a chat opened under a Notebook carries that Notebook in
         // `notebookSourceScopeID`, and a chat outside every Notebook has none. The
