@@ -237,6 +237,8 @@ const destructive = new Set([
   "update_notebook_notes",
   // Replaces the linked set rather than adding to it.
   "update_review_session_sources",
+  // Can replace book metadata or separate chapters.
+  "update_book",
   // Replaces the stored text of an existing source.
   "update_source_content",
   // Replaces a workspace file's contents; the revision guard catches a stale write, not a deliberate overwrite.
@@ -734,6 +736,8 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // has no copy of that boundary to filter with.
   "list_shows",
   "filter_sources",
+  "list_books",
+  "update_book",
   // The paywall mark and the journal each paper was read with are the Mac's
   // own source metadata, read inside the same knowledge boundary.
   "list_paywalled_sources",

@@ -6,6 +6,44 @@ extension MCPToolRegistry {
     static var sourceToolsToolDefs: [MCPToolDef] {
         [
             MCPToolDef(
+                name: "list_books",
+                description: "Find books in My Library, including hidden books and archived chapters. Returns stable book_id, metadata, cover status and visible, hidden and archived counts. Use text to search book or chapter titles, authors, editions and categories. With book_id, source_id or include_chapters, also returns the chapters in order with source IDs, dates added, word counts and status. Before update_book, distinguish same-title books by ID and inspect suspect chapters with get_source_content.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "text": ["type": "string", "description": "Case-insensitive part of a name or other book detail."],
+                        "book_id": ["type": "string", "description": "One exact book ID."],
+                        "source_id": ["type": "string", "description": "A chapter's exact source ID."],
+                        "include_chapters": ["type": "boolean", "description": "Include chapters for each match."],
+                        "offset": ["type": "integer", "minimum": 0],
+                        "limit": ["type": "integer", "minimum": 1, "maximum": 100, "description": "Books per page, default 30."],
+                    ] as [String: Any],
+                ]
+            ),
+            MCPToolDef(
+                name: "update_book",
+                description: "Edit one book in My Library by exact book_id from list_books. Omitted fields stay unchanged. An empty string clears an optional field. Set hidden for the entire active book. To bring back archived chapters, inspect them first, then set restore_archived true and hidden false. This preserves chapter IDs and reading history, without restoring schedule placements. To separate books filed together, pass split_source_ids and title. Only those chapters move to a new book and receive the other edits, even if the titles match. Returns the saved book and chapter states. No reimport or model call.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "book_id": ["type": "string", "description": "Exact stable ID, never a title lookup."],
+                        "title": ["type": "string", "description": "Book title. Required when splitting."],
+                        "author": ["type": "string", "description": "Author or list of authors."],
+                        "subtitle": ["type": "string"],
+                        "edition": ["type": "string"],
+                        "kind": ["type": "string", "description": "Book category."],
+                        "cover_image_id": ["type": "string", "description": "Use an existing image from list_images or save_image as the cover. Empty clears the cover. Choose only one cover field."],
+                        "cover_source_id": ["type": "string", "description": "Use the original cover saved with this chapter's book file. Empty clears the cover."],
+                        "hidden": ["type": "boolean", "description": "Hide or show the active chapters, including any restored now."],
+                        "restore_archived": ["type": "boolean", "description": "Restore all archived chapters of the target book or split."],
+                        "split_source_ids": ["type": "array", "items": ["type": "string"], "minItems": 1, "uniqueItems": true,
+                                             "description": "A strict subset of this book's chapters to separate. Include only verified source IDs."],
+                    ] as [String: Any],
+                    "required": ["book_id"],
+                    "additionalProperties": false,
+                ]
+            ),
+            MCPToolDef(
                 name: "move_source_type",
                 description: "Change a source's type (e.g. reclassify an article as a paper).",
                 inputSchema: [
@@ -340,7 +378,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "update_source",
-                description: "Update metadata of an existing source (title, author, type, paper venue/year/DOI, parent_group, content, paywall status).",
+                description: "Update a source (title, author, type, paper venue/year/DOI, parent_group, content, paywall status). For book metadata including authors use list_books and update_book. A book source title is the chapter title.",
                 inputSchema: [
                     "type": "object",
                     "properties": [

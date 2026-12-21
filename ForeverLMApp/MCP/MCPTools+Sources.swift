@@ -328,6 +328,10 @@ extension MCPDataStore {
             if let journal = row["journal"] as? String, !journal.isEmpty { metadata.append(journal) }
             if let year = row["published_year"].map({ "\($0)" }), !year.isEmpty, year != "0" { metadata.append(year) }
             if let group = row["group_name"] as? String, !group.isEmpty { metadata.append("in \(group)") }
+            if type == "book", let bookID = row["group_id"] as? String {
+                metadata.append("book_id: \(bookID)")
+            }
+            if (row["is_hidden"] as? Int) == 1 { metadata.append("hidden") }
             let words = row["word_count"] as? Int ?? 0
             metadata.append(words > 0 ? "\(words) words" : "no text yet (\(row["state"] as? String ?? "unknown"))")
             if let added = row["date_added"] as? Double {
@@ -2252,7 +2256,7 @@ extension MCPToolRegistry {
         // Notebooks and Goals
         "list_notebooks", "list_goals", "list_notebook_collections", "list_notebook_sources",
         // Sources
-        "list_sources", "filter_sources", "list_paywalled_sources", "list_shows", "search_sources_semantic", "search_sources_keyword",
+        "list_sources", "list_books", "filter_sources", "list_paywalled_sources", "list_shows", "search_sources_semantic", "search_sources_keyword",
         "get_app_context", "get_today_sources", "list_courses", "search_source_highlights", "list_meeting_groups",
         // The learner's own work
         "list_docs", "list_animations", "list_spaces", "list_ideas", "list_images", "list_scheduled_tasks",

@@ -5976,6 +5976,42 @@
     "readOnlyHint" : true
   },
   {
+    "description" : "Find books in My Library, including hidden books and archived chapters. Returns stable book_id, metadata, cover status and visible, hidden and archived counts. Use text to search book or chapter titles, authors, editions and categories. With book_id, source_id or include_chapters, also returns the chapters in order with source IDs, dates added, word counts and status. Before update_book, distinguish same-title books by ID and inspect suspect chapters with get_source_content.",
+    "inputSchema" : {
+      "properties" : {
+        "book_id" : {
+          "description" : "One exact book ID.",
+          "type" : "string"
+        },
+        "include_chapters" : {
+          "description" : "Include chapters for each match.",
+          "type" : "boolean"
+        },
+        "limit" : {
+          "description" : "Books per page, default 30.",
+          "maximum" : 100,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "offset" : {
+          "minimum" : 0,
+          "type" : "integer"
+        },
+        "source_id" : {
+          "description" : "A chapter's exact source ID.",
+          "type" : "string"
+        },
+        "text" : {
+          "description" : "Case-insensitive part of a name or other book detail.",
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "name" : "list_books",
+    "readOnlyHint" : true
+  },
+  {
     "description" : "List the versions of one of the learner's canvases kept on this Mac, newest first: each a snapshot of the canvas's layout (what is placed where, its regions and its arrows) that the learner saved by name (Save Version…, Cmd-Opt-S) or that ForeverLM kept on its own after a burst of edits, at most one every ten minutes. Returns each version's version_id, name, kind (manual or auto), saved_at, and how many cards, regions and arrows it holds, then the same counts for the canvas now (current) and how many cards, regions and arrows differ between it and the newest version. A canvas keeps at most 30 versions, the oldest automatic ones going first. Versions are this Mac's only: another Mac, the iPhone and the web keep none. Defaults to the canvas open on the Mac; pass canvas_id (list_canvases) for another. restore_canvas_version puts one back.",
     "inputSchema" : {
       "properties" : {
@@ -12132,6 +12168,67 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Edit one book in My Library by exact book_id from list_books. Omitted fields stay unchanged. An empty string clears an optional field. Set hidden for the entire active book. To bring back archived chapters, inspect them first, then set restore_archived true and hidden false. This preserves chapter IDs and reading history, without restoring schedule placements. To separate books filed together, pass split_source_ids and title. Only those chapters move to a new book and receive the other edits, even if the titles match. Returns the saved book and chapter states. No reimport or model call.",
+    "inputSchema" : {
+      "additionalProperties" : false,
+      "properties" : {
+        "author" : {
+          "description" : "Author or list of authors.",
+          "type" : "string"
+        },
+        "book_id" : {
+          "description" : "Exact stable ID, never a title lookup.",
+          "type" : "string"
+        },
+        "cover_image_id" : {
+          "description" : "Use an existing image from list_images or save_image as the cover. Empty clears the cover. Choose only one cover field.",
+          "type" : "string"
+        },
+        "cover_source_id" : {
+          "description" : "Use the original cover saved with this chapter's book file. Empty clears the cover.",
+          "type" : "string"
+        },
+        "edition" : {
+          "type" : "string"
+        },
+        "hidden" : {
+          "description" : "Hide or show the active chapters, including any restored now.",
+          "type" : "boolean"
+        },
+        "kind" : {
+          "description" : "Book category.",
+          "type" : "string"
+        },
+        "restore_archived" : {
+          "description" : "Restore all archived chapters of the target book or split.",
+          "type" : "boolean"
+        },
+        "split_source_ids" : {
+          "description" : "A strict subset of this book's chapters to separate. Include only verified source IDs.",
+          "items" : {
+            "type" : "string"
+          },
+          "minItems" : 1,
+          "type" : "array",
+          "uniqueItems" : true
+        },
+        "subtitle" : {
+          "type" : "string"
+        },
+        "title" : {
+          "description" : "Book title. Required when splitting.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "book_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "update_book",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Move, retitle or rewrite an event in the Mac's Calendar that the learner owns alone (editable in get_calendar_events): pass event_id and what changes. date moves it to another day at the same time; start moves it and keeps its length unless end or duration_minutes is passed; end or duration_minutes alone changes its length. notes, location and url replace the field; pass \"\" to clear one. calendar_id moves it to another calendar. For one occurrence of a recurring event pass occurrence_date too; span future changes that occurrence and every one after it. An event with other people on it (has_other_people) is refused: changing it would send them an update, so the learner changes it in the Calendar app. Returns the event as the calendar now holds it.",
     "inputSchema" : {
       "properties" : {
@@ -13073,7 +13170,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Update metadata of an existing source (title, author, type, paper venue/year/DOI, parent_group, content, paywall status).",
+    "description" : "Update a source (title, author, type, paper venue/year/DOI, parent_group, content, paywall status). For book metadata including authors use list_books and update_book. A book source title is the chapter title.",
     "inputSchema" : {
       "properties" : {
         "author" : {

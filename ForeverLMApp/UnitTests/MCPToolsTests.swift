@@ -2229,4 +2229,147 @@ struct MCPDataStoreTests {
 
 }
 
+
+@Suite("MCP book management")
+struct MCPBookTests {
+    let fixtures = MCPDataStoreTests()
+
+    private func seed(_ store: MCPDataStore) throws {
+        for id in ["essay", "first", "second", "other"] {
+            try fixtures.insertSource(dbPath: store.knowledgeDBPath, id: id, title: id, content: "Text for \(id)", sourceType: "book")
+        }
+        try fixtures.execSQL(dbPath: store.knowledgeDBPath, """
+            INSERT INTO books (id, title, author, edition, cover_path) VALUES
+                ('mixed', 'Signals', 'Zara Holt', 'Essay', 'Books/Essay/cover.jpg'),
+                ('another', 'Signals', 'Mira Vale', NULL, NULL);
+            INSERT INTO group_members (source_id, group_id, sort_index) VALUES
+                ('essay','mixed',0), ('first','mixed',1), ('second','mixed',2), ('other','another',0);
+            UPDATE sources SET status = 'archived' WHERE id IN ('first','second');
+            UPDATE book_sources SET local_file_path = 'Books/Text/Chapters/first.pdf' WHERE source_id = 'first';
+            UPDATE book_sources SET title = 'Signals, chapter 2' WHERE source_id = 'second';
+            """)
+    }
+
+    @Test("The plugin separates same-title imports, restores the textbook and hides only the essay")
+    func separateBooks() async throws {
+        let (store, path) = try TestStores.mcp()
+        defer { fixtures.cleanup(path) }
+        try seed(store)
+        let registry = MCPToolRegistry(store: store)
+        let listing = try fixtures.parseJSON(await registry.executeTool(name: "list_books", arguments: ["text": "signals"]))
+        #expect(listing["total"] as? Int == 2)
+        let rows = try #require(listing["books"] as? [[String: Any]])
+        #expect(rows.first { $0["book_id"] as? String == "mixed" }?["archived_count"] as? Int == 2)
+        let root = store.sourceContentRoot.appendingPathComponent("Books/Text")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let bitmap = try #require(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 8, pixelsHigh: 12,
+            bitsPerSample: 8, samplesPerPixel: 3, hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB,
+            bytesPerRow: 0, bitsPerPixel: 0))
+        let jpeg = try #require(bitmap.representation(using: .jpeg, properties: [:]))
+        try jpeg.write(to: root.appendingPathComponent("cover.jpg"))
+        let response = await registry.executeTool(name: "update_book", arguments: [
+            "book_id": "mixed", "split_source_ids": ["second", "first"],
+            "title": "Signals", "author": "Kit Moon & Nia Glen", "edition": "Fourth",
+            "subtitle": "An introduction", "kind": "Textbook", "cover_source_id": "first",
+            "restore_archived": true, "hidden": false,
+        ])
+        let split = try fixtures.parseJSON(response)
+        let id = try #require(split["book_id"] as? String)
+        #expect(id != "mixed" && id != "another")
+        #expect(split["visible_count"] as? Int == 2)
+        #expect(split["restored_source_ids"] as? [String] == ["first", "second"])
+        #expect(split["has_cover"] as? Bool == true)
+        _ = try store.updateBook(arguments: ["book_id": "mixed", "hidden": true])
+        let saved = try fixtures.parseJSON(try store.updateBook(arguments: ["book_id": id, "title": "Signals 4", "subtitle": ""]))
+        #expect(saved["author"] as? String == "Kit Moon & Nia Glen")
+        #expect(saved["edition"] as? String == "Fourth")
+        #expect(saved["subtitle"] is NSNull)
+        #expect(saved["kind"] as? String == "Textbook")
+        let ks = try store.knowledgeStore()
+        let books = try ks.editableBooks()
+        #expect(books.count == 3)
+        #expect(books.first { $0.id == "mixed" }?.chapters.first?.hidden == true)
+        #expect(books.first { $0.id == "another" }?.chapters.first?.hidden == false)
+        let text = try #require(books.first { $0.id == id })
+        #expect(text.chapters.map(\.title) == ["first", "Signals 4, chapter 2"])
+        #expect(text.coverPath == "Books/Text/cover.jpg")
+        #expect(try ks.loadSourceContent("first") == "Text for first")
+        let found = try fixtures.parseJSON(try store.listBooks(arguments: ["source_id": "first"]))
+        let match = try #require((found["books"] as? [[String: Any]])?.first)
+        #expect(match["book_id"] as? String == id)
+        #expect((match["chapters"] as? [[String: Any]])?.count == 2)
+        let clear = try fixtures.parseJSON(try store.updateBook(arguments: ["book_id": id, "author": "", "cover_source_id": ""]))
+        #expect(clear["author"] is NSNull)
+        #expect(clear["has_cover"] as? Bool == false)
+    }
+
+    @Test("Restoring reads local chapter text and reports only files that still need recovery")
+    func restoreText() throws {
+        let (store, path) = try TestStores.mcp()
+        defer { fixtures.cleanup(path) }
+        try seed(store)
+        let ks = try store.knowledgeStore()
+        let file = store.sourceContentRoot.appendingPathComponent("chapter.html")
+        try Data("<p>One two three</p>".utf8).write(to: file)
+        try ks.execBind("UPDATE book_sources SET local_file_path = ? WHERE source_id = 'first'") {
+            ks.bind($0, 1, file.path)
+        }
+        try ks.exec("DELETE FROM source_content WHERE source_id IN ('first','second')")
+        let response = try store.updateBook(arguments: ["book_id": "mixed", "restore_archived": true, "hidden": false])
+        let saved = try fixtures.parseJSON(response)
+        #expect(saved["restored_without_text"] as? [String] == ["second"])
+        #expect(saved["visible_count"] as? Int == 3)
+        #expect(try ks.loadSourceContent("first") == "One two three")
+        #expect(try ks.loadSourceForSync("first")?.wordCount == 3)
+        let repeated = try fixtures.parseJSON(try store.updateBook(arguments: ["book_id": "mixed", "restore_archived": true]))
+        #expect(repeated["restored_source_ids"] as? [String] == [])
+    }
+
+    @Test("Missing, foreign and ambiguous book identifiers and unsupported fields fail before a write")
+    func invalidEdits() throws {
+        let (store, path) = try TestStores.mcp()
+        defer { fixtures.cleanup(path) }
+        try seed(store)
+        let ks = try store.knowledgeStore()
+        let before = try ks.editableBooks()
+        for args: [String: Any] in [
+            ["book_id": "Signals", "hidden": true], ["book_id": "mixed", "split_source_ids": ["first", "other"], "title": "New"],
+            ["book_id": "mixed", "split_source_ids": ["first", "first"], "title": "New"],
+            ["book_id": "mixed", "split_source_ids": ["first"]], ["book_id": "mixed", "split_source_ids": [], "title": "New"],
+            ["book_id": "mixed", "cover_source_id": "other"], ["book_id": "mixed", "author": "https://example.org"],
+            ["book_id": "mixed", "kind": "Book", "hidden": "false"], ["book_id": "mixed", "title": " "],
+            ["book_id": "mixed", "cover_path": "/tmp/other.jpg"], ["book_id": "mixed", "hidden": 1],
+        ] {
+            #expect(throws: MCPError.self) { _ = try store.updateBook(arguments: args) }
+        }
+        #expect(throws: MCPError.self) {
+            _ = try store.updateSource(sourceID: "essay", title: nil, author: "Mira Vale", parentGroup: nil, content: nil)
+        }
+        #expect(throws: MCPError.self) {
+            _ = try store.resolveGroupID(input: "Signals", preferredType: "book", store: ks)
+        }
+        #expect(try store.resolveGroupID(input: "another", preferredType: "book", store: ks) == "another")
+        #expect(try ks.editableBooks() == before)
+    }
+
+    @Test("The second chapter failing rolls back the first chapter, metadata, visibility and membership")
+    func rollback() throws {
+        let (store, path) = try TestStores.mcp()
+        defer { fixtures.cleanup(path) }
+        try seed(store)
+        let ks = try store.knowledgeStore()
+        let before = try ks.editableBooks()
+        try ks.exec("""
+            CREATE TEMP TRIGGER fail_second BEFORE UPDATE OF status ON sources WHEN NEW.id = 'second'
+            BEGIN SELECT RAISE(ABORT, 'test failure'); END;
+            """)
+        #expect(throws: KnowledgeStoreError.self) {
+            _ = try store.updateBook(arguments: ["book_id": "mixed", "title": "New",
+                "split_source_ids": ["first", "second"], "restore_archived": true, "hidden": true])
+        }
+        #expect(try ks.editableBooks() == before)
+        #expect(try ks.loadBooks().titles.count == 2)
+    }
+}
+
 #endif

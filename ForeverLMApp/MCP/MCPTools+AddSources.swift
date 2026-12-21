@@ -152,7 +152,8 @@ extension MCPDataStore {
         }
 
         if let parentGroup {
-            let groupID = try resolveGroupID(input: parentGroup, preferredType: sourceType, store: store)
+            let groupID = try resolveGroupID(input: parentGroup, preferredType: sourceType, store: store,
+                                             bookAuthor: type == .book ? author.flatMap(Self.nilIfBlank) : nil)
             resolvedParentGroup = groupID
             resolvedParentGroupTitle = parentGroup.trimmingCharacters(in: .whitespacesAndNewlines)
             article.parentGroup = groupID
@@ -522,6 +523,7 @@ extension MCPDataStore {
             changedFields.append("title")
         }
         if let author = author?.trimmingCharacters(in: .whitespacesAndNewlines), !author.isEmpty, author != article.author {
+            try Self.validateAuthorEdit(for: article.sourceType)
             article.author = author
             changedFields.append("author")
         }

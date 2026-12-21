@@ -630,7 +630,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         "find_directions", "list_directions", "search_literature",
         // The notes ForeverLM keeps about the learner's work: a read.
         "list_working_notes",
-        "search_sources_semantic", "search_sources_keyword", "list_shows", "filter_sources", "list_paywalled_sources", "browse_library", "get_review_sessions",
+        "search_sources_semantic", "search_sources_keyword", "list_shows", "list_books", "filter_sources", "list_paywalled_sources", "browse_library", "get_review_sessions",
         "get_review_session_transcript", "search_review_sessions",
         "list_review_session_links",
         "list_video_cited_papers",
@@ -659,7 +659,7 @@ final class MCPToolRegistry: @unchecked Sendable {
     /// These reads use their own read-only connection in executeTool. The
     /// chat activity for get_source_content is recorded by the storage actor.
     static let sourceSnapshotToolNames: Set<String> = [
-        "list_sources", "filter_sources", "list_shows", "list_paywalled_sources",
+        "list_sources", "list_books", "filter_sources", "list_shows", "list_paywalled_sources",
         "get_source_content", "search_sources_keyword",
     ]
 
@@ -908,7 +908,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         "delete_review_session",
         "refetch_source_content",
         "clear_source_derived_data",
-        "update_source",
+        "update_source", "update_book",
         "update_source_content",
         "remove_connector_sources",
         "delete_scheduled_task",

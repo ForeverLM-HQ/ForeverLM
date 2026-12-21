@@ -942,13 +942,18 @@ extension MCPDataStore {
         }
         let rows = try query(
             db,
-            "SELECT \(idColumn) AS group_id FROM \(table) WHERE \(idColumn) = ? OR title = ? COLLATE NOCASE LIMIT 1",
+            "SELECT \(idColumn) AS group_id FROM \(table) WHERE \(idColumn) = ? OR title = ? COLLATE NOCASE",
             params: [input, input]
         )
-        return rows.first?["group_id"] as? String
+        let matches = rows.compactMap { $0["group_id"] as? String }
+        if matches.contains(input) { return input }
+        guard matches.count <= 1 else {
+            throw MCPError.invalidInput("Several books have that title. Use list_books and pass an exact book_id as parent_group.")
+        }
+        return matches.first
     }
 
-    func resolveGroupID(input: String, preferredType: String, store: KnowledgeStore) throws -> String {
+    func resolveGroupID(input: String, preferredType: String, store: KnowledgeStore, bookAuthor: String? = nil) throws -> String {
         let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return trimmed }
 
@@ -970,11 +975,14 @@ extension MCPDataStore {
             }
             return nil as String?
         }) {
+            if let bookAuthor, try store.loadBooks().authors[existing] != bookAuthor {
+                throw MCPError.invalidInput("That book has a different byline. Check list_books. Use update_book for book details or omit author when adding a chapter.")
+            }
             return existing
         }
 
         if preferredType == "book" {
-            try store.saveBookRecord(CloudKitBookPayload(id: trimmed, title: trimmed, author: nil, coverPath: nil))
+            try store.saveBookRecord(CloudKitBookPayload(id: trimmed, title: trimmed, author: bookAuthor, coverPath: nil))
         } else if preferredType == "meeting" {
             try store.saveMeetingGroup(name: trimmed, metadata: MeetingMetadata(title: trimmed))
         }

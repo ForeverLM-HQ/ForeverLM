@@ -23,6 +23,14 @@ A scanned PDF, whose pages are only pictures, is read in the background before i
 - Your AI assistant gets more focused context when the source covers one topic
 - You can work through chapters as you read, rather than the whole book upfront
 
+## Finding and editing books with an assistant
+
+Ask a connected assistant to find a missing book, even if you hid or archived it. With ForeverLM open on your Mac, [`list_books`](./mcp-tools) searches My Library by title, author, edition, category or chapter. Each result has a book ID. Two books can have the same title.
+
+Ask the assistant to check the chapters before making changes. With `update_book` it can correct the title, authors, subtitle, edition or category, restore the imported cover or use a picture from Images, hide or show the book, or bring archived chapters back. Hiding keeps the book available to chat and search. Restoring keeps the original chapters and their reading history. It does not put them back on the Schedule.
+
+If an older import filed two books together, the assistant can separate the chapters you identify into their own book. It can give that book its own details and restore just those chapters, without importing the files again.
+
 ## Reading a Book
 
 A book opens at the chapter you pick, where you left it, and reads as one book: scroll past the end of a chapter and the next one follows; scroll up past its start and you are in the one before. On the Mac this holds for a book imported from a PDF and one imported from an EPUB, and a PDF book shows its front matter and index too; on iPhone and iPad it holds for an EPUB book, while a PDF book's chapters open one at a time.

@@ -6,6 +6,10 @@ extension MCPToolRegistry {
     /// Runs one of the source maintenance and import tools; nil for any other name.
     func executeSourceToolsTool(name: String, arguments: [String: Any], hostSessionID: String?, access: MCPAccessContext) async throws -> String? {
         switch name {
+        case "list_books":
+            return try store.listBooks(arguments: arguments)
+        case "update_book":
+            return try store.updateBook(arguments: arguments)
         case "move_source_type":
             return try store.moveSourceType(
                 sourceID: arguments["source_id"] as? String ?? "",

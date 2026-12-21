@@ -1241,11 +1241,26 @@ extension KnowledgeStore {
         return trimmed.isEmpty ? nil : trimmed
     }
 
+    /// Shared by Rename and book edits that also change membership. Match
+    /// the literal prefix, including percent signs and underscores in titles.
+    func renameBookChapterPrefixes(groupID: String, from oldTitle: String, to newTitle: String) throws {
+        guard !oldTitle.isEmpty else { return }
+        try execBind("""
+            UPDATE book_sources SET title = ?1 || substr(title, length(?2) + 1)
+            WHERE source_id IN (SELECT source_id FROM group_members WHERE group_id = ?3)
+              AND substr(title, 1, length(?2)) = ?2 COLLATE NOCASE
+        """) { stmt in
+            bind(stmt, 1, newTitle)
+            bind(stmt, 2, oldTitle)
+            bind(stmt, 3, groupID)
+        }
+    }
+
     /// Update the editable book title without changing the stable book identity.
     func renameBookGroup(from oldName: String, to newName: String) throws {
         let oldName = oldName.trimmingCharacters(in: .whitespacesAndNewlines)
         let newName = newName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !oldName.isEmpty, !newName.isEmpty, oldName != newName else { return }
+        guard !oldName.isEmpty, !newName.isEmpty else { return }
 
         var oldTitle = oldName
         try queryBind("SELECT title FROM books WHERE id = ? LIMIT 1", bind: { stmt in
@@ -1274,17 +1289,7 @@ extension KnowledgeStore {
                 bind(stmt, 1, newName)
                 bind(stmt, 2, oldName)
             }
-            try execBind("""
-                UPDATE book_sources
-                SET title = ? || substr(title, length(?) + 1)
-                WHERE source_id IN (SELECT source_id FROM group_members WHERE group_id = ?)
-                  AND title LIKE ? || '%'
-            """) { stmt in
-                bind(stmt, 1, newName)
-                bind(stmt, 2, oldTitle)
-                bind(stmt, 3, oldName)
-                bind(stmt, 4, oldTitle)
-            }
+            try renameBookChapterPrefixes(groupID: oldName, from: oldTitle, to: newName)
             if !sourceIDs.isEmpty {
                 noteStoreChanged()
             }

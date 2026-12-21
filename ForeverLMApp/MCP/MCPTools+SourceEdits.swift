@@ -182,7 +182,7 @@ extension MCPDataStore {
         var lines = [
             "Available durable actions for '\(article.title)' (type: \(article.sourceType.rawValue)):",
             "- get_source_content: read source text",
-            "- update_source: rename, edit author, edit parent_group, update content, or change source_type",
+            "- update_source: rename, edit parent_group, update content, or change source_type",
             "- assign_sources_to_day: put on the Schedule",
             "- get_review_sessions: show review sessions for this source",
             "- add_notebook_sources: add to an explicitly identified Notebook",
@@ -193,6 +193,11 @@ extension MCPDataStore {
             "- clear_source_derived_data: clear cached text and embeddings"
         ]
 
+        if article.sourceType == .book {
+            lines.append("- list_books (source_id) and update_book: edit book details, separate chapters, hide, show or restore the book")
+        } else if (try? Self.validateAuthorEdit(for: article.sourceType)) != nil {
+            lines.append("- update_source: edit author")
+        }
         switch article.sourceType {
         case .article, .paper, .unclassified:
             lines.append("- set_source_paywall_status: mark or clear paywalled status")
@@ -258,6 +263,18 @@ extension MCPDataStore {
         return lines.joined(separator: "\n")
     }
 
+    static func validateAuthorEdit(for type: StudioSourceType) throws {
+        switch type {
+        case .book:
+            throw MCPError.invalidInput("Authors belong to the book. Use list_books with source_id, then update_book with book_id and author.")
+        case .course:
+            throw MCPError.invalidInput("Use update_course to change the course's instructors.")
+        case .video, .podcast:
+            throw MCPError.invalidInput("This source type has no editable author field.")
+        default: break
+        }
+    }
+
     func updateSource(
         sourceID: String,
         title: String?,
@@ -275,10 +292,19 @@ extension MCPDataStore {
         guard var article = try store.loadSourceForSync(sourceID) else {
             throw MCPError.notFound("Source not found: \(sourceID)")
         }
+        let target = sourceType.flatMap(StudioSourceType.init(rawValue:)) ?? article.sourceType
+        if author != nil { try Self.validateAuthorEdit(for: target) }
+        if target != .paper, journal != nil || publishedYear != nil || doi != nil {
+            throw MCPError.invalidInput("Only a paper has journal, published_year or doi fields.")
+        }
+        if target == .book, let parentGroup, Self.nilIfBlank(parentGroup) == nil {
+            throw MCPError.invalidInput("A chapter needs a book. Use list_books and pass its book_id as parent_group.")
+        }
         var changedFields: [String] = []
 
         if let title {
-            article.title = title
+            guard let trimmed = Self.nilIfBlank(title) else { throw MCPError.invalidInput("A title cannot be empty.") }
+            article.title = trimmed
             changedFields.append("title")
         }
         if let author {
