@@ -243,6 +243,8 @@ const destructive = new Set([
   // Starting a card over retires it and restarts its schedule, and a retired
   // card is never asked again.
   "update_card",
+  // Replaces the overview's ordered detail links. An empty list removes them all.
+  "set_card_details",
   // OpenAI's tool scan (2026-11-08): each of these deletes, replaces or
   // overwrites something the learner made or set, or ends work, a team
   // membership or a connection, in a way calling it again does not undo.

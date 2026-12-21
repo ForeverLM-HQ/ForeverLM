@@ -6610,7 +6610,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "List ForeverLM Notebooks. A Notebook is an open-ended source pool and MCP context; timebound outcomes inside it are listed separately with list_goals.",
+    "description" : "List ForeverLM notebooks by title and ID. Use the title to find a notebook the learner names. Set include_completed to true to include completed and archived notebooks.",
     "inputSchema" : {
       "properties" : {
         "include_completed" : {
