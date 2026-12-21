@@ -6858,6 +6858,22 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.1.21 (build 370) — 2026-12-21
+
+**Highlights:**
+- **A concept card takes the whole pane,** with its buttons in one faint row that shows when the pointer is at the foot and everything else under **⋯**.
+- **Delete concept cards as you go,** with the trash button or ⌘⌫, and **Undo**.
+- **Sources for Concepts in a table** you can sort, search and select several rows in; a book is one row.
+
+- **A concept card takes the whole pane.** Open a card in Concepts on the Mac and it fills the pane: the head, the filter row, the title line and the chips under the card are gone from this view. A small "3 of 182" rests at the foot; move the pointer there and it becomes one row of buttons: the arrows, the thumbs, **Circle**, **Request**, the trash and **⋯**. Everything else is under **⋯**: **All Cards** (back to the grid), whose cards to show, **Choose Sources…**, the sort, **Review**, the sources the card explains, the cards it is linked to, its place among its source's cards and the card's own menu.
+- **Delete concept cards as you go.** The trash button on an open card, or ⌘⌫, moves it to Trash without asking and shows the next card. **Undo** in the notice that follows, or **Restore** in Trash, brings it back.
+- **Pick the sources for Concepts from a table.** **Source** used to open a short list in a popover. It now opens a table of the sources that have cards, with **Source**, **Kind**, **Cards** and **Newest Card** columns and a search field: click a heading to sort, and the rows you select are the filter, so you can show the cards of several sources at once. A book is one row that covers the cards of all its chapters. Double-click a row to show that source alone.
+- **A filter never leaves you on a card it leaves out.** When you narrow Concepts and the card on screen is not among the cards that are left, the first card that is takes its place.
+- **Animate a Source is gone from the top of Concepts.** An empty Concepts still offers it.
+- **A paper a concept card links is imported into the library.** A card that pointed at a paper by its publisher's address opened the publisher's page in a Browser tab when the library did not hold the paper. Saving a card now finds the papers its page links (a DOI, arXiv, bioRxiv, PubMed or PubMed Central address, or a PDF) that the library lacks and imports each in the background; the save's answer names them. Cards saved before this are not gone back over.
+- **A link to one figure of a paper opens the paper at that figure.** A publisher's page for a single figure (Nature's `/figures/2`, PubMed Central's figure pages) read as a paper of its own, so it never matched a paper the library held. It now names the paper, and a web link the library answers to opens the Reader at the figure or the passage it points at.
+- **For assistants:** `save_animation` says to import a paper first and link it as a source, and `list_notebooks` describes itself by title and ID with `include_completed` for finished and archived notebooks.
+
 ## 1.1.20 (build 369) — 2026-12-20
 
 **Highlights:**
