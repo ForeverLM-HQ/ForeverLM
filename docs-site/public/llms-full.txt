@@ -6909,6 +6909,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.2.0 (build 372) — 2026-12-21
+
+**Highlights:**
+- **Find and restore a missing book with your assistant.** An assistant can check the chapters of two books with the same title, separate a mixed import and bring back the one you want. Hide the other book without deleting it.
+- **Edit book details from chat.** Change the title, subtitle, authors, edition, category or cover for a whole book. Your original chapters and reading history stay in place.
+- **Adjust chat skills through MCP.** Ask your assistant to change or reset the instructions for tutoring, planning and courses, or choose how Prof starts a quiz.
+
 ## 1.1.22 (build 371) — 2026-12-21
 
 **Highlights:**
