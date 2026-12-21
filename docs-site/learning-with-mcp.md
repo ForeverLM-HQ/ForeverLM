@@ -88,6 +88,21 @@ When you're done, the AI calls `end_review_session` with an overall score, summa
 >
 > **AI:** Excellent — you've nailed the rotary catalysis mechanism. Score: 0.9. One more: what happens to ATP production if you add an uncoupling agent like DNP?
 
+## The daily card review, prepared for you
+
+Your daily card review can be made ready before you sit down, by an assistant that runs on a schedule and spends its own allowance, not your ForeverLM key. In ChatGPT (or any assistant with scheduled tasks and the ForeverLM connector), create a daily task with this instruction:
+
+> Prepare my ForeverLM morning. Call `get_prof_morning` and follow its instructions for a scheduled run, then prepare today's card review as `get_due_cards` says in `prep_method`.
+
+Each morning the task goes through today's cards and gives every card that needs one a picture: the figure from the card's own source when there is one, otherwise a drawing made with the assistant's own image generation. The pictures are kept on the cards in ForeverLM. It asks nothing and records nothing, and it ends with a note saying what it prepared.
+
+Then take the review wherever you like:
+
+- **In that chat**: say "go". The assistant asks the cards one at a time, a picture first, and corrects a miss with narrower questions before it tells you.
+- **In ForeverLM**: **Review cards** in Prof, or **Start Review** in Memory. The same cards wait there with the pictures the task gave them.
+
+An answer counts once wherever you give it, so you can start in one place and finish in the other. Your Mac has to be on with ForeverLM open when the task runs: the figures come from the library on your Mac.
+
 ## Socratic dialogue
 
 Beyond structured review sessions, you can have free-form Socratic dialogue with your AI about any source:

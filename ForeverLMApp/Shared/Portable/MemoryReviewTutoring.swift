@@ -206,6 +206,28 @@ enum CardReviewLoop {
     /// money in the app and a wait everywhere.
     static let maximumDrawings = 3
 
+    /// The most new pictures one prepared review draws. A scheduled run
+    /// spends the outside client's allowance and nobody waits on it, so it
+    /// may draw more than a live review does.
+    static let maximumPreparedDrawings = 10
+
+    /// What an assistant outside the app does with today's cards when no
+    /// learner is there to answer: a scheduled task that readies the review
+    /// before the learner sits down (product owner, 2026-12-21: "let's assume
+    /// that chatgpt scheduled task always actually does the work and spends
+    /// the tokens of prepping a review ... i should be able to do the daily
+    /// quiz in chatgpt itself or in foreverlm"). Everything it prepares is
+    /// kept on the cards, so the review opens on the same pictures in the
+    /// app's own card review, in Prof and in that client's chat.
+    static let preparation = """
+    Preparing the card review, for a run with no learner present (a scheduled task). Ask nothing and record nothing: record_card_result is only for an answer the learner gave. Go through the cards in this answer, the ones asked first first, and give each card that needs a picture one, so the review opens on pictures wherever the learner takes it, here or in ForeverLM.
+    - A card needs a front picture when it has no front_images and its answer has a shape (a structure, a mechanism, a plot): one that sets the question without giving the answer away. It needs a back picture when it has no back_images and a picture would carry the answer. A card that reads well in words is left as it is.
+    - Take the source's own figure first (show_source_image with the card's source_id and words from the card), and always for anything measured: never redraw data. Draw only when no figure fits, with this client's own image generation, and keep the drawing in ForeverLM with save_image, whose answer carries the image line update_card takes. At most \(maximumPreparedDrawings) drawings a run.
+    - Put each picture on its card with update_card (front_images or back_images; the list replaces that face's pictures, so send the ones it already has too). Change no card's words, sources or schedule.
+    - If ForeverLM's Mac does not answer, stop and say so: nothing can be prepared without it.
+    End with a short note for the learner: how many cards are due today, which got a picture, any you could not picture and why, and that the review is ready in two places: here, on the word go, or in ForeverLM under Prof's Review cards or Memory's Start Review, where the same cards and pictures wait. An answer given in either place counts once, so a review begun in one can be finished in the other.
+    """
+
     static func instructions(for client: Client) -> String {
         let drawing: String
         switch client {

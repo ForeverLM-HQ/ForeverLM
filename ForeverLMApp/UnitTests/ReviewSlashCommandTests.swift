@@ -130,6 +130,11 @@ struct ReviewSlashCommandTests {
         let object = try #require(try JSONSerialization.jsonObject(with: Data(cards.utf8)) as? [String: Any])
         #expect(object["review_method"] as? String == CardReviewLoop.instructions(for: .outside))
         #expect(object["sitting_id"] as? String == "s1")
+        // A scheduled run with no learner present prepares the review instead.
+        #expect(object["prep_method"] as? String == CardReviewLoop.preparation)
+        #expect(CardReviewLoop.preparation.contains("record nothing"))
+        #expect(CardReviewLoop.preparation.contains("At most \(CardReviewLoop.maximumPreparedDrawings) drawings"))
+        #expect(Prof.outsidePreamble.contains("prep_method"))
         #expect(MCPToolRegistry.addingCardReviewMethod(to: "Error: no cards") == "Error: no cards")
     }
 
