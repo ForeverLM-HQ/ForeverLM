@@ -227,9 +227,7 @@ struct ConceptBranchComposer: View {
         .padding(.trailing, 7)
         .frame(height: 42)
         .frame(maxWidth: 580)
-        .background(RoundedRectangle(cornerRadius: 21, style: .continuous).fill(.regularMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 21, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
-        .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
+        .conceptFloatingSurface(cornerRadius: 21)
         .padding(.horizontal, 24)
         .padding(.bottom, 18)
         .onAppear { isFocused = true }
@@ -606,6 +604,78 @@ private struct ConceptCardThumbnail: View {
 
 // MARK: - Going through the cards, one at a time
 
+/// Where a card stands: its number among the cards walked, and the set's
+/// name when those are one set's cards.
+struct ConceptPlace: Equatable {
+    var setName: String?
+    let number: Int
+    let count: Int
+}
+
+/// "Daily visual review  1 of 6": the set's name quiet and the count in ink,
+/// since the count is what changes as the cards go by.
+private struct ConceptPlaceLabel: View {
+    let place: ConceptPlace
+    let size: CGFloat
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let name = place.setName {
+                Text(name)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(maxWidth: 220)
+            }
+            Text("\(place.number) of \(place.count)")
+                .monospacedDigit()
+                .foregroundStyle(.primary)
+        }
+        .zoomedSystemFont(size: size, weight: .medium)
+        .fixedSize()
+        .textSelection(.disabled)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The buttons in the row at a concept card's foot: one box, one glyph size
+/// and one round wash (which is also what a click lands on), so they stand
+/// evenly whatever each one draws.
+enum ConceptControl {
+    static let side: CGFloat = 28
+    static let glyph: CGFloat = 12
+    /// The pill's margin around the buttons.
+    static let inset: CGFloat = 4
+    static var wash: HoverWashButtonStyle { .hoverWash(in: Capsule(style: .continuous), inset: 0) }
+}
+
+extension View {
+    /// A glyph in the row's box.
+    func conceptControlGlyph(_ colour: Color) -> some View {
+        zoomedSystemFont(size: ConceptControl.glyph, weight: .medium)
+            .foregroundStyle(colour)
+            .frame(width: ConceptControl.side, height: ConceptControl.side)
+    }
+
+    /// What floats over a concept card at its foot: the chat composer's solid
+    /// surface and hairline, so the card's own text does not show through
+    /// it, and a shadow that lifts it off the page when it carries controls.
+    func conceptFloatingSurface(cornerRadius: CGFloat, isRaised: Bool = true) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return background {
+            shape
+                .fill(StudioDesign.Chat.composerFill)
+                .shadow(color: .black.opacity(isRaised ? 0.05 : 0), radius: 1.5, y: 1)
+                .shadow(color: .black.opacity(isRaised ? 0.12 : 0.06), radius: isRaised ? 12 : 4, y: isRaised ? 5 : 1)
+        }
+        .overlay {
+            shape
+                .strokeBorder(StudioDesign.Chat.composerHairline, lineWidth: 1)
+                .allowsHitTesting(false)
+        }
+    }
+}
+
 /// Concepts with one card on screen instead of the grid, and nothing else:
 /// the card's own page takes the whole pane, as a page does in Codex, with no
 /// head, no filters and no title over it (product owner, 2026-12-21: "i want
@@ -626,8 +696,8 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     /// The cards Concepts lists now, in its order: what ← and → step through.
     let listed: [String]
     /// Where the card stands in its set, with the set's name, while the list
-    /// is under the sets' headings: shown in place of the count.
-    var placeText: String?
+    /// is under the sets' headings: shown in place of its number in the list.
+    var setPlace: ConceptPlace?
     /// Puts another card on screen.
     let show: (String) -> Void
     /// Moves the card to Trash and shows the one after it; nil for a card
@@ -691,11 +761,12 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
         ConceptOrder.step(from: card.id, by: direction, in: listed) != nil
     }
 
-    /// "3 of 182", or the card's place in its set; nil for a card alone.
-    private var placeLabel: String? {
-        if let placeText { return placeText }
+    /// The card's place in its set, or among the cards listed; nil for a
+    /// card alone.
+    private var place: ConceptPlace? {
+        if let setPlace { return setPlace }
         guard let index, listed.count > 1 else { return nil }
-        return "\(index + 1) of \(listed.count)"
+        return ConceptPlace(number: index + 1, count: listed.count)
     }
 
     // MARK: The controls
@@ -709,63 +780,55 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
             placeMark
                 .opacity(isRevealed ? 0 : 1)
                 .allowsHitTesting(false)
+            // The row comes up a few points as it fades in, so it reads as
+            // arriving from the foot it stands on.
             controlRow
                 .opacity(isRevealed ? 1 : 0)
+                .offset(y: isRevealed ? 0 : 4)
                 .allowsHitTesting(isRevealed)
         }
         .onHover { pointerIsOnControls = $0 }
-        .animation(.easeOut(duration: 0.12), value: isRevealed)
+        .animation(.easeOut(duration: 0.16), value: isRevealed)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("space.concepts.viewer.controls")
     }
 
     private var placeMark: some View {
         Group {
-            if let placeLabel {
-                Text(placeLabel)
-                    .zoomedSystemFont(size: 11, weight: .medium)
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: 280)
-                    .fixedSize()
-                    .textSelection(.disabled)
+            if let place {
+                ConceptPlaceLabel(place: place, size: 11)
             } else {
                 Image(systemName: "ellipsis")
                     .zoomedSystemFont(size: 11, weight: .semibold)
+                    .foregroundStyle(.secondary)
             }
         }
-        .foregroundStyle(.secondary)
         .padding(.horizontal, 10)
-        .frame(height: 22)
-        .background(.regularMaterial, in: Capsule(style: .continuous))
+        .frame(height: 24)
+        .conceptFloatingSurface(cornerRadius: 12, isRaised: false)
         .accessibilityHidden(true)
     }
 
+    /// One row of round buttons of one size on a solid pill: the arrows
+    /// around the card's place, a hairline, then what is done to the card.
+    /// The pill is `ConceptControl.side` plus its inset on every side, so the
+    /// end buttons' washes run concentric with its ends.
     private var controlRow: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 0) {
             stepButton("chevron.left", direction: -1, help: "Previous card (\u{2190})", id: "space.concepts.viewer.previous")
-            if let placeLabel {
-                Text(placeLabel)
-                    .zoomedSystemFont(size: 12)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .frame(maxWidth: 280)
-                    .fixedSize()
-                    .textSelection(.disabled)
-                    .padding(.horizontal, 2)
+            if let place {
+                ConceptPlaceLabel(place: place, size: 12)
+                    .padding(.horizontal, 4)
                     .accessibilityIdentifier("space.concepts.viewer.place")
             }
             stepButton("chevron.right", direction: 1, help: "Next card (\u{2192})", id: "space.concepts.viewer.next")
-            Divider()
-                .frame(height: 14)
-                .padding(.horizontal, 5)
+            Rectangle()
+                .fill(StudioDesign.Chat.composerHairline)
+                .frame(width: 1, height: 16)
+                .padding(.horizontal, 6)
             // The thumbs that teach the next cards, a new card drawn from a
             // circled part, and a change asked for now and made later.
-            ExplainerRatingButtons(artifact: card)
-                .padding(.horizontal, 6)
+            ExplainerRatingButtons(artifact: card, boxSide: ConceptControl.side)
             circleButton
             ConceptRequestButton(cardID: card.id, style: .icon)
             if let trash {
@@ -779,10 +842,9 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
             }
             moreMenu
         }
-        .padding(.horizontal, 8)
-        .frame(height: 38)
-        .background(.regularMaterial, in: Capsule(style: .continuous))
-        .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
+        .padding(.horizontal, ConceptControl.inset)
+        .frame(height: ConceptControl.side + 2 * ConceptControl.inset)
+        .conceptFloatingSurface(cornerRadius: ConceptControl.side / 2 + ConceptControl.inset)
     }
 
     private func iconButton(
@@ -795,12 +857,9 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .zoomedSystemFont(size: 12, weight: .medium)
-                .foregroundStyle(isOn ? Color.primary : Color.secondary)
-                .frame(width: 26, height: 26)
-                .contentShape(Rectangle())
+                .conceptControlGlyph(isOn ? Color.primary : Color.secondary)
         }
-        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .buttonStyle(ConceptControl.wash)
         .help(help)
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)
@@ -812,12 +871,9 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
             step(direction)
         } label: {
             Image(systemName: systemImage)
-                .zoomedSystemFont(size: 12, weight: .semibold)
-                .foregroundStyle(isOn ? Color.secondary : Color.secondary.opacity(0.4))
-                .frame(width: 26, height: 26)
-                .contentShape(Rectangle())
+                .conceptControlGlyph(isOn ? Color.secondary : Color.secondary.opacity(0.35))
         }
-        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .buttonStyle(ConceptControl.wash)
         .disabled(!isOn)
         .help(help)
         .accessibilityLabel(direction < 0 ? "Previous card" : "Next card")
@@ -864,14 +920,11 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
             }
         } label: {
             Image(systemName: "ellipsis")
-                .zoomedSystemFont(size: 12, weight: .semibold)
-                .foregroundStyle(.secondary)
-                .frame(width: 26, height: 26)
-                .contentShape(Rectangle())
+                .conceptControlGlyph(.secondary)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
-        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .buttonStyle(ConceptControl.wash)
         .fixedSize()
         .help("More")
         .accessibilityLabel("More")
@@ -2004,13 +2057,12 @@ struct ConceptRequestButton: View {
                                 .monospacedDigit()
                         }
                     }
-                    .zoomedSystemFont(size: 12, weight: .medium)
+                    .zoomedSystemFont(size: ConceptControl.glyph, weight: .medium)
                     .foregroundStyle(waiting > 0 || isOpen ? Color.primary : Color.secondary)
-                    .padding(.horizontal, waiting > 0 ? 5 : 0)
-                    .frame(minWidth: 26, minHeight: 26)
-                    .contentShape(Rectangle())
+                    .padding(.horizontal, waiting > 0 ? 7 : 0)
+                    .frame(minWidth: ConceptControl.side, minHeight: ConceptControl.side)
                 }
-                .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+                .buttonStyle(ConceptControl.wash)
                 .accessibilityLabel(waiting > 0 ? "Requests, \(waiting) waiting" : "Request a change")
             }
         }

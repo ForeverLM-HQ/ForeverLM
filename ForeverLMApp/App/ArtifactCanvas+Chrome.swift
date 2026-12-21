@@ -1298,12 +1298,16 @@ struct SpaceBackButton: View {
 /// reach the next daily run through `get_explainer_digest`.
 struct ExplainerRatingButtons: View {
     let artifact: ArtifactRecord
+    /// The side of each thumb's box in a row of boxed round buttons (the
+    /// row at a concept card's foot); nil on a chrome line, where a thumb is
+    /// as wide as its glyph.
+    var boxSide: CGFloat?
     @State private var rating: ExplainerFeedback.Rating?
     @State private var asksWhy = false
     @State private var words = ""
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: boxSide == nil ? 2 : 0) {
             thumb(.up, symbol: "hand.thumbsup", label: "I like this explainer")
             thumb(.down, symbol: "hand.thumbsdown", label: "I don't like this explainer")
         }
@@ -1324,8 +1328,9 @@ struct ExplainerRatingButtons: View {
             Image(systemName: isOn ? symbol + ".fill" : symbol)
                 .zoomedSystemFont(size: 12, weight: .medium)
                 .foregroundStyle(isOn ? Color.accentColor : Color.secondary)
+                .frame(width: boxSide, height: boxSide)
         }
-        .buttonStyle(.hoverWash)
+        .buttonStyle(boxSide == nil ? .hoverWash : ConceptControl.wash)
         .help(isOn ? "Take back" : label)
         .accessibilityLabel(label)
         .accessibilityAddTraits(isOn ? .isSelected : [])

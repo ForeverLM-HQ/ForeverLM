@@ -798,7 +798,7 @@ struct SpaceBrowseView: View {
         return ConceptViewer(
             card: card,
             listed: listed,
-            placeText: conceptSetPlaceText(of: card.id, in: shown),
+            setPlace: conceptSetPlace(of: card.id, in: shown),
             // A linked card Concepts does not list (a team's, seen from
             // My Library) opens as any page does.
             show: { cardID in
@@ -1039,13 +1039,14 @@ struct SpaceBrowseView: View {
         }
     }
 
-    /// "Mitochondrial energy · 3 of 14" over a card shown alone, while the
-    /// list is under the sets' headings and the card is in a set.
-    private func conceptSetPlaceText(of cardID: String, in shown: [SpaceItem]) -> String? {
+    /// The set's name and the card's number in it ("Mitochondrial energy",
+    /// 3 of 14) for a card shown alone, while the list is under the sets'
+    /// headings and the card is in a set.
+    private func conceptSetPlace(of cardID: String, in shown: [SpaceItem]) -> ConceptPlace? {
         guard !conceptSetsInUse.isEmpty, let set = ConceptSetStore.shared.home(of: cardID) else { return nil }
         let inSet = ConceptSets.runs(of: shown.map(\.id), in: [set]).first { $0.set != nil }?.cardIDs ?? []
         guard inSet.count > 1, let index = inSet.firstIndex(of: cardID) else { return nil }
-        return "\(set.name) \u{00B7} \(index + 1) of \(inSet.count)"
+        return ConceptPlace(setName: set.name, number: index + 1, count: inSet.count)
     }
 
     /// A set's heading in Concepts, or the heading of the cards in no set.
