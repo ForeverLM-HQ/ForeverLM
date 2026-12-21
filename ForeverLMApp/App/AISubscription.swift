@@ -60,10 +60,10 @@ enum AISubscription: String, CaseIterable, Identifiable, Hashable {
             ]
         case .chatGPT:
             return [
-                "In ChatGPT, open Settings › Apps › Advanced Settings and turn on developer mode",
-                "Back in Settings › Apps, choose Create, name it ForeverLM, and paste the address below",
-                "Choose OAuth and sign in with the same Apple Account as here",
-                "In a new chat, turn on ForeverLM from the tools menu",
+                "Open Plugins in ChatGPT and look for ForeverLM",
+                "Only if it’s missing, choose + › Add custom MCP server, name it ForeverLM, paste the address below and choose OAuth",
+                "Choose Connect and sign in with the same Apple Account as here",
+                "In a new chat, select ForeverLM and ask it to list your notebooks",
             ]
         case .grok:
             return [
@@ -93,7 +93,7 @@ enum AISubscription: String, CaseIterable, Identifiable, Hashable {
     var connectorPage: (title: String, url: URL)? {
         switch self {
         case .claude: return ("Open Claude Connectors", URL(string: "https://claude.ai/settings/connectors")!)
-        case .chatGPT: return ("Open ChatGPT", URL(string: "https://chatgpt.com")!)
+        case .chatGPT: return ("Open ChatGPT Plugins", URL(string: "https://chatgpt.com/plugins")!)
         case .grok: return ("Open Grok Connectors", URL(string: "https://grok.com/connectors")!)
         case .gemini: return ("Open Gemini", URL(string: "https://gemini.google.com")!)
         case .other: return nil

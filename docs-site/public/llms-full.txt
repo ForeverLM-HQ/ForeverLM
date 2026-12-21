@@ -3640,12 +3640,12 @@ Then run `/mcp` in Claude Code, choose **foreverlm**, and complete Sign in with 
 ## ChatGPT custom setup
 
 1. In Web Studio, choose **MCP** in Chat and authorize always-on iCloud access. **MCP ✓** confirms it is ready.
-2. In ChatGPT on the web, open **Settings → Apps → Advanced Settings** and enable developer mode.
-3. Return to **Settings → Apps**, choose **Create**, and add an app named **ForeverLM** with this MCP URL: `https://plugin.foreverlm.com/mcp`.
-4. Choose OAuth authentication, scan the tools, and complete Sign in with Apple.
-5. Open a new chat, enable ForeverLM from the tools menu, and ask ChatGPT to check the connection.
+2. Open [ChatGPT Plugins](https://chatgpt.com/plugins) and search for **ForeverLM**. Use the existing plugin for your library, concept cards and reviews.
+3. Only if ForeverLM is missing, choose **+ → Add custom MCP server**. Name it **ForeverLM**, enter `https://plugin.foreverlm.com/mcp`, choose **OAuth** and review the permissions before creating it.
+4. Choose **Connect** and sign in with the same Apple Account you use for ForeverLM.
+5. In a new chat, select **ForeverLM** and ask it to list your notebooks. Keep ForeverLM open and connected on your Mac for tools that need the desktop app.
 
-ChatGPT plan and workspace permissions determine whether custom MCP apps are available. See [OpenAI's current developer mode requirements](https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta).
+If tools are missing, reconnect the existing plugin and ask your workspace admin to refresh its tools. Availability depends on your [ChatGPT plan and workspace permissions](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt).
 
 ### Open ForeverLM in Codex
 
