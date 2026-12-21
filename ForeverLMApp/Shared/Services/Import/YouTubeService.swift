@@ -443,6 +443,19 @@ actor YouTubeService {
             guard seen.insert(rated.videoId).inserted else { continue }
             merged.append(playlistByID[rated.videoId] ?? rated)
         }
+        // A ratings-only entry has no liked date, so the "Future likes only"
+        // cutoff would drop exactly the fresh likes this union exists to catch.
+        // The ratings view lists newest like first: every entry after one in it
+        // was liked earlier, so the newest dated like after it is a floor on
+        // when it was liked. Walk it oldest first, carrying that floor upward.
+        var likedFloor: Date?
+        for index in merged.indices.reversed() {
+            if let likedAt = merged[index].likedAt {
+                likedFloor = max(likedFloor ?? likedAt, likedAt)
+            } else {
+                merged[index].likedNoEarlierThan = likedFloor
+            }
+        }
         for playlistItem in playlist.items where seen.insert(playlistItem.videoId).inserted {
             merged.append(playlistItem)
         }

@@ -406,7 +406,9 @@ extension StudioViewModel {
         guard policy == .futureOnly, let cutoff else { return items }
         return items.filter { item in
             if existingURLKeys.contains(sourceURLIdentityKey(item.url)) { return true }
-            guard let likedAt = item.likedAt else { return false }
+            // A like the Liked playlist has not caught up with yet has no date
+            // of its own; a floor at or past the cutoff still proves it new.
+            guard let likedAt = item.likedAt ?? item.likedNoEarlierThan else { return false }
             return likedAt >= cutoff
         }
     }
