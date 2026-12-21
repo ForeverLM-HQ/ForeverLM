@@ -110,6 +110,8 @@ struct AnimationRecordTests {
         <a href="https://www.nature.com/articles/s41586-025-09261-y/figures/2">Figure 2</a>
         <a href="https://doi.org/10.1016/j.cell.2024.01.001">Cell</a>
         <a href="https://pubmed.ncbi.nlm.nih.gov/38602181/">PubMed</a>
+        <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/">PMC</a>
+        <a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/figure/fig4/">PMC Figure 4</a>
         <a href="https://www.nature.com/articles/d41586-024-00001-1">Nature news</a>
         <a href="https://foreverlm.com/open/source/src_1?figure=1">held</a>
         <a href="https://www.nia.nih.gov/research/dab/interventions-testing-program-itp">a web page</a></p>
@@ -123,7 +125,11 @@ struct AnimationRecordTests {
             "https://www.nature.com/articles/s41586-025-09261-y",
             "https://doi.org/10.1016/j.cell.2024.01.001",
             "https://pubmed.ncbi.nlm.nih.gov/38602181/",
+            "https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/",
         ])
+        #expect(PaperService.paperAddress(ofFigurePage: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/figure/fig4/") == "https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497")
+        #expect(PaperService.paperAddress(ofFigurePage: "https://www.nature.com/articles/s41586-025-09261-y/figures/2#x") == "https://www.nature.com/articles/s41586-025-09261-y")
+        #expect(PaperService.paperAddress(ofFigurePage: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/") == nil)
     }
 
     @Test("A link to one of a Nature paper's figures names the paper")
@@ -142,6 +148,7 @@ struct AnimationRecordTests {
         #expect(try figure("https://www.nature.com/articles/s41598-022-13461-1#Fig1") == "Figure 1")
         #expect(try figure("https://www.nature.com/articles/s41586-025-09261-y/figures/2") == "Figure 2")
         #expect(try figure("https://pmc.ncbi.nlm.nih.gov/articles/PMC12383277/#F3") == "Figure 3")
+        #expect(try figure("https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/figure/fig4/") == "Figure 4")
         #expect(try figure("https://www.nature.com/articles/s41598-022-13461-1#Sec2") == nil)
         #expect(try figure("https://www.nature.com/articles/s41598-022-13461-1") == nil)
         let passage = SourceWebAddressAnchor.passage(

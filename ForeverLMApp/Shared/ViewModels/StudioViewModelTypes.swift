@@ -581,8 +581,8 @@ enum SourceLinkFigureAnchor {
 /// Where an ordinary web link to a paper points inside it. A page written to
 /// read well outside ForeverLM links a paper by its own address, and says
 /// which figure or sentence it means the way the web does: Nature's
-/// `/articles/<id>/figures/2` and `#Fig1`, PubMed Central's `#F3`, a text
-/// fragment `#:~:text=the%20words`. When the library holds the paper the
+/// `/articles/<id>/figures/2` and `#Fig1`, PubMed Central's `/figure/fig4/`
+/// and `#F3`, a text fragment `#:~:text=the%20words`. When the library holds the paper the
 /// link opens Reader, and these carry the same place into it that `figure=`
 /// and `q=` carry on a source link.
 enum SourceWebAddressAnchor {
@@ -591,7 +591,7 @@ enum SourceWebAddressAnchor {
         let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
         let fragment = (components?.percentEncodedFragment ?? "").components(separatedBy: ":~:").first ?? ""
         let number = Self.firstGroup(#"^(?:fig(?:ure)?|f)[-_.]?(\d{1,3}[a-z]?)$"#, in: fragment)
-            ?? Self.firstGroup(#"/figures/(\d{1,3})/?$"#, in: components?.path ?? "")
+            ?? Self.firstGroup(#"/figures?/(?:fig(?:ure)?|f)?[-_]?(\d{1,3})/?$"#, in: components?.path ?? "")
         return SourceLinkFigureAnchor.label(from: number)
     }
 

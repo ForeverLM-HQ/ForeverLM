@@ -780,6 +780,19 @@ enum PaperService {
     }
 
     /// Extract DOI from a paper URL (doi.org link, Nature, bioRxiv, etc.)
+    /// The paper's own page for a publisher's page about one of its figures
+    /// (Nature's `/articles/<id>/figures/2`, PubMed Central's
+    /// `/articles/<PMCID>/figure/fig4/`), or nil for any other address. A
+    /// link to the figure is a link to the paper.
+    static func paperAddress(ofFigurePage address: String) -> String? {
+        guard var components = URLComponents(string: address),
+              let figurePage = components.path.range(of: #"/figures?/[A-Za-z]{0,6}\d{1,3}/?$"#, options: .regularExpression)
+        else { return nil }
+        components.path.removeSubrange(figurePage)
+        components.fragment = nil
+        return components.string
+    }
+
     static func extractDOI(from urlString: String) -> String? {
         let lower = urlString.lowercased()
 

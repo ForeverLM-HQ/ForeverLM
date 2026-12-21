@@ -337,6 +337,10 @@ extension KnowledgeStore {
            let id = activePaperID(matchingDOISuffix: articleID, teamID: teamID) {
             return id
         }
+        // A publisher's page for one of a paper's figures names the paper.
+        if let paperAddress = PaperService.paperAddress(ofFigurePage: url) {
+            return activeSourceID(forReferenceURL: paperAddress, teamID: teamID)
+        }
         return nil
     }
 

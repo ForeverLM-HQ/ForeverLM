@@ -805,8 +805,8 @@ extension MCPDataStore {
 
     /// The papers a card's pages link by their own web address, each once, in
     /// the order the pages link them, as the address to import: the link
-    /// without the place inside the paper it points at (a fragment, Nature's
-    /// page for one figure). What counts as a paper is what the importers
+    /// without the place inside the paper it points at (a fragment, the
+    /// publisher's page for one figure). What counts as a paper is what the importers
     /// count (`looksLikeScholarlyPaper`): an address that carries a DOI, an
     /// arXiv, bioRxiv, PubMed or PubMed Central id, or is a PDF. Every other
     /// link stays the link it is.
@@ -828,12 +828,10 @@ extension MCPDataStore {
 
     /// A link to a paper as the paper's own address.
     static func paperAddress(ofLink link: String) -> String {
-        guard var components = URLComponents(string: link) else { return link }
+        let page = PaperService.paperAddress(ofFigurePage: link) ?? link
+        guard var components = URLComponents(string: page), components.fragment != nil else { return page }
         components.fragment = nil
-        if let figurePage = components.path.range(of: #"/figures/\d+/?$"#, options: .regularExpression) {
-            components.path.removeSubrange(figurePage)
-        }
-        return components.string ?? link
+        return components.string ?? page
     }
 
     /// The papers a card links that no active source answers to, in the

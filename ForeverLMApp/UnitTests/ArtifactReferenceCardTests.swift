@@ -32,6 +32,15 @@ struct ArtifactReferenceCardTests {
         #expect(store.activeSourceID(forReferenceURL: "https://example.com/essays/other") == nil)
     }
 
+    @Test("A publisher's page for one of a paper's figures, or a fragment inside it, names the paper")
+    func figurePageNamesThePaper() throws {
+        let store = try TestStores.inMemory()
+        let saved = try insert(store, url: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/", type: .article)
+        #expect(store.activeSourceID(forReferenceURL: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/figure/fig4/") == saved.id)
+        #expect(store.activeSourceID(forReferenceURL: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/#F3") == saved.id)
+        #expect(store.activeSourceID(forReferenceURL: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11866498/figure/fig4/") == nil)
+    }
+
     @Test("A source card's private address is answered by id, exact or by a prefix only one source has")
     func sourceAddressByID() throws {
         let store = try TestStores.inMemory()
