@@ -20,10 +20,6 @@ final class LinkedDocBridge {
     var isCircling = false
     /// Bumped to take away the loops drawn so far.
     var circleClearGeneration = 0
-    /// A concept card's links to other cards, as its page read them: for a
-    /// view that lists them itself in place of the strip under the card
-    /// (`ConceptViewer`).
-    var conceptNeighbours: [ConceptNeighbour] = []
 }
 
 /// The Docs pane's page for a linked doc — a Google Doc, a Claude artifact or
@@ -51,10 +47,6 @@ struct LinkedDocView: View {
     /// names; nil opens it as any page is opened. Concepts' one-card view
     /// gives it, so the card changes in place (`ConceptViewer`).
     var openConceptCard: ((String) -> Void)? = nil
-    /// False where the card has the pane to itself and its place, sources,
-    /// links and the cards beside it are a menu away (`ConceptViewer`): only
-    /// the card and its words are drawn.
-    var showsConceptStrips = true
     /// The tab of the pane this page is in: what a source opened from the
     /// card's strip opens beside.
     @Environment(\.studioPaneTab) private var paneTab
@@ -152,7 +144,6 @@ struct LinkedDocView: View {
     private func loadConceptNeighbours() async {
         guard artifact.isAnimation else {
             conceptNeighbours = []
-            bridge.conceptNeighbours = []
             return
         }
         let cards = vm.artifacts.filter(\.isAnimation)
@@ -160,7 +151,6 @@ struct LinkedDocView: View {
         let manifests = await vm.storage.conceptManifests(of: cards.map(\.id))
         guard !Task.isCancelled else { return }
         conceptNeighbours = ConceptLinkGraph.neighbours(of: artifact.id, manifests: manifests, titles: titles)
-        bridge.conceptNeighbours = conceptNeighbours
     }
 
     /// Enter in the circling composer: the new card is drawn in the
@@ -399,8 +389,6 @@ struct LinkedDocView: View {
                 if recallURL == nil {
                     ConceptPointLine(artifactID: artifact.id, changedAt: artifact.updatedAt)
                 }
-            }
-            if artifact.isAnimation, showsConceptStrips {
                 // Where the card stands among the cards about its source, so
                 // an explanation in several cards is stepped through in order.
                 let chosenOrder = ConceptOrderStore.shared.chosen
