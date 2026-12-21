@@ -1000,7 +1000,8 @@ struct MobileConceptSetRow: View {
                 }
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.borderless)
+            // Plain, so the name stays the text's colour: a borderless button tints it.
+            .buttonStyle(.plain)
             .accessibilityLabel("\(section.title), \(section.countText)")
             .accessibilityHint("Swipe through the cards")
             Button(ConceptReview.title(.quiz)) { start(.quiz) }
@@ -1282,9 +1283,10 @@ struct MobileHomeConcepts: View {
                     if let cover = story.pages.first {
                         picture(cover.id, width: Self.storyWidth)
                     }
+                    // Two lines kept for every name, so the counts and Quiz line up along the shelf.
                     Text(story.title)
                         .font(.footnote.weight(.medium))
-                        .lineLimit(2)
+                        .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
                         .frame(width: Self.storyWidth, alignment: .leading)
                 }
