@@ -24,7 +24,7 @@ Always-on MCP keeps a revocable iCloud session and an account-scoped cache of sy
 - **Claude:** ForeverLM works today as a [custom Claude connector](#claude-custom-connector) on web, desktop, and mobile, and as a [Claude Code plugin](#claude-code-plugin) from its public marketplace. It is **not** in the [Claude Directory](https://claude.ai/directory) or the Claude plugin directory yet; both submissions are in progress. Use the setups below until the listings exist.
 - **ChatGPT and Codex** share one [Plugins Directory](https://chatgpt.com/plugins). ForeverLM is awaiting approval and publication. Use the custom setup below for now.
 - **Grok:** ForeverLM works today as a [custom Grok connector](#grok-custom-connector) on web, iOS, and Android. It is **not** listed in the [Grok connector catalog](https://grok.com/connectors) yet. Use the custom setup below until a catalog tile exists.
-- **Antigravity:** ForeverLM is packaged as an official Antigravity plugin bundling the remote Streamable HTTP MCP server, five study skills, and agent rules. It is submitted to the [Antigravity Marketplace](https://antigravity.google/docs/plugins/marketplace) (`antigravity-plugins-partners/plugin/foreverlm`). Use the setup below to install the plugin or connect directly.
+- **Antigravity:** ForeverLM is packaged as an official Antigravity plugin bundling the remote Streamable HTTP MCP server, eight study skills, and agent rules. It is submitted to the [Antigravity Marketplace](https://antigravity.google/docs/plugins/marketplace) (`antigravity-plugins-partners/plugin/foreverlm`). Use the setup below to install the plugin or connect directly.
 
 Until the ChatGPT plugin is public, use the custom setup below. ForeverLM will replace that primary action with OpenAI's canonical listing link after publication; no draft or guessed link is used.
 
@@ -57,7 +57,7 @@ claude plugin marketplace add ForeverLM-HQ/foreverlm-plugins
 claude plugin install foreverlm@foreverlm
 ```
 
-Then run `/mcp` in Claude Code, choose **foreverlm**, and complete Sign in with Apple. The plugin bundles the remote MCP server and five skills: a paper-library migration that moves a [Zotero, Paperpile or Mendeley library](/papers#coming-from-a-reference-manager) into ForeverLM once; a chat export that brings a conversation held with another assistant into ForeverLM as a chat, with the Markdown it produced saved as Pages and its citations linked to your Sources; an AI cost review that reads your AI usage ledger, names the tasks and models behind the spend, and proposes cheaper model settings from the [MCP tools](/mcp-tools#settings) that it applies only once you approve them; and a walkthrough writer that explains a paper, book chapter or article the way a good textbook does, one point at a time with short questions after the points they test, and saves it as the source's walkthrough; and a figure coverage check that goes through your papers, finds the ones whose text refers to Extended Data or supplementary figures their PDF does not carry, and offers to replace a copy with the journal's full article PDF once you approve. Once ForeverLM is published in the Claude plugin directory, `/plugin` will offer it without adding the marketplace.
+Then run `/mcp` in Claude Code, choose **foreverlm**, and complete Sign in with Apple. The plugin bundles the remote MCP server and eight skills: a paper-library migration that moves a [Zotero, Paperpile or Mendeley library](/papers#coming-from-a-reference-manager) into ForeverLM once; a chat export that brings a conversation held with another assistant into ForeverLM as a chat, with the Markdown it produced saved as Pages and its citations linked to your Sources; an AI cost review that reads your AI usage ledger, names the tasks and models behind the spend, and proposes cheaper model settings from the [MCP tools](/mcp-tools#settings) that it applies only once you approve them; a walkthrough writer that explains a paper, book chapter or article the way a good textbook does, one point at a time with short questions after the points they test, and saves it as the source's walkthrough; an explainer builder that designs a page of prose and working figures with you and saves it as a site; a figure coverage check that goes through your papers, finds the ones whose text refers to Extended Data or supplementary figures their PDF does not carry, and offers to replace a copy with the journal's full article PDF once you approve; the day's concept cards, one idea as one picture for each new source, whose links open the sources in your library; and Prof's morning, which runs ForeverLM's learning assistant in Claude on your own plan. Once ForeverLM is published in the Claude plugin directory, `/plugin` will offer it without adding the marketplace.
 
 ## ChatGPT custom setup
 
@@ -142,7 +142,7 @@ Google Antigravity connects to ForeverLM either through the official plugin or d
 
 ### Antigravity plugin
 
-The official ForeverLM plugin bundles the remote Streamable HTTP server, five skills, and agent rules.
+The official ForeverLM plugin bundles the remote Streamable HTTP server, eight skills, and agent rules.
 
 Once published in the Marketplace, install it directly:
 
