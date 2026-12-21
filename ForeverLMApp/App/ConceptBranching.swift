@@ -606,45 +606,79 @@ private struct ConceptCardThumbnail: View {
 
 // MARK: - Going through the cards, one at a time
 
-/// Concepts with one card on screen instead of the grid: the card's own
-/// page, its words, its sources and the cards beside it, under a line that
-/// steps through the cards as Concepts lists them (product owner, 2026-12-20:
-/// "is there now a nice interface where i can go through the concept cards
-/// that were generated?"). The page is the one an open card has
-/// (`LinkedDocView`), so Circle, Request and the thumbs work here as they do
-/// there, and the list's source filter and search above it decide which
-/// cards the arrows walk.
-struct ConceptViewer<TitleMenu: View>: View {
+/// Concepts with one card on screen instead of the grid, and nothing else:
+/// the card's own page takes the whole pane, as a page does in Codex, with no
+/// head, no filters and no title over it (product owner, 2026-12-21: "i want
+/// more full screen like experience; and fewer buttons or the buttons kind of
+/// hidden away somewhere", then "see how the codex app would do it"). At rest
+/// the only chrome is where the card stands, small, at the pane's foot; under
+/// the pointer that becomes one row: the arrows, the thumbs, Circle, Request,
+/// Move to Trash, and ⋯ for everything else (which cards are walked, the
+/// card's sources and links, and its own menu). The page is the one an open
+/// card has (`LinkedDocView`), so Circle, Request and the thumbs work here as
+/// they do there.
+struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
+    @Environment(StudioViewModel.self) private var vm
+    /// The tab of the pane the viewer is in: what a source opened from ⋯
+    /// opens beside.
+    @Environment(\.studioPaneTab) private var paneTab
     let card: ArtifactRecord
     /// The cards Concepts lists now, in its order: what ← and → step through.
     let listed: [String]
-    /// False while the list is one source's cards and nothing else: the
-    /// strip under the picture then says where the card stands.
-    var showsCount = true
     /// Where the card stands in its set, with the set's name, while the list
     /// is under the sets' headings: shown in place of the count.
     var placeText: String?
     /// Puts another card on screen.
     let show: (String) -> Void
-    /// The card's own menu, under its name.
-    @ViewBuilder let titleMenu: () -> TitleMenu
+    /// Moves the card to Trash and shows the one after it; nil for a card
+    /// that is not the learner's to trash.
+    var trash: (() -> Void)? = nil
+    /// The card's own menu, under ⋯ ▸ This Card.
+    @ViewBuilder let cardMenu: () -> CardMenu
+    /// Which cards are walked, and the way back to all of them: ⋯'s first rows.
+    @ViewBuilder let listMenu: () -> ListMenu
     @State private var bridge = LinkedDocBridge()
+    /// The pointer is over the foot of the pane, or over the controls.
+    @State private var pointerIsNearFoot = false
+    @State private var pointerIsOnControls = false
+
+    /// How much of the pane's foot brings the controls up.
+    private static var revealHeight: CGFloat { 96 }
 
     private var index: Int? { listed.firstIndex(of: card.id) }
+    private var isRevealed: Bool { pointerIsNearFoot || pointerIsOnControls }
 
     var body: some View {
-        VStack(spacing: 0) {
-            cardLine
-            LinkedDocView(artifact: card, bridge: bridge, openConceptCard: show)
+        GeometryReader { geometry in
+            LinkedDocView(artifact: card, bridge: bridge, openConceptCard: show, showsConceptStrips: false)
                 .id(card.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The composer that circling brings up stands where the
+                // controls do, and Esc ends it.
+                .overlay(alignment: .bottom) {
+                    if !bridge.isCircling {
+                        controls
+                            .padding(.bottom, 14)
+                    }
+                }
+                .onContinuousHover { phase in
+                    let isNear: Bool
+                    switch phase {
+                    case .active(let point): isNear = point.y > geometry.size.height - Self.revealHeight
+                    case .ended: isNear = false
+                    }
+                    if isNear != pointerIsNearFoot { pointerIsNearFoot = isNear }
+                }
         }
-        // While loops are being drawn the arrows stay with the card, so a
-        // stray key does not leave it and lose them.
-        .background { ConceptStepKeys(isEnabled: !bridge.isCircling) { step($0) } }
+        // While loops are being drawn the keys stay with the card, so a
+        // stray one does not leave it and lose them.
+        .background {
+            ConceptStepKeys(isEnabled: !bridge.isCircling, trash: trash) { step($0) }
+        }
         .onChange(of: card.id) { _, _ in
             bridge.isCircling = false
             bridge.isPickingElement = false
+            bridge.conceptNeighbours = []
         }
     }
 
@@ -657,63 +691,119 @@ struct ConceptViewer<TitleMenu: View>: View {
         ConceptOrder.step(from: card.id, by: direction, in: listed) != nil
     }
 
-    private var cardLine: some View {
-        HStack(spacing: 4) {
-            stepButton("chevron.left", direction: -1, help: "Previous card (\u{2190})", id: "space.concepts.viewer.previous")
-            stepButton("chevron.right", direction: 1, help: "Next card (\u{2192})", id: "space.concepts.viewer.next")
-            Menu {
-                titleMenu()
-            } label: {
-                HStack(spacing: 5) {
-                    Text(card.title.isEmpty ? ArtifactKind.animation.label : card.title)
-                        .zoomedSystemFont(size: 13, weight: .semibold)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: 420, alignment: .leading)
-                    Image(systemName: "chevron.down")
-                        .zoomedSystemFont(size: 8, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 6)
-                .frame(height: 26)
-                .contentShape(Rectangle())
+    /// "3 of 182", or the card's place in its set; nil for a card alone.
+    private var placeLabel: String? {
+        if let placeText { return placeText }
+        guard let index, listed.count > 1 else { return nil }
+        return "\(index + 1) of \(listed.count)"
+    }
+
+    // MARK: The controls
+
+    /// Where the card stands, until the pointer comes to the foot of the
+    /// pane; then the row. Both stay in the view, one of them clear, so a
+    /// popover a button opened is not taken away when the pointer goes into
+    /// it and the row fades.
+    private var controls: some View {
+        ZStack {
+            placeMark
+                .opacity(isRevealed ? 0 : 1)
+                .allowsHitTesting(false)
+            controlRow
+                .opacity(isRevealed ? 1 : 0)
+                .allowsHitTesting(isRevealed)
+        }
+        .onHover { pointerIsOnControls = $0 }
+        .animation(.easeOut(duration: 0.12), value: isRevealed)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("space.concepts.viewer.controls")
+    }
+
+    private var placeMark: some View {
+        Group {
+            if let placeLabel {
+                Text(placeLabel)
+                    .zoomedSystemFont(size: 11, weight: .medium)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 280)
+                    .fixedSize()
+                    .textSelection(.disabled)
+            } else {
+                Image(systemName: "ellipsis")
+                    .zoomedSystemFont(size: 11, weight: .semibold)
             }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
-            .fixedSize()
-            .accessibilityIdentifier("space.concepts.viewer.title")
-            Spacer(minLength: 8)
-            if let placeText {
-                Text(placeText)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10)
+        .frame(height: 22)
+        .background(.regularMaterial, in: Capsule(style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    private var controlRow: some View {
+        HStack(spacing: 2) {
+            stepButton("chevron.left", direction: -1, help: "Previous card (\u{2190})", id: "space.concepts.viewer.previous")
+            if let placeLabel {
+                Text(placeLabel)
                     .zoomedSystemFont(size: 12)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .frame(maxWidth: 280)
+                    .fixedSize()
                     .textSelection(.disabled)
-                    .padding(.trailing, 6)
-                    .layoutPriority(-1)
+                    .padding(.horizontal, 2)
                     .accessibilityIdentifier("space.concepts.viewer.place")
-            } else if showsCount, let index, listed.count > 1 {
-                Text("\(index + 1) of \(listed.count)")
-                    .zoomedSystemFont(size: 12)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .textSelection(.disabled)
-                    .padding(.trailing, 6)
             }
-            // What an open card's top line carries: the thumbs that teach
-            // the next cards, a change asked for now and made later, and a
-            // new card drawn from a circled part.
+            stepButton("chevron.right", direction: 1, help: "Next card (\u{2192})", id: "space.concepts.viewer.next")
+            Divider()
+                .frame(height: 14)
+                .padding(.horizontal, 5)
+            // The thumbs that teach the next cards, a new card drawn from a
+            // circled part, and a change asked for now and made later.
             ExplainerRatingButtons(artifact: card)
-            ConceptRequestButton(cardID: card.id)
+                .padding(.horizontal, 6)
             circleButton
+            ConceptRequestButton(cardID: card.id, style: .icon)
+            if let trash {
+                iconButton(
+                    "trash",
+                    help: "Move this card to Trash (\u{2318}\u{232B})",
+                    label: "Move to Trash",
+                    id: "space.concepts.viewer.trash",
+                    action: trash
+                )
+            }
+            moreMenu
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .overlay(alignment: .bottom) { Divider().opacity(0.6) }
+        .padding(.horizontal, 8)
+        .frame(height: 38)
+        .background(.regularMaterial, in: Capsule(style: .continuous))
+        .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
+    }
+
+    private func iconButton(
+        _ systemImage: String,
+        isOn: Bool = false,
+        help: String,
+        label: String,
+        id: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .zoomedSystemFont(size: 12, weight: .medium)
+                .foregroundStyle(isOn ? Color.primary : Color.secondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .help(help)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     private func stepButton(_ systemImage: String, direction: Int, help: String, id: String) -> some View {
@@ -737,44 +827,114 @@ struct ConceptViewer<TitleMenu: View>: View {
     /// Circle, as on an open card's top line: loop a part of the card and
     /// say what to draw, and a new card is drawn from it.
     private var circleButton: some View {
-        Button {
+        iconButton(
+            "lasso",
+            help: "Circle part of the card and say what to draw: a new card, linked to this one",
+            label: "Circle and draw a new card",
+            id: "space.concepts.viewer.circle"
+        ) {
             bridge.isPickingElement = false
-            bridge.isCircling.toggle()
+            bridge.isCircling = true
+        }
+    }
+
+    // MARK: Everything else
+
+    private var moreMenu: some View {
+        Menu {
+            listMenu()
+            let sources = vm.conceptSources(of: card)
+            if !sources.isEmpty {
+                Section("This Card\u{2019}s Sources") {
+                    ForEach(sources) { source in
+                        Button(source.title, systemImage: "book") { openSource(source.id) }
+                    }
+                }
+            }
+            if !bridge.conceptNeighbours.isEmpty {
+                Section("Linked Cards") {
+                    ForEach(bridge.conceptNeighbours) { neighbour in
+                        Button("\(neighbour.label): \(neighbour.title)") { show(neighbour.id) }
+                    }
+                }
+            }
+            Section {
+                orderMenu
+                Menu("This Card") { cardMenu() }
+            }
         } label: {
-            Label("Circle", systemImage: "lasso")
-                .zoomedSystemFont(size: 11, weight: .medium)
-                .foregroundStyle(bridge.isCircling ? Color.primary : Color.secondary)
-                .lineLimit(1)
-                .padding(.horizontal, 6)
-                .frame(height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(bridge.isCircling ? Color.accentColor.opacity(0.16) : Color.clear)
-                )
+            Image(systemName: "ellipsis")
+                .zoomedSystemFont(size: 12, weight: .semibold)
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.hoverWash)
-        .help(bridge.isCircling
-              ? "Stop circling (Esc)"
-              : "Circle part of the card and say what to draw: a new card, linked to this one")
-        .accessibilityLabel("Circle and draw a new card")
-        .accessibilityAddTraits(bridge.isCircling ? .isSelected : [])
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .fixedSize()
+        .help("More")
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("space.concepts.viewer.more")
+    }
+
+    /// A source the card explains, in the Reader beside the card.
+    private func openSource(_ sourceID: String) {
+        let beside = paneTab ?? card.section.centerTab
+        Task { await vm.openLinkedSourceInReader(sourceID, beside: beside) }
+    }
+
+    /// Where the card stands among the cards about its source, to move it:
+    /// only the learner's own cards are theirs to order.
+    @ViewBuilder
+    private var orderMenu: some View {
+        let chosen = ConceptOrderStore.shared.chosen
+        if card.teamID == nil,
+           let place = ConceptOrder.place(of: card.id, in: ConceptReview.refs(in: vm.artifacts), chosen: chosen) {
+            Menu("Card \(place.index + 1) of \(place.count) About Its Source") {
+                Button("Move Earlier") { move(.earlier, about: place.sourceID) }
+                    .disabled(place.previous == nil)
+                Button("Move Later") { move(.later, about: place.sourceID) }
+                    .disabled(place.next == nil)
+                Divider()
+                Button("Move to Start") { move(.first, about: place.sourceID) }
+                    .disabled(place.previous == nil)
+                Button("Move to End") { move(.last, about: place.sourceID) }
+                    .disabled(place.next == nil)
+                if chosen[ConceptOrder.key(for: place.sourceID)] != nil {
+                    Divider()
+                    Button("Use the Order They Were Made In") {
+                        ConceptOrderStore.shared.set([], for: place.sourceID)
+                    }
+                }
+            }
+        }
+    }
+
+    private func move(_ step: ConceptOrder.Move, about sourceID: String) {
+        ConceptOrderStore.shared.move(card.id, step, about: sourceID, in: ConceptReview.refs(in: vm.artifacts))
     }
 }
 
-/// ← and → for `ConceptViewer`: the card before and the card after. The keys
-/// are the viewer's only while the keyboard is in it (its page, or one of its
-/// own controls) or nowhere in the window; a field being typed in, and a
-/// pane beside this one that holds the keyboard, keep them. A card's page
-/// that reads the arrow keys itself does not get them here: stepping through
-/// the cards is what they are for in this view, as in the review sheet.
+/// ← and → for `ConceptViewer`: the card before and the card after; and ⌘⌫,
+/// the Finder's Move to Trash, for the card on screen (product owner,
+/// 2026-12-21: "i should have easy ability to delete these kinds of concept
+/// cards as i go through them"). The keys are the viewer's only while the
+/// keyboard is in it (its page, or one of its own controls) or nowhere in the
+/// window; a field being typed in, and a pane beside this one that holds the
+/// keyboard, keep them. A card's page that reads the arrow keys itself does
+/// not get them here: stepping through the cards is what they are for in
+/// this view, as in the review sheet.
 struct ConceptStepKeys: NSViewRepresentable {
     var isEnabled = true
+    /// Moves the card on screen to Trash; nil where it is not the learner's.
+    var trash: (() -> Void)? = nil
     let step: (Int) -> Void
 
     func makeNSView(context: Context) -> KeyView {
         let view = KeyView(frame: .zero)
         view.step = step
+        view.trash = trash
         view.isEnabled = isEnabled
         return view
     }
@@ -783,6 +943,7 @@ struct ConceptStepKeys: NSViewRepresentable {
         // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
         StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view, suspendsMedia: false)
         view.step = step
+        view.trash = trash
         view.isEnabled = isEnabled
     }
 
@@ -792,11 +953,13 @@ struct ConceptStepKeys: NSViewRepresentable {
 
     final class KeyView: NSView {
         var step: (Int) -> Void = { _ in }
+        var trash: (() -> Void)?
         var isEnabled = true
         private var monitor: Any?
 
         private static let leftArrow: UInt16 = 123
         private static let rightArrow: UInt16 = 124
+        private static let backspace: UInt16 = 51
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -818,12 +981,14 @@ struct ConceptStepKeys: NSViewRepresentable {
 
         private func consume(_ event: NSEvent) -> Bool {
             guard isEnabled, let window, event.window === window, window.attachedSheet == nil,
-                  !isHiddenOrHasHiddenAncestor,
-                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return false }
+                  !isHiddenOrHasHiddenAncestor else { return false }
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            /// -1 and 1 step; 0 is Move to Trash.
             let direction: Int
-            switch event.keyCode {
-            case Self.leftArrow: direction = -1
-            case Self.rightArrow: direction = 1
+            switch (event.keyCode, modifiers) {
+            case (Self.leftArrow, []): direction = -1
+            case (Self.rightArrow, []): direction = 1
+            case (Self.backspace, .command) where trash != nil: direction = 0
             default: return false
             }
             let responder = window.firstResponder
@@ -835,150 +1000,437 @@ struct ConceptStepKeys: NSViewRepresentable {
                 let held = view.convert(view.bounds, to: nil)
                 guard convert(bounds, to: nil).contains(CGPoint(x: held.midX, y: held.midY)) else { return false }
             }
-            step(direction)
+            if direction == 0 {
+                trash?()
+            } else {
+                step(direction)
+            }
             return true
         }
     }
 }
 
-// MARK: - Choosing a source
+// MARK: - Choosing sources
 
-/// A source the Concepts filter offers: its name and how many cards explain it.
+/// A row of Concepts' source table: a source that has cards, or a book whose
+/// chapters do, as one row (product owner, 2026-12-21: "the sources in the
+/// list should list the books; not just individual chapters").
 struct ConceptSourceChoice: Identifiable, Equatable {
+    /// The source's id; a book's is its group under `bookIDPrefix`.
     let id: String
     let title: String
+    /// What it is, in a word: Paper, Book, Video.
+    let kind: String
+    /// How many cards explain it, a book's chapters counted together.
     let count: Int
+    /// When the newest of them was made.
+    let newest: Date
+    /// The sources its cards name: itself, or the book's chapters.
+    let sourceIDs: Set<String>
+
+    static let bookIDPrefix = "book:"
+
+    /// A source type as the table's Kind column says it. A web page not yet
+    /// told apart from a paper is an article, as it is in search.
+    static func kindWord(_ type: StudioSourceType) -> String {
+        switch type {
+        case .article, .manual, .unclassified: return "Article"
+        case .paper: return "Paper"
+        case .podcast: return "Podcast"
+        case .book: return "Book"
+        case .course: return "Course"
+        case .meeting: return "Meeting"
+        case .video: return "Video"
+        case .xPost: return "Post"
+        }
+    }
 }
 
-/// The sources that have concept cards, to narrow Concepts to one: a search
-/// field over a short list, the source explained most recently first, as
-/// notebooks are picked (`NotebookPickerPopover`), never a menu of every one.
-/// Type to filter; ↑ ↓ move and Return picks; Escape closes.
-struct ConceptSourcePicker: View {
+extension StudioViewModel {
+    /// The sources the concept cards explain, for Concepts' source table:
+    /// those still in the library, a book's chapters under the book, the one
+    /// explained most recently first.
+    func conceptSourceChoices(of cards: [ConceptCardRef]) -> [ConceptSourceChoice] {
+        struct Tally {
+            let title: String
+            let kind: String
+            var cardIDs: Set<String> = []
+            var newest = Date.distantPast
+            var sourceIDs: Set<String> = []
+        }
+        var tallies: [String: Tally] = [:]
+        for card in cards {
+            for sourceID in Set(card.sourceIDs) {
+                let canonical = canonicalSourceID(sourceID)
+                guard let article = articlesById[canonical] else { continue }
+                let key: String
+                let title: String
+                if article.sourceType == .book,
+                   let group = article.parentGroup?.trimmingCharacters(in: .whitespacesAndNewlines), !group.isEmpty,
+                   let bookTitle = sourceGroupTitle(for: article) {
+                    key = ConceptSourceChoice.bookIDPrefix + group
+                    title = bookTitle
+                } else {
+                    key = canonical
+                    title = article.title.trimmingCharacters(in: .whitespacesAndNewlines)
+                }
+                guard !title.isEmpty else { continue }
+                var tally = tallies[key] ?? Tally(title: title, kind: ConceptSourceChoice.kindWord(article.sourceType))
+                tally.cardIDs.insert(card.id)
+                tally.newest = max(tally.newest, card.createdAt)
+                tally.sourceIDs.insert(sourceID)
+                tallies[key] = tally
+            }
+        }
+        return tallies
+            .map { key, tally in
+                ConceptSourceChoice(
+                    id: key, title: tally.title, kind: tally.kind,
+                    count: tally.cardIDs.count, newest: tally.newest, sourceIDs: tally.sourceIDs
+                )
+            }
+            .sorted { lhs, rhs in lhs.newest != rhs.newest ? lhs.newest > rhs.newest : lhs.id < rhs.id }
+    }
+}
+
+/// The order of the source table: a column, and which way.
+struct ConceptSourceSort: Equatable {
+    enum Column: String, CaseIterable {
+        case title, kind, count, newest
+
+        var heading: String {
+            switch self {
+            case .title: return "Source"
+            case .kind: return "Kind"
+            case .count: return "Cards"
+            case .newest: return "Newest Card"
+            }
+        }
+
+        /// The way a first click on the heading orders it: names from A,
+        /// counts and dates from the top.
+        var startsAscending: Bool { self == .title || self == .kind }
+    }
+
+    var column = Column.newest
+    var ascending = false
+
+    func ordered(_ rows: [ConceptSourceChoice]) -> [ConceptSourceChoice] {
+        rows.sorted { lhs, rhs in
+            let order: ComparisonResult
+            switch column {
+            case .title: order = lhs.title.localizedStandardCompare(rhs.title)
+            case .kind: order = lhs.kind.localizedStandardCompare(rhs.kind)
+            case .count: order = lhs.count == rhs.count ? .orderedSame : (lhs.count < rhs.count ? .orderedAscending : .orderedDescending)
+            case .newest: order = lhs.newest.compare(rhs.newest)
+            }
+            if order == .orderedSame {
+                // Ties by name, then by id, so the order never shifts.
+                let byTitle = lhs.title.localizedStandardCompare(rhs.title)
+                return byTitle == .orderedSame ? lhs.id < rhs.id : byTitle == .orderedAscending
+            }
+            return ascending ? order == .orderedAscending : order == .orderedDescending
+        }
+    }
+}
+
+/// The sources that have concept cards, as a table to choose in (product
+/// owner, 2026-12-21, of the list in a popover it replaces: "i don't like
+/// this kind of design. this should just go into a table or something where
+/// i can nicely select things"). The rows chosen are the sources whose cards
+/// Concepts shows: click one, ⌘- or ⇧-click for several, and the cards
+/// behind the sheet follow at once. A heading sorts by its column; the field
+/// narrows the rows and keeps what was chosen among the ones it hides.
+/// Double-click shows that source alone and closes.
+struct ConceptSourceSheet: View {
+    @Environment(\.uiZoomScale) private var uiZoomScale
     let sources: [ConceptSourceChoice]
-    let chosenID: String?
-    /// The source picked; nil for All Sources.
-    let pick: (String?) -> Void
+    @Binding var chosen: Set<String>
     let close: () -> Void
 
     @State private var query = ""
-    @State private var highlightedID: String?
-    @FocusState private var searchFocused: Bool
-
-    private static let rowHeight: CGFloat = 28
-    private static let visibleRows = 10
-    private static let allID = "concept.source.all"
+    @State private var sort = ConceptSourceSort()
 
     private var needle: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-    private var shown: [ConceptSourceChoice] {
-        needle.isEmpty ? sources : sources.filter { $0.title.localizedStandardContains(needle) }
-    }
-
-    private func walkable(_ rows: [ConceptSourceChoice]) -> [String] {
-        (needle.isEmpty ? [Self.allID] : []) + rows.map(\.id)
+    private var summary: String {
+        let held = sources.filter { chosen.contains($0.id) }
+        guard !held.isEmpty else { return "Showing every source\u{2019}s cards" }
+        let cards = held.reduce(0) { $0 + $1.count }
+        return "\(held.count) of \(sources.count) sources chosen \u{00B7} \(cards) card\(cards == 1 ? "" : "s")"
     }
 
     var body: some View {
-        let rows = shown
-        ScrollViewReader { proxy in
-            VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    Image(systemName: "magnifyingglass")
-                        .zoomedSystemFont(size: 12)
-                        .foregroundStyle(.secondary)
-                    TextField("Search sources", text: $query)
-                        .textFieldStyle(.plain)
-                        .focused($searchFocused)
-                        .onSubmit { if let highlightedID { choose(highlightedID) } }
-                        .onKeyPress(.upArrow) { move(-1, in: rows, proxy: proxy); return .handled }
-                        .onKeyPress(.downArrow) { move(1, in: rows, proxy: proxy); return .handled }
-                        .accessibilityIdentifier("concept.source.search")
-                }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 10)
-                Divider()
-                if walkable(rows).isEmpty {
-                    Text("No sources match")
-                        .zoomedSystemFont(size: 12)
-                        .foregroundStyle(.secondary)
-                        .textSelection(.disabled)
-                        .frame(maxWidth: .infinity, minHeight: Self.rowHeight * 2)
-                } else {
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            if needle.isEmpty {
-                                row(id: Self.allID, title: "All Sources", count: nil, isChosen: chosenID == nil)
-                            }
-                            ForEach(rows) { source in
-                                row(id: source.id, title: source.title, count: source.count, isChosen: chosenID == source.id)
-                            }
-                        }
-                        .padding(6)
-                    }
-                    .frame(height: min(CGFloat(walkable(rows).count), CGFloat(Self.visibleRows)) * Self.rowHeight + 12)
-                }
+        let rows = sort.ordered(needle.isEmpty ? sources : sources.filter {
+            $0.title.localizedStandardContains(needle) || $0.kind.localizedStandardContains(needle)
+        })
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text("Sources")
+                    .zoomedSystemFont(size: 15, weight: .semibold)
+                    .textSelection(.disabled)
+                Spacer(minLength: 12)
+                SpaceSearchField(text: $query, prompt: "Search sources", focusRequest: 1, identifier: "concept.source.search")
+                    .frame(width: 240)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+            Divider()
+            if rows.isEmpty {
+                Text("No sources match")
+                    .zoomedSystemFont(size: 12)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.disabled)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ConceptSourceTableView(
+                    rows: rows,
+                    chosen: $chosen,
+                    sort: $sort,
+                    zoom: uiZoomScale,
+                    showAlone: { id in
+                        chosen = [id]
+                        close()
+                    }
+                )
+            }
+            Divider()
+            HStack(spacing: 10) {
+                Text(summary)
+                    .zoomedSystemFont(size: 12)
+                    .foregroundStyle(.secondary)
+                    .textSelection(.disabled)
+                    .lineLimit(1)
+                Spacer(minLength: 12)
+                Button("Show Every Source") { chosen = [] }
+                    .disabled(chosen.isEmpty)
+                    .accessibilityIdentifier("concept.source.clear")
+                Button("Done", action: close)
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("concept.source.done")
+            }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
         }
-        .frame(width: 340)
-        .onAppear {
-            searchFocused = true
-            highlightedID = chosenID ?? walkable(shown).first
-        }
-        .onChange(of: query) { _, _ in highlightedID = walkable(shown).first }
+        .frame(width: 660, height: 500)
         .onExitCommand(perform: close)
         .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("concept.source.picker")
-    }
-
-    private func row(id: String, title: String, count: Int?, isChosen: Bool) -> some View {
-        Button { choose(id) } label: {
-            HStack(spacing: 8) {
-                Text(title)
-                    .zoomedSystemFont(size: 13)
-                    .foregroundStyle(id == Self.allID ? Color.secondary : Color.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                Spacer(minLength: 8)
-                if isChosen {
-                    Image(systemName: "checkmark")
-                        .zoomedSystemFont(size: 11, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                }
-                if let count {
-                    Text("\(count)")
-                        .zoomedSystemFont(size: 11)
-                        .monospacedDigit()
-                        .foregroundStyle(.tertiary)
-                }
-            }
-            .padding(.horizontal, 8)
-            .frame(height: Self.rowHeight)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(StudioSelectionBackground(isSelected: highlightedID == id, isHovered: false))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { if $0 { highlightedID = id } }
-        .id(id)
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
-        .accessibilityIdentifier("concept.source.row")
-    }
-
-    private func choose(_ id: String) {
-        pick(id == Self.allID ? nil : id)
-        close()
-    }
-
-    private func move(_ step: Int, in rows: [ConceptSourceChoice], proxy: ScrollViewProxy) {
-        let ids = walkable(rows)
-        guard !ids.isEmpty else { return }
-        let current = highlightedID.flatMap { ids.firstIndex(of: $0) }
-        let next = current.map { min(max($0 + step, 0), ids.count - 1) } ?? (step > 0 ? 0 : ids.count - 1)
-        highlightedID = ids[next]
-        proxy.scrollTo(ids[next])
+        .accessibilityIdentifier("concept.source.table")
     }
 }
+
+/// The table itself, drawn by AppKit at a fixed row height: SwiftUI's `Table`
+/// measures every line it scrolls to (`ModelDirectoryTableView` says what
+/// that cost). The selection is the choice; rows the search hides keep theirs.
+struct ConceptSourceTableView: NSViewRepresentable {
+    /// What the search lets through, in the order shown.
+    let rows: [ConceptSourceChoice]
+    @Binding var chosen: Set<String>
+    @Binding var sort: ConceptSourceSort
+    let zoom: CGFloat
+    /// A double-click: that source alone.
+    let showAlone: (String) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeNSView(context: Context) -> NSScrollView { context.coordinator.makeScrollView() }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) { context.coordinator.update(self) }
+
+    @MainActor
+    final class Coordinator: NSObject, NSTableViewDataSource, NSTableViewDelegate {
+        private var view: ConceptSourceTableView
+        private var lines: [ConceptSourceChoice] = []
+        private var zoom: CGFloat
+        private weak var tableView: NSTableView?
+        /// True while the table's selection is being set from the choice, so
+        /// that is not read back as the learner's click.
+        private var isApplying = false
+
+        private static let rowHeight: CGFloat = 26
+        private static let widths: [ConceptSourceSort.Column: (minimum: CGFloat, width: CGFloat)] = [
+            .title: (180, 330),
+            .kind: (64, 84),
+            .count: (48, 60),
+            .newest: (92, 116),
+        ]
+        private static let dates: DateFormatter = {
+            let formatter = DateFormatter()
+            formatter.dateStyle = .medium
+            formatter.timeStyle = .none
+            return formatter
+        }()
+
+        init(_ view: ConceptSourceTableView) {
+            self.view = view
+            zoom = view.zoom
+            super.init()
+        }
+
+        func makeScrollView() -> NSScrollView {
+            let tableView = NSTableView()
+            tableView.style = .inset
+            tableView.usesAutomaticRowHeights = false
+            tableView.rowHeight = Self.rowHeight * zoom
+            tableView.allowsMultipleSelection = true
+            tableView.allowsEmptySelection = true
+            tableView.allowsColumnReordering = false
+            tableView.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+            tableView.backgroundColor = .clear
+            for column in ConceptSourceSort.Column.allCases {
+                let tableColumn = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(column.rawValue))
+                tableColumn.title = column.heading
+                let width = Self.widths[column] ?? (60, 80)
+                tableColumn.minWidth = width.minimum * zoom
+                tableColumn.width = width.width * zoom
+                tableColumn.resizingMask = column == .title ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+                tableColumn.sortDescriptorPrototype = NSSortDescriptor(key: column.rawValue, ascending: column.startsAscending)
+                if column == .count { tableColumn.headerCell.alignment = .right }
+                tableView.addTableColumn(tableColumn)
+            }
+            tableView.sortDescriptors = [NSSortDescriptor(key: view.sort.column.rawValue, ascending: view.sort.ascending)]
+            tableView.dataSource = self
+            tableView.delegate = self
+            tableView.target = self
+            tableView.doubleAction = #selector(rowDoubleClicked(_:))
+            tableView.setAccessibilityIdentifier("concept.source.rows")
+            self.tableView = tableView
+
+            let scrollView = ConceptSourceScrollView()
+            scrollView.documentView = tableView
+            scrollView.hasVerticalScroller = true
+            scrollView.autohidesScrollers = true
+            scrollView.drawsBackground = false
+            update(view)
+            return scrollView
+        }
+
+        func update(_ view: ConceptSourceTableView) {
+            self.view = view
+            guard let tableView else { return }
+            if view.zoom != zoom {
+                zoom = view.zoom
+                tableView.rowHeight = Self.rowHeight * zoom
+            }
+            if view.rows != lines {
+                lines = view.rows
+                isApplying = true
+                tableView.reloadData()
+                isApplying = false
+            }
+            let wanted = IndexSet(lines.indices.filter { view.chosen.contains(lines[$0].id) })
+            if wanted != tableView.selectedRowIndexes {
+                isApplying = true
+                tableView.selectRowIndexes(wanted, byExtendingSelection: false)
+                isApplying = false
+            }
+        }
+
+        // MARK: Data source and delegate
+
+        func numberOfRows(in tableView: NSTableView) -> Int { lines.count }
+
+        func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row index: Int) -> NSView? {
+            guard let tableColumn, index < lines.count,
+                  let column = ConceptSourceSort.Column(rawValue: tableColumn.identifier.rawValue) else { return nil }
+            let row = lines[index]
+            let id = NSUserInterfaceItemIdentifier("concept.source.cell")
+            let cell = tableView.makeView(withIdentifier: id, owner: nil) as? ConceptSourceTextCell ?? {
+                let made = ConceptSourceTextCell()
+                made.identifier = id
+                return made
+            }()
+            switch column {
+            case .title:
+                cell.configure(row.title, color: .labelColor, alignment: .left, zoom: zoom, help: row.title)
+            case .kind:
+                cell.configure(row.kind, color: .secondaryLabelColor, alignment: .left, zoom: zoom, help: nil)
+            case .count:
+                cell.configure(
+                    "\(row.count)", color: .secondaryLabelColor, alignment: .right, zoom: zoom,
+                    help: "\(row.count) card\(row.count == 1 ? "" : "s")"
+                )
+            case .newest:
+                cell.configure(Self.dates.string(from: row.newest), color: .secondaryLabelColor, alignment: .left, zoom: zoom, help: nil)
+            }
+            return cell
+        }
+
+        func tableView(_ tableView: NSTableView, sortDescriptorsDidChange oldDescriptors: [NSSortDescriptor]) {
+            guard let descriptor = tableView.sortDescriptors.first, let key = descriptor.key,
+                  let column = ConceptSourceSort.Column(rawValue: key) else { return }
+            let sort = ConceptSourceSort(column: column, ascending: descriptor.ascending)
+            if sort != view.sort { view.sort = sort }
+        }
+
+        func tableView(_ tableView: NSTableView, typeSelectStringFor tableColumn: NSTableColumn?, row: Int) -> String? {
+            guard tableColumn?.identifier.rawValue == ConceptSourceSort.Column.title.rawValue, row < lines.count else { return nil }
+            return lines[row].title
+        }
+
+        /// The learner's click: the rows in view take the table's selection,
+        /// and the ones the search hides keep what they had.
+        func tableViewSelectionDidChange(_ notification: Notification) {
+            guard !isApplying, let tableView else { return }
+            let inView = Set(lines.map(\.id))
+            let selected = Set(tableView.selectedRowIndexes.compactMap { $0 < lines.count ? lines[$0].id : nil })
+            let chosen = view.chosen.subtracting(inView).union(selected)
+            if chosen != view.chosen { view.chosen = chosen }
+        }
+
+        @objc func rowDoubleClicked(_ sender: NSTableView) {
+            let index = sender.clickedRow
+            guard index >= 0, index < lines.count else { return }
+            view.showAlone(lines[index].id)
+        }
+    }
+}
+
+/// Keeps the table as wide as the sheet: a table given its columns before it
+/// has a frame does not fit its clip view by itself.
+private final class ConceptSourceScrollView: NSScrollView {
+    override func layout() {
+        super.layout()
+        guard let tableView = documentView as? NSTableView,
+              abs(tableView.frame.width - contentView.bounds.width) > 0.5 else { return }
+        tableView.sizeToFit()
+    }
+}
+
+/// One line of text in the source table, ending in an ellipsis when the
+/// column is too narrow for it.
+private final class ConceptSourceTextCell: NSTableCellView {
+    private let label = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        label.translatesAutoresizingMaskIntoConstraints = false
+        label.lineBreakMode = .byTruncatingTail
+        label.maximumNumberOfLines = 1
+        label.usesSingleLineMode = true
+        label.cell?.wraps = false
+        label.cell?.truncatesLastVisibleLine = true
+        addSubview(label)
+        textField = label
+        NSLayoutConstraint.activate([
+            label.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            label.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -2),
+            label.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not used") }
+
+    func configure(_ text: String, color: NSColor, alignment: NSTextAlignment, zoom: CGFloat, help: String?) {
+        label.stringValue = text
+        label.textColor = color
+        label.alignment = alignment
+        label.font = .monospacedDigitSystemFont(ofSize: 13 * zoom, weight: .regular)
+        toolTip = help
+    }
+}
+
 // MARK: - The order chosen for a source's cards
 
 /// The Mac's reads and writes of the order the learner chose for each
@@ -1458,7 +1910,9 @@ struct ConceptRequestScope: Equatable {
 /// state of the card as much as a way in; its popover holds the field and
 /// the requests, waiting and finished. No chat is opened and no model runs.
 struct ConceptRequestButton: View {
-    enum Style { case chip, pill }
+    /// `icon` is the glyph alone, with how many wait beside it: for a row of
+    /// icons (`ConceptViewer`'s controls).
+    enum Style { case chip, pill, icon }
 
     /// The card it is on; nil in Concepts, where a request is about the
     /// cards its words link to, or about `scope`.
@@ -1497,6 +1951,25 @@ struct ConceptRequestButton: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.hoverWash)
+                .accessibilityLabel(waiting > 0 ? "Requests, \(waiting) waiting" : "Request a change")
+            case .icon:
+                Button {
+                    open()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "text.badge.plus")
+                        if waiting > 0 {
+                            Text("\(waiting)")
+                                .monospacedDigit()
+                        }
+                    }
+                    .zoomedSystemFont(size: 12, weight: .medium)
+                    .foregroundStyle(waiting > 0 || isOpen ? Color.primary : Color.secondary)
+                    .padding(.horizontal, waiting > 0 ? 5 : 0)
+                    .frame(minWidth: 26, minHeight: 26)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
                 .accessibilityLabel(waiting > 0 ? "Requests, \(waiting) waiting" : "Request a change")
             }
         }
