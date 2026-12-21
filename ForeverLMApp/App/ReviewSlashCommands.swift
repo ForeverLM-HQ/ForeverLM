@@ -350,7 +350,7 @@ enum LearningChatSkill: String, CaseIterable, Identifiable {
         }
     }
 
-    private var key: AccountKey<String?> {
+    var key: AccountKey<String?> {
         switch self {
         case .tutor: Prefs.Memory.socraticTutorInstructions
         case .plan: Prefs.Memory.planSkillInstructions

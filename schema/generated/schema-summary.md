@@ -1067,12 +1067,12 @@ The Setting record keys (§3.5.3): one record per key, account scope in Library 
 | `memory.auto_draft_cards` | bool | account | `set_memory_review_settings` auto_draft_cards | Draft cards in the background; true when absent. |
 | `memory.draft_nudges` | bool | account | `set_memory_review_settings` draft_nudges | Show the Cards to check card; true when absent. |
 | `memory.morning_explanation` | bool | account | `set_memory_review_settings` morning_explanation | Start the morning with one explanation of the app's pick before the cards (docs/morning-routine-design.md); true when absent. |
-| `learning.skill.tutor` | string | account |  | Custom instructions for the Socratic tutor. |
-| `learning.skill.course` | string | account |  | Custom instructions for course planning. |
-| `learning.skill.plan` | string | account |  | Custom instructions for planning a day, week or quarter. |
+| `learning.skill.tutor` | string | account | `set_app_setting` learning.skill.tutor | Custom instructions for the Socratic tutor. |
+| `learning.skill.course` | string | account | `set_app_setting` learning.skill.course | Custom instructions for course planning. |
+| `learning.skill.plan` | string | account | `set_app_setting` learning.skill.plan | Custom instructions for planning a day, week or quarter. |
 | `learning.prof.nightly` | bool | account | `set_memory_review_settings` prof_nightly | Whether Prof writes its note at 3:00 on what is worth following up, on the Background model (docs/prof-design.md). The day's briefing is posted either way. Defaults to true. |
 | `learning.prof.draftCards` | bool | account | `set_memory_review_settings` prof_drafts_cards | Whether Prof drafts cards at night from what came into the library with no card yet, the sources an open Goal draws on first, into To Check (docs/prof-design.md). Defaults to true. |
-| `learning.prof.socraticTutor` | bool | account |  | Use the Socratic tutor when the learner asks Prof for a quiz. Defaults to false. |
+| `learning.prof.socraticTutor` | bool | account | `set_app_setting` learning.prof.socratic_tutor | Use the Socratic tutor when the learner asks Prof for a quiz. Defaults to false. |
 | `learning.explainers.taste` | string | account | `set_memory_review_settings` explainer_taste | How the learner likes visual explainers, in short lines an assistant keeps from their thumbs, notes and asked-for changes (ExplainerTaste, docs/visual-explainer-digest.md), at most 4,000 characters: every daily explainer follows it. Absent or empty is no preference yet. |
 | `learning.explainers.feedback` | string | account | `rate_explainer` rating (derived) | The learner's thumbs, notes and asked-for changes on visual explainers (ExplainerFeedbackLedger): a JSON array, newest first, each {animation_id, title, source_ids, rating up\|down\|cleared?, note?, change?, at}, kept under 30,000 bytes by dropping the oldest. Read by get_explainer_digest. |
 | `memory.quiz_style` | string | account | `set_memory_review_settings` quiz_style | How the learner likes to be quizzed, in their own words (QuizStyle, docs/prof-design.md), at most 2,000 characters: every tutor that asks a question follows it. Absent or empty is no preference. |

@@ -33,6 +33,31 @@ struct MCPAppSettingsToolsTests {
         #expect(MCPToolRegistry.annotations(for: "set_app_setting")["readOnlyHint"] as? Bool == false)
     }
 
+    @Test("Chat skill instructions and the tutoring method use the Learning settings and can be reset")
+    @MainActor
+    func learningSkills() async throws {
+        let name = "MCPAppSettingsToolsTests." + UUID().uuidString
+        let storage = try #require(UserDefaults(suiteName: name))
+        defer { storage.removePersistentDomain(forName: name) }
+        try await Preferences.$binding.withValue(PreferenceStorageBinding(backing: storage)) {
+            let entries = MCPDataStore.appSettingsCatalog()
+            for skill in LearningChatSkill.allCases {
+                let entry = try #require(entries.first { $0.id == "learning.skill." + skill.rawValue })
+                try await entry.write("  Ask me for an example.  ")
+                let saved = await entry.read()
+                #expect(saved as? String == "Ask me for an example.")
+                #expect(skill.configured.instructions == "Ask me for an example.")
+                try await entry.write("")
+                #expect(skill.configured == skill.defaults)
+            }
+            let method = try #require(entries.first { $0.id == "learning.prof.socratic_tutor" })
+            try await method.write(true)
+            #expect(Preferences.value(Prefs.Memory.profSocraticTutor))
+            try await method.write(false)
+            #expect(!Preferences.value(Prefs.Memory.profSocraticTutor))
+        }
+    }
+
     @Test("The catalog has unique ids, and every choice's value is one of its own options")
     @MainActor
     func catalogIsConsistent() async throws {

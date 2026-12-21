@@ -152,6 +152,7 @@ extension MCPDataStore {
     @MainActor
     static func appSettingsCatalog() -> [AppSettingEntry] {
         accountSettingEntries()
+            + learningSkillSettingEntries()
             + appearanceSettingEntries()
             + quickAssistantSettingEntries()
             + activitySettingEntries()
@@ -272,6 +273,27 @@ extension MCPDataStore {
 
     private static func plistValuesEqual(_ lhs: Any, _ rhs: Any) -> Bool {
         (lhs as? NSObject)?.isEqual(rhs) ?? false
+    }
+
+    @MainActor
+    private static func learningSkillSettingEntries() -> [AppSettingEntry] {
+        let pane = "Learning › Chat skills"
+        let tutor = AppSettingEntry(
+            id: "learning.prof.socratic_tutor", pane: pane, title: "Prof’s tutoring method",
+            detail: "Use the Socratic tutor for quizzes. Turn off to start with a picture and an explanation.",
+            reach: .account, kind: .boolean, preferenceKeys: [Prefs.Memory.profSocraticTutor.name],
+            read: { Preferences.value(Prefs.Memory.profSocraticTutor) },
+            write: { Preferences.set(try AppSettingEntry.bool($0, "learning.prof.socratic_tutor"), for: Prefs.Memory.profSocraticTutor) }
+        )
+        return [tutor] + LearningChatSkill.allCases.map { skill in
+            AppSettingEntry(
+                id: skill.key.name, pane: pane, title: skill.title,
+                detail: "Custom instructions for /\(skill.rawValue). Clear to restore the built-in instructions.",
+                reach: .account, kind: .text, preferenceKeys: [skill.key.name],
+                read: { Preferences.value(skill.key) ?? "" },
+                write: { skill.save(try AppSettingEntry.string($0, skill.key.name)) }
+            )
+        }
     }
 
     // MARK: - Data & Privacy › Your name
