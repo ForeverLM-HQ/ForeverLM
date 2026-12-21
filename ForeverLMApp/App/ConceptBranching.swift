@@ -136,7 +136,8 @@ final class ConceptBranchCoordinator: ObservableObject {
                 notebookIDs: [],
                 quizIntro: drawn.quizIntro.isEmpty ? nil : drawn.quizIntro,
                 links: [["to": card.id, "relation": ConceptLink.Relation.closeUpOf.rawValue]],
-                branch: ConceptCardManifest.Branch(card: card.id, ask: ask, parts: circledParts.isEmpty ? nil : circledParts)
+                branch: ConceptCardManifest.Branch(card: card.id, ask: ask, parts: circledParts.isEmpty ? nil : circledParts),
+                importsLinkedPapers: true
             )
             guard let newID = ExplainLaterCoordinator.animationID(inSaveAnswer: answer) else {
                 throw ExplainLaterError.notSaved
@@ -605,45 +606,79 @@ private struct ConceptCardThumbnail: View {
 
 // MARK: - Going through the cards, one at a time
 
-/// Concepts with one card on screen instead of the grid: the card's own
-/// page, its words, its sources and the cards beside it, under a line that
-/// steps through the cards as Concepts lists them (product owner, 2026-12-20:
-/// "is there now a nice interface where i can go through the concept cards
-/// that were generated?"). The page is the one an open card has
-/// (`LinkedDocView`), so Circle, Request and the thumbs work here as they do
-/// there, and the list's source filter and search above it decide which
-/// cards the arrows walk.
-struct ConceptViewer<TitleMenu: View>: View {
+/// Concepts with one card on screen instead of the grid, and nothing else:
+/// the card's own page takes the whole pane, as a page does in Codex, with no
+/// head, no filters and no title over it (product owner, 2026-12-21: "i want
+/// more full screen like experience; and fewer buttons or the buttons kind of
+/// hidden away somewhere", then "see how the codex app would do it"). At rest
+/// the only chrome is where the card stands, small, at the pane's foot; under
+/// the pointer that becomes one row: the arrows, the thumbs, Circle, Request,
+/// Move to Trash, and ⋯ for everything else (which cards are walked, the
+/// card's sources and links, and its own menu). The page is the one an open
+/// card has (`LinkedDocView`), so Circle, Request and the thumbs work here as
+/// they do there.
+struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
+    @Environment(StudioViewModel.self) private var vm
+    /// The tab of the pane the viewer is in: what a source opened from ⋯
+    /// opens beside.
+    @Environment(\.studioPaneTab) private var paneTab
     let card: ArtifactRecord
     /// The cards Concepts lists now, in its order: what ← and → step through.
     let listed: [String]
-    /// False while the list is one source's cards and nothing else: the
-    /// strip under the picture then says where the card stands.
-    var showsCount = true
     /// Where the card stands in its set, with the set's name, while the list
     /// is under the sets' headings: shown in place of the count.
     var placeText: String?
     /// Puts another card on screen.
     let show: (String) -> Void
-    /// The card's own menu, under its name.
-    @ViewBuilder let titleMenu: () -> TitleMenu
+    /// Moves the card to Trash and shows the one after it; nil for a card
+    /// that is not the learner's to trash.
+    var trash: (() -> Void)? = nil
+    /// The card's own menu, under ⋯ ▸ This Card.
+    @ViewBuilder let cardMenu: () -> CardMenu
+    /// Which cards are walked, and the way back to all of them: ⋯'s first rows.
+    @ViewBuilder let listMenu: () -> ListMenu
     @State private var bridge = LinkedDocBridge()
+    /// The pointer is over the foot of the pane, or over the controls.
+    @State private var pointerIsNearFoot = false
+    @State private var pointerIsOnControls = false
+
+    /// How much of the pane's foot brings the controls up.
+    private static var revealHeight: CGFloat { 96 }
 
     private var index: Int? { listed.firstIndex(of: card.id) }
+    private var isRevealed: Bool { pointerIsNearFoot || pointerIsOnControls }
 
     var body: some View {
-        VStack(spacing: 0) {
-            cardLine
-            LinkedDocView(artifact: card, bridge: bridge, openConceptCard: show)
+        GeometryReader { geometry in
+            LinkedDocView(artifact: card, bridge: bridge, openConceptCard: show, showsConceptStrips: false)
                 .id(card.id)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                // The composer that circling brings up stands where the
+                // controls do, and Esc ends it.
+                .overlay(alignment: .bottom) {
+                    if !bridge.isCircling {
+                        controls
+                            .padding(.bottom, 14)
+                    }
+                }
+                .onContinuousHover { phase in
+                    let isNear: Bool
+                    switch phase {
+                    case .active(let point): isNear = point.y > geometry.size.height - Self.revealHeight
+                    case .ended: isNear = false
+                    }
+                    if isNear != pointerIsNearFoot { pointerIsNearFoot = isNear }
+                }
         }
-        // While loops are being drawn the arrows stay with the card, so a
-        // stray key does not leave it and lose them.
-        .background { ConceptStepKeys(isEnabled: !bridge.isCircling) { step($0) } }
+        // While loops are being drawn the keys stay with the card, so a
+        // stray one does not leave it and lose them.
+        .background {
+            ConceptStepKeys(isEnabled: !bridge.isCircling, trash: trash) { step($0) }
+        }
         .onChange(of: card.id) { _, _ in
             bridge.isCircling = false
             bridge.isPickingElement = false
+            bridge.conceptNeighbours = []
         }
     }
 
@@ -656,63 +691,119 @@ struct ConceptViewer<TitleMenu: View>: View {
         ConceptOrder.step(from: card.id, by: direction, in: listed) != nil
     }
 
-    private var cardLine: some View {
-        HStack(spacing: 4) {
-            stepButton("chevron.left", direction: -1, help: "Previous card (\u{2190})", id: "space.concepts.viewer.previous")
-            stepButton("chevron.right", direction: 1, help: "Next card (\u{2192})", id: "space.concepts.viewer.next")
-            Menu {
-                titleMenu()
-            } label: {
-                HStack(spacing: 5) {
-                    Text(card.title.isEmpty ? ArtifactKind.animation.label : card.title)
-                        .zoomedSystemFont(size: 13, weight: .semibold)
-                        .foregroundStyle(.primary)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .frame(maxWidth: 420, alignment: .leading)
-                    Image(systemName: "chevron.down")
-                        .zoomedSystemFont(size: 8, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 6)
-                .frame(height: 26)
-                .contentShape(Rectangle())
+    /// "3 of 182", or the card's place in its set; nil for a card alone.
+    private var placeLabel: String? {
+        if let placeText { return placeText }
+        guard let index, listed.count > 1 else { return nil }
+        return "\(index + 1) of \(listed.count)"
+    }
+
+    // MARK: The controls
+
+    /// Where the card stands, until the pointer comes to the foot of the
+    /// pane; then the row. Both stay in the view, one of them clear, so a
+    /// popover a button opened is not taken away when the pointer goes into
+    /// it and the row fades.
+    private var controls: some View {
+        ZStack {
+            placeMark
+                .opacity(isRevealed ? 0 : 1)
+                .allowsHitTesting(false)
+            controlRow
+                .opacity(isRevealed ? 1 : 0)
+                .allowsHitTesting(isRevealed)
+        }
+        .onHover { pointerIsOnControls = $0 }
+        .animation(.easeOut(duration: 0.12), value: isRevealed)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("space.concepts.viewer.controls")
+    }
+
+    private var placeMark: some View {
+        Group {
+            if let placeLabel {
+                Text(placeLabel)
+                    .zoomedSystemFont(size: 11, weight: .medium)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .frame(maxWidth: 280)
+                    .fixedSize()
+                    .textSelection(.disabled)
+            } else {
+                Image(systemName: "ellipsis")
+                    .zoomedSystemFont(size: 11, weight: .semibold)
             }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
-            .fixedSize()
-            .accessibilityIdentifier("space.concepts.viewer.title")
-            Spacer(minLength: 8)
-            if let placeText {
-                Text(placeText)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 10)
+        .frame(height: 22)
+        .background(.regularMaterial, in: Capsule(style: .continuous))
+        .accessibilityHidden(true)
+    }
+
+    private var controlRow: some View {
+        HStack(spacing: 2) {
+            stepButton("chevron.left", direction: -1, help: "Previous card (\u{2190})", id: "space.concepts.viewer.previous")
+            if let placeLabel {
+                Text(placeLabel)
                     .zoomedSystemFont(size: 12)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .frame(maxWidth: 280)
+                    .fixedSize()
                     .textSelection(.disabled)
-                    .padding(.trailing, 6)
-                    .layoutPriority(-1)
+                    .padding(.horizontal, 2)
                     .accessibilityIdentifier("space.concepts.viewer.place")
-            } else if showsCount, let index, listed.count > 1 {
-                Text("\(index + 1) of \(listed.count)")
-                    .zoomedSystemFont(size: 12)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .textSelection(.disabled)
-                    .padding(.trailing, 6)
             }
-            // What an open card's top line carries: the thumbs that teach
-            // the next cards, a change asked for now and made later, and a
-            // new card drawn from a circled part.
+            stepButton("chevron.right", direction: 1, help: "Next card (\u{2192})", id: "space.concepts.viewer.next")
+            Divider()
+                .frame(height: 14)
+                .padding(.horizontal, 5)
+            // The thumbs that teach the next cards, a new card drawn from a
+            // circled part, and a change asked for now and made later.
             ExplainerRatingButtons(artifact: card)
-            ConceptRequestButton(cardID: card.id)
+                .padding(.horizontal, 6)
             circleButton
+            ConceptRequestButton(cardID: card.id, style: .icon)
+            if let trash {
+                iconButton(
+                    "trash",
+                    help: "Move this card to Trash (\u{2318}\u{232B})",
+                    label: "Move to Trash",
+                    id: "space.concepts.viewer.trash",
+                    action: trash
+                )
+            }
+            moreMenu
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 6)
-        .overlay(alignment: .bottom) { Divider().opacity(0.6) }
+        .padding(.horizontal, 8)
+        .frame(height: 38)
+        .background(.regularMaterial, in: Capsule(style: .continuous))
+        .overlay(Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.09), lineWidth: 1))
+    }
+
+    private func iconButton(
+        _ systemImage: String,
+        isOn: Bool = false,
+        help: String,
+        label: String,
+        id: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .zoomedSystemFont(size: 12, weight: .medium)
+                .foregroundStyle(isOn ? Color.primary : Color.secondary)
+                .frame(width: 26, height: 26)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .help(help)
+        .accessibilityLabel(label)
+        .accessibilityIdentifier(id)
     }
 
     private func stepButton(_ systemImage: String, direction: Int, help: String, id: String) -> some View {
@@ -736,44 +827,114 @@ struct ConceptViewer<TitleMenu: View>: View {
     /// Circle, as on an open card's top line: loop a part of the card and
     /// say what to draw, and a new card is drawn from it.
     private var circleButton: some View {
-        Button {
+        iconButton(
+            "lasso",
+            help: "Circle part of the card and say what to draw: a new card, linked to this one",
+            label: "Circle and draw a new card",
+            id: "space.concepts.viewer.circle"
+        ) {
             bridge.isPickingElement = false
-            bridge.isCircling.toggle()
+            bridge.isCircling = true
+        }
+    }
+
+    // MARK: Everything else
+
+    private var moreMenu: some View {
+        Menu {
+            listMenu()
+            let sources = vm.conceptSources(of: card)
+            if !sources.isEmpty {
+                Section("This Card\u{2019}s Sources") {
+                    ForEach(sources) { source in
+                        Button(source.title, systemImage: "book") { openSource(source.id) }
+                    }
+                }
+            }
+            if !bridge.conceptNeighbours.isEmpty {
+                Section("Linked Cards") {
+                    ForEach(bridge.conceptNeighbours) { neighbour in
+                        Button("\(neighbour.label): \(neighbour.title)") { show(neighbour.id) }
+                    }
+                }
+            }
+            Section {
+                orderMenu
+                Menu("This Card") { cardMenu() }
+            }
         } label: {
-            Label("Circle", systemImage: "lasso")
-                .zoomedSystemFont(size: 11, weight: .medium)
-                .foregroundStyle(bridge.isCircling ? Color.primary : Color.secondary)
-                .lineLimit(1)
-                .padding(.horizontal, 6)
-                .frame(height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(bridge.isCircling ? Color.accentColor.opacity(0.16) : Color.clear)
-                )
+            Image(systemName: "ellipsis")
+                .zoomedSystemFont(size: 12, weight: .semibold)
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.hoverWash)
-        .help(bridge.isCircling
-              ? "Stop circling (Esc)"
-              : "Circle part of the card and say what to draw: a new card, linked to this one")
-        .accessibilityLabel("Circle and draw a new card")
-        .accessibilityAddTraits(bridge.isCircling ? .isSelected : [])
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
+        .fixedSize()
+        .help("More")
+        .accessibilityLabel("More")
+        .accessibilityIdentifier("space.concepts.viewer.more")
+    }
+
+    /// A source the card explains, in the Reader beside the card.
+    private func openSource(_ sourceID: String) {
+        let beside = paneTab ?? card.section.centerTab
+        Task { await vm.openLinkedSourceInReader(sourceID, beside: beside) }
+    }
+
+    /// Where the card stands among the cards about its source, to move it:
+    /// only the learner's own cards are theirs to order.
+    @ViewBuilder
+    private var orderMenu: some View {
+        let chosen = ConceptOrderStore.shared.chosen
+        if card.teamID == nil,
+           let place = ConceptOrder.place(of: card.id, in: ConceptReview.refs(in: vm.artifacts), chosen: chosen) {
+            Menu("Card \(place.index + 1) of \(place.count) About Its Source") {
+                Button("Move Earlier") { move(.earlier, about: place.sourceID) }
+                    .disabled(place.previous == nil)
+                Button("Move Later") { move(.later, about: place.sourceID) }
+                    .disabled(place.next == nil)
+                Divider()
+                Button("Move to Start") { move(.first, about: place.sourceID) }
+                    .disabled(place.previous == nil)
+                Button("Move to End") { move(.last, about: place.sourceID) }
+                    .disabled(place.next == nil)
+                if chosen[ConceptOrder.key(for: place.sourceID)] != nil {
+                    Divider()
+                    Button("Use the Order They Were Made In") {
+                        ConceptOrderStore.shared.set([], for: place.sourceID)
+                    }
+                }
+            }
+        }
+    }
+
+    private func move(_ step: ConceptOrder.Move, about sourceID: String) {
+        ConceptOrderStore.shared.move(card.id, step, about: sourceID, in: ConceptReview.refs(in: vm.artifacts))
     }
 }
 
-/// ← and → for `ConceptViewer`: the card before and the card after. The keys
-/// are the viewer's only while the keyboard is in it (its page, or one of its
-/// own controls) or nowhere in the window; a field being typed in, and a
-/// pane beside this one that holds the keyboard, keep them. A card's page
-/// that reads the arrow keys itself does not get them here: stepping through
-/// the cards is what they are for in this view, as in the review sheet.
+/// ← and → for `ConceptViewer`: the card before and the card after; and ⌘⌫,
+/// the Finder's Move to Trash, for the card on screen (product owner,
+/// 2026-12-21: "i should have easy ability to delete these kinds of concept
+/// cards as i go through them"). The keys are the viewer's only while the
+/// keyboard is in it (its page, or one of its own controls) or nowhere in the
+/// window; a field being typed in, and a pane beside this one that holds the
+/// keyboard, keep them. A card's page that reads the arrow keys itself does
+/// not get them here: stepping through the cards is what they are for in
+/// this view, as in the review sheet.
 struct ConceptStepKeys: NSViewRepresentable {
     var isEnabled = true
+    /// Moves the card on screen to Trash; nil where it is not the learner's.
+    var trash: (() -> Void)? = nil
     let step: (Int) -> Void
 
     func makeNSView(context: Context) -> KeyView {
         let view = KeyView(frame: .zero)
         view.step = step
+        view.trash = trash
         view.isEnabled = isEnabled
         return view
     }
@@ -782,6 +943,7 @@ struct ConceptStepKeys: NSViewRepresentable {
         // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
         StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view, suspendsMedia: false)
         view.step = step
+        view.trash = trash
         view.isEnabled = isEnabled
     }
 
@@ -791,11 +953,13 @@ struct ConceptStepKeys: NSViewRepresentable {
 
     final class KeyView: NSView {
         var step: (Int) -> Void = { _ in }
+        var trash: (() -> Void)?
         var isEnabled = true
         private var monitor: Any?
 
         private static let leftArrow: UInt16 = 123
         private static let rightArrow: UInt16 = 124
+        private static let backspace: UInt16 = 51
 
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
@@ -817,12 +981,14 @@ struct ConceptStepKeys: NSViewRepresentable {
 
         private func consume(_ event: NSEvent) -> Bool {
             guard isEnabled, let window, event.window === window, window.attachedSheet == nil,
-                  !isHiddenOrHasHiddenAncestor,
-                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else { return false }
+                  !isHiddenOrHasHiddenAncestor else { return false }
+            let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
+            /// -1 and 1 step; 0 is Move to Trash.
             let direction: Int
-            switch event.keyCode {
-            case Self.leftArrow: direction = -1
-            case Self.rightArrow: direction = 1
+            switch (event.keyCode, modifiers) {
+            case (Self.leftArrow, []): direction = -1
+            case (Self.rightArrow, []): direction = 1
+            case (Self.backspace, .command) where trash != nil: direction = 0
             default: return false
             }
             let responder = window.firstResponder
@@ -834,7 +1000,11 @@ struct ConceptStepKeys: NSViewRepresentable {
                 let held = view.convert(view.bounds, to: nil)
                 guard convert(bounds, to: nil).contains(CGPoint(x: held.midX, y: held.midY)) else { return false }
             }
-            step(direction)
+            if direction == 0 {
+                trash?()
+            } else {
+                step(direction)
+            }
             return true
         }
     }
@@ -1457,7 +1627,9 @@ struct ConceptRequestScope: Equatable {
 /// state of the card as much as a way in; its popover holds the field and
 /// the requests, waiting and finished. No chat is opened and no model runs.
 struct ConceptRequestButton: View {
-    enum Style { case chip, pill }
+    /// `icon` is the glyph alone, with how many wait beside it: for a row of
+    /// icons (`ConceptViewer`'s controls).
+    enum Style { case chip, pill, icon }
 
     /// The card it is on; nil in Concepts, where a request is about the
     /// cards its words link to, or about `scope`.
@@ -1496,6 +1668,25 @@ struct ConceptRequestButton: View {
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.hoverWash)
+                .accessibilityLabel(waiting > 0 ? "Requests, \(waiting) waiting" : "Request a change")
+            case .icon:
+                Button {
+                    open()
+                } label: {
+                    HStack(spacing: 3) {
+                        Image(systemName: "text.badge.plus")
+                        if waiting > 0 {
+                            Text("\(waiting)")
+                                .monospacedDigit()
+                        }
+                    }
+                    .zoomedSystemFont(size: 12, weight: .medium)
+                    .foregroundStyle(waiting > 0 || isOpen ? Color.primary : Color.secondary)
+                    .padding(.horizontal, waiting > 0 ? 5 : 0)
+                    .frame(minWidth: 26, minHeight: 26)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.hoverWash(cornerRadius: 7, inset: 0))
                 .accessibilityLabel(waiting > 0 ? "Requests, \(waiting) waiting" : "Request a change")
             }
         }

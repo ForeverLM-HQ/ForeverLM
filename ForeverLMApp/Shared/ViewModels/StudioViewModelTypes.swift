@@ -578,6 +578,49 @@ enum SourceLinkFigureAnchor {
     }
 }
 
+/// Where an ordinary web link to a paper points inside it. A page written to
+/// read well outside ForeverLM links a paper by its own address, and says
+/// which figure or sentence it means the way the web does: Nature's
+/// `/articles/<id>/figures/2` and `#Fig1`, PubMed Central's `#F3`, a text
+/// fragment `#:~:text=the%20words`. When the library holds the paper the
+/// link opens Reader, and these carry the same place into it that `figure=`
+/// and `q=` carry on a source link.
+enum SourceWebAddressAnchor {
+    /// "Figure 2" for an address that names a figure of its paper, else nil.
+    static func figure(in url: URL) -> String? {
+        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let fragment = (components?.percentEncodedFragment ?? "").components(separatedBy: ":~:").first ?? ""
+        let number = Self.firstGroup(#"^(?:fig(?:ure)?|f)[-_.]?(\d{1,3}[a-z]?)$"#, in: fragment)
+            ?? Self.firstGroup(#"/figures/(\d{1,3})/?$"#, in: components?.path ?? "")
+        return SourceLinkFigureAnchor.label(from: number)
+    }
+
+    /// The words a text fragment starts at (`#:~:text=[prefix-,]start[,end][,-suffix]`),
+    /// which Reader scrolls to; nil for an address without one.
+    static func passage(in url: URL) -> String? {
+        guard let fragment = URLComponents(url: url, resolvingAgainstBaseURL: false)?.percentEncodedFragment,
+              let directives = fragment.range(of: ":~:") else { return nil }
+        for directive in fragment[directives.upperBound...].split(separator: "&") where directive.hasPrefix("text=") {
+            // A comma inside the words is percent-encoded, so the raw commas
+            // are the separators; a part ending or starting with a hyphen is
+            // the context around the words, not the words.
+            let start = directive.dropFirst("text=".count).split(separator: ",")
+                .first { !$0.hasSuffix("-") && !$0.hasPrefix("-") }
+            guard let words = start.flatMap({ String($0).removingPercentEncoding })?
+                .trimmingCharacters(in: .whitespacesAndNewlines), !words.isEmpty else { continue }
+            return words
+        }
+        return nil
+    }
+
+    private static func firstGroup(_ pattern: String, in text: String) -> String? {
+        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]),
+              let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+              let range = Range(match.range(at: 1), in: text) else { return nil }
+        return String(text[range])
+    }
+}
+
 /// The web form of a source link, `https://foreverlm.com/open/source/<id>`,
 /// for a page that lives outside the app: an artifact in Claude, a canvas in
 /// ChatGPT, an email. Those surfaces make only web addresses clickable, so

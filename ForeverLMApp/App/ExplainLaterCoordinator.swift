@@ -172,7 +172,8 @@ final class ExplainLaterCoordinator: ObservableObject {
                 files: nil,
                 sources: sources.map(\.id),
                 homeNotebookID: nil,
-                notebookIDs: []
+                notebookIDs: [],
+                importsLinkedPapers: true
             )
             guard let animationID = Self.animationID(inSaveAnswer: answer) else {
                 throw ExplainLaterError.notSaved

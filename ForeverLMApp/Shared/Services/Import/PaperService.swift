@@ -798,7 +798,11 @@ enum PaperService {
         if lower.contains("nature.com/articles/") {
             if let range = urlString.range(of: "nature.com/articles/") {
                 var articleId = String(urlString[range.upperBound...])
-                if let q = articleId.firstIndex(of: "?") { articleId = String(articleId[..<q]) }
+                // The id ends where a query, a fragment or a page under the
+                // paper's begins: a link to one of its figures
+                // (`/articles/<id>/figures/2`, `/articles/<id>#Fig1`) names
+                // the same paper.
+                if let end = articleId.firstIndex(where: { "?#/".contains($0) }) { articleId = String(articleId[..<end]) }
                 if articleId.hasSuffix(".pdf") { articleId = String(articleId.dropLast(4)) }
                 return articleId.isEmpty ? nil : "10.1038/\(articleId)"
             }

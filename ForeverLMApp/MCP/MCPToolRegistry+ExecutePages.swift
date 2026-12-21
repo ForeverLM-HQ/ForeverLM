@@ -204,7 +204,8 @@ extension MCPToolRegistry {
                 changeNote: arguments["change_note"] as? String,
                 quizIntro: arguments["quiz_intro"] as? String,
                 pictureParts: arguments["picture_parts"] as? [Any],
-                links: arguments["links"] as? [Any]
+                links: arguments["links"] as? [Any],
+                importsLinkedPapers: true
             )
         case "list_animations":
             return try await store.listAnimations(

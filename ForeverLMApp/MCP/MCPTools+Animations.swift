@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 // MARK: - Animations: moving explanations of a source, kept like a site
 
@@ -58,6 +59,7 @@ extension MCPDataStore {
         pictureParts rawPictureParts: [Any]? = nil,
         links rawLinks: [Any]? = nil,
         branch: ConceptCardManifest.Branch? = nil,
+        importsLinkedPapers: Bool = false,
         readLocalFile: @Sendable (String) throws -> Data = { try Data(contentsOf: URL(fileURLWithPath: $0), options: [.mappedIfSafe]) }
     ) async throws -> String {
         // The animation being updated, when the handle names one. A handle
@@ -267,6 +269,22 @@ extension MCPDataStore {
         if !sources.unresolved.isEmpty {
             message += "No library source answers to \(sources.unresolved.joined(separator: ", ")); check the ids with list_sources. "
         }
+        // A paper the card links is a paper the learner will want to open, so
+        // one the library lacks is imported (product owner, 2026-12-21: "if
+        // certain cards list a paper link; then i think that one should
+        // generally have been ingested to the library").
+        let papersToImport = linkedPapersMissingFromLibrary(inFiles: siteFiles, teamID: animationTeamID)
+        var linkedPaperWorkID: String? = nil
+        if !papersToImport.isEmpty {
+            let count = papersToImport.count
+            if importsLinkedPapers {
+                linkedPaperWorkID = startImportingLinkedPapers(papersToImport, cardTitle: animationTitle)
+                message += "It links \(count) paper\(count == 1 ? "" : "s") the library did not hold (\(papersToImport.joined(separator: ", "))), now being imported in the background; list_running_ai_work shows the import, and the link opens the paper in Reader once it is in. "
+            } else {
+                message += "It links \(count) paper\(count == 1 ? "" : "s") the library does not hold (\(papersToImport.joined(separator: ", "))). "
+            }
+            message += "Next time import a paper before linking it (import_paper_from_url) and link it as https://foreverlm.com/open/source/<source_id>?figure=N, which opens it at that figure. "
+        }
         if playerPageWritten {
             message += "A page was written around the \(Self.isConceptPicturePath(siteFiles.dropFirst().first?.path ?? "") ? "picture" : "video"). "
         }
@@ -289,6 +307,8 @@ extension MCPDataStore {
         payload.removeValue(forKey: "unresolved_sources")
         if !sources.unresolved.isEmpty { payload["unresolved_sources"] = sources.unresolved }
         if !sourceCards.unresolved.isEmpty { payload["unresolved_page_links"] = sourceCards.unresolved }
+        if !papersToImport.isEmpty { payload["linked_papers_not_in_library"] = papersToImport }
+        if let linkedPaperWorkID { payload["linked_papers_work_id"] = linkedPaperWorkID }
         if let savedLinks {
             payload["links"] = savedLinks.map { link -> [String: Any] in
                 var entry: [String: Any] = ["relation": link.relation.rawValue, "title": link.title ?? ""]
@@ -778,6 +798,86 @@ extension MCPDataStore {
                 if !article.url.isEmpty { descriptor["url"] = article.url }
             }
             return descriptor
+        }
+    }
+
+    // MARK: Papers a card links
+
+    /// The papers a card's pages link by their own web address, each once, in
+    /// the order the pages link them, as the address to import: the link
+    /// without the place inside the paper it points at (a fragment, Nature's
+    /// page for one figure). What counts as a paper is what the importers
+    /// count (`looksLikeScholarlyPaper`): an address that carries a DOI, an
+    /// arXiv, bioRxiv, PubMed or PubMed Central id, or is a PDF. Every other
+    /// link stays the link it is.
+    static func linkedPaperAddresses(inFiles files: [SiteFile]) -> [String] {
+        var addresses: [String] = []
+        var seen = Set<String>()
+        for file in files where SiteSourceCards.isHTML(file.path) && !SiteSourceCards.isGenerated(file.path) {
+            guard let html = String(data: file.data, encoding: .utf8) else { continue }
+            for link in SiteSourceCards.webAddresses(inHTML: html) {
+                let address = paperAddress(ofLink: link)
+                guard StudioViewModel.looksLikeScholarlyPaper(url: address) else { continue }
+                let key = PaperService.extractDOI(from: address).map { PaperService.unversionedDOI($0) }
+                    ?? URLNormalizer.normalize(address)
+                if seen.insert(key).inserted { addresses.append(address) }
+            }
+        }
+        return addresses
+    }
+
+    /// A link to a paper as the paper's own address.
+    static func paperAddress(ofLink link: String) -> String {
+        guard var components = URLComponents(string: link) else { return link }
+        components.fragment = nil
+        if let figurePage = components.path.range(of: #"/figures/\d+/?$"#, options: .regularExpression) {
+            components.path.removeSubrange(figurePage)
+        }
+        return components.string ?? link
+    }
+
+    /// The papers a card links that no active source answers to, in the
+    /// learner's library or the card's team's.
+    func linkedPapersMissingFromLibrary(inFiles files: [SiteFile], teamID: String?) -> [String] {
+        guard let store = try? knowledgeStore() else { return [] }
+        return Self.linkedPaperAddresses(inFiles: files).filter { address in
+            store.activeSourceID(forReferenceURL: address) == nil
+                && teamID.flatMap({ store.activeSourceID(forReferenceURL: address, teamID: $0) }) == nil
+        }
+    }
+
+    /// The addresses being imported for a card right now, so a run of cards
+    /// that link one paper downloads it once.
+    private static let linkedPapersBeingImported = OSAllocatedUnfairLock(initialState: Set<String>())
+
+    /// Imports the papers a card links, one after another, as background
+    /// work the save's answer names: each exactly as `import_paper_from_url`
+    /// imports it, so it lands with its PDF and is read by the models after,
+    /// a paper the publisher blocks lands as PDF needed, and one the library
+    /// turns out to hold (under another address, or archived) is left as it
+    /// is. Returns the work's id.
+    func startImportingLinkedPapers(_ addresses: [String], cardTitle: String) -> String {
+        MCPRunningWork.shared.startBackground(
+            tool: "import_paper_from_url",
+            about: "papers linked by the concept card \(cardTitle)"
+        ) { [self] in
+            // Started inside the save's hold of the library, which this
+            // outlives: every stretch here takes the gate itself.
+            await MCPStoreGateHold.$current.withValue(nil) {
+                for address in addresses {
+                    if Task.isCancelled { break }
+                    guard Self.linkedPapersBeingImported.withLock({ $0.insert(address).inserted }) else { continue }
+                    do {
+                        if case .staged(let staged) = try await stagePaperFromURL(address, title: nil) {
+                            _ = try await readStagedPaperInBackground(staged, tool: "import_paper_from_url", approvedSpendUSD: nil)
+                        }
+                    } catch {
+                        logger.warning("The paper a concept card links was not imported (\(address, privacy: .public)): \(error.localizedDescription, privacy: .public)")
+                    }
+                    Self.linkedPapersBeingImported.withLock { _ = $0.remove(address) }
+                }
+                NotificationCenter.default.post(name: .foreverLMDataDidChange, object: nil)
+            }
         }
     }
 

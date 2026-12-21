@@ -102,6 +102,59 @@ struct AnimationRecordTests {
         #expect(MCPDataStore.animationTextCopy(description: "", pageText: "", sourceTitles: []).isEmpty)
     }
 
+    @Test("The papers a card links are found once each by their own address; other links are left alone")
+    func linkedPapers() {
+        let page = """
+        <p><a href="https://www.nature.com/articles/s41598-022-13461-1#Fig1">Figure 1</a>
+        <a href="https://www.nature.com/articles/s41598-022-13461-1#:~:text=However%2C%20patterns">the passage</a>
+        <a href="https://www.nature.com/articles/s41586-025-09261-y/figures/2">Figure 2</a>
+        <a href="https://doi.org/10.1016/j.cell.2024.01.001">Cell</a>
+        <a href="https://pubmed.ncbi.nlm.nih.gov/38602181/">PubMed</a>
+        <a href="https://www.nature.com/articles/d41586-024-00001-1">Nature news</a>
+        <a href="https://foreverlm.com/open/source/src_1?figure=1">held</a>
+        <a href="https://www.nia.nih.gov/research/dab/interventions-testing-program-itp">a web page</a></p>
+        """
+        let files = [
+            SiteFile(path: "index.html", data: Data(page.utf8)),
+            SiteFile(path: "notes.txt", data: Data("https://doi.org/10.1000/ignored".utf8)),
+        ]
+        #expect(MCPDataStore.linkedPaperAddresses(inFiles: files) == [
+            "https://www.nature.com/articles/s41598-022-13461-1",
+            "https://www.nature.com/articles/s41586-025-09261-y",
+            "https://doi.org/10.1016/j.cell.2024.01.001",
+            "https://pubmed.ncbi.nlm.nih.gov/38602181/",
+        ])
+    }
+
+    @Test("A link to one of a Nature paper's figures names the paper")
+    func natureFigureLinksNameThePaper() {
+        #expect(PaperService.extractDOI(from: "https://www.nature.com/articles/s41598-022-13461-1#Fig1") == "10.1038/s41598-022-13461-1")
+        #expect(PaperService.extractDOI(from: "https://www.nature.com/articles/s41586-025-09261-y/figures/2") == "10.1038/s41586-025-09261-y")
+        #expect(PaperService.extractDOI(from: "https://www.nature.com/articles/s41598-022-13461-1.pdf?x=1") == "10.1038/s41598-022-13461-1")
+        #expect(PaperService.extractDOI(from: "https://www.nature.com/articles/nprot.2012.058") == "10.1038/nprot.2012.058")
+    }
+
+    @Test("A web link to a paper carries its figure and its passage into Reader")
+    func webAddressAnchors() throws {
+        func figure(_ address: String) throws -> String? {
+            SourceWebAddressAnchor.figure(in: try #require(URL(string: address)))
+        }
+        #expect(try figure("https://www.nature.com/articles/s41598-022-13461-1#Fig1") == "Figure 1")
+        #expect(try figure("https://www.nature.com/articles/s41586-025-09261-y/figures/2") == "Figure 2")
+        #expect(try figure("https://pmc.ncbi.nlm.nih.gov/articles/PMC12383277/#F3") == "Figure 3")
+        #expect(try figure("https://www.nature.com/articles/s41598-022-13461-1#Sec2") == nil)
+        #expect(try figure("https://www.nature.com/articles/s41598-022-13461-1") == nil)
+        let passage = SourceWebAddressAnchor.passage(
+            in: try #require(URL(string: "https://www.nature.com/articles/s41598-022-13461-1#:~:text=However%2C%20patterns%20of%20spaceflight%20bone%20loss"))
+        )
+        #expect(passage == "However, patterns of spaceflight bone loss")
+        let framed = SourceWebAddressAnchor.passage(
+            in: try #require(URL(string: "https://example.org/paper#Fig1:~:text=before-,the%20words,the%20end,-after"))
+        )
+        #expect(framed == "the words")
+        #expect(SourceWebAddressAnchor.passage(in: try #require(URL(string: "https://example.org/paper#Fig1"))) == nil)
+    }
+
     @Test("Files are split by how their bytes arrive, and an entry naming both routes is refused")
     func fileSplitting() throws {
         let split = try MCPDataStore.splitAnimationFiles([
