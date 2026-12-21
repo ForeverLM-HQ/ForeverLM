@@ -126,7 +126,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "clear_map_lens",
-                description: "Take the lens off the learner's Canvas, so their own arrangement shows again. Nothing the lens showed is kept; the learner's Keep is the only way a lens becomes their canvas.",
+                description: "Clear the temporary lens on the active Canvas in ForeverLM on the Mac. This restores the saved arrangement without changing any saved cards or positions. Returns cleared=true if a lens was active and false otherwise.",
                 inputSchema: ["type": "object", "properties": [:] as [String: Any], "required": [] as [String]]
             ),
             MCPToolDef(

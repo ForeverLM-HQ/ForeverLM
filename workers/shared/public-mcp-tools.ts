@@ -72,6 +72,10 @@ const openWorld = new Set([
   // Draws through the learner's image model on OpenRouter, billed to their own key.
   "generate_image",
   "generate_source_audio",
+  // Saving a card can fetch linked papers missing from the library.
+  "save_animation",
+  // Writes a walkthrough through the learner's configured model.
+  "generate_walkthrough",
   "add_source",
   "recheck_paywalled_papers",
   "download_meeting_recording",
@@ -245,6 +249,23 @@ const destructive = new Set([
   "update_card",
   // Replaces the overview's ordered detail links. An empty list removes them all.
   "set_card_details",
+  // A new order replaces the learner's sequence. A set may also move cards
+  // out of their old sets, drop members, or delete the entire set.
+  "reorder_concept_cards",
+  "save_concept_set",
+  // Free-text quiz and explainer preferences can be overwritten or cleared.
+  "set_memory_review_settings",
+  // Replaces an ordered backup list, a saved settings value or the chosen
+  // image reference. Clearing the image leaves the underlying file alone.
+  "set_ai_task_settings",
+  "set_app_setting",
+  "set_meeting_folder_image",
+  // Can remove notebook and space links or move the canvas to Trash.
+  "update_canvas",
+  // A new list takes ideas out of their previous lists.
+  "create_space_list",
+  // A scheduled source moves, replacing its previous placement.
+  "assign_sources_to_day",
   // OpenAI's tool scan (2026-11-08): each of these deletes, replaces or
   // overwrites something the learner made or set, or ends work, a team
   // membership or a connection, in a way calling it again does not undo.

@@ -43,6 +43,11 @@ final class MCPProtocolHandler: @unchecked Sendable {
     private let serverInfo: [String: Any] = [
         "name": "ForeverLM",
         "version": "1.0.0",
+        "icons": [[
+            "src": "https://plugin.\(MCPBrandDomains.current)/favicon.png",
+            "mimeType": "image/png",
+            "sizes": ["128x128"],
+        ] as [String: Any]],
     ]
 
     private let capabilities: [String: Any] = [

@@ -39,6 +39,22 @@ struct MCPProtocolTests {
         try #require(JSONSerialization.jsonObject(with: response.body) as? [String: Any])
     }
 
+    @Test("MCP initialization advertises the same app icon as the gateway")
+    func initializeAdvertisesAppIcon() async throws {
+        let response = await MCPProtocolHandler.shared.handleRequest(
+            try request(method: "initialize"),
+            access: .internalFullAccess
+        )
+        let body = try jsonBody(response)
+        let result = try #require(body["result"] as? [String: Any])
+        let info = try #require(result["serverInfo"] as? [String: Any])
+        let icons = try #require(info["icons"] as? [[String: Any]])
+        let icon = try #require(icons.first)
+        #expect(icon["src"] as? String == "https://plugin.foreverlm.com/favicon.png")
+        #expect(icon["mimeType"] as? String == "image/png")
+        #expect(icon["sizes"] as? [String] == ["128x128"])
+    }
+
     @Test("initialized notification returns accepted empty response")
     func initializedNotificationReturnsAcceptedEmptyResponse() async throws {
         let response = await MCPProtocolHandler.shared.handleRequest(

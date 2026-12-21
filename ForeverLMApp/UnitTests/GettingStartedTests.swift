@@ -100,6 +100,14 @@ struct GettingStartedTests {
         }
     }
 
+    @Test("ChatGPT setup looks for the existing plugin before offering custom setup")
+    func chatGPTUsesExistingPluginFirst() {
+        let chatGPT = AISubscription.chatGPT
+        #expect(chatGPT.connectorPage?.url.absoluteString == "https://chatgpt.com/plugins")
+        #expect(chatGPT.connectorSteps.first?.contains("look for ForeverLM") == true)
+        #expect(chatGPT.connectorSteps.contains { $0.contains("Only if") && $0.contains("OAuth") })
+    }
+
     @Test("Claude's connector step names the sign-in and OAuth answers that connect")
     func claudeConnectorStepsNameTheAnswersThatWork() {
         let steps = AISubscription.claude.connectorSteps.joined(separator: "\n")

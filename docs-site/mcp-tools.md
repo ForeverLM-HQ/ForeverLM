@@ -12,6 +12,13 @@ plus `import_epub` and `open_foreverlm`, which the gateway answers itself
 ChatGPT and Codex, not a tool for the model). See [Connect an AI Assistant](/setup-mcp) for setup. Many tools
 need the learner's Mac open and connected; each section says which.
 
+The hosted plugin warns assistants when an action can replace or remove
+something you saved. This includes moving a scheduled source, moving ideas
+into a new list, changing card links, order or sets, moving a canvas to
+Trash, and replacing settings such as model choices or folder images.
+Saving a concept card can also fetch linked papers that your library
+lacks from external sites. The card stays private.
+
 The open [ForeverLM panel in Codex](/setup-mcp#visual-explainers-inside-codex)
 also offers five tools to hosts that support app controls. They operate only
 on that panel. `show_foreverlm_place` changes tabs. `browse_visual_explainers`
@@ -506,7 +513,7 @@ open and connected.
 | `get_canvas_memory` | `item_ids?` | How the learner's kept Memory cards stand behind each card and region on the canvas (due, fading, solid, dusty), and the arrows `make_cards_from_canvas` can draft from. |
 | `apply_map_lens` | `title`, `layout`, `groups?`, `x_axis?`, `y_axis?`, `points?`, `concepts?`, `links?`, `hide_others?` | Show a lens: the cards you name laid out in labelled groups, on two axes, or beside the concepts of a topic in the order they connect, and the rest faded. Nothing the learner placed moves and nothing is saved; the banner offers **Keep** and **Back to My Canvas**. |
 | `keep_map_lens` | — | Keep the lens, on the learner's word, as the banner's **Keep** does: its cards are placed and its groups or concepts become regions. |
-| `clear_map_lens` | — | Take the lens off; nothing it showed is kept. |
+| `clear_map_lens` | — | Remove the temporary lens on the Mac and return to the saved Canvas layout. `cleared` is true if a lens was active. |
 | `focus_map` | `item_ids?`, `region?`, `select?` | Fly the canvas to cards or a region and ring or select them. Moves the view only. |
 | `build_canvas` | `canvas_id?`, `notes?`, `groups?`, `ungrouped?`, `arrows?`, `trees?`, `pdf_pages?`, `talks?`, `annotations?` | Lay a whole picture out in one call: note cards (each an Idea of the learner's, or a passage card quoting a source), library cards in labelled regions, arrows, mind maps (`trees`), a PDF's pages as cards (`pdf_pages`), a talk's slides as a storyboard with the papers each cites under it (`talks`), and the learner's reason under a card (`annotations`). Nothing already placed moves. |
 | `place_on_canvas` | `item_ids`, `region?`, `beside?`, `new_region?`, `color?`, `folded?`, `w?`, `h?`, `face?`, `annotations?` | Set cards down, or move ones already placed: into a region or a notebook's frame, beside a card, in a new region, or in free space in view. A paper whose PDF is on the Mac is set down as its first page. |
