@@ -69,6 +69,10 @@ Then run `/mcp` in Claude Code, choose **foreverlm**, and complete Sign in with 
 
 ChatGPT plan and workspace permissions determine whether custom MCP apps are available. See [OpenAI's current developer mode requirements](https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta).
 
+### Open ForeverLM in Codex
+
+Choose **ForeverLM** in the sidebar. Home opens while **Today**, **Notebooks** and **Recently added** load. You can switch tabs right away. If a section can’t load, it shows the reason and the other sections stay available.
+
 ### Visual explainers inside Codex
 
 Open **ForeverLM** in the Codex sidebar, then **Visual explainers**. Keep ForeverLM open and connected on your Mac. Search by title, description or source, or choose **Start** to go through the full collection. The arrows beside the count move between explainers. Buttons inside a visual change that scene.

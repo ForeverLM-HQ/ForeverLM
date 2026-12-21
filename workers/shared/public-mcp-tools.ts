@@ -320,6 +320,7 @@ const leavesAFile = new Set(["screenshot_canvas", "inspect_paper_figure", "downl
 /// answers the view's Library page with thumbnails as data URLs, which would
 /// only cost a model tokens.
 export const APP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set(["browse_library"]);
+export const FOREVERLM_HOME_URI = "ui://foreverlm/home-v13.html";
 
 function tool(name: string, description: string, inputSchema: JSONSchema, registryReadOnly: boolean): ToolDefinition {
   const isReadOnly = registryReadOnly && !leavesAFile.has(name);
@@ -371,10 +372,10 @@ const GATEWAY_OWNED_TOOLS: ToolDefinition[] = [
     },
     _meta: {
       ui: {
-        resourceUri: "ui://foreverlm/home-v12.html",
+        resourceUri: FOREVERLM_HOME_URI,
         visibility: ["app"],
       },
-      "openai/outputTemplate": "ui://foreverlm/home-v12.html",
+      "openai/outputTemplate": FOREVERLM_HOME_URI,
       "openai/ui": {
         entrypoints: [{ type: "global" }],
       },
