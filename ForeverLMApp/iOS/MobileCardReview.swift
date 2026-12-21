@@ -30,8 +30,6 @@ enum MobileCardReviewDealing {
         /// The whole history of each card in `today` and `practice`, by item.
         let attemptsByItemID: [String: [MemoryAttempt]]
 
-        static let empty = Read(today: .empty, practice: [], attemptsByItemID: [:])
-
         /// "6 due · 4 new" and the practice count, as the Mac's Memory pane
         /// says them.
         var counts: MemoryCardDayCounts {
@@ -253,26 +251,6 @@ enum MobileCardReviewError: LocalizedError, Equatable {
 // MARK: - The screen's words and scope
 
 enum MobileCardReviewCopy {
-    /// What the scope control calls `scope`: "All notebooks", or the
-    /// notebook's name ("Notebook" when it has none).
-    static func scopeTitle(_ scope: MemoryReviewScope, notebooks: [MobileCloudNotebook]) -> String {
-        switch scope {
-        case .allNotebooks:
-            return "All notebooks"
-        case .notebook(let id):
-            let title = notebooks.first { $0.id == id }?.title.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            return title.isEmpty ? "Notebook" : title
-        }
-    }
-
-    /// `scope`, or every notebook when it names a notebook this phone no
-    /// longer holds (an archived one still counts: its cards are still
-    /// asked), the Mac's `validMemoryReviewScope`.
-    static func validScope(_ scope: MemoryReviewScope, notebookIDs: Set<String>) -> MemoryReviewScope {
-        guard case .notebook(let id) = scope else { return scope }
-        return notebookIDs.contains(id) ? scope : .allNotebooks
-    }
-
     /// "18 cards · 12 remembered · 6 forgot", the end of a round.
     static func roundSummary(cardCount: Int, remembered: Int, forgot: Int) -> String {
         let cards = cardCount == 1 ? "1 card" : "\(cardCount) cards"
@@ -299,14 +277,6 @@ enum MobileCardReviewCopy {
 // All Cards over every notebook, read from what the phone holds.
 
 extension MobileCardReviewDealing {
-    /// The notebooks among `scopes` that hold a kept card (active, with a
-    /// face to show) in `items`.
-    static func notebookIDsWithCards(items: [MemoryItem], attempts: [MemoryAttempt], scopes: [MemoryCardScope]) -> Set<String> {
-        let attemptsByItemID = Dictionary(grouping: attempts, by: \.memoryItemID)
-        let kept = cards(in: items, attemptsByItemID: attemptsByItemID).filter { $0.status == .active }
-        return Set(scopes.filter { scope in kept.contains(where: scope.contains) }.map(\.notebookID))
-    }
-
     /// Every kept card over `items` — active, with a face to show — oldest
     /// kept first: the Mac's `memoryCardReviewSnapshot` listings over every
     /// notebook, which the Memory screen's All Cards lists.

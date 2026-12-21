@@ -83,7 +83,7 @@ enum MobileRealtimeAssistant {
     /// review deals them.
     @MainActor
     private static func dueCardsText() async -> String {
-        let count = await MobileCardReviewSession.Backend.live().deal(.today(.allNotebooks), .today, Date()).cards.count
+        let count = await MobileCardReviewSession.Backend.live().deal(.today, .today, Date()).cards.count
         switch count {
         case 0: return "No review cards are due today."
         case 1: return "1 review card is due today."
@@ -342,7 +342,7 @@ enum MobileRealtimeAssistant {
         // MARK: Cards
 
         /// Today's cards over every notebook, and their grades.
-        private let cards = MobileRealtimeCardTools(scope: .allNotebooks)
+        private let cards = MobileRealtimeCardTools()
         /// The cards waiting in To Check over every notebook, and what was decided.
         private let toCheck = MobileRealtimeToCheckTools(scope: .allNotebooks)
 

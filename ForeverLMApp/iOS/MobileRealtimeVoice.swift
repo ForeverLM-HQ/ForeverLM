@@ -171,23 +171,18 @@ enum MobileRealtimeVoice {
         })
     }
 
-    /// Review by Voice: today's cards in the card review's scope, asked and
-    /// graded out loud (`MobileRealtimeCardReview`). The chat is filed in the
-    /// notebook the review is narrowed to.
-    static func startCardReview(scope: MemoryReviewScope, scopeTitle: String, inCar: Bool = false) async {
-        if await offersVoiceChoice(then: { await startCardReview(scope: scope, scopeTitle: scopeTitle) }) { return }
+    /// Review by Voice: today's cards, asked and graded out loud
+    /// (`MobileRealtimeCardReview`). The chat is filed in no notebook.
+    static func startCardReview(inCar: Bool = false) async {
+        if await offersVoiceChoice(then: { await startCardReview() }) { return }
         guard prepareToTalk(inCar: inCar) else { return }
         currentSource = nil
-        if case .notebook(let notebookID) = scope {
-            currentNotebookID = notebookID
-        } else {
-            currentNotebookID = nil
-        }
+        currentNotebookID = nil
         await controller.start(
             title: RealtimeVoiceCardReview.title,
             status: "Dealing today's cards…"
         ) {
-            try await MobileRealtimeCardReview.brief(scope: scope, scopeTitle: scopeTitle)
+            try await MobileRealtimeCardReview.brief()
         }
     }
 

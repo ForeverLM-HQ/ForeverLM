@@ -18,7 +18,7 @@ struct MobileWalkthroughDeckView: View {
 
     @Environment(\.dismiss) private var dismiss
     @State private var position: Int
-    @State private var enlarged: MobileWalkthroughEnlargedFigure?
+    @State private var enlarged: MobileEnlargedPicture?
     /// The one chat the deck's cards share, as the Mac's walk is one chat:
     /// each card's sheet shows that card's part of it.
     @StateObject private var chat: MobileChatViewModel
@@ -175,7 +175,7 @@ struct MobileWalkthroughDeckView: View {
             if cards.indices.contains(value - 1) { chat.currentStepIndex = cards[value - 1].stepIndex }
         }
         .fullScreenCover(item: $enlarged) { figure in
-            MobileWalkthroughFigureViewer(figure: figure)
+            MobilePictureViewer(picture: figure)
         }
         .sheet(isPresented: $showsCardChat) {
             MobileChatView(viewModel: chat, presentation: .walkthroughCard)
@@ -488,7 +488,7 @@ private struct MobileWalkthroughPointCard: View {
     /// chapter, shown where the card has no figure.
     let drawnImageID: String?
     let relativePDFPath: String?
-    let onEnlarge: (MobileWalkthroughEnlargedFigure) -> Void
+    let onEnlarge: (MobileEnlargedPicture) -> Void
 
     @State private var renderedFigure: UIImage?
 
@@ -544,7 +544,7 @@ private struct MobileWalkthroughPointCard: View {
             VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
                 Button {
                     guard let renderedFigure else { return }
-                    onEnlarge(MobileWalkthroughEnlargedFigure(
+                    onEnlarge(MobileEnlargedPicture(
                         image: renderedFigure,
                         title: figureLabel ?? match.figure.figureLabel
                     ))
@@ -604,7 +604,7 @@ private struct MobileWalkthroughDrawnPicture: View {
     let sourceID: String
     let imageID: String
     let title: String
-    let onEnlarge: (MobileWalkthroughEnlargedFigure) -> Void
+    let onEnlarge: (MobileEnlargedPicture) -> Void
 
     @State private var image: UIImage?
 
@@ -614,7 +614,7 @@ private struct MobileWalkthroughDrawnPicture: View {
             Color.clear.frame(height: 0)
             if let image {
                 Button {
-                    onEnlarge(MobileWalkthroughEnlargedFigure(image: image, title: title))
+                    onEnlarge(MobileEnlargedPicture(image: image, title: title))
                 } label: {
                     Image(uiImage: image)
                         .resizable()
@@ -1017,25 +1017,26 @@ private struct MobileWalkthroughQuestionCard: View {
     }
 }
 
-// MARK: - Figure full screen
+// MARK: - Picture full screen
 
-struct MobileWalkthroughEnlargedFigure: Identifiable {
+struct MobileEnlargedPicture: Identifiable {
     let id = UUID()
     let image: UIImage
     let title: String
 }
 
-/// A figure at full screen, pinched and double-tapped to zoom, since a panel
-/// cut from a printed page carries more than a card's width can show.
-private struct MobileWalkthroughFigureViewer: View {
-    let figure: MobileWalkthroughEnlargedFigure
+/// A picture at full screen, pinched and double-tapped to zoom, since a panel
+/// cut from a printed page carries more than a card's width can show. A
+/// walkthrough's figures and a memory card's pictures both open in it.
+struct MobilePictureViewer: View {
+    let picture: MobileEnlargedPicture
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
-            MobileZoomableImage(image: figure.image)
+            MobileZoomableImage(image: picture.image)
                 .background(Color.white.ignoresSafeArea())
-                .navigationTitle(figure.title)
+                .navigationTitle(picture.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {

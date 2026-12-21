@@ -691,12 +691,11 @@ struct MobileNotebookTests {
         let link = try #require(MobileDeepLink.parse(url))
         #expect(link == .review)
         let inDoc: [MobileShellRoute] = [.notebook("p1"), .doc("d1", notebookID: "p1")]
-        #expect(MobileShellRoute.following(link, from: inDoc, fromInsideApp: false) == [.cardReview(.allNotebooks)])
-        #expect(MobileShellRoute.following(link, from: [], fromInsideApp: true) == [.cardReview(.allNotebooks)])
-        // A card's Reader opens in the notebook the review is narrowed to.
-        #expect(MobileShellRoute.notebookInScope(of: [.cardReview(.notebook("p3"))]) == "p3")
+        #expect(MobileShellRoute.following(link, from: inDoc, fromInsideApp: false) == [.cardReview])
+        #expect(MobileShellRoute.following(link, from: [], fromInsideApp: true) == [.cardReview])
+        // A card's Reader opens in the notebook being practiced.
         #expect(MobileShellRoute.notebookInScope(of: [.notebook("p1"), .notebookPractice(notebookID: "p1")]) == "p1")
-        #expect(MobileShellRoute.notebookInScope(of: [.cardReview(.allNotebooks)]) == nil)
+        #expect(MobileShellRoute.notebookInScope(of: [.cardReview]) == nil)
         #expect(
             MobileShellRoute.following(.source("s1"), from: [.notebook("p1"), .notebookPractice(notebookID: "p1")], fromInsideApp: true).last
                 == .source("s1", notebookID: "p1")
@@ -704,10 +703,9 @@ struct MobileNotebookTests {
         // Home's Memory strip opens the Memory screen, whose Start Review and
         // Practice push the card review over every notebook; the links still
         // go straight into the review.
-        #expect(MobileShellRoute.following(link, from: [.memory], fromInsideApp: false) == [.cardReview(.allNotebooks)])
+        #expect(MobileShellRoute.following(link, from: [.memory], fromInsideApp: false) == [.cardReview])
         #expect(MobileShellRoute.notebookInScope(of: [.memory]) == nil)
-        #expect(MobileShellRoute.notebookInScope(of: [.memory, .cardPractice(.allNotebooks)]) == nil)
-        #expect(MobileShellRoute.notebookInScope(of: [.memory, .cardPractice(.notebook("p3"))]) == "p3")
+        #expect(MobileShellRoute.notebookInScope(of: [.memory, .cardPractice]) == nil)
         #expect(
             MobileShellRoute.following(.source("s2"), from: [.memory], fromInsideApp: true) == [.memory, .source("s2", notebookID: nil)],
             "a card's source opens outside any notebook"

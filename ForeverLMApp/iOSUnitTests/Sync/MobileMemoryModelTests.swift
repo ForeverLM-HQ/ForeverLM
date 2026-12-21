@@ -191,7 +191,6 @@ struct MobileSwitchedMemoryTests {
         #expect(context.history.map(\.id) == ["att1"])
         #expect(context.item.target == "GDF15 binds GFRAL")
         #expect(await catalog.currentCardAnswerContext(memoryItemID: "nope") == nil)
-        #expect(await catalog.currentCardReviewNotebookIDs() == ["nb1"])
 
         let listed = await catalog.currentKeptCardListings().map(\.id).sorted()
         #expect(listed == ["card1", "card2"], "All Cards lists what the replica holds")

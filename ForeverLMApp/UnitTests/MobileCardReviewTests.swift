@@ -119,23 +119,6 @@ struct MobileCardReviewTests {
         #expect(narrowed.today == mac.today)
     }
 
-    @Test("The scope menu offers only the notebooks that hold a kept card")
-    func notebooksWithCards() throws {
-        let seeded = try seededStore(now: Date())
-        let reviewable = try seeded.store.reviewableMemoryItems()
-        let withCards = MobileCardReviewDealing.notebookIDsWithCards(
-            items: reviewable.items,
-            attempts: reviewable.attempts,
-            scopes: [
-                MobileNotebookCards.scope(notebookID: "mito", memberSourceIDs: ["src-1"]),
-                MobileNotebookCards.scope(notebookID: "sleep", memberSourceIDs: ["src-2"]),
-                MobileNotebookCards.scope(notebookID: "empty", memberSourceIDs: ["src-3"]),
-            ]
-        )
-        #expect(withCards == ["mito", "sleep"], "a notebook with no kept card is left out")
-        #expect(MobileCardReviewDealing.notebookIDsWithCards(items: [], attempts: [], scopes: []).isEmpty)
-    }
-
     @Test("A notebook's Practice deals its kept cards as the Mac's does — due, new (kept today among them), then not yet due — and its Studio line counts kept and due")
     func notebookPracticeMatchesTheStore() throws {
         let now = Date()
@@ -345,20 +328,10 @@ struct MobileCardReviewTests {
         #expect(first == MemoryTutorIdentity.selfGradedAttemptID(sessionKey: "cards-2026-10-02-a", memoryItemID: "item-1"))
     }
 
-    // MARK: - Words and scope
+    // MARK: - Words
 
-    @Test("The scope control says what the Mac's Memory pane says")
+    @Test("The round's summary and the offer of new cards, singular and plural")
     func copy() {
-        let notebooks = [
-            MobileCloudNotebook(id: "p1", title: "Mitochondria", instructions: nil, sourceIDs: [], isArchived: false, updatedAt: .distantPast),
-            MobileCloudNotebook(id: "p2", title: "  ", instructions: nil, sourceIDs: [], isArchived: true, updatedAt: .distantPast),
-        ]
-        #expect(MobileCardReviewCopy.scopeTitle(.allNotebooks, notebooks: notebooks) == "All notebooks")
-        #expect(MobileCardReviewCopy.scopeTitle(.notebook("p1"), notebooks: notebooks) == "Mitochondria")
-        #expect(MobileCardReviewCopy.scopeTitle(.notebook("p2"), notebooks: notebooks) == "Notebook")
-        #expect(MobileCardReviewCopy.validScope(.notebook("p2"), notebookIDs: ["p1", "p2"]) == .notebook("p2"), "an archived notebook's cards are still asked")
-        #expect(MobileCardReviewCopy.validScope(.notebook("gone"), notebookIDs: ["p1"]) == .allNotebooks)
-        #expect(MobileCardReviewCopy.validScope(.allNotebooks, notebookIDs: []) == .allNotebooks)
         #expect(MobileCardReviewCopy.roundSummary(cardCount: 18, remembered: 12, forgot: 6) == "18 cards · 12 remembered · 6 forgot")
         #expect(MobileCardReviewCopy.roundSummary(cardCount: 1, remembered: 1, forgot: 0) == "1 card · 1 remembered · 0 forgot")
         #expect(MobileCardReviewCopy.practiceNewCards(1) == "Practice 1 New Card")

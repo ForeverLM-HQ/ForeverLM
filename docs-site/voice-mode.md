@@ -84,7 +84,7 @@ On the Mac, the **waveform** beside the microphone in a chat's message box carri
 
 ## Review your cards by voice
 
-On the iPhone, open today's card review and choose **⋯** › **Review by Voice**. Voice mode starts with today's cards in the scope the review shows (all notebooks, or one), and asks the first one straight away. Answer in your own words: it judges the meaning, not the wording, says whether you had it and what the answer is, records Remembered or Forgot, and asks the next. Say "I don't know" to hear the answer. When you end, the card review shows the cards still due.
+On the iPhone, open today's card review and choose **⋯** › **Review by Voice**. Voice mode starts with today's cards, from every notebook, and asks the first one straight away. Answer in your own words: it judges the meaning, not the wording, says whether you had it and what the answer is, records Remembered or Forgot, and asks the next. Say "I don't know" to hear the answer. When you end, the card review shows the cards still due.
 
 It is the same realtime conversation as the rest of voice mode, so you can interrupt it, and it is saved as a voice chat called Card Review.
 

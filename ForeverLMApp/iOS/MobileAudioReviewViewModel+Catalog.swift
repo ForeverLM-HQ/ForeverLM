@@ -283,14 +283,13 @@ extension MobileAudioReviewViewModel {
 
     // MARK: - The card review
 
-    /// What a card sitting over `scope` deals (`MobileCardReviewSession`), with the
-    /// day's minutes and new cards as last read. Local only.
-    func cardReviewRead(scope: MemoryReviewScope, now: Date = Date()) async -> MobileCardReviewDealing.Read {
+    /// What a card sitting deals (`MobileCardReviewSession`), over every
+    /// notebook, with the day's minutes and new cards as last read. Local only.
+    func cardReviewRead(now: Date = Date()) async -> MobileCardReviewDealing.Read {
         await sourceCatalog.currentCardReviewRead(
             now: now,
             budgetMinutes: memoryReviewPreferences.budgetMinutes,
-            newPerDay: memoryReviewPreferences.newCardsPerDay,
-            scope: scope
+            newPerDay: memoryReviewPreferences.newCardsPerDay
         )
     }
 
@@ -298,16 +297,6 @@ extension MobileAudioReviewViewModel {
     /// phone.
     func notebookPractice(notebookID: String, now: Date = Date()) async -> MobileCardReviewDealing.NotebookPractice? {
         await sourceCatalog.currentNotebookPractice(notebookID: notebookID, now: now)
-    }
-
-    /// The notebooks a card review may be narrowed to, archived ones included.
-    func cardReviewNotebookIDs() async -> Set<String> {
-        await sourceCatalog.currentCardReviewNotebookIDs()
-    }
-
-    /// The notebooks holding at least one kept card.
-    func cardReviewNotebookIDsWithCards() async -> Set<String> {
-        await sourceCatalog.currentNotebookIDsWithCards()
     }
 
     func cardAnswerContext(memoryItemID: String) async -> (item: MemoryItem, history: [MemoryAttempt])? {

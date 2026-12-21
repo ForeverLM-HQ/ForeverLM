@@ -53,7 +53,6 @@ struct WatchCard: Codable, Equatable, Identifiable, Sendable {
 struct WatchReviewStart: Codable, Equatable, Sendable {
     let id: UUID
     let dayKey: String
-    let notebookID: String?
 }
 
 struct WatchCardPicture: Codable, Hashable, Sendable {

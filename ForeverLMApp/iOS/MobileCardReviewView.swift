@@ -7,7 +7,7 @@ import UIKit
 // the iPhone"). The product owner, 2026-10-01: keep the ability to "make flashcards and
 // recall based off of all notebooks that I have worked on"; 2026-09-30:
 // Recall's review is "always in focus and clean". Today's cards, one at a
-// time, across every notebook or narrowed to one, as the Mac's card review
+// time, across every notebook, as the Mac's card review
 // deals them; and a notebook's Practice from its Studio. The sitting is the
 // Mac's (`MemoryCardSitting`), the deal the Mac's (`MemoryCardDeal`), the
 // wording the Mac's (`MemoryCardWording`), and each answer is written as the
@@ -27,10 +27,10 @@ import UIKit
 @MainActor
 final class MobileCardReviewSession: ObservableObject {
     enum Mode: Hashable, Sendable {
-        /// Today's cards over every notebook or one, or the scope's new
-        /// cards as practice: when today holds none there and the learner
-        /// asks, or when the sitting is opened as practice.
-        case today(MemoryReviewScope)
+        /// Today's cards, over every notebook, or the new cards today leaves
+        /// out as practice: when today holds none and the learner asks, or
+        /// when the sitting is opened as practice.
+        case today
         /// A notebook's Practice: its kept cards, due, then new, then not
         /// yet due.
         case notebookPractice(notebookID: String)
@@ -38,7 +38,7 @@ final class MobileCardReviewSession: ObservableObject {
 
     enum Phase: Equatable {
         case loading
-        /// Nothing to deal: today holds no card in the scope, or the notebook
+        /// Nothing to deal: today holds no card, or the notebook
         /// has no kept card.
         case empty
         case reviewing
@@ -47,7 +47,7 @@ final class MobileCardReviewSession: ObservableObject {
     /// One read of the cards for a sitting.
     struct Deal {
         var cards: [MemoryCardSitting.Card]
-        /// The scope's new cards outside today's deal, which the empty review
+        /// The new cards outside today's deal, which the empty review
         /// offers to practice; 0 in a notebook's Practice.
         var practiceCount: Int
         /// The cards' sources by id, for each card's eyebrow and chip.
@@ -58,14 +58,9 @@ final class MobileCardReviewSession: ObservableObject {
 
     /// Everything the sitting reads and writes, so a test names its own.
     struct Backend {
-        /// The cards to deal: today's in a scope or its new cards as practice
+        /// The cards to deal: today's or the new ones it leaves out as practice
         /// (`kind`), or a notebook's Practice.
         var deal: @MainActor (_ mode: Mode, _ kind: MemoryCardSitting.Kind, _ now: Date) async -> Deal
-        /// The notebooks a review may be narrowed to.
-        var notebookIDs: @MainActor () async -> Set<String>
-        /// The notebooks holding at least one kept card: the only ones the
-        /// scope menu lists.
-        var notebookIDsWithCards: @MainActor () async -> Set<String> = { [] }
         /// A card's item, whatever its status, and its whole history.
         var answerContext: @MainActor (_ itemID: String) async -> (item: MemoryItem, history: [MemoryAttempt])?
         /// Writes one decided answer.
@@ -97,8 +92,8 @@ final class MobileCardReviewSession: ObservableObject {
     @Published private(set) var practiceCount = 0
     /// Why the last answer was not saved; nil once one is.
     @Published private(set) var saveError: String?
-    /// After a round of today's review: today's cards in the scope this
-    /// sitting has not dealt yet (Continue).
+    /// After a round of today's review: today's cards that this sitting has
+    /// not dealt yet (Continue).
     @Published private(set) var waitingCards: [MemoryCardSitting.Card] = []
     @Published private(set) var isReadingFollowup = false
     /// Whether today's review chat from before cards can be continued.
@@ -109,13 +104,11 @@ final class MobileCardReviewSession: ObservableObject {
     /// dictated, before it is submitted.
     @Published var attemptDraft = ""
     @Published private(set) var answerCount = 0
-    /// The notebooks the scope menu offers: those with a kept card.
-    @Published private(set) var notebookIDsWithCards: Set<String> = []
 
     private let backend: Backend
-    /// Whether opening deals the scope's new cards outside today's deal as
+    /// Whether opening deals the new cards outside today's deal as
     /// practice, rather than today's cards: the Memory screen's Practice N
-    /// New Cards. A change of scope deals the new scope's the same way.
+    /// New Cards.
     private let opensAsPractice: Bool
     private var hasOpened = false
     /// Which read of the cards is the current one: a scope changed while a
@@ -137,12 +130,12 @@ final class MobileCardReviewSession: ObservableObject {
         self.init(mode: mode, opensAsPractice: opensAsPractice, backend: .live())
     }
 
-    /// The notebook a card's Reader opens in: the notebook the review is
-    /// narrowed to, or nil over every notebook.
+    /// The notebook a card's Reader opens in: the one being practiced, or nil
+    /// in today's review.
     var notebookInScope: String? {
         switch mode {
-        case .today(.allNotebooks): return nil
-        case .today(.notebook(let notebookID)), .notebookPractice(let notebookID): return notebookID
+        case .today: return nil
+        case .notebookPractice(let notebookID): return notebookID
         }
     }
 
@@ -158,12 +151,7 @@ final class MobileCardReviewSession: ObservableObject {
     func open() async {
         guard !hasOpened else { return }
         hasOpened = true
-        if case .today(let scope) = mode {
-            let valid = MobileCardReviewCopy.validScope(scope, notebookIDs: await backend.notebookIDs())
-            if valid != scope { mode = .today(valid) }
-        }
         async let chat = backend.dayChatIsUnderway()
-        notebookIDsWithCards = await backend.notebookIDsWithCards()
         await deal(kind: openingKind)
         dayChatIsUnderway = await chat
     }
@@ -174,14 +162,6 @@ final class MobileCardReviewSession: ObservableObject {
         opensAsPractice ? .practice : nil
     }
 
-    /// The scope control: every notebook or one. A new sitting, as the Mac's
-    /// Start Review after a change of scope is.
-    func changeScope(_ scope: MemoryReviewScope) {
-        guard case .today(let current) = mode, current != scope else { return }
-        mode = .today(scope)
-        Task { await deal(kind: openingKind) }
-    }
-
     /// Deals today's cards again, after a card review by voice graded some of
     /// them while this sitting waited under it.
     func dealAgain() {
@@ -189,7 +169,7 @@ final class MobileCardReviewSession: ObservableObject {
         Task { await deal(kind: nil) }
     }
 
-    /// The empty review's Practice N New Cards: the scope's new cards that
+    /// The empty review's Practice N New Cards: the new cards that
     /// today's deal leaves out — kept today, or past the day's allowance —
     /// as practice the learner started, whose first answers count.
     func startPractice() {
@@ -456,8 +436,8 @@ extension MobileCardReviewSession.Backend {
         return Self(
             deal: { mode, kind, now in
                 switch mode {
-                case .today(let scope):
-                    let read = await vm.cardReviewRead(scope: scope, now: now)
+                case .today:
+                    let read = await vm.cardReviewRead(now: now)
                     let entries = kind == .practice ? read.practice : read.today.entries
                     let cards = await sittingCards(entries, attemptsByItemID: read.attemptsByItemID)
                     return MobileCardReviewSession.Deal(
@@ -471,8 +451,6 @@ extension MobileCardReviewSession.Backend {
                     return MobileCardReviewSession.Deal(cards: cards, practiceCount: 0, sourceTitles: titles(of: cards, in: vm))
                 }
             },
-            notebookIDs: { await vm.cardReviewNotebookIDs() },
-            notebookIDsWithCards: { await vm.cardReviewNotebookIDsWithCards() },
             answerContext: { await vm.cardAnswerContext(memoryItemID: $0) },
             write: { attempt, fingerprint in
                 try await MobileMemoryAttemptRecorder.shared.recordSelfGraded(attempt, parentCurriculumFingerprint: fingerprint)
@@ -653,8 +631,8 @@ final class MobileBackgroundSaveAssertion {
 /// Forgot or Remembered; Show Answer, or a tap on the card, turns it with
 /// nothing typed and the learner grades themselves (the Mac's
 /// `MemoryCardSessionView`, on a phone).
-/// Today's review carries the scope in its title — All notebooks or one — and
-/// its menu reviews today's cards by voice (`MobileRealtimeVoice.startCardReview`,
+/// Today's review is every notebook's cards, never narrowed to one (product
+/// owner, 2026-12-21). Its menu reviews today's cards by voice (`MobileRealtimeVoice.startCardReview`,
 /// on OpenAI Realtime), runs the whole memory check by voice — the cards, then
 /// today's review (`MobileRealtimeVoice.startMemoryCheck`) — and, when today's
 /// review chat from before cards holds an answer, continues it. A card's source opens in the
@@ -723,6 +701,10 @@ struct MobileCardReviewScreen: View {
     /// How far the row over a question sits inside the card's top.
     private static let topRowInset: CGFloat = 6
     private static let topID = "memory.cards.top"
+    private static let answerID = "memory.cards.answer"
+    /// How far a card's leading picture sits inside the card's edge: closer
+    /// than the words, so the picture has nearly the card's whole width.
+    private static let pictureInset: CGFloat = 12
     private static let dealAnimation = Animation.spring(response: 0.38, dampingFraction: 0.86)
 
     init(mode: MobileCardReviewSession.Mode, opensAsPractice: Bool = false) {
@@ -753,6 +735,13 @@ struct MobileCardReviewScreen: View {
                 Task { await dictation.cancel() }
             }
             .task { await dictation.refreshAvailability() }
+            // The round's pictures come down as it opens, so the next card's
+            // is on the phone before the card is, whatever the signal is
+            // between two sets in a gym.
+            .task(id: session.sitting?.key) {
+                guard let sitting = session.sitting else { return }
+                await MobileMemoryCardImageRenderer.shared.fetchAhead(Array(sitting.cards.dropFirst(sitting.position)))
+            }
             .onChange(of: scenePhase) { _, phase in
                 goal.setSceneActive(phase == .active)
                 if phase == .active, startedWatchReview {
@@ -823,12 +812,12 @@ struct MobileCardReviewScreen: View {
         horizontalSizeClass == .regular && verticalSizeClass == .regular ? MobileDesign.Spacing.xxLarge : MobileDesign.Spacing.medium
     }
 
-    private func startWatchReview(scope: MemoryReviewScope) {
+    private func startWatchReview() {
         startingWatchReview = true
         Task {
             defer { startingWatchReview = false }
             do {
-                try await MobileWatchBridge.shared.startReview(scope: scope)
+                try await MobileWatchBridge.shared.startReview()
                 startedWatchReview = true
                 watchReviewMessage = "Open ForeverLM on your Apple Watch to begin."
             } catch {
@@ -840,14 +829,9 @@ struct MobileCardReviewScreen: View {
 
     // MARK: Title and menu
 
-    private var scopeTitle: String {
-        guard case .today(let scope) = session.mode else { return "" }
-        return MobileCardReviewCopy.scopeTitle(scope, notebooks: vm.notebooks)
-    }
-
     private var navigationTitle: String {
         switch session.mode {
-        case .today: return scopeTitle
+        case .today: return session.sitting?.kind == .practice ? "Practice" : "Today's Cards"
         case .notebookPractice(let notebookID):
             let title = vm.notebooks.first { $0.id == notebookID }?.title ?? ""
             return title.isEmpty ? "Practice" : "\(title) · Practice"
@@ -856,22 +840,18 @@ struct MobileCardReviewScreen: View {
 
     @ToolbarContentBuilder
     private var toolbar: some ToolbarContent {
-        if case .today(let scope) = session.mode {
-            ToolbarItem(placement: .principal) {
-                scopeMenu(scope)
-            }
+        if case .today = session.mode {
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     Button {
                         startedVoiceReview = true
-                        let title = scopeTitle
-                        Task { await MobileRealtimeVoice.startCardReview(scope: scope, scopeTitle: title) }
+                        Task { await MobileRealtimeVoice.startCardReview() }
                     } label: {
                         Label("Review by Voice", systemImage: "waveform")
                     }
                     .disabled(realtime.isActive || session.phase != .reviewing)
                     Button {
-                        startWatchReview(scope: scope)
+                        startWatchReview()
                     } label: {
                         Label("Review on Apple Watch", systemImage: "applewatch")
                     }
@@ -897,65 +877,6 @@ struct MobileCardReviewScreen: View {
                 .accessibilityIdentifier("memory.cards.more")
             }
         }
-    }
-
-    /// All notebooks or one. Only a notebook with a kept card is offered, so
-    /// the menu is not the whole library; the one the review is narrowed to
-    /// stays in it (an archived notebook, or one whose cards are all retired).
-    @ViewBuilder
-    private func scopeMenu(_ scope: MemoryReviewScope) -> some View {
-        let binding = Binding<MemoryReviewScope>(
-            get: { scope },
-            set: { session.changeScope($0) }
-        )
-        let withCards = session.notebookIDsWithCards
-        let offered = MobileNotebookOrdering.sorted(vm.notebooks, lastChatAt: vm.lastNotebookChatAt)
-            .filter { withCards.contains($0.id) || scope == .notebook($0.id) }
-        let offeredIDs = Set(offered.map(\.id))
-        if offered.isEmpty, scope == .allNotebooks {
-            Text(scopeTitle)
-                .font(.headline)
-                .lineLimit(1)
-                .frame(minHeight: MobileDesign.Metrics.minimumTouchTarget)
-                .accessibilityIdentifier("memory.cards.scope")
-        } else {
-            scopePicker(scope, binding: binding, offered: offered, offeredIDs: offeredIDs)
-        }
-    }
-
-    private func scopePicker(
-        _ scope: MemoryReviewScope,
-        binding: Binding<MemoryReviewScope>,
-        offered: [MobileCloudNotebook],
-        offeredIDs: Set<String>
-    ) -> some View {
-        Menu {
-            Picker("Cards From", selection: binding) {
-                Text("All notebooks").tag(MemoryReviewScope.allNotebooks)
-                if case .notebook(let id) = scope, !offeredIDs.contains(id) {
-                    Text(scopeTitle).tag(scope)
-                }
-                ForEach(offered) { notebook in
-                    Text(notebook.title).tag(MemoryReviewScope.notebook(notebook.id))
-                }
-            }
-        } label: {
-            HStack(spacing: MobileDesign.Spacing.xSmall) {
-                Text(scopeTitle)
-                    .font(.headline)
-                    .lineLimit(1)
-                Image(systemName: "chevron.down")
-                    .font(.caption.weight(.semibold))
-                    .accessibilityHidden(true)
-            }
-            .foregroundStyle(.primary)
-            .frame(minHeight: MobileDesign.Metrics.minimumTouchTarget)
-            .contentShape(Rectangle())
-        }
-        .accessibilityLabel("Cards from")
-        .accessibilityValue(scopeTitle)
-        .accessibilityHint("Chooses every notebook or one")
-        .accessibilityIdentifier("memory.cards.scope")
     }
 
     // MARK: Reviewing
@@ -989,6 +910,14 @@ struct MobileCardReviewScreen: View {
             // Each card starts at its top.
             .onChange(of: sitting.current?.itemID) { _, _ in
                 proxy.scrollTo(Self.topID, anchor: .top)
+            }
+            // A turned card brings its answer up: under a large picture the
+            // back would open below the screen. A card that fits stays put.
+            .onChange(of: sitting.isAnswerShown) { _, shown in
+                guard shown else { return }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.22)) {
+                    proxy.scrollTo(Self.answerID, anchor: .top)
+                }
             }
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 if !sitting.isRoundOver {
@@ -1067,6 +996,9 @@ struct MobileCardReviewScreen: View {
         let tags = Self.tags(of: card)
         let showsWordingMenu = card.isVariant || card.alwaysAsk
         let hasTopRow = !tags.isEmpty || showsWordingMenu
+        // A card with a picture on its front leads with it: the picture is
+        // read first, at arm's length, and the words sit under it.
+        let leadsWithPicture = card.occludedPicture == nil && !card.frontImages.isEmpty
         return VStack(alignment: .leading, spacing: 0) {
             if let image = card.occludedPicture {
                 MobileMemoryCardImageTile(
@@ -1076,6 +1008,14 @@ struct MobileCardReviewScreen: View {
                 .id(image)
             } else {
                 let front = CardVisualization.split(card.prompt)
+                if leadsWithPicture {
+                    MobileMemoryCardImageGrid(
+                        images: card.frontImages, sourceID: card.sourceID, cardIDs: [card.itemID, card.cardID],
+                        loneHeight: MobileMemoryCardImageTile.leadingHeight
+                    )
+                        .padding(.horizontal, Self.pictureInset - cardInset)
+                        .padding(.bottom, MobileDesign.Spacing.large)
+                }
                 Text(front.words.cardFaceText())
                     .font(.system(size: frontSize, weight: .regular))
                     .foregroundStyle(shown ? Color.secondary : Color.primary)
@@ -1086,10 +1026,6 @@ struct MobileCardReviewScreen: View {
                     .accessibilityIdentifier("memory.cards.prompt")
                 if let html = front.html {
                     MemoryCardVisualizationView(html: html)
-                        .padding(.top, MobileDesign.Spacing.large)
-                }
-                if !card.frontImages.isEmpty {
-                    MobileMemoryCardImageGrid(images: card.frontImages, sourceID: card.sourceID, cardIDs: [card.itemID, card.cardID])
                         .padding(.top, MobileDesign.Spacing.large)
                 }
                 if card.isFirstVariedServe, !sitting.isRepeat {
@@ -1106,12 +1042,15 @@ struct MobileCardReviewScreen: View {
                 }
                 if shown {
                     answerFace(card, sitting: sitting)
+                        .id(Self.answerID)
                         .transition(.opacity)
                 }
             }
         }
         .padding(.horizontal, cardInset)
-        .padding(.top, hasTopRow ? Self.topRowInset + topRowHeight + MobileDesign.Spacing.small : cardInset)
+        .padding(.top, hasTopRow
+            ? Self.topRowInset + topRowHeight + MobileDesign.Spacing.small
+            : (leadsWithPicture ? Self.pictureInset : cardInset))
         .padding(.bottom, cardInset)
         // Until the answer opens, the question sits in the middle of the
         // card; then it rises to make room under the fold.
@@ -1133,7 +1072,8 @@ struct MobileCardReviewScreen: View {
         }
         .memoryCardSurface()
         // A tap on the question turns the card, as a paper flashcard; the
-        // buttons and pictures on it keep their own taps.
+        // buttons and pictures on it keep their own taps (a picture opens
+        // full screen).
         .contentShape(Rectangle())
         .onTapGesture {
             if !shown, card.occludedPicture == nil { showAnswerUnanswered() }
@@ -1255,7 +1195,7 @@ struct MobileCardReviewScreen: View {
 
     /// The card's source at the card's foot, a quiet line as the Mac draws
     /// it: its picture, its title, a chevron. It opens the Reader over the
-    /// review, in the notebook the review is narrowed to.
+    /// review, in the notebook being practiced, if one is.
     private func sourceLink(sourceID: String) -> some View {
         let title = session.sourceTitles[sourceID] ?? "Source"
         return NavigationLink(value: MobileShellRoute.source(sourceID, notebookID: session.notebookInScope)) {
@@ -1297,8 +1237,9 @@ struct MobileCardReviewScreen: View {
     // MARK: Answers
 
     /// At the foot of the screen: the answer field with its mic and Check,
-    /// and Show Answer under it; then Forgot and Remembered side by side,
-    /// stacked at the accessibility text sizes.
+    /// and Show Answer under it, the dark pill where Remembered then comes, so
+    /// a round goes by with one thumb; then Forgot and Remembered side by
+    /// side, stacked at the accessibility text sizes.
     private func answerBar(_ sitting: MemoryCardSitting) -> some View {
         Group {
             if sitting.isAnswerShown {
@@ -1325,14 +1266,14 @@ struct MobileCardReviewScreen: View {
                                 .buttonStyle(MobileMemoryPillStyle(kind: .secondary))
                                 .accessibilityIdentifier("memory.cards.retry")
                             }
-                            showAnswerButton
+                            showAnswerButton(leads: false)
                         }
                     }
                 }
             } else if sitting.current?.occludedPicture == nil {
-                VStack(spacing: MobileDesign.Spacing.xSmall) {
+                VStack(spacing: MobileDesign.Spacing.medium) {
                     attemptComposer
-                    showAnswerButton
+                    showAnswerButton(leads: !isAnswering)
                 }
             }
         }
@@ -1378,14 +1319,22 @@ struct MobileCardReviewScreen: View {
         }
     }
 
-    private var showAnswerButton: some View {
+    /// An answer is being typed or said, so Check leads, not Show Answer.
+    private var isAnswering: Bool {
+        isAttemptFocused || dictation.state == .listening
+            || !session.attemptDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private func showAnswerButton(leads: Bool) -> some View {
         Button {
             showAnswerUnanswered()
         } label: {
             Text("Show Answer")
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(MobileMemoryPillStyle(kind: .quiet, height: MobileDesign.Metrics.minimumTouchTarget))
+        .buttonStyle(leads
+            ? MobileMemoryPillStyle(kind: .primary)
+            : MobileMemoryPillStyle(kind: .quiet, height: MobileDesign.Metrics.minimumTouchTarget))
         .disabled(dictation.state == .listening)
         .accessibilityIdentifier("memory.cards.showAnswer")
     }
@@ -1556,10 +1505,8 @@ struct MobileCardReviewScreen: View {
 
     private var emptyDescription: String {
         switch session.mode {
-        case .today(.allNotebooks):
+        case .today:
             return "Cards you keep come back here on the day they're due."
-        case .today(.notebook):
-            return "No card from \(scopeTitle) is due today."
         case .notebookPractice:
             return "Cards kept from this notebook's sources on your Mac are practiced here."
         }
@@ -1660,18 +1607,42 @@ struct MobileMemoryCardImageGrid: View {
     /// The records the card may be: the Card record a Mac hangs the pictures
     /// this phone cannot draw on (`CardPictureKey`).
     var cardIDs: [String] = []
+    /// The tallest a face's only picture is drawn.
+    var loneHeight = MobileMemoryCardImageTile.loneHeight
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
-    private func columns(for count: Int) -> [GridItem] {
-        Array(repeating: GridItem(.flexible(), spacing: MobileDesign.Spacing.small, alignment: .top), count: min(2, max(1, count)))
+    /// A face's only picture takes the room it needs, so a square drawing
+    /// fills the card's width; pictures side by side, and any picture on a
+    /// phone held sideways, keep the shorter tile.
+    private func tileHeight(for count: Int) -> CGFloat {
+        count == 1 && verticalSizeClass != .compact
+            ? loneHeight : MobileMemoryCardImageTile.sharedHeight
+    }
+
+    /// The pictures two to a row; one alone has the width.
+    private func rows(of pictures: [MemoryCardImage]) -> [[MemoryCardImage]] {
+        stride(from: 0, to: pictures.count, by: 2).map { Array(pictures[$0..<min($0 + 2, pictures.count)]) }
     }
 
     var body: some View {
         let split = MemoryCardImage.split(images)
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.small) {
             if !split.pictures.isEmpty {
-                LazyVGrid(columns: columns(for: split.pictures.count), alignment: .leading, spacing: MobileDesign.Spacing.small) {
-                    ForEach(split.pictures, id: \.self) { image in
-                        MobileMemoryCardImageTile(image: image, sourceID: sourceID, cardIDs: cardIDs)
+                // Not a lazy grid: that keeps the height it gave a tile's
+                // spinner, and the picture then spills out of the card.
+                Grid(alignment: .top, horizontalSpacing: MobileDesign.Spacing.small, verticalSpacing: MobileDesign.Spacing.small) {
+                    ForEach(rows(of: split.pictures), id: \.self) { row in
+                        GridRow {
+                            ForEach(row, id: \.self) { image in
+                                MobileMemoryCardImageTile(
+                                    image: image, sourceID: sourceID, cardIDs: cardIDs,
+                                    maximumHeight: tileHeight(for: split.pictures.count)
+                                )
+                            }
+                            if row.count == 1, split.pictures.count > 1 {
+                                Color.clear.frame(maxWidth: .infinity, maxHeight: 0)
+                            }
+                        }
                     }
                 }
                 .accessibilityIdentifier("memory.cards.images")
@@ -1691,6 +1662,14 @@ struct MobileMemoryCardImageTile: View {
     let image: MemoryCardImage
     let sourceID: String?
     let cardIDs: [String]
+    /// The tallest a plain picture is drawn: `sharedHeight` beside another,
+    /// `loneHeight` when it is its face's only one, `leadingHeight` when a
+    /// question under it has to stay on the screen with it.
+    var maximumHeight: CGFloat = MobileMemoryCardImageTile.sharedHeight
+
+    static let sharedHeight: CGFloat = 260
+    static let loneHeight: CGFloat = 440
+    static let leadingHeight: CGFloat = 300
 
     var editingMasks: Binding<[PaperFigureRect]>? = nil
     var revealedAll = false
@@ -1699,6 +1678,8 @@ struct MobileMemoryCardImageTile: View {
 
     @State private var rendered: UIImage?
     @State private var didResolve = false
+    /// The picture at full screen, pinched and double-tapped to zoom.
+    @State private var enlarged: MobileEnlargedPicture?
 
     var body: some View {
         Group {
@@ -1708,12 +1689,21 @@ struct MobileMemoryCardImageTile: View {
                     editing: editingMasks, revealedAll: revealedAll, revealFinished: revealFinished
                 )
             } else if let rendered {
-                Image(uiImage: rendered)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: 260)
-                    .background(Color.white)
-                    .accessibilityLabel(image.alt)
+                // A plain picture opens full screen on a tap: a figure's
+                // labels are smaller than a card's width can show.
+                Button {
+                    enlarged = MobileEnlargedPicture(image: rendered, title: "")
+                } label: {
+                    Image(uiImage: rendered)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(maxWidth: .infinity, maxHeight: maximumHeight)
+                        .background(Color.white)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(image.alt)
+                .accessibilityAddTraits(.isImage)
+                .accessibilityHint("Opens the picture full screen")
             } else if didResolve, let revealFinished, let textFace {
                 MemoryCardMissingMaskedPicture(shown: revealedAll, face: textFace, revealFinished: revealFinished)
             } else if didResolve {
@@ -1731,6 +1721,9 @@ struct MobileMemoryCardImageTile: View {
         .task(id: "\(sourceID ?? "")#\(image.target)") {
             rendered = await MobileMemoryCardImageRenderer.shared.picture(for: image, sourceID: sourceID, cardIDs: cardIDs)
             didResolve = true
+        }
+        .fullScreenCover(item: $enlarged) { picture in
+            MobilePictureViewer(picture: picture)
         }
     }
 }
@@ -1751,6 +1744,19 @@ actor MobileMemoryCardImageRenderer {
         guard CardPictureKey.isPublished(image) || !image.masks.isEmpty, !cardIDs.isEmpty,
               let satellites = await MobileSatellites.current() else { return nil }
         return await satellites.cardPicture(cardIDs: cardIDs, target: image.target).flatMap(UIImage.init(data:))
+    }
+
+    /// Brings the pictures of `cards` onto the phone in the order they are
+    /// asked, one at a time so the card on screen is never kept waiting by the
+    /// rest. What is drawn here is let go: the files behind it stay cached,
+    /// and each tile draws its own when its card comes up.
+    func fetchAhead(_ cards: [MemoryCardSitting.Card]) async {
+        for card in cards {
+            for image in card.frontImages + card.backImages where !image.isAnimation {
+                guard !Task.isCancelled else { return }
+                _ = await picture(for: image, sourceID: card.sourceID, cardIDs: [card.itemID, card.cardID])
+            }
+        }
     }
 
     /// Keep each interactive reply small enough to send over WatchConnectivity.

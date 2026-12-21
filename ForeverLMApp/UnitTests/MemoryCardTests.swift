@@ -1212,4 +1212,48 @@ struct CardPictureKeyTests {
             "foreverlm://image/src_a/at/90?crop=0.1000,0.2000,0.5000,0.5000",
         ])
     }
+
+    /// `update_card` on a kept card keeps the new pictures in the card's edit (`variants.face`), and the
+    /// phone shows the edited face: a drawing put there has to be published like one on the first face.
+    @Test("A kept card's edited face is the one whose pictures are published")
+    func editedFacePicturesArePublished() throws {
+        let slide = try #require(MemoryCardImage(target: "foreverlm://image/src_a/slide/13"))
+        let frame = try #require(MemoryCardImage(target: "foreverlm://image/src_a/at/90"))
+        let drawing = try #require(MemoryCardImage(target: "foreverlm://image/generated/0a1b2c3d-4e5f", alt: "The fission ring"))
+        let page = try #require(MemoryCardImage(target: "foreverlm://image/src_a/page/9"))
+        func rubric(_ back: [MemoryCardImage]) throws -> String {
+            try MemoryCard(
+                cardID: "card:src_a:one", front: "What cuts a mitochondrion in two?", back: "Drp1.", origin: .drafted, backImages: back
+            ).rubricJSON()
+        }
+        func wording(_ back: [MemoryCardImage]) throws -> String {
+            String(decoding: SyncJSON.object(["front": .string("What cuts a mitochondrion in two?"), "rubric": .string(try rubric(back))]).serialized(), as: UTF8.self)
+        }
+        func variants(_ edit: MemoryCardFaceEdit) -> String {
+            String(decoding: SyncJSON.object([MemoryCardFaceEdit.variantKey: edit.variantElement(at: 1)]).serialized(), as: UTF8.self)
+        }
+        // No edit: the face the record carries. Another device's kept wording wins over this Mac's item,
+        // the item over the draft the card was kept from, and a draft stands alone.
+        #expect(CardPictures.wantedTargets(
+            keptJSON: try wording([slide]), itemRubricJSON: try rubric([frame]), draftJSON: nil, variantsJSON: "{}"
+        ) == [slide.target])
+        #expect(CardPictures.wantedTargets(
+            keptJSON: nil, itemRubricJSON: try rubric([frame]), draftJSON: try wording([slide]), variantsJSON: nil
+        ) == [frame.target])
+        #expect(CardPictures.wantedTargets(
+            keptJSON: nil, itemRubricJSON: nil, draftJSON: try wording([slide, page]), variantsJSON: nil
+        ) == [slide.target])
+        // An edit replaces the face's pictures: its drawing is wanted, the slide it dropped is not, and a
+        // PDF page stays the phone's to draw.
+        let edit = MemoryCardFaceEdit(back: "Drp1.", why: [], frontImages: [page], backImages: [drawing])
+        #expect(CardPictures.wantedTargets(
+            keptJSON: try wording([slide]), itemRubricJSON: try rubric([slide]), draftJSON: nil, variantsJSON: variants(edit)
+        ) == [drawing.target])
+        // A masked picture is wanted whatever its kind, as before.
+        let masked = page.withMasks([PaperFigureRect(x: 0.1, y: 0.1, width: 0.2, height: 0.2)])
+        let maskedEdit = MemoryCardFaceEdit(back: "Drp1.", why: [], frontImages: [masked], backImages: [drawing])
+        #expect(CardPictures.wantedTargets(
+            keptJSON: nil, itemRubricJSON: nil, draftJSON: nil, variantsJSON: variants(maskedEdit)
+        ) == [drawing.target, masked.target])
+    }
 }

@@ -362,7 +362,7 @@ enum MobileHomeSuggestion: CaseIterable, Identifiable {
 
     var route: MobileShellRoute {
         switch self {
-        case .cards: .cardReview(.allNotebooks)
+        case .cards: .cardReview
         case .notebooks: .notebooks(.all)
         case .toRead: .toRead
         }
@@ -516,7 +516,7 @@ struct MobileHomeDrawer: View {
         if showsSpaces {
             places.append(Place(title: "Spaces", symbol: "square.on.square", route: .space(nil), identifier: "home.drawer.spaces"))
         }
-        places.append(Place(title: "Review Cards", symbol: "rectangle.stack", route: .cardReview(.allNotebooks), identifier: "home.drawer.cards"))
+        places.append(Place(title: "Review Cards", symbol: "rectangle.stack", route: .cardReview, identifier: "home.drawer.cards"))
         places.append(Place(title: "Memory", symbol: MemoryReviewSession.sidebarIcon, route: .memory, identifier: "home.drawer.memory"))
         return places
     }

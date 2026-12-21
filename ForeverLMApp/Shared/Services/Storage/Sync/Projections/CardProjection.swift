@@ -560,42 +560,59 @@ enum CardPictures {
         return found
     }
 
-    /// The learner's live cards (drafts and kept cards, newest first) with the published pictures their record
-    /// does not point at yet. A card whose record is not in the replica yet waits for it: the pointer goes onto
-    /// a held version.
+    /// The pictures a card's record should carry: the published ones on the face the card is shown with, and
+    /// its first masked picture whatever its kind (the browser cannot draw a masked PDF crop itself).
+    ///
+    /// The face is the in-place edit when there is one (`variants.face`, whose two lists replace the kept
+    /// face's: a picture `update_card` puts on a kept card is there and nowhere else). Otherwise it is the
+    /// stored face, chosen as the record's own fields are (`CardProjection.encodeRows`): the wording another
+    /// device kept (`keptJSON`), else this Mac's item (`itemRubricJSON`, the rubric alone), else the draft.
+    static func wantedTargets(keptJSON: String?, itemRubricJSON: String?, draftJSON: String?, variantsJSON: String?) -> [String] {
+        let variants = variantsJSON.flatMap { try? SyncJSON(parsing: Data($0.utf8)) }
+        let addresses: [String]
+        let masked: MemoryCardImage?
+        if let edit = MemoryCardFaceEdit(variantElement: variants?[MemoryCardFaceEdit.variantKey]) {
+            let pictures = edit.frontImages + edit.backImages
+            addresses = pictures.map(\.target)
+            masked = pictures.occludedPicture
+        } else {
+            let wording = keptJSON ?? (itemRubricJSON == nil ? draftJSON : nil)
+            let rubricJSON = wording.flatMap { try? SyncJSON(parsing: Data($0.utf8)) }?["rubric"]?.stringValue ?? itemRubricJSON
+            let face = rubricJSON.flatMap { try? SyncJSON(parsing: Data($0.utf8)) }?[MemoryCard.cardKey]
+            let front = face?[MemoryCard.frontImagesKey]?.arrayValue ?? []
+            let back = face?[MemoryCard.backImagesKey]?.arrayValue ?? []
+            addresses = targets(inFaceJSON: wording ?? itemRubricJSON ?? "")
+            masked = (front + back).compactMap(MemoryCardImage.readSync).occludedPicture
+        }
+        var wanted: [String] = []
+        for target in addresses where !wanted.contains(target) {
+            if MemoryCardImage(target: target).map(CardPictureKey.isPublished) ?? false { wanted.append(target) }
+        }
+        if let masked, !wanted.contains(masked.target) { wanted.append(masked.target) }
+        return wanted
+    }
+
+    /// The learner's live cards (drafts and kept cards, newest first) with the pictures their record does not
+    /// point at yet (`wantedTargets`). A card whose record is not in the replica yet waits for it: the pointer
+    /// goes onto a held version.
     static func unpublished(connection: SQLiteConnection) throws -> [(cardID: String, targets: [String])] {
-        var rows: [(cardID: String, json: String, variants: String?)] = []
+        var rows: [(cardID: String, kept: String?, draft: String?, variants: String?, rubric: String?)] = []
         try connection.query("""
-            SELECT card_id, COALESCE(kept_json, draft_json, ''), variants_json FROM memory_card_states
-            WHERE status IN ('draft', 'kept')
-              AND (COALESCE(kept_json, draft_json, '') LIKE '%foreverlm://image/%'
-                   OR variants_json LIKE '%foreverlm://image/%')
-            ORDER BY COALESCE(drafted_at, 0) DESC, card_id
+            SELECT s.card_id, s.kept_json, s.draft_json, s.variants_json, i.rubric_json
+            FROM memory_card_states s LEFT JOIN memory_items i ON i.id = s.card_id
+            WHERE s.status IN ('draft', 'kept')
+              AND (s.kept_json LIKE '%foreverlm://image/%' OR s.draft_json LIKE '%foreverlm://image/%'
+                   OR s.variants_json LIKE '%foreverlm://image/%' OR i.rubric_json LIKE '%foreverlm://image/%')
+            ORDER BY COALESCE(s.drafted_at, 0) DESC, s.card_id
         """, []) { row in
-            if let id = row.text(0), let json = row.text(1) { rows.append((id, json, row.text(2))) }
+            if let id = row.text(0) { rows.append((id, row.text(1), row.text(2), row.text(3), row.text(4))) }
         }
         let replica = ReplicaStore(connection: connection)
         var cards: [(cardID: String, targets: [String])] = []
         for row in rows {
-            let face = try? SyncJSON(parsing: Data(row.json.utf8))
-            let rubric = face?["rubric"]?.stringValue.flatMap { try? SyncJSON(parsing: Data($0.utf8)) }
-            let variants = row.variants.flatMap { try? SyncJSON(parsing: Data($0.utf8)) }
-            let edit = MemoryCardFaceEdit(variantElement: variants?[MemoryCardFaceEdit.variantKey])
-            let picture: MemoryCardImage?
-            if let edit {
-                picture = (edit.frontImages + edit.backImages).occludedPicture
-            } else {
-                let face = rubric?[MemoryCard.cardKey]
-                let front = face?[MemoryCard.frontImagesKey]?.arrayValue ?? []
-                let back = face?[MemoryCard.backImagesKey]?.arrayValue ?? []
-                picture = (front + back).compactMap(MemoryCardImage.readSync).occludedPicture
-            }
-            var wanted = targets(inFaceJSON: row.json).filter { target in
-                MemoryCardImage(target: target).map(CardPictureKey.isPublished) ?? false
-            }
-            // The browser needs a raster even for a masked PDF crop, whose
-            // pixels it cannot draw with the browser's native PDF viewer.
-            if let picture, !wanted.contains(picture.target) { wanted.append(picture.target) }
+            let wanted = wantedTargets(
+                keptJSON: row.kept, itemRubricJSON: row.rubric, draftJSON: row.draft, variantsJSON: row.variants
+            )
             guard !wanted.isEmpty,
                   let record = try replica.record(zoneKey: PrivateSyncZones.libraryKey, recordType: SyncRecordType.card.rawValue, wireID: row.cardID),
                   let envelope = try? SyncEnvelope(storedPayload: record.payload) else { continue }

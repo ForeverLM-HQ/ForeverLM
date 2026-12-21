@@ -525,37 +525,27 @@ actor MobileCloudSourceCatalog {
         budgetMinutes: Int?,
         newPerDay: Int
     ) async -> MemoryCardQueue.Today {
-        await currentCardReviewRead(now: now, budgetMinutes: budgetMinutes, newPerDay: newPerDay, scope: .allNotebooks).today
+        await currentCardReviewRead(now: now, budgetMinutes: budgetMinutes, newPerDay: newPerDay).today
     }
 
-    /// What a card sitting reads over `scope` (docs/memory-design.md, "The
+    /// What a card sitting reads, over every notebook (docs/memory-design.md, "The
     /// card review on the iPhone"): today's cards, the new cards practice
     /// would take, and each one's history, the Mac's
     /// `memoryCardReviewSnapshot` over the synced items the phone may show.
-    /// A notebook this phone does not hold narrows to no card. Local only:
-    /// it never waits on CloudKit.
+    /// Local only: it never waits on CloudKit.
     func currentCardReviewRead(
         now: Date = Date(),
         budgetMinutes: Int?,
-        newPerDay: Int,
-        scope: MemoryReviewScope
+        newPerDay: Int
     ) async -> MobileCardReviewDealing.Read {
         let inputs = await memoryInputs()
-        let cardScope: MemoryCardScope?
-        switch scope {
-        case .allNotebooks:
-            cardScope = nil
-        case .notebook(let notebookID):
-            guard let found = Self.notebookCardScope(notebookID: notebookID, in: inputs) else { return .empty }
-            cardScope = found
-        }
         return MobileCardReviewDealing.read(
             items: reviewableMemoryItems(in: inputs, restrictToSourceIDs: nil),
             attempts: inputs.attempts,
             now: now,
             budgetMinutes: budgetMinutes,
             newPerDay: newPerDay,
-            scope: cardScope
+            scope: nil
         )
     }
 
@@ -647,24 +637,6 @@ actor MobileCloudSourceCatalog {
         noteReplicaMemory { memory in
             for item in items { memory.note(item) }
         }
-    }
-
-    /// The notebooks a card review may be narrowed to: every notebook this
-    /// phone holds, archived ones included (their cards are still asked).
-    func currentCardReviewNotebookIDs() async -> Set<String> {
-        Set(await memoryInputs().notebookMembers.keys)
-    }
-
-    /// The notebooks this phone holds with at least one kept card, the ones
-    /// a card review's scope menu offers.
-    func currentNotebookIDsWithCards() async -> Set<String> {
-        let inputs = await memoryInputs()
-        let scopes = inputs.notebookMembers.keys.compactMap { Self.notebookCardScope(notebookID: $0, in: inputs) }
-        return MobileCardReviewDealing.notebookIDsWithCards(
-            items: reviewableMemoryItems(in: inputs, restrictToSourceIDs: nil),
-            attempts: inputs.attempts,
-            scopes: scopes
-        )
     }
 
     /// One card's item, whatever its status, and its whole history as this

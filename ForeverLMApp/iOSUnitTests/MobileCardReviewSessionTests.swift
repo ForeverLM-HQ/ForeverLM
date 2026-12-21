@@ -39,14 +39,10 @@ final class MobileCardReviewSessionTests: XCTestCase {
                 deal: { mode, kind, now in
                     self.deals.append((mode, kind))
                     switch mode {
-                    case .today(let scope):
-                        let cardScope: MemoryCardScope? = switch scope {
-                        case .allNotebooks: nil
-                        case .notebook(let id): MobileNotebookCards.scope(notebookID: id, memberSourceIDs: ["src-1"])
-                        }
+                    case .today:
                         let read = MobileCardReviewDealing.read(
                             items: self.items, attempts: self.attempts, now: now,
-                            budgetMinutes: budgetMinutes, newPerDay: newPerDay, scope: cardScope
+                            budgetMinutes: budgetMinutes, newPerDay: newPerDay, scope: nil
                         )
                         let entries = kind == .practice ? read.practice : read.today.entries
                         return MobileCardReviewSession.Deal(
@@ -66,7 +62,6 @@ final class MobileCardReviewSessionTests: XCTestCase {
                         )
                     }
                 },
-                notebookIDs: { ["p"] },
                 answerContext: { itemID in
                     guard let item = self.items.first(where: { $0.id == itemID }) else { return nil }
                     return (item, self.attempts.filter { $0.memoryItemID == itemID })
@@ -121,7 +116,7 @@ final class MobileCardReviewSessionTests: XCTestCase {
         let (due, missed) = try dueCard("due")
         let newCard = try card("new", keptAt: now.addingTimeInterval(-2 * day))
         let cards = Cards(items: [due, newCard], attempts: [missed])
-        let session = MobileCardReviewSession(mode: .today(.allNotebooks), backend: cards.backend(now: now))
+        let session = MobileCardReviewSession(mode: .today, backend: cards.backend(now: now))
 
         await session.open()
         await session.open()
@@ -153,7 +148,7 @@ final class MobileCardReviewSessionTests: XCTestCase {
             if cardID == due.id { return .init(verdict: .wrong, note: "That is another card's answer.") }
             throw URLError(.timedOut)
         }
-        let session = MobileCardReviewSession(mode: .today(.allNotebooks), backend: backend)
+        let session = MobileCardReviewSession(mode: .today, backend: backend)
         await session.open()
 
         XCTAssertTrue(session.showAnswer(attempt: "A guess"))
@@ -198,7 +193,7 @@ final class MobileCardReviewSessionTests: XCTestCase {
         let (due, missed) = try dueCard("due")
         let newCard = try card("new", keptAt: now.addingTimeInterval(-2 * day))
         let cards = Cards(items: [due, newCard], attempts: [missed])
-        let session = MobileCardReviewSession(mode: .today(.allNotebooks), backend: cards.backend(now: now))
+        let session = MobileCardReviewSession(mode: .today, backend: cards.backend(now: now))
         await session.open()
         let key = try XCTUnwrap(session.sitting?.key)
 
@@ -240,7 +235,7 @@ final class MobileCardReviewSessionTests: XCTestCase {
         // answer: the phone's history says it is not due, so nothing is written.
         let newCard = try card("new", keptAt: now.addingTimeInterval(-2 * day))
         let cards = Cards(items: [newCard])
-        let session = MobileCardReviewSession(mode: .today(.allNotebooks), backend: cards.backend(now: now))
+        let session = MobileCardReviewSession(mode: .today, backend: cards.backend(now: now))
         await session.open()
         cards.attempts.append(MemoryAttempt.selfGraded(
             id: "elsewhere", memoryItemID: newCard.id, prompt: "Front new", remembered: true, at: now.addingTimeInterval(-60)
@@ -256,7 +251,7 @@ final class MobileCardReviewSessionTests: XCTestCase {
         let (second, missedSecond) = try dueCard("second", missedDaysAgo: 2)
         let cards = Cards(items: [first, second], attempts: [missedFirst, missedSecond])
         cards.failsWrites = true
-        let session = MobileCardReviewSession(mode: .today(.allNotebooks), backend: cards.backend(now: now))
+        let session = MobileCardReviewSession(mode: .today, backend: cards.backend(now: now))
         await session.open()
         answer(session, remembered: true)
         await session.waitForWrites()
@@ -276,7 +271,7 @@ final class MobileCardReviewSessionTests: XCTestCase {
         // minute each, and the sixth waits.
         let newCards = try (1...6).map { try card("new-\($0)", keptAt: now.addingTimeInterval(-Double(10 - $0) * day)) }
         let cards = Cards(items: newCards)
-        let session = MobileCardReviewSession(mode: .today(.allNotebooks), backend: cards.backend(now: now, budgetMinutes: 5))
+        let session = MobileCardReviewSession(mode: .today, backend: cards.backend(now: now, budgetMinutes: 5))
         await session.open()
         XCTAssertEqual(session.sitting?.cards.map(\.itemID), newCards.prefix(5).map(\.id), "oldest kept first, cut to the minutes")
         for remembered in [true, false, true, true, true] { answer(session, remembered: remembered) }
@@ -295,7 +290,7 @@ final class MobileCardReviewSessionTests: XCTestCase {
         // One new card a day: once it is introduced, today holds nothing more.
         let (due, missed) = try dueCard("due")
         let strict = Cards(items: [due] + newCards, attempts: [missed])
-        let oneNew = MobileCardReviewSession(mode: .today(.allNotebooks), backend: strict.backend(now: now, newPerDay: 1))
+        let oneNew = MobileCardReviewSession(mode: .today, backend: strict.backend(now: now, newPerDay: 1))
         await oneNew.open()
         XCTAssertEqual(oneNew.sitting?.cards.map(\.itemID), [due.id, newCards[0].id])
         answer(oneNew, remembered: true)
@@ -305,10 +300,10 @@ final class MobileCardReviewSessionTests: XCTestCase {
         XCTAssertTrue(oneNew.waitingCards.isEmpty)
     }
 
-    func testPracticeAndANewScopeAreSittingsOfTheirOwn() async throws {
+    func testPracticeFromAnEmptyDayCountsACardKeptToday() async throws {
         let keptToday = try card("today", keptAt: now.addingTimeInterval(-60))
         let cards = Cards(items: [keptToday])
-        let session = MobileCardReviewSession(mode: .today(.allNotebooks), backend: cards.backend(now: now))
+        let session = MobileCardReviewSession(mode: .today, backend: cards.backend(now: now))
         await session.open()
         XCTAssertEqual(session.phase, .empty, "a card kept today is not today's")
         XCTAssertEqual(session.practiceCount, 1)
@@ -319,20 +314,14 @@ final class MobileCardReviewSessionTests: XCTestCase {
         answer(session, remembered: false)
         await session.waitForWrites()
         XCTAssertEqual(cards.written.map(\.memoryItemID), [keptToday.id], "practice the learner started counts a card kept today")
-        let practiceKey = try XCTUnwrap(session.sitting?.key)
-
-        session.changeScope(.notebook("p"))
-        try await waitUntil { session.phase != .loading && session.sitting?.key != practiceKey }
-        XCTAssertEqual(session.mode, .today(.notebook("p")))
-        XCTAssertEqual(session.notebookInScope, "p")
-        XCTAssertEqual(cards.deals.last?.mode, .today(.notebook("p")))
+        XCTAssertNil(session.notebookInScope, "today's review is over every notebook")
     }
 
     func testOpenedAsPracticeDealsTheNewCardsTodayLeavesOut() async throws {
         let (due, missed) = try dueCard("due")
         let keptToday = try card("today", keptAt: now.addingTimeInterval(-60))
         let cards = Cards(items: [due, keptToday], attempts: [missed])
-        let session = MobileCardReviewSession(mode: .today(.allNotebooks), opensAsPractice: true, backend: cards.backend(now: now))
+        let session = MobileCardReviewSession(mode: .today, opensAsPractice: true, backend: cards.backend(now: now))
         await session.open()
 
         XCTAssertEqual(session.phase, .reviewing)
@@ -345,10 +334,6 @@ final class MobileCardReviewSessionTests: XCTestCase {
         await session.waitForFollowup()
         XCTAssertEqual(cards.written.map(\.memoryItemID), [keptToday.id], "practice the learner started counts a card kept today")
         XCTAssertTrue(session.waitingCards.isEmpty, "practice deals nothing after it")
-
-        session.changeScope(.notebook("p"))
-        try await waitUntil { cards.deals.count == 2 && session.phase != .loading }
-        XCTAssertEqual(cards.deals.last?.kind, .practice, "a new scope is practised too")
     }
 
     func testANotebooksPracticeWritesOnlyTheAnswersThatCount() async throws {

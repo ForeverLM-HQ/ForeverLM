@@ -211,10 +211,10 @@ struct MobileAudioReviewView: View {
             MobileNotebookSavedChatScreen(sessionID: sessionID, title: title)
         case .memory:
             MobileMemoryScreen { route in path.append(route) }
-        case .cardReview(let scope):
-            MobileCardReviewScreen(mode: .today(scope))
-        case .cardPractice(let scope):
-            MobileCardReviewScreen(mode: .today(scope), opensAsPractice: true)
+        case .cardReview:
+            MobileCardReviewScreen(mode: .today)
+        case .cardPractice:
+            MobileCardReviewScreen(mode: .today, opensAsPractice: true)
         case .notebookPractice(let notebookID):
             MobileCardReviewScreen(mode: .notebookPractice(notebookID: notebookID))
         case .cardsToCheck(let notebookID):

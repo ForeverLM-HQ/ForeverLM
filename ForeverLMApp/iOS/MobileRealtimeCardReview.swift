@@ -2,17 +2,17 @@ import Foundation
 import OSLog
 import os
 
-/// Review by Voice on the iPhone (`RealtimeVoiceCardReview`): today's cards in
-/// the card review's scope, dealt as the card review deals them, put in the
-/// conversation's instructions, and graded by voice.
+/// Review by Voice on the iPhone (`RealtimeVoiceCardReview`): today's cards,
+/// dealt as the card review deals them, put in the conversation's
+/// instructions, and graded by voice.
 enum MobileRealtimeCardReview {
     struct NothingDue: LocalizedError {
         var errorDescription: String? { "No cards are due today." }
     }
 
     @MainActor
-    static func brief(scope: MemoryReviewScope, scopeTitle: String) async throws -> RealtimeVoiceBrief {
-        let cards = MobileRealtimeCardTools(scope: scope)
+    static func brief() async throws -> RealtimeVoiceBrief {
+        let cards = MobileRealtimeCardTools()
         let dealt = await cards.deal(limit: RealtimeVoiceCardReview.cardsInInstructions)
         guard !dealt.cards.isEmpty else { throw NothingDue() }
         return RealtimeVoiceBrief(
@@ -20,7 +20,7 @@ enum MobileRealtimeCardReview {
             instructions: RealtimeVoiceCardReview.instructions(
                 cards: dealt.cards,
                 dueToday: dealt.dueToday,
-                scopeTitle: scope == .allNotebooks ? "all their notebooks" : "the notebook \u{201C}\(scopeTitle)\u{201D}"
+                scopeTitle: "all their notebooks"
             ),
             kickoff: RealtimeVoiceCardReview.kickoff(cardCount: dealt.dueToday),
             toolbox: Toolbox(cards: cards),
@@ -36,7 +36,7 @@ enum MobileRealtimeCardReview {
 
         init(cards: MobileRealtimeCardTools) {
             self.cards = cards
-            self.toCheck = MobileRealtimeToCheckTools(scope: cards.scope)
+            self.toCheck = MobileRealtimeToCheckTools(scope: .allNotebooks)
         }
 
         var toolDefinitions: [[String: Any]] {
@@ -79,7 +79,6 @@ enum MobileRealtimeCardReview {
 final class MobileRealtimeCardTools: @unchecked Sendable {
     private static let logger = Logger(subsystem: "com.foreverlm.mobile", category: "RealtimeCards")
 
-    let scope: MemoryReviewScope
     private let sittingKey = "voice-\(UUID().uuidString.lowercased())"
     /// Each dealt card's prompt by item id, as it is graded.
     private let dealt = OSAllocatedUnfairLock(initialState: [String: String]())
@@ -89,10 +88,6 @@ final class MobileRealtimeCardTools: @unchecked Sendable {
     /// What the learner said to each graded card, by item id, for the saved
     /// chat; the first grade of a card is the one kept, as it is the one written.
     private let answers = OSAllocatedUnfairLock(initialState: [String: RealtimeVoiceAnswerRecord]())
-
-    init(scope: MemoryReviewScope) {
-        self.scope = scope
-    }
 
     /// The graded cards' answers, in the order they were graded.
     func recordedAnswers() -> [RealtimeVoiceAnswerRecord] {
@@ -191,12 +186,12 @@ final class MobileRealtimeCardTools: @unchecked Sendable {
         }
     }
 
-    /// Today's cards in the scope, as the phone's card review deals them
+    /// Today's cards, as the phone's card review deals them
     /// (`MobileCardReviewSession.Backend.live`); `onlyNew` leaves out cards
     /// this conversation already dealt.
     @MainActor
     func deal(limit: Int, onlyNew: Bool = false) async -> (cards: [RealtimeVoiceCardReview.Card], dueToday: Int) {
-        let deal = await MobileCardReviewSession.Backend.live().deal(.today(scope), .today, Date())
+        let deal = await MobileCardReviewSession.Backend.live().deal(.today, .today, Date())
         let already = onlyNew ? Set(dealt.withLock { $0.keys }) : []
         let cards = Array(deal.cards.filter { !already.contains($0.itemID) }.prefix(limit))
         dealt.withLock { prompts in

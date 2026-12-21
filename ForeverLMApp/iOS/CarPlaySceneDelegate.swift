@@ -386,11 +386,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func startCards() {
         Task { @MainActor [weak self] in
             await self?.clearTheAudio()
-            await MobileRealtimeVoice.startCardReview(
-                scope: .allNotebooks,
-                scopeTitle: MobileCardReviewCopy.scopeTitle(.allNotebooks, notebooks: []),
-                inCar: true
-            )
+            await MobileRealtimeVoice.startCardReview(inCar: true)
         }
     }
 

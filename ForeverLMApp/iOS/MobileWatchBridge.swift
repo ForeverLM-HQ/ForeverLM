@@ -95,8 +95,8 @@ final class MobileWatchBridge: NSObject {
         }
     }
 
-    /// Queue the scoped deck for the next time ForeverLM opens on the Watch.
-    func startReview(scope: MemoryReviewScope) async throws {
+    /// Queue today's deck for the next time ForeverLM opens on the Watch.
+    func startReview() async throws {
         guard let session, session.activationState == .activated,
               session.isPaired, session.isWatchAppInstalled else {
             throw WatchReviewError.unavailable
@@ -105,12 +105,7 @@ final class MobileWatchBridge: NSObject {
         isStartingReview = true
         defer { isStartingReview = false }
         pushWork?.cancel()
-        let notebookID: String?
-        switch scope {
-        case .allNotebooks: notebookID = nil
-        case .notebook(let id): notebookID = id
-        }
-        let start = WatchReviewStart(id: UUID(), dayKey: MemoryReviewGoal.dayKey(for: Date()), notebookID: notebookID)
+        let start = WatchReviewStart(id: UUID(), dayKey: MemoryReviewGoal.dayKey(for: Date()))
         let day = await makeDay(reviewStart: start)
         let message = try publish(day, on: session)
         if session.isReachable {
@@ -161,9 +156,8 @@ final class MobileWatchBridge: NSObject {
         }
 
         let start = reviewStart.flatMap { $0.dayKey == dayKey ? $0 : nil }
-        let scope = start?.notebookID.map(MemoryReviewScope.notebook) ?? .allNotebooks
         let key = sittingKey
-        let deal = await MobileCardReviewSession.Backend.live().deal(.today(scope), .today, now)
+        let deal = await MobileCardReviewSession.Backend.live().deal(.today, .today, now)
         let cards = deal.cards.prefix(Self.cardLimit).map { card in
             WatchCard(
                 itemID: card.itemID,

@@ -677,13 +677,13 @@ enum MobileShellRoute: Hashable, Sendable {
     /// grid, and every kept card. What Home's Memory strip opens.
     case memory
     /// Today's card review (docs/memory-design.md, "The card review on the
-    /// iPhone") over every notebook or one: what the Memory screen's Start
+    /// iPhone") over every notebook: what the Memory screen's Start
     /// Review, the widget, Siri, the reminder and `foreverlm://review` open.
-    case cardReview(MemoryReviewScope)
-    /// The scope's new cards that today's review leaves out — kept today, or
+    case cardReview
+    /// The new cards that today's review leaves out — kept today, or
     /// past the day's allowance — as practice the learner started: the
     /// Memory screen's Practice N New Cards (the Mac's `startCardPractice`).
-    case cardPractice(MemoryReviewScope)
+    case cardPractice
     /// A notebook's Practice, from its Studio's Cards row: its kept cards,
     /// due, then new, then not yet due.
     case notebookPractice(notebookID: String)
@@ -718,7 +718,7 @@ enum MobileShellRoute: Hashable, Sendable {
         case .today:
             return []
         case .review:
-            return [.cardReview(.allNotebooks)]
+            return [.cardReview]
         case .notebook(let notebookID):
             guard fromInsideApp else { return [.notebook(notebookID)] }
             if let index = path.lastIndex(of: .notebook(notebookID)) { return Array(path[...index]) }
@@ -742,7 +742,7 @@ enum MobileShellRoute: Hashable, Sendable {
     }
 
     /// The notebook the top of `path` is in: the nearest notebook, or the
-    /// notebook a Reader, a Doc or a card review narrowed to it above it was
+    /// notebook a Reader, a Doc or a card practice above it was
     /// opened in.
     static func notebookInScope(of path: [MobileShellRoute]) -> String? {
         for route in path.reversed() {
@@ -753,8 +753,7 @@ enum MobileShellRoute: Hashable, Sendable {
                 return notebookID
             case .doc(_, let notebookID):
                 return notebookID
-            case .cardReview(.notebook(let notebookID)), .cardPractice(.notebook(let notebookID)), .notebookPractice(let notebookID),
-                 .cardsToCheck(let notebookID):
+            case .notebookPractice(let notebookID), .cardsToCheck(let notebookID):
                 return notebookID
             case .source, .savedChat, .memory, .cardReview, .cardPractice, .course, .notebooks, .library, .toRead, .followUp, .settings, .space, .page:
                 continue

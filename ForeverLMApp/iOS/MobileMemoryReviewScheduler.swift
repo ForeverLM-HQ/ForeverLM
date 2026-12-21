@@ -330,7 +330,7 @@ enum MobileMorningPick {
             .filter(eligible)
         inputs.explainedAt = ((try? await MobileCloudSourceCatalog.sessionProjection()?.explainedSourceDates()) ?? [:])
             .filter { eligible($0.key) }
-        let deal = await MobileCardReviewSession.Backend.live().deal(.today(.allNotebooks), .today, now)
+        let deal = await MobileCardReviewSession.Backend.live().deal(.today, .today, now)
         let dueSources = Set(deal.cards.filter { !$0.isNew }.compactMap(\.sourceID)).filter(eligible)
         inputs.due = dueSources.map { MorningPickRule.DueSource(sourceID: $0, daysOverdue: 0) }
         return MorningPickRule.queue(inputs).filter { $0.sourceIDs.count == 1 }

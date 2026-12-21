@@ -137,7 +137,7 @@ struct MobileMemoryScreen: View {
     }
 
     private func load() async {
-        let read = await vm.cardReviewRead(scope: .allNotebooks)
+        let read = await vm.cardReviewRead()
         let listings = await vm.keptCardListings()
         let held = await vm.cardRecords(itemIDs: listings.map(\.itemID))
         let chats = await vm.memoryReviewChatDays()
@@ -319,7 +319,7 @@ struct MobileMemoryScreen: View {
             VStack(spacing: MobileDesign.Spacing.xSmall) {
                 if let primary {
                     Button {
-                        open(.cardReview(.allNotebooks))
+                        open(.cardReview)
                     } label: {
                         Text(primary)
                             .frame(minWidth: Self.primaryMinWidth)
@@ -329,7 +329,7 @@ struct MobileMemoryScreen: View {
                 }
                 if practices {
                     Button(MobileCardReviewCopy.practiceNewCards(counts.practice)) {
-                        open(.cardPractice(.allNotebooks))
+                        open(.cardPractice)
                     }
                     .buttonStyle(MobileMemoryPillStyle(kind: .quiet, height: MobileDesign.Metrics.minimumTouchTarget))
                     .accessibilityHint("Cards kept today, or past today's new cards, asked now")

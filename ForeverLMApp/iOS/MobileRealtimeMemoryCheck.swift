@@ -43,7 +43,7 @@ enum MobileRealtimeMemoryCheck {
     }
 
     static func brief(now: Date = Date()) async throws -> RealtimeVoiceBrief {
-        let cards = MobileRealtimeCardTools(scope: .allNotebooks)
+        let cards = MobileRealtimeCardTools()
         // Today's review is looked up (or prepared) while the cards are dealt.
         async let lookup = todaysReview(now: now)
         let dealt = await cards.deal(limit: RealtimeVoiceCardReview.cardsInInstructions)
