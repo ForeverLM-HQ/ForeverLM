@@ -132,6 +132,62 @@ struct AnimationRecordTests {
         #expect(PaperService.paperAddress(ofFigurePage: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/") == nil)
     }
 
+    @Test("A PubMed or PubMed Central link is asked about by its id, and the answer's DOI is the paper's")
+    func pubMedLinksNameTheirPaperByDOI() {
+        #expect(PaperService.europePMCQuery(forPubMedAddress: "https://pubmed.ncbi.nlm.nih.gov/41056945/") == "EXT_ID:41056945 AND SRC:MED")
+        #expect(PaperService.europePMCQuery(forPubMedAddress: "https://pmc.ncbi.nlm.nih.gov/articles/PMC11866497/figure/fig4/") == "PMCID:PMC11866497")
+        #expect(PaperService.europePMCQuery(forPubMedAddress: "https://doi.org/10.1016/j.cmet.2025.09.002") == nil)
+        let found = Data(#"{"hitCount":1,"resultList":{"result":[{"pmid":"41056945","doi":"10.1016/j.cmet.2025.09.002"}]}}"#.utf8)
+        #expect(PaperService.registeredDOI(inEuropePMCAnswer: found) == "10.1016/j.cmet.2025.09.002")
+        // A search that finds nothing, or a paper with no DOI on record, is an answer: none.
+        #expect(PaperService.registeredDOI(inEuropePMCAnswer: Data(#"{"hitCount":0,"resultList":{"result":[]}}"#.utf8)) == "")
+        #expect(PaperService.registeredDOI(inEuropePMCAnswer: Data(#"{"resultList":{"result":[{"pmid":"1"}]}}"#.utf8)) == "")
+        // Anything else is no answer, so the id is asked about again.
+        #expect(PaperService.registeredDOI(inEuropePMCAnswer: Data("<html>busy</html>".utf8)) == nil)
+    }
+
+    @Test("A saved card's answer names the web links to sources the library holds, and the sources its page never links")
+    func cardSourceLinkAdvice() {
+        let address = "https://doi.org/10.1016/j.cmet.2025.09.002"
+        var cards = SiteSourceCards.Attachment()
+        cards.cards[address] = SiteSourceCards.Card(
+            sourceID: "src_paper", title: "The energy resistance principle", subtitle: "Paper", kind: "paper", glyph: "P",
+            url: nil, thumbnail: nil, thumbnailURL: nil
+        )
+        cards.addresses = [address]
+        #expect(MCPDataStore.webLinkedSources(in: cards) == [[
+            "address": address,
+            "source_id": "src_paper",
+            "title": "The energy resistance principle",
+            "link": "https://foreverlm.com/open/source/src_paper",
+        ]])
+        // The episode is named in plain words; the paper is linked, by its web address.
+        let page = SiteFile(path: "index.html", data: Data("<p>From the episode. <a href=\"\(address)\">study</a></p>".utf8))
+        #expect(MCPDataStore.sourcesThePageNeverLinks(sourceIDs: ["src_episode", "src_paper"], files: [page], cards: cards) == ["src_episode"])
+        // A link a script builds from its data counts.
+        let scripted = SiteFile(
+            path: "index.html",
+            data: Data(#"<script>const refs=[["Episode","https://foreverlm.com/open/source/src_episode"]]</script>"#.utf8)
+        )
+        #expect(MCPDataStore.sourcesThePageNeverLinks(sourceIDs: ["src_episode"], files: [scripted], cards: SiteSourceCards.Attachment()).isEmpty)
+    }
+
+    @Test("A card's sources are listed once each: the ones it explains, then the others its page links")
+    func cardSourcesListedOnce() {
+        let episode = StudioArticle(url: "https://example.com/episode", title: "Episode", sourceType: .podcast)
+        let paper = StudioArticle(url: "https://doi.org/10.1000/x", title: "Paper", sourceType: .paper)
+        let held = [episode.id: episode, paper.id: paper]
+        let sources = ConceptCardSources.resolved(
+            explained: [episode.id, "gone"],
+            linked: [paper.id, episode.id, paper.id],
+            canonicalID: { $0 },
+            article: { held[$0] }
+        )
+        #expect(sources.explained.map(\.id) == [episode.id])
+        #expect(sources.linked.map(\.id) == [paper.id])
+        #expect(ConceptCardSources.resolved(explained: ["gone"], linked: [], canonicalID: { $0 }, article: { held[$0] }).isEmpty)
+    }
+
     @Test("A link to one of a Nature paper's figures names the paper")
     func natureFigureLinksNameThePaper() {
         #expect(PaperService.extractDOI(from: "https://www.nature.com/articles/s41598-022-13461-1#Fig1") == "10.1038/s41598-022-13461-1")

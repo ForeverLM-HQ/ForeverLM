@@ -710,6 +710,14 @@ extension StudioViewModel {
         if !remaining.isEmpty {
             for (address, id) in await storage.librarySourceIDs(forReferenceURLs: remaining) { matches[address] = id }
         }
+        // A PubMed or PubMed Central link names its paper by an id the
+        // library does not keep, so the paper is asked for by the DOI that
+        // id stands for.
+        for (address, id) in await librarySourceIDs(
+            forPubMedAddresses: addresses.filter { matches[$0] == nil }, teamID: teamID
+        ) {
+            matches[address] = id
+        }
         guard !matches.isEmpty else { return [:] }
         let articles = (await loggedRead("persisted sources") { try await storage.loadPersistedSources(ids: Array(Set(matches.values))) }) ?? []
         let byID = Dictionary(articles.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -729,6 +737,28 @@ extension StudioViewModel {
             cards[address] = card
         }
         return cards
+    }
+
+    /// The library's sources for links written as PubMed or PubMed Central
+    /// addresses, keyed by address: each paper found by the DOI its id stands
+    /// for (`PaperService.registeredDOI(forPubMedAddress:)`), in the team's
+    /// library first and My Library after it. Addresses of any other kind
+    /// are left out without being asked about.
+    func librarySourceIDs(forPubMedAddresses addresses: [String], teamID: String? = nil) async -> [String: String] {
+        var matches: [String: String] = [:]
+        for address in addresses where PaperService.europePMCQuery(forPubMedAddress: address) != nil {
+            guard let doi = await PaperService.registeredDOI(forPubMedAddress: address) else { continue }
+            let doiAddress = "https://doi.org/\(doi)"
+            var id: String?
+            if let teamID {
+                id = await storage.librarySourceIDs(forReferenceURLs: [doiAddress], teamID: teamID)[doiAddress]
+            }
+            if id == nil {
+                id = await storage.librarySourceIDs(forReferenceURLs: [doiAddress])[doiAddress]
+            }
+            if let id { matches[address] = id }
+        }
+        return matches
     }
 
     /// Make the selected source visible in the sidebar list, not just selected.

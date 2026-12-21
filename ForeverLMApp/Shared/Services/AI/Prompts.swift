@@ -250,7 +250,12 @@ enum Prompts {
     link does nothing outside the app. Add figure=3 (or 2b, S1, Extended Data Fig. 1) to open a paper at that \
     figure, outlined; page=N for a PDF page; q=<words> for a passage; t=1:35 for a moment in a video or podcast. \
     For example [Explore the figure in ForeverLM →](https://foreverlm.com/open/source/<source_id>?figure=3). \
-    Pages saved into ForeverLM (save_site, save_animation, Docs) open either form.
+    Pages saved into ForeverLM (save_site, save_animation, Docs) open either form. \
+    A concept card or a site names its sources that way too: wherever its page names the episode, video, book \
+    or paper it is drawn from, or a study it cites, the name is that link, with the source_id from list_sources \
+    or a search; never plain words, and never a PubMed, DOI, publisher, YouTube or podcast address, which opens a \
+    web page instead of the learner's own copy. Import a study the library lacks first (import_paper_from_url), \
+    then link it.
     - A site in the library has an address on this Mac, http://127.0.0.1:<port>/<site_id>/ (save_site's local_url,     and what the site's Copy Link copies), which shows it live from the library in any browser there, the in-app     browser of Codex or ChatGPT included; open_url (https://foreverlm.com/open/site/<site_id>) opens it in ForeverLM.     A concept card's page at that address carries ForeverLM's own caption at its foot (the card's words, its     sources, the cards beside it), which is not part of the card; add ?bare=1 to see the page as stored when     you check your own drawing. Give the learner both after a save. A pasted link of either kind names that site to read_site_file,     replace_site_text and save_site.
     - Every assistant-started ForeverLM operation that can spend money has a $3 default ceiling. Never pass a larger \
     approved_spend_usd unless the learner has seen the estimate or published maximum for this operation and explicitly \

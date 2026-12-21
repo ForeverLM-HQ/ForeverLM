@@ -113,6 +113,9 @@ extension MCPDataStore {
             }
             siteFiles.append(file)
         }
+        // A page the caller wrote in this call, rather than one kept from
+        // before or written here around a lone picture or video.
+        let callerWrotePage = siteFiles.contains { SiteSourceCards.isHTML($0.path) }
         // An update may change only the cards it links to.
         let changesOnlyLinks = existing != nil && rawLinks != nil && !replaceAll
         guard !siteFiles.isEmpty || changesOnlyLinks else {
@@ -285,6 +288,22 @@ extension MCPDataStore {
             }
             message += "Next time import a paper before linking it (import_paper_from_url) and link it as https://foreverlm.com/open/source/<source_id>?figure=N, which opens it at that figure. "
         }
+        // A link to a source the library holds names that source, not its
+        // page on the web (product owner, 2026-12-21: "the links on these
+        // concept cards should actually link to sources within foreverlm").
+        // ForeverLM opens these in Reader all the same; the answer names the
+        // link to write so the card says it wherever it is read.
+        let webLinkedSources = Self.webLinkedSources(in: sourceCards)
+        if !webLinkedSources.isEmpty {
+            let lines = webLinkedSources.map { "\($0["address"] ?? "") is \($0["link"] ?? "")" }
+            message += "It links \(webLinkedSources.count == 1 ? "a source" : "\(webLinkedSources.count) sources") the library holds by web address; write each as its ForeverLM link instead (\(lines.joined(separator: "; "))), with ?figure=N, ?page=N, ?q=<words> or ?t=1:35 for a place in it. "
+        }
+        let unlinkedSources = callerWrotePage
+            ? Self.sourcesThePageNeverLinks(sourceIDs: artifact.sourceIDs, files: siteFiles, cards: sourceCards)
+            : []
+        if !unlinkedSources.isEmpty {
+            message += "The page links none of \(unlinkedSources.count == 1 ? "its source" : "\(unlinkedSources.count) of its sources") (\(unlinkedSources.map { "https://foreverlm.com/open/source/\(StudioEntityLink.encode($0))" }.joined(separator: ", "))): where the page names a source (an episode, a study, a book), make the name a link to it. "
+        }
         if playerPageWritten {
             message += "A page was written around the \(Self.isConceptPicturePath(siteFiles.dropFirst().first?.path ?? "") ? "picture" : "video"). "
         }
@@ -309,6 +328,7 @@ extension MCPDataStore {
         if !sourceCards.unresolved.isEmpty { payload["unresolved_page_links"] = sourceCards.unresolved }
         if !papersToImport.isEmpty { payload["linked_papers_not_in_library"] = papersToImport }
         if let linkedPaperWorkID { payload["linked_papers_work_id"] = linkedPaperWorkID }
+        if !webLinkedSources.isEmpty { payload["library_sources_linked_by_web_address"] = webLinkedSources }
         if let savedLinks {
             payload["links"] = savedLinks.map { link -> [String: Any] in
                 var entry: [String: Any] = ["relation": link.relation.rawValue, "title": link.title ?? ""]
@@ -799,6 +819,38 @@ extension MCPDataStore {
             }
             return descriptor
         }
+    }
+
+    // MARK: Sources a card links
+
+    /// The library sources a card's pages link by their web address, in the
+    /// order the pages link them: the address written, the source it is, and
+    /// the link that names that source wherever the card is read.
+    static func webLinkedSources(in cards: SiteSourceCards.Attachment) -> [[String: String]] {
+        cards.addresses.compactMap { address in
+            guard let card = cards.cards[address] else { return nil }
+            return [
+                "address": address,
+                "source_id": card.sourceID,
+                "title": card.title,
+                "link": "https://foreverlm.com/open/source/\(StudioEntityLink.encode(card.sourceID))",
+            ]
+        }
+    }
+
+    /// The sources a card is about that none of its pages' links name, by
+    /// id or by web address: a card that says "from this episode" in plain
+    /// words and leaves the learner no way to it.
+    /// A source counts as linked when a page's link resolved to it, or when
+    /// its id stands anywhere in the card's own pages and scripts, which
+    /// covers a link a script builds and the web form of a source link.
+    static func sourcesThePageNeverLinks(sourceIDs: [String], files: [SiteFile], cards: SiteSourceCards.Attachment) -> [String] {
+        let linked = Set(cards.cards.values.map(\.sourceID))
+        let text = files
+            .filter { !SiteSourceCards.isGenerated($0.path) && (SiteSourceCards.isHTML($0.path) || $0.path.lowercased().hasSuffix(".js")) }
+            .compactMap { String(data: $0.data, encoding: .utf8) }
+            .joined(separator: "\n")
+        return sourceIDs.filter { !linked.contains($0) && !text.contains($0) }
     }
 
     // MARK: Papers a card links

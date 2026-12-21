@@ -133,7 +133,10 @@ files inline as `files: [{path, content}]`. `index.html` at the root is required
 - **Links stay inside the site.** Relative paths only; nothing above the site's root.
 - **Link the library's own sources** as `foreverlm://source/<source_id>`. The app finds them and draws
   its own banner card with their covers — never draw your own, and never hand-write anything under
-  `foreverlm/`, which is regenerated on every save.
+  `foreverlm/`, which is regenerated on every save. A source the library holds is never named in
+  plain words or linked by its PubMed, DOI, publisher, YouTube or podcast address: that opens a web
+  page instead of the learner's own copy. Import a study the library lacks first
+  (`import_paper_from_url`), then link it by its id.
 - **Point into a source from the prose** with the web form,
   `https://foreverlm.com/open/source/<source_id>`, plus `figure=3` (or `2b`, `S1`) to open a paper at
   that figure outlined, `page=N`, `q=<words>` or `t=1:35`:

@@ -8,6 +8,9 @@ import SwiftUI
 /// Reader, so the list doubles as a way back to what was watched.
 struct ReviewChatSourceBanner: View {
     let source: StudioArticle
+    /// Opens the source where the row's owner wants it (beside a concept
+    /// card, say); nil opens it in the Reader as a chat does.
+    var onOpen: (() -> Void)? = nil
     @Environment(StudioViewModel.self) private var vm
 
     private static let pictureSize = CGSize(width: 112, height: 63)
@@ -60,7 +63,11 @@ struct ReviewChatSourceBanner: View {
 
     var body: some View {
         Button {
-            Task { await vm.openLinkedSourceInReader(source.id) }
+            if let onOpen {
+                onOpen()
+            } else {
+                Task { await vm.openLinkedSourceInReader(source.id) }
+            }
         } label: {
             HStack(spacing: 11) {
                 picture

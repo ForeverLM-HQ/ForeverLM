@@ -1178,6 +1178,57 @@ enum PaperService {
         return String(urlString[range])
     }
 
+    /// What Europe PMC answered for each PubMed or PubMed Central id asked
+    /// about in this run of the app: the paper's DOI, or "" for an id it
+    /// holds no DOI for. An id it could not be asked about is not kept, so
+    /// it is asked again.
+    private static let pubMedDOIs = OSAllocatedUnfairLock(initialState: [String: String]())
+
+    /// The Europe PMC query that names the paper a PubMed or PubMed Central
+    /// address points at; nil for every other address.
+    static func europePMCQuery(forPubMedAddress address: String) -> String? {
+        if let pmid = extractPMID(from: address) { return "EXT_ID:\(pmid) AND SRC:MED" }
+        if let pmcid = extractPMCID(from: address) { return "PMCID:\(pmcid.uppercased())" }
+        return nil
+    }
+
+    /// The DOI of the paper a PubMed or PubMed Central address names. The
+    /// library keeps a paper under its DOI or the address it was saved from,
+    /// never under these ids, so this is how a link written as
+    /// `pubmed.ncbi.nlm.nih.gov/<pmid>/` finds the paper the library holds
+    /// (a concept card whose "Studies" line linked PubMed opened the web
+    /// page for a paper already in the library). Asked of Europe PMC once
+    /// per id; nil for any other address, for an id with no DOI on record,
+    /// and while Europe PMC cannot be reached.
+    static func registeredDOI(forPubMedAddress address: String) async -> String? {
+        guard let query = europePMCQuery(forPubMedAddress: address) else { return nil }
+        if let known = pubMedDOIs.withLock({ $0[query] }) { return known.isEmpty ? nil : known }
+        var components = URLComponents(string: "https://www.ebi.ac.uk/europepmc/webservices/rest/search")
+        components?.queryItems = [
+            URLQueryItem(name: "query", value: query),
+            URLQueryItem(name: "format", value: "json"),
+            URLQueryItem(name: "resultType", value: "lite"),
+            URLQueryItem(name: "pageSize", value: "1"),
+        ]
+        guard let url = components?.url else { return nil }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 10
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode),
+              let doi = registeredDOI(inEuropePMCAnswer: data) else { return nil }
+        pubMedDOIs.withLock { $0[query] = doi }
+        return doi.isEmpty ? nil : doi
+    }
+
+    /// The first result's DOI in a Europe PMC search answer: "" when the
+    /// answer is a search result that names none, nil when it is not a
+    /// search result at all.
+    static func registeredDOI(inEuropePMCAnswer data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let results = (json["resultList"] as? [String: Any])?["result"] as? [[String: Any]] else { return nil }
+        return (results.first?["doi"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
     // MARK: - Paper Title Extraction
 
     /// Try to extract a paper title from the raw HTML of a journal landing page.

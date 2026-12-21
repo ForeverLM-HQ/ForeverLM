@@ -1,6 +1,6 @@
 ---
 name: foreverlm-daily-explainers
-description: Make the day's concept cards (one idea as one picture) for what came into ForeverLM since yesterday, on this client's own model, and save them to the library, learning from the learner's thumbs and notes. Use it on a daily schedule, or when the user asks for concept cards or visual explainers of their new sources, of what they added yesterday, or for their morning explainers; when they ask to draw the cards in their Concept image prompts Doc; and when they ask you to take, do or pick up their concept card requests (changes they left in ForeverLM while offline).
+description: Make the day's concept cards (one idea as one picture) for what came into ForeverLM since yesterday, on this client's own model, and save them to the library, each linking the real ForeverLM sources it names, learning from the learner's thumbs and notes. Use it on a daily schedule, or when the user asks for concept cards or visual explainers of their new sources, of what they added yesterday, or for their morning explainers; when they ask to draw the cards in their Concept image prompts Doc; and when they ask you to take, do or pick up their concept card requests (changes they left in ForeverLM while offline).
 ---
 
 # Daily concept cards
@@ -39,6 +39,8 @@ back to the next run, which keeps the learner's taste up to date.
    save it with `save_animation`, its `description` and its `quiz_intro`, as the instructions say. Save a
    source's cards in the order they explain it: that is the order Concepts lists and reviews them in.
    Never call ForeverLM's paid generation tools for this.
+   Wherever a card's page names a source, link the real ForeverLM source (see "Sources are links
+   into ForeverLM" below), and fix what `save_animation`'s result says is linked wrongly.
    Link the cards whose ideas work together with `save_animation`'s `links` (builds on, leads to,
    works with, close-up of), to each other and to earlier cards `list_animations` lists, so the
    learner can walk from card to card.
@@ -49,6 +51,35 @@ back to the next run, which keeps the learner's taste up to date.
 Give every part of a card that carries meaning its own `id`, and show a control's state in the
 markup (`aria-selected`, `aria-pressed`, real inputs), so a part can be pointed at and changed alone
 and the card can come back where the learner left it.
+
+## Sources are links into ForeverLM
+
+A concept card's links open the learner's own copy of the source in ForeverLM, never a web page.
+This holds for every card, whoever asks for it and on whatever client: the daily run, a card made
+in a chat, a card from the prompt bank, a change to an old card.
+
+- Pass the card's sources as `sources`, by `source_id`. ForeverLM lists them with the card.
+- Wherever the page itself names a source (the episode, video, book or paper the card is drawn
+  from, a "Studies" or "Sources" line, a study it cites), make that name a link:
+  `<a href="https://foreverlm.com/open/source/<source_id>">The energy resistance principle (2025)</a>`.
+  Take the id from `list_sources`, `search_sources_keyword` or `search_sources_semantic`; never
+  guess one.
+- Open it at the place the card is about when there is one: `?figure=3` (or `2b`, `S1`),
+  `?page=12`, `?q=<a few words of the passage>`, `?t=1:35` for a moment in a video or podcast.
+- Never write a source's name as plain words with no link, and never link PubMed, a DOI, a
+  publisher's page, YouTube or a podcast page, even when the library holds that source: the
+  learner then lands on the web instead of in their library. No `target="_blank"`.
+- A study the library does not hold yet: import it first with `import_paper_from_url` (it answers
+  with the id the library has or gives it), then link it the same way. Say so if the import fails
+  instead of leaving a web link behind.
+- A link built by a script counts too: put the ForeverLM link in the data the script reads.
+- After every `save_animation`, read its result. `library_sources_linked_by_web_address` lists each
+  web link to a source the library holds, with the link to write instead, and the message says when
+  the page links none of the card's sources. Fix both with `edit_site_file` before moving on.
+
+In ForeverLM the link opens the source in Reader beside the card, shows the source's library card
+when the pointer rests on it, and is drawn as that card when it stands alone in its `p`, `li` or
+`div`. Do not draw source cards of your own.
 
 ## Cards from the learner's prompt bank
 

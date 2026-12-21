@@ -510,6 +510,137 @@ struct ConceptPointLine: View {
     }
 }
 
+// MARK: - A card's sources, shown
+
+/// **Sources**, in the row at a concept card's foot: how many library sources
+/// the card stands on, and a popover that shows each as the library's own
+/// row (its picture, its title, who it is by and what kind it is), one click
+/// from the Reader beside the card (product owner, 2026-12-21: "for all
+/// concept cards there is a nice visualization of what the links are to
+/// those sources; idk maybe it can be some popup thing"). First the sources
+/// the card explains, then any other library source its page links: a paper
+/// under "Studies", say. Nothing is drawn for a card with neither.
+struct ConceptSourcesButton: View {
+    @Environment(StudioViewModel.self) private var vm
+    let card: ArtifactRecord
+    /// The library sources the card's page links (`LinkedDocBridge.linkedSourceIDs`).
+    var linkedSourceIDs: [String] = []
+    /// Opens a source beside the card.
+    let open: (String) -> Void
+
+    @State private var isOpen = false
+
+    var body: some View {
+        let sources = ConceptCardSources.resolved(
+            explained: card.sourceIDs,
+            linked: linkedSourceIDs,
+            canonicalID: { vm.canonicalSourceID($0) },
+            article: { vm.articlesById[$0] }
+        )
+        if !sources.isEmpty {
+            let count = sources.explained.count + sources.linked.count
+            Button {
+                isOpen = true
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "book")
+                    Text("\(count)")
+                        .monospacedDigit()
+                }
+                .zoomedSystemFont(size: ConceptControl.glyph, weight: .medium)
+                .foregroundStyle(isOpen ? Color.primary : Color.secondary)
+                .padding(.horizontal, 7)
+                .frame(minWidth: ConceptControl.side, minHeight: ConceptControl.side)
+            }
+            .buttonStyle(ConceptControl.wash)
+            .help(count == 1 ? "The source this card stands on" : "The \(count) sources this card stands on")
+            .accessibilityLabel(count == 1 ? "Sources, 1" : "Sources, \(count)")
+            .accessibilityIdentifier("space.concepts.viewer.sources")
+            .popover(isPresented: $isOpen, arrowEdge: .top) {
+                ConceptSourcesPanel(sources: sources) { sourceID in
+                    isOpen = false
+                    open(sourceID)
+                }
+            }
+        }
+    }
+}
+
+/// The library sources a concept card stands on, in two runs: the ones it
+/// was saved as explaining, and the others its page links.
+struct ConceptCardSources {
+    var explained: [StudioArticle] = []
+    var linked: [StudioArticle] = []
+
+    var isEmpty: Bool { explained.isEmpty && linked.isEmpty }
+
+    /// Each source once, under the id the library keeps it by, in the order
+    /// the card names them; a source the card explains is not listed again
+    /// as linked, and one the library no longer holds is left out.
+    static func resolved(
+        explained: [String],
+        linked: [String],
+        canonicalID: (String) -> String,
+        article: (String) -> StudioArticle?
+    ) -> ConceptCardSources {
+        var seen = Set<String>()
+        func articles(_ ids: [String]) -> [StudioArticle] {
+            ids.compactMap { id in
+                let canonical = canonicalID(id)
+                guard !seen.contains(canonical), let found = article(canonical) else { return nil }
+                seen.insert(canonical)
+                return found
+            }
+        }
+        let explainedArticles = articles(explained)
+        return ConceptCardSources(explained: explainedArticles, linked: articles(linked))
+    }
+}
+
+/// The popover: the sources as the rows a chat lists sources with
+/// (`ReviewChatSourceBanner`), under a quiet line saying how the card stands
+/// to them.
+private struct ConceptSourcesPanel: View {
+    let sources: ConceptCardSources
+    let open: (String) -> Void
+
+    private var count: Int { sources.explained.count + sources.linked.count }
+
+    var body: some View {
+        // A handful of rows stand as they are; a long run scrolls.
+        if count > 5 {
+            ScrollView { rows }
+                .frame(width: 400, height: 420)
+        } else {
+            rows
+                .frame(width: 400)
+        }
+    }
+
+    private var rows: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            run(sources.explained.count == 1 ? "This card explains" : "This card explains these", sources.explained)
+            run("Also linked in the card", sources.linked)
+        }
+        .padding(12)
+        .accessibilityIdentifier("space.concepts.viewer.sources.panel")
+    }
+
+    @ViewBuilder
+    private func run(_ heading: String, _ articles: [StudioArticle]) -> some View {
+        if !articles.isEmpty {
+            Text(heading)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 4)
+                .padding(.top, 2)
+            ForEach(articles, id: \.id) { article in
+                ReviewChatSourceBanner(source: article, onOpen: { open(article.id) })
+            }
+        }
+    }
+}
+
 // MARK: - A source's cards as pictures
 
 /// The cards about one source as small pictures under the open card, in the
@@ -683,8 +814,8 @@ extension View {
 /// hidden away somewhere", then "see how the codex app would do it"). At rest
 /// the only chrome is where the card stands, small, at the pane's foot; under
 /// the pointer that becomes one row: the arrows, the thumbs, Circle, Request,
-/// Move to Trash, and ⋯ for everything else (which cards are walked, the
-/// card's sources and links, and its own menu). The page is the one an open
+/// Sources, Move to Trash, and ⋯ for everything else (which cards are walked,
+/// the card's links to other cards, and its own menu). The page is the one an open
 /// card has (`LinkedDocView`), so Circle, Request and the thumbs work here as
 /// they do there.
 struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
@@ -749,6 +880,7 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
             bridge.isCircling = false
             bridge.isPickingElement = false
             bridge.conceptNeighbours = []
+            bridge.linkedSourceIDs = []
         }
     }
 
@@ -831,6 +963,7 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
             ExplainerRatingButtons(artifact: card, boxSide: ConceptControl.side)
             circleButton
             ConceptRequestButton(cardID: card.id, style: .icon)
+            ConceptSourcesButton(card: card, linkedSourceIDs: bridge.linkedSourceIDs) { openSource($0) }
             if let trash {
                 iconButton(
                     "trash",
@@ -899,14 +1032,6 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     private var moreMenu: some View {
         Menu {
             listMenu()
-            let sources = vm.conceptSources(of: card)
-            if !sources.isEmpty {
-                Section("This Card\u{2019}s Sources") {
-                    ForEach(sources) { source in
-                        Button(source.title, systemImage: "book") { openSource(source.id) }
-                    }
-                }
-            }
             if !bridge.conceptNeighbours.isEmpty {
                 Section("Linked Cards") {
                     ForEach(bridge.conceptNeighbours) { neighbour in

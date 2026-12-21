@@ -24,6 +24,14 @@ final class LinkedDocBridge {
     /// view that lists them itself in place of the strip under the card
     /// (`ConceptViewer`).
     var conceptNeighbours: [ConceptNeighbour] = []
+    /// The library sources the page links, by id, in the order it named
+    /// them: by a source link, or by a web address the library answered to.
+    /// `ConceptViewer` shows them with the sources the card is about.
+    var linkedSourceIDs: [String] = []
+
+    func noteLinkedSource(_ id: String) {
+        if !linkedSourceIDs.contains(id) { linkedSourceIDs.append(id) }
+    }
 }
 
 /// The Docs pane's page for a linked doc — a Google Doc, a Claude artifact or
@@ -306,6 +314,7 @@ struct LinkedDocView: View {
                         guard let article = await vm.persistedArticle(forLinkToken: token) else {
                             return nil
                         }
+                        bridge.noteLinkedSource(article.id)
                         return await ChatSourceCard.resolved(
                             article: article,
                             collectionTitle: vm.sourceGroupTitle(for: article)
@@ -316,10 +325,14 @@ struct LinkedDocView: View {
                     // library holds opens Reader here and is drawn as the card
                     // when it stands alone; the rest stay the links they are.
                     sourceCardsForWebAddresses: { addresses in
-                        await vm.sourceCards(
+                        let cards = await vm.sourceCards(
                             forWebAddresses: addresses,
                             teamID: vm.referenceLibraryTeamID(for: artifact)
                         )
+                        for address in addresses {
+                            if let card = cards[address] { bridge.noteLinkedSource(card.sourceID) }
+                        }
+                        return cards
                     },
                     // A walkthrough step that shows this animation pins the
                     // page to the step (walkthrough-design.md, "Animations
@@ -1254,7 +1267,13 @@ struct LinkedDocWebView: NSViewRepresentable {
         anchor.style.setProperty('background', 'transparent', 'important');
         anchor.style.setProperty('color', 'inherit', 'important');
         anchor.style.setProperty('text-decoration', 'none', 'important');
+        anchor.replaceChildren(cardHost(card, ''));
+      }
 
+      // The library's card for a source: its picture, its title and a line
+      // about it. `extraStyle` is added for the card that floats over the
+      // page (`showPreview`).
+      function cardHost(card, extraStyle) {
         var host = document.createElement('span');
         host.style.display = 'block';
         host.style.minWidth = '0';
@@ -1262,7 +1281,7 @@ struct LinkedDocWebView: NSViewRepresentable {
         var style = document.createElement('style');
         style.textContent = `
     \(SiteSourceCards.cardStyle)
-        `;
+        ` + extraStyle;
         var body = document.createElement('span');
         body.className = 'card';
         var thumb = document.createElement('span');
@@ -1300,8 +1319,79 @@ struct LinkedDocWebView: NSViewRepresentable {
         arrow.textContent = '›';
         body.append(thumb, copy, arrow);
         root.append(style, body);
-        anchor.replaceChildren(host);
+        return host;
       }
+
+      // A link to a library source that is not drawn as the card shows the
+      // card while the pointer rests on it: what the link opens, before it
+      // is clicked. The card floats over the page and takes no clicks, and
+      // it is drawn on the system's own surface so it reads on any page.
+      var preview = null;
+      var previewAnchor = null;
+      var previewTimer = null;
+      var previewStyle = `
+      :host { color-scheme:light dark; color:CanvasText; }
+      .card { background:Canvas; box-shadow:0 8px 28px rgba(0,0,0,.22), 0 1px 3px rgba(0,0,0,.12); }
+      .card:hover { background:Canvas; }
+      .arrow { display:none; }
+      `;
+
+      function previewCard(anchor) {
+        if (!anchor || !anchor.dataset || anchor.dataset.foreverlmSourceCardID) { return null; }
+        var link = sourceLink(anchor);
+        if (link) { return cards.get(link.token) || null; }
+        var address = webAddress(anchor);
+        return address ? (webCards.get(address) || null) : null;
+      }
+
+      function hidePreview() {
+        if (previewTimer) { clearTimeout(previewTimer); previewTimer = null; }
+        if (preview) { preview.remove(); preview = null; }
+        previewAnchor = null;
+      }
+
+      function showPreview(anchor, card) {
+        if (!anchor.isConnected) { return; }
+        preview = cardHost(card, previewStyle);
+        preview.setAttribute('data-foreverlm-source-preview', '');
+        preview.setAttribute('aria-hidden', 'true');
+        preview.style.position = 'fixed';
+        preview.style.zIndex = '2147483646';
+        preview.style.width = '320px';
+        preview.style.maxWidth = 'calc(100vw - 16px)';
+        preview.style.pointerEvents = 'none';
+        preview.style.left = '0';
+        preview.style.top = '0';
+        (document.body || document.documentElement).append(preview);
+        var at = anchor.getBoundingClientRect();
+        var size = preview.getBoundingClientRect();
+        var left = Math.max(8, Math.min(at.left, window.innerWidth - size.width - 8));
+        var top = at.top - size.height - 8;
+        if (top < 8) { top = at.bottom + 8; }
+        preview.style.left = left + 'px';
+        preview.style.top = top + 'px';
+      }
+
+      document.addEventListener('mouseover', function (event) {
+        var anchor = event.target && event.target.closest ? event.target.closest('a[href]') : null;
+        if (anchor === previewAnchor) { return; }
+        hidePreview();
+        var card = previewCard(anchor);
+        if (!card) { return; }
+        previewAnchor = anchor;
+        previewTimer = setTimeout(function () {
+          previewTimer = null;
+          showPreview(anchor, card);
+        }, 220);
+      }, true);
+      document.addEventListener('mouseout', function (event) {
+        if (!previewAnchor) { return; }
+        var to = event.relatedTarget;
+        if (to && previewAnchor.contains(to)) { return; }
+        hidePreview();
+      }, true);
+      window.addEventListener('scroll', hidePreview, true);
+      window.addEventListener('blur', hidePreview);
 
       function scan() {
         scheduled = false;
@@ -1324,7 +1414,6 @@ struct LinkedDocWebView: NSViewRepresentable {
           var webCard = webCards.get(address);
           if (webCard) {
             anchor.dataset.foreverlmWebSourceID = webCard.sourceID;
-            if (!anchor.hasAttribute('title')) { anchor.setAttribute('title', webCard.title + ' — in your library'); }
             decorate(anchor, webCard, true);
           }
           if (!requestedWeb.has(address)) {
@@ -1373,6 +1462,7 @@ struct LinkedDocWebView: NSViewRepresentable {
         }
         event.preventDefault();
         event.stopPropagation();
+        hidePreview();
         try { window.webkit.messageHandlers.\(sourceOpenMessageName).postMessage(href); } catch (_) {}
       }, true);
 
