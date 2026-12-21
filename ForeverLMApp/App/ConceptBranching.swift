@@ -1616,13 +1616,16 @@ final class ConceptSetStore {
 }
 
 /// A set's heading over its cards in Concepts: its name and how many cards
-/// it shows. The right-click, and the ⋯ under the pointer, go through the
-/// set one card at a time, rename it, move it among the sets or delete it;
-/// the cards stay. The run of cards in no set has a heading and no actions.
+/// it shows. Click the name to rename the set where it stands: Return, or a
+/// click on another name, keeps what was typed and Escape the old name. The
+/// right-click, and the ⋯ under the pointer, go through the set one card at
+/// a time, rename it, move it among the sets or delete it; the cards stay.
+/// The run of cards in no set has a heading and no actions.
 struct ConceptSetHeading: View {
     struct Actions {
         let goThrough: () -> Void
-        let rename: () -> Void
+        /// Keeps the name typed over the heading.
+        let rename: (String) -> Void
         /// Nil for the first set.
         let moveEarlier: (() -> Void)?
         /// Nil for the last.
@@ -1634,19 +1637,24 @@ struct ConceptSetHeading: View {
     let count: Int
     var actions: Actions?
     @State private var isHovering = false
+    @State private var isHoveringName = false
+    @State private var isRenaming = false
+    @State private var draft = ""
+    @FocusState private var nameFocused: Bool
 
     var body: some View {
         HStack(spacing: 6) {
-            Text(title)
-                .zoomedSystemFont(size: 13, weight: .semibold)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            Text("\(count)")
-                .zoomedSystemFont(size: 12)
-                .monospacedDigit()
-                .foregroundStyle(.tertiary)
+            if isRenaming {
+                nameField
+            } else {
+                name
+                Text("\(count)")
+                    .zoomedSystemFont(size: 12)
+                    .monospacedDigit()
+                    .foregroundStyle(.tertiary)
+            }
             Spacer(minLength: 0)
-            if let actions {
+            if let actions, !isRenaming {
                 SwiftUI.Menu {
                     menuItems(actions)
                 } label: {
@@ -1680,11 +1688,78 @@ struct ConceptSetHeading: View {
         .accessibilityIdentifier("space.concepts.setHeading")
     }
 
+    /// The name at rest. A set's name washes under the pointer and takes a
+    /// click as "rename this".
+    @ViewBuilder
+    private var name: some View {
+        let label = Text(title)
+            .zoomedSystemFont(size: 13, weight: .semibold)
+            .lineLimit(1)
+            .truncationMode(.tail)
+        if actions != nil {
+            label
+                .background(nameWash(opacity: isHoveringName ? 0.07 : 0))
+                .contentShape(Rectangle())
+                .onHover { isHoveringName = $0 }
+                .onTapGesture { beginRename() }
+                .help("Click to rename")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityHint("Renames the set")
+                .accessibilityIdentifier("space.concepts.setHeading.name")
+        } else {
+            label
+        }
+    }
+
+    /// The name while it is typed over, in the heading's own type and place.
+    private var nameField: some View {
+        TextField("Set name", text: $draft)
+            .textFieldStyle(.plain)
+            .zoomedSystemFont(size: 13, weight: .semibold)
+            .focused($nameFocused)
+            .background(nameWash(opacity: 0.07))
+            .onSubmit { commitRename() }
+            .onExitCommand { isRenaming = false }
+            .onChange(of: nameFocused) { _, focused in
+                if !focused { commitRename() }
+            }
+            // A click on a card takes the heading away with the grid: what
+            // was typed is kept, as it is by a click on another name.
+            .onDisappear { commitRename() }
+            .accessibilityLabel("Set name")
+            .accessibilityIdentifier("space.concepts.setHeading.nameField")
+    }
+
+    /// A faint plate behind the name, drawn outside its bounds so the name
+    /// does not move when it shows.
+    private func nameWash(opacity: Double) -> some View {
+        RoundedRectangle(cornerRadius: 5, style: .continuous)
+            .fill(Color.primary.opacity(opacity))
+            .padding(.horizontal, -5)
+            .padding(.vertical, -3)
+    }
+
+    private func beginRename() {
+        guard actions != nil else { return }
+        draft = title
+        isHoveringName = false
+        isRenaming = true
+        nameFocused = true
+    }
+
+    private func commitRename() {
+        guard isRenaming else { return }
+        isRenaming = false
+        let name = ConceptSets.cleanName(draft)
+        guard !name.isEmpty, name != title else { return }
+        actions?.rename(name)
+    }
+
     @ViewBuilder
     private func menuItems(_ actions: Actions) -> some View {
         Button("Go Through One by One", systemImage: "rectangle", action: actions.goThrough)
         Divider()
-        Button("Rename Set…", systemImage: "pencil", action: actions.rename)
+        Button("Rename", systemImage: "pencil") { beginRename() }
         if let moveEarlier = actions.moveEarlier {
             Button("Move Earlier", systemImage: "arrow.up", action: moveEarlier)
         }
@@ -1730,40 +1805,13 @@ struct ConceptSetMenuItems: View {
     }
 }
 
-/// A set's name, asked for: a new set (holding the cards it was asked for
-/// on), or another name for one.
+/// A new set's name, asked for, with the cards the set will hold. A set
+/// that exists is renamed on its heading (`ConceptSetHeading`).
 struct ConceptSetNameRequest: Identifiable, Equatable {
-    enum Purpose: Equatable {
-        case create(adding: [String])
-        case rename(ConceptSet)
-    }
-
     let id = UUID()
-    let purpose: Purpose
+    let cardIDs: [String]
 
-    static func create(adding cardIDs: [String]) -> ConceptSetNameRequest { .init(purpose: .create(adding: cardIDs)) }
-    static func rename(_ set: ConceptSet) -> ConceptSetNameRequest { .init(purpose: .rename(set)) }
-
-    var title: String {
-        switch purpose {
-        case .create: return "New Set"
-        case .rename: return "Rename Set"
-        }
-    }
-
-    var confirmTitle: String {
-        switch purpose {
-        case .create: return "Create"
-        case .rename: return "Rename"
-        }
-    }
-
-    var initialName: String {
-        switch purpose {
-        case .create: return ""
-        case .rename(let set): return set.name
-        }
-    }
+    static func create(adding cardIDs: [String]) -> ConceptSetNameRequest { .init(cardIDs: cardIDs) }
 }
 
 private struct ConceptSetNamePrompt: ViewModifier {
@@ -1773,7 +1821,7 @@ private struct ConceptSetNamePrompt: ViewModifier {
     func body(content: Content) -> some View {
         content
             .alert(
-                request?.title ?? "",
+                "New Set",
                 isPresented: Binding(
                     get: { request != nil },
                     set: { if !$0 { request = nil } }
@@ -1782,27 +1830,20 @@ private struct ConceptSetNamePrompt: ViewModifier {
             ) { request in
                 TextField("Name", text: $draft)
                 Button("Cancel", role: .cancel) {}
-                Button(request.confirmTitle) { commit(request) }
-                    .disabled(ConceptSets.cleanName(draft).isEmpty)
+                Button("Create") {
+                    ConceptSetStore.shared.create(named: draft, adding: request.cardIDs)
+                    draft = ""
+                }
+                .disabled(ConceptSets.cleanName(draft).isEmpty)
             }
             .onChange(of: request?.id) { _, _ in
-                draft = request?.initialName ?? ""
+                draft = ""
             }
-    }
-
-    private func commit(_ request: ConceptSetNameRequest) {
-        defer { draft = "" }
-        switch request.purpose {
-        case .create(let cardIDs):
-            ConceptSetStore.shared.create(named: draft, adding: cardIDs)
-        case .rename(let set):
-            ConceptSetStore.shared.rename(set.id, to: draft)
-        }
     }
 }
 
 extension View {
-    /// Asks for a set's name while `request` is set.
+    /// Asks for a new set's name while `request` is set.
     func conceptSetNamePrompt(_ request: Binding<ConceptSetNameRequest?>) -> some View {
         modifier(ConceptSetNamePrompt(request: request))
     }

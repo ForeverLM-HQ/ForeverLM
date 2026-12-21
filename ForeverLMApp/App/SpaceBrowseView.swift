@@ -1058,7 +1058,7 @@ struct SpaceBrowseView: View {
                 count: section.items.count,
                 actions: ConceptSetHeading.Actions(
                     goThrough: { conceptCardID = section.items.first?.id },
-                    rename: { conceptSetNameRequest = .rename(set) },
+                    rename: { ConceptSetStore.shared.rename(set.id, to: $0) },
                     moveEarlier: sets.first?.id == set.id ? nil : { ConceptSetStore.shared.move(set.id, by: -1) },
                     moveLater: sets.last?.id == set.id ? nil : { ConceptSetStore.shared.move(set.id, by: 1) },
                     delete: {
