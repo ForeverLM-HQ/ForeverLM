@@ -74,6 +74,8 @@ const openWorld = new Set([
   "generate_source_audio",
   // Saving a card can fetch linked papers missing from the library.
   "save_animation",
+  // Writes a walkthrough through the learner's configured model.
+  "generate_walkthrough",
   "add_source",
   "recheck_paywalled_papers",
   "download_meeting_recording",
@@ -253,6 +255,13 @@ const destructive = new Set([
   "save_concept_set",
   // Free-text quiz and explainer preferences can be overwritten or cleared.
   "set_memory_review_settings",
+  // Replaces an ordered backup list, a saved settings value or the chosen
+  // image reference. Clearing the image leaves the underlying file alone.
+  "set_ai_task_settings",
+  "set_app_setting",
+  "set_meeting_folder_image",
+  // Can remove notebook and space links or move the canvas to Trash.
+  "update_canvas",
   // A new list takes ideas out of their previous lists.
   "create_space_list",
   // A scheduled source moves, replacing its previous placement.

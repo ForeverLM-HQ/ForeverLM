@@ -867,6 +867,17 @@ final class MCPToolRegistry: @unchecked Sendable {
         // Starting a card over retires it and restarts its schedule, and a
         // retired card is never asked again.
         "update_card",
+        // Replacing links, order or membership also accepts an empty list.
+        "set_card_details", "reorder_concept_cards", "save_concept_set",
+        // The old date or list membership is replaced when moving an item.
+        "assign_sources_to_day", "create_space_list",
+        // Can remove filing links or move a canvas to Trash.
+        "update_canvas",
+        // Can overwrite or clear saved preferences, including free text,
+        // ordered choices and a folder's image reference.
+        "set_memory_review_settings", "set_ai_task_settings", "set_app_setting", "set_meeting_folder_image",
+        // These can replace the existing card or walkthrough.
+        "save_animation", "generate_walkthrough",
         "delete_notebook",
         "update_course",
         "delete_course",
@@ -910,6 +921,8 @@ final class MCPToolRegistry: @unchecked Sendable {
     ]
 
     private static let openWorldToolNames: Set<String> = [
+        // Saving a card can import a linked paper from the web.
+        "save_animation",
         "create_x_post",
         // Read live from the learner's Slack workspace through the gateway.
         "list_slack_channels",

@@ -68,9 +68,9 @@ struct MCPMeetingFolderImageTests {
 
         let annotations = MCPToolRegistry.annotations(for: "set_meeting_folder_image")
         #expect(annotations["readOnlyHint"] as? Bool == false)
-        // Clearing a picture restores the default icon; nothing of the learner's
-        // is thrown away, so this is not a destructive call.
-        #expect(annotations["destructiveHint"] as? Bool == false)
+        // Clearing the image loses the learner's saved reference, even
+        // though the original image file stays in place.
+        #expect(annotations["destructiveHint"] as? Bool == true)
         // Storing an address is not fetching from it.
         #expect(annotations["openWorldHint"] as? Bool == false)
 

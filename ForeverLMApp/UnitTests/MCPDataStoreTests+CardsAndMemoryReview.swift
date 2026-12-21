@@ -514,6 +514,11 @@ extension MCPDataStoreTests {
         #expect(MCPToolRegistry.annotations(for: "record_card_result")["readOnlyHint"] as? Bool == false)
         #expect(MCPToolRegistry.annotations(for: "record_card_result")["destructiveHint"] as? Bool == false)
         #expect(MCPToolRegistry.annotations(for: "update_card")["destructiveHint"] as? Bool == true)
+        for name in ["set_card_details", "save_concept_set", "reorder_concept_cards", "save_animation"] {
+            #expect(names.contains(name))
+            #expect(MCPToolRegistry.annotations(for: name)["destructiveHint"] as? Bool == true)
+        }
+        #expect(MCPToolRegistry.annotations(for: "save_animation")["openWorldHint"] as? Bool == true)
         #expect(!MCPToolRegistry.paidWorkToolNames.contains("record_card_result"), "an answer costs nothing")
         let recordSchema = registry.tools.first { $0.name == "record_card_result" }?.inputSchema
         #expect(recordSchema?["required"] as? [String] == ["remembered"])
