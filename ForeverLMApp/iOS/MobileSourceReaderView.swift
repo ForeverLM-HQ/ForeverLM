@@ -605,9 +605,9 @@ struct MobileSourceReaderView: View {
             // In a book: every chapter's audio in one go, from the chapter
             // being read, with one price question for the book.
             if let bookID = readingBookID {
-                if audio.audiobookGeneration?.bookID == bookID {
+                if audio.audiobookGeneration(bookID: bookID) != nil {
                     Button {
-                        audio.stopAudiobookGeneration()
+                        audio.stopAudiobookGeneration(bookID: bookID)
                     } label: {
                         Label("Stop Generating Audiobook", systemImage: "stop.circle")
                     }
@@ -682,9 +682,11 @@ struct MobileSourceReaderView: View {
         (isListenRequestStarting || isPreparingAudio) && audio.currentItem?.id != readingSource.id
     }
 
+    /// A chapter its audiobook is making is reported by the audiobook's own
+    /// line; the Listen button still shows how far it is.
     private var showsAudioPreparationFeedback: Bool {
         (isListenRequestStarting && audio.currentItem?.id != readingSource.id)
-            || isPreparingAudio
+            || (isPreparingAudio && !audio.isGeneratingForAudiobook(sourceID: readingSource.id))
             || isDownloadingAudio
     }
 

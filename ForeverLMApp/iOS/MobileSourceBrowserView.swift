@@ -216,9 +216,22 @@ struct MobileCompactPlaybackBar: View {
             }
 
             // A whole book being generated runs for a long while and is paid
-            // for, so how far it is, and its Stop, stay in reach on every screen.
-            if let audiobook = vm.audiobookGeneration {
-                MobileAudiobookProgressLine(run: audiobook, showsBookTitle: true)
+            // for, so how far it is, and its Stop, stay in reach on every
+            // screen, in one box however many books there are, until the
+            // learner puts it away.
+            let audiobooks = vm.audiobookGenerations
+            if audiobooks.contains(where: { !$0.isHidden }) {
+                Group {
+                    if audiobooks.count == 1, let audiobook = audiobooks.first {
+                        MobileAudiobookProgressLine(
+                            run: audiobook,
+                            showsBookTitle: true,
+                            onHide: { vm.hideAudiobookProgress() }
+                        )
+                    } else {
+                        MobileAudiobooksSummaryLine(runs: audiobooks)
+                    }
+                }
                     .padding(.horizontal, MobileDesign.Spacing.large)
                     .padding(.vertical, MobileDesign.Spacing.small)
                     .mobileFloatingSurface(cornerRadius: MobileDesign.Radius.card)
@@ -1893,7 +1906,7 @@ struct MobileAudiobookSection: View {
 
     var body: some View {
         let coverage = vm.audiobookCoverage(bookID: bookID)
-        let run = vm.audiobookGeneration.flatMap { $0.bookID == bookID ? $0 : nil }
+        let run = vm.audiobookGeneration(bookID: bookID)
         if coverage.total > 0 {
             Section {
                 MobileBookPlayButton(bookID: bookID)
@@ -1940,6 +1953,8 @@ struct MobileAudiobookProgressLine: View {
     /// On the shell's bar the line has to say which book; under the book's
     /// own title it does not.
     let showsBookTitle: Bool
+    /// Puts the line away while the book goes on, where it floats over a screen.
+    var onHide: (() -> Void)? = nil
 
     @EnvironmentObject private var vm: MobileAudioReviewViewModel
     @ObservedObject private var speech = ArticleSpeechPreferences.shared
@@ -1949,8 +1964,7 @@ struct MobileAudiobookProgressLine: View {
     /// making it.
     private var chapterProgress: MobileTextToSpeechGenerationProgress? {
         guard let id = run.currentChapterID else { return nil }
-        return vm.backgroundTextToSpeechGenerationProgress[id]
-            ?? (vm.textToSpeechPreparingSourceID == id ? vm.textToSpeechGenerationProgress : nil)
+        return vm.textToSpeechGenerationProgress(sourceID: id)
     }
 
     private var detailLine: String? {
@@ -1961,16 +1975,7 @@ struct MobileAudiobookProgressLine: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            ZStack {
-                Circle()
-                    .stroke(Color.secondary.opacity(0.2), lineWidth: 2)
-                Circle()
-                    .trim(from: 0, to: run.fractionCompleted(chapter: chapterProgress))
-                    .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
-                    .rotationEffect(.degrees(-90))
-            }
-            .frame(width: 16, height: 16)
-            .accessibilityHidden(true)
+            MobileAudiobookRing(fraction: run.fractionCompleted(chapter: chapterProgress))
 
             VStack(alignment: .leading, spacing: 1) {
                 Text(showsBookTitle ? "Audiobook · \(run.title)" : "Generating Audiobook")
@@ -2004,7 +2009,7 @@ struct MobileAudiobookProgressLine: View {
             .frame(maxWidth: .infinity, alignment: .leading)
 
             Button {
-                vm.stopAudiobookGeneration()
+                vm.stopAudiobookGeneration(bookID: run.bookID)
             } label: {
                 Image(systemName: "stop.circle.fill")
                     .font(.title3)
@@ -2016,6 +2021,10 @@ struct MobileAudiobookProgressLine: View {
             .foregroundStyle(.secondary)
             .accessibilityLabel("Stop generating the audiobook")
             .accessibilityIdentifier("listen.stopAudiobook")
+
+            if let onHide {
+                MobileAudiobookHideButton(action: onHide)
+            }
         }
         .sheet(isPresented: $showsModelSettings) {
             NavigationStack {
@@ -2027,6 +2036,99 @@ struct MobileAudiobookProgressLine: View {
                     }
             }
             .environmentObject(vm)
+        }
+    }
+}
+
+private struct MobileAudiobookRing: View {
+    let fraction: Double
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .stroke(Color.secondary.opacity(0.2), lineWidth: 2)
+            Circle()
+                .trim(from: 0, to: fraction)
+                .stroke(Color.accentColor, style: StrokeStyle(lineWidth: 2, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+        }
+        .frame(width: 16, height: 16)
+        .accessibilityHidden(true)
+    }
+}
+
+/// A chevron, not a cross: the books go on being made.
+private struct MobileAudiobookHideButton: View {
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "chevron.down")
+                .font(.subheadline.weight(.semibold))
+                .frame(minWidth: 44, minHeight: 32)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .accessibilityLabel("Hide audiobook progress")
+        .accessibilityHint("The audiobook keeps generating. Its book's page shows how far it is.")
+        .accessibilityIdentifier("listen.hideAudiobook")
+    }
+}
+
+/// Several books being made, on one line: how far they are together. A tap
+/// lists them, each with its own Stop.
+private struct MobileAudiobooksSummaryLine: View {
+    let runs: [MobileAudiobookGeneration]
+
+    @EnvironmentObject private var vm: MobileAudioReviewViewModel
+    @State private var showsBooks = false
+
+    var body: some View {
+        if let summary = MobileAudiobookGeneration.summary(
+            of: runs,
+            chapterProgress: { vm.textToSpeechGenerationProgress(sourceID: $0) }
+        ) {
+            HStack(spacing: 12) {
+                Button {
+                    showsBooks = true
+                } label: {
+                    HStack(spacing: 12) {
+                        MobileAudiobookRing(fraction: summary.fractionCompleted)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(summary.title)
+                                .font(.subheadline.weight(.semibold))
+                            Text(summary.detail)
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Lists the books, each with a Stop button")
+                .accessibilityIdentifier("listen.audiobooks")
+
+                MobileAudiobookHideButton { vm.hideAudiobookProgress() }
+            }
+            .sheet(isPresented: $showsBooks) {
+                NavigationStack {
+                    List(vm.audiobookGenerations, id: \.runID) { run in
+                        MobileAudiobookProgressLine(run: run, showsBookTitle: true)
+                    }
+                    .navigationTitle("Audiobooks")
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Done") { showsBooks = false }
+                        }
+                    }
+                }
+                .presentationDetents([.medium, .large])
+                .environmentObject(vm)
+            }
         }
     }
 }

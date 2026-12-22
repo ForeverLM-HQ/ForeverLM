@@ -422,7 +422,6 @@ extension MobileAudioReviewViewModel {
                 if let repairNotice { errorMessage = repairNotice }
                 let generationStartedAt = Date()
                 let onOpeningReady: (@Sendable (SyncedArticleAudioManifest) async -> Void)?
-                let onMoreAudioReady: (@Sendable (SyncedArticleAudioManifest) async -> Void)?
                 if playsOpeningWhenReady {
                     onOpeningReady = { [weak self] opening in
                         guard let self else { return }
@@ -430,13 +429,19 @@ extension MobileAudioReviewViewModel {
                             MobileAudioItem(manifest: opening)
                         )
                     }
-                    onMoreAudioReady = { [weak self] partial in
-                        guard let self else { return }
-                        _ = await self.extendOpeningPlayback(MobileAudioItem(manifest: partial))
-                    }
                 } else {
                     onOpeningReady = nil
-                    onMoreAudioReady = nil
+                }
+                let onMoreAudioReady: @Sendable (SyncedArticleAudioManifest) async -> Void = { [weak self] partial in
+                    guard let self else { return }
+                    // The journal grew, so the next interruption is a new
+                    // one, not the same failure again: a long chapter may be
+                    // cut short any number of times as long as each stretch
+                    // gets further.
+                    await self.noteTextToSpeechAdvanced(sourceID: sourceID)
+                    if playsOpeningWhenReady {
+                        _ = await self.extendOpeningPlayback(MobileAudioItem(manifest: partial))
+                    }
                 }
                 let manifest = try await generateTextToSpeechManifest(
                     for: source,
@@ -459,6 +464,9 @@ extension MobileAudioReviewViewModel {
                                     startedAt: generationStartedAt,
                                     model: selection.model
                                 )
+                            if self.isGeneratingForAudiobook(sourceID: source.id) {
+                                self.refreshAudiobookBackgroundTask()
+                            }
                         }
                     }
                 )
@@ -537,15 +545,8 @@ extension MobileAudioReviewViewModel {
         return false
     }
 
-    /// A failure that means the device has nowhere to send the next request.
-    /// Worth separating from the rest: retrying one of these immediately only
-    /// spends the resume budget against an outage that has not ended.
-    private static func isOfflineTextToSpeechFailure(_ error: Error) -> Bool {
-        if let generation = error as? CloudArticleTTS.GenerationError,
-           case .networkUnavailable = generation {
-            return true
-        }
-        return CloudArticleTTS.isOfflineError(error)
+    private func noteTextToSpeechAdvanced(sourceID: String) {
+        automaticTextToSpeechResumeCounts[sourceID] = nil
     }
 
     /// Remembers a generation that stopped for a reason worth retrying, and
@@ -581,23 +582,37 @@ extension MobileAudioReviewViewModel {
         }
         pendingTextToSpeechResumes[sourceID] =
             playsOpeningWhenReady || (pendingTextToSpeechResumes[sourceID] ?? false)
-        let waitsForNetwork = Self.isOfflineTextToSpeechFailure(error)
-        if UIApplication.shared.applicationState == .active {
-            Task { @MainActor [weak self] in
-                // A generation the radio ended resumes when the radio is back,
-                // not a second later: the tunnel, the lift and the cell
-                // handover all end on their own, and an attempt spent before
-                // then is one the listener does not get back. The foreground
-                // pass still covers a wait that runs out.
-                if waitsForNetwork {
-                    guard await NetworkPathAvailability.shared.waitForPath(
-                        timeout: Self.offlineResumeNetworkWait
-                    ) else { return }
-                }
-                await self?.resumeInterruptedTextToSpeechGeneration()
-            }
+        // A book's chapter is resumed by its book, once the run has seen it stop.
+        if !isAudiobookChapterInHand(sourceID: sourceID) {
+            resumeTextToSpeechWhenConnected()
         }
         return true
+    }
+
+    /// Resumes what was interrupted as soon as the phone has a network, for as
+    /// long as the app gets to run. A generation the radio ended resumes when
+    /// the radio is back, not a second later: the tunnel, the lift and the cell
+    /// handover all end on their own, and an attempt spent before then is one
+    /// the listener does not get back. When the app is suspended first, coming
+    /// back to it calls this again.
+    func resumeTextToSpeechWhenConnected() {
+        guard canGenerateNow else { return }
+        Task { @MainActor [weak self] in
+            while !(await NetworkPathAvailability.shared.waitForPath(timeout: Self.resumeNetworkWait)) {
+                guard let self, self.canGenerateNow else { return }
+            }
+            await self?.resumeInterruptedTextToSpeechGeneration()
+        }
+    }
+
+    /// The app is on screen again: what the phone suspended carries on, and
+    /// the books being made are kept going when it is locked once more.
+    func continueTextToSpeechInForeground() {
+        if #available(iOS 26.0, *) {
+            MobileAudiobookBackgroundTask.shared.allowStart()
+            refreshAudiobookBackgroundTask()
+        }
+        resumeTextToSpeechWhenConnected()
     }
 
     /// Hands the player back after a generation that is not coming back.
@@ -619,11 +634,12 @@ extension MobileAudioReviewViewModel {
         }
     }
 
-    /// Restarts every generation that an interruption left unfinished. Called
-    /// when the app comes back to the foreground and immediately after a
-    /// resumable failure, so returning to the app is enough to finish a source
-    /// the phone suspended part-way through.
-    func resumeInterruptedTextToSpeechGeneration() async {
+    /// Restarts every generation that an interruption left unfinished
+    /// (`resumeTextToSpeechWhenConnected`): when the app comes back to the
+    /// foreground and after a resumable failure, so returning to the app is
+    /// enough to finish a source the phone suspended part-way through.
+    private func resumeInterruptedTextToSpeechGeneration() async {
+        resumeWaitingAudiobooks()
         guard !isResumingTextToSpeechGeneration else { return }
         isResumingTextToSpeechGeneration = true
         defer { isResumingTextToSpeechGeneration = false }
@@ -633,8 +649,6 @@ extension MobileAudioReviewViewModel {
         // pass already running and returns, so without draining, the second
         // source would wait for the next foreground to be picked up.
         while await resumeOnePassOfInterruptedTextToSpeechGeneration() {}
-        // A whole book that was waiting on one of those chapters carries on.
-        resumeAudiobookGenerationIfWaiting()
     }
 
     /// One pass over the pending set. Returns whether it consumed anything —
@@ -650,7 +664,8 @@ extension MobileAudioReviewViewModel {
                 releaseInterruptedOpeningPlayback(sourceID: sourceID)
                 continue
             }
-            guard !isPreparingAudio(sourceID: sourceID) else { continue }
+            guard !isPreparingAudio(sourceID: sourceID),
+                  !isAudiobookChapterInHand(sourceID: sourceID) else { continue }
             // Only resumable work is restarted automatically. Without a journal
             // the retry would re-narrate — and re-bill — the whole source, which
             // is the listener's call to make, not this pass's. A Listen that

@@ -655,17 +655,50 @@ extension MobileAudioReviewViewModel {
         )
     }
 
+    /// The run making this book's audio, when one is.
+    func audiobookGeneration(bookID: String) -> MobileAudiobookGeneration? {
+        audiobookGenerations.first { $0.bookID == bookID }
+    }
+
+    /// Whether a book's run is what is making this chapter's audio. The run's
+    /// own line reports it, so no second box does.
+    func isGeneratingForAudiobook(sourceID: String) -> Bool {
+        audiobookGenerations.contains { !$0.isWaitingToResume && $0.currentChapterID == sourceID }
+    }
+
+    /// A chapter whose run resumes it, waiting or not.
+    func isAudiobookChapterInHand(sourceID: String) -> Bool {
+        audiobookGenerations.contains { $0.currentChapterID == sourceID }
+    }
+
+    private func updateAudiobookGeneration(
+        runID: UUID,
+        _ change: (inout MobileAudiobookGeneration) -> Void
+    ) {
+        guard let index = audiobookGenerations.firstIndex(where: { $0.runID == runID }) else { return }
+        change(&audiobookGenerations[index])
+    }
+
+    private func removeAudiobookGeneration(runID: UUID) {
+        audiobookGenerations.removeAll { $0.runID == runID }
+        audiobookGenerationTasks[runID] = nil
+    }
+
+    /// Puts the audiobook line away; the books keep generating. Each book's
+    /// own page still shows how far it is, and a book started later brings
+    /// the line back.
+    func hideAudiobookProgress() {
+        for run in audiobookGenerations {
+            updateAudiobookGeneration(runID: run.runID) { $0.isHidden = true }
+        }
+    }
+
     /// Generate Audiobook: prices every chapter of the book that has no audio
     /// yet and asks once for all of them (`audiobookConfirmation`); a voice
     /// that costs nothing starts without a question, as on the Mac.
     func requestAudiobook(bookID: String) async {
         errorMessage = nil
-        if let running = audiobookGeneration {
-            if running.bookID != bookID {
-                errorMessage = "The audiobook for \(running.title) is still generating. Stop it, or wait for it to finish."
-            }
-            return
-        }
+        guard audiobookGeneration(bookID: bookID) == nil else { return }
         if allSources.isEmpty && items.isEmpty {
             await load()
         }
@@ -679,7 +712,7 @@ extension MobileAudioReviewViewModel {
             errorMessage = error.localizedDescription
             return
         }
-        guard audiobookGeneration == nil,
+        guard audiobookGeneration(bookID: bookID) == nil,
               let plan = MobileAudiobookPlan.plan(
                 bookID: bookID,
                 title: collections.booksByID[bookID]?.title ?? bookID,
@@ -707,7 +740,7 @@ extension MobileAudioReviewViewModel {
     }
 
     private func startAudiobookGeneration(_ plan: MobileAudiobookPlan) {
-        guard audiobookGeneration == nil else { return }
+        guard audiobookGeneration(bookID: plan.bookID) == nil else { return }
         let coverage = audiobookCoverage(bookID: plan.bookID)
         let run = MobileAudiobookGeneration(
             runID: UUID(),
@@ -716,12 +749,13 @@ extension MobileAudioReviewViewModel {
             readyChapters: coverage.ready,
             totalChapters: coverage.total
         )
-        audiobookGeneration = run
+        for chapterID in plan.chapterIDs { automaticTextToSpeechResumeCounts[chapterID] = nil }
+        audiobookGenerations.append(run)
         runAudiobookGeneration(runID: run.runID)
     }
 
     private func runAudiobookGeneration(runID: UUID) {
-        audiobookGenerationTask = Task { [weak self] in
+        audiobookGenerationTasks[runID] = Task { [weak self] in
             await self?.generateAudiobookChapters(runID: runID)
         }
     }
@@ -734,40 +768,44 @@ extension MobileAudioReviewViewModel {
     private func generateAudiobookChapters(runID: UUID) async {
         var failuresInARow = 0
         var lastFailure: (chapterTitle: String, message: String?)?
-        while let run = audiobookGeneration, run.runID == runID, failuresInARow < 2 {
+        while let run = audiobookGenerations.first(where: { $0.runID == runID }), failuresInARow < 2 {
             let coverage = audiobookCoverage(bookID: run.bookID)
-            audiobookGeneration?.readyChapters = coverage.ready
-            audiobookGeneration?.totalChapters = coverage.total
             let pending = pendingAudiobookChapters(bookID: run.bookID)
                 .filter { !run.setAsideChapterIDs.contains($0.id) }
-            guard let chapter = pending.first else { break }
-            audiobookGeneration?.currentChapterID = chapter.id
-            audiobookGeneration?.currentChapterTitle = chapter.title
+            let chapter = pending.first
+            updateAudiobookGeneration(runID: runID) {
+                $0.readyChapters = coverage.ready
+                $0.totalChapters = coverage.total
+                $0.currentChapterID = chapter?.id
+                $0.currentChapterTitle = chapter?.title
+            }
+            guard let chapter else { break }
             do {
                 _ = try await prepareSourceAudio(sourceID: chapter.id)
                 failuresInARow = 0
             } catch {
                 // Stopped from the book's own Stop: the run is gone.
-                guard audiobookGeneration?.runID == runID else { return }
+                guard audiobookGenerations.contains(where: { $0.runID == runID }) else { return }
                 // Stopped on the chapter's own button: that ends the book too,
                 // or the next chapter would start under the finger.
                 if listenerStoppedTextToSpeechSourceIDs.contains(chapter.id) {
-                    audiobookGeneration = nil
+                    removeAudiobookGeneration(runID: runID)
                     return
                 }
-                // An interruption that mends itself. The chapter's own resume
-                // finishes it and calls this run back.
+                // An interruption that mends itself: this run makes the
+                // chapter again, from the parts it has, as soon as it can.
                 if pendingTextToSpeechResumes[chapter.id] != nil {
-                    audiobookGeneration?.isWaitingToResume = true
+                    updateAudiobookGeneration(runID: runID) { $0.isWaitingToResume = true }
+                    resumeTextToSpeechWhenConnected()
                     return
                 }
-                audiobookGeneration?.setAsideChapterIDs.append(chapter.id)
+                updateAudiobookGeneration(runID: runID) { $0.setAsideChapterIDs.append(chapter.id) }
                 failuresInARow += 1
                 lastFailure = (chapter.title, textToSpeechFailureMessage(error, sourceID: chapter.id))
             }
         }
-        guard let run = audiobookGeneration, run.runID == runID else { return }
-        audiobookGeneration = nil
+        guard let run = audiobookGenerations.first(where: { $0.runID == runID }) else { return }
+        removeAudiobookGeneration(runID: runID)
         guard let lastFailure else { return }
         let reason = lastFailure.message.map { ": \($0)" } ?? "."
         if failuresInARow >= 2 {
@@ -782,26 +820,53 @@ extension MobileAudioReviewViewModel {
         }
     }
 
-    /// Called when the interrupted generations have had their resume: a book
-    /// that was waiting on one of them picks up where it stopped.
-    func resumeAudiobookGenerationIfWaiting() {
-        guard let run = audiobookGeneration, run.isWaitingToResume else { return }
-        if let chapterID = run.currentChapterID, pendingTextToSpeechResumes[chapterID] != nil { return }
-        audiobookGeneration?.isWaitingToResume = false
-        runAudiobookGeneration(runID: run.runID)
+    /// Every waiting book makes its interrupted chapter again, all of them at
+    /// once: a book never waits for another's chapter to finish, and its line
+    /// says "waiting" only while it is.
+    func resumeWaitingAudiobooks() {
+        for run in audiobookGenerations where run.isWaitingToResume {
+            if let chapterID = run.currentChapterID {
+                pendingTextToSpeechResumes[chapterID] = nil
+                automaticTextToSpeechResumeCounts[chapterID, default: 0] += 1
+            }
+            updateAudiobookGeneration(runID: run.runID) { $0.isWaitingToResume = false }
+            runAudiobookGeneration(runID: run.runID)
+        }
+    }
+
+    /// Keeps the system's background task (iOS 26) in step with the books
+    /// being made, so locking the phone does not suspend them.
+    func refreshAudiobookBackgroundTask() {
+        guard #available(iOS 26.0, *) else { return }
+        guard let summary = MobileAudiobookGeneration.summary(
+            of: audiobookGenerations,
+            chapterProgress: { textToSpeechGenerationProgress(sourceID: $0) }
+        ) else {
+            MobileAudiobookBackgroundTask.shared.finish()
+            return
+        }
+        MobileAudiobookBackgroundTask.shared.report(summary)
+    }
+
+    /// Whether the app gets to run: on screen, or kept going by the system
+    /// while it makes audiobooks.
+    var canGenerateNow: Bool {
+        if UIApplication.shared.applicationState == .active { return true }
+        guard #available(iOS 26.0, *) else { return false }
+        return MobileAudiobookBackgroundTask.shared.isRunning
     }
 
     /// Stops the book where it is. Every finished chapter stays, and so do the
     /// pieces of the one in hand, so generating again costs nothing for them.
-    func stopAudiobookGeneration() {
-        guard let run = audiobookGeneration else { return }
-        audiobookGeneration = nil
+    func stopAudiobookGeneration(bookID: String) {
+        guard let run = audiobookGeneration(bookID: bookID) else { return }
+        let task = audiobookGenerationTasks[run.runID]
+        removeAudiobookGeneration(runID: run.runID)
         if let chapterID = run.currentChapterID {
             pendingTextToSpeechResumes[chapterID] = nil
             stopTextToSpeechGeneration(sourceID: chapterID)
         }
-        audiobookGenerationTask?.cancel()
-        audiobookGenerationTask = nil
+        task?.cancel()
     }
 
     func playBook(_ bookID: String) async {

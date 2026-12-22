@@ -364,9 +364,11 @@ struct MobileAudiobookGeneration: Equatable {
     var currentChapterID: String?
     var currentChapterTitle: String?
     /// The chapter in hand stopped for a reason that mends itself (the phone
-    /// was locked, the network went away). Its own resume finishes it, and the
-    /// book carries on from there.
+    /// was locked, the network went away). The book makes it again, from the
+    /// parts it has, as soon as the app runs and has a network.
     var isWaitingToResume = false
+    /// The learner put the line above the player away. The book goes on.
+    var isHidden = false
     /// Chapters this run could not narrate, left for the report at its end.
     var setAsideChapterIDs: [String] = []
 
@@ -403,12 +405,46 @@ struct MobileAudiobookGeneration: Equatable {
         return line
     }
 
+    /// Every book being made, said once: what the system's own progress shows
+    /// while the phone is locked, and the one line for several books.
+    struct Summary: Equatable {
+        let title: String
+        let detail: String
+        let fractionCompleted: Double
+    }
+
+    /// nil when no book is being made.
+    static func summary(
+        of runs: [MobileAudiobookGeneration],
+        chapterProgress: (String) -> MobileTextToSpeechGenerationProgress?
+    ) -> Summary? {
+        guard let first = runs.first else { return nil }
+        let fraction = runs.reduce(0) { total, run in
+            total + run.fractionCompleted(chapter: run.currentChapterID.flatMap(chapterProgress))
+        } / Double(runs.count)
+        guard runs.count > 1 else {
+            return Summary(
+                title: "Audiobook · \(first.title)",
+                detail: first.statusLabel,
+                fractionCompleted: fraction
+            )
+        }
+        let ready = runs.reduce(0) { $0 + $1.readyChapters }
+        let total = runs.reduce(0) { $0 + $1.totalChapters }
+        return Summary(
+            title: "\(runs.count) audiobooks",
+            detail: "\(ready) of \(total) chapters · \(runs.map(\.title).joined(separator: ", "))",
+            fractionCompleted: fraction
+        )
+    }
+
     /// "3 of 12 chapters · 4. The human side". A one-chapter book says
     /// "0 of 1 chapter", and a chapter named as its book is not named twice.
     var statusLabel: String {
         var parts = ["\(readyChapters) of \(totalChapters) \(totalChapters == 1 ? "chapter" : "chapters")"]
         if isWaitingToResume {
-            parts.insert("Waiting to resume", at: 0)
+            // On screen the network is the only thing left to wait for.
+            parts.insert("Waiting for a connection", at: 0)
         } else if let currentChapterTitle,
                   currentChapterTitle.caseInsensitiveCompare(title) != .orderedSame {
             parts.append(currentChapterTitle)

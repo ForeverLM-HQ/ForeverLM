@@ -393,6 +393,7 @@ targets:
       - iOS/MobileCloudSourceCatalog.swift
       - iOS/MobileCloudSourceTextStore.swift
       - iOS/MobileTextToSpeechTypes.swift
+      - iOS/MobileAudiobookBackgroundTask.swift
       - iOS/MobileCloudSourceModels.swift
       # Notebooks on the phone (docs/notebooks-design.md, "iPhone"): Home, a
       # notebook's Sources · Chat · Studio, and the rules they share with the

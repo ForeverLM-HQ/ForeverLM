@@ -113,7 +113,19 @@ enum CloudArticleTTS {
         var current: String? { lock.lock(); defer { lock.unlock() }; return text }
     }
 
+    /// Requests one source keeps in flight while someone waits to hear it.
     private static let maxConcurrentRequests = 6
+    /// Requests in flight at once, over every source, on OpenAI's voice. Each
+    /// is a Realtime session that brings back minutes of uncompressed audio:
+    /// at 40 on the Mac, 36 of a chapter's 46 sections ran into the
+    /// 150-second limit (2026-11-25); at 6 on the phone a section took about
+    /// 28 seconds. Twelve leaves room even if twice the sessions halve the
+    /// speed of each.
+    static let openAIConcurrentRequests = 12
+    /// The same on OpenRouter's voices, whose audio arrives compressed. The
+    /// Mac runs 40 (105 Gemini parts in 140 seconds, none refused); a phone's
+    /// radio carries fewer.
+    static let openRouterConcurrentRequests = 24
     /// Body requests started the moment a source's generation begins, beside
     /// the opening. The rest join one per completion until the ceiling above
     /// is reached. Smaller than the ceiling on purpose: the second and third
@@ -122,9 +134,22 @@ enum CloudArticleTTS {
     /// while the lone opening took 10 s — parallel requests slow each other,
     /// so the head of the queue is better off with fewer neighbours.
     private static let openingBodyLaunchWave = 3
-    private static let requestScheduler = ArticleSpeechRequestScheduler(
-        maxConcurrentRequests: maxConcurrentRequests
+    private static let openAIRequestScheduler = ArticleSpeechRequestScheduler(
+        maxConcurrentRequests: openAIConcurrentRequests
     )
+    private static let openRouterRequestScheduler = ArticleSpeechRequestScheduler(
+        maxConcurrentRequests: openRouterConcurrentRequests
+    )
+
+    /// Requests one source keeps in flight. Audio made for later has nothing
+    /// to play meanwhile, so how many parts run at once is how long it takes:
+    /// it may fill its provider's whole allowance, from the first request on.
+    static func concurrentRequests(forModel model: String, playsWhileGenerating: Bool) -> Int {
+        if playsWhileGenerating { return maxConcurrentRequests }
+        return model == ArticleSpeechCatalog.openAIRealtimeModelID
+            ? openAIConcurrentRequests
+            : openRouterConcurrentRequests
+    }
     /// Retries for a rail that answered and refused — an overloaded provider,
     /// a 429, a 5xx. Bounded tightly: the answer arrived, so the request is
     /// reaching the provider and more of them rarely change the verdict.
@@ -413,6 +438,7 @@ enum CloudArticleTTS {
         }.value
 
         let initialSelection = try selection ?? currentSelection()
+        let playsWhileGenerating = onOpeningReady != nil
         let plannedChunks = chunk(
             trimmedText,
             limit: ArticleSpeechCatalog.chunkLimit(forModel: initialSelection.model),
@@ -534,7 +560,7 @@ enum CloudArticleTTS {
                     let responses = try await synthesizeSegment(
                         lead,
                         selection: initialSelection,
-                        priority: .opening
+                        priority: playsWhileGenerating ? .opening : .forLater(index: 0)
                     )
                     return try save(responses, from: 0)
                 }
@@ -567,7 +593,7 @@ enum CloudArticleTTS {
                         _ = try await synthesizeConcurrently(
                             remainingChunks,
                             selection: initialSelection,
-                            initialConcurrency: openingBodyLaunchWave,
+                            playsWhileGenerating: playsWhileGenerating,
                             onContiguousResponses: { responses, contiguousRequestCount in
                                 // Body chunks are numbered after the opening, so
                                 // the opening has to be on disk first — normally
@@ -753,13 +779,14 @@ enum CloudArticleTTS {
     /// A chunk that had to be split contributes several responses, which stay
     /// in position because the group's results are collected by chunk index.
     ///
-    /// `initialConcurrency` is how many requests go out at once at the start;
-    /// each completion then admits one more than it replaces until
-    /// `maxConcurrentRequests` are in flight.
+    /// While the source plays, `openingBodyLaunchWave` requests go out at the
+    /// start and each completion admits one more than it replaces, up to
+    /// `concurrentRequests(forModel:playsWhileGenerating:)`; audio made for
+    /// later starts at that ceiling.
     private static func synthesizeConcurrently(
         _ chunks: [String],
         selection: Selection,
-        initialConcurrency: Int = maxConcurrentRequests,
+        playsWhileGenerating: Bool = false,
         onContiguousResponses: (@Sendable (
             _ responses: [SpeechResponse],
             _ contiguousRequestCount: Int
@@ -770,7 +797,11 @@ enum CloudArticleTTS {
         var results = ContiguousResultBuffer<[SpeechResponse]>(count: chunks.count)
         var completedCount = 0
         var contiguousRequestCount = 0
-        let firstWave = max(1, min(initialConcurrency, maxConcurrentRequests))
+        let ceiling = concurrentRequests(
+            forModel: selection.model,
+            playsWhileGenerating: playsWhileGenerating
+        )
+        let firstWave = playsWhileGenerating ? min(openingBodyLaunchWave, ceiling) : ceiling
 
         try await withThrowingTaskGroup(of: (Int, [SpeechResponse]).self) { group in
             var nextIndex = 0
@@ -781,7 +812,7 @@ enum CloudArticleTTS {
                     let responses = try await synthesizeSegment(
                         chunks[index],
                         selection: selection,
-                        priority: .continuation(index: index)
+                        priority: playsWhileGenerating ? .continuation(index: index) : .forLater(index: index)
                     )
                     return (index, responses)
                 }
@@ -793,14 +824,14 @@ enum CloudArticleTTS {
                 let newlyContiguous = results.insert(responses, at: index)
                 completedCount += 1
                 inFlight -= 1
-                let allowedInFlight = min(maxConcurrentRequests, firstWave + completedCount)
+                let allowedInFlight = min(ceiling, firstWave + completedCount)
                 while inFlight < allowedInFlight, nextIndex < chunks.count {
                     let index = nextIndex
                     group.addTask {
                         let responses = try await synthesizeSegment(
                             chunks[index],
                             selection: selection,
-                            priority: .continuation(index: index)
+                            priority: playsWhileGenerating ? .continuation(index: index) : .forLater(index: index)
                         )
                         return (index, responses)
                     }
@@ -1020,6 +1051,7 @@ enum CloudArticleTTS {
             do {
                 let (data, response) = try await scheduledData(
                     for: request,
+                    model: selection.model,
                     priority: priority
                 )
                 guard let http = response as? HTTPURLResponse else {
@@ -1155,8 +1187,12 @@ enum CloudArticleTTS {
 
     private static func scheduledData(
         for request: URLRequest,
+        model: String,
         priority: ArticleSpeechRequestScheduler.Priority
     ) async throws -> (Data, URLResponse) {
+        let requestScheduler = model == ArticleSpeechCatalog.openAIRealtimeModelID
+            ? openAIRequestScheduler
+            : openRouterRequestScheduler
         try await requestScheduler.acquire(priority: priority)
         do {
             let response = try await session.speechData(for: request)
@@ -1514,11 +1550,11 @@ enum CloudArticleTTS {
     }
 }
 
-/// One device-wide admission queue for managed TTS requests. Every source may
+/// One provider's device-wide admission queue for TTS requests. Every source may
 /// build its own bounded task group, but only this actor decides which requests
-/// reach the provider. Opening chunks outrank continuation chunks; within the
-/// continuation tier, earlier source chunks go first and equal priorities keep
-/// their arrival order.
+/// reach the provider. Opening chunks outrank the continuation of a source
+/// being listened to, which outranks audio made for later; within a tier,
+/// earlier source chunks go first and equal priorities keep their arrival order.
 actor ArticleSpeechRequestScheduler {
     struct Priority: Sendable, Equatable, Comparable {
         private let tier: Int
@@ -1528,6 +1564,10 @@ actor ArticleSpeechRequestScheduler {
 
         static func continuation(index: Int) -> Priority {
             Priority(tier: 1, chunkIndex: max(index, 0))
+        }
+
+        static func forLater(index: Int) -> Priority {
+            Priority(tier: 2, chunkIndex: max(index, 0))
         }
 
         static func < (lhs: Priority, rhs: Priority) -> Bool {

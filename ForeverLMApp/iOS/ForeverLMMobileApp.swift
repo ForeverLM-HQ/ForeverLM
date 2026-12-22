@@ -155,7 +155,7 @@ struct ForeverLMMobileApp: App {
                 // A text-to-speech generation the phone suspended part-way finishes
                 // from its journaled chunks rather than starting over: coming
                 // back to the app is enough to pick it up where it stopped.
-                Task { await viewModel.resumeInterruptedTextToSpeechGeneration() }
+                viewModel.continueTextToSpeechInForeground()
                 // The first foreground after the hour is the path that always
                 // works for preparing today's review; the background refresh
                 // is a courtesy iOS may or may not extend.

@@ -76,6 +76,7 @@
 	<array>
 		<string>com.foreverlm.mobile.memory-review.prepare</string>
 		<string>com.foreverlm.mobile.wifi-sync</string>
+		<string>com.foreverlm.audiobook.*</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>

@@ -847,6 +847,28 @@ extension ArticleSpeechContentTests {
         #expect(recordedValues == ["opening", "second", "third"])
     }
 
+    @Test("audio made for later waits behind a source being listened to")
+    func narrationForLaterYieldsToListening() {
+        typealias Priority = ArticleSpeechRequestScheduler.Priority
+        #expect(Priority.opening < .continuation(index: 0))
+        #expect(Priority.continuation(index: 90) < .forLater(index: 0))
+        #expect(Priority.forLater(index: 0) < .forLater(index: 1))
+    }
+
+    @Test("audio made for later uses its provider's whole allowance, a Listen does not")
+    func narrationForLaterRunsMoreRequests() {
+        let openAI = ArticleSpeechCatalog.openAIRealtimeModelID
+        let openRouter = "google/gemini-3.8-flash-tts"
+        #expect(CloudArticleTTS.concurrentRequests(forModel: openAI, playsWhileGenerating: false)
+            == CloudArticleTTS.openAIConcurrentRequests)
+        #expect(CloudArticleTTS.concurrentRequests(forModel: openRouter, playsWhileGenerating: false)
+            == CloudArticleTTS.openRouterConcurrentRequests)
+        for model in [openAI, openRouter] {
+            #expect(CloudArticleTTS.concurrentRequests(forModel: model, playsWhileGenerating: true)
+                < CloudArticleTTS.concurrentRequests(forModel: model, playsWhileGenerating: false))
+        }
+    }
+
     private func waitForScheduler(
         _ scheduler: ArticleSpeechRequestScheduler,
         waitingCount: Int

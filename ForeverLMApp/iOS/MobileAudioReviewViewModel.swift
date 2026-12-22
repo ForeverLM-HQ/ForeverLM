@@ -155,11 +155,15 @@ final class MobileAudioReviewViewModel: NSObject, ObservableObject {
     @Published var textToSpeechModelNames: [String: String] = [:]
     @Published var automaticAudioProgress: SourceAudioAutomation.GenerationProgress?
     @Published var textToSpeechCostConfirmation: MobileTextToSpeechCostConfirmation?
-    /// A whole book's audio being generated chapter after chapter
-    /// (Generate Audiobook), and the price question that comes before it.
-    @Published var audiobookGeneration: MobileAudiobookGeneration?
+    /// The books whose audio is being generated, each chapter after chapter
+    /// (Generate Audiobook), in the order they were started, and the price
+    /// question that comes before one.
+    @Published var audiobookGenerations: [MobileAudiobookGeneration] = [] {
+        didSet { refreshAudiobookBackgroundTask() }
+    }
     @Published var audiobookConfirmation: MobileAudiobookPlan?
-    var audiobookGenerationTask: Task<Void, Never>?
+    /// The task making each run's chapters, by run id.
+    var audiobookGenerationTasks: [UUID: Task<Void, Never>] = [:]
     /// The narration voice mode started (`listen_to_source`), until the next
     /// conversation takes the audio back.
     @Published var voiceListen: MobileVoiceListen?
@@ -329,11 +333,9 @@ final class MobileAudioReviewViewModel: NSObject, ObservableObject {
     /// for a deliberate Listen. A long absence can strand the same source
     /// several times over; a phone with no network must not loop on it.
     static let maximumAutomaticTextToSpeechResumes = 3
-    /// How long a generation the network ended waits on screen for a path to
-    /// come back before leaving the retry to the next foreground. Long enough
-    /// for the underground stretch of a commute, short enough that a phone left
-    /// in airplane mode is not watched indefinitely.
-    static let offlineResumeNetworkWait: TimeInterval = 120
+    /// How long one wait for a network path runs before the app checks that it
+    /// is still able to generate and waits again.
+    static let resumeNetworkWait: TimeInterval = 30
     /// The one concurrent UI generation whose opening claimed the player.
     /// Holding ownership until that job finishes prevents later openings from
     /// replacing it — or appearing after the listener closes it.

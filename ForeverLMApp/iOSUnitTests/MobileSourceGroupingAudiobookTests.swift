@@ -169,8 +169,98 @@ final class MobileSourceGroupingAudiobookTests: XCTestCase {
         run.currentChapterTitle = "4. The human side"
         XCTAssertEqual(run.statusLabel, "3 of 12 chapters · 4. The human side")
         run.isWaitingToResume = true
-        XCTAssertEqual(run.statusLabel, "Waiting to resume · 3 of 12 chapters")
+        XCTAssertEqual(run.statusLabel, "Waiting for a connection · 3 of 12 chapters")
         XCTAssertEqual(run.fractionCompleted, 0.25, accuracy: 0.0001)
+    }
+
+    private func generation(
+        _ title: String,
+        ready: Int,
+        total: Int,
+        chapter: String? = nil
+    ) -> MobileAudiobookGeneration {
+        MobileAudiobookGeneration(
+            runID: UUID(),
+            bookID: title,
+            title: title,
+            readyChapters: ready,
+            totalChapters: total,
+            currentChapterID: chapter
+        )
+    }
+
+    func testSeveralBooksAreSummedUpOnOneLine() throws {
+        XCTAssertNil(MobileAudiobookGeneration.summary(of: [], chapterProgress: { _ in nil }))
+
+        let first = generation("Bioenergetics", ready: 3, total: 12)
+        let second = generation("Systems Biology", ready: 0, total: 4, chapter: "s1")
+        let alone = try XCTUnwrap(MobileAudiobookGeneration.summary(of: [first], chapterProgress: { _ in nil }))
+        XCTAssertEqual(alone.title, "Audiobook · Bioenergetics")
+        XCTAssertEqual(alone.detail, "3 of 12 chapters")
+
+        let both = try XCTUnwrap(MobileAudiobookGeneration.summary(of: [first, second], chapterProgress: { id in
+            id == "s1"
+                ? MobileTextToSpeechGenerationProgress(
+                    completedChunks: 5,
+                    totalChunks: 10,
+                    startedAt: Date(timeIntervalSinceReferenceDate: 0),
+                    model: "m"
+                )
+                : nil
+        }))
+        XCTAssertEqual(both.title, "2 audiobooks")
+        XCTAssertEqual(both.detail, "3 of 16 chapters · Bioenergetics, Systems Biology")
+        // A quarter of the first, and an eighth of the second: half of its
+        // first chapter of four.
+        XCTAssertEqual(both.fractionCompleted, (0.25 + 0.125) / 2, accuracy: 0.0001)
+    }
+
+    @MainActor
+    func testHidingTheLineLeavesTheBooksGenerating() {
+        let vm = MobileAudioReviewViewModel()
+        vm.audiobookGenerations = [
+            generation("One", ready: 0, total: 2, chapter: "o1"),
+            generation("Two", ready: 1, total: 2, chapter: "t2"),
+        ]
+        vm.hideAudiobookProgress()
+        XCTAssertEqual(vm.audiobookGenerations.map(\.isHidden), [true, true])
+        XCTAssertTrue(vm.isGeneratingForAudiobook(sourceID: "t2"))
+    }
+
+    @MainActor
+    func testStoppingOneBookLeavesTheOther() {
+        let vm = MobileAudioReviewViewModel()
+        vm.audiobookGenerations = [
+            generation("One", ready: 0, total: 2, chapter: "o1"),
+            generation("Two", ready: 1, total: 2, chapter: "t2"),
+        ]
+        vm.stopAudiobookGeneration(bookID: "One")
+        XCTAssertEqual(vm.audiobookGenerations.map(\.bookID), ["Two"])
+        XCTAssertNil(vm.audiobookGeneration(bookID: "One"))
+        XCTAssertFalse(vm.isGeneratingForAudiobook(sourceID: "o1"))
+    }
+
+    /// "Waiting to resume" used to stay up for as long as the resumed chapter
+    /// took, and a second book would have waited for the first one's.
+    @MainActor
+    func testEveryWaitingBookResumesAtOnceAndSaysSo() {
+        let vm = MobileAudioReviewViewModel()
+        var one = generation("One", ready: 0, total: 2, chapter: "o1")
+        one.isWaitingToResume = true
+        var two = generation("Two", ready: 1, total: 2, chapter: "t2")
+        two.isWaitingToResume = true
+        vm.audiobookGenerations = [one, two]
+        vm.pendingTextToSpeechResumes = ["o1": false, "t2": false, "article": true]
+
+        vm.resumeWaitingAudiobooks()
+
+        XCTAssertEqual(vm.audiobookGenerations.map(\.isWaitingToResume), [false, false])
+        XCTAssertEqual(vm.audiobookGenerationTasks.count, 2)
+        XCTAssertEqual(vm.pendingTextToSpeechResumes, ["article": true])
+        XCTAssertEqual(vm.automaticTextToSpeechResumeCounts, ["o1": 1, "t2": 1])
+
+        vm.stopAudiobookGeneration(bookID: "One")
+        vm.stopAudiobookGeneration(bookID: "Two")
     }
 
     // MARK: - The player stays off a screen's bottom toolbar
