@@ -592,6 +592,12 @@ struct MobileFullScreenPlaybackView: View {
                         Text(displayedItem.title)
                             .font(.title2.weight(.bold))
                             .lineLimit(2)
+                        if let section = vm.currentNarrationSectionTitle {
+                            Text(section)
+                                .font(.headline)
+                                .lineLimit(2)
+                                .accessibilityIdentifier("listen.currentSection")
+                        }
                         if let subtitle = displayedItem.subtitle, !subtitle.isEmpty {
                             Text(subtitle)
                                 .font(.headline)

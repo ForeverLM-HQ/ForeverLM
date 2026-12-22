@@ -900,10 +900,11 @@ extension MobileAudioReviewViewModel {
 
     // MARK: Going to a part of the narration
 
-    /// Reads the paper's headings from its PDF and finds each in the playing
+    /// Reads the paper's or book chapter's headings from its PDF and finds each in the playing
     /// narration's text. Once per source and narration length: the whole
     /// narration taking over from its opening finds the sections the opening
-    /// did not reach.
+    /// did not reach. A chapter's PDF is its whole book, a download nobody is
+    /// waiting for, so one that is not on the phone is fetched on Wi-Fi only.
     func loadNarrationSections(for item: MobileAudioItem) {
         let chunks = item.manifest.chunks.sorted { $0.index < $1.index }
         let texts = chunks.compactMap(\.text)
@@ -913,12 +914,20 @@ extension MobileAudioReviewViewModel {
         if item.manifest.sourceType == "paper", texts.count == chunks.count {
             narrationFigureMentions = NarrationFigureLocator.mentions(in: texts)
         }
-        guard item.manifest.sourceType == "paper",
+        let isBook = item.manifest.sourceType == "book"
+        guard item.manifest.sourceType == "paper" || isBook,
               !texts.isEmpty, texts.count == chunks.count else { return }
         let sourceID = item.id
         narrationSectionsTask = Task { [weak self] in
-            guard let file = try? await MobileSourceFileStore.shared.fetchPDF(sourceID: sourceID),
-                  !Task.isCancelled else { return }
+            let store = MobileSourceFileStore.shared
+            var file = isBook ? try? await store.localPDF(sourceID: sourceID) : nil
+            if file == nil {
+                if isBook {
+                    guard await MobileConnection.allowsUnaskedDownloads() else { return }
+                }
+                file = try? await store.fetchPDF(sourceID: sourceID)
+            }
+            guard let file, !Task.isCancelled else { return }
             let sections = await Task.detached(priority: .utility) { () -> [NarrationSection] in
                 guard let document = try? file.document() else { return [] }
                 return NarrationSectionResolver.sections(
@@ -1007,6 +1016,15 @@ extension MobileAudioReviewViewModel {
         narrationSections.last { section in
             (narrationTime(of: section.spot) ?? .infinity) <= currentTime + 0.5
         }?.id
+    }
+
+    /// The heading of the section playing now, to show under the title; nil
+    /// in the stretch before the first heading, which has no name of its own.
+    var currentNarrationSectionTitle: String? {
+        guard let id = currentNarrationSectionID,
+              let section = narrationSections.first(where: { $0.id == id }),
+              section.title != NarrationSectionResolver.beginningTitle else { return nil }
+        return section.title
     }
 
     /// Plays from `spot`; false when that part is not in the player yet.

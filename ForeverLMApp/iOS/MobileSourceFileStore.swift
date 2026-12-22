@@ -78,21 +78,37 @@ actor MobileSourceFileStore {
         guard let located = try await satellites.sourcePDF(sourceID) else {
             throw MobileSourceFileError.noPDFAvailable
         }
-        let pages: Range<Int>?
-        switch located.pages {
-        case .wholeFile:
-            pages = nil
-        case .run(let run):
-            pages = run
-        case .invalid:
-            Self.logger.error("Source \(sourceID, privacy: .public) names no usable run of its book's pages; its PDF is not shown")
-            throw MobileSourceFileError.chapterPagesUnavailable
-        }
+        let pages = try Self.pageRun(located.pages, sourceID: sourceID)
         let holder = MobileOfflinePins.contains(sourceID) ? MobileSatelliteHolder.source(sourceID) : nil
         do {
             return MobileSourcePDF(url: try await satellites.url(located.satellite, keepingFor: holder), pages: pages)
         } catch let error as BlobStoreError {
             throw MobileSourceFileError(error)
+        }
+    }
+
+    /// The same document when its file is already on the phone; nil when
+    /// reading it would mean a download.
+    func localPDF(sourceID: String) async throws -> MobileSourcePDF? {
+        if let saved = await MobileOfflineSourceStore.shared.savedPDFURL(sourceID: sourceID) {
+            return MobileSourcePDF(url: saved, pages: nil)
+        }
+        guard let satellites = await MobileSatellites.current(),
+              let located = try await satellites.sourcePDF(sourceID),
+              let url = await satellites.localURL(located.satellite) else { return nil }
+        return MobileSourcePDF(url: url, pages: try Self.pageRun(located.pages, sourceID: sourceID))
+    }
+
+    /// A chapter's run of its book's pages, nil for a file that is all the source's own.
+    private static func pageRun(_ pages: MobileBookChapterPages, sourceID: String) throws -> Range<Int>? {
+        switch pages {
+        case .wholeFile:
+            return nil
+        case .run(let run):
+            return run
+        case .invalid:
+            logger.error("Source \(sourceID, privacy: .public) names no usable run of its book's pages; its PDF is not shown")
+            throw MobileSourceFileError.chapterPagesUnavailable
         }
     }
 

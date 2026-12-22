@@ -119,6 +119,7 @@ extension ArticleSpeechContentTests {
             "The result was reproduced in older adults.",
             "The model predicts a trade-off. Appendix A The derivation assumes constant temperature.",
             "The two estimates agree.",
+            "Faster growth gave larger cells, as in other organisms (e.g. budding yeast).",
         ]
         try #require(examples.count == expectedNarration.count)
         try #require(plans.count == expectedNarration.count)

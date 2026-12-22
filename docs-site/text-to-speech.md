@@ -137,6 +137,8 @@ The switches, rules, and paid consent are all per account and sync, so a kind sw
 
 In **Library → Books**, press the play button beside a book. A new book starts at the beginning. If you have listened before, it picks up your place and continues through the chapters in order. On iPhone you can also open the book and tap **Listen to Book**. The sleep timer can still stop playback at the end of a chapter. In Web Studio, your place is saved in the browser.
 
+For a chapter of a PDF book whose headings can be found, the player lists its subchapters in the **Sections** menu, each with the time it starts, and the iPhone's full player names the one you are in under the chapter's title. Papers have the same menu. On the iPhone the headings come from the book's PDF, which is downloaded on Wi-Fi only; if it is not on the phone yet, open the chapter once in the Reader.
+
 Listening to a book chapter runs on into the next chapter when it ends, so starting chapter one commits to the whole book rather than to that chapter. Text to Speech prices it that way: the confirmation names the book and shows two lines, the chapter you started and the whole book, each with its character count, listening length, and estimated cost. Chapters whose audio is already cached are left out of the book total, since replaying them costs nothing.
 
 Approving that price approves the book. Playback moves from chapter to chapter without asking again. Changing the Text to Speech model or voice still invalidates mismatched cached audio, but a model whose confirmation was dismissed stays dismissed when only its voice changes; choosing another unsuppressed model asks again.
@@ -157,7 +159,7 @@ A connected assistant can do the same through MCP. Ask it to "generate audio for
 
 ### Equations and tables
 
-Text to Speech never recites an equation symbol by symbol. Papers and articles run through a preparation pass before narration that states what an equation expresses when the surrounding text gives enough context and otherwise leaves it out, turns a table into a sentence about what it shows, and drops citation markers. A book or course chapter is read as it stands unless its text carries the layout that pass exists for — displayed equations, LaTeX, or table rows — in which case it gets the same pass, so a textbook chapter is narrated like a paper while a novel's chapter costs no text-model call. Inline chemistry in running prose, such as "CO2 and H2", is read as written.
+Text to Speech never recites an equation symbol by symbol. Papers and articles run through a preparation pass before narration that states what an equation expresses when the surrounding text gives enough context and otherwise leaves it out, turns a table into a sentence about what it shows, and drops citation markers and database reference numbers, such as "(PMID 12345678)" or "(BNID 110462)". Book and course chapters get the same pass. Audio made before a change to this pass keeps playing as it is; to hear the change, delete the source's cached audio on the Mac and generate it again. Inline chemistry in running prose, such as "CO2 and H2", is read as written.
 
 ## Caching
 

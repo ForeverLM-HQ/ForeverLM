@@ -74,6 +74,13 @@ struct NarrationNavigationTests {
         #expect(sections.first?.spot == NarrationSpot(chunkIndex: 0, fraction: 0))
     }
 
+    @Test("A long chapter may hold more headings than a paper before they are doubted")
+    func headingLimitGrowsWithPages() {
+        #expect(PaperPDFSections.styledHeadingLimit(pageCount: 12) == 30)
+        #expect(PaperPDFSections.styledHeadingLimit(pageCount: 20) == 30)
+        #expect(PaperPDFSections.styledHeadingLimit(pageCount: 48) == 72)
+    }
+
     @Test("Standard section names are recognised, numbered or run in")
     func standardNames() {
         #expect(PaperPDFSections.isStandardSectionName("Introduction"))

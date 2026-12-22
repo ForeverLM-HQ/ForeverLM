@@ -1,21 +1,20 @@
-// Going to a part of a narration: a paper's sections, and "Listen from Here".
+// Going to a part of a narration: a paper's or a book chapter's sections, and "Listen from Here".
 #if os(macOS)
 import AppKit
 import Foundation
 import PDFKit
 
 extension ArticleSpeechService {
-    /// Reads the paper's headings from its PDF and finds each in the narration
+    /// Reads the paper's or chapter's headings from its PDF pages and finds each in the narration
     /// that has just started, off the main thread. Nothing for a source that is
-    /// not a paper with a PDF on this Mac, or whose headings are not found.
+    /// not a paper or chapter with a PDF on this Mac, or whose headings are not found.
     func loadNarrationSections(for article: StudioArticle) {
         clearNarrationSections()
-        guard article.sourceType == .paper, !audioChunks.isEmpty else { return }
+        guard article.sourceType == .paper || article.sourceType == .book, !audioChunks.isEmpty else { return }
         let chunks = audioChunks
         let sourceID = article.id
         narrationSectionsTask = Task.detached(priority: .utility) { [weak self, article, chunks] in
-            guard let path = article.resolvedPDFPath,
-                  let document = PDFDocument(url: URL(fileURLWithPath: path)) else { return }
+            guard let document = article.pdfPages?.document() else { return }
             let candidates = PaperPDFSections.candidates(in: document)
             guard !Task.isCancelled else { return }
             let sections = NarrationSectionResolver.sections(from: candidates, in: chunks)

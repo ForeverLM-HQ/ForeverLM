@@ -237,13 +237,13 @@ enum NarrationSectionResolver {
     }
 }
 
-// MARK: - A paper's sections, read from its PDF
+// MARK: - A paper's or book chapter's sections, read from its PDF
 
 enum PaperPDFSections {
     /// Characters of text kept after each heading to find it by.
     static let openingLength = 400
 
-    /// The paper's headings with the text after each: its outline when the
+    /// The document's headings with the text after each: its outline when the
     /// PDF has a useful one, otherwise its heading lines.
     static func candidates(in document: PDFDocument) -> [NarrationSectionCandidate] {
         let fromOutline = outlineCandidates(in: document)
@@ -318,8 +318,12 @@ enum PaperPDFSections {
     // MARK: Heading lines
 
     /// Above this many styled lines the style rule is reading something other
-    /// than headings, and only the standard section names are trusted.
-    static let styledHeadingLimit = 30
+    /// than headings, and only the standard section names are trusted. A long
+    /// textbook chapter really has more than a heading a page, so the limit
+    /// grows with the pages.
+    static func styledHeadingLimit(pageCount: Int) -> Int {
+        max(30, pageCount * 3 / 2)
+    }
 
     static func headingLineCandidates(in document: PDFDocument) -> [NarrationSectionCandidate] {
         // One read of each page's styled text: PDFKit builds it slowly.
@@ -374,7 +378,7 @@ enum PaperPDFSections {
         let repeated = Set(styledTitles.filter { $0.value >= 3 }.keys)
         let unrepeated = all.filter { !repeated.contains($0.title.lowercased()) }
         let styledCount = unrepeated.count - named.count
-        return styledCount > styledHeadingLimit ? named : unrepeated
+        return styledCount > styledHeadingLimit(pageCount: pages.count) ? named : unrepeated
     }
 
     struct HeadingLine {

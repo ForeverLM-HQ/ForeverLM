@@ -42,7 +42,7 @@ final class MobileAudioReviewViewModel: NSObject, ObservableObject {
     /// with the composition's end last: what turns a place in the narration's
     /// text into a second.
     var narrationChunkStarts: [TimeInterval] = []
-    /// The playing paper's sections, for the player's Sections menu
+    /// The playing paper's or chapter's sections, for the player's Sections menu
     /// (`NarrationSectionResolver`); empty for anything else.
     @Published var narrationSections: [NarrationSection] = []
     /// The source and chunk count `narrationSections` was found for: an
