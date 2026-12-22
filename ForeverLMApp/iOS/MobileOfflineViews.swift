@@ -133,7 +133,7 @@ struct MobileOfflineDownloadsView: View {
                     } header: {
                         Text("Download All Files")
                     } footer: {
-                        Text("Keeps every file of a shared space on this iPhone, to read without a connection. What a space holds shows either way.")
+                        Text("Keeps every file of a shared space on this iPhone, to read without a connection. They download over Wi-Fi. What a space holds shows either way.")
                     }
                 }
 
@@ -146,7 +146,7 @@ struct MobileOfflineDownloadsView: View {
                 } header: {
                     Text("Search")
                 } footer: {
-                    Text("This iPhone searches the titles and summaries of all your sources, and the text of the ones in your notebooks, read in the last 30 days or saved offline. Turn this on to download the text of every source and search it too.")
+                    Text("This iPhone searches the titles and summaries of all your sources, and the text of the ones in your notebooks, read in the last 30 days or saved offline. Turn this on to download the text of every source over Wi-Fi and search it too.")
                 }
             }
         }
@@ -288,7 +288,7 @@ final class MobileOfflineChoicesModel: ObservableObject {
     }
 
     /// Turning a space on downloads it now, a bounded batch at a time while the choice stands, rather
-    /// than 25 files a sync round; later rounds keep it whole.
+    /// than 25 files a sync round; later rounds keep it whole. Off Wi-Fi it waits for Wi-Fi.
     func setDownloaded(_ downloaded: Bool, space zoneKey: String) {
         downloads.set(zoneKey, downloaded: downloaded)
         update(zoneKey) { $0.isDownloaded = downloaded }
@@ -296,7 +296,7 @@ final class MobileOfflineChoicesModel: ObservableObject {
         Task {
             guard let satellites = await MobileSatellites.current() else { return }
             if downloaded {
-                while downloads.contains(zoneKey), await satellites.downloadSpaces([zoneKey]) > 0 {
+                while downloads.contains(zoneKey), await satellites.downloadSpaces([zoneKey], allowsDownload: MobileConnection.allowsUnaskedDownloads) > 0 {
                     await measure(zoneKey, satellites: satellites)
                 }
             } else {
@@ -307,7 +307,7 @@ final class MobileOfflineChoicesModel: ObservableObject {
     }
 
     /// Turning it on indexes the library's text now, 40 sources a pass while the choice stands, rather
-    /// than 40 a sync round; turning it off drops what left the text set at once.
+    /// than 40 a sync round; turning it off drops what left the text set at once. Off Wi-Fi it waits for Wi-Fi.
     func setSearchesWholeLibrary(_ on: Bool) {
         textChoice.wholeLibrary = on
         searchesWholeLibrary = on
@@ -319,7 +319,9 @@ final class MobileOfflineChoicesModel: ObservableObject {
                 await session.textIndexer.refresh(pinned: pinned, wholeLibrary: false)
                 return
             }
-            while textChoice.wholeLibrary, await session.textIndexer.refresh(pinned: pinned, wholeLibrary: true) > 0 {}
+            while textChoice.wholeLibrary, await session.textIndexer.refresh(
+                pinned: pinned, wholeLibrary: true, allowsDownload: MobileConnection.allowsUnaskedDownloads
+            ) > 0 {}
         }
     }
 

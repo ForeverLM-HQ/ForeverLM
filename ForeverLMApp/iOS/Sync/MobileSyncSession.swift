@@ -41,6 +41,12 @@ actor MobileSyncSession {
     nonisolated let satellites: MobileSatellites
     /// The phone's search index over its text set (§8a).
     nonisolated let textIndexer: MobileTextIndexer
+    /// The files the learner is likely to open next, brought in on Wi-Fi.
+    nonisolated let fetchAhead: MobileFetchAhead
+    /// The pass over the files nobody is waiting for, while one runs (`downloadUnasked`).
+    private var unaskedPass: Task<Int, Never>?
+    /// Listens for the phone reaching Wi-Fi while the app is on screen.
+    private var connectionWatch: Task<Void, Never>?
     private var cadence: SyncRoundLoop?
     /// Runs while the library arrives for the first time (`statusMoved`).
     private var arrivalReadout: Task<Void, Never>?
@@ -65,6 +71,7 @@ actor MobileSyncSession {
         writer = MobileRecordWriter(replica: replica, deviceID: deviceID, blobs: coordinator.blobs)
         satellites = MobileSatellites(projection: projection, blobs: coordinator.blobs)
         textIndexer = MobileTextIndexer(satellites: satellites)
+        fetchAhead = MobileFetchAhead(satellites: satellites)
         replica.moveMaps = coordinator.engine.moveMaps
     }
 
@@ -121,7 +128,24 @@ actor MobileSyncSession {
     /// The app came to the foreground: a round now, then one every 15 minutes while it stays active.
     /// A device whose bootstrap waited (no root yet) tries the bootstrap again instead.
     func foreground() async {
+        watchConnection()
         await loop.foreground()
+    }
+
+    /// Downloads that waited for Wi-Fi start when the phone reaches it, not at the next round.
+    private func watchConnection() {
+        guard connectionWatch == nil else { return }
+        connectionWatch = Task.detached(priority: .utility) { [weak self] in
+            var wasAllowed = true
+            for await connection in MobileConnection.updates() {
+                let isAllowed = connection.allowsUnaskedDownloads
+                if isAllowed, !wasAllowed {
+                    await self?.downloadUnasked()
+                    await MainActor.run { MobileAudioReviewViewModel.shared.startNarrationPrefetch() }
+                }
+                wasAllowed = isAllowed
+            }
+        }
     }
 
     /// The app left the foreground: the timer stops; pushes and the next foreground fetch. A running
@@ -129,6 +153,8 @@ actor MobileSyncSession {
     /// sent in a round of their own, not after the half second a write's round waits, since iOS suspends the
     /// app within seconds of this. The caller holds a background task until it returns.
     func background() async {
+        connectionWatch?.cancel()
+        connectionWatch = nil
         await loop.background()
         do {
             try await writer.flushLearningHistory(sendsSoon: false)
@@ -182,15 +208,29 @@ actor MobileSyncSession {
             Self.logger.error("The index could not be swept: \(String(describing: error), privacy: .public)")
         }
         await MainActor.run { NotificationCenter.default.post(name: .mobileReplicaDidChange, object: nil) }
-        // The text set's text for search, then bytes the learner asked to have on this phone, after
-        // the screens have what they show.
-        let pinned = MobileOfflinePins.saved()
-        let wholeLibrary = MobileTextIndexChoice().wholeLibrary
-        Task.detached(priority: .utility) { [textIndexer] in await textIndexer.refresh(pinned: pinned, wholeLibrary: wholeLibrary) }
-        let spaces = MobileSpaceDownloads().zoneKeys
-        if !spaces.isEmpty {
-            Task.detached(priority: .utility) { [satellites] in await satellites.downloadSpaces(spaces) }
+        Task.detached(priority: .utility) { [weak self] in await self?.downloadUnasked() }
+    }
+
+    /// One bounded pass over the files nobody is waiting for, after the screens have what they show and on
+    /// Wi-Fi only: the text set's text for search, the spaces the learner downloads whole, then what they are
+    /// likely to open next. Returns how many files it brought in or indexed. A call that finds a pass running
+    /// waits for that one, so the overnight pass never takes a round's for the end of the work.
+    @discardableResult
+    func downloadUnasked() async -> Int {
+        if let unaskedPass { return await unaskedPass.value }
+        let pass = Task.detached(priority: .utility) { [textIndexer, satellites, fetchAhead] () -> Int in
+            let allowsDownload: @Sendable () async -> Bool = { await MobileConnection.allowsUnaskedDownloads() }
+            var count = await textIndexer.refresh(
+                pinned: MobileOfflinePins.saved(), wholeLibrary: MobileTextIndexChoice().wholeLibrary, allowsDownload: allowsDownload
+            )
+            count += await satellites.downloadSpaces(MobileSpaceDownloads().zoneKeys, allowsDownload: allowsDownload)
+            count += await fetchAhead.run(allowsDownload: allowsDownload)
+            return count
         }
+        unaskedPass = pass
+        let count = await pass.value
+        unaskedPass = nil
+        return count
     }
 
     // MARK: - The library's first arrival

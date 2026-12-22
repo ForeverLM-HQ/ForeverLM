@@ -325,9 +325,11 @@ actor MobileTextIndexer {
         self.satellites = satellites
     }
 
-    /// Returns the sources whose text it indexed.
+    /// Returns the sources whose text it indexed. `allowsDownload` is asked before each text that must be
+    /// fetched; where it says no, only texts already on the phone are indexed and the rest wait.
     @discardableResult
-    func refresh(pinned: Set<String>, wholeLibrary: Bool, budget: Int = 40, now: Date = Date()) async -> Int {
+    func refresh(pinned: Set<String>, wholeLibrary: Bool, budget: Int = 40, now: Date = Date(),
+                 allowsDownload: @Sendable () async -> Bool = { true }) async -> Int {
         guard !running else { return 0 }
         running = true
         defer { running = false }
@@ -356,6 +358,7 @@ actor MobileTextIndexer {
             do {
                 guard let satellite = try await satellites.source(wanted.sourceID, matching: { $0 == "text" }),
                       satellite.file.hash == wanted.hash else { continue }
+                if await satellites.localURL(satellite) == nil, await !allowsDownload() { continue }
                 let text = String(decoding: try await satellites.data(satellite), as: UTF8.self)
                 try await index(text, sourceID: wanted.sourceID, hash: wanted.hash, now: now)
                 indexed += 1

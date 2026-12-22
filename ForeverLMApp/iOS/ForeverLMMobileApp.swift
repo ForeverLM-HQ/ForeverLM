@@ -17,6 +17,7 @@ struct ForeverLMMobileApp: App {
     init() {
         // Background task handlers must be registered before launch finishes.
         MobileMemoryReviewScheduler.shared.register()
+        MobileWiFiSyncTask.register()
         // Under generation 2 narration is the replica's, kept in a working folder instead of iCloud Drive.
         MobileNarrationLibrary.install()
     }
@@ -126,6 +127,7 @@ struct ForeverLMMobileApp: App {
             .onChange(of: scenePhase) { _, newPhase in
                 guard newPhase == .active else {
                     viewModel.flushPlaybackProgress()
+                    if newPhase == .background { MobileWiFiSyncTask.schedule() }
                     if MobileSyncSession.isEnabled {
                         // iOS suspends the app within seconds of this; the assertion keeps it running until the
                         // sitting and the day's activity have been sent (D44).

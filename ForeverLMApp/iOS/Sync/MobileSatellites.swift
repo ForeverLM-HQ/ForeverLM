@@ -111,7 +111,8 @@ enum MobileSatelliteHolder {
 /// and its bytes are fetched by name through `BlobStore` the first time something opens them, then
 /// read from disk. Opening writes nothing synced (P9). Two screens asking for the same satellite share
 /// one fetch. The text of notebook sources is fetched ahead by `MobileTextIndex`; a space's files only
-/// after the learner's "Download all files" (`MobileSpaceDownloads`); everything else when opened.
+/// after the learner's "Download all files" (`MobileSpaceDownloads`); what they are likely to open next by
+/// `MobileFetchAhead`; everything else when opened. What is fetched ahead waits for Wi-Fi (`MobileConnection`).
 actor MobileSatellites {
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM", category: "MobileSatellites")
 
@@ -422,9 +423,10 @@ actor MobileSatellites {
     /// Fetches up to `budget` satellites of each downloaded space this phone does not keep yet, durable
     /// for the space; a space whose records have not moved since its last complete pass is not walked
     /// again. Bounded, so a round's pass never holds the phone for long; the next pass carries on.
+    /// `allowsDownload` is asked before each file; where it says no, the pass stops and a later one carries on.
     /// Returns how many it fetched.
     @discardableResult
-    func downloadSpaces(_ zoneKeys: Set<String>, budget: Int = 25) async -> Int {
+    func downloadSpaces(_ zoneKeys: Set<String>, budget: Int = 25, allowsDownload: @Sendable () async -> Bool = { true }) async -> Int {
         guard !downloading else { return 0 }
         downloading = true
         defer { downloading = false }
@@ -444,12 +446,12 @@ actor MobileSatellites {
                 Self.logger.error("Reading a space's file list failed: \(error.localizedDescription, privacy: .public)")
                 continue
             }
-            guard spacePasses[zoneKey] != signature else { continue }
+            guard spacePasses[zoneKey] != signature, await allowsDownload() else { continue }
             var complete = true
             do {
                 for satellite in try await spaceSatellites(zoneKey: zoneKey)
                 where !FileManager.default.fileExists(atPath: disk.durableURL(satellite.file, holder: holder).path) {
-                    guard fetched < budget else {
+                    guard fetched < budget, await allowsDownload() else {
                         complete = false
                         break
                     }

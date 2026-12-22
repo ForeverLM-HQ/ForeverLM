@@ -184,7 +184,9 @@ extension MobileAudioReviewViewModel {
     /// Pulls the next chapter's chunks down while this one plays, so the book
     /// carries on without the download gap this chapter may just have had.
     /// Nothing is generated and nothing is shown: the chunks simply arrive,
-    /// and the next `play` finds them local. A chapter without synced audio is
+    /// and the next `play` finds them local. On cellular only the chapter's
+    /// opening comes ahead: enough to start on, while the rest arrives if the
+    /// listener gets that far. A chapter without synced audio is
     /// left to the continuation code, which owns the decision to spend money.
     private func prefetchNextBookChapterAudio(after sourceID: String) {
         nextChapterPrefetchTask?.cancel()
@@ -193,9 +195,11 @@ extension MobileAudioReviewViewModel {
               let nextItem = itemForSourceID(nextChapter.id) else { return }
         let manifest = nextItem.manifest
         nextChapterPrefetchTask = Task.detached(priority: .utility) {
-            guard !SyncedArticleAudioStore.hasLocalChunks(for: manifest) else { return }
+            let isWhole = await MobileConnection.allowsUnaskedDownloads()
+            let ahead = isWhole ? manifest : manifest.prefix(chunkCount: MobileNarrationPrefetchPlan.openingChunks)
+            guard !SyncedArticleAudioStore.hasLocalChunks(for: ahead) else { return }
             do {
-                try await SyncedArticleAudioStore.materializeChunks(for: manifest) { _ in }
+                try await SyncedArticleAudioStore.materializeChunks(for: ahead) { _ in }
             } catch is CancellationError {
             } catch {
                 Self.logger.error("Fetching the next chapter's audio ahead failed: \(error.localizedDescription, privacy: .public)")

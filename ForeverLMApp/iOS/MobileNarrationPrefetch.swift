@@ -3,11 +3,10 @@
 // A narration's audio is tens of megabytes and arrives from the replica a few
 // chunks at a time, so pressing play on one the phone has never held is a wait.
 // The library already knows the manifest of every narration; this decides which
-// of their audio to fetch ahead, quietly, while the phone is idle on Wi-Fi.
+// of their audio to fetch ahead, quietly, while the phone is on Wi-Fi.
 // Nothing is generated and nothing is billed: only audio that already exists.
 
 import Foundation
-import Network
 import OSLog
 
 /// Which narrations to fetch ahead, in order. Pure, so it can be tested.
@@ -65,25 +64,6 @@ enum MobileNarrationPrefetchPlan {
     }
 }
 
-/// Whether the phone is on a network where a quiet background fetch is fair:
-/// a connection exists, it is not metered or in Low Data Mode, and the battery
-/// is not being saved.
-enum MobileNarrationPrefetchConditions {
-    static func allowPrefetch() async -> Bool {
-        guard !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
-        let monitor = NWPathMonitor()
-        let paths = AsyncStream<NWPath> { continuation in
-            monitor.pathUpdateHandler = { continuation.yield($0) }
-            continuation.onTermination = { _ in monitor.cancel() }
-            monitor.start(queue: DispatchQueue(label: "com.foreverlm.mobile.narration-prefetch-path"))
-        }
-        for await path in paths {
-            return path.status == .satisfied && !path.isExpensive && !path.isConstrained
-        }
-        return false
-    }
-}
-
 extension MobileAudioReviewViewModel {
     nonisolated private static let prefetchLogger = Logger(subsystem: "com.foreverlm.mobile", category: "NarrationPrefetch")
 
@@ -98,8 +78,28 @@ extension MobileAudioReviewViewModel {
         }
     }
 
+    /// The same pass for a background wake, waited for. An app iOS launched for it has loaded no library, so the
+    /// narrations and the Schedule are read here.
+    func prefetchNarrationsInBackground() async {
+        if items.isEmpty {
+            await MobileNarrationLibrary.shared.refresh()
+            do {
+                let manifests = try await Task.detached(priority: .utility) {
+                    try SyncedArticleAudioStore.loadAvailableManifests(onProgress: { _, _ in })
+                }.value
+                if items.isEmpty { items = manifests.map(MobileAudioItem.init(manifest:)) }
+            } catch {
+                Self.prefetchLogger.error("Reading the narrations failed: \(error.localizedDescription, privacy: .public)")
+                return
+            }
+            scheduledSources = await sourceCatalog.currentScheduledSources()
+        }
+        startNarrationPrefetch()
+        await narrationPrefetchTask?.value
+    }
+
     private func runNarrationPrefetch() async {
-        guard await MobileNarrationPrefetchConditions.allowPrefetch() else { return }
+        guard await MobileConnection.allowsUnaskedDownloads() else { return }
 
         let items = self.items
         let resumeIDs = await Task.detached(priority: .utility) { () -> [String] in
@@ -137,17 +137,24 @@ extension MobileAudioReviewViewModel {
             // A narration the listener asked for has the connection to itself.
             guard narrationDownloadSourceID == nil, pick.sourceID != narrationDownloadSourceID,
                   let item = itemForSourceID(pick.sourceID) else { return }
-            let manifest = pick.chunkCount.map { item.manifest.prefix(chunkCount: $0) } ?? item.manifest
-            do {
-                try await Task.detached(priority: .utility) {
-                    try await SyncedArticleAudioStore.materializeChunks(for: manifest) { _ in }
-                }.value
-            } catch is CancellationError {
-                return
-            } catch {
-                Self.prefetchLogger.error("Fetching a narration ahead failed: \(error.localizedDescription, privacy: .public)")
+            let chunkCount = min(pick.chunkCount ?? .max, item.manifest.chunks.count)
+            var ready = 0
+            // A few chunks at a time, so a long narration begun on Wi-Fi does not finish on 5G.
+            while ready < chunkCount {
+                guard await MobileConnection.allowsUnaskedDownloads() else { return }
+                ready = min(ready + MobileNarrationPrefetchPlan.openingChunks, chunkCount)
+                let manifest = item.manifest.prefix(chunkCount: ready)
+                do {
+                    try await Task.detached(priority: .utility) {
+                        try await SyncedArticleAudioStore.materializeChunks(for: manifest) { _ in }
+                    }.value
+                } catch is CancellationError {
+                    return
+                } catch {
+                    Self.prefetchLogger.error("Fetching a narration ahead failed: \(error.localizedDescription, privacy: .public)")
+                    break
+                }
             }
-            guard await MobileNarrationPrefetchConditions.allowPrefetch() else { return }
         }
     }
 }

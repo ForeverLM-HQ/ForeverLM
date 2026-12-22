@@ -866,6 +866,8 @@ targets:
       - iOS/Sync/MobileSatellites.swift
       # FTS5 over source metadata and the text set, in the replica file (WP21, §8a).
       - iOS/Sync/MobileTextIndex.swift
+      # What is downloaded unasked, on Wi-Fi only, and the overnight pass that brings it in.
+      - iOS/Sync/MobileWiFiDownloads.swift
       # Explainers, the Schedule's placements and highlights as records (WP20c).
       - iOS/Sync/MobileExplainerRecords.swift
       - iOS/Sync/MobileScheduleRecords.swift

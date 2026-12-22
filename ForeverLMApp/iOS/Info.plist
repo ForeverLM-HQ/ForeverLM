@@ -70,10 +70,12 @@
 		<string>audio</string>
 		<string>fetch</string>
 		<string>remote-notification</string>
+		<string>processing</string>
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
 		<string>com.foreverlm.mobile.memory-review.prepare</string>
+		<string>com.foreverlm.mobile.wifi-sync</string>
 	</array>
 	<key>UISupportedInterfaceOrientations</key>
 	<array>
