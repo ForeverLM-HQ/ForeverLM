@@ -62,7 +62,7 @@ struct MobileSpaceItemScreen: View {
 }
 
 /// A site or a concept card from the Space. A card shows the cards it is linked
-/// to under it, each opening on the stack, and offers Circle.
+/// to under it, each opening on the stack, and offers Change and Circle.
 private struct MobileSpaceLocalSiteScreen: View {
     let item: MobileSpacePage
     @Environment(MobileSpaceStore.self) private var store
@@ -70,6 +70,7 @@ private struct MobileSpaceLocalSiteScreen: View {
     @State private var page: MobileAnimationSiteStore.Page?
     @State private var failure: String?
     @State private var circling: ConceptReview.Card?
+    @State private var changing: ConceptReview.Card?
 
     private var isAnimation: Bool { item.spaceKind == .animation }
 
@@ -104,7 +105,13 @@ private struct MobileSpaceLocalSiteScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if isAnimation, page != nil {
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button {
+                        changing = ConceptReview.Card(id: item.id, title: MobileSpacePageTitle.display(item))
+                    } label: {
+                        Label("Change", systemImage: "pencil")
+                    }
+                    .accessibilityIdentifier("concept.change")
                     Button {
                         circling = ConceptReview.Card(id: item.id, title: MobileSpacePageTitle.display(item))
                     } label: {
@@ -116,6 +123,10 @@ private struct MobileSpaceLocalSiteScreen: View {
         }
         .fullScreenCover(item: $circling) { card in
             MobileConceptCircleScreen(card: card)
+                .environment(store)
+        }
+        .fullScreenCover(item: $changing) { card in
+            MobileConceptCircleScreen(card: card, purpose: .change)
                 .environment(store)
         }
         .task(id: [item.id, item.bodyRevision]) {
@@ -509,6 +520,7 @@ struct MobileConceptReviewView: View {
     /// drawn here that it did not hold, put after the card shown.
     @State private var lookCards: [ConceptReview.Card]
     @State private var circling: ConceptReview.Card?
+    @State private var changing: ConceptReview.Card?
 
     /// A pass a story's last page starts over the same cards: Quiz or Picture It First.
     @State private var testing: ConceptReview?
@@ -584,7 +596,13 @@ struct MobileConceptReviewView: View {
                     Text(progress).foregroundStyle(.secondary).monospacedDigit()
                 }
                 if review.mode == .look, lookCards.indices.contains(index) {
-                    ToolbarItem(placement: .topBarTrailing) {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button {
+                            changing = lookCards[index]
+                        } label: {
+                            Label("Change", systemImage: "pencil")
+                        }
+                        .accessibilityIdentifier("concept.change")
                         Button {
                             circling = lookCards[index]
                         } label: {
@@ -598,6 +616,10 @@ struct MobileConceptReviewView: View {
         .interactiveDismissDisabled(grades.hasPending)
         .fullScreenCover(item: $circling) { card in
             MobileConceptCircleScreen(card: card)
+                .environment(spaceStore)
+        }
+        .fullScreenCover(item: $changing) { card in
+            MobileConceptCircleScreen(card: card, purpose: .change)
                 .environment(spaceStore)
         }
         .onAppear { queue = review.cards }
@@ -1190,6 +1212,7 @@ struct MobileHomeConcepts: View {
 
     @Environment(MobileSpaceStore.self) private var spaceStore
     @State private var review: ConceptReview?
+    @State private var makesCard = false
 
     /// As many pictures as the tab draws. Each is a live page, so the rest
     /// are reached through Review and See all.
@@ -1229,6 +1252,14 @@ struct MobileHomeConcepts: View {
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
+                        Button {
+                            makesCard = true
+                        } label: {
+                            Label("New", systemImage: "plus")
+                                .font(.subheadline.weight(.medium))
+                        }
+                        .accessibilityLabel("New Concept Card")
+                        .accessibilityIdentifier("home.concepts.new")
                         Menu {
                             Button("One by One") { review = ConceptReview(cards: cards, mode: .look) }
                             Button("Picture It First") { review = ConceptReview(cards: cards, mode: .recall) }
@@ -1280,6 +1311,10 @@ struct MobileHomeConcepts: View {
         }
         .fullScreenCover(item: $review) { review in
             MobileConceptReviewView(review: review, openSource: openSource)
+                .environment(spaceStore)
+        }
+        .sheet(isPresented: $makesCard) {
+            MobileConceptNewCardSheet()
                 .environment(spaceStore)
         }
         .accessibilityIdentifier("home.concepts")

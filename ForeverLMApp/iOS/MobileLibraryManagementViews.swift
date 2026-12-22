@@ -50,12 +50,17 @@ struct MobileSourceManagementMenu: View {
     @EnvironmentObject private var vm: MobileAudioReviewViewModel
     @State private var destination: MobileSourceActionDestination?
     @State private var confirmsDelete = false
+    @State private var makesConceptCard = false
 
     var body: some View {
         Menu {
             MobileSourceShareButtons(source: source)
             MobileOfflineSaveButton(source: source)
             Divider()
+            Button("New Concept Card", systemImage: "rectangle.stack.badge.plus") {
+                makesConceptCard = true
+            }
+            .accessibilityIdentifier("source.newConceptCard")
             Button("Add to Notebook", systemImage: "folder.badge.plus") {
                 destination = .notebook
             }
@@ -73,6 +78,10 @@ struct MobileSourceManagementMenu: View {
             Image(systemName: "ellipsis.circle")
         }
         .accessibilityLabel("Source actions")
+        .sheet(isPresented: $makesConceptCard) {
+            MobileConceptNewCardSheet(source: MobileConceptNewCardSheet.Source(id: source.id, title: source.title))
+                .environment(MobileSpaceStore.shared)
+        }
         .mobileSourceActionSheets(
             destination: $destination,
             source: source,

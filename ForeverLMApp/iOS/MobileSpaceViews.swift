@@ -320,6 +320,7 @@ struct MobileSpacePlaceList: View {
     /// Concepts narrowed to the cards about one source, by its id; nil lists every card.
     @State private var conceptSource: String?
     @State private var picksConceptSource = false
+    @State private var makesConceptCard = false
     /// Which pages show their subpages: this device's, as the Mac's `space.pagesExpanded` is.
     @AppStorage(Prefs.Mobile.spacePagesExpanded) private var expandedRaw
     @AppStorage(Prefs.Mobile.spaceSort, default: MobileSpaceSort.standard.rawValue) private var sortRaw
@@ -442,6 +443,15 @@ struct MobileSpacePlaceList: View {
                     .accessibilityValue(source?.title ?? "All sources")
                     .accessibilityIdentifier("space.concepts.source")
                 }
+                if place == .animations {
+                    Button {
+                        makesConceptCard = true
+                    } label: {
+                        Image(systemName: "plus")
+                    }
+                    .accessibilityLabel("New Concept Card")
+                    .accessibilityIdentifier("space.concepts.new")
+                }
                 listMenu
                 if offersNewPage {
                     Button {
@@ -460,6 +470,13 @@ struct MobileSpacePlaceList: View {
         }
         .sheet(isPresented: $picksConceptSource) {
             MobileConceptSourcePicker(sources: conceptSources, selected: source?.id) { conceptSource = $0 }
+        }
+        .sheet(isPresented: $makesConceptCard) {
+            MobileConceptNewCardSheet(source: source.map { MobileConceptNewCardSheet.Source(id: $0.id, title: $0.title) })
+                .environment(store)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if place == .animations { MobileConceptDrawingBanner(open: { navigation.openPage($0) }) }
         }
         .sheet(isPresented: $makesIdeaList) {
             MobileSpaceNameSheet(title: "New Ideas List", name: SpaceList.Kind.ideas.newName) { name in

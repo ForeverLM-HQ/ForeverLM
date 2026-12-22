@@ -12,7 +12,7 @@ import SwiftUI
 // it exactly as it would. Nothing leaves the process.
 //
 // - `-foreverlm-uitest-space-page <name>` opens straight into a sample page: `krebs`, `membranes`,
-//   `channels`, `reading`, `daily`, `site`, `google`, `team` or `trash`.
+//   `channels`, `reading`, `daily`, `site`, `google`, `team`, `trash`, or `concept`, a concept card.
 // - `-foreverlm-uitest-space-place <key>` opens a place: `all`, `pages`, `sites`, `drive`, `trash`, or
 //   `lab`, the sample space.
 // - `-foreverlm-uitest-space-sheet move-to-page` opens Move to Page… for the open page.
@@ -128,6 +128,7 @@ struct MobileSpaceHarnessView: View {
     private var initialPageID: String? {
         guard let name = MobileSpaceHarness.value(of: MobileSpaceHarness.pageArgument) else { return nil }
         if name == "daily" { return DailyNote.id(for: Date()) }
+        if name == "concept" { return library?.conceptID }
         return MobileSpaceHarness.pageIDs[name] ?? name
     }
 
@@ -137,7 +138,11 @@ struct MobileSpaceHarnessView: View {
         if let key = MobileSpaceHarness.value(of: MobileSpaceHarness.placeArgument) {
             routes.append(.space(key == "lab" ? .space(made.labSpaceID) : MobileSpacePlace(key: key)))
         }
-        if let pageID = initialPageID { routes.append(.page(pageID)) }
+        if MobileSpaceHarness.value(of: MobileSpaceHarness.pageArgument) == "concept" {
+            routes.append(.page(made.conceptID))
+        } else if let pageID = initialPageID {
+            routes.append(.page(pageID))
+        }
         return routes
     }
 }
@@ -173,17 +178,20 @@ final class MobileSpaceHarnessLibrary {
     let store: MobileSpaceStore
     let recents: MobileSpaceRecents
     let labSpaceID: String
+    /// A concept card drawn on the phone, for `-foreverlm-uitest-space-page concept`.
+    let conceptID: String
     /// What the library was made on, for the whole-app preview (`MobileAppHarness`), which adds
     /// sources, notebooks and cards through the same writer and reads them from the same replica.
     let writer: MobileRecordWriter
     let satellites: MobileSatellites
     let projection: MobileProjection
 
-    private init(store: MobileSpaceStore, recents: MobileSpaceRecents, labSpaceID: String,
+    private init(store: MobileSpaceStore, recents: MobileSpaceRecents, labSpaceID: String, conceptID: String,
                  writer: MobileRecordWriter, satellites: MobileSatellites, projection: MobileProjection) {
         self.store = store
         self.recents = recents
         self.labSpaceID = labSpaceID
+        self.conceptID = conceptID
         self.writer = writer
         self.satellites = satellites
         self.projection = projection
@@ -274,6 +282,15 @@ final class MobileSpaceHarnessLibrary {
         clock.now = Date().addingTimeInterval(-2 * day)
         let reading = try await store.createPage(title: "Reading list", markdown: Samples.reading, spaceID: nil, parentID: nil,
                                                  id: "harness-reading")
+        clock.now = Date().addingTimeInterval(-4 * 3600)
+        let drawn = ConceptBranchWriting.Card(title: "Protons turn the rotor", idea: "", quizIntro: "What turns ATP synthase?",
+                                              svg: Samples.conceptPicture)
+        let concept = try await store.saveConceptCard(
+            title: drawn.title,
+            markdown: "The proton gradient pushes protons back through ATP synthase, and their flow turns its rotor.",
+            siteFiles: [SiteFile(path: SiteFilePath.entryFile, data: Data(ConceptBranchWriting.page(for: drawn).utf8))],
+            sourceIDs: []
+        )
         clock.now = Date().addingTimeInterval(-3 * 3600)
         let today = try await store.ensureDailyNote(dayKey: DailyNote.dayKey(for: Date()))
         try await store.saveBody(Samples.daily, of: today.id, expectedRevision: today.bodyRevision)
@@ -287,7 +304,7 @@ final class MobileSpaceHarnessLibrary {
         recents.note(krebs.id)
         MobileSpaceExpansion.expand(krebs.id)
         await store.refresh()
-        return MobileSpaceHarnessLibrary(store: store, recents: recents, labSpaceID: lab,
+        return MobileSpaceHarnessLibrary(store: store, recents: recents, labSpaceID: lab, conceptID: concept.id,
                                          writer: writer, satellites: satellites, projection: projection)
     }
 
@@ -324,6 +341,17 @@ final class MobileSpaceHarnessLibrary {
     }
 
     private enum Samples {
+        static let conceptPicture = """
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" font-family="system-ui, -apple-system, sans-serif">
+        <rect width="1600" height="900" fill="#FBF8F2"/>
+        <rect x="200" y="380" width="1200" height="140" rx="20" fill="#A8A29E"/>
+        <g id="protons" data-recall="Which way do the protons flow?"><circle cx="500" cy="250" r="26" fill="#F59E0B"/>
+        <circle cx="580" cy="210" r="26" fill="#F59E0B"/><path d="M800 230 L800 640" stroke="#F59E0B" stroke-width="14"/>
+        <text x="460" y="160" font-size="36" fill="#1F2937">protons</text></g>
+        <g id="rotor" data-recall="What turns as they pass?"><circle cx="800" cy="720" r="110" fill="#0F9D8A"/>
+        <text x="950" y="730" font-size="36" fill="#1F2937">rotor</text></g>
+        </svg>
+        """
         static let krebs = """
         The citric acid cycle turns acetyl-CoA into CO₂ and hands its electrons to NADH and FADH₂.
 

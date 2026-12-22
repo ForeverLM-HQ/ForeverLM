@@ -14,6 +14,13 @@ import SwiftUI
 // model and saved under Concepts as a close-up of the card it came from. What
 // was circled, the writing call, the new card's page and the loop script are
 // the Mac's own (`Shared/Models/ConceptBranchWriting.swift`).
+//
+// And two of the phone's own (product owner, 2026-12-21: "an easy way to, from
+// my phone, give feedback on these concept cards and update / edit / change
+// them"; "phone also should be able to create concept cards"): Change, the
+// Circle sheet with what should change, which redraws the open card in place
+// with an Undo; and New Card, a card drawn from what the learner says it should
+// show, about the source they are reading or have Concepts narrowed to.
 
 // MARK: - Links
 
@@ -159,20 +166,23 @@ struct MobileConceptLinkStrip: View {
 enum MobileConceptBranchError: LocalizedError {
     case notSignedIn
     case badResponse(String)
+    case tooLarge
 
     var errorDescription: String? {
         switch self {
-        case .notSignedIn: return "Sign in to ForeverLM to draw a new card."
+        case .notSignedIn: return "Sign in to ForeverLM to draw or change a card."
         case .badResponse(let message): return message
+        case .tooLarge: return "This card's page is too large to change on the iPhone. Change it on the Mac, by pointing at a part and saying what should change."
         }
     }
 }
 
-/// The new cards being drawn on the phone, as the Mac's
+/// The cards being drawn or changed on the phone, as the Mac's
 /// `ConceptBranchCoordinator`: each in the background on the learner's chat
 /// model (they asked for it), listed with a Cancel at the foot of the screens
-/// that show cards (`MobileConceptDrawingBanner`), and saved under Concepts as
-/// a close-up of the card it came from.
+/// that show cards (`MobileConceptDrawingBanner`). A card drawn from another is
+/// saved under Concepts as a close-up of it, a card drawn from words as a card
+/// of its own, and a changed card in place, its page as it was kept for Undo.
 @MainActor
 @Observable
 final class MobileConceptBranchCoordinator {
@@ -180,17 +190,29 @@ final class MobileConceptBranchCoordinator {
 
     struct Drawing: Identifiable, Equatable {
         let id: String
-        /// What was asked, cut short.
+        /// What is being done, with what was asked cut short.
+        let label: String
+    }
+
+    /// A changed card's page as it was, and the revision the change wrote:
+    /// Undo puts the page back while the card still holds that revision.
+    struct Undo: Equatable {
+        let cardID: String
         let title: String
+        let page: String
+        let revision: String
     }
 
     /// How a drawing ended, until the learner puts it away; a card drawn, or a
-    /// drawing stopped, goes by itself after a while.
+    /// drawing stopped, goes by itself after a while. A change stays, with its
+    /// Undo, until it is put away.
     struct Outcome: Identifiable, Equatable {
         let id: String
         let message: String
-        /// The card drawn; nil when drawing failed or was stopped.
-        let cardID: String?
+        let succeeded: Bool
+        /// The card drawn, to open; nil for a change, made on the card shown.
+        var cardID: String? = nil
+        var undo: Undo? = nil
     }
 
     private(set) var drawings: [Drawing] = []
@@ -205,52 +227,141 @@ final class MobileConceptBranchCoordinator {
         outcomes.removeAll { $0.id == outcomeID }
     }
 
+    private static func quoted(_ ask: String) -> String {
+        "\u{201C}" + (ask.count > 60 ? String(ask.prefix(57)) + "…" : ask) + "\u{201D}"
+    }
+
+    /// Runs `work` in the background as a drawing labelled `label`, its outcome
+    /// listed when it ends. Returns at once.
+    private func start(_ label: String, failure: String, _ work: @escaping @MainActor (String) async throws -> (Outcome, fades: Bool)) {
+        let id = UUID().uuidString
+        drawings.append(Drawing(id: id, label: label))
+        tasks[id] = Task {
+            defer {
+                self.tasks[id] = nil
+                self.drawings.removeAll { $0.id == id }
+            }
+            do {
+                let ended = try await work(id)
+                self.finish(ended.0, fades: ended.fades)
+            } catch {
+                let stopped = error is CancellationError || Task.isCancelled || (error as? URLError)?.code == .cancelled
+                self.finish(Outcome(id: id, message: stopped ? "Stopped" : "\(failure): \(error.localizedDescription)", succeeded: false),
+                            fades: stopped)
+            }
+        }
+    }
+
     /// Draw a new card from `card`: what the learner asked, with what they
     /// circled. Returns at once.
     func draw(from card: ConceptReview.Card, ask rawAsk: String, circle: ConceptCircle?, store: MobileSpaceStore) {
         let ask = rawAsk.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !ask.isEmpty else { return }
-        let id = UUID().uuidString
-        drawings.append(Drawing(id: id, title: ask.count > 60 ? String(ask.prefix(57)) + "…" : ask))
-        tasks[id] = Task {
-            await self.run(id: id, card: card, ask: ask, circle: circle, store: store)
+        start("Drawing \(Self.quoted(ask))", failure: "Could not draw the new card") { id in
+            try await self.branch(id: id, card: card, ask: ask, circle: circle, store: store)
         }
     }
 
-    private func run(id: String, card: ConceptReview.Card, ask: String, circle: ConceptCircle?, store: MobileSpaceStore) async {
-        defer {
-            tasks[id] = nil
-            drawings.removeAll { $0.id == id }
-        }
-        do {
-            let held = try await store.conceptCard(card.id)
-            let query = ([ask, circle?.text ?? ""] + (circle?.parts.flatMap { [$0.question, $0.text] } ?? [])).joined(separator: " ")
-            let sources = await Self.sources(held.sourceIDs, about: query)
+    /// Draw a card from what the learner says it should show, about
+    /// `sourceIDs`. Returns at once.
+    func create(ask rawAsk: String, sourceIDs: [String], store: MobileSpaceStore) {
+        let ask = rawAsk.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ask.isEmpty else { return }
+        start("Drawing \(Self.quoted(ask))", failure: "Could not draw the card") { id in
+            let sources = await Self.sources(sourceIDs, about: ask)
             let drawn = try await Self.write(
-                cardTitle: card.title,
-                cardText: held.markdown,
-                ask: ask,
-                circle: circle,
-                sources: sources.excerpts
-            )
+                system: ConceptBranchWriting.newCardSystemPrompt,
+                user: { _ in ConceptBranchWriting.newCardUserMessage(ask: ask, sources: sources.excerpts) },
+                picture: nil,
+                failure: "Drawing the card failed"
+            ) { try ConceptBranchWriting.card(in: $0, fallbackTitle: ask) }
             try Task.checkCancellation()
-            let description = ConceptBranchWriting.description(of: drawn, from: card.title, ask: ask)
-            let manifest = ConceptBranchWriting.manifest(from: card.id, title: card.title, ask: ask, circle: circle)
             let saved = try await store.saveConceptCard(
                 title: drawn.title,
-                markdown: ConceptBranchWriting.textCopy(description: description, card: drawn, sourceTitles: sources.titles),
-                siteFiles: [
-                    SiteFile(path: SiteFilePath.entryFile, data: Data(ConceptBranchWriting.page(for: drawn).utf8)),
-                    SiteFile(path: ConceptCardManifest.fileName, data: manifest.encoded()),
-                ],
-                sourceIDs: held.sourceIDs
+                markdown: ConceptBranchWriting.textCopy(
+                    description: ConceptBranchWriting.description(ofNew: drawn, ask: ask),
+                    card: drawn,
+                    sourceTitles: sources.titles
+                ),
+                siteFiles: [SiteFile(path: SiteFilePath.entryFile, data: Data(ConceptBranchWriting.page(for: drawn).utf8))],
+                sourceIDs: sourceIDs
             )
-            finish(Outcome(id: id, message: "Drew \u{201C}\(drawn.title)\u{201D}, a close-up of \u{201C}\(card.title)\u{201D}", cardID: saved.id), fades: true)
-        } catch {
-            let stopped = error is CancellationError || Task.isCancelled || (error as? URLError)?.code == .cancelled
-            finish(Outcome(id: id, message: stopped ? "Stopped drawing the new card" : "Could not draw the new card: \(error.localizedDescription)", cardID: nil),
-                   fades: stopped)
+            return (Outcome(id: id, message: "Drew \u{201C}\(drawn.title)\u{201D}", succeeded: true, cardID: saved.id), true)
         }
+    }
+
+    /// Change `card` in place: what the learner asked, with what they
+    /// circled, the rest of its page as it was. Returns at once.
+    func change(_ card: ConceptReview.Card, ask rawAsk: String, circle: ConceptCircle?, store: MobileSpaceStore) {
+        let ask = rawAsk.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !ask.isEmpty else { return }
+        start("Changing \u{201C}\(card.title)\u{201D}: \(Self.quoted(ask))", failure: "Could not change \u{201C}\(card.title)\u{201D}") { id in
+            let held = try await store.conceptCardPage(card.id)
+            guard ConceptBranchWriting.canChange(page: held.page) else { throw MobileConceptBranchError.tooLarge }
+            let query = ([ask, circle?.text ?? ""] + (circle?.parts.flatMap { [$0.question, $0.text] } ?? [])).joined(separator: " ")
+            let sources = await Self.sources(held.sourceIDs, about: query)
+            let changed = try await Self.write(
+                system: ConceptBranchWriting.changeSystemPrompt,
+                user: { hasPicture in
+                    ConceptBranchWriting.changeUserMessage(
+                        cardTitle: card.title, ask: ask, circle: circle, hasPicture: hasPicture,
+                        page: held.page, otherFiles: held.otherFiles, sources: sources.excerpts
+                    )
+                },
+                picture: circle?.picture,
+                failure: "Changing the card failed"
+            ) { try ConceptBranchWriting.change(in: $0, from: held.page) }
+            try Task.checkCancellation()
+            let revision = try await store.replaceConceptCardPage(card.id, with: changed.page, expectedRevision: held.revision)
+            let said = changed.summary.isEmpty ? "" : ": \(changed.summary)"
+            return (Outcome(
+                id: id,
+                message: "Changed \u{201C}\(card.title)\u{201D}\(said)",
+                succeeded: true,
+                undo: Undo(cardID: card.id, title: card.title, page: held.page, revision: revision)
+            ), false)
+        }
+    }
+
+    /// Puts a changed card's page back as it was, while the card still holds
+    /// what the change wrote.
+    func undo(_ outcome: Outcome, store: MobileSpaceStore) {
+        guard let undo = outcome.undo else { return }
+        dismiss(outcome.id)
+        start("Putting \u{201C}\(undo.title)\u{201D} back", failure: "Could not put \u{201C}\(undo.title)\u{201D} back") { id in
+            _ = try await store.replaceConceptCardPage(undo.cardID, with: undo.page, expectedRevision: undo.revision)
+            return (Outcome(id: id, message: "Put \u{201C}\(undo.title)\u{201D} back as it was", succeeded: true), true)
+        }
+    }
+
+    private func branch(id: String, card: ConceptReview.Card, ask: String, circle: ConceptCircle?, store: MobileSpaceStore) async throws -> (Outcome, fades: Bool) {
+        let held = try await store.conceptCard(card.id)
+        let query = ([ask, circle?.text ?? ""] + (circle?.parts.flatMap { [$0.question, $0.text] } ?? [])).joined(separator: " ")
+        let sources = await Self.sources(held.sourceIDs, about: query)
+        let drawn = try await Self.write(
+            system: ConceptBranchWriting.systemPrompt,
+            user: { hasPicture in
+                ConceptBranchWriting.userMessage(
+                    cardTitle: card.title, cardText: held.markdown, ask: ask, circle: circle,
+                    hasPicture: hasPicture, sources: sources.excerpts
+                )
+            },
+            picture: circle?.picture,
+            failure: "Drawing the new card failed"
+        ) { try ConceptBranchWriting.card(in: $0, fallbackTitle: ask) }
+        try Task.checkCancellation()
+        let description = ConceptBranchWriting.description(of: drawn, from: card.title, ask: ask)
+        let manifest = ConceptBranchWriting.manifest(from: card.id, title: card.title, ask: ask, circle: circle)
+        let saved = try await store.saveConceptCard(
+            title: drawn.title,
+            markdown: ConceptBranchWriting.textCopy(description: description, card: drawn, sourceTitles: sources.titles),
+            siteFiles: [
+                SiteFile(path: SiteFilePath.entryFile, data: Data(ConceptBranchWriting.page(for: drawn).utf8)),
+                SiteFile(path: ConceptCardManifest.fileName, data: manifest.encoded()),
+            ],
+            sourceIDs: held.sourceIDs
+        )
+        return (Outcome(id: id, message: "Drew \u{201C}\(drawn.title)\u{201D}, a close-up of \u{201C}\(card.title)\u{201D}", succeeded: true, cardID: saved.id), true)
     }
 
     private func finish(_ outcome: Outcome, fades: Bool) {
@@ -287,41 +398,34 @@ final class MobileConceptBranchCoordinator {
         return URLSession(configuration: configuration)
     }()
 
-    /// The new card, written on the chat model. The card as the learner saw it
-    /// goes along; a model that does not read pictures refuses it, and is asked
-    /// again with the words alone.
-    nonisolated static func write(
-        cardTitle: String,
-        cardText: String,
-        ask: String,
-        circle: ConceptCircle?,
-        sources: [ConceptBranchWriting.SourceExcerpt]
-    ) async throws -> ConceptBranchWriting.Card {
+    /// A card written on the chat model and read by `read`: `user` is the
+    /// message, told whether the card as the learner saw it goes along. A model
+    /// that does not read pictures refuses it, and is asked again with the
+    /// words alone.
+    nonisolated static func write<Answer>(
+        system: String,
+        user: (_ hasPicture: Bool) -> String,
+        picture first: Data?,
+        failure: String,
+        read: (String) throws -> Answer
+    ) async throws -> Answer {
         guard ManagedAI.isSignedIn else { throw MobileConceptBranchError.notSignedIn }
         let route = try await MobileModelPreferenceStore.shared.resolve(.chat)
-        var picture = circle?.picture
+        var picture = first
         while true {
-            let user = ConceptBranchWriting.userMessage(
-                cardTitle: cardTitle,
-                cardText: cardText,
-                ask: ask,
-                circle: circle,
-                hasPicture: picture != nil,
-                sources: sources
-            )
             do {
-                let answer = try await streamedAnswer(route: route, user: user, picture: picture)
-                return try ConceptBranchWriting.card(in: answer, fallbackTitle: ask)
+                let answer = try await streamedAnswer(route: route, system: system, user: user(picture != nil), picture: picture, failure: failure)
+                return try read(answer)
             } catch is PictureRefused {
                 picture = nil
             }
         }
     }
 
-    private nonisolated static func streamedAnswer(route: ResolvedAITextRoute, user: String, picture: Data?) async throws -> String {
+    private nonisolated static func streamedAnswer(route: ResolvedAITextRoute, system: String, user: String, picture: Data?, failure: String) async throws -> String {
         var request = try MobileOpenRouterChat.request(
             route: route,
-            system: ConceptBranchWriting.systemPrompt,
+            system: system,
             messages: [(role: "user", content: user)],
             maxTokens: ConceptBranchWriting.maxTokens,
             stream: true,
@@ -351,7 +455,7 @@ final class MobileConceptBranchCoordinator {
                     AIDataPolicy.refusalExplanation(providerMessage: AIProviderErrorText.fromResponseBody(Data(body.utf8)))
                 )
             }
-            throw MobileConceptBranchError.badResponse("Drawing the new card failed (\(http.statusCode)): \(body.isEmpty ? "No response body." : body)")
+            throw MobileConceptBranchError.badResponse("\(failure) (\(http.statusCode)): \(body.isEmpty ? "No response body." : body)")
         }
         var answer = MobileOpenRouterChat.StreamedAnswer()
         var checkedModel = false
@@ -368,7 +472,7 @@ final class MobileConceptBranchCoordinator {
         }
         if let providerError = answer.providerError {
             if picture != nil, ConceptBranchWriting.refusesPicture(status: 400, body: providerError) { throw PictureRefused() }
-            throw MobileConceptBranchError.badResponse("Drawing the new card failed: \(providerError)")
+            throw MobileConceptBranchError.badResponse("\(failure): \(providerError)")
         }
         // A stream that closed without its end mark was cut off.
         guard answer.isFinished else { throw URLError(.networkConnectionLost) }
@@ -378,12 +482,23 @@ final class MobileConceptBranchCoordinator {
 
 // MARK: - Circle
 
+/// What the Circle sheet is for: a new card drawn from the open one, or the
+/// open one changed in place.
+enum MobileConceptCirclePurpose: String, Identifiable {
+    case branch
+    case change
+
+    var id: String { rawValue }
+}
+
 /// Circle on the phone, as on the Mac: the card as a sheet to draw loops on
 /// with a finger, and a line on what the new card should show. The arrow
 /// starts the drawing in the background and closes the sheet; the screen
-/// below shows it with its Cancel.
+/// below shows it with its Cancel. Change is the same sheet, its line saying
+/// what should change, the loops (if any) pointing at where.
 struct MobileConceptCircleScreen: View {
     let card: ConceptReview.Card
+    var purpose: MobileConceptCirclePurpose = .branch
     @Environment(\.dismiss) private var dismiss
     @Environment(MobileSpaceStore.self) private var spaceStore
     @State private var page: MobileAnimationSiteStore.Page?
@@ -411,6 +526,7 @@ struct MobileConceptCircleScreen: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 MobileConceptCircleComposer(
                     ask: $ask,
+                    purpose: purpose,
                     circle: circle,
                     onClear: { clearGeneration += 1 },
                     onSubmit: submit
@@ -432,7 +548,10 @@ struct MobileConceptCircleScreen: View {
 
     private func submit() {
         guard !ask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        MobileConceptBranchCoordinator.shared.draw(from: card, ask: ask, circle: circle, store: spaceStore)
+        switch purpose {
+        case .branch: MobileConceptBranchCoordinator.shared.draw(from: card, ask: ask, circle: circle, store: spaceStore)
+        case .change: MobileConceptBranchCoordinator.shared.change(card, ask: ask, circle: circle, store: spaceStore)
+        }
         dismiss()
     }
 }
@@ -442,11 +561,18 @@ struct MobileConceptCircleScreen: View {
 /// stays clear to draw on.
 struct MobileConceptCircleComposer: View {
     @Binding var ask: String
+    var purpose: MobileConceptCirclePurpose = .branch
     let circle: ConceptCircle?
     let onClear: () -> Void
     let onSubmit: () -> Void
 
     private var hasLoops: Bool { (circle?.loopCount ?? 0) > 0 }
+    private var placeholder: String {
+        switch purpose {
+        case .branch: return hasLoops ? "What should the new card show?" : "Circle a part, or say what to draw"
+        case .change: return hasLoops ? "What should change here?" : "Say what should change, or circle where"
+        }
+    }
     private var canSubmit: Bool { !ask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
@@ -455,7 +581,8 @@ struct MobileConceptCircleComposer: View {
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(hasLoops ? Color.orange : Color.secondary)
                 .accessibilityHidden(true)
-            TextField(hasLoops ? "What should the new card show?" : "Circle a part, or say what to draw", text: $ask)
+            TextField(placeholder, text: $ask, axis: .vertical)
+                .lineLimit(1...4)
                 .submitLabel(.send)
                 .onSubmit { if canSubmit { onSubmit() } }
                 .accessibilityIdentifier("concept.circle.ask")
@@ -474,7 +601,7 @@ struct MobileConceptCircleComposer: View {
             }
             .buttonStyle(.plain)
             .disabled(!canSubmit)
-            .accessibilityLabel("Draw the new card")
+            .accessibilityLabel(purpose == .change ? "Change the card" : "Draw the new card")
             .accessibilityIdentifier("concept.circle.draw")
         }
         .padding(.leading, 16)
@@ -495,6 +622,7 @@ struct MobileConceptDrawingBanner: View {
     var open: ((String) -> Void)? = nil
     /// Its margin at the sides: none where the screen already has one.
     var inset: CGFloat = 12
+    @Environment(MobileSpaceStore.self) private var spaceStore
     private let coordinator = MobileConceptBranchCoordinator.shared
 
     var body: some View {
@@ -504,7 +632,7 @@ struct MobileConceptDrawingBanner: View {
                     row {
                         ProgressView()
                             .controlSize(.small)
-                        Text("Drawing \u{201C}\(drawing.title)\u{201D}")
+                        Text(drawing.label)
                             .lineLimit(2)
                             .frame(maxWidth: .infinity, alignment: .leading)
                         Button("Cancel") { coordinator.cancel(drawing.id) }
@@ -513,8 +641,8 @@ struct MobileConceptDrawingBanner: View {
                 }
                 ForEach(coordinator.outcomes) { outcome in
                     row {
-                        Image(systemName: outcome.cardID == nil ? "exclamationmark.circle" : "checkmark.circle")
-                            .foregroundStyle(outcome.cardID == nil ? Color.secondary : Color.orange)
+                        Image(systemName: outcome.succeeded ? "checkmark.circle" : "exclamationmark.circle")
+                            .foregroundStyle(outcome.succeeded ? Color.orange : Color.secondary)
                             .accessibilityHidden(true)
                         Text(outcome.message)
                             .lineLimit(3)
@@ -525,6 +653,11 @@ struct MobileConceptDrawingBanner: View {
                                 open(cardID)
                             }
                             .accessibilityIdentifier("concept.drawing.open")
+                        }
+                        if outcome.undo != nil {
+                            Button("Undo") { coordinator.undo(outcome, store: spaceStore) }
+                                .accessibilityHint("Puts the card back as it was")
+                                .accessibilityIdentifier("concept.drawing.undo")
                         }
                         Button {
                             coordinator.dismiss(outcome.id)
@@ -554,5 +687,78 @@ struct MobileConceptDrawingBanner: View {
         .padding(.vertical, 10)
         .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.regularMaterial))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.primary.opacity(0.08)))
+    }
+}
+
+// MARK: - New Card
+
+/// New Card: what the card should show, typed or dictated, and the source it
+/// is about when there is one (the source being read, or the one Concepts is
+/// narrowed to), which the learner can take away. Draw starts the drawing in
+/// the background and closes the sheet; Concepts lists it with its Cancel and,
+/// once drawn, Open.
+struct MobileConceptNewCardSheet: View {
+    struct Source: Equatable {
+        let id: String
+        let title: String
+    }
+
+    var source: Source?
+    @Environment(\.dismiss) private var dismiss
+    @Environment(MobileSpaceStore.self) private var spaceStore
+    @State private var ask = ""
+    @State private var keepsSource = true
+    @FocusState private var focused: Bool
+
+    private var canDraw: Bool { !ask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    TextField("What should the card show?", text: $ask, axis: .vertical)
+                        .lineLimit(3...8)
+                        .focused($focused)
+                        .accessibilityIdentifier("concept.new.ask")
+                } footer: {
+                    Text("Drawn on your chat model while you carry on, then filed under Concepts.")
+                }
+                if let source, keepsSource {
+                    Section("About") {
+                        HStack {
+                            Text(source.title)
+                                .lineLimit(2)
+                            Spacer(minLength: 8)
+                            Button {
+                                keepsSource = false
+                            } label: {
+                                Image(systemName: "xmark.circle.fill")
+                                    .foregroundStyle(.tertiary)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Not about this source")
+                        }
+                    }
+                }
+            }
+            .navigationTitle("New Concept Card")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Draw") {
+                        let ids = keepsSource ? source.map { [$0.id] } ?? [] : []
+                        MobileConceptBranchCoordinator.shared.create(ask: ask, sourceIDs: ids, store: spaceStore)
+                        dismiss()
+                    }
+                    .disabled(!canDraw)
+                    .accessibilityIdentifier("concept.new.draw")
+                }
+            }
+            .onAppear { focused = true }
+        }
+        .presentationDetents([.medium, .large])
     }
 }

@@ -308,6 +308,71 @@ final class MobileSpaceStore {
         }
     }
 
+    /// A concept card's page as the phone holds it, for Change (`MobileConceptBranchCoordinator`): its
+    /// entry file, the paths of the site's other files, its text copy, the sources it is about, and the
+    /// revision all of it was read at.
+    func conceptCardPage(_ id: String) async throws
+        -> (page: String, otherFiles: [String], markdown: String, sourceIDs: [String], revision: String) {
+        try await act { backend in
+            guard let held = try await backend.writer.read({ try $0.heldPage(id) }) else { throw MobileSpaceError.notFound }
+            let sourceIDs = (held.envelope.fields["sourceIDs"]?.objectValue ?? [:])
+                .filter { $0.value.boolValue == true }
+                .map(\.key)
+                .sorted()
+            guard let file = held.envelope.fields["body"].flatMap(FileRef.init(json:)) else {
+                throw MobileSpaceError.refused("This card has not reached this iPhone yet.")
+            }
+            let decoded = try await Self.decodedBody(file, ownerZoneKey: held.zoneKey, satellites: backend.satellites)
+            let files = decoded.siteFiles ?? []
+            guard let entry = files.first(where: { $0.path == SiteFilePath.entryFile }),
+                  let page = String(data: entry.data, encoding: .utf8) else {
+                throw MobileSpaceError.refused("This card has no page this iPhone can change.")
+            }
+            return (page, files.map(\.path).filter { $0 != SiteFilePath.entryFile }, decoded.markdown, sourceIDs, file.hash)
+        }
+    }
+
+    /// Puts `page` in place of a concept card's entry file, its other files and its text copy as they
+    /// were, only while the card still holds `expectedRevision`, and returns the new revision. Change
+    /// writes the changed page this way, and its Undo the page as it was. A Mac lays the files out as its
+    /// own when the body reaches it.
+    func replaceConceptCardPage(_ id: String, with page: String, expectedRevision: String) async throws -> String {
+        try await act { backend in
+            let writer = backend.writer
+            guard let held = try await writer.read({ try $0.heldPage(id) }) else { throw MobileSpaceError.notFound }
+            let current = held.envelope.fields["body"].flatMap(FileRef.init(json:))
+            guard let current, current.hash == expectedRevision else { throw Self.cardMoved }
+            let decoded = try await Self.decodedBody(current, ownerZoneKey: held.zoneKey, satellites: backend.satellites)
+            var files = decoded.siteFiles ?? []
+            files.removeAll { $0.path == SiteFilePath.entryFile }
+            files.append(SiteFile(path: SiteFilePath.entryFile, data: Data(page.utf8)))
+            let encoded: ArtifactBodyPackage.Encoded
+            do {
+                encoded = try MobileSpaceBody.encode(decoded.markdown, carrying: ArtifactBodyPackage.Decoded(
+                    markdown: decoded.markdown, attachments: decoded.attachments, revision: decoded.revision, siteFiles: files))
+            } catch let error as ArtifactBodyPackageError {
+                throw MobileSpaceError.refused(error.localizedDescription)
+            }
+            let file = try await writer.uploadPageBody(encoded.data, pageID: id, keeping: current,
+                                                       spaceZoneKey: held.zoneKey == MobileProjection.libraryKey ? nil : held.zoneKey)
+            backend.satellites.hold(encoded.data, as: file)
+            let saved: MobileSpacePage?
+            do {
+                saved = try await writer.transaction { write -> MobileSpacePage? in
+                    try write.writePageBody(id, body: file, markdown: decoded.markdown, expectedRevision: expectedRevision)
+                    return try MobileSpaceReadModel.pages(in: write.replica, ids: [id]).first
+                }
+            } catch is MobileSpaceBodyMoved {
+                throw Self.cardMoved
+            }
+            if let saved { publish(saved) }
+            return file.hash
+        }
+    }
+
+    /// A card changed on another device, or here, since it was read.
+    private static let cardMoved = MobileSpaceError.refused("This card changed on another device meanwhile, so nothing was written. Try again on the card as it is now.")
+
     /// The daily note of a day (`DailyNote`, `YYYY-MM-DD`), made in My Library with the day's title and
     /// an empty body when the phone holds none. Its id is its day, so the same day made here and on a
     /// Mac is one record. An existing note is returned as it is, in Trash or not.
