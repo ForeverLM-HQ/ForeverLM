@@ -27,6 +27,12 @@ struct MobileSpaceBoard: View {
                         ForEach(NotebookTaskBoard.Lens.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
+                    // A standing list is made the first time its scope is chosen.
+                    .onChange(of: lens) { _, chosen in
+                        guard let standing = chosen.standingList,
+                              !board.lists.contains(where: { $0.id == standing.rawValue }) else { return }
+                        run { try $0.changeBoardList(.ensure(standing)) }
+                    }
                     .padding(.horizontal)
                     .padding(.vertical, 8)
                     GeometryReader { geometry in
@@ -60,7 +66,7 @@ struct MobileSpaceBoard: View {
         .toolbar {
             if board != nil {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button(lens == .reachOut ? "New Person" : "New Card", systemImage: "plus") { add(to: newCardColumn) }
+                    Button(newCardTitle, systemImage: "plus") { add(to: newCardColumn) }
                     Menu("Board Actions", systemImage: "ellipsis.circle") {
                         Button("New List", systemImage: "list.bullet") { listEditor = ListEditor() }
                     }
@@ -224,12 +230,19 @@ struct MobileSpaceBoard: View {
         .accessibilityIdentifier("space.board.card.\(card.id)")
     }
 
-    /// Where the toolbar's + adds: the Reach Out list under its scope, once the
-    /// Mac has made it, else To do.
+    /// Where the toolbar's + adds: the standing list under its own scope, else To do.
     private var newCardColumn: NotebookTaskBoard.Column {
-        let reachOut = NotebookTaskBoard.Column.list(NotebookTaskBoard.reachOutListID)
-        if lens == .reachOut, board?.lists.contains(where: { $0.id == NotebookTaskBoard.reachOutListID }) == true { return reachOut }
-        return .status(.todo)
+        guard let standing = lens.standingList,
+              board?.lists.contains(where: { $0.id == standing.rawValue }) == true else { return .status(.todo) }
+        return .list(standing.rawValue)
+    }
+
+    private var newCardTitle: String {
+        switch lens {
+        case .all, .today: return "New Card"
+        case .reachOut: return "New Person"
+        case .wantToRead: return "New Title"
+        }
     }
 
     private func add(to target: NotebookTaskBoard.Column) {

@@ -136,6 +136,9 @@ extension MobileWrite {
         case rename(String, String)
         case move(String, Int)
         case delete(String)
+        /// Makes a standing list (Reach Out, Want to Read) with its fixed id,
+        /// as the Mac does, when the Board has none yet.
+        case ensure(NotebookTaskBoard.StandingList)
     }
 
     mutating func changeBoardList(_ change: BoardListChange) throws {
@@ -143,11 +146,22 @@ extension MobileWrite {
         let board = try boardSnapshot()
         var elements: [String: SyncJSON] = [:]
         switch change {
-        case .create(let name):
+        case .create, .ensure:
+            let id: String
+            let name: String
+            switch change {
+            case .ensure(let standing):
+                guard !board.lists.contains(where: { $0.id == standing.rawValue }) else { return }
+                (id, name) = (standing.rawValue, standing.title)
+            case .create(let typed):
+                (id, name) = ("bl_" + newID(), typed)
+            default:
+                return
+            }
             if try held(.notebook, notebookID, in: Self.libraryKey) == nil {
                 _ = try createNotebook(title: NotebookTaskBoard.notebookTitle, instructions: nil, summary: nil, id: notebookID)
             }
-            let list = NotebookTaskList(id: "bl_" + newID(), notebookID: notebookID, title: try boardListName(name),
+            let list = NotebookTaskList(id: id, notebookID: notebookID, title: try boardListName(name),
                                         orderKey: try FractionalIndex.key(between: board.lists.last?.orderKey, and: nil), createdAt: now)
             elements[list.id] = MobileBoardFields.list(list)
         case .rename(let id, let name):

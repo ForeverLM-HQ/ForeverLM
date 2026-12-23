@@ -931,6 +931,18 @@ extension StudioSidebar {
             Divider()
         }
 
+        // The Board is the learner's own, so a team's library has no list to add to.
+        if vm.activeTeamID == nil {
+            Button {
+                Task { await vm.addToWantToRead(sourceIDs: selectedIds) }
+            } label: {
+                Label(selectedIds.count > 1
+                      ? "Add \(selectedIds.count) to Want to Read"
+                      : "Add to Want to Read",
+                      systemImage: "bookmark")
+            }
+        }
+
         Button {
             Task { await vm.scheduleSources(selectedIds, on: Date()) }
         } label: {

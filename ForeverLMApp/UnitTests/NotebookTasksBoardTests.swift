@@ -386,5 +386,46 @@ struct NotebookTasksBoardTests {
         #expect(none.notes.hasPrefix("Reached out "))
         #expect(!none.notes.contains("\n"))
     }
-}
 
+    // MARK: Want to Read
+
+    @Test("Want to Read shows its own cards in the learner's order")
+    func wantToReadLensKeepsOrder() {
+        let list = NotebookTaskList(id: NotebookTaskBoard.wantToReadListID, notebookID: "proj", title: "Want to Read", orderKey: "a")
+        func title(_ name: String, status: NotebookTaskStatus = .todo, dueAt: Date? = nil, sortOrder: Double) -> NotebookTaskRecord {
+            var card = Self.task(name, status: status, dueAt: dueAt, sortOrder: sortOrder)
+            card.listID = NotebookTaskBoard.wantToReadListID
+            return card
+        }
+        let tasks = [
+            title("second", dueAt: Self.noon, sortOrder: 2),
+            title("first", sortOrder: 1),
+            title("read already", status: .done, sortOrder: 0),
+            Self.person("Ada"),
+            Self.task("a plain card"),
+        ]
+        let shown = NotebookTaskBoard.lensed(tasks, .wantToRead, now: Self.noon)
+        let sections = NotebookTaskBoard.sections(shown, lists: [list], lens: .wantToRead)
+        #expect(sections.count == 1)
+        #expect(sections.first?.tasks.map(\.title) == ["first", "second"])
+    }
+
+    @Test("Adding to Want to Read skips what is waiting, counts a book once, and takes a finished title again")
+    func wantToReadCardsSkipDuplicates() {
+        let book = NotebookTaskBoard.ReadingCandidate(title: "A Book", sourceID: "ch1", memberIDs: ["ch1", "ch2"])
+        let paper = NotebookTaskBoard.ReadingCandidate(title: "A Paper", sourceID: "p1")
+        let first = NotebookTaskBoard.wantToReadCards(for: [book, paper, paper], among: [], notebookID: "proj")
+        #expect(first.map(\.title) == ["A Book", "A Paper"])
+        #expect(first.map(\.sourceID) == ["ch1", "p1"])
+        #expect(first.allSatisfy(NotebookTaskBoard.isWantToRead))
+        #expect(first[0].sortOrder < first[1].sortOrder)
+        #expect(NotebookTaskBoard.wantToReadCards(for: [book, paper], among: first, notebookID: "proj").isEmpty)
+
+        var chapterCard = first[0]
+        chapterCard.sourceID = "ch2"
+        #expect(NotebookTaskBoard.wantToReadCards(for: [book], among: [chapterCard], notebookID: "proj").isEmpty)
+
+        let finished = NotebookTaskBoard.placing(first[1], in: .status(.done))
+        #expect(NotebookTaskBoard.wantToReadCards(for: [paper], among: [finished], notebookID: "proj").count == 1)
+    }
+}

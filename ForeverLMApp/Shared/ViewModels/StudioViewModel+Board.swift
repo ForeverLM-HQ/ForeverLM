@@ -22,16 +22,54 @@ extension StudioViewModel {
         }
     }
 
-    /// Opens the Board with its Reach Out list, made on first use.
-    func loadReachOutList() async {
+    /// Opens the Board with one of its standing lists, made on first use.
+    /// False when that failed, which the learner has been told.
+    @discardableResult
+    func loadStandingList(_ standing: NotebookTaskBoard.StandingList) async -> Bool {
         do {
             _ = try await storage.ensureBoardNotebook()
-            try await storage.ensureReachOutList()
+            try await storage.ensureStandingList(standing)
             await loadBoard()
+            return true
         } catch {
-            logger.error("Opening the Reach Out list failed: \(error.localizedDescription)")
-            showToast("Could not open the Reach Out list: \(error.localizedDescription)")
+            logger.error("Opening the \(standing.title) list failed: \(error.localizedDescription)")
+            showToast("Could not open the \(standing.title) list: \(error.localizedDescription)")
+            return false
         }
+    }
+
+    /// **Want to Read** on sources in the Library: one card each at the foot
+    /// of the Board's list, linked to its source. What is on it already stays.
+    func addToWantToRead(sourceIDs: [String]) async {
+        await addToWantToRead(sourceIDs.compactMap { id in
+            articlesById[id].map { .init(title: displayTitle(for: $0), sourceID: id) }
+        })
+    }
+
+    /// **Want to Read** on a book: one card for the whole book, opening it at
+    /// its first chapter.
+    func addBookToWantToRead(_ bookID: String) async {
+        let chapters = sourceIDsForGroupInOrder(bookID)
+        guard let first = chapters.first else { return }
+        await addToWantToRead([
+            .init(title: bookDisplayName(bookID), sourceID: first, memberIDs: Set(chapters))
+        ])
+    }
+
+    private func addToWantToRead(_ candidates: [NotebookTaskBoard.ReadingCandidate]) async {
+        guard !candidates.isEmpty, await loadStandingList(.wantToRead) else { return }
+        let cards = NotebookTaskBoard.wantToReadCards(
+            for: candidates, among: tasks(for: boardNotebookID), notebookID: boardNotebookID
+        )
+        guard !cards.isEmpty else {
+            showToast("Already on Want to Read")
+            return
+        }
+        for card in cards {
+            // A failed save has shown its own message.
+            guard await saveNotebookTask(card) != nil else { return }
+        }
+        showToast(cards.count == 1 ? "Added to Want to Read" : "Added \(cards.count) to Want to Read")
     }
 
     /// **Reached Out** on a person's card: logs today in its notes and sets

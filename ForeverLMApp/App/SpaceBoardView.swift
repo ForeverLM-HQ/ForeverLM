@@ -28,6 +28,7 @@ struct SpaceBoardPage: View {
         switch lensRaw {
         case "today": return .today
         case "reachOut": return .reachOut
+        case "wantToRead": return .wantToRead
         default: return .all
         }
     }
@@ -37,6 +38,7 @@ struct SpaceBoardPage: View {
         case .all: lensRaw = "all"
         case .today: lensRaw = "today"
         case .reachOut: lensRaw = "reachOut"
+        case .wantToRead: lensRaw = "wantToRead"
         }
     }
 
@@ -58,9 +60,18 @@ struct SpaceBoardPage: View {
 
     private func count(for option: NotebookTaskBoard.Lens) -> Int? {
         switch option {
-        case .all: return nil
+        case .all, .wantToRead: return nil
         case .today: return todayCount
         case .reachOut: return reachOutCount
+        }
+    }
+
+    /// What the head's button adds, in the words of the scope on screen.
+    private var newCardTitle: String {
+        switch lens {
+        case .all, .today: return "New Card"
+        case .reachOut: return "New Person"
+        case .wantToRead: return "New Title"
         }
     }
 
@@ -75,7 +86,7 @@ struct SpaceBoardPage: View {
                     SpacePlaceTitle(title: SpaceDestination.board.title)
                 } actions: {
                     if isOwnLibrary, !vm.isActiveLibraryReadOnly {
-                        SpaceDarkPillButton(title: lens == .reachOut ? "New Person" : "New Card", systemImage: nil, image: nil) {
+                        SpaceDarkPillButton(title: newCardTitle, systemImage: nil, image: nil) {
                             addFocusRequest += 1
                         }
                         .accessibilityIdentifier("space.board.newCard")
@@ -125,9 +136,9 @@ struct SpaceBoardPage: View {
                 await vm.loadBoardCardMinutes()
             }
         }
-        // The Reach Out list is made the first time its scope is chosen.
-        .task(id: lens == .reachOut && isOwnLibrary) {
-            if lens == .reachOut, isOwnLibrary { await vm.loadReachOutList() }
+        // A standing list is made the first time its scope is chosen.
+        .task(id: isOwnLibrary ? lens.standingList : nil) {
+            if isOwnLibrary, let standing = lens.standingList { await vm.loadStandingList(standing) }
         }
         // A card's time is its calendar sessions: read again when they change.
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in

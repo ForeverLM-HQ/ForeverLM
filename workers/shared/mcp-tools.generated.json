@@ -1874,7 +1874,7 @@
           "type" : "string"
         },
         "list_id" : {
-          "description" : "Destination list id from list_notebook_tasks, such as the learner’s To review column. Omit status when choosing a list. Include a named link to the agent chat in notes when handing off work. On the Board, bl_reach_out is the learner’s Reach Out list of people to get in touch with (made on first use): one card per person, due_date the day to reach out next.",
+          "description" : "Destination list id from list_notebook_tasks, such as the learner’s To review column. Omit status when choosing a list. Include a named link to the agent chat in notes when handing off work. On the Board, bl_reach_out is the learner’s Reach Out list of people to get in touch with (made on first use): one card per person, due_date the day to reach out next. bl_want_to_read is their Want to Read list (made on first use): one card per book, paper or article, its title and author in title, why in notes, and source_id when it is in the library.",
           "type" : "string"
         },
         "notebook_id" : {
@@ -12960,7 +12960,7 @@
           "type" : "string"
         },
         "list_id" : {
-          "description" : "Destination list id from list_notebook_tasks, such as the learner’s To review column. Omit status when choosing a list. Include a named link to the agent chat in notes when handing off work. On the Board, bl_reach_out is the learner’s Reach Out list of people to get in touch with (made on first use): one card per person, due_date the day to reach out next.",
+          "description" : "Destination list id from list_notebook_tasks, such as the learner’s To review column. Omit status when choosing a list. Include a named link to the agent chat in notes when handing off work. On the Board, bl_reach_out is the learner’s Reach Out list of people to get in touch with (made on first use): one card per person, due_date the day to reach out next. bl_want_to_read is their Want to Read list (made on first use): one card per book, paper or article, its title and author in title, why in notes, and source_id when it is in the library.",
           "type" : "string"
         },
         "notes" : {

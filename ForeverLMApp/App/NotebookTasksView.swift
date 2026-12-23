@@ -28,7 +28,7 @@ struct NotebookTasksBoardView: View {
     private static let minimumColumnWidth: CGFloat = 260
     private static let columnGap: CGFloat = 14
     private static let newListWidth: CGFloat = 180
-    private static let reachOutWidth: CGFloat = 620
+    private static let standingListWidth: CGFloat = 620
 
     private var isReadOnly: Bool { vm.isActiveLibraryReadOnly }
     private var isTeamNotebook: Bool { goal.teamID != nil }
@@ -61,13 +61,14 @@ struct NotebookTasksBoardView: View {
         GeometryReader { proxy in
             // Three columns and New list fill the width; a fourth column
             // scrolls the row sideways.
-            // Reach Out draws its one list alone, as a wider column.
-            let isReachOut = lens == .reachOut
-            let newListRoom = isReadOnly || isReachOut ? 0 : Self.newListWidth + Self.columnGap
+            // Reach Out and Want to Read draw their one list alone, as a
+            // wider column.
+            let showsOneList = lens.standingList != nil
+            let newListRoom = isReadOnly || showsOneList ? 0 : Self.newListWidth + Self.columnGap
             let gaps = Self.columnGap * 2
             let available = proxy.size.width - horizontalPadding * 2
-            let columnWidth = isReachOut
-                ? max(Self.minimumColumnWidth, min(available, Self.reachOutWidth))
+            let columnWidth = showsOneList
+                ? max(Self.minimumColumnWidth, min(available, Self.standingListWidth))
                 : max(Self.minimumColumnWidth, (available - gaps - newListRoom) / 3)
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: Self.columnGap) {
@@ -89,7 +90,7 @@ struct NotebookTasksBoardView: View {
                         .frame(width: columnWidth, alignment: .topLeading)
                         .frame(maxHeight: .infinity, alignment: .top)
                     }
-                    if !isReadOnly, lens != .reachOut {
+                    if !isReadOnly, lens.standingList == nil {
                         NotebookTaskNewListField(notebookID: goal.id)
                             .frame(width: Self.newListWidth)
                     }
@@ -163,11 +164,16 @@ private struct NotebookTaskColumn: View {
 
     private var status: NotebookTaskStatus { section.status }
     private var canAdd: Bool { section.column != .status(.done) && !isReadOnly }
-    /// The Board's Reach Out list: its cards are people.
-    private var isReachOutList: Bool { section.column == .list(NotebookTaskBoard.reachOutListID) }
-    /// The column the head's New Card (New Person) types into.
+    /// The column the head's New Card (New Person, New Title) types into.
     private var takesAddFocus: Bool {
-        lens == .reachOut ? isReachOutList : section.column == .status(.todo)
+        section.column == (lens.standingList.map { .list($0.rawValue) } ?? .status(.todo))
+    }
+    private var addPrompt: String {
+        switch section.list.flatMap({ NotebookTaskBoard.StandingList(rawValue: $0.id) }) {
+        case .reachOut: return "Add a person"
+        case .wantToRead: return "Add a book, paper or article"
+        case nil: return "Add a card"
+        }
     }
     private var listIndex: Int? { section.list.flatMap { list in lists.firstIndex { $0.id == list.id } } }
 
@@ -368,7 +374,7 @@ private struct NotebookTaskColumn: View {
             Image(systemName: "plus")
                 .zoomedSystemFont(size: 11, weight: .semibold)
                 .foregroundStyle(.secondary)
-            TextField(isReachOutList ? "Add a person" : "Add a card", text: $newTitle)
+            TextField(addPrompt, text: $newTitle)
                 .textFieldStyle(.plain)
                 .zoomedSystemFont(size: 12)
                 .focused($addFocused)

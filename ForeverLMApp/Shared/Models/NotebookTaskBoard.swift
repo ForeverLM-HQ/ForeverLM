@@ -338,12 +338,25 @@ enum NotebookTaskBoard {
         /// The people to get in touch with: the Reach Out list alone, the
         /// soonest first.
         case reachOut
+        /// What the learner wants to read: the Want to Read list alone, in the
+        /// order they keep it.
+        case wantToRead
+
+        /// The one list this lens shows, when it shows one alone.
+        var standingList: StandingList? {
+            switch self {
+            case .all, .today: return nil
+            case .reachOut: return .reachOut
+            case .wantToRead: return .wantToRead
+            }
+        }
 
         var title: String {
             switch self {
             case .all: return "All"
             case .today: return "Today"
-            case .reachOut: return reachOutListTitle
+            case .reachOut: return StandingList.reachOut.title
+            case .wantToRead: return StandingList.wantToRead.title
             }
         }
     }
@@ -360,6 +373,7 @@ enum NotebookTaskBoard {
         switch lens {
         case .all: return tasks
         case .reachOut: return tasks.filter(isReachOut)
+        case .wantToRead: return tasks.filter(isWantToRead)
         case .today: break
         }
         let startOfDay = calendar.startOfDay(for: now)
@@ -378,14 +392,15 @@ enum NotebookTaskBoard {
         }
     }
 
-    /// The columns a lens draws: every column, or under Reach Out that one
-    /// list alone, ordered by who is due first (`reachOutOrder`).
+    /// The columns a lens draws: every column, or under Reach Out and Want to
+    /// Read that one list alone. Reach Out is ordered by who is due first
+    /// (`reachOutOrder`); Want to Read keeps the learner's own order.
     static func sections(_ tasks: [NotebookTaskRecord], lists: [NotebookTaskList], lens: Lens) -> [Section] {
         let all = sections(tasks, lists: lists)
-        guard lens == .reachOut else { return all }
+        guard let standing = lens.standingList else { return all }
         return all
-            .filter { $0.column == .list(reachOutListID) }
-            .map { Section(column: $0.column, list: $0.list, tasks: reachOutOrder($0.tasks)) }
+            .filter { $0.column == .list(standing.rawValue) }
+            .map { Section(column: $0.column, list: $0.list, tasks: standing == .reachOut ? reachOutOrder($0.tasks) : $0.tasks) }
     }
 
     /// The cards whose title or notes hold every word of the search.
@@ -535,6 +550,83 @@ extension NotebookTaskBoard {
     }
 }
 
+// MARK: - Standing lists
+
+/// The Board lists ForeverLM knows by name, each with a scope of its own
+/// beside All and Today. Each is an ordinary Board list with a fixed id, made
+/// on first use like the Board's Notebook, so it needs no table or sync work
+/// of its own and a second device's creation is the same list.
+extension NotebookTaskBoard {
+    enum StandingList: String, CaseIterable, Sendable {
+        case reachOut = "bl_reach_out"
+        case wantToRead = "bl_want_to_read"
+
+        /// The name it is made with; the learner can rename the list.
+        var title: String {
+            switch self {
+            case .reachOut: return "Reach Out"
+            case .wantToRead: return "Want to Read"
+            }
+        }
+    }
+}
+
+// MARK: - Want to Read
+
+/// The Board's list of what the learner wants to read (product owner,
+/// 2026-12-23: "a want to read list"). A card is a book, paper or article: its
+/// title, and why in the notes. It need not be in the library, which is what
+/// sets this list apart from Home's To read; one that is carries the source,
+/// so its chip opens the Reader. Done takes a title off the list.
+extension NotebookTaskBoard {
+    static let wantToReadListID = StandingList.wantToRead.rawValue
+
+    /// A title still on the Want to Read list.
+    static func isWantToRead(_ task: NotebookTaskRecord) -> Bool {
+        task.listID == wantToReadListID && task.status != .done
+    }
+
+    /// Something in the library to put on the list. A book is one title over
+    /// all of its chapters: the card opens `sourceID`, and a card on any of
+    /// `memberIDs` is already this title.
+    struct ReadingCandidate: Equatable, Sendable {
+        let title: String
+        let sourceID: String
+        let memberIDs: Set<String>
+
+        init(title: String, sourceID: String, memberIDs: Set<String> = []) {
+            self.title = title
+            self.sourceID = sourceID
+            self.memberIDs = memberIDs.union([sourceID])
+        }
+    }
+
+    /// The new cards that put `candidates` at the foot of the list, in order,
+    /// leaving out what the list already holds.
+    static func wantToReadCards(
+        for candidates: [ReadingCandidate],
+        among tasks: [NotebookTaskRecord],
+        notebookID: String
+    ) -> [NotebookTaskRecord] {
+        let waiting = tasks.filter(isWantToRead)
+        var held = Set(waiting.compactMap(\.sourceID))
+        var order = nextSortOrder(after: waiting)
+        var cards: [NotebookTaskRecord] = []
+        for candidate in candidates where held.isDisjoint(with: candidate.memberIDs) {
+            cards.append(NotebookTaskRecord(
+                notebookID: notebookID,
+                title: candidate.title,
+                sourceID: candidate.sourceID,
+                sortOrder: order,
+                listID: wantToReadListID
+            ))
+            held.formUnion(candidate.memberIDs)
+            order += 1
+        }
+        return cards
+    }
+}
+
 // MARK: - Reach Out
 
 /// The Board's list of people to get in touch with (product owner,
@@ -542,13 +634,9 @@ extension NotebookTaskBoard {
 /// board ... keep track and schedule stuff"). A card is a person: its title
 /// the name, its notes why and what was said, its due date when to reach out
 /// next. **Reached Out** logs the day in the notes and sets the next date, so
-/// the card stays on the list as the record of that person. The list is an
-/// ordinary Board list with a fixed id, made on first use like the Board's
-/// Notebook, so it needs no table or sync work of its own and a second
-/// device's creation is the same list.
+/// the card stays on the list as the record of that person.
 extension NotebookTaskBoard {
-    static let reachOutListID = "bl_reach_out"
-    static let reachOutListTitle = "Reach Out"
+    static let reachOutListID = StandingList.reachOut.rawValue
 
     /// A person still on the Reach Out list (Done takes them off it).
     static func isReachOut(_ task: NotebookTaskRecord) -> Bool {

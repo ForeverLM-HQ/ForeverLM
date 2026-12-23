@@ -348,6 +348,14 @@ extension StudioSidebar {
                     Label("Open EPUB in Apple Books", systemImage: "book.pages")
                 }
             }
+            // The Board is the learner's own, so a team's library has no list to add to.
+            if vm.activeTeamID == nil {
+                Button {
+                    Task { await vm.addBookToWantToRead(groupName) }
+                } label: {
+                    Label("Add to Want to Read", systemImage: "bookmark")
+                }
+            }
             // One click narrates the whole book. Generating chapter by
             // chapter was the only route, and a forty-chapter book made
             // that forty clicks and forty price dialogs.

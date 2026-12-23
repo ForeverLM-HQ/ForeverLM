@@ -831,10 +831,10 @@ extension StorageService {
         return list
     }
 
-    /// The Board's Reach Out list, made on first use and synced when it is.
+    /// One of the Board's standing lists, made on first use and synced when it is.
     @discardableResult
-    func ensureReachOutList() throws -> NotebookTaskList {
-        let result = try notebookFilesKnowledgeStore().ensureReachOutList()
+    func ensureStandingList(_ standing: NotebookTaskBoard.StandingList) throws -> NotebookTaskList {
+        let result = try notebookFilesKnowledgeStore().ensureStandingList(standing)
         if result.created {
             scheduleImmediateCloudKitSyncForTeams()
             NotificationCenter.default.post(name: .cloudKitSyncStoreDidChange, object: nil)

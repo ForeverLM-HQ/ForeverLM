@@ -30,15 +30,27 @@ struct BoardNotebookTests {
     func reachOutListIsMadeOnce() throws {
         let store = try KnowledgeStore(inMemory: true)
         let board = try store.ensureBoardNotebook().notebook
-        let first = try store.ensureReachOutList()
+        let first = try store.ensureStandingList(.reachOut)
         #expect(first.created)
         #expect(first.list.id == NotebookTaskBoard.reachOutListID)
-        #expect(first.list.title == NotebookTaskBoard.reachOutListTitle)
+        #expect(first.list.title == NotebookTaskBoard.StandingList.reachOut.title)
         try store.renameNotebookTaskList(first.list.id, notebookID: board.id, to: "People")
-        let second = try store.ensureReachOutList()
+        let second = try store.ensureStandingList(.reachOut)
         #expect(!second.created)
         #expect(second.list.title == "People")
         #expect(try store.loadNotebookTaskLists(notebookID: board.id).map(\.id) == [NotebookTaskBoard.reachOutListID])
+    }
+
+    @Test("Want to Read is its own list beside Reach Out, and its cards keep their source")
+    func wantToReadListIsMadeOnce() throws {
+        let store = try KnowledgeStore(inMemory: true)
+        let board = try store.ensureBoardNotebook().notebook
+        _ = try store.ensureStandingList(.reachOut)
+        #expect(try store.ensureStandingList(.wantToRead).created)
+        #expect(try !store.ensureStandingList(.wantToRead).created)
+        let lists = try store.loadNotebookTaskLists(notebookID: board.id)
+        #expect(lists.map(\.id) == ["bl_reach_out", "bl_want_to_read"])
+        #expect(lists.map(\.title) == ["Reach Out", "Want to Read"])
     }
 
     @Test("A card dropped into another column keeps its column and its place after a save and a reload")
