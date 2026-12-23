@@ -444,6 +444,11 @@ enum SourceDiscovery {
         return (nil, .schemaChanged(details: "No supported episode layout: \(modernProblems.joined(separator: "; "))"))
     }
 
+    private static func hasPendingWriteAheadLog(_ path: String) -> Bool {
+        let size = (try? FileManager.default.attributesOfItem(atPath: path + "-wal"))?[.size] as? NSNumber
+        return (size?.int64Value ?? 0) > 0
+    }
+
     /// Try to open the Apple Podcasts database read-only.
     /// Returns the db pointer, detected schema layout, and `.ok`, or `nil` with the appropriate status.
     static func openPodcastsDB(at path: String) -> (db: OpaquePointer?, layout: PodcastSchemaLayout?, status: PodcastDiscoveryStatus) {
@@ -473,6 +478,28 @@ enum SourceDiscovery {
             if rc == SQLITE_PERM || rc == SQLITE_AUTH || systemErrno == EACCES || systemErrno == EPERM {
                 return (nil, nil, .permissionDenied)
             }
+            return (nil, nil, .openFailed(details: errMsg))
+        }
+
+        // Opening is lazy: the first read is what fails when the file can't be
+        // used. A library Podcasts closed cleanly has no write-ahead log beside
+        // it, and a read-only connection may not create one, so that read fails
+        // with SQLITE_CANTOPEN although every row is in the main file. With no
+        // log to miss, the file is read on its own.
+        var probe = sqlite3_exec(db, "PRAGMA schema_version", nil, nil, nil)
+        if probe == SQLITE_CANTOPEN, !hasPendingWriteAheadLog(path) {
+            sqlite3_close(db)
+            db = nil
+            let uri = URL(fileURLWithPath: path).absoluteString + "?immutable=1"
+            probe = sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_NOMUTEX | SQLITE_OPEN_URI, nil)
+            if probe == SQLITE_OK {
+                probe = sqlite3_exec(db, "PRAGMA schema_version", nil, nil, nil)
+            }
+        }
+        // Not a format change: reported as a failed open, so it is tried again.
+        if probe == SQLITE_CANTOPEN || probe == SQLITE_BUSY {
+            let errMsg = db.flatMap { String(cString: sqlite3_errmsg($0)) } ?? "unknown"
+            sqlite3_close(db)
             return (nil, nil, .openFailed(details: errMsg))
         }
 
@@ -580,6 +607,22 @@ enum SourceDiscovery {
 
     private static func podcastImportPredicate(for scope: ApplePodcastDiscoveryScope, columns cols: PodcastSQLFragments) -> String {
         let cutoff = sqlNumber(podcastDiscoveryCutoffTimestamp())
+        // A listen finished on another device can reach this Mac as a play
+        // count alone: no last-played date, and the position back at zero
+        // (seen 2026-12-16, "A statin for cancer"). The first day of play-state
+        // stamps is Apple filling the library with counts from before the
+        // cutoff, so a bare count from that day is not a new listen.
+        let finishedElsewhere = """
+            (
+                e.ZLASTDATEPLAYED IS NULL
+                AND COALESCE(e.ZPLAYCOUNT, 0) > 0
+                AND e.ZPLAYSTATELASTMODIFIEDDATE > (
+                    SELECT MIN(first.ZPLAYSTATELASTMODIFIEDDATE) + 86400
+                    FROM ZMTEPISODE first
+                    WHERE first.ZPLAYSTATELASTMODIFIEDDATE > \(cutoff)
+                )
+            )
+        """
         let listened = """
             (
                 e.ZLASTDATEPLAYED > \(cutoff)
@@ -589,6 +632,7 @@ enum SourceDiscovery {
                     COALESCE(e.ZPLAYSTATELASTMODIFIEDDATE, 0) > \(cutoff)
                     AND COALESCE(e.ZPLAYHEAD, 0) > 0
                 )
+                OR \(finishedElsewhere)
             )
         """
 
@@ -606,12 +650,15 @@ enum SourceDiscovery {
         case .completed:
             return """
                 (
-                    e.ZLASTDATEPLAYED > \(cutoff)
-                    AND (
-                        COALESCE(e.ZPLAYSTATE, 0) = 2
-                        OR COALESCE(e.ZPLAYCOUNT, 0) > 0
-                        OR COALESCE(e.ZHASBEENPLAYED, 0) = 1
+                    (
+                        e.ZLASTDATEPLAYED > \(cutoff)
+                        AND (
+                            COALESCE(e.ZPLAYSTATE, 0) = 2
+                            OR COALESCE(e.ZPLAYCOUNT, 0) > 0
+                            OR COALESCE(e.ZHASBEENPLAYED, 0) = 1
+                        )
                     )
+                    OR \(finishedElsewhere)
                 )
             """
         }
@@ -701,7 +748,7 @@ enum SourceDiscovery {
     /// some partial listens only surface as progress/Listen Now state rather than last-played.
     static func discoverPlayedEpisodes(
         dbPath: String,
-        limit: Int = 1000,
+        limit: Int = 10_000,
         scope: ApplePodcastDiscoveryScope = .current
     ) -> (episodes: [PodcastEpisodeMetadata], status: PodcastDiscoveryStatus) {
         let (db, layout, status) = openPodcastsDB(at: dbPath)

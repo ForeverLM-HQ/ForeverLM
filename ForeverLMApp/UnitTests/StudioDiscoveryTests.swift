@@ -856,6 +856,70 @@ struct PodcastMetadataLookupTests {
         #expect(episodes.isEmpty)
     }
 
+    @Test("Discovers an episode finished on another device, known only by its play count",
+          arguments: [ApplePodcastDiscoveryScope.listened, .completed])
+    func discoversEpisodesFinishedElsewhere(scope: ApplePodcastDiscoveryScope) throws {
+        let dbPath = try createTempDB()
+        defer { try? FileManager.default.removeItem(atPath: dbPath) }
+
+        var db: OpaquePointer?
+        guard sqlite3_open(dbPath, &db) == SQLITE_OK else {
+            throw TestError.dbCreationFailed
+        }
+        defer { sqlite3_close(db) }
+
+        let firstSync = DateComponents(
+            calendar: .init(identifier: .gregorian), year: 2026, month: 1, day: 2
+        ).date!.timeIntervalSinceReferenceDate
+        let finishedAt = DateComponents(
+            calendar: .init(identifier: .gregorian), year: 2026, month: 12, day: 16
+        ).date!.timeIntervalSinceReferenceDate
+        sqlite3_exec(db, """
+            INSERT INTO ZMTEPISODE (
+                Z_PK, ZPODCAST, ZSTORETRACKID, ZTITLE,
+                ZPLAYCOUNT, ZPLAYSTATELASTMODIFIEDDATE, ZPLAYHEAD
+            ) VALUES
+                (20, 1, 200001, 'Counted Before The First Sync', 1, \(firstSync), 0),
+                (21, 1, 200002, 'Finished On The iPhone', 1, \(finishedAt), 0),
+                (22, 1, 200003, 'Stamped But Never Played', 0, \(finishedAt), 0);
+        """, nil, nil, nil)
+
+        let (episodes, status) = SourceDiscovery.discoverPlayedEpisodes(dbPath: dbPath, scope: scope)
+
+        #expect(status == .ok)
+        #expect(episodes.map(\.storeTrackId) == [200002])
+        #expect(episodes.first?.lastDatePlayed == Date(timeIntervalSinceReferenceDate: finishedAt))
+    }
+
+    @Test("Reads a library Podcasts closed cleanly, with no write-ahead log beside it")
+    func readsCleanlyClosedLibrary() throws {
+        let dbPath = try createTempDB()
+        defer { try? FileManager.default.removeItem(atPath: dbPath) }
+
+        var db: OpaquePointer?
+        guard sqlite3_open(dbPath, &db) == SQLITE_OK else {
+            throw TestError.dbCreationFailed
+        }
+        let playedAt = DateComponents(
+            calendar: .init(identifier: .gregorian), year: 2026, month: 12, day: 16
+        ).date!.timeIntervalSinceReferenceDate
+        sqlite3_exec(db, """
+            PRAGMA journal_mode = WAL;
+            INSERT INTO ZMTEPISODE (
+                Z_PK, ZPODCAST, ZSTORETRACKID, ZTITLE, ZPLAYCOUNT, ZLASTDATEPLAYED, ZPLAYHEAD
+            ) VALUES (30, 1, 300001, 'Played Before Closing', 1, \(playedAt), 0);
+        """, nil, nil, nil)
+        sqlite3_close(db)
+        for suffix in ["-wal", "-shm"] {
+            try? FileManager.default.removeItem(atPath: dbPath + suffix)
+        }
+
+        let (episodes, status) = SourceDiscovery.discoverPlayedEpisodes(dbPath: dbPath, scope: .listened)
+
+        #expect(status == .ok)
+        #expect(episodes.contains { $0.storeTrackId == 300001 })
+    }
+
     @Test("Skips transcript catalog episodes without engagement state")
     func skipsTranscriptCatalogEpisodesWithoutEngagement() throws {
         let dbPath = try createTempDB()

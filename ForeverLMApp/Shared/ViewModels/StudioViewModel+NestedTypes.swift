@@ -108,6 +108,8 @@ extension StudioViewModel {
     struct PodcastAutoSyncPersistenceResult: @unchecked Sendable {
         let insertedIDs: Set<String>
         let insertedSources: [StudioArticle]
+        /// Something discovered could not be saved, so the pass has to be made again.
+        let hadFailures: Bool
     }
 
     struct PodcastAutoSyncBase: @unchecked Sendable {

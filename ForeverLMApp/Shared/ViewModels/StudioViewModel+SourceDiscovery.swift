@@ -430,7 +430,6 @@ extension StudioViewModel {
 
     nonisolated func runPodcastAutoSync() async {
         let homeDir = BookmarkAccessManager.realHomeDirectory
-        let initialSnapshot = Self.podcastLibraryModificationSnapshot(homeDir: homeDir)
         let watcher = LocalSourceFileWatcher(content: .applePodcasts) { [weak self] in
             guard let self else { return }
             Task.detached(priority: .utility) {
@@ -440,13 +439,14 @@ extension StudioViewModel {
         defer { watcher.cancel() }
 
         await MainActor.run {
-            self.podcastLibraryModificationSnapshot = initialSnapshot
             self.podcastLibraryFileWatcher = watcher
         }
         watcher.setWatchedRoots(Self.podcastLibraryWatchRoots(homeDir: homeDir))
 
         // Startup itself remains a read-only fast path. This reconciliation is
-        // launched only after loadQueue has published the existing library.
+        // launched only after loadQueue has published the existing library. No
+        // fingerprint is recorded until a pass has finished, so one that finds
+        // the library still loading is made up by the next.
         await syncPodcastLibraryIfChanged(force: true)
 
         // Low-frequency backstop behind FSEvents. The snapshot gate makes this
@@ -460,6 +460,9 @@ extension StudioViewModel {
             guard !Task.isCancelled else { return }
             watcher.setWatchedRoots(Self.podcastLibraryWatchRoots(homeDir: homeDir))
             await syncPodcastLibraryIfChanged()
+            // A transcript Apple had not made yet, or a download that failed,
+            // is asked for again without waiting for another episode.
+            await processPendingPodcastTranscripts()
         }
     }
 
@@ -542,6 +545,17 @@ extension StudioViewModel {
         let discovery = Self.podcastDiscoveryResult(from: discoverySnapshot)
         await MainActor.run {
             self.updateDiscoveryWarnings(podcast: discovery.warnings)
+        }
+
+        let persistence = await Self.persistPodcastAutoSync(
+            scannedSources: discovery.articles,
+            storage: base.storage
+        )
+        // The fingerprint says "everything in this file is in the library", so
+        // it is recorded only once that is true. An episode that could not be
+        // saved is looked for again on the next pass.
+        await MainActor.run {
+            guard !persistence.hadFailures else { return }
             switch discoverySnapshot.status {
             case .ok, .noEpisodesFound, .unsupportedPlatform, .appNotInstalled, .schemaChanged:
                 self.podcastLibraryModificationSnapshot = fileSnapshot
@@ -552,10 +566,6 @@ extension StudioViewModel {
             }
         }
 
-        let persistence = await Self.persistPodcastAutoSync(
-            scannedSources: discovery.articles,
-            storage: base.storage
-        )
         await self.alignUnplayedPodcastDates(with: discoverySnapshot.episodeMetadata)
         await self.fillMissingPodcastArtwork(with: discoverySnapshot.episodeMetadata)
         await Self.recordApplePodcastsListening(from: discoverySnapshot.episodeMetadata, storage: base.storage)
@@ -639,10 +649,11 @@ extension StudioViewModel {
             candidates = try await storage.newSourceCandidates(from: scannedSources)
         } catch {
             log.warning("Failed to prefilter discovered podcasts: \(error.localizedDescription)")
-            return PodcastAutoSyncPersistenceResult(insertedIDs: [], insertedSources: [])
+            return PodcastAutoSyncPersistenceResult(insertedIDs: [], insertedSources: [], hadFailures: true)
         }
 
         var mutableCandidates = candidates
+        var hadFailures = false
         var insertedIDs = Set<String>()
         var insertedSources: [StudioArticle] = []
         for index in mutableCandidates.indices {
@@ -651,12 +662,14 @@ extension StudioViewModel {
                 insertedIDs.insert(mutableCandidates[index].id)
                 insertedSources.append(mutableCandidates[index])
             } catch {
+                hadFailures = true
                 log.warning("Failed to persist discovered podcast \(mutableCandidates[index].url): \(error.localizedDescription)")
             }
         }
         return PodcastAutoSyncPersistenceResult(
             insertedIDs: insertedIDs,
-            insertedSources: insertedSources
+            insertedSources: insertedSources,
+            hadFailures: hadFailures
         )
     }
 

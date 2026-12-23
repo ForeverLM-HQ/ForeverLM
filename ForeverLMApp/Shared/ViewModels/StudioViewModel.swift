@@ -2184,6 +2184,9 @@ class StudioViewModel {
     /// coalesce them into one follow-up pass instead of starting a second worker.
     @ObservationIgnored var podcastTranscriptDrainInProgress = false
     @ObservationIgnored var podcastTranscriptDrainRequested = false
+    /// When each episode's transcript was last asked for since launch, so a
+    /// failed one is asked for again at intervals (`shouldRetryPodcastTranscript`).
+    @ObservationIgnored var podcastTranscriptAttemptedAt: [String: Date] = [:]
     /// Source IDs currently running a direct YouTube transcript fetch.
     var youtubeTranscriptFetchInFlight: Set<String> = []
     /// Teachable lecture source IDs whose audio is being downloaded and transcribed.

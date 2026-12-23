@@ -1645,19 +1645,55 @@ extension StudioViewModel {
         return "Downloading \(trimmed)"
     }
 
-    /// Podcast rows eligible for automatic transcript work. Hidden sources are
-    /// also excluded from ambient search and AI discovery, so silently spending
-    /// the only serial transcription slot on them both wastes work and makes the
-    /// visible queue appear stuck behind nothing. Unhiding is an explicit event
-    /// that starts this pipeline again.
-    func pendingAutomaticPodcastTranscriptArticles() -> [StudioArticle] {
-        articles.filter { article in
-            article.sourceType == .podcast
-                && (article.state == .queued || article.state == .fetching)
-                && !Self.isTerminalPodcastTranscriptError(article.errorMessage)
-                && Self.podcastRowCanHydrate(url: article.url, showName: article.domain)
-                && !isSourceHidden(article)
+    /// Podcast rows eligible for automatic transcript work, the shown ones
+    /// first. Hiding a show only tidies a list: its episodes are still read by
+    /// chat, search and every tool, so they get Apple's transcript too. That
+    /// costs nothing; the paid formatting stays off for them
+    /// (`allowsTranscriptFormatting`).
+    func pendingAutomaticPodcastTranscriptArticles(now: Date = Date()) -> [StudioArticle] {
+        let pending = articles.filter { article in
+            guard article.sourceType == .podcast,
+                  Self.podcastRowCanHydrate(url: article.url, showName: article.domain) else { return false }
+            switch article.state {
+            case .queued, .fetching:
+                return !Self.isTerminalPodcastTranscriptError(article.errorMessage)
+            case .error:
+                return Self.shouldRetryPodcastTranscript(
+                    errorMessage: article.errorMessage,
+                    dateAdded: article.dateAdded,
+                    lastAttempt: podcastTranscriptAttemptedAt[article.id],
+                    now: now
+                )
+            default:
+                return false
+            }
         }
+        return pending.filter { !isSourceHidden($0) } + pending.filter { isSourceHidden($0) }
+    }
+
+    /// Whether a failed transcript is asked for again without the learner. A
+    /// download that failed is, once an hour. So is an episode Apple had no
+    /// transcript for, every three hours for its first week: Apple makes the
+    /// transcript some time after an episode comes out, and an episode played
+    /// on its first day is asked about too early.
+    nonisolated static func shouldRetryPodcastTranscript(
+        errorMessage: String?,
+        dateAdded: Date,
+        lastAttempt: Date?,
+        now: Date
+    ) -> Bool {
+        let wait: TimeInterval
+        switch errorMessage {
+        case retryablePodcastTranscriptMessage:
+            wait = 60 * 60
+        case unavailablePodcastTranscriptMessage:
+            guard now.timeIntervalSince(dateAdded) < 7 * 24 * 60 * 60 else { return false }
+            wait = 3 * 60 * 60
+        default:
+            return false
+        }
+        guard let lastAttempt else { return true }
+        return now.timeIntervalSince(lastAttempt) >= wait
     }
 
     nonisolated static func prioritizedPodcastTranscriptIDs(
@@ -1703,6 +1739,10 @@ extension StudioViewModel {
             )
             logger.info("Processing \(pendingIDs.count) pending podcast transcript(s)")
             await fetchPodcastTranscriptsConcurrently(for: pendingIDs)
+            // Stamped when the pass ends, so a long one does not make its own
+            // failures due again.
+            let attemptedAt = Date()
+            for id in pendingIDs { podcastTranscriptAttemptedAt[id] = attemptedAt }
         } while podcastTranscriptDrainRequested
     }
 
@@ -1712,7 +1752,6 @@ extension StudioViewModel {
             $0.sourceType == .podcast
             && ($0.content ?? "").isEmpty
             && !contentFetchInFlight.contains($0.id)
-            && !isSourceHidden($0)
             && (
                 Self.podcastRowCanHydrate(url: $0.url, showName: $0.domain)
                 || $0.state == .error

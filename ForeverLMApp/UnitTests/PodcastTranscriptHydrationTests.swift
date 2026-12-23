@@ -349,8 +349,8 @@ struct PodcastTranscriptHydrationCandidateTests {
         ).isEmpty)
     }
 
-    @Test("automatic podcast work excludes hidden episodes but honors a visible override")
-    func automaticPodcastWorkExcludesHiddenSources() {
+    @Test("hidden episodes get their transcript too, after the shown ones")
+    func automaticPodcastWorkTakesHiddenSourcesLast() {
         let vm = makeViewModel()
         let visible = makeEpisode(id: "visible", show: "Visible Show")
         let hiddenShow = makeEpisode(id: "hidden-show", show: "Hidden Show")
@@ -366,8 +366,33 @@ struct PodcastTranscriptHydrationCandidateTests {
 
         #expect(
             vm.pendingAutomaticPodcastTranscriptArticles().map(\.id)
-                == [visible.id, override.id, staleCached.id]
+                == [visible.id, override.id, staleCached.id, hiddenShow.id, hiddenEpisode.id]
         )
+    }
+
+    @Test("a failed or not yet made transcript is asked for again at intervals")
+    func failedTranscriptsAreRetried() {
+        let now = Date()
+        func retries(_ message: String?, ageDays: Double, lastAttemptHours: Double?) -> Bool {
+            StudioViewModel.shouldRetryPodcastTranscript(
+                errorMessage: message,
+                dateAdded: now.addingTimeInterval(-ageDays * 86_400),
+                lastAttempt: lastAttemptHours.map { now.addingTimeInterval(-$0 * 3_600) },
+                now: now
+            )
+        }
+        let failed = StudioViewModel.retryablePodcastTranscriptMessage
+        let notMade = StudioViewModel.unavailablePodcastTranscriptMessage
+        #expect(retries(failed, ageDays: 100, lastAttemptHours: nil))
+        #expect(!retries(failed, ageDays: 100, lastAttemptHours: 0.5))
+        #expect(retries(failed, ageDays: 100, lastAttemptHours: 1.5))
+        #expect(retries(notMade, ageDays: 1, lastAttemptHours: nil))
+        #expect(!retries(notMade, ageDays: 1, lastAttemptHours: 1.5))
+        #expect(retries(notMade, ageDays: 1, lastAttemptHours: 3.5))
+        #expect(!retries(notMade, ageDays: 8, lastAttemptHours: nil))
+        #expect(!retries(StudioViewModel.youtubePreferredPodcastTranscriptMessage, ageDays: 1, lastAttemptHours: nil))
+        #expect(!retries(StudioViewModel.noPodcastTranscriptMessage, ageDays: 1, lastAttemptHours: nil))
+        #expect(!retries(nil, ageDays: 1, lastAttemptHours: nil))
     }
 
     @Test("stored podcast transcripts are repaired before slow transcript fetches")
