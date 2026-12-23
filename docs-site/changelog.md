@@ -7,7 +7,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 ## Unreleased
 
 - **Subchapters in the audiobook player.** For a chapter of a PDF book, Now Playing on the iPhone names the subchapter you are in under the chapter's title, and a **Sections** menu lists them all with the time each starts; tap one to go there. The Mac's player has the menu for chapters too. Only papers had it before.
-- **Listen no longer reads out database reference numbers,** such as "(BNID 110462)" or "(PMID 12345678)". Audio you already have keeps playing as it was made; delete its cached audio on the Mac and generate it again to hear the difference.
 - **Change and make concept cards on the iPhone.** At the top of an open card, beside **Circle**, **Change** (the pencil) redraws the card in place from what you say or type should change: "make the arrow thicker", "this label should say triplet". Circle the part you mean first if it is not the whole card. It is drawn on your chat model while you carry on, the rest of the card stays as it was, and **Undo** in the note that follows puts the card back. **New Concept Card** (the **+** in Concepts and on Home's Concepts tab, and in a source's **⋯** menu in the Reader) draws a card from what you say it should show, about the source you are reading or have Concepts narrowed to, and files it under Concepts. One by One has **Change** too.
 - **The iPhone and iPad app uses less cellular data.** On 5G it now downloads only what you open, play, review or save offline, beside the small sync of the library itself. The text used for search, a space's **Download All Files** and audio fetched ahead wait for Wi-Fi, also when iOS is set to allow more data on 5G, which the app used to take for Wi-Fi. On Wi-Fi it brings in what you are likely to open next: your Schedule through tomorrow, what you read this week, recent Pages and concept cards, today's card pictures and audio you have started. That happens while the app is open, and in the background while the device charges.
 - **Audiobooks on the iPhone keep going, faster, and several at a time.** Start **Generate Audiobook** on as many books as you like: they are made side by side, where a second book used to be refused until the first was done. On iOS 26 and later a book keeps generating while the phone is locked or you are in another app, with its progress on the Lock Screen; it used to stop within seconds. More of a chapter is made at once. After a lost connection a book carries on by itself as soon as the phone is back online, and says it is waiting for a connection only while it is. One box shows the progress (the Reader no longer adds a second one for the same chapter), and its new down arrow hides it while the books go on.
@@ -45,6 +44,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.2.3 (build 375) — 2026-12-23
+
+**Highlights:**
+- **Jump to a subchapter while listening to a chapter of a PDF book.**
+- **Listen skips database reference numbers** such as "(PMID 12345678)".
+
+- **Listen no longer reads out database reference numbers,** such as "(BNID 110462)" or "(PMID 12345678)". Audio you already have keeps playing as it was made; delete its cached audio on the Mac and generate it again to hear the difference.
+- **Jump to a subchapter while listening to a book.** For a chapter of a PDF book, the **Sections** menu in the Mac's player lists the subchapters with the time each starts, as it already did for papers.
+- **YouTube keeps your newest likes under "Future likes only".** A video you had just liked could be skipped for hours, until YouTube's own list caught up.
 
 ## 1.2.2 (build 374) — 2026-12-21
 
