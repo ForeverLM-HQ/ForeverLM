@@ -788,6 +788,7 @@ struct MobileConceptDrawingBanner: View {
                             Image(systemName: "xmark")
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
+                                .minimumTouchTarget(drawnAt: 12)
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel("Dismiss")
@@ -857,6 +858,7 @@ struct MobileConceptNewCardSheet: View {
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .foregroundStyle(.tertiary)
+                                    .minimumTouchTarget(drawnAt: 20)
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel("Not about this source")

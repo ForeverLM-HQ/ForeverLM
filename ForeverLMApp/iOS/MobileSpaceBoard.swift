@@ -140,18 +140,32 @@ struct MobileSpaceBoard: View {
                 Text(section.tasks.count.formatted()).foregroundStyle(.secondary)
                 Spacer()
                 if let list = section.list {
-                    Menu("List Actions", systemImage: "ellipsis") {
+                    Menu {
                         Button("Rename", systemImage: "pencil") { listEditor = ListEditor(list: list) }
                         Button("Move Left", systemImage: "arrow.left") { run { try $0.changeBoardList(.move(list.id, -1)) } }
                             .disabled(board?.lists.first?.id == list.id)
                         Button("Move Right", systemImage: "arrow.right") { run { try $0.changeBoardList(.move(list.id, 1)) } }
                             .disabled(board?.lists.last?.id == list.id)
                         Button("Delete List", systemImage: "trash", role: .destructive) { deletingList = list }
+                    } label: {
+                        Label("List Actions", systemImage: "ellipsis")
+                            .labelStyle(.iconOnly)
+                            .frame(width: MobileDesign.Metrics.minimumTouchTarget,
+                                   height: MobileDesign.Metrics.minimumTouchTarget)
+                            .contentShape(Rectangle())
                     }
+                    // The header keeps its height, and the + its own touches.
+                    .padding(.vertical, -13)
+                    .padding(.trailing, 5)
                 }
                 if section.status != .done {
-                    Button("Add Card", systemImage: "plus") { add(to: section.column) }
-                        .labelStyle(.iconOnly)
+                    Button {
+                        add(to: section.column)
+                    } label: {
+                        Label("Add Card", systemImage: "plus")
+                            .labelStyle(.iconOnly)
+                            .minimumTouchTarget(drawnAt: 18)
+                    }
                 }
             }
             .padding(.horizontal, 8)
@@ -179,7 +193,7 @@ struct MobileSpaceBoard: View {
                     .frame(minWidth: 36, minHeight: 36)
                     .contentShape(Rectangle())
             }
-            .accessibilityLabel(next.title)
+            .accessibilityLabel("Move to \(next.title)")
             Button {
                 editor = CardEditor(card: card, original: card)
             } label: {
@@ -370,10 +384,13 @@ private struct MobileBoardCardSheet: View {
                             let option = options.first { $0.target == target }
                             if isEditing {
                                 LabeledContent {
-                                    Button("Remove Link", systemImage: "minus.circle", role: .destructive) {
+                                    Button(role: .destructive) {
                                         if added.remove(target) == nil { removed.insert(target) }
+                                    } label: {
+                                        Label("Remove Link", systemImage: "minus.circle")
+                                            .labelStyle(.iconOnly)
+                                            .minimumTouchTarget(drawnAt: 20)
                                     }
-                                    .labelStyle(.iconOnly)
                                 } label: {
                                     Text(option?.title ?? MobileSpaceInlineText.missing(target))
                                 }

@@ -83,7 +83,7 @@ struct MobilePlanList: View {
                     .frame(minWidth: 44, minHeight: 44)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel(openQuarter == quarter ? "Hide quarter details" : "Show quarter details")
+            .accessibilityLabel(openQuarter == quarter ? "Hide \(quarter.title) details" : "Show \(quarter.title) details")
             .accessibilityIdentifier("space.plan.details.\(quarter.key)")
         }
         .listRowBackground(selection?.wrappedValue == page?.id && page != nil ? Color.accentColor.opacity(0.15) : nil)
@@ -102,6 +102,7 @@ struct MobilePlanList: View {
                 step(-1)
             } label: {
                 Image(systemName: "chevron.left")
+                    .minimumTouchTarget(drawnAt: 12)
             }
             .accessibilityLabel("Previous year")
             Text(String(year))
@@ -112,6 +113,7 @@ struct MobilePlanList: View {
                 step(1)
             } label: {
                 Image(systemName: "chevron.right")
+                    .minimumTouchTarget(drawnAt: 12)
             }
             .accessibilityLabel("Next year")
             Spacer()
@@ -172,13 +174,18 @@ private struct MobileQuarterDetails: View {
                         MobileSpaceInlineText(markdown: goal.title)
                         Text(goal.deadline, format: .dateTime.month(.abbreviated).day()).font(.footnote).foregroundStyle(.secondary)
                     }
+                    .modifier(FullRowTap())
                 }
                 .buttonStyle(.borderless)
                 .tint(.primary)
             }
             if let firstDeadline {
-                Button("New Goal", systemImage: "plus") { add(firstDeadline) }
-                    .buttonStyle(.borderless)
+                Button {
+                    add(firstDeadline)
+                } label: {
+                    Label("New Goal", systemImage: "plus").modifier(FullRowTap())
+                }
+                .buttonStyle(.borderless)
             }
         }
         DisclosureGroup("Weeks") {
@@ -195,6 +202,7 @@ private struct MobileQuarterDetails: View {
                                 MobileSpaceInlineText(markdown: deliverable.text)
                                 if let due = deliverable.due { Text(due).font(.footnote).foregroundStyle(.secondary) }
                             }
+                            .modifier(FullRowTap())
                         }
                         .tint(.primary)
                         .buttonStyle(.borderless)
@@ -243,6 +251,15 @@ private struct MobileQuarterDetails: View {
         }
     }
 
+}
+
+/// A borderless button takes touches on its words alone; this gives it the row.
+private struct FullRowTap: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+    }
 }
 
 private struct MobilePlanGoalSheet: View {

@@ -1375,16 +1375,18 @@ private struct MobileTextToSpeechVoiceListView: View {
                         Button {
                             preview.toggle(modelID: modelID, voiceID: voice.id)
                         } label: {
-                            if preview.isLoading(modelID: modelID, voiceID: voice.id) {
-                                ProgressView()
-                                    .controlSize(.small)
-                                    .frame(width: 22)
-                            } else {
-                                Image(systemName: preview.isPlaying(modelID: modelID, voiceID: voice.id)
-                                    ? "stop.fill"
-                                    : "play.fill")
-                                    .frame(width: 22)
+                            Group {
+                                if preview.isLoading(modelID: modelID, voiceID: voice.id) {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Image(systemName: preview.isPlaying(modelID: modelID, voiceID: voice.id)
+                                        ? "stop.fill"
+                                        : "play.fill")
+                                }
                             }
+                            .frame(width: 32)
+                            .minimumTouchTarget(drawnAt: 32)
                         }
                         .buttonStyle(.borderless)
                         .disabled(realtime.isActive)
@@ -1446,7 +1448,8 @@ private struct MobileTextToSpeechVoiceListView: View {
         } label: {
             Image(systemName: ratings[voice.id] == rating ? "\(systemImage).fill" : systemImage)
                 .foregroundStyle(ratings[voice.id] == rating ? Color.accentColor : .secondary)
-                .frame(width: 22)
+                .frame(width: 32)
+                .minimumTouchTarget(drawnAt: 32)
         }
         .buttonStyle(.borderless)
         .accessibilityLabel(rating == .up ? "Like \(voice.name)" : "Dislike \(voice.name)")

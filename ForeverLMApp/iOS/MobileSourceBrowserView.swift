@@ -397,6 +397,7 @@ struct MobileCompactPlaybackBar: View {
                 vm.clearError()
             } label: {
                 Image(systemName: "xmark")
+                    .minimumTouchTarget(drawnAt: 16)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss")
@@ -1901,6 +1902,7 @@ private struct MobileBookPlayButton: View {
             }
         } label: {
             Label(playing ? "Pause Book" : "Listen to Book", systemImage: playing ? "pause.fill" : "play.fill")
+                .minimumTouchTarget(drawnAt: 16)
         }
         .disabled(starting && !current)
         .accessibilityIdentifier("book.play")
