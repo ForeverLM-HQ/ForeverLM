@@ -612,8 +612,8 @@ enum AppleIdentityToken {
 
         var errorDescription: String? {
             switch self {
-            case .noToken: return "Apple sign-in didn't return an identity token. Please try again."
-            case .invalidCallback: return "Apple sign-in returned an invalid response. Please try again."
+            case .noToken: return "Apple sign-in didn't return an identity token. Try again."
+            case .invalidCallback: return "Apple sign-in returned an invalid response. Try again."
             }
         }
     }

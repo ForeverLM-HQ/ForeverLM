@@ -242,14 +242,14 @@ enum GeneratedImageRedraw {
             let models = offered()
             guard !models.isEmpty else {
                 let alert = NSAlert()
-                alert.messageText = "Couldn't read OpenRouter's image models"
+                alert.messageText = "Couldn’t Read OpenRouter’s Image Models"
                 alert.informativeText = "Check your connection and try Redraw again."
                 alert.beginSheetModal(for: window, completionHandler: nil)
                 return
             }
 
             let alert = NSAlert()
-            alert.messageText = "Redraw the picture"
+            alert.messageText = "Redraw the Picture"
             alert.informativeText = "This is the prompt it was drawn from. Change it to say what to fix, then pick a model."
             alert.addButton(withTitle: "Redraw")
             alert.addButton(withTitle: "Cancel")

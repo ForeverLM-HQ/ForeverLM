@@ -177,6 +177,9 @@ const destructive = new Set([
   // Moves the learner's kept picture, or every version of it, to the Trash.
   "delete_image",
   'delete_idea',
+  // A Goal gone for good, with its source pool and Schedule tags; archiving is
+  // the answer that keeps it.
+  "delete_learning_goal",
   // A Direction gone for good; set aside is the answer that keeps it.
   "delete_direction",
   // A forgotten working note is gone, and its line in the Doc with it.

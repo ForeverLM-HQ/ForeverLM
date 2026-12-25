@@ -34,7 +34,7 @@ struct ConnectedAIAppsSection: View {
                                 if disconnecting == row.name {
                                     ProgressView().controlSize(.small)
                                 } else {
-                                    Button("Disconnect") { confirming = row }
+                                    Button("Disconnect…") { confirming = row }
                                         .buttonStyle(.bordered)
                                         .disabled(disconnecting != nil)
                                         .accessibilityIdentifier("settings.mcp.disconnectApp.\(row.name)")

@@ -556,7 +556,7 @@ private struct GatewayWorkspacesView: View {
                     }
                 }
                 Spacer(minLength: 12)
-                Button("Disconnect", role: .destructive) {
+                Button("Disconnect…", role: .destructive) {
                     pendingDisconnect = workspace
                 }
                 .buttonStyle(.hoverWash)

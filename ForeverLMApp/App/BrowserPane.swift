@@ -927,6 +927,7 @@ private struct BrowserProfilesSheet: View {
         }
         .padding(20)
         .frame(width: 440)
+        .onExitCommand { dismiss() }
         .confirmationDialog(
             "Remove \(pendingRemoval?.name ?? "profile")?",
             isPresented: Binding(get: { pendingRemoval != nil }, set: { if !$0 { pendingRemoval = nil } }),

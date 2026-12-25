@@ -90,6 +90,9 @@ struct RailSectionHeader: View {
         // so the + stays while the pointer travels to it.
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .accessibilityActions {
+            if let action { Button("New Library Chat", action: action) }
+        }
     }
 }
 

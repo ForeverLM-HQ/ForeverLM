@@ -232,6 +232,7 @@ struct ReviewChatSavedCardsView: View {
             .animation(.easeOut(duration: 0.12), value: isHovered)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(opensToCheck ? .isButton : [])
+            .accessibilityAction { if opensToCheck { open(card) } }
             .accessibilityIdentifier("chat.savedCards.card.\(card.id)")
     }
 

@@ -452,9 +452,8 @@ struct MobileSpacePlaceList: View {
                     Button {
                         picksConceptSource = true
                     } label: {
-                        Image(systemName: source == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+                        Label("Source", systemImage: source == nil ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
                     }
-                    .accessibilityLabel("Source")
                     .accessibilityValue(source?.title ?? "All sources")
                     .accessibilityIdentifier("space.concepts.source")
                 }
@@ -462,9 +461,8 @@ struct MobileSpacePlaceList: View {
                     Button {
                         makesConceptCard = true
                     } label: {
-                        Image(systemName: "plus")
+                        Label("New Concept Card", systemImage: "plus")
                     }
-                    .accessibilityLabel("New Concept Card")
                     .accessibilityIdentifier("space.concepts.new")
                 }
                 listMenu
@@ -472,9 +470,8 @@ struct MobileSpacePlaceList: View {
                     Button {
                         actions.newPage(store: store, navigation: navigation, inSpace: place.pageSpaceID)
                     } label: {
-                        Image(systemName: "square.and.pencil")
+                        Label("New Page", systemImage: "square.and.pencil")
                     }
-                    .accessibilityLabel("New Page")
                     .accessibilityIdentifier("space.list.newPage")
                 }
             }
@@ -1019,9 +1016,8 @@ struct MobileSpaceSplitView: View {
             if let onClose {
                 ToolbarItem(placement: .topBarLeading) {
                     Button(action: onClose) {
-                        Image(systemName: "xmark")
+                        Label("Close", systemImage: "xmark")
                     }
-                    .accessibilityLabel("Close")
                     .accessibilityIdentifier("space.close")
                 }
             }

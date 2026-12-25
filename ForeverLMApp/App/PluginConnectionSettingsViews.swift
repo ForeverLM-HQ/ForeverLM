@@ -1433,6 +1433,11 @@ private struct GoogleDriveFolderRow: View {
         .contentShape(Rectangle())
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovering)
+        .contextMenu {
+            if let url = folder.url {
+                Link("Open in Drive", destination: url)
+            }
+        }
     }
 }
 

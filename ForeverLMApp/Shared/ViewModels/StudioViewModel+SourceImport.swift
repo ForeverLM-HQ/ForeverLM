@@ -2901,7 +2901,7 @@ extension StudioViewModel {
                 try await importTextFile(from: url.path)
             }
         } catch {
-            errorMessage = "Failed to import \(url.lastPathComponent): \(error.localizedDescription)"
+            errorMessage = "Couldn't import \(url.lastPathComponent): \(error.localizedDescription)"
         }
         // Auto-add the newly inserted article to context
         if articles.count > countBefore, let newArticle = articles.first {

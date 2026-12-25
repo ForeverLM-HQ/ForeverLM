@@ -2388,7 +2388,7 @@ struct MobileBrowserSourceLink: View {
             source: source,
             suggestedNotebook: notebook
         )
-        .confirmationDialog("Delete this source everywhere?", isPresented: $confirmsDelete) {
+        .confirmationDialog("Delete this source everywhere?", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Delete Source", role: .destructive) {
                 Task { _ = await vm.deleteSource(source) }
             }

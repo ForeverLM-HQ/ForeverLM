@@ -2538,7 +2538,7 @@ extension StudioViewModel {
             log.warning("Apple Podcasts database schema changed: \(details)")
             return ([], [
                 "Apple Podcasts database format has changed and podcast discovery is temporarily unavailable. "
-                + "Please check for an app update."
+                + "Check for an app update."
             ])
         case .noEpisodesFound:
             log.debug("No played episodes found in Apple Podcasts")

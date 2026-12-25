@@ -416,7 +416,7 @@ private struct MobileBoardCardSheet: View {
                     } label: { Label(option.title, systemImage: option.symbol) }
                 }
                 .navigationTitle("Add Link")
-                .searchable(text: $query)
+                .searchable(text: $query, prompt: "Search by title")
             }
         }
         .environment(\.openURL, OpenURLAction { url in
@@ -432,7 +432,8 @@ private struct MobileBoardCardSheet: View {
             navigation.openRoute(route)
             return .handled
         })
-        .interactiveDismissDisabled(saving)
+        // A swipe never throws away what was typed; Cancel does.
+        .interactiveDismissDisabled(saving || draft != entry.card || !added.isEmpty || !removed.isEmpty)
         .task {
             do { options = try await store.boardLinkOptions() }
             catch { self.error = error.localizedDescription }

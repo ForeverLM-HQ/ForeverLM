@@ -32,6 +32,7 @@ struct ManageBookChaptersSheet: View {
             footer
         }
         .frame(width: 520, height: 560)
+        .onExitCommand { dismiss() }
     }
 
     private var header: some View {
@@ -91,6 +92,7 @@ struct ManageBookChaptersSheet: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.hoverWash(cornerRadius: 6, inset: -2))
+                    .accessibilityAddTraits(selected.contains(chapter.id) ? .isSelected : [])
                 }
             }
         }
@@ -102,7 +104,9 @@ struct ManageBookChaptersSheet: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             Spacer()
+            // Return is Done, never the removal.
             Button("Done") { dismiss() }
+                .keyboardShortcut(.defaultAction)
             Button(role: .destructive) {
                 deleteSelected()
             } label: {
@@ -112,7 +116,6 @@ struct ManageBookChaptersSheet: View {
                     Text("Remove \(selected.count) Chapter\(selected.count == 1 ? "" : "s")")
                 }
             }
-            .keyboardShortcut(.defaultAction)
             .disabled(selected.isEmpty || isDeleting)
         }
         .padding(16)

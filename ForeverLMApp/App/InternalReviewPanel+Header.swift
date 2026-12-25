@@ -111,6 +111,7 @@ extension InternalReviewPanelContent {
                 .onTapGesture { beginChatTitleRename() }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint("Renames the chat")
+                .accessibilityAction { beginChatTitleRename() }
         } else {
             Text(title)
                 .font(.subheadline.weight(.medium))

@@ -94,11 +94,7 @@ struct BookListeningButton: View {
                 Task {
                     starting = true
                     defer { starting = false }
-                    let finished = Set(chapterIDs.filter { vm.completedSourceActivityKinds[$0]?.contains(.listening) == true })
-                    if let id = await speech.bookPlaybackStart(chapters: chapterIDs, finished: finished),
-                       let chapter = vm.articlesById[id] {
-                        speech.startTextToSpeech(article: chapter)
-                    }
+                    await Self.listen(to: chapterIDs, vm: vm)
                 }
             }
         } label: {
@@ -117,6 +113,17 @@ struct BookListeningButton: View {
         .help(readiness.map { "\(label) — \($0)" } ?? label)
         .accessibilityLabel(label)
         .disabled(starting || transport == .preparing)
+    }
+
+    /// Plays the book from where the learner left it: the badge's button and
+    /// the book menu's Listen to Book.
+    static func listen(to chapterIDs: [String], vm: StudioViewModel) async {
+        let speech = ArticleSpeechService.shared
+        let finished = Set(chapterIDs.filter { vm.completedSourceActivityKinds[$0]?.contains(.listening) == true })
+        if let id = await speech.bookPlaybackStart(chapters: chapterIDs, finished: finished),
+           let chapter = vm.articlesById[id] {
+            speech.startTextToSpeech(article: chapter)
+        }
     }
 }
 #endif

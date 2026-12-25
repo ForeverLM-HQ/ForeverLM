@@ -230,7 +230,7 @@ struct StudioNavigationRail: View {
         ) {
             TextField("Add a title…", text: $renameText)
             Button("Cancel", role: .cancel) { renamingSession = nil }
-            Button("Save") {
+            Button("Rename") {
                 if let session = renamingSession {
                     let title = renameText
                     Task { await vm.renameReviewSession(session.id, title: title) }

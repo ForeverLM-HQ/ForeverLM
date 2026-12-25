@@ -38,9 +38,9 @@ actor MeetingTranscriptionService {
             case .invalidDriveFile:
                 return "Could not determine the Google Drive file id for the recording."
             case .downloadFailed(let m):
-                return "Failed to download the recording: \(m)"
+                return "Couldn't download the recording: \(m)"
             case .audioExtractionFailed(let m):
-                return "Failed to extract audio from the recording: \(m)"
+                return "Couldn't extract audio from the recording: \(m)"
             case .emptyTranscript:
                 return "Transcription produced no text."
             case .noSpeech:

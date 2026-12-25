@@ -9,6 +9,7 @@ Keep each artifact in its native ForeverLM type: a conversation is a chat import
 
 ## Preflight the whole export
 
+0. Check that `import_review_chat` is among your tools. ForeverLM does not offer it to Claude, because Anthropic's directory does not list software that extracts chat history. Without it, say that this assistant cannot export a chat to ForeverLM and stop. Do not store the conversation another way.
 1. Call `get_mcp_status`. A Doc requires an active Mac relay. If an associated Doc cannot be created, stop before importing the chat so the export does not contain broken links.
 2. Collect the completed user and assistant turns in order. Exclude system or developer instructions, tool traces, hidden reasoning, credentials, and temporary status messages. Preserve the visible wording and role labels.
 3. Inventory the artifacts explicitly associated with the conversation. Treat Markdown links to local files, attached reports, and named research memos as associated only when the user put them in scope.

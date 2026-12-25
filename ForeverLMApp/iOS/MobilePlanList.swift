@@ -252,11 +252,13 @@ private struct MobilePlanGoalSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var saving = false
     @State private var failure: String?
+    @State private var opened: MobileSpaceGoal?
 
     var body: some View {
         NavigationStack {
             Form {
                 TextField("Title", text: $draft.title)
+                    .submitLabel(.done)
                 DatePicker("Deadline", selection: $draft.deadline, displayedComponents: .date)
                 if !isNew { Toggle("Done", isOn: $draft.isDone) }
                 if let failure { Text(failure).foregroundStyle(.errorText) }
@@ -283,6 +285,8 @@ private struct MobilePlanGoalSheet: View {
             }
             .disabled(saving)
         }
-        .interactiveDismissDisabled(saving)
+        // A swipe never throws away what was typed; Cancel does.
+        .interactiveDismissDisabled(saving || (opened.map { $0 != draft } ?? false))
+        .onAppear { if opened == nil { opened = draft } }
     }
 }
