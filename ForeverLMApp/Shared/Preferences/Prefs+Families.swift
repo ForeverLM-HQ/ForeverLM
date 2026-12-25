@@ -34,7 +34,7 @@ extension Prefs {
         /// a pick for one never overwrites another's. The Mac writes it; the
         /// iPhone keeps its own per model on the device
         /// (`readAloudDeviceVoice`) and follows the account's selected pair.
-        static let readAloudModelVoice = AccountFamily<String, String?>(prefix: "readAloud.modelVoice.", .phoneWritable)
+        static let readAloudModelVoice = AccountFamily<String, String?>(prefix: "readAloud.modelVoice.")
         /// `meetingFolder.image.<groupID>` — one row per meeting folder that has
         /// been given its own sidebar tile, for the same reason. A preference rather
         /// than a column on `meeting_groups`: this is display chrome, not a fact
