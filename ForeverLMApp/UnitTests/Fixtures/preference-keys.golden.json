@@ -2519,6 +2519,12 @@
       "synced": true
     },
     {
+      "prefix": "concept.setHistory.",
+      "reason": "undo for changes this Mac made to the sets",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "prefix": "connectorHealth.",
       "record": "device",
       "scope": "account",

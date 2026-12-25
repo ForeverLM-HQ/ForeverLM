@@ -321,6 +321,8 @@ struct MobileSpacePlaceList: View {
     @State private var conceptSource: String?
     @State private var picksConceptSource = false
     @State private var makesConceptCard = false
+    /// The cards in no set are listed one by one under their row.
+    @State private var showsUnsorted = false
     /// Which pages show their subpages: this device's, as the Mac's `space.pagesExpanded` is.
     @AppStorage(Prefs.Mobile.spacePagesExpanded) private var expandedRaw
     @AppStorage(Prefs.Mobile.spaceSort, default: MobileSpaceSort.standard.rawValue) private var sortRaw
@@ -390,7 +392,8 @@ struct MobileSpacePlaceList: View {
         let nests = MobileSpaceListing.nests(place, query: query, organization: store.organization)
         let stories = conceptStories(shown)
         // Under the sets only the cards in no set are rows; a set's cards are in its story.
-        let listed = stories.map { $0.first { $0.set == nil }?.pages ?? [] } ?? shown
+        let unsorted = stories?.first { $0.set == nil }
+        let listed = stories == nil ? shown : unsorted?.pages ?? []
         let entries = MobileSpaceListing.entries(listed, nests: nests, organization: store.organization,
                                                  expanded: MobileSpaceExpansion.ids(expandedRaw))
         // Every row keeps the chevron's column while any has one, so the tiles line up.
@@ -410,10 +413,22 @@ struct MobileSpacePlaceList: View {
                     }
                 }
                 if !entries.isEmpty {
-                    Section("In no set") {
-                        ForEach(entries) { entry in
-                            row(entry, reservesDisclosure: reservesDisclosure, conceptSource: source)
+                    // One row, not a run of loose cards under the sets, until it is asked for.
+                    Section {
+                        DisclosureGroup(isExpanded: $showsUnsorted) {
+                            ForEach(entries) { entry in
+                                row(entry, reservesDisclosure: reservesDisclosure, conceptSource: source)
+                            }
+                        } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(unsorted?.title ?? "")
+                                Text(unsorted?.countText ?? "")
+                                    .font(.footnote)
+                                    .foregroundStyle(.secondary)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
+                        .accessibilityIdentifier("space.concepts.unsorted")
                     }
                 }
             } else {

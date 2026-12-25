@@ -255,6 +255,9 @@ const destructive = new Set([
   // out of their old sets, drop members, or delete the entire set.
   "reorder_concept_cards",
   "save_concept_set",
+  // Several such changes at once, and the sets put back as they were before one.
+  "edit_concept_web",
+  "undo_concept_web",
   // Free-text quiz and explainer preferences can be overwritten or cleared.
   "set_memory_review_settings",
   // Replaces an ordered backup list, a saved settings value or the chosen
@@ -845,6 +848,10 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // A set of concept cards is a Setting of the learner's the Mac writes,
   // checked against the cards in its library.
   "save_concept_set",
+  // The sets as webs, read and changed together, with the undo this Mac keeps.
+  "get_concept_web",
+  "edit_concept_web",
+  "undo_concept_web",
   // One part of a site's file replaced in place, and the versions the Mac
   // keeps of a site beside knowledge.db: nothing syncs those, so only the Mac
   // that made a change can list or restore what it replaced.

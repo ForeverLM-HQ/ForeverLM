@@ -490,7 +490,8 @@ extension MCPDataStore {
             let held = Set(everyCard.map { $0.id.lowercased() })
             payload["sets"] = sets.enumerated().map { index, set -> [String: Any] in
                 ["set_id": set.id, "name": set.name, "position": index + 1,
-                 "animation_ids": set.cardIDs.filter { held.contains($0.lowercased()) }]
+                 "animation_ids": set.cardIDs.filter { held.contains($0.lowercased()) },
+                 "opens_from": set.opensFrom.filter { held.contains($0.lowercased()) }]
             }
         }
         payload["guidance"] = "Each animation is a moving explanation of the sources listed under sources, kept in the library (its url is the library address the app plays it from) and listed in the app's Animations section. read_doc with its id returns the description and the page's text; read_site_file with its id lists or reads its files; save_animation with animation set to its id changes only the files passed. An animation is a read-only page here — write_doc and edit_doc refuse it. has_walkthrough says whether the chat can walk the learner through it step by step (get_walkthrough / save_walkthrough with animation set to its id). links lists the concept cards it works with and how they stand to it (builds on, leads to, works with, close-up of, close-up); save_animation's links changes them."
@@ -554,7 +555,8 @@ extension MCPDataStore {
         setID rawSetID: String?,
         name rawName: String?,
         animationIDs rawHandles: [String]?,
-        position: Int?
+        position: Int?,
+        opensFrom rawOpeners: [String]? = nil
     ) async throws -> String {
         let name = rawName.map(ConceptSets.cleanName)
         if let name, name.isEmpty {
@@ -570,6 +572,14 @@ extension MCPDataStore {
         let cards = try await notebookFileStorage.loadArtifacts(notebookID: nil)
             .filter { $0.isAnimation && $0.teamID == nil && !TeamContentIdentity.isDraftArtifactID($0.id) }
         let byID = Dictionary(cards.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        let openers = try rawOpeners.map { handles in
+            try handles.map { raw -> String in
+                guard let handle = Self.siteHandle(raw)?.lowercased(), let card = byID[handle] else {
+                    throw MCPError.invalidInput("\(raw) in opens_from is not a concept card of the learner's own; nothing was changed.")
+                }
+                return card.id
+            }
+        }
         var named: [String]? = nil
         if let rawHandles {
             var ids: [String] = []
@@ -593,6 +603,7 @@ extension MCPDataStore {
         enum Outcome {
             case unknownSet([ConceptSet])
             case nameTaken(ConceptSet)
+            case opensFromItself(ConceptSet)
             case deleted(ConceptSet, [ConceptSet])
             case kept(String, [ConceptSet], movedFrom: [String])
         }
@@ -609,7 +620,7 @@ extension MCPDataStore {
                     return .unknownSet(sets)
                 }
                 if let cardsNamed, cardsNamed.isEmpty {
-                    store.delete(found.id)
+                    _ = store.keep(sets.filter { $0.id != found.id }, summary: "Deleted the set \u{201C}\(found.name)\u{201D}")
                     return .deleted(found, store.sets)
                 }
                 targetID = found.id
@@ -635,10 +646,15 @@ extension MCPDataStore {
                 movedFrom = sets.filter { $0.id != targetID && $0.cardIDs.contains { moving.contains($0.lowercased()) } }.map(\.name)
                 sets = ConceptSets.setting(cardsNamed, as: targetID, in: sets)
             }
+            if let openers, let at = sets.firstIndex(where: { $0.id == targetID }) {
+                sets[at].opensFrom = openers
+                let own = Set(sets[at].cardIDs.map { $0.lowercased() })
+                if openers.contains(where: { own.contains($0.lowercased()) }) { return .opensFromItself(sets[at]) }
+            }
             if let position {
                 sets = ConceptSets.placing(targetID, at: position - 1, in: sets)
             }
-            store.keep(sets)
+            _ = store.keep(sets, summary: "Saved the set \u{201C}\(sets.first { $0.id == targetID }?.name ?? "")\u{201D}")
             return .kept(targetID, store.sets, movedFrom: movedFrom)
         }
         await PreferenceStore.flushPendingWrites()
@@ -654,6 +670,8 @@ extension MCPDataStore {
             throw MCPError.invalidInput("No set answers to \(token ?? ""). \(known.isEmpty ? "There are no sets yet: leave set_id out and pass name and animation_ids to make one." : "The sets are: \(known).")")
         case .nameTaken(let set):
             throw MCPError.invalidInput("A set called \(set.name) already exists. Pass set_id \(set.id) to change it, or another name for a new set; nothing was changed.")
+        case .opensFromItself(let set):
+            throw MCPError.invalidInput("\(set.name) can not open from one of its own cards: opens_from names cards in other sets. Nothing was changed.")
         case .deleted(let set, let sets):
             return try jsonString([
                 "deleted": true,
@@ -679,8 +697,138 @@ extension MCPDataStore {
                 "message": "Kept. Concepts lists the set under its name with these cards in this order, ahead of the cards in no set, and One by One goes through them that way, on the Mac; the set follows the learner's account.",
             ]
             if !movedFrom.isEmpty { payload["moved_out_of"] = movedFrom }
+            if !set.opensFrom.isEmpty { payload["opens_from"] = set.opensFrom }
             return try jsonString(payload)
         }
+    }
+
+    // MARK: get_concept_web, edit_concept_web, undo_concept_web
+
+    /// The learner's own concept cards, by id in lower case: the cards a set
+    /// may hold.
+    private func ownConceptCards() async throws -> [String: ArtifactRecord] {
+        let cards = try await notebookFileStorage.loadArtifacts(notebookID: nil)
+            .filter { $0.isAnimation && $0.teamID == nil && !TeamContentIdentity.isDraftArtifactID($0.id) }
+        return Dictionary(cards.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The sets as a web (`ConceptWeb`): with no set, every top set and how
+    /// much is under it, and the cards in no set; with one, that set and
+    /// every set under it, each with its cards and what each card opens.
+    func conceptWebOutline(setID rawSetID: String?, depth: Int?) async throws -> String {
+        if let depth, depth < 0 { throw MCPError.invalidInput("depth counts the levels under the set: 0 is the set alone.") }
+        let cards = try await ownConceptCards()
+        let web = ConceptWeb(ConceptSetStore.stored(), held: Set(cards.keys))
+        func card(_ id: String) -> [String: Any] {
+            var entry: [String: Any] = ["animation_id": id, "title": cards[id.lowercased()]?.title ?? id]
+            let opened = web.opened(from: id).map(\.id)
+            if !opened.isEmpty { entry["opens"] = opened }
+            return entry
+        }
+        guard let token = Self.trimmedOrNil(rawSetID) else {
+            let loose = cards.values.filter { web.home(of: $0.id) == nil }.sorted { ConceptOrder.madeBefore(ConceptCardRef($0), ConceptCardRef($1)) }
+            return try jsonString([
+                "card_count": cards.count,
+                "set_count": web.sets.count,
+                "top_sets": web.top.map { set -> [String: Any] in
+                    ["set_id": set.id, "name": set.name, "card_count": set.cardIDs.count, "cards_deeper": web.deeperCount(under: set.id)]
+                },
+                "not_in_a_set": loose.map { ["animation_id": $0.id, "title": $0.title, "source_ids": $0.sourceIDs] as [String: Any] },
+                "changes_to_undo": ConceptSetStore.changes().map { ["edit_id": $0.id, "summary": $0.summary, "at": ISO8601DateFormatter().string(from: $0.at)] },
+            ] as [String: Any])
+        }
+        let byName = web.sets.filter { $0.name.compare(token, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+        guard let set = web.set(token) ?? (byName.count == 1 ? byName.first : nil) else {
+            throw MCPError.invalidInput("No set answers to \(token). Call get_concept_web without set_id for the top sets.")
+        }
+        let rows = web.outline(of: set.id)
+        let shown = rows.filter { row in depth.map { row.level <= $0 } ?? true }
+        var payload: [String: Any] = [
+            "set_id": set.id,
+            "name": set.name,
+            "sets": shown.map { row -> [String: Any] in
+                var entry: [String: Any] = ["set_id": row.set.id, "name": row.set.name, "level": row.level, "opens_from": row.set.opensFrom]
+                if let from = row.from { entry["under_card"] = from }
+                if row.isRepeat { entry["listed_above"] = true } else { entry["cards"] = row.set.cardIDs.map(card) }
+                return entry
+            },
+        ]
+        if let root = web.root(of: set.id), root.id != set.id { payload["top_set"] = ["set_id": root.id, "name": root.name] }
+        if shown.count < rows.count { payload["sets_deeper_not_listed"] = rows.count - shown.count }
+        return try jsonString(payload)
+    }
+
+    /// Makes several changes to the sets together or none of them
+    /// (`ConceptWebEdit`); `preview` only says what would come of them.
+    func editConceptWeb(changes: [[String: Any]], note: String?, preview: Bool) async throws -> String {
+        let cards = try await ownConceptCards()
+        let handles: [String: String] = Dictionary(uniqueKeysWithValues: cards.map { ($0.key, $0.value.id) })
+        // Decoded again where the sets are changed: a dictionary of Any does
+        // not cross to the main actor, its JSON does.
+        let data = try JSONSerialization.data(withJSONObject: changes)
+        enum Result { case refused(String), done(ConceptWebEditSummary) }
+        let result: Result = await MainActor.run {
+            let store = ConceptSetStore.shared
+            store.reload()
+            let before = store.sets
+            let asked = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+            do {
+                let outcome = try ConceptWebEdit.applying(asked, to: before) { raw in
+                    Self.siteHandle(raw).flatMap { handles[$0.lowercased()] }
+                }
+                let summary = note.flatMap { Self.trimmedOrNil($0) } ?? outcome.log.joined(separator: "; ")
+                let edit = preview ? nil : store.keep(outcome.sets, summary: String(summary.prefix(300)))
+                return .done(ConceptWebEditSummary(outcome: outcome, before: before, editID: edit?.id))
+            } catch let refusal as ConceptWebEdit.Refusal {
+                return .refused(refusal.message)
+            } catch {
+                return .refused(error.localizedDescription)
+            }
+        }
+        switch result {
+        case .refused(let why): throw MCPError.invalidInput(why)
+        case .done(let done):
+            if !preview { await PreferenceStore.flushPendingWrites() }
+            let held = Set(cards.keys)
+            let web = ConceptWeb(done.outcome.sets, held: held)
+            let was = Set(ConceptWeb(done.before, held: held).top.map(\.id))
+            func named(_ sets: [ConceptSet]) -> [[String: Any]] { sets.map { ["set_id": $0.id, "name": $0.name] } }
+            var payload: [String: Any] = [
+                "preview": preview,
+                "changes": done.outcome.log,
+                "top_sets": web.top.map { set -> [String: Any] in
+                    ["set_id": set.id, "name": set.name, "card_count": set.cardIDs.count, "cards_deeper": web.deeperCount(under: set.id)]
+                },
+                "cards_in_no_set": cards.keys.filter { web.home(of: $0) == nil }.count,
+            ]
+            if let editID = done.editID { payload["edit_id"] = editID }
+            if !preview, !done.outcome.made.isEmpty { payload["set_ids"] = done.outcome.made }
+            if !done.outcome.emptied.isEmpty { payload["sets_gone_empty"] = named(done.outcome.emptied) }
+            // A set that lost the card it opened from: the caller may not have meant it.
+            let risen = web.top.filter { !was.contains($0.id) && !$0.opensFrom.isEmpty }
+            if !risen.isEmpty { payload["now_at_the_top"] = named(risen) }
+            return try jsonString(payload)
+        }
+    }
+
+    /// Takes back one change to the sets, the last one unless named.
+    func undoConceptWeb(editID: String?) async throws -> String {
+        let changes = ConceptSetStore.changes()
+        let token = Self.trimmedOrNil(editID)
+        guard let change = token.map({ id in changes.first { $0.id == id } }) ?? changes.first else {
+            throw MCPError.invalidInput(token == nil ? "There is no change to the sets to undo on this Mac." : "No change to the sets answers to \(token ?? "").")
+        }
+        guard await MainActor.run(body: { ConceptSetStore.shared.undo(change) }) else {
+            throw MCPError.invalidInput("A set in this change (\(change.summary)) was changed again since, and undoing it would lose that. Undo the later change first, or put it right with edit_concept_web. Nothing was changed.")
+        }
+        await PreferenceStore.flushPendingWrites()
+        return try jsonString(["undone": change.id, "summary": change.summary, "sets_restored": change.before.count] as [String: Any])
+    }
+
+    private struct ConceptWebEditSummary: Sendable {
+        let outcome: ConceptWebEdit.Outcome
+        let before: [ConceptSet]
+        let editID: String?
     }
 
     // MARK: reorder_concept_cards

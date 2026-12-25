@@ -90,6 +90,10 @@ private struct MobileSpaceLocalSiteScreen: View {
                     MobileConceptPointLine(cardID: item.id, revision: item.bodyRevision, margin: 8)
                     MobileConceptSourceLine(cardID: item.id) { navigation.openRoute(.source($0, notebookID: nil)) }
                     MobileConceptStepper(cardID: item.id) { navigation.replacePage(item.id, $0) }
+                    MobileConceptDeeperStrip(sets: MobileSpaceListing.conceptWeb(in: store.pages, sets: store.conceptSets)
+                        .opened(from: item.id)) { set in
+                        if let first = set.cardIDs.first { navigation.openPage(first) }
+                    }
                     MobileConceptLinkStrip(cardID: item.id) { navigation.openPage($0) }
                         .padding(.vertical, 8)
                 }
@@ -516,11 +520,27 @@ struct MobileConceptReviewView: View {
     /// One by One's cards: the review's, and any card opened from a link or
     /// drawn here that it did not hold, put after the card shown.
     @State private var lookCards: [ConceptReview.Card]
+    /// The set or source One by One is going through now, by name.
+    @State private var lookHeading: String?
+    /// Where the learner went deeper from, the last one last: each set gone into from a card is
+    /// a level of its own, and Back returns to that card with its row as it was.
+    @State private var trail: [Level] = []
+    /// A new one draws the pager afresh, so it opens at the card asked for.
+    @State private var levelID = UUID()
+    /// The web of the card on screen, as an outline.
+    @State private var showsOutline = false
     /// The sheet to circle on, over the card it was opened from.
     @State private var circling: Circling?
     /// Each card's own background, once its page is drawn (`MobileAnimationPageWebView.onPageColor`).
     @State private var pageColors: [String: UIColor] = [:]
     @Environment(\.colorScheme) private var colorScheme
+
+    private struct Level {
+        let cards: [ConceptReview.Card]
+        let index: Int
+        let heading: String?
+        let from: ConceptReview.Card
+    }
 
     private struct Circling: Identifiable {
         let card: ConceptReview.Card
@@ -535,6 +555,7 @@ struct MobileConceptReviewView: View {
         self.review = review
         self.openSource = openSource
         _lookCards = State(initialValue: review.cards)
+        _lookHeading = State(initialValue: review.heading)
     }
 
     /// A page that is a concept card to go through: an animation that is
@@ -576,7 +597,10 @@ struct MobileConceptReviewView: View {
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     MobileConceptDrawingBanner(open: review.mode == .look ? { show($0) } : nil)
-                    if review.mode == .look { lookFoot }
+                    if review.mode == .look {
+                        lookTrail
+                        lookFoot
+                    }
                 }
             }
             .background {
@@ -618,7 +642,99 @@ struct MobileConceptReviewView: View {
             MobileConceptCircleScreen(card: circling.card, purpose: circling.purpose)
                 .environment(spaceStore)
         }
+        .sheet(isPresented: $showsOutline) {
+            if let card = shownCard, let root = web.home(of: card.id).flatMap({ web.root(of: $0.id) }) {
+                MobileConceptWebOutline(web: web, root: root, current: web.home(of: card.id)?.id, titles: cardTitles) { set in
+                    showsOutline = false
+                    enter(set, at: set.cardIDs.first)
+                }
+            }
+        }
         .onAppear { queue = review.cards }
+    }
+
+    // MARK: Going deeper
+
+    private var web: ConceptWeb {
+        MobileSpaceListing.conceptWeb(in: spaceStore.pages, sets: spaceStore.conceptSets)
+    }
+
+    private var cardTitles: [String: String] {
+        Dictionary(MobileSpaceListing.conceptRefs(in: spaceStore.pages).map { ($0.id.lowercased(), $0.title) },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The card on screen; on the page after the last, the last.
+    private var shownCard: ConceptReview.Card? {
+        lookCards.indices.contains(index) ? lookCards[index] : lookCards.last
+    }
+
+    /// Goes through `set`, from `cardID`, with Back to the card shown.
+    private func enter(_ set: ConceptSet, at cardID: String?) {
+        let titles = cardTitles
+        let cards = set.cardIDs.compactMap { id in titles[id.lowercased()].map { ConceptReview.Card(id: id, title: $0) } }
+        guard !cards.isEmpty, let from = shownCard else { return }
+        let start = cards.firstIndex { $0.id.lowercased() == cardID?.lowercased() } ?? 0
+        // The set already on screen: only the card changes.
+        if cards == lookCards {
+            withAnimation { index = start }
+            return
+        }
+        trail.append(Level(cards: lookCards, index: index, heading: lookHeading, from: from))
+        turn(to: cards, at: start, heading: set.name)
+    }
+
+    private func goBack() {
+        guard let level = trail.popLast() else { return }
+        turn(to: level.cards, at: level.index, heading: level.heading)
+    }
+
+    private func turn(to cards: [ConceptReview.Card], at start: Int, heading: String?) {
+        withAnimation(.easeInOut(duration: 0.2)) {
+            lookCards = cards
+            index = start
+            lookHeading = heading
+            levelID = UUID()
+        }
+    }
+
+    /// Back to the card this set was opened from, and the whole web as an outline. Nothing while
+    /// the card is in no web.
+    @ViewBuilder
+    private var lookTrail: some View {
+        let web = web
+        let home = shownCard.flatMap { web.home(of: $0.id) }
+        let hasWeb = home.flatMap { web.root(of: $0.id) }.map { web.outline(of: $0.id).count > 1 } ?? false
+        if !trail.isEmpty || hasWeb {
+            HStack(spacing: 8) {
+                if let from = trail.last?.from {
+                    Button(action: goBack) {
+                        Label(from.title, systemImage: "chevron.left")
+                            .font(.subheadline.weight(.medium))
+                            .lineLimit(1)
+                            .frame(minHeight: MobileDesign.Metrics.minimumTouchTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Back to \(from.title)")
+                    .accessibilityIdentifier("concepts.web.back")
+                }
+                Spacer(minLength: 0)
+                if hasWeb {
+                    Button { showsOutline = true } label: {
+                        Image(systemName: "list.bullet.indent")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(.secondary)
+                            .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: MobileDesign.Metrics.minimumTouchTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("All Sets in This Web")
+                    .accessibilityIdentifier("concepts.web.outline")
+                }
+            }
+            .padding(.horizontal, 16)
+        }
     }
 
     /// The card's own background around it, so the card and its foot read as one page. Only
@@ -683,6 +799,11 @@ struct MobileConceptReviewView: View {
             withAnimation { index = offset }
             return
         }
+        // A card in another set is shown in that set, with the way back.
+        if let home = web.home(of: cardID) {
+            enter(home, at: cardID)
+            return
+        }
         guard let card = Self.cards(in: spaceStore.pages).first(where: { $0.id == cardID }) else { return }
         let position = lookCards.isEmpty ? 0 : min(index + 1, lookCards.count)
         lookCards.insert(card, at: position)
@@ -742,7 +863,8 @@ struct MobileConceptReviewView: View {
     /// on it too"; "the text and context behind the picture and the associated sources have to be
     /// shown; also on iphone and ipad").
     private var look: some View {
-        TabView(selection: $index) {
+        let web = web
+        return TabView(selection: $index) {
             ForEach(Array(lookCards.enumerated()), id: \.element.id) { offset, card in
                 VStack(spacing: 8) {
                     MobileConceptCardPage(cardID: card.id, revision: revision(of: card.id),
@@ -754,6 +876,7 @@ struct MobileConceptReviewView: View {
                             openSource(sourceID)
                         }
                     }
+                    MobileConceptDeeperStrip(sets: web.opened(from: card.id)) { enter($0, at: $0.cardIDs.first) }
                     MobileConceptLinkStrip(cardID: card.id) { show($0) }
                     Text("\(offset + 1) of \(lookCards.count)")
                         .font(.caption)
@@ -762,32 +885,37 @@ struct MobileConceptReviewView: View {
                 }
                 .tag(offset)
             }
-            if review.heading != nil, !lookCards.isEmpty {
+            if lookHeading != nil, !lookCards.isEmpty {
                 lookEnd.tag(lookCards.count)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
+        .id(levelID)
     }
 
     /// The page after a story's last card: the story's name, and a test on the cards just seen.
+    /// After a deeper set, the way back up comes first.
     private var lookEnd: some View {
         VStack(spacing: 14) {
             Spacer()
-            Text(review.heading ?? "")
+            Text(lookHeading ?? "")
                 .font(.title2.weight(.semibold))
                 .multilineTextAlignment(.center)
             Text(lookCards.count == 1 ? "1 card" : "\(lookCards.count) cards")
                 .foregroundStyle(.secondary)
             VStack(spacing: 10) {
-                Button {
-                    testing = ConceptReview(cards: lookCards, mode: .quiz, heading: review.heading)
-                } label: {
-                    Text(ConceptReview.title(.quiz)).frame(maxWidth: .infinity)
+                if let from = trail.last?.from {
+                    Button(action: goBack) {
+                        Text("Back to \u{201C}\(from.title)\u{201D}").lineLimit(2).frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("concepts.story.back")
+                    quizButton.buttonStyle(.bordered)
+                } else {
+                    quizButton.buttonStyle(.borderedProminent)
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("concepts.story.quiz")
                 Button {
-                    testing = ConceptReview(cards: lookCards, mode: .recall, heading: review.heading)
+                    testing = ConceptReview(cards: lookCards, mode: .recall, heading: lookHeading)
                 } label: {
                     Text(ConceptReview.title(.recall)).frame(maxWidth: .infinity)
                 }
@@ -804,6 +932,15 @@ struct MobileConceptReviewView: View {
         }
         .padding(.horizontal, 28)
         .accessibilityIdentifier("concepts.story.end")
+    }
+
+    private var quizButton: some View {
+        Button {
+            testing = ConceptReview(cards: lookCards, mode: .quiz, heading: lookHeading)
+        } label: {
+            Text(ConceptReview.title(.quiz)).frame(maxWidth: .infinity)
+        }
+        .accessibilityIdentifier("concepts.story.quiz")
     }
 
     @ViewBuilder
@@ -1016,6 +1153,106 @@ struct MobileConceptStepper: View {
         .disabled(cardID == nil)
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// The sets that open under a card (`ConceptWeb`), each by name with how many cards it has: a
+/// tap goes into it. Nothing for a card that opens none, so a card with more under it is told
+/// from one without.
+struct MobileConceptDeeperStrip: View {
+    let sets: [ConceptSet]
+    let open: (ConceptSet) -> Void
+
+    var body: some View {
+        if !sets.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(sets) { set in
+                        Button { open(set) } label: {
+                            HStack(spacing: 6) {
+                                Image(systemName: "arrow.turn.down.right")
+                                    .foregroundStyle(.secondary)
+                                Text(set.name)
+                                    .lineLimit(1)
+                                Text("\(set.cardIDs.count)")
+                                    .monospacedDigit()
+                                    .foregroundStyle(.secondary)
+                            }
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 14)
+                            .frame(minHeight: MobileDesign.Metrics.minimumTouchTarget)
+                            .frame(maxWidth: 300)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .background(Capsule().fill(Color.primary.opacity(0.08)))
+                            .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Go deeper: \(set.name), \(set.cardIDs.count == 1 ? "1 card" : "\(set.cardIDs.count) cards")")
+                        .accessibilityIdentifier("concept.deeper.\(set.id)")
+                    }
+                }
+                .padding(.horizontal)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Sets under this card")
+        }
+    }
+}
+
+/// A whole web from its top set down, one row a set, each under the card it opens from: the way
+/// around a web of hundreds of cards. A tap goes through that set.
+struct MobileConceptWebOutline: View {
+    let web: ConceptWeb
+    let root: ConceptSet
+    /// The set on screen.
+    let current: String?
+    /// Every card's title, by its id in lower case.
+    let titles: [String: String]
+    let open: (ConceptSet) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(web.outline(of: root.id)) { row in
+                Button { open(row.set) } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.set.name)
+                                .font(row.level == 0 ? .body.weight(.semibold) : .body)
+                                .lineLimit(2)
+                            Text(detail(of: row))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        if row.set.id == current {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.tint)
+                                .accessibilityLabel("On screen")
+                        }
+                    }
+                    // Past a few levels the indent would leave no room for the names.
+                    .padding(.leading, CGFloat(min(row.level, 6)) * 16)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(row.level == 0 ? "" : "Level \(row.level + 1)")
+            }
+            .navigationTitle(root.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .accessibilityIdentifier("concepts.web.outlineSheet")
+    }
+
+    private func detail(of row: ConceptWeb.Row) -> String {
+        let count = row.set.cardIDs.count == 1 ? "1 card" : "\(row.set.cardIDs.count) cards"
+        guard let from = row.from, let title = titles[from.lowercased()] else { return count }
+        return "\(count), under \u{201C}\(title)\u{201D}"
     }
 }
 
@@ -1288,13 +1525,18 @@ struct MobileHomeConcepts: View {
 
     var body: some View {
         let cards = MobileConceptReviewView.cards(in: spaceStore.pages, chosen: spaceStore.conceptOrder)
-        let stories = MobileSpaceListing.conceptSetRuns(in: spaceStore.pages, sets: spaceStore.conceptSets)
+        let sections = MobileSpaceListing.conceptSetRuns(in: spaceStore.pages, sets: spaceStore.conceptSets,
+                                                         chosen: spaceStore.conceptOrder)
+        let stories = sections.filter { $0.set != nil }
+        let unsorted = sections.first { $0.set == nil }
         GeometryReader { proxy in
             let grid = Self.grid(width: proxy.size.width - 2 * MobileHomeMetrics.margin)
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
                     HStack {
-                        Text(cards.count == 1 ? "1 concept" : "\(cards.count) concepts")
+                        Text(stories.isEmpty
+                             ? (cards.count == 1 ? "1 concept" : "\(cards.count) concepts")
+                             : (stories.count == 1 ? "1 set" : "\(stories.count) sets"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
@@ -1317,12 +1559,9 @@ struct MobileHomeConcepts: View {
                         .accessibilityIdentifier("home.concepts.review")
                     }
                     MobileConceptDrawingBanner(open: { id in open(id, in: cards) }, inset: 0)
-                    if !stories.isEmpty {
-                        storyShelf(stories)
-                        Text("Latest")
-                            .font(.subheadline.weight(.semibold))
-                            .accessibilityAddTraits(.isHeader)
-                    }
+                    // With sets, Home is the sets at the top of each web and one row for the cards
+                    // in none (product owner, 2026-12-25, of 217 loose cards: "maybe I should
+                    // only look at sets"); without, the newest cards.
                     LazyVGrid(
                         columns: Array(
                             repeating: GridItem(.fixed(grid.cardWidth), spacing: Self.gap, alignment: .top),
@@ -1331,7 +1570,10 @@ struct MobileHomeConcepts: View {
                         alignment: .leading,
                         spacing: MobileDesign.Spacing.large
                     ) {
-                        ForEach(cards.prefix(Self.limit)) { card in
+                        ForEach(stories) { story in
+                            storyTile(story, width: grid.cardWidth)
+                        }
+                        ForEach(stories.isEmpty ? Array(cards.prefix(Self.limit)) : []) { card in
                             Button { open(card.id, in: cards) } label: {
                                 cardView(card, width: grid.cardWidth)
                             }
@@ -1339,7 +1581,10 @@ struct MobileHomeConcepts: View {
                             .accessibilityIdentifier("home.concept.\(card.id)")
                         }
                     }
-                    if cards.count > Self.limit {
+                    if let unsorted {
+                        unsortedRow(unsorted)
+                    }
+                    if stories.isEmpty, cards.count > Self.limit {
                         Button(action: showAll) {
                             Text("See All\u{2026}")
                                 .font(.subheadline)
@@ -1366,30 +1611,37 @@ struct MobileHomeConcepts: View {
         .accessibilityIdentifier("home.concepts")
     }
 
-    /// How wide a set's cover is drawn on the shelf: a phone shows one and the edge of the next,
-    /// so the shelf reads as something to swipe along.
-    private static let storyWidth: CGFloat = 240
-
-    /// The sets, each a story with its first card as the cover: a tap swipes through it card by
-    /// card, Quiz tests on its cards alone, a long press offers Picture It First too. Covers are
-    /// live pages, so the shelf draws them as they come into view.
-    private func storyShelf(_ stories: [MobileSpaceListing.ConceptSetSection]) -> some View {
-        VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
-            Text("Sets")
-                .font(.subheadline.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: Self.gap) {
-                    ForEach(stories) { story in
-                        storyTile(story)
-                    }
+    /// The cards in no set, as one row: a tap goes through them one by one.
+    private func unsortedRow(_ section: MobileSpaceListing.ConceptSetSection) -> some View {
+        Button {
+            review = ConceptReview(cards: section.cards, mode: .look, heading: section.title)
+        } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(section.title)
+                        .font(.body)
+                    Text(section.countText)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
+            .frame(minHeight: MobileDesign.Metrics.minimumTouchTarget)
+            .contentShape(Rectangle())
         }
-        .accessibilityIdentifier("home.concepts.sets")
+        .buttonStyle(.plain)
+        .accessibilityHint("Swipe through the cards")
+        .accessibilityIdentifier("home.concepts.unsorted")
     }
 
-    private func storyTile(_ story: MobileSpaceListing.ConceptSetSection) -> some View {
+    /// A set, with its first card as the cover: a tap swipes through it card by card, Quiz tests
+    /// on its cards alone, a long press offers Picture It First too. Covers are live pages, so
+    /// the grid draws them as they come into view.
+    private func storyTile(_ story: MobileSpaceListing.ConceptSetSection, width: CGFloat) -> some View {
         let start: (ConceptReview.Mode) -> Void = { mode in
             review = ConceptReview(cards: story.cards, mode: mode, heading: story.title)
         }
@@ -1397,14 +1649,14 @@ struct MobileHomeConcepts: View {
             Button { start(.look) } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     if let cover = story.pages.first {
-                        picture(cover.id, width: Self.storyWidth)
+                        picture(cover.id, width: width)
                     }
-                    // Two lines kept for every name, so the counts and Quiz line up along the shelf.
+                    // Two lines kept for every name, so the counts and Quiz line up across the grid.
                     Text(story.title)
                         .font(.footnote.weight(.medium))
                         .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
-                        .frame(width: Self.storyWidth, alignment: .leading)
+                        .frame(width: width, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
@@ -1422,7 +1674,7 @@ struct MobileHomeConcepts: View {
                     .accessibilityLabel("Quiz on \(story.title)")
                     .accessibilityIdentifier("home.concepts.\(story.id).quiz")
             }
-            .frame(width: Self.storyWidth)
+            .frame(width: width)
         }
         .contextMenu {
             Button(ConceptReview.title(.look), systemImage: "rectangle.stack") { start(.look) }

@@ -456,6 +456,16 @@ struct LinkedDocView: View {
                         open: openCard
                     )
                 }
+                // The sets that open under it (`ConceptWeb`).
+                if artifact.teamID == nil {
+                    let held = Set(vm.artifacts.lazy.filter(\.isAnimation).map(\.id))
+                    ConceptDeeperStrip(
+                        sets: ConceptWeb(ConceptSetStore.shared.sets, held: held).opened(from: artifact.id),
+                        open: { set in
+                            if let first = set.cardIDs.first { openCard(first) }
+                        }
+                    )
+                }
                 // The cards it is taught with as pictures, the open one
                 // outlined, any of them one click away: its set's cards
                 // where it is in a set (`ConceptSet`), else the cards about

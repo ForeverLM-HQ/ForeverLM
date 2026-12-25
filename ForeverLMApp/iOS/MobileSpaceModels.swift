@@ -460,24 +460,40 @@ enum MobileSpaceListing {
         let pages: [MobileSpacePage]
 
         var id: String { self.set.map { "set:" + $0.id } ?? "none" }
+        /// How many cards are in the sets that open under this one's cards (`ConceptWeb`).
+        var deeper = 0
         /// The set's name, or the Mac's words for the rest.
-        var title: String { self.set?.name ?? "In no set" }
-        var countText: String { pages.count == 1 ? "1 card" : "\(pages.count) cards" }
+        var title: String { self.set?.name ?? "Not sorted yet" }
+        var countText: String {
+            let own = pages.count == 1 ? "1 card" : "\(pages.count) cards"
+            return deeper == 0 ? own : "\(own), \(deeper) deeper"
+        }
         /// The set's cards as a pass goes through them.
         var cards: [ConceptReview.Card] {
             pages.map(MobileSpaceListing.conceptRef).map { ConceptReview.Card(id: $0.id, title: $0.title) }
         }
     }
 
-    /// `shown` (the cards Concepts lists, already in the sets' order) as each set with its cards,
-    /// then the cards in no set. Nil while no card shown is in a set, so a library without sets
-    /// keeps its plain list.
+    /// The sets as a web, over the cards this phone holds.
+    static func conceptWeb(in pages: [MobileSpacePage], sets: [ConceptSet]) -> ConceptWeb {
+        sets.isEmpty ? ConceptWeb([]) : ConceptWeb(sets, held: Set(pages.filter(isConceptCard).map(\.id)))
+    }
+
+    /// `shown` (the cards Concepts lists, already in the sets' order) as each set at the top of a
+    /// web with its cards, then the cards in no set. A set that opens from a card is reached from
+    /// that card, not listed beside it (product owner, 2026-12-25: "maybe I should only look at
+    /// sets"). Nil while no card shown is in a set, so a library without sets keeps its plain list.
     static func conceptSetSections(_ shown: [MobileSpacePage], sets: [ConceptSet]) -> [ConceptSetSection]? {
         guard !sets.isEmpty else { return nil }
-        let runs = ConceptSets.runs(of: shown.map(\.id), in: sets)
-        guard runs.contains(where: { $0.set != nil }) else { return nil }
-        let byID = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        return runs.map { run in ConceptSetSection(set: run.set, pages: run.cardIDs.compactMap { byID[$0] }) }
+        let web = ConceptWeb(sets, held: Set(shown.map(\.id)))
+        guard !web.top.isEmpty else { return nil }
+        let byID = Dictionary(shown.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        let top = web.top.map { set in
+            ConceptSetSection(set: set, pages: set.cardIDs.compactMap { byID[$0.lowercased()] },
+                              deeper: web.deeperCount(under: set.id))
+        }
+        let loose = shown.filter { web.home(of: $0.id) == nil }
+        return loose.isEmpty ? top : top + [ConceptSetSection(set: nil, pages: loose)]
     }
 
     /// Where a card stands in its set: the set, the card before and the card after, for a row's
@@ -502,10 +518,11 @@ enum MobileSpaceListing {
                                next: index + 1 < inSet.count ? inSet[index + 1] : nil)
     }
 
-    /// A set with the cards of it this phone holds, for Home's rows: the sets in their order, each
-    /// with its cards in the set's. A set none of whose cards are here is left out.
-    static func conceptSetRuns(in pages: [MobileSpacePage], sets: [ConceptSet]) -> [ConceptSetSection] {
-        (conceptSetSections(pages.filter(isConceptCard), sets: sets) ?? []).filter { $0.set != nil }
+    /// The sets at the top of a web with the cards of each this phone holds, for Home, then the
+    /// cards in no set. A set none of whose cards are here is left out; empty with no set at all.
+    static func conceptSetRuns(in pages: [MobileSpacePage], sets: [ConceptSet],
+                               chosen: ConceptOrder.Chosen = [:]) -> [ConceptSetSection] {
+        conceptSetSections(conceptOrdered(pages.filter(isConceptCard), chosen: chosen, sets: sets), sets: sets) ?? []
     }
 
     /// A source some concept card is about, for the filter: its name, and how many cards name it.

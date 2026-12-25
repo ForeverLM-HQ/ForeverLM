@@ -2862,6 +2862,92 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Change a web of concept cards in one go: make, rename, refill, move and delete sets, choose the cards a set opens under, and move cards between sets, as many changes as the learner asked for. They are made in order and all together: if one can not be made, none is, and the answer says which. Read the web with get_concept_web first. The cards themselves stay as they are: change what one shows with edit_site_file or save_animation, make a new one with save_animation and then place it here, delete one with delete_animation. When sorting many loose cards, or whenever the learner has not said exactly where things go, call it with preview true, show them the outline and wait for their word. Shape a web so that its top row tells the whole story on its own, in order, and put under a card what a reader with the learner's background would want to open there. Returns what each change did, the ids of new sets (set_ids), sets that ended up empty and so are gone, sets that lost the card they opened from and now stand at the top (now_at_the_top), and edit_id, which undo_concept_web takes.",
+    "inputSchema" : {
+      "properties" : {
+        "changes" : {
+          "description" : "The changes, first to last. A later one sees what an earlier one did.",
+          "items" : {
+            "properties" : {
+              "action" : {
+                "description" : "create_set makes a set (name; optional cards, opens_from, before or after, as). change_set changes the set named by set (any of name, cards, opens_from, before or after). move_cards puts cards, in the order given, into set, at its end or beside before_card or after_card; they leave the set they were in, and moving them within one set reorders it. remove_cards takes cards out of their sets. delete_set deletes the set named by set; its cards stay, in no set.",
+                "enum" : [
+                  "create_set",
+                  "change_set",
+                  "move_cards",
+                  "remove_cards",
+                  "delete_set"
+                ],
+                "type" : "string"
+              },
+              "after" : {
+                "description" : "Put the set just after this one.",
+                "type" : "string"
+              },
+              "after_card" : {
+                "description" : "move_cards only: the card in the set to put them after.",
+                "type" : "string"
+              },
+              "as" : {
+                "description" : "create_set only: a word for the new set, for later changes in this call to name it by.",
+                "type" : "string"
+              },
+              "before" : {
+                "description" : "Put the set just before this one. Sets at the top, and the sets under one card, are listed in this order.",
+                "type" : "string"
+              },
+              "before_card" : {
+                "description" : "move_cards only: the card in the set to put them before.",
+                "type" : "string"
+              },
+              "cards" : {
+                "description" : "Cards by animation_id or link, in order. In create_set and change_set they are the whole of the set.",
+                "items" : {
+                  "type" : "string"
+                },
+                "type" : "array"
+              },
+              "name" : {
+                "description" : "The set's name, as the learner reads it under the card it opens from: a few words on what its cards explain.",
+                "type" : "string"
+              },
+              "opens_from" : {
+                "description" : "The cards in other sets that the set opens under. Replaces the ones it has; [] puts it at the top.",
+                "items" : {
+                  "type" : "string"
+                },
+                "type" : "array"
+              },
+              "set" : {
+                "description" : "The set to change: its set_id, its exact name, or the as of a set made earlier in this call.",
+                "type" : "string"
+              }
+            },
+            "required" : [
+              "action"
+            ],
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "note" : {
+          "description" : "Optional. What the learner asked for, in a few words, kept with the change so it can be told from others when undoing.",
+          "type" : "string"
+        },
+        "preview" : {
+          "description" : "Optional, default false. true checks the changes and says what would come of them; nothing is changed.",
+          "type" : "boolean"
+        }
+      },
+      "required" : [
+        "changes"
+      ],
+      "type" : "object"
+    },
+    "name" : "edit_concept_web",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Change parts of a Doc in place without re-emitting it: each edit names the exact existing text to find and the text to put there, applied in order and all-or-nothing, and append adds Markdown at the end. This is the way to integrate, fold in, update, correct or extend an existing Doc of any length — a 200,000-character report is edited in one call that carries only the passages that change. Every find must occur exactly once (pass replace_all to change every occurrence; give more surrounding text to disambiguate); an edit that matches nowhere or in several places changes nothing and says which. Quote find text exactly as read_doc returned it, whitespace and Markdown markers included. Requires the revision from read_doc. The learner may be typing in the Doc meanwhile: when it changed after that read, the edits are applied to its newer text as long as every find still matches exactly once, and the result says doc_changed_meanwhile; an edit whose own passage changed is refused and nothing is saved. Refused for a linked page (the refusal says how to refresh ForeverLM's copy with link_page, make it an editable Doc with unlink_page, or make it ForeverLM's own published page with adopt_page). Every linked Notebook sees the same edit. A published Doc's page is not re-rendered unless publish is true: without it the result says the page is stale and publish_doc updates it; with it a Doc that already has a page gets the page updated in the same call.",
     "inputSchema" : {
       "properties" : {
@@ -4391,6 +4477,27 @@
       "type" : "object"
     },
     "name" : "get_chat_models_offered",
+    "readOnlyHint" : true
+  },
+  {
+    "description" : "Read how the learner's concept cards hang together as webs. A web is sets that open from cards: a set at the top is a row of cards in order, and under any of its cards one or more further sets can open, each a row of its own, with no limit on how many or how deep. Without set_id: every set at the top with how many cards it has and how many are deeper under it (top_sets), the cards in no set (not_in_a_set), and the changes undo_concept_web can take back. With set_id: that set and every set under it, in reading order, each with its level, the card it opens under here (under_card), every card it opens from (opens_from) and its cards in order with the sets each one opens (opens). A set that opens from two cards is listed under both, its cards once. Call it before edit_concept_web. What a card shows is in list_animations and read_doc.",
+    "inputSchema" : {
+      "properties" : {
+        "depth" : {
+          "description" : "Optional, with set_id: how many levels under the set to list (0 = the set alone). Omit for all of it; a book's web can be hundreds of cards.",
+          "type" : "integer"
+        },
+        "set_id" : {
+          "description" : "Optional. The set to read down from: its set_id, or its exact name. Omit for the sets at the top and the cards in no set.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "get_concept_web",
     "readOnlyHint" : true
   },
   {
@@ -9143,7 +9250,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Make or change a set of concept cards: a named run of the learner's cards in a chosen order, whatever sources they came from. Concepts lists each set under its name, its cards in the set's order, ahead of the cards in no set, and One by One goes through them that way. Use it when the learner asks for cards to be grouped, or put in the order to learn them in, across sources (\"put these in teaching order\", \"group the mitochondria cards\"): file the cards in sets, one per theme, never write a Page of links to cards. To make a set pass name and animation_ids. To change one pass set_id (from list_animations' sets, or the set's exact name) with any of name (renames it), animation_ids (the set's cards from now on, first to last; a card left out is then in no set) and position (where it stands among the sets, 1 = first). Pass set_id with animation_ids [] to delete the set; its cards stay. A card is in one set, so a card named here leaves the set it was in. Each animation takes an animation_id or the card's link (https://foreverlm.com/open/site/<animation_id>); one that is not a concept card of the learner's own refuses the call and nothing changes. Sets are the learner's own and follow their account. Returns the set (set_id, name, position, cards_in_order) and every set in order (sets).",
+    "description" : "Make or change a set of concept cards: a named run of the learner's cards in a chosen order, whatever sources they came from. Concepts lists each set under its name, its cards in the set's order, ahead of the cards in no set, and One by One goes through them that way. Use it when the learner asks for cards to be grouped, or put in the order to learn them in, across sources (\"put these in teaching order\", \"group the mitochondria cards\"): file the cards in sets, one per theme, never write a Page of links to cards. To make a set pass name and animation_ids. To change one pass set_id (from list_animations' sets, or the set's exact name) with any of name (renames it), animation_ids (the set's cards from now on, first to last; a card left out is then in no set) position (where it stands among the sets, 1 = first) and opens_from (the cards in other sets it opens under). Pass set_id with animation_ids [] to delete the set; its cards stay. A card is in one set, so a card named here leaves the set it was in. Each animation takes an animation_id or the card's link (https://foreverlm.com/open/site/<animation_id>); one that is not a concept card of the learner's own refuses the call and nothing changes. Sets are the learner's own and follow their account. Returns the set (set_id, name, position, cards_in_order) and every set in order (sets).",
     "inputSchema" : {
       "properties" : {
         "animation_ids" : {
@@ -9156,6 +9263,13 @@
         "name" : {
           "description" : "The set's name, as its heading in Concepts shows it: a few words naming what the cards teach (\"Mitochondrial energy and how to measure it\"). Required for a new set; with set_id it renames the set.",
           "type" : "string"
+        },
+        "opens_from" : {
+          "description" : "Optional. The cards in other sets this one opens under, as a deeper run: Concepts then shows it under those cards instead of among the sets at the top. Replaces the ones it has; [] puts the set at the top. To build or rearrange a whole web use edit_concept_web.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
         },
         "position" : {
           "description" : "Optional. Where the set stands among the sets, 1 = first. A new set goes last when omitted.",
@@ -12026,6 +12140,23 @@
       "type" : "object"
     },
     "name" : "undo_canvas",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Take back a change edit_concept_web or save_concept_set made to the learner's sets of concept cards: every set it touched is as it was before. The last change is taken back unless edit_id names another; the last twenty made on this Mac are kept. Refused when one of those sets was changed again since. The cards themselves are never touched.",
+    "inputSchema" : {
+      "properties" : {
+        "edit_id" : {
+          "description" : "Optional. The change to take back: edit_id from edit_concept_web, or from get_concept_web's changes_to_undo. Omit for the last one.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "undo_concept_web",
     "readOnlyHint" : false
   },
   {
