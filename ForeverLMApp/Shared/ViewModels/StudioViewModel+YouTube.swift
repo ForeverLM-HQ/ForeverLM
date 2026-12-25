@@ -322,7 +322,7 @@ extension StudioViewModel {
         } catch {
             if !silent {
                 let context = youtubeAccount(id: accountID).map(youtubeAccountContext) ?? ""
-                errorMessage = "Failed to import ForeverLM playlist\(context): \(error.localizedDescription)"
+                errorMessage = "Couldn't import ForeverLM playlist\(context): \(error.localizedDescription)"
             }
             if Self.isYouTubeReconnectRequired(error) {
                 await reloadYouTubeAccounts()
@@ -561,7 +561,7 @@ extension StudioViewModel {
                 )
             } catch {
                 if !silent {
-                    errorMessage = "Failed to refresh \(metadata.title): \(error.localizedDescription)"
+                    errorMessage = "Couldn't refresh \(metadata.title): \(error.localizedDescription)"
                 }
                 if Self.isYouTubeReconnectRequired(error) {
                     await reloadYouTubeAccounts()
@@ -752,7 +752,7 @@ extension StudioViewModel {
                 fetches.append(LikedFetch(account: account, feed: feed))
             } catch {
                 if !silent {
-                    errorMessage = "Failed to import liked videos\(youtubeAccountContext(account)): \(error.localizedDescription)"
+                    errorMessage = "Couldn't import liked videos\(youtubeAccountContext(account)): \(error.localizedDescription)"
                 }
                 // A lost connection is not a transient hiccup: it never heals on its
                 // own, so it has to be visible even on the silent background pass.

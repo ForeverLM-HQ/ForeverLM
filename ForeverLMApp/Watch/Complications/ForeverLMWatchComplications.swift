@@ -67,11 +67,13 @@ struct WatchGlanceView: View {
                         .font(.title3.weight(.semibold))
                 }
                 .widgetAccentable()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(glance.cardsLine)
             }
         case .accessoryCorner:
             Image(systemName: "rectangle.on.rectangle.angled")
                 .font(.title3)
-                .widgetLabel("\(glance.cardsLeft) cards")
+                .widgetLabel(glance.cardsLeft == 1 ? "1 card" : "\(glance.cardsLeft) cards")
         case .accessoryInline:
             if let endsAt = runningClock {
                 Text(timerInterval: entry.date...endsAt, countsDown: true)

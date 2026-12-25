@@ -490,6 +490,9 @@ private struct AppLogRow: View {
         .padding(.vertical, 5)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .contextMenu {
+            Button("Copy Message", systemImage: "doc.on.doc", action: copy)
+        }
     }
 
     private func copy() {

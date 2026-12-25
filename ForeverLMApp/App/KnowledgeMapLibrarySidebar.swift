@@ -265,6 +265,7 @@ struct KnowledgeMapLibraryRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(node.title)
+            .accessibilityAction { popoverRef = ref }
             .accessibilityIdentifier("knowledgeMap.library.row.\(ref)")
             .openHandCursor()
             .onTapGesture { popoverRef = ref }
@@ -309,6 +310,7 @@ struct KnowledgeMapLibraryNotebookRow: View {
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
             .accessibilityLabel(notebook.title)
+            .accessibilityAction { popoverRef = popoverKey }
             .accessibilityIdentifier("knowledgeMap.library.row.\(popoverKey)")
             .openHandCursor()
             .onTapGesture { popoverRef = popoverKey }

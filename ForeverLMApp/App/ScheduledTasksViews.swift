@@ -228,7 +228,7 @@ private struct ScheduledTaskRow: View {
                 Task { await onSetEnabled(!task.isEnabled) }
             }
             Divider()
-            Button("Delete", role: .destructive) { isConfirmingDelete = true }
+            Button("Delete…", role: .destructive) { isConfirmingDelete = true }
         }
         .confirmationDialog(
             "Delete “\(task.title)”?",
@@ -460,6 +460,7 @@ private struct ScheduledTaskEditor: View {
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }
+                    .keyboardShortcut(.cancelAction)
                 Button("Save") { save() }
                     .keyboardShortcut(.defaultAction)
                     .disabled(isSaving || !isValid)

@@ -356,6 +356,15 @@ extension StudioSidebar {
                     Label("Add to Want to Read", systemImage: "bookmark")
                 }
             }
+            // The row's play button, which shows under the pointer.
+            Button {
+                let chapters = vm.bookChapterArticlesInOrder(for: groupName)
+                    .filter(ArticleSpeechContent.canAttemptRead)
+                    .map(\.id)
+                Task { await BookListeningButton.listen(to: chapters, vm: vm) }
+            } label: {
+                Label("Listen to Book", systemImage: "play")
+            }
             // One click narrates the whole book. Generating chapter by
             // chapter was the only route, and a forty-chapter book made
             // that forty clicks and forty price dialogs.

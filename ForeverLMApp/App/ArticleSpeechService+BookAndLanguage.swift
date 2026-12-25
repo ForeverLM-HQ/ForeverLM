@@ -150,7 +150,7 @@ extension ArticleSpeechService {
             alert.messageText = "Generate text-to-speech audio?"
             alert.informativeText = "\(model) · \(source.summary)"
         }
-        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "Generate")
         alert.addButton(withTitle: "Cancel")
         alert.showsSuppressionButton = true
         alert.suppressionButton?.title = "Don’t ask again for this model"

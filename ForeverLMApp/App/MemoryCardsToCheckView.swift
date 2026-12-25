@@ -197,7 +197,7 @@ struct MemoryCardsToCheckView: View {
             }
         }
         .alert(
-            "Couldn't draw the picture",
+            "Couldn’t Draw the Picture",
             isPresented: Binding(get: { drawFailure != nil }, set: { if !$0 { drawFailure = nil } })
         ) {
             Button("OK") { drawFailure = nil }

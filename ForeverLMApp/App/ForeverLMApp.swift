@@ -847,15 +847,29 @@ struct ForeverLMApp: App {
             // window on ⌃⌘N, where ⌘N was.
             CommandGroup(replacing: .newItem) {
                 shellActionButton(.newChat)
+                shellActionButton(.newPage)
                 NewStudioWindowMenuItem()
             }
 
-            // Codex's Keyboard shortcuts (⌘/), read-only, in Help.
-            CommandGroup(replacing: .help) {
-                Button(ShellAction.keyboardShortcuts.title) {
-                    ShellActionRequest.post(.keyboardShortcuts, to: activeWindowState?.id)
+            Group {
+                // Find: the reader, chat, page or list ⌘F reaches.
+                CommandGroup(after: .pasteboard) {
+                    Divider()
+                    Button("Find…") { FindMenuCommand.run() }
+                        .keyboardShortcut("f", modifiers: .command)
                 }
-                .shellShortcut(.keyboardShortcuts)
+
+                // The user guide and support, then Codex's Keyboard shortcuts
+                // (⌘/), read-only.
+                CommandGroup(replacing: .help) {
+                    Link("ForeverLM Help", destination: HelpLinks.guide)
+                    Link("Contact Support", destination: HelpLinks.support)
+                    Divider()
+                    Button(ShellAction.keyboardShortcuts.title) {
+                        ShellActionRequest.post(.keyboardShortcuts, to: activeWindowState?.id)
+                    }
+                    .shellShortcut(.keyboardShortcuts)
+                }
             }
 
             // AppKit's About window, which says Beta while this build is one
@@ -961,6 +975,15 @@ struct ForeverLMApp: App {
                     studioViewModel.openPluginsPlace(nil, in: state)
                 }
 
+                // The places with no item of their own in the menu bar.
+                Menu("Go To") {
+                    ForEach(ShellCommands.goToPlaces(includingBeta: showsCanvas)) { place in
+                        Button(place.title) {
+                            ShellActionRequest.postGoToPlace(place, to: activeWindowState?.id)
+                        }
+                    }
+                }
+
                 // A copy of the place the pane last clicked in shows, in a new
                 // pane to its right, as a terminal splits (the split button at
                 // the end of a pane's strip offers every place). Pages only
@@ -972,6 +995,23 @@ struct ForeverLMApp: App {
                     }
                 }
                 .keyboardShortcut("\\", modifiers: .command)
+
+                // The divider's swap button, which shows only under the
+                // pointer: the pane last clicked in trades places with the
+                // one after it, or the last with the one before.
+                Button("Swap Panes") {
+                    guard let state = activeWindowState else { return }
+                    let groups = state.centerTabGroups.groups
+                    guard groups.count > 1 else { return }
+                    let focused = groups.firstIndex { $0.id == state.focusedGroupID } ?? 0
+                    withAnimation(.easeInOut(duration: 0.22)) {
+                        studioViewModel.swapCenterGroups(
+                            adjacentToDividerAt: min(focused, groups.count - 2),
+                            in: state
+                        )
+                    }
+                }
+                .disabled((activeWindowState?.centerTabGroups.groups.count ?? 0) < 2)
 
                 // The Atlas (docs/atlas-design.md): a topic laid out as
                 // concepts at levels of abstraction, in the key window. A beta
@@ -1115,7 +1155,11 @@ struct ForeverLMApp: App {
                 let showsChat = activeWindowState?.chatSessionID.map { !MemoryReviewSession.isMemorySession($0) } ?? false
                 Group {
                     shellActionButton(.renameChat)
-                    shellActionButton(.togglePinChat)
+                    let isPinned = activeWindowState?.chatSessionID.map(studioViewModel.isChatPinned) ?? false
+                    Button(isPinned ? "Unpin Chat" : "Pin Chat") {
+                        ShellActionRequest.post(.togglePinChat, to: activeWindowState?.id)
+                    }
+                    .shellShortcut(.togglePinChat)
                     shellActionButton(.markChatUnread)
                     shellActionButton(.hideChat)
                     shellActionButton(.copyChatLink)
