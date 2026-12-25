@@ -173,6 +173,7 @@ struct KnowledgeMapAddResults: View {
             .textSelection(.disabled)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isButton)
+            .accessibilityAction { onTake(row) }
             .accessibilityIdentifier("\(identifierPrefix).row.\(row.id)")
             .modifier(DraggableRow(row: row))
             .onTapGesture { onTake(row) }

@@ -564,6 +564,14 @@ struct MobileNotebookEditorSheet: View {
                 instructions = notebook.instructions ?? ""
             }
         }
+        // A swipe never throws away what was typed; Cancel does.
+        .interactiveDismissDisabled(hasUnsavedChanges)
+    }
+
+    private var hasUnsavedChanges: Bool {
+        guard case .edit(let notebook) = mode else { return false }
+        return title != notebook.title || summary != (notebook.summary ?? "")
+            || instructions != (notebook.instructions ?? "")
     }
 
     private func save() async {
@@ -593,8 +601,10 @@ struct MobileCaptureSourceSheet: View {
                 Section {
                     TextField("https://…", text: $urlText)
                         .keyboardType(.URL)
+                        .textContentType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                        .accessibilityLabel("Web address")
                     TextField("Title (optional)", text: $title)
                     Picker("Type", selection: $sourceType) {
                         Text("Article").tag("article")

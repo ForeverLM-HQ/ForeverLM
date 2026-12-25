@@ -56,13 +56,15 @@ struct MobileShareSheetView: View {
                 }
             }
             .alert(
-                model.errorMessage ?? "",
+                "Couldn’t Add to ForeverLM",
                 isPresented: Binding(
                     get: { model.errorMessage != nil },
                     set: { if !$0 { model.errorMessage = nil } }
                 )
             ) {
                 Button("OK", role: .cancel) {}
+            } message: {
+                Text(model.errorMessage ?? "")
             }
         }
         .task { await model.read() }

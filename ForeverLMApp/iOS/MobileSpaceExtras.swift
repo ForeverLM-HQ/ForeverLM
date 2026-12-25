@@ -287,6 +287,7 @@ struct MobileSpaceNameSheet: View {
         NavigationStack {
             Form {
                 TextField("Name", text: $name)
+                    .submitLabel(.done)
                 if let failure { Text(failure).foregroundStyle(.errorText) }
             }
             .navigationTitle(title)
@@ -350,7 +351,7 @@ private struct MobileSpaceIdeaList: View {
             }
         }
         .navigationTitle(store.lists.list(listID)?.name ?? "Ideas")
-        .searchable(text: $query)
+        .searchable(text: $query, prompt: "Search ideas")
         .toolbar {
             if store.lists.list(listID)?.isTrashed == false {
                 ToolbarItem(placement: .topBarTrailing) {
@@ -402,8 +403,10 @@ private struct MobileSpaceIdeaSheet: View {
     @State private var editing: Bool
     @State private var saving = false
     @State private var failure: String?
+    private let opened: MobileSpaceIdea
 
     init(idea: MobileSpaceIdea, canEdit: Bool, save: @escaping (MobileSpaceIdea) async throws -> Void) {
+        opened = idea
         self.canEdit = canEdit
         self.save = save
         _draft = State(initialValue: idea)
@@ -451,7 +454,8 @@ private struct MobileSpaceIdeaSheet: View {
             }
             .disabled(saving)
         }
-        .interactiveDismissDisabled(saving)
+        // A swipe never throws away what was typed; Cancel does.
+        .interactiveDismissDisabled(saving || draft != opened)
     }
 }
 

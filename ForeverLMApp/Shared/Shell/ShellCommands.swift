@@ -455,7 +455,18 @@ enum ShellCommands {
     ]
 
     /// The Space sidebar's places the menu offers beside the panes.
-    static let spacePlaces: [SpaceDestination] = [.notebooks, .images]
+    static let spacePlaces: [SpaceDestination] = [.notebooks, .board, .plan, .images]
+
+    /// The places View › Go To lists: every one but those the menu bar
+    /// names elsewhere (View's Space, Library, Reader, Plugins and Atlas, and
+    /// Today's Day and Activity).
+    static func goToPlaces(includingBeta: Bool) -> [ShellCommand] {
+        let elsewhere: Set<StudioCenterTab> = [.artifacts, .library, .reader, .plugins, .atlas, .activity, .activityLog]
+        return places(includingBeta: includingBeta).filter { command in
+            if case .place(let tab) = command.target { return !elsewhere.contains(tab) }
+            return true
+        }
+    }
 
     /// Beta places (`BetaFeatures`): offered only where the Canvas shows.
     static let betaPlaceTabs: Set<StudioCenterTab> = [.knowledgeMap, .atlas]
@@ -721,8 +732,7 @@ enum ShellKeyboardShortcuts {
                 ShellShortcutEntry("Side Question", [ShellKey(ShellKey.returnKey, .option)]),
             ].filter { !$0.keys.isEmpty || $0.keysText != nil }),
             ("Notebooks and Pages", [
-                // The Space's own key: it works while the Space shows.
-                ShellShortcutEntry("New Page (in the Space)", ShellAction.newPage.keys),
+                ShellShortcutEntry(.newPage),
                 ShellShortcutEntry(.addSources),
                 ShellShortcutEntry("Show or Hide Sources", ShellKeyboardShortcuts.notebookSources),
                 ShellShortcutEntry("Show Pages", [ShellKey("e", [.command, .shift])]),

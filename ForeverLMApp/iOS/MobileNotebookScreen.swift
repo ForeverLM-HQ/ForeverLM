@@ -151,14 +151,14 @@ struct MobileNotebookScreen: View {
         .sheet(item: $editor) { destination in
             MobileNotebookEditorSheet(mode: destination.mode)
         }
-        .confirmationDialog("Archive this Notebook?", isPresented: $confirmsArchive) {
-            Button("Archive Notebook", role: .destructive) {
+        .confirmationDialog("Archive “\(notebook.title)”?", isPresented: $confirmsArchive, titleVisibility: .visible) {
+            Button("Archive Notebook") {
                 Task {
                     if await vm.archiveNotebook(id: notebook.id) { dismiss() }
                 }
             }
         }
-        .confirmationDialog("Delete its chats too?", isPresented: $confirmsDelete) {
+        .confirmationDialog("Delete “\(notebook.title)”?", isPresented: $confirmsDelete, titleVisibility: .visible) {
             Button("Delete Notebook, Keep Chats", role: .destructive) {
                 Task {
                     if await vm.deleteNotebook(id: notebook.id, deleteLinkedChats: false) { dismiss() }
@@ -171,7 +171,7 @@ struct MobileNotebookScreen: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("\(notebook.title) will be deleted. Keep its chats ungrouped in Chats, or delete them too. Its sources will remain available.")
+            Text("Keep its chats in Chats, or delete them too. Its sources stay in your library.")
         }
     }
 
@@ -198,9 +198,8 @@ struct MobileNotebookScreen: View {
                 confirmsDelete = true
             }
         } label: {
-            Image(systemName: "ellipsis.circle")
+            Label("Notebook actions", systemImage: "ellipsis.circle")
         }
-        .accessibilityLabel("Notebook actions")
         .accessibilityIdentifier("notebook.menu")
     }
 

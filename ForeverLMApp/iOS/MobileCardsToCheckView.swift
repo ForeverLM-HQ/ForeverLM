@@ -133,7 +133,7 @@ struct MobileCardsToCheckList<Header: View>: View {
                 decide(card, .keepEdited(edit))
             }
         }
-        .alert("A card stayed to check", isPresented: Binding(
+        .alert("Couldn’t File the Card", isPresented: Binding(
             get: { refusal != nil },
             set: { if !$0 { refusal = nil } }
         )) {
@@ -678,6 +678,7 @@ struct MobileCardEditorSheet: View {
     @State private var frontImages: [MemoryCardImage]
     @State private var backImages: [MemoryCardImage]
     @State private var confirmingStartOver = false
+    private let openedFront: String
 
     init(
         title: String,
@@ -696,7 +697,8 @@ struct MobileCardEditorSheet: View {
         self.cardIDs = cardIDs
         self.startsOver = startsOver
         self.confirm = confirm
-        _front = State(initialValue: wording ?? face.front)
+        openedFront = wording ?? face.front
+        _front = State(initialValue: openedFront)
         _back = State(initialValue: face.back)
         _why = State(initialValue: face.why.joined(separator: "\n"))
         _frontImages = State(initialValue: face.frontImages)
@@ -760,7 +762,14 @@ struct MobileCardEditorSheet: View {
                 Text("A new answer makes a new card, first asked tomorrow. Its answers so far stay with the old one.")
             }
         }
+        // A swipe never throws away what was typed; Cancel does.
+        .interactiveDismissDisabled(hasUnsavedChanges)
         .accessibilityIdentifier("memory.editor")
+    }
+
+    private var hasUnsavedChanges: Bool {
+        front != openedFront || back != face.back || why != face.why.joined(separator: "\n")
+            || frontImages != face.frontImages || backImages != face.backImages
     }
 }
 

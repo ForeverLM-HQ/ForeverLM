@@ -139,6 +139,7 @@ struct SourceDetailsEditor: View {
                 Button("Cancel", role: .cancel) {
                     dismiss()
                 }
+                .keyboardShortcut(.cancelAction)
                 Button("Save") {
                     save()
                 }
@@ -258,13 +259,11 @@ struct SidebarAlertsGroup2: ViewModifier {
             .alert("Rename Book", isPresented: $showBookRenameAlert) {
                 TextField("Title", text: $bookRenameText)
                 Button("Cancel", role: .cancel) { }
-                Button("Save") {
+                Button("Rename") {
                     if let group = renamingBookGroup, !bookRenameText.isEmpty {
                         Task { await vm.renameBook(groupName: group, newTitle: bookRenameText) }
                     }
                 }
-            } message: {
-                Text("Enter a new display name for this book.")
             }
             .alert(editingAuthorBookGroup.flatMap({ vm.bookDisplayAuthor($0) }) != nil ? "Edit Author" : "Add Author", isPresented: $showBookAuthorAlert) {
                 TextField("Author", text: $bookAuthorText)
@@ -274,8 +273,6 @@ struct SidebarAlertsGroup2: ViewModifier {
                         Task { await vm.updateBookAuthor(groupName: group, author: bookAuthorText) }
                     }
                 }
-            } message: {
-                Text("Enter the author name for this book.")
             }
             .alert(editingBookSubtitleGroup.flatMap({ vm.bookDisplaySubtitle($0) }) != nil ? "Edit Subtitle" : "Add Subtitle", isPresented: $showBookSubtitleAlert) {
                 TextField("Subtitle", text: $bookSubtitleText)
@@ -285,8 +282,6 @@ struct SidebarAlertsGroup2: ViewModifier {
                         Task { await vm.updateBookSubtitle(groupName: group, subtitle: bookSubtitleText) }
                     }
                 }
-            } message: {
-                Text("Enter the subtitle for this book.")
             }
             .alert(editingBookEditionGroup.flatMap({ vm.bookDisplayEdition($0) }) != nil ? "Edit Edition" : "Add Edition", isPresented: $showBookEditionAlert) {
                 TextField("Edition", text: $bookEditionText)
@@ -296,8 +291,6 @@ struct SidebarAlertsGroup2: ViewModifier {
                         Task { await vm.updateBookEdition(groupName: group, edition: bookEditionText) }
                     }
                 }
-            } message: {
-                Text("Enter the edition for this book.")
             }
             .alert(editingBookKindGroup.flatMap({ vm.bookDisplayKind($0) }) != nil ? "Edit Category" : "Set Category", isPresented: $showBookKindAlert) {
                 TextField("Category", text: $bookKindText)
@@ -330,21 +323,23 @@ struct SidebarAlertsGroup2: ViewModifier {
             } message: {
                 Text(vm.bookImportNotice ?? "")
             }
-            .alert("Remove Book", isPresented: $showDeleteBookAlert) {
+            .alert(
+                "Remove “\(deletingBookGroup.map { vm.bookDisplayName($0) } ?? "This Book")”?",
+                isPresented: $showDeleteBookAlert
+            ) {
                 Button("Remove from Library", role: .destructive) {
                     if let group = deletingBookGroup {
                         Task { await vm.removeBookGroup(group, deleteFiles: false) }
                     }
                 }
-                Button("Remove & Delete Files", role: .destructive) {
+                Button("Delete Files Too", role: .destructive) {
                     if let group = deletingBookGroup {
                         Task { await vm.removeBookGroup(group, deleteFiles: true) }
                     }
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                let name = deletingBookGroup.flatMap { vm.bookDisplayName($0) } ?? "this book"
-                Text("Remove \"\(name)\" from your library? You can undo before deletion finishes.\n\n\"Remove & Delete Files\" also deletes the book files from iCloud after the undo period.")
+                Text("You can undo before the removal finishes. “Delete Files Too” also deletes the book’s files from iCloud after that.")
             }
     }
 }

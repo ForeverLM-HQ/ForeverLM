@@ -312,6 +312,7 @@ follow Codex:
 | ⌘[ / ⌘] | Back and forward through the places the window showed (a course, the Atlas or a plugin's page keeps its own ⌘[ while you are in it) |
 | ⌃⌘S or ⇧⌘S | Show or hide the sidebar |
 | ⌘N or ⇧⌘O | New chat (a new window is ⌃⌘N) |
+| ⇧⌘N | New page |
 | ⌥⌘N | Quick chat (the Quick Assistant panel) |
 | ⇧⌘[ / ⇧⌘], ⌃⇧Tab / ⌃Tab | Previous and next chat in the sidebar |
 | ⌘1 – ⌘9 | Go to the chat at that place in the sidebar, pinned chats first |
@@ -324,7 +325,10 @@ follow Codex:
 | ⌃⇧M or ⌃⌘M | The chat's model picker, recent models on top |
 | ⌘F, ⌘G, ⇧⌘G | Find in a chat, next, previous |
 
-The **Chat** menu holds these, New Chat is in **File**. ForeverLM's own keys:
+The **Chat** menu holds these; New Chat and New Page are in **File**, Find… is in
+**Edit**. **View → Go To** lists the places with no item of their own (the
+Board, the Plan, Memory, Courses and the rest), and **View → Swap Panes** trades two panes
+side by side. **Help** opens this guide and the support page. ForeverLM's own keys:
 ⇧⌘K Open Chat (chat about the Reader's selection, else the composer), ⌘R Open
 Reader, ⌘P Space, ⇧⌘L Library, ⌘D Plan the Day in Chat, ⇧⌘D Daily Notes, ⇧⌘B
 the Pomodoro timer, ⇧⌘I Add Sources… in a notebook, ⌃⌥⌘S Show/Hide Sources, ⌃⌘A

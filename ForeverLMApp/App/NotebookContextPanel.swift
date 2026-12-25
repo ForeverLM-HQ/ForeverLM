@@ -1195,6 +1195,12 @@ private struct NotebookContextNotebookGroup: View {
             .padding(.horizontal, 6)
             .contentShape(Rectangle())
             .onHover { isHovering = $0 }
+            .contextMenu {
+                Button("Take Out of Context", systemImage: "minus.circle") {
+                    Task { await vm.takeContextNotebookOut(notebook.id, of: goal.id) }
+                }
+                .disabled(!canTakeOut)
+            }
             .accessibilityAction(named: Text("Take Out of Context")) {
                 guard canTakeOut else { return }
                 Task { await vm.takeContextNotebookOut(notebook.id, of: goal.id) }

@@ -83,7 +83,7 @@ The cards should read well without the questions and be remembered because of th
 
 ## Walking someone through it in conversation
 
-When the learner wants to be walked through a source here in the chat instead of in the app, keep the same rhythm. Use the saved walkthrough (`get_walkthrough`) when there is one, otherwise the plan above. Give one point, then the next. At each question, ask it and **stop**: wait for the learner's answer before giving yours. If the answer is on the right track but short, ask one short follow-up that points at what is missing without giving it away. Then say what was right, what was missing, the reference answer, and in a sentence or two why it is right, pointing back to the card that showed it, and go on. Save the conversation as the ForeverLM plugin's instructions say, with `import_review_chat`, word for word.
+When the learner wants to be walked through a source here in the chat instead of in the app, keep the same rhythm. Use the saved walkthrough (`get_walkthrough`) when there is one, otherwise the plan above. Give one point, then the next. At each question, ask it and **stop**: wait for the learner's answer before giving yours. If the answer is on the right track but short, ask one short follow-up that points at what is missing without giving it away. Then say what was right, what was missing, the reference answer, and in a sentence or two why it is right, pointing back to the card that showed it, and go on. Where `import_review_chat` is among your tools, save the conversation with it as the ForeverLM plugin's instructions say, word for word. Claude does not have it: there, leave the conversation unsaved.
 
 ## What this does not do yet
 

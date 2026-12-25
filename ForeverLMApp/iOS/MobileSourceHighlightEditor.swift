@@ -16,6 +16,7 @@ struct MobileSourceHighlightEditor: View {
     @State private var note: String
     @State private var color: SourceHighlightColor
     @State private var isSaving = false
+    @State private var confirmsDelete = false
 
     init(
         request: MobileSourceHighlightEditorRequest,
@@ -93,12 +94,16 @@ struct MobileSourceHighlightEditor: View {
 
                 if let existing = request.existing, let onDelete {
                     Section {
-                        Button("Delete Highlight", role: .destructive) {
-                            isSaving = true
-                            Task {
-                                if await onDelete(existing.id) { dismiss() }
-                                isSaving = false
-                            }
+                        // A note is the learner's own words, so taking it asks first.
+                        Button(hasSavedNote ? "Delete Highlight…" : "Delete Highlight", role: .destructive) {
+                            if hasSavedNote { confirmsDelete = true } else { delete(existing.id, with: onDelete) }
+                        }
+                        .confirmationDialog(
+                            "Delete this highlight and its note?",
+                            isPresented: $confirmsDelete,
+                            titleVisibility: .visible
+                        ) {
+                            Button("Delete Highlight", role: .destructive) { delete(existing.id, with: onDelete) }
                         }
                     }
                 }
@@ -120,6 +125,20 @@ struct MobileSourceHighlightEditor: View {
                     .disabled(isSaving)
                 }
             }
+        }
+        // A swipe never throws away what was typed; Cancel does.
+        .interactiveDismissDisabled(isSaving || note != (request.existing?.note ?? ""))
+    }
+
+    private var hasSavedNote: Bool {
+        request.existing?.note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
+    }
+
+    private func delete(_ id: String, with onDelete: @escaping (String) async -> Bool) {
+        isSaving = true
+        Task {
+            if await onDelete(id) { dismiss() }
+            isSaving = false
         }
     }
 

@@ -47,22 +47,30 @@ private struct TodayProvider: TimelineProvider {
 }
 
 private struct TodayWidgetView: View {
+    @Environment(\.widgetFamily) private var family
     let entry: TodayEntry
 
+    /// The Lock Screen's slot holds three short lines, so the widget is set
+    /// smaller there.
+    private var isOnLockScreen: Bool { family == .accessoryRectangular }
+
     var body: some View {
-        Link(destination: destination) {
-            VStack(alignment: .leading, spacing: 8) {
-                if entry.snapshot.hasRunningBoutClock(now: entry.date) {
-                    boutClock
-                } else {
-                    day
-                }
-                Spacer(minLength: 0)
+        VStack(alignment: .leading, spacing: isOnLockScreen ? 0 : 8) {
+            if entry.snapshot.hasRunningBoutClock(now: entry.date) {
+                boutClock
+            } else {
+                day
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            if !isOnLockScreen { Spacer(minLength: 0) }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        // The whole widget is one place to go. A `Link` works only from the
+        // medium size up; this opens it at every size.
+        .widgetURL(destination)
         .containerBackground(.fill.tertiary, for: .widget)
     }
+
+    private var numberFont: Font { .system(isOnLockScreen ? .headline : .title, weight: .semibold) }
 
     /// The bout's own clock, drawn in place of the day's counts while one is
     /// running. `Text(timerInterval:)` ticks in the widget without the
@@ -77,26 +85,29 @@ private struct TodayWidgetView: View {
         )
         .font(.headline)
         .foregroundStyle(entry.snapshot.isOnBreak ? Color.green : Color.accentColor)
+        .widgetAccentable()
         Text(timerInterval: entry.date...endsAt, countsDown: true)
-            .font(.system(.title, weight: .semibold))
+            .font(numberFont)
             .monospacedDigit()
         Text(entry.snapshot.boutTitle ?? "")
             .font(.caption)
             .foregroundStyle(.secondary)
-            .lineLimit(2)
+            .lineLimit(isOnLockScreen ? 1 : 2)
     }
 
     @ViewBuilder
     private var day: some View {
         Label(title, systemImage: entry.snapshot.memoryCardCount > 0 ? "brain.head.profile" : "calendar")
             .font(.headline)
+            .widgetAccentable()
         Text(primaryCount.formatted())
-            .font(.system(.title, weight: .semibold))
+            .font(numberFont)
             .monospacedDigit()
+            .accessibilityLabel(countLabel)
         Text(statusText)
             .font(.caption)
             .foregroundStyle(.secondary)
-            .lineLimit(2)
+            .lineLimit(isOnLockScreen ? 1 : 2)
     }
 
     private var destination: URL {
@@ -112,6 +123,14 @@ private struct TodayWidgetView: View {
 
     private var primaryCount: Int {
         entry.snapshot.memoryCardCount > 0 ? entry.snapshot.memoryCardCount : entry.snapshot.pendingCount
+    }
+
+    /// The bare number, said with what it counts.
+    private var countLabel: String {
+        let count = primaryCount
+        return entry.snapshot.memoryCardCount > 0
+            ? "\(count) \(count == 1 ? "card" : "cards")"
+            : "\(count) pending"
     }
 
     private var statusText: String {

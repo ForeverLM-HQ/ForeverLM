@@ -531,7 +531,8 @@ struct SpaceSidebar: View {
     /// with the ⋯ of every other thing the Space makes. A chat is not made
     /// here (product owner, 2026-10-16: "new chat should not live under
     /// spaces"): Home's + and its sidebar's New chat start one, and the Space has no New
-    /// chat row. ⇧⌘N still makes a page.
+    /// chat row. ⇧⌘N makes a page in the space on screen; elsewhere it is
+    /// File › New Page.
     private var newPageRow: some View {
         SpaceSidebarRow(
             title: "New Page",
@@ -543,42 +544,7 @@ struct SpaceSidebar: View {
                 .zoomedSystemFont(size: 13, weight: .regular)
         } trailing: {
             Menu {
-                Button("New Page", systemImage: "doc.badge.plus", action: onNewPage)
-                // Codex's Create image and Start from template.
-                Button("New Image", systemImage: "photo") {
-                    vm.requestImageChat(in: windowState)
-                }
-                Menu {
-                    ForEach(SpacePageTemplate.all) { template in
-                        Button(template.title, systemImage: template.systemImage) {
-                            Task { await vm.createPage(from: template, inPageSpace: selection?.pageSpaceID, in: windowState) }
-                        }
-                    }
-                } label: {
-                    Label("New Page from Template", systemImage: "doc.on.doc")
-                }
-                .disabled(vm.isActiveLibraryReadOnly)
-                Button("New Notebook", systemImage: NotebookGlyph.systemImage) {
-                    vm.makeAndOpenNotebook(in: windowState)
-                }
-                .disabled(vm.isActiveLibraryReadOnly)
-                Button(ArtifactSection.docs.linkActionTitle, systemImage: "link.badge.plus") { onLink(.docs) }
-                Button(ArtifactSection.sites.linkActionTitle, systemImage: "link.badge.plus") { onLink(.sites) }
-                // A walkthrough or explainer built in Claude or Codex, kept
-                // as files: the whole folder becomes a Site.
-                Button("Add Site from Folder…", systemImage: "folder.badge.plus") {
-                    Task { await vm.addSiteFromFolder(inPageSpace: selection?.pageSpaceID, in: windowState) }
-                }
-                .disabled(vm.isActiveLibraryReadOnly)
-                if vm.listsCanvases {
-                    Button("New Canvas", systemImage: KnowledgeMap.symbolName) {
-                        vm.makeAndOpenCanvas(inPageSpace: selection?.pageSpaceID, in: windowState)
-                    }
-                }
-                if vm.activeTeamID == nil {
-                    Divider()
-                    Button("New Space…", systemImage: "square.stack", action: onNewSpace)
-                }
+                newMenuItems
             } label: {
                 Image(systemName: "ellipsis")
                     .zoomedSystemFont(size: 11, weight: .semibold)
@@ -593,6 +559,8 @@ struct SpaceSidebar: View {
             .help("More ways to add")
             .accessibilityLabel("More ways to add")
         }
+        // The ⋯ shows under a pointer; a tap or a right-click has its menu.
+        .contextMenu { newMenuItems }
         // The shortcut the Pages home's New Page button carried.
         .background {
             Button("New Page", action: onNewPage)
@@ -600,6 +568,47 @@ struct SpaceSidebar: View {
                 .opacity(0)
                 .allowsHitTesting(false)
                 .accessibilityHidden(true)
+        }
+    }
+
+    /// Everything the Space makes: New Page's ⋯ and right-click.
+    @ViewBuilder
+    private var newMenuItems: some View {
+        Button("New Page", systemImage: "doc.badge.plus", action: onNewPage)
+        // Codex's Create image and Start from template.
+        Button("New Image", systemImage: "photo") {
+            vm.requestImageChat(in: windowState)
+        }
+        Menu {
+            ForEach(SpacePageTemplate.all) { template in
+                Button(template.title, systemImage: template.systemImage) {
+                    Task { await vm.createPage(from: template, inPageSpace: selection?.pageSpaceID, in: windowState) }
+                }
+            }
+        } label: {
+            Label("New Page from Template", systemImage: "doc.on.doc")
+        }
+        .disabled(vm.isActiveLibraryReadOnly)
+        Button("New Notebook", systemImage: NotebookGlyph.systemImage) {
+            vm.makeAndOpenNotebook(in: windowState)
+        }
+        .disabled(vm.isActiveLibraryReadOnly)
+        Button(ArtifactSection.docs.linkActionTitle, systemImage: "link.badge.plus") { onLink(.docs) }
+        Button(ArtifactSection.sites.linkActionTitle, systemImage: "link.badge.plus") { onLink(.sites) }
+        // A walkthrough or explainer built in Claude or Codex, kept
+        // as files: the whole folder becomes a Site.
+        Button("Add Site from Folder…", systemImage: "folder.badge.plus") {
+            Task { await vm.addSiteFromFolder(inPageSpace: selection?.pageSpaceID, in: windowState) }
+        }
+        .disabled(vm.isActiveLibraryReadOnly)
+        if vm.listsCanvases {
+            Button("New Canvas", systemImage: KnowledgeMap.symbolName) {
+                vm.makeAndOpenCanvas(inPageSpace: selection?.pageSpaceID, in: windowState)
+            }
+        }
+        if vm.activeTeamID == nil {
+            Divider()
+            Button("New Space…", systemImage: "square.stack", action: onNewSpace)
         }
     }
 

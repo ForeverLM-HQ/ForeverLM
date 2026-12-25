@@ -349,6 +349,10 @@ struct ReviewPlanPopover: View {
                         if isOpen { openAnswers.remove(key) } else { openAnswers.insert(key) }
                     }
                 }
+                .accessibilityAction {
+                    guard point.hasAnswer else { return }
+                    if isOpen { openAnswers.remove(key) } else { openAnswers.insert(key) }
+                }
             if isOpen {
                 ReviewPlanPointAnswer(point: point, resolveImage: resolveImage)
                     .padding(.leading, 18)
@@ -475,8 +479,20 @@ private struct ReviewPlanTopicHeader: View {
         .onTapGesture(perform: onToggle)
         .hoverHighlight(inset: 0, opacity: topic.status == .active ? 0 : 0.05)
         .onHover { isHovering = $0 }
+        .contextMenu {
+            if let onGo {
+                Button("Go to This Topic", systemImage: "arrow.right", action: onGo)
+            }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
+        .accessibilityValue(isOpen ? "Expanded" : "Collapsed")
+        // The press opens the topic, as a click does; the arrow inside is a
+        // named action of its own.
+        .accessibilityAction { onToggle() }
+        .accessibilityActions {
+            if let onGo { Button("Go to This Topic", action: onGo) }
+        }
     }
 
     @ViewBuilder
@@ -561,6 +577,10 @@ private struct ReviewPlanPointAnswer: View {
                 }
                 .help("Open the picture")
                 .accessibilityLabel("Picture for \(point.text)")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction {
+                    ChatImageLightbox.present(picture, title: point.text, over: NSApp.keyWindow)
+                }
         } else if pictureMissing {
             Label("Picture unavailable", systemImage: "photo")
                 .font(.caption)

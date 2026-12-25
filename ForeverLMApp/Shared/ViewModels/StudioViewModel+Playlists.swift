@@ -180,7 +180,7 @@ extension StudioViewModel {
                 return nil
             }
         } catch {
-            errorMessage = "Failed to import playlist: \(error.localizedDescription)"
+            errorMessage = "Couldn't import playlist: \(error.localizedDescription)"
             logger.warning("Playlist import failed: \(error.localizedDescription)")
             return nil
         }
@@ -752,7 +752,7 @@ extension StudioViewModel {
             )
         } catch {
             if !silent {
-                errorMessage = "Failed to import playlist: \(error.localizedDescription)"
+                errorMessage = "Couldn't import playlist: \(error.localizedDescription)"
             }
             logger.warning("Video playlist import failed: \(error.localizedDescription)")
         }

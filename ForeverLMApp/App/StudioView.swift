@@ -1524,6 +1524,10 @@ private struct ManageWorkspacesSheet: View {
         }
         .padding(24)
         .frame(width: 400)
+        .onExitCommand {
+            commitFocusedDraft()
+            dismiss()
+        }
         .onChange(of: focusedID) { previous, _ in
             if let previous, let view = store.views.first(where: { $0.id == previous }) {
                 commit(view)

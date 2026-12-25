@@ -909,6 +909,7 @@ struct IdeaLinkPickerSheet: View {
         }
         .padding(StudioDesign.Spacing.xLarge)
         .frame(width: 480)
+        .onExitCommand { dismiss() }
         .onAppear { queryFocused = true }
         .task {
             if !vm.hasLoadedArtifactsOnce { await vm.loadArtifacts() }

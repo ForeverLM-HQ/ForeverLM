@@ -345,7 +345,7 @@ struct PageCommentsSidebar: View {
                 }
             }
             if isMine(comment) || comment.isByAssistant {
-                Button("Delete Comment") {
+                Button("Delete Comment…") {
                     pendingDeletion = .comment(comment.id, opensThread: comment.id == thread.id && !thread.replies.isEmpty)
                 }
             }
@@ -355,7 +355,7 @@ struct PageCommentsSidebar: View {
             }
             if comment.id == thread.id, canDeleteThread(thread) {
                 Divider()
-                Button("Delete Thread", role: .destructive) {
+                Button("Delete Thread…", role: .destructive) {
                     pendingDeletion = .thread(thread.id)
                 }
             }

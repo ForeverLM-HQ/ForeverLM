@@ -434,6 +434,7 @@ struct MobileTextToSpeechSettingsView: View {
 struct MobileVoiceModeVoiceChoiceSheet: View {
     let choice: MobileVoiceModeVoiceChoice
 
+    @Environment(\.dismiss) private var dismiss
     @State private var voice = RealtimeVoiceDefaults.voice
     @State private var isSaving = false
     @State private var saveError: String?
@@ -464,6 +465,10 @@ struct MobileVoiceModeVoiceChoiceSheet: View {
             .navigationTitle("Choose a Voice")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                // As swiping it away: nothing starts, and the next asks again.
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Start Talking") {
                         save()
@@ -498,6 +503,7 @@ struct MobileListenVoiceChoiceSheet: View {
     let request: MobileVoiceChoiceRequest
 
     @EnvironmentObject private var vm: MobileAudioReviewViewModel
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         NavigationStack {
@@ -513,6 +519,9 @@ struct MobileListenVoiceChoiceSheet: View {
             .navigationTitle("Choose a Voice")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Listen") {
                         vm.confirmVoiceChoice(request)

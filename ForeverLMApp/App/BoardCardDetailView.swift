@@ -250,6 +250,11 @@ struct BoardCardDetailView: View {
                         notesFocused = true
                     }
                     .textSelection(.enabled)
+                    .accessibilityAction(named: Text("Edit Notes")) {
+                        guard !isReadOnly else { return }
+                        editingNotes = true
+                        notesFocused = true
+                    }
             }
         }
     }
