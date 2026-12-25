@@ -255,14 +255,14 @@ actor SyncCoordinator {
         spacesWalkedAll = false
         await engine.markUnfetched(PrivateSyncZones.engineZones)
         do {
-            try await syncEngine.fetchChanges(PrivateEngineDelegate.fetchOptions)
+            try await Self.fetchChanges(on: syncEngine)
             privateFetchCompleted = true
             // CKSyncEngine took both zones to their end; the engine's own fetch loop is not the one that ran.
             if await engine.stopped == nil { await engine.markFetched(PrivateSyncZones.engineZones) }
             await roundHooks?.afterFetch()
             await roundHooks?.beforeSend()
             try await delegate?.schedulePending(on: syncEngine)
-            try await syncEngine.sendChanges(CKSyncEngine.SendChangesOptions(scope: .zoneIDs(PrivateSyncZones.engineZones.map(\.ck))))
+            try await Self.sendChanges(on: syncEngine)
         } catch {
             Self.logger.error("A private sync round failed: \(String(describing: error), privacy: .public)")
             await noteThrottle(error)
@@ -270,6 +270,23 @@ actor SyncCoordinator {
             return
         }
         await syncSpaces(afterPrivateFetch: privateFetchCompleted)
+    }
+
+    private static func sendChanges(on syncEngine: CKSyncEngine) async throws {
+        try await outsideDelegate { try await syncEngine.sendChanges(CKSyncEngine.SendChangesOptions(scope: .zoneIDs(PrivateSyncZones.engineZones.map(\.ck)))) }
+    }
+
+    private static func fetchChanges(on syncEngine: CKSyncEngine) async throws {
+        try await outsideDelegate { try await syncEngine.fetchChanges(PrivateEngineDelegate.fetchOptions) }
+    }
+
+    /// CKSyncEngine marks its delegate callbacks with a task-local value and traps when a send or a fetch
+    /// starts under it. A plain `Task` started in a callback inherits the mark for as long as it lives (the
+    /// send that waits out a throttle, a Job's change), so both start in a detached task, which does not.
+    /// A callback must still never wait for one of these: it would wait for itself.
+    private static func outsideDelegate(_ operation: @escaping @Sendable () async throws -> Void) async throws {
+        let task = Task.detached(operation: operation)
+        try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
     }
 
     /// An operation CloudKit throttled as a whole, which CKSyncEngine retries on its own: the pacer hears it
@@ -288,7 +305,7 @@ actor SyncCoordinator {
         guard let syncEngine, await engine.stopped == nil else { return false }
         await engine.markUnfetched(PrivateSyncZones.engineZones)
         do {
-            try await syncEngine.fetchChanges(PrivateEngineDelegate.fetchOptions)
+            try await Self.fetchChanges(on: syncEngine)
         } catch {
             Self.logger.error("A private fetch failed: \(String(describing: error), privacy: .public)")
             await noteThrottle(error)
@@ -354,7 +371,7 @@ actor SyncCoordinator {
         guard let syncEngine, await engine.stopped == nil else { return }
         do {
             try await delegate?.schedulePending(on: syncEngine)
-            try await syncEngine.sendChanges(CKSyncEngine.SendChangesOptions(scope: .zoneIDs(PrivateSyncZones.engineZones.map(\.ck))))
+            try await Self.sendChanges(on: syncEngine)
         } catch {
             Self.logger.error("A send could not be made: \(String(describing: error), privacy: .public)")
             await noteThrottle(error)
@@ -369,7 +386,7 @@ actor SyncCoordinator {
     func sendNow() async throws {
         guard let syncEngine, await engine.stopped == nil else { throw CloudError(.notAuthenticated, message: "the private database is not syncing") }
         try await delegate?.schedulePending(on: syncEngine)
-        try await syncEngine.sendChanges(CKSyncEngine.SendChangesOptions(scope: .zoneIDs(PrivateSyncZones.engineZones.map(\.ck))))
+        try await Self.sendChanges(on: syncEngine)
     }
 
     /// A full round, then whether every zone the engine and SpaceSync fetch reached its end: what a
