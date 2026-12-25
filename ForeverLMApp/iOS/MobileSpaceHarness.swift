@@ -15,12 +15,16 @@ import SwiftUI
 //   `channels`, `reading`, `daily`, `site`, `google`, `team`, `trash`, or `concept`, a concept card.
 // - `-foreverlm-uitest-space-place <key>` opens a place: `all`, `pages`, `sites`, `drive`, `trash`, or
 //   `lab`, the sample space.
+// - `-foreverlm-uitest-space-web <what>` adds two sets of concept cards, one with sets opening under its
+//   cards, and shows `list` (Concepts), `card` (the top set's first card), `deeper` (a set under a card
+//   under a card) or `outline` (the whole web).
 // - `-foreverlm-uitest-space-sheet move-to-page` opens Move to Page… for the open page.
 enum MobileSpaceHarness {
     static let launchArgument = "-foreverlm-uitest-space"
     static let pageArgument = "-foreverlm-uitest-space-page"
     static let placeArgument = "-foreverlm-uitest-space-place"
     static let sheetArgument = "-foreverlm-uitest-space-sheet"
+    static let webArgument = "-foreverlm-uitest-space-web"
 
     static var isEnabled: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
@@ -61,7 +65,7 @@ struct MobileSpaceHarnessView: View {
     var body: some View {
         Group {
             if let library {
-                space
+                shown(library)
                     .environment(library.store)
                     .environment(library.recents)
                     .environment(\.spaceNotebookTitles, Self.notebookTitles)
@@ -83,6 +87,33 @@ struct MobileSpaceHarnessView: View {
             }
         }
         .accessibilityIdentifier("space.harness")
+    }
+
+    /// The Space, or one screen of the sample web of concept cards.
+    @ViewBuilder
+    private func shown(_ library: MobileSpaceHarnessLibrary) -> some View {
+        let sets = library.store.conceptSets
+        let web = MobileSpaceListing.conceptWeb(in: library.store.pages, sets: sets)
+        switch MobileSpaceHarness.value(of: MobileSpaceHarness.webArgument) {
+        case "card":
+            MobileConceptReviewView(review: review(of: MobileSpaceHarnessLibrary.webTop, in: library.store))
+        case "deeper":
+            MobileConceptReviewView(review: review(of: MobileSpaceHarnessLibrary.webDeepest, in: library.store))
+        case "outline":
+            if let root = sets.first(where: { $0.id == MobileSpaceHarnessLibrary.webTop }) {
+                MobileConceptWebOutline(web: web, root: root, current: MobileSpaceHarnessLibrary.webDeepest,
+                                        titles: Dictionary(uniqueKeysWithValues: library.store.pages.map { ($0.id.lowercased(), $0.title) })) { _ in }
+            }
+        default:
+            space
+        }
+    }
+
+    private func review(of setID: String, in store: MobileSpaceStore) -> ConceptReview {
+        let titles = Dictionary(uniqueKeysWithValues: store.pages.map { ($0.id, $0.title) })
+        let set = store.conceptSets.first { $0.id == setID }
+        return ConceptReview(cards: (set?.cardIDs ?? []).map { ConceptReview.Card(id: $0, title: titles[$0] ?? "") },
+                             mode: .look, heading: set?.name)
     }
 
     @ViewBuilder
@@ -120,6 +151,7 @@ struct MobileSpaceHarnessView: View {
     }
 
     private var initialPlace: MobileSpacePlace? {
+        if MobileSpaceHarness.value(of: MobileSpaceHarness.webArgument) != nil { return .animations }
         guard let key = MobileSpaceHarness.value(of: MobileSpaceHarness.placeArgument) else { return nil }
         if key == "lab", let lab = library?.labSpaceID { return .space(lab) }
         return MobileSpacePlace(key: key)
@@ -137,6 +169,8 @@ struct MobileSpaceHarnessView: View {
         var routes: [MobileShellRoute] = []
         if let key = MobileSpaceHarness.value(of: MobileSpaceHarness.placeArgument) {
             routes.append(.space(key == "lab" ? .space(made.labSpaceID) : MobileSpacePlace(key: key)))
+        } else if MobileSpaceHarness.value(of: MobileSpaceHarness.webArgument) != nil {
+            routes.append(.space(.animations))
         }
         if MobileSpaceHarness.value(of: MobileSpaceHarness.pageArgument) == "concept" {
             routes.append(.page(made.conceptID))
@@ -291,6 +325,9 @@ final class MobileSpaceHarnessLibrary {
             siteFiles: [SiteFile(path: SiteFilePath.entryFile, data: Data(ConceptBranchWriting.page(for: drawn).utf8))],
             sourceIDs: []
         )
+        if MobileSpaceHarness.value(of: MobileSpaceHarness.webArgument) != nil {
+            try await makeWeb(in: store, startingWith: concept.id)
+        }
         clock.now = Date().addingTimeInterval(-3 * 3600)
         let today = try await store.ensureDailyNote(dayKey: DailyNote.dayKey(for: Date()))
         try await store.saveBody(Samples.daily, of: today.id, expectedRevision: today.bodyRevision)
@@ -306,6 +343,40 @@ final class MobileSpaceHarnessLibrary {
         await store.refresh()
         return MobileSpaceHarnessLibrary(store: store, recents: recents, labSpaceID: lab, conceptID: concept.id,
                                          writer: writer, satellites: satellites, projection: projection)
+    }
+
+    static let webTop = "set-harness-top"
+    static let webDeepest = "set-harness-voltage"
+
+    /// A set of three cards with two sets under its first card and one more under a card of those, a
+    /// set beside it, and a card in no set. `first` is the top set's first card.
+    private static func makeWeb(in store: MobileSpaceStore, startingWith first: String) async throws {
+        func card(_ title: String) async throws -> String {
+            let drawn = ConceptBranchWriting.Card(title: title, idea: "", quizIntro: title, svg: Samples.conceptPicture)
+            return try await store.saveConceptCard(
+                title: title, markdown: title + ".",
+                siteFiles: [SiteFile(path: SiteFilePath.entryFile, data: Data(ConceptBranchWriting.page(for: drawn).utf8))],
+                sourceIDs: []
+            ).id
+        }
+        let top = [first, try await card("Each turn makes three ATP"), try await card("ATP leaves in exchange for ADP")]
+        let force = [try await card("Voltage and pH add up to one force"), try await card("The chain pumps protons out")]
+        let sets = [
+            ConceptSet(id: webTop, name: "How mitochondria make ATP", cardIDs: top, position: 1),
+            ConceptSet(id: "set-harness-force", name: "What pushes the protons?", cardIDs: force, position: 2, opensFrom: [first]),
+            ConceptSet(id: "set-harness-ring", name: "How does the ring turn?",
+                       cardIDs: [try await card("Eight subunits, eight protons")], position: 3, opensFrom: [first]),
+            ConceptSet(id: webDeepest, name: "Where does the voltage come from?",
+                       cardIDs: [try await card("A tiny charge makes the whole voltage")], position: 4, opensFrom: [force[0]]),
+            ConceptSet(id: "set-harness-heat", name: "How brown fat makes heat",
+                       cardIDs: [try await card("A leak turns the force into heat")], position: 5),
+        ]
+        _ = try await card("Cristae give the membrane room")
+        _ = try await store.writeBoard { writer in
+            for set in sets {
+                try writer.writePreference(Prefs.Families.conceptSet.prefix + set.id, ConceptSets.storedValue(set))
+            }
+        }
     }
 
     /// A linked page another device made: a site or a Google Doc, with no text copy.

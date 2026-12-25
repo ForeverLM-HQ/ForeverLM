@@ -23,7 +23,7 @@ on:
         description: Test types to run, separated by spaces; "all", or empty to build only
         type: string
       screenshot:
-        description: Launch arguments for the iPhone app, to photograph what it then shows (such as -foreverlm-uitest-app)
+        description: Launch arguments for the iPhone app, to photograph what it then shows (such as -foreverlm-uitest-app); several screens are separated by "|"
         type: string
 
 run-name: "Check ${{ inputs.app }} on ${{ github.ref_name }} ${{ inputs.tests }}"
@@ -122,13 +122,16 @@ jobs:
           xcrun simctl bootstatus "$DEVICE"
           xcrun simctl install "$DEVICE" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/ForeverLM.app"
           mkdir -p "$RUNNER_TEMP/screens"
+          IFS='|' read -ra screens <<< "$SCREENSHOT"
           for appearance in light dark; do
             xcrun simctl ui "$DEVICE" appearance "$appearance"
-            # The arguments are several words on purpose.
-            # shellcheck disable=SC2086
-            xcrun simctl launch --terminate-running-process "$DEVICE" com.foreverlm $SCREENSHOT
-            sleep 12
-            xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/screens/$appearance.png"
+            for number in "${!screens[@]}"; do
+              # The arguments are several words on purpose.
+              # shellcheck disable=SC2086
+              xcrun simctl launch --terminate-running-process "$DEVICE" com.foreverlm ${screens[$number]}
+              sleep 12
+              xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/screens/$((number + 1))-$appearance.png"
+            done
           done
 
       - uses: actions/upload-artifact@v4
