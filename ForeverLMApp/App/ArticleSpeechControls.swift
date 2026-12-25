@@ -380,7 +380,7 @@ struct StudioListeningSessionHost: View {
                     continueBookAfterFinishedChapter(sourceID)
                 }
             }
-            .alert("Text to Speech Error", isPresented: Binding(
+            .alert("Couldn\u{2019}t Read This Aloud", isPresented: Binding(
                 get: { isActiveWindow && speech.errorMessage != nil },
                 set: { if !$0 { speech.errorMessage = nil } }
             )) {
@@ -909,7 +909,7 @@ struct ArticleSpeechListenMenuItem: View {
                 case .making:
                     Button("Stop Making Narration") { speech.stopMakingNarration(sourceID: article.id) }
                 case .waitingForText:
-                    Button("Listen (text not ready)") {}.disabled(true)
+                    Button("Listen (Text Not Ready)") {}.disabled(true)
                 }
             }
         }

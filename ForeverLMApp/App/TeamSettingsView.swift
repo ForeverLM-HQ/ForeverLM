@@ -111,7 +111,7 @@ struct TeamSettingsSection: View {
             if let createError {
                 Text(createError)
                     .font(.callout)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .textSelection(.enabled)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.leading, 40)
@@ -308,7 +308,7 @@ struct TeamMemberRow: View {
                     if member.isCurrentUser {
                         Text("you")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 if let email = member.email, !email.isEmpty {
@@ -322,14 +322,14 @@ struct TeamMemberRow: View {
             if isPending {
                 Text("Invited")
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     .padding(.horizontal, 7)
                     .padding(.vertical, 2)
                     .background(Color.orange.opacity(0.12), in: Capsule())
             }
             Text(standing)
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
     }
 }

@@ -90,7 +90,7 @@ struct MobileSettingsView: View {
                 .accessibilityIdentifier("settings.voiceMode.voice")
                 if let voiceModeError {
                     Text(voiceModeError)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                 }
             } header: {
                 Text("Voice Mode")
@@ -131,7 +131,7 @@ struct MobileSettingsView: View {
                                 Text("Preparing…")
                             }
                         } else {
-                            Text("Prepare now")
+                            Text("Prepare Now")
                         }
                     }
                     .disabled(reviewScheduler.isPreparing)
@@ -139,7 +139,7 @@ struct MobileSettingsView: View {
                 }
                 if let memorySettingsError {
                     Text(memorySettingsError)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                 }
             } header: {
                 Text("Memory")
@@ -152,7 +152,7 @@ struct MobileSettingsView: View {
                     .accessibilityIdentifier("settings.ai.denyDataCollection")
                 if let dataPolicyError {
                     Text(dataPolicyError)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                 }
             } header: {
                 Text("Data & Privacy")
@@ -453,7 +453,7 @@ struct MobileVoiceModeVoiceChoiceSheet: View {
                     if let saveError {
                         Text(saveError)
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.errorText)
                     }
                 } header: {
                     Text("Which voice should ForeverLM speak in?")
@@ -582,7 +582,7 @@ private struct MobileTextToSpeechSettingsControls: View {
                      ? "\(message) Showing the list from the last read."
                      : "\(message) Showing the models this version of ForeverLM knows.")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                 Button("Try Again") {
                     Task { await readSpeechDirectory(force: true) }
                 }
@@ -602,7 +602,7 @@ private struct MobileTextToSpeechSettingsControls: View {
         if let selectionSyncError {
             Text(selectionSyncError)
                 .font(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(.errorText)
         }
 
         if !showsOnlyVoice {
@@ -630,7 +630,7 @@ private struct MobileTextToSpeechSettingsControls: View {
         if let preferenceSyncError {
             Text(preferenceSyncError)
                 .font(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(.errorText)
         }
         }
         .task {
@@ -811,7 +811,7 @@ private struct MobileAccountDeletionAuthorizationView: View {
                 if let errorMessage = errorMessage ?? AppleSignInSupport.preflightMessage {
                     Text(errorMessage)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .multilineTextAlignment(.center)
                 }
             }
@@ -892,7 +892,7 @@ private struct MobileCreditsView: View {
                 Section {
                     Text(errorMessage)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .textSelection(.enabled)
                         .accessibilityIdentifier("credits.error")
                 }
@@ -920,7 +920,7 @@ private struct MobileCreditsView: View {
             if let ownKey {
                 LabeledContent("\(ownKey.router.label) key", value: "•••• \(ownKey.suffix)")
                     .accessibilityIdentifier("credits.ownKey.current")
-                Button("Remove key", role: .destructive) {
+                Button("Remove Key", role: .destructive) {
                     Task { await saveOwnKey("", router: ownKey.router) }
                 }
                 .disabled(ownKeySaving)
@@ -1124,6 +1124,7 @@ private struct MobileTextToSpeechModelListView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(pickTest.testing != nil)
+                        .accessibilityAddTraits(selectedModelID == model.id ? .isSelected : [])
                     }
                 }
             }
@@ -1291,7 +1292,7 @@ private struct MobileTextToSpeechPickTestStatus: View {
         } else if let refusal = test.refusal {
             Text(refusal)
                 .font(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(.errorText)
                 .accessibilityIdentifier("settings.readAloudPickRefusal")
         }
     }
@@ -1400,7 +1401,7 @@ private struct MobileTextToSpeechVoiceListView: View {
                 Section {
                     Text(error)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                 }
             }
 
@@ -1408,7 +1409,7 @@ private struct MobileTextToSpeechVoiceListView: View {
                 Section {
                     Text(ratingError)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                 }
             }
 
@@ -1416,7 +1417,7 @@ private struct MobileTextToSpeechVoiceListView: View {
                 Section {
                     Text(selectionSyncError)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                 }
             }
         }
@@ -1546,7 +1547,7 @@ struct MobileRealtimeVoiceOwnKeySection: View {
             if let suffix {
                 LabeledContent("OpenAI key", value: "•••• \(suffix)")
                     .accessibilityIdentifier("voice.ownKey.current")
-                Button("Remove key", role: .destructive) {
+                Button("Remove Key", role: .destructive) {
                     Task { await store("") }
                 }
                 .disabled(saving)
@@ -1582,7 +1583,7 @@ struct MobileRealtimeVoiceOwnKeySection: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
             }
         } header: {
             Text("OpenAI API key")

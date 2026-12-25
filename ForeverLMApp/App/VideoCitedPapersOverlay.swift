@@ -417,7 +417,7 @@ struct SlideCitedPapersColumn: View {
                 .font(.system(size: 9, weight: .semibold))
 
             Text(papers.count == 1 ? "Cited paper" : "\(papers.count) cited papers")
-                .font(.system(size: 9, weight: .semibold))
+                .font(.system(size: 10, weight: .semibold))
                 .tracking(0.4)
                 .textCase(.uppercase)
                 .lineLimit(1)
@@ -475,7 +475,7 @@ struct SlideCitedPapersColumn: View {
                 }
                 Text("No matching record")
                     .font(.system(size: 10))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 if let onDismiss {
                     dismissButton(paper, action: onDismiss)
                 }
@@ -494,6 +494,7 @@ struct SlideCitedPapersColumn: View {
             action(paper)
         }
         .help("Don't suggest this paper")
+        .accessibilityLabel("Dismiss Paper")
     }
 }
 

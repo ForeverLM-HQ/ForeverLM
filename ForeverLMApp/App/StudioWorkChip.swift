@@ -320,7 +320,7 @@ private struct StudioWorkBadge: View {
         case .spinner:
             if running > 1 {
                 Text("\(running)")
-                    .font(.system(size: 8.5, weight: .bold).monospacedDigit())
+                    .font(.system(size: 10, weight: .bold).monospacedDigit())
                     .foregroundStyle(StudioInsetCardStyle.chrome)
                     .padding(.horizontal, 3)
                     .frame(minWidth: 12, minHeight: 12)

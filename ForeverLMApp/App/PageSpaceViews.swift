@@ -252,7 +252,7 @@ struct PageParentTrail: View {
                     }
                 }
                 Text(vm.artifacts.first { $0.id == pageID }?.title ?? "")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }

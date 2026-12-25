@@ -341,7 +341,7 @@ final class StudioMenuRowView: NSView {
             let size = mark.size
             mark.draw(in: NSRect(x: trailing - size.width, y: bounds.midY - size.height / 2, width: size.width, height: size.height))
         } else if let shortcut {
-            let attributes: [NSAttributedString.Key: Any] = [.font: Self.shortcutFont, .foregroundColor: NSColor.tertiaryLabelColor]
+            let attributes: [NSAttributedString.Key: Any] = [.font: Self.shortcutFont, .foregroundColor: NSColor.secondaryLabelColor]
             let size = (shortcut as NSString).size(withAttributes: attributes)
             (shortcut as NSString).draw(at: NSPoint(x: trailing - size.width, y: bounds.midY - size.height / 2), withAttributes: attributes)
         }

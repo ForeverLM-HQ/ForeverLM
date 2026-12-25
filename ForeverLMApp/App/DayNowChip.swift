@@ -237,7 +237,7 @@ private struct DayNowPopover: View {
             if let message = errorMessage ?? model.calendarErrorMessage {
                 Text(message)
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.enabled)
             }

@@ -496,7 +496,7 @@ struct MemoryReviewCardHeader: View {
                 Text("\(noun) \(topicPosition + 1) of \(subjects.count)")
                     .zoomedSystemFont(size: 10.5, weight: .medium)
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
                     .accessibilityLabel("\(noun) \(topicPosition + 1) of \(subjects.count)")
                     .accessibilityIdentifier("memory.card.ordinal")
@@ -504,7 +504,7 @@ struct MemoryReviewCardHeader: View {
                 Text("\(index + 1) of \(cards.count)")
                     .zoomedSystemFont(size: 10.5, weight: .medium)
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
                     .accessibilityLabel("Card \(index + 1) of \(cards.count)")
                     .accessibilityIdentifier("memory.card.ordinal")
@@ -544,7 +544,7 @@ struct MemoryReviewCardFooter: View {
                 Button {
                     withAnimation(.easeOut(duration: 0.15)) { selectedIndex = nil }
                 } label: {
-                    Label("Current card", systemImage: "arrow.uturn.forward")
+                    Label("Current Card", systemImage: "arrow.uturn.forward")
                         .zoomedSystemFont(size: 11, weight: .medium)
                         .padding(.horizontal, 4)
                 }
@@ -563,7 +563,8 @@ struct MemoryReviewCardFooter: View {
             }
             .buttonStyle(.hoverWash)
             .disabled((index ?? 0) == 0)
-            .help("Previous card")
+            .help("Previous Card")
+            .accessibilityLabel("Previous Card")
             .accessibilityIdentifier("memory.card.back")
             Button {
                 guard let index, index + 1 < count else { return }
@@ -578,7 +579,8 @@ struct MemoryReviewCardFooter: View {
             }
             .buttonStyle(.hoverWash)
             .disabled(onNewest)
-            .help(onNewest ? "This is the card you are answering" : "Next card")
+            .help(onNewest ? "This is the card you are answering" : "Next Card")
+            .accessibilityLabel("Next Card")
             .accessibilityIdentifier("memory.card.next")
         }
         .padding(.leading, MemoryReviewCardSurface.contentInset)
@@ -678,7 +680,7 @@ struct MemoryReviewSessionBar<Accessory: View>: View {
                 }
                 Text(summary)
                     .zoomedSystemFont(size: 10, weight: .semibold)
-                    .foregroundStyle(isComplete ? Color.green : Color.secondary)
+                    .foregroundStyle(isComplete ? Color.successText : Color.secondary)
                     .textCase(.uppercase)
                     .kerning(0.6)
                     .lineLimit(1)
@@ -907,7 +909,7 @@ struct MemoryReviewTopicLedger: View {
                         .foregroundStyle(.secondary)
                     Text("from \(title)")
                         .zoomedSystemFont(size: 12)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -995,7 +997,7 @@ struct MemoryReviewTopicSteerButtons: View {
                 HStack(spacing: 6) {
                     Text("Go deeper")
                     Text("⌘D")
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .monospaced()
                 }
                 .zoomedSystemFont(size: 12.5, weight: .medium)

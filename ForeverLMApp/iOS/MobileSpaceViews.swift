@@ -154,7 +154,7 @@ struct MobileSpaceSidebar: View {
                     Button {
                         actions.newPage(store: store, navigation: navigation, inSpace: selection?.wrappedValue?.pageSpaceID)
                     } label: {
-                        Label("New page", systemImage: "square.and.pencil")
+                        Label("New Page", systemImage: "square.and.pencil")
                     }
                     .accessibilityIdentifier("space.sidebar.newPage")
                     Button {
@@ -459,7 +459,7 @@ struct MobileSpacePlaceList: View {
                     } label: {
                         Image(systemName: "square.and.pencil")
                     }
-                    .accessibilityLabel("New page")
+                    .accessibilityLabel("New Page")
                     .accessibilityIdentifier("space.list.newPage")
                 }
             }
@@ -960,7 +960,7 @@ struct MobileSpaceSplitView: View {
                     } else {
                         Text("No page open")
                             .font(.body)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }

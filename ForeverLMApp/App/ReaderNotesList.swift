@@ -83,6 +83,7 @@ struct ReaderNotesList: View {
             }
             .buttonStyle(.hoverWash)
             .help("Hide highlights")
+            .accessibilityLabel("Hide highlights")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 9)
@@ -155,7 +156,7 @@ struct ReaderNotesList: View {
                 .foregroundStyle(.secondary)
             Text("Select text in the source, then press Highlight. A comment is optional.")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
             Spacer()
         }
@@ -282,6 +283,7 @@ private struct ReaderNoteRow: View {
                     }
                     .buttonStyle(.hoverWash(inset: -2))
                     .help("Comment on this highlight")
+                    .accessibilityLabel("Comment on this highlight")
                 }
             }
             .padding(.horizontal, 12)

@@ -74,6 +74,7 @@ struct TheaterBar: View {
             }
             .buttonStyle(.hoverWash(inset: -3))
             .help("Exit theater view")
+            .accessibilityLabel("Exit theater view")
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 8)
@@ -664,6 +665,7 @@ struct YouTubeVideoReaderView: View {
             }
             .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10))
             .help("Dismiss")
+            .accessibilityLabel("Dismiss")
         }
         .padding(StudioDesign.Spacing.medium)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))

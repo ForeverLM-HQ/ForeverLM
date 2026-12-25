@@ -49,7 +49,7 @@ struct ManageBookChaptersSheet: View {
             }
             Spacer()
             if !chapters.isEmpty {
-                Button(selected.count == chapters.count ? "Clear" : "Select all") {
+                Button(selected.count == chapters.count ? "Clear" : "Select All") {
                     if selected.count == chapters.count { selected.removeAll() }
                     else { selected = Set(chapters.map(\.id)) }
                 }
@@ -85,7 +85,7 @@ struct ManageBookChaptersSheet: View {
                             if let wc = chapter.wordCount, wc > 0 {
                                 Text("\(wc) words")
                                     .font(.caption)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(.secondary)
                             }
                         }
                         .contentShape(Rectangle())

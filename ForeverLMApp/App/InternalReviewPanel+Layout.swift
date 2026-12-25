@@ -639,9 +639,9 @@ extension InternalReviewPanelContent {
                 IdleSuggestionDismissals.shared.restoreAll()
             }
         } label: {
-            Text("Show suggestions")
+            Text("Show Suggestions")
                 .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.hoverWash)
@@ -913,7 +913,7 @@ extension InternalReviewPanelContent {
                         if let activityHint {
                             Text(activityHint)
                                 .font(.system(size: 10))
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "arrow.up.right")

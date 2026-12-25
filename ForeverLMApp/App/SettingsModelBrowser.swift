@@ -55,18 +55,18 @@ struct OpenRouterModelBrowser<Model: Identifiable, Row: View, Accessory: View>: 
             case .loading where makers.isEmpty:
                 Text("Reading OpenRouter's \(subject)…")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             default:
                 if makers.isEmpty {
                     Text("OpenRouter lists no \(subject) ForeverLM can use right now.")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 } else {
                     ModelSearchField(text: $query, prompt: "Search \(subject)")
                     if shown.isEmpty {
                         Text("No model matches “\(query.trimmingCharacters(in: .whitespaces))”.")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     } else {
                         FlowLayout(spacing: 6) {
                             ForEach(shown) { maker in
@@ -112,7 +112,7 @@ struct OpenRouterModelBrowser<Model: Identifiable, Row: View, Accessory: View>: 
                     .foregroundStyle(.primary)
                 Text("\(maker.models.count)")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -245,7 +245,7 @@ struct ModelBrowserFilterChips: View {
                     .font(.caption.weight(.medium))
                 Text("\(count)")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .foregroundStyle(isOn ? Color.accentColor : Color.primary)
             .padding(.horizontal, 9)
@@ -333,7 +333,7 @@ struct ModelBrowserFailure: View {
         HStack(spacing: 8) {
             Text(message)
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(.errorText)
                 .fixedSize(horizontal: false, vertical: true)
             Button("Retry", action: retry)
                 .buttonStyle(.hoverWash(tint: Color(nsColor: .linkColor)))
@@ -366,6 +366,7 @@ struct ModelSearchField: View {
                 }
                 .buttonStyle(.hoverWash)
                 .help("Clear search")
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 8)
@@ -565,7 +566,7 @@ struct SettingsModelListSection<Rows: View>: View {
             if let caption {
                 Text(caption)
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             VStack(spacing: 6) {
@@ -696,7 +697,7 @@ struct MediaModelRow: View {
     private var subtitle: Text {
         var price = Text(detail)
         if let listPrice {
-            price = Text(listPrice).strikethrough().foregroundStyle(.tertiary) + Text(verbatim: " ") + price
+            price = Text(listPrice).strikethrough().foregroundStyle(.secondary) + Text(verbatim: " ") + price
         }
         return showsMaker ? Text(maker.name) + Text(verbatim: " · ") + price : price
     }

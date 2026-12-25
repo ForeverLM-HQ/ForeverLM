@@ -82,7 +82,7 @@ private struct LearningChatSkillsSection: View {
                 ForEach(LearningChatSkill.allCases) { skill in
                     SettingsLayout.rowDivider
                     SettingsRow(skill.title, detail: "/" + skill.rawValue) {
-                        Button("Edit instructions…") { editing = skill }
+                        Button("Edit Instructions…") { editing = skill }
                             .accessibilityLabel("Edit instructions for " + skill.title)
                     }
                 }
@@ -110,7 +110,7 @@ private struct LearningChatSkillEditor: View {
                 .accessibilityLabel("Skill instructions")
                 .border(Color.secondary.opacity(0.25))
             HStack {
-                Button("Restore default") { draft = skill.defaults.instructions }
+                Button("Restore Default") { draft = skill.defaults.instructions }
                 Spacer()
                 Button("Cancel") { dismiss() }
                     .keyboardShortcut(.cancelAction)
@@ -577,7 +577,7 @@ struct SettingsMemoryReviewSection: View {
             HStack(spacing: 12) {
                 Label("macOS has ForeverLM's notifications turned off.", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     .textSelection(.disabled)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)

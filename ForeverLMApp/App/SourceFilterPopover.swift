@@ -643,6 +643,7 @@ struct HiddenItemsPage: View {
                     }
                     .buttonStyle(.hoverWash)
                     .help("Back to filters")
+                    .accessibilityLabel("Back to filters")
                 }
                 Text("Hidden Items")
                     .font(.subheadline.weight(.semibold))
@@ -699,7 +700,7 @@ struct HiddenItemsPage: View {
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
             .font(.caption.weight(.semibold))
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .padding(.horizontal, 14)
             .padding(.top, 10)
             .padding(.bottom, 2)
@@ -727,6 +728,7 @@ struct HiddenItemsPage: View {
                 }
                 .buttonStyle(.hoverWash)
                 .help(isExpanded ? "Hide the \(model.itemsTitle.lowercased())" : "Show the hidden \(model.itemsTitle.lowercased())")
+                .accessibilityLabel(isExpanded ? "Hide the \(model.itemsTitle.lowercased())" : "Show the hidden \(model.itemsTitle.lowercased())")
             }
 
             rowTitle(group.title, font: .subheadline, style: .primary, open: group.open)
@@ -829,6 +831,7 @@ struct HiddenItemsPage: View {
         }
         .buttonStyle(.hoverWash)
         .help(help)
+        .accessibilityLabel(help)
     }
 }
 

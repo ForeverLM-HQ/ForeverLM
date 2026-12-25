@@ -559,7 +559,7 @@ private struct MobileNotebookGuide: View {
             .accessibilityIdentifier("notebook.guide.suggestQuestions")
         } else {
             Button(action: onAddSources) {
-                Label("Add sources", systemImage: "plus")
+                Label("Add Sources", systemImage: "plus")
                     .font(.subheadline.weight(.semibold))
             }
             .buttonStyle(.bordered)
@@ -607,7 +607,7 @@ private struct MobileNotebookGuide: View {
                 Divider().padding(.leading, MobileDesign.Spacing.medium + 28 + MobileDesign.Spacing.small)
                 Button(action: onShowAllChats) {
                     HStack(spacing: MobileDesign.Spacing.small) {
-                        Text("All chats")
+                        Text("All Chats")
                             .font(.subheadline)
                             .foregroundStyle(Color.accentColor)
                         Spacer(minLength: MobileDesign.Spacing.small)
@@ -645,7 +645,7 @@ private struct MobileNotebookGuide: View {
             Spacer(minLength: MobileDesign.Spacing.small)
             Text(chat.lastActivityAt, format: .relative(presentation: .named))
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
         .padding(.horizontal, MobileDesign.Spacing.medium)
@@ -772,7 +772,7 @@ private struct MobileNotebookChatSourcesSheet: View {
                             .monospacedDigit()
                         Spacer(minLength: 0)
                         if tally.hasRows(own: sources.count) {
-                            Text("Select all")
+                            Text("Select All")
                                 .font(.subheadline)
                             MobileChatTickBox(
                                 state: tally.state,
@@ -786,7 +786,7 @@ private struct MobileNotebookChatSourcesSheet: View {
                     if let message = selection.readError ?? selection.writeError {
                         Label(message, systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.warningText)
                     }
                 }
                 if !sources.isEmpty {
@@ -1051,7 +1051,7 @@ private struct MobileNotebookComposer: View {
             if let dictationError {
                 Text(dictationError)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
             }
             MobileComposerSurface {
                 VStack(alignment: .leading, spacing: 0) {

@@ -346,7 +346,7 @@ struct MCPSettingsDetailView: View {
                     Divider()
                     Label(reason, systemImage: "exclamationmark.triangle.fill")
                         .font(.subheadline)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
@@ -633,6 +633,7 @@ struct MCPSettingsDetailView: View {
                     .foregroundStyle(copied == "Pairing code" ? .green : .secondary)
             }
             .buttonStyle(.hoverWash)
+            .accessibilityLabel(copied == "Pairing code" ? "Copied" : "Copy Pairing Code")
         }
     }
 

@@ -187,7 +187,7 @@ struct PageCommentsSidebar: View {
                 Text("No open comment threads.")
                     .zoomedSystemFont(size: 11)
                     .foregroundStyle(.secondary)
-                Button("Show resolved threads") { filter = .resolved }
+                Button("Show Resolved Threads") { filter = .resolved }
                     .buttonStyle(.hoverWash(tint: Color.accentColor))
                     .zoomedSystemFont(size: 11)
             } else if filter == .resolved {
@@ -230,8 +230,8 @@ struct PageCommentsSidebar: View {
                     }
                     .buttonStyle(.hoverWash)
                     .opacity(hoveredRowID == thread.id || isSelected ? 1 : 0)
-                    .help("Delete comment")
-                    .accessibilityLabel("Delete comment")
+                    .help("Delete Comment")
+                    .accessibilityLabel("Delete Comment")
                 }
             }
             message(thread.root, in: thread)
@@ -251,8 +251,8 @@ struct PageCommentsSidebar: View {
             }
             if thread.isResolved, let resolvedAt = thread.root.resolvedAt {
                 Text("Resolved · \(resolvedAt.formatted(.relative(presentation: .named)))")
-                    .zoomedSystemFont(size: 9)
-                    .foregroundStyle(.tertiary)
+                    .zoomedSystemFont(size: 10)
+                    .foregroundStyle(.secondary)
             }
             if isSelected, !thread.isResolved {
                 replyField(for: thread)
@@ -270,6 +270,7 @@ struct PageCommentsSidebar: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Comment thread")
         .accessibilityHint("Open comment on \(thread.root.anchorQuote)")
+        .accessibilityAction { selectedThreadID = isSelected ? nil : thread.id }
     }
 
     /// The passage a thread is on, or Codex's "Original text unavailable" when
@@ -297,8 +298,8 @@ struct PageCommentsSidebar: View {
                     .zoomedSystemFont(size: 10, weight: .semibold)
                 // A fixed "5 minutes ago", not a seconds counter ticking beside the comment.
                 Text(comment.createdAt.formatted(.relative(presentation: .named)))
-                    .zoomedSystemFont(size: 9)
-                    .foregroundStyle(.tertiary)
+                    .zoomedSystemFont(size: 10)
+                    .foregroundStyle(.secondary)
                 Spacer(minLength: 4)
                 if isMine(comment) || comment.isByAssistant || comment.id == thread.id {
                     messageMenu(comment, in: thread)
@@ -337,24 +338,24 @@ struct PageCommentsSidebar: View {
     private func messageMenu(_ comment: ArtifactCommentRecord, in thread: ArtifactCommentThread) -> some View {
         Menu {
             if isMine(comment) {
-                Button("Edit comment") {
+                Button("Edit Comment") {
                     editDraft = comment.body
                     editingCommentID = comment.id
                     focusedField = .edit(comment.id)
                 }
             }
             if isMine(comment) || comment.isByAssistant {
-                Button("Delete comment") {
+                Button("Delete Comment") {
                     pendingDeletion = .comment(comment.id, opensThread: comment.id == thread.id && !thread.replies.isEmpty)
                 }
             }
-            Button("Copy comment") {
+            Button("Copy Comment") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(comment.body, forType: .string)
             }
             if comment.id == thread.id, canDeleteThread(thread) {
                 Divider()
-                Button("Delete thread", role: .destructive) {
+                Button("Delete Thread", role: .destructive) {
                     pendingDeletion = .thread(thread.id)
                 }
             }
@@ -400,8 +401,8 @@ struct PageCommentsSidebar: View {
     private var chatLinksSection: some View {
         if !chatLinks.isEmpty {
             Text("CHATS")
-                .zoomedSystemFont(size: 9, weight: .semibold)
-                .foregroundStyle(.tertiary)
+                .zoomedSystemFont(size: 10, weight: .semibold)
+                .foregroundStyle(.secondary)
                 .padding(.top, 8)
                 .padding(.horizontal, 2)
             ForEach(chatLinks) { entry in
@@ -433,8 +434,8 @@ struct PageCommentsSidebar: View {
                             }
                         if !entry.link.sectionTitle.isEmpty {
                             Text(entry.link.sectionTitle)
-                                .zoomedSystemFont(size: 9)
-                                .foregroundStyle(.tertiary)
+                                .zoomedSystemFont(size: 10)
+                                .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
                     }

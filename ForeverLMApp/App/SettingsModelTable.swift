@@ -443,7 +443,7 @@ struct OpenRouterModelTable<Accessory: View>: View {
                         if !rows.isEmpty {
                             Text(shown.count == rows.count ? "\(rows.count)" : "\(shown.count) of \(rows.count)")
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
                     }
                     .contentShape(Rectangle())
@@ -487,12 +487,12 @@ struct OpenRouterModelTable<Accessory: View>: View {
         case .loading where rows.isEmpty:
             Text("Reading OpenRouter's \(subject)…")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         default:
             if rows.isEmpty {
                 Text("OpenRouter lists no \(subject) ForeverLM can use right now.")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             } else {
                 HStack(spacing: 8) {
                     ModelSearchField(text: $query, prompt: "Search \(subject)")
@@ -557,7 +557,7 @@ struct OpenRouterModelTable<Accessory: View>: View {
             if shown.isEmpty {
                 Text(emptyLine)
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .allowsHitTesting(false)
             }
         }

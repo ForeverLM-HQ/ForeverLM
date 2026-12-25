@@ -518,19 +518,19 @@ struct ReviewChatAsideLane<Row: View>: View {
                     if !section.isMoreDetails {
                         Text(questionLine)
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .truncationMode(.tail)
                     }
                     if replyCount > 1 {
                         Text("\(replyCount) replies")
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                 } else if isLatest || isLive, section.openQuestion != nil {
                     Text("the quiz waits")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
                 Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                     .font(.system(size: 9, weight: .semibold))
@@ -603,7 +603,7 @@ struct ReviewChatOpenQuestionCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Still on the side question?")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 Text("Ask more here, or take it to a chat of its own.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
@@ -641,7 +641,7 @@ struct ReviewChatOpenQuestionCard: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Back to the question")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 Text(question)
                     .font(.callout)
                     .foregroundStyle(.primary)

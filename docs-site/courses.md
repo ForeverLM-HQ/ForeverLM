@@ -72,7 +72,7 @@ A playlist's videos are often named for where they sit in a series ("Mitochondri
 Courses sold on [Teachable](https://teachable.com), such as conference recordings, come in with their transcripts.
 
 1. Open ForeverLM's browser, choose the **Library** profile, and sign in to the school. Signing in to your own web browser doesn't count, because ForeverLM reads the school with the sign-in made inside the app.
-2. Paste any lecture's link (`…/courses/<course>/lectures/<number>`) into a notebook's **Add sources** to add that lecture as a video. To import the whole course, ask your AI assistant to run `import_teachable_course` with the link.
+2. Paste any lecture's link (`…/courses/<course>/lectures/<number>`) into a notebook's **Add Sources** to add that lecture as a video. To import the whole course, ask your AI assistant to run `import_teachable_course` with the link.
 
 ForeverLM reads the course outline from the lecture page. Each lecture with a video becomes a video on its own lecture, in the school's order. Lectures with only text, such as a CME form, are skipped.
 

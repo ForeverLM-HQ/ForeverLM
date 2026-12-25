@@ -89,7 +89,7 @@ struct LearningBoutCard: View {
                     Text(Self.overrunText(bout: bout, now: now))
                         .zoomedSystemFont(size: 22, weight: .semibold)
                         .monospacedDigit()
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(.warningText)
                 } else {
                     Text(timerInterval: bout.startedAt...bout.timerEndsAt, countsDown: true)
                         .zoomedSystemFont(size: 22, weight: .semibold)
@@ -115,11 +115,11 @@ struct LearningBoutCard: View {
                     Text(timerInterval: (bout.breakStartedAt ?? bout.startedAt)...endsAt, countsDown: true)
                         .zoomedSystemFont(size: 22, weight: .semibold)
                         .monospacedDigit()
-                        .foregroundStyle(Color.green)
+                        .foregroundStyle(.successText)
                 } else {
                     Text("Break over")
                         .zoomedSystemFont(size: 18, weight: .semibold)
-                        .foregroundStyle(Color.green)
+                        .foregroundStyle(.successText)
                 }
                 Text("Earned by “\(bout.title)”")
                     .zoomedSystemFont(size: 11)
@@ -138,10 +138,10 @@ struct LearningBoutCard: View {
         switch phase {
         case .learning:
             HStack(spacing: StudioDesign.Spacing.small) {
-                boutButton("Write it up", icon: "square.and.pencil", action: onWriteUp)
+                boutButton("Write It Up", icon: "square.and.pencil", action: onWriteUp)
                 Menu {
-                    Button("Stop the clock", action: onEnd)
-                    Button("End without writing up", role: .destructive, action: onAbandon)
+                    Button("Stop the Clock", action: onEnd)
+                    Button("End Without Writing Up", role: .destructive, action: onAbandon)
                 } label: {
                     Image(systemName: "ellipsis")
                         .zoomedSystemFont(size: 11)
@@ -156,16 +156,16 @@ struct LearningBoutCard: View {
             }
         case .writing:
             HStack(spacing: StudioDesign.Spacing.small) {
-                boutButton("Write it up", icon: "square.and.pencil", action: onWriteUp)
-                boutButton("Let it go", icon: "xmark", action: onAbandon)
+                boutButton("Write It Up", icon: "square.and.pencil", action: onWriteUp)
+                boutButton("Let It Go", icon: "xmark", action: onAbandon)
             }
         case .earned:
             HStack(spacing: StudioDesign.Spacing.small) {
                 boutButton("Take \(bout.breakMinutes) min", icon: "cup.and.saucer", action: onStartBreak)
-                boutButton("Skip it", icon: "arrow.uturn.left", action: onEndBreak)
+                boutButton("Skip It", icon: "arrow.uturn.left", action: onEndBreak)
             }
         case .resting:
-            boutButton("Back to work", icon: "arrow.uturn.left", action: onEndBreak)
+            boutButton("Back to Work", icon: "arrow.uturn.left", action: onEndBreak)
         case .complete, .abandoned:
             EmptyView()
         }
@@ -263,7 +263,7 @@ struct LearningBoutWriteUpSheet: View {
                 Button("Cancel", role: .cancel, action: onCancel)
                     .keyboardShortcut(.cancelAction)
                 Spacer()
-                Button("Save and earn the break") {
+                Button("Save and Earn the Break") {
                     save()
                 }
                 .keyboardShortcut(.defaultAction)

@@ -709,6 +709,7 @@ struct ReaderFindBar: View {
                 .buttonStyle(.hoverWash(inset: -3))
                 .disabled(state.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .help("Previous match")
+                .accessibilityLabel("Previous match")
 
                 Button {
                     state.search()
@@ -718,6 +719,7 @@ struct ReaderFindBar: View {
                 .buttonStyle(.hoverWash(inset: -3))
                 .disabled(state.query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 .help("Next match")
+                .accessibilityLabel("Next match")
 
                 Button("Search") {
                     state.search()
@@ -734,6 +736,7 @@ struct ReaderFindBar: View {
                 }
                 .buttonStyle(.hoverWash(inset: -3))
                 .help("Close find")
+                .accessibilityLabel("Close find")
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 6)
@@ -800,6 +803,7 @@ struct TranscriptFindBar: View {
             .buttonStyle(.hoverWash(inset: -3))
             .disabled(!hasQuery)
             .help("Previous match")
+            .accessibilityLabel("Previous match")
 
             Button {
                 state.search()
@@ -809,6 +813,7 @@ struct TranscriptFindBar: View {
             .buttonStyle(.hoverWash(inset: -3))
             .disabled(!hasQuery)
             .help("Next match")
+            .accessibilityLabel("Next match")
 
             if !state.statusText.isEmpty {
                 Text(state.statusText)
@@ -2712,7 +2717,7 @@ struct ReaderDropZoneOverlay: View {
             )
             .overlay {
                 if isActive {
-                    Label("Open source here", systemImage: "doc.text.magnifyingglass")
+                    Label("Open Source Here", systemImage: "doc.text.magnifyingglass")
                         .font(.caption.weight(.semibold))
                         .foregroundStyle(Color.accentColor)
                         .padding(.horizontal, 10)
@@ -2755,6 +2760,7 @@ struct SourceReaderBestMatchBanner: View {
             }
             .buttonStyle(.hoverWash)
             .help("Find this passage")
+            .accessibilityLabel("Find this passage")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)

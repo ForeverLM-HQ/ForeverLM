@@ -39,7 +39,7 @@ struct RailSectionHeader: View {
                     HStack(spacing: 4) {
                         Text(title)
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                         Image(systemName: "chevron.right")
                             .font(.system(size: 8, weight: .semibold))
                             .foregroundStyle(.tertiary)
@@ -60,7 +60,7 @@ struct RailSectionHeader: View {
             } else {
                 Text(title)
                     .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             // Built only while the pointer is over the header, a hidden glyph
@@ -107,8 +107,7 @@ struct RailSectionHeaderButton: View {
     @State private var hovering = false
 
     private var textStyle: HierarchicalShapeStyle {
-        if isSelected { return .primary }
-        return hovering ? .secondary : .tertiary
+        isSelected || hovering ? .primary : .secondary
     }
 
     var body: some View {
@@ -148,7 +147,7 @@ struct RailPlaceholderRow: View {
     var body: some View {
         Text(text)
             .font(.caption)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .padding(.leading, 8 + indent)
             .padding(.vertical, StudioDesign.Spacing.xSmall)
             .frame(minHeight: 28, alignment: .leading)

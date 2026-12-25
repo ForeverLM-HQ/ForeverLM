@@ -678,6 +678,7 @@ targets:
       - Shared/Models/MemoryCardAnswerCheck.swift
       # How a card looks, the Mac's own (docs/memory-design.md, "How a card
       # looks"): its paper, the deck's edges, the fold, the round's strip.
+      - Shared/Views/AccessibleStyles.swift
       - Shared/Views/MemoryCardDeck.swift
       - iOS/MobileCardReview.swift
       - iOS/MobileCardReviewView.swift

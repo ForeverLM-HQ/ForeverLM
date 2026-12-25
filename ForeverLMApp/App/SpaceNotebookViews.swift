@@ -247,7 +247,7 @@ struct SpaceCollectionHeading: View {
             Text("\(count)")
                 .zoomedSystemFont(size: 12)
                 .monospacedDigit()
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
             Spacer(minLength: 0)
             if let actions {
                 SwiftUI.Menu {

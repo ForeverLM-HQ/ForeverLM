@@ -293,7 +293,7 @@ struct ReviewChatSavedCardsView: View {
         case .kept:
             Label("Kept", systemImage: "checkmark.circle.fill")
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.green)
+                .foregroundStyle(.successText)
         case .skipped:
             Label("Skipped", systemImage: "xmark.circle")
                 .font(.caption)

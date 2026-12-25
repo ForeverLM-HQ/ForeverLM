@@ -117,7 +117,7 @@ struct KnowledgeMapPane: View {
                 )
                 .frame(width: SpaceSidebarMetrics.width)
                 .background(SpaceSidebarMetrics.background)
-                .transition(.move(edge: .leading).combined(with: .opacity))
+                .transition(.edgeSlide(.leading))
                 Divider()
             }
             ZStack {
@@ -218,7 +218,7 @@ struct KnowledgeMapPane: View {
                             .frame(width: 290)
                             .mapFloatingChrome(cornerRadius: 14)
                             .padding(.trailing, 14)
-                            .transition(.move(edge: .trailing).combined(with: .opacity))
+                            .transition(.edgeSlide(.trailing))
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
@@ -241,7 +241,7 @@ struct KnowledgeMapPane: View {
                 KnowledgeMapLibrarySidebar(onClose: { map.showsLibrary = false })
                     .frame(width: Self.librarySidebarWidth)
                     .background(Color(nsColor: .windowBackgroundColor))
-                    .transition(.move(edge: .trailing).combined(with: .opacity))
+                    .transition(.edgeSlide(.trailing))
             }
         }
         .animation(.easeInOut(duration: 0.18), value: showsSpaceSidebar)
@@ -859,7 +859,7 @@ struct KnowledgeMapPane: View {
     private var blankCanvasHint: some View {
         Text("Drag sources, Pages, clips or files here. Double-click to write an idea, or hold S and say what to add.")
             .zoomedSystemFont(size: 13)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .frame(maxWidth: 360)
             .textSelection(.disabled)
@@ -957,7 +957,7 @@ struct KnowledgeMapPane: View {
         Button {
             map.send(.fit)
         } label: {
-            Text("Back to content")
+            Text("Back to Content")
                 .zoomedSystemFont(size: 12.5, weight: .medium)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)

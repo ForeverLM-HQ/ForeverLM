@@ -534,7 +534,7 @@ struct SpaceSidebar: View {
     /// chat row. ⇧⌘N still makes a page.
     private var newPageRow: some View {
         SpaceSidebarRow(
-            title: "New page",
+            title: "New Page",
             isSelected: false,
             accessibilityIdentifier: "space.sidebar.newPage",
             action: onNewPage
@@ -1386,6 +1386,11 @@ struct SpaceSidebarSectionHeader<Trailing: View>: View {
         }
         .accessibilityAddTraits(.isHeader)
         .accessibilityValue(folded.map { $0.wrappedValue ? "Folded" : "Open" } ?? "")
+        .accessibilityActions {
+            if let folded {
+                Button(folded.wrappedValue ? "Unfold" : "Fold") { folded.wrappedValue.toggle() }
+            }
+        }
     }
 }
 
@@ -1567,7 +1572,7 @@ struct SpaceTeamMark: View {
 
     var body: some View {
         Text(String(name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(1)).uppercased())
-            .font(.system(size: 9, weight: .bold))
+            .font(.system(size: 10, weight: .bold))
             .foregroundStyle(.secondary)
             .frame(width: 15, height: 15)
             .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4, style: .continuous))
@@ -1642,7 +1647,7 @@ struct SpaceNewSpaceSheet: View {
             if let errorText {
                 Text(errorText)
                     .zoomedSystemFont(size: 12)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack(spacing: 8) {
@@ -1746,7 +1751,7 @@ struct SpaceFrame<Content: View>: View {
                     onSearch: { showPlace(.all) }
                 )
                 .frame(width: SpaceSidebarMetrics.width)
-                .transition(.move(edge: .leading).combined(with: .opacity))
+                .transition(.edgeSlide(.leading))
                 Divider()
             }
             content

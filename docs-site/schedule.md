@@ -25,7 +25,7 @@ Schedule has no pane of its own: you plan in the conversation. Ask Chat, or an
 assistant connected through MCP, to spread sources across the week, move one to
 another day, take one off the plan, or clear a day, and it changes the plan for
 you. To put a source on today yourself, right-click it in the Library and choose
-**Schedule for Today**; in a notebook, a source's right-click **Schedule for…**
+**Schedule for Today**; in a notebook, a source's right-click **Schedule For…**
 picks a day of this week. On the iPhone, a source's **Schedule** button does the
 same.
 

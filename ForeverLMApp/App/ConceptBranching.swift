@@ -279,7 +279,7 @@ struct ConceptLinkStrip: View {
                 if !neighbours.isEmpty {
                     Text("Linked")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .padding(.leading, place == nil && sources.isEmpty ? 0 : 8)
                         .padding(.trailing, 2)
                 }
@@ -704,7 +704,7 @@ private struct ConceptCardThumbnail: View {
                         Text("\(number)")
                             .font(.system(size: 11, weight: .medium))
                             .monospacedDigit()
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .frame(width: 72, height: 45)
@@ -1009,7 +1009,7 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
         .buttonStyle(ConceptControl.wash)
         .disabled(!isOn)
         .help(help)
-        .accessibilityLabel(direction < 0 ? "Previous card" : "Next card")
+        .accessibilityLabel(direction < 0 ? "Previous Card" : "Next Card")
         .accessibilityIdentifier(id)
     }
 
@@ -1829,7 +1829,7 @@ struct ConceptSetHeading: View {
                 Text("\(count)")
                     .zoomedSystemFont(size: 12)
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
             if let actions, !isRenaming {
@@ -2256,7 +2256,7 @@ private struct ConceptRequestPanel: View {
                 if isTooLong {
                     Text("\(trimmed.count - ConceptChangeRequest.textLimit) too long")
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .textSelection(.disabled)
                 }
                 Button("Save", action: save)
@@ -2439,7 +2439,7 @@ private struct ConceptRequestRow: View {
                 }
                 Text(status)
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
             }
             Button(action: remove) {

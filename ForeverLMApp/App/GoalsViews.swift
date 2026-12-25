@@ -127,7 +127,7 @@ struct GoalDeadlinePopover: View {
                 .foregroundStyle(.secondary)
             HStack {
                 Spacer(minLength: 0)
-                Button("Set deadline") { onChoose(picked) }
+                Button("Set Deadline") { onChoose(picked) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(isUnchanged || picked < minimumDeadline)
@@ -335,7 +335,7 @@ struct GoalsHomeView: View {
                         Spacer(minLength: 0)
                         Text(goal.endAt.formatted(.dateTime.month(.abbreviated).day()))
                             .zoomedSystemFont(size: 11)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                 }
             }
@@ -525,7 +525,7 @@ struct GoalRow: View {
                 } label: {
                     Text(goal.endAt.formatted(.dateTime.month(.abbreviated).day()))
                         .zoomedSystemFont(size: 11)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.hoverWash)
                 .disabled(!isOpen)
@@ -629,7 +629,7 @@ struct GoalRow: View {
             if goal.isDone || goal.isArchived {
                 Button("Reopen") { Task { await vm.setGoalStatus(goalID: goal.id, status: .active) } }
             } else {
-                Button("Mark done") { Task { await vm.setGoalStatus(goalID: goal.id, status: .done) } }
+                Button("Mark Done") { Task { await vm.setGoalStatus(goalID: goal.id, status: .done) } }
                 Button("Archive") { Task { await vm.setGoalStatus(goalID: goal.id, status: .archived) } }
             }
             Divider()
@@ -703,9 +703,9 @@ struct GoalRow: View {
             Button {
                 isEditing = true
             } label: {
-                Label("Link a page or site", systemImage: "link")
+                Label("Link a Page or Site", systemImage: "link")
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .buttonStyle(.hoverWash)
             .opacity(isHovering ? 1 : 0)
@@ -1152,7 +1152,7 @@ struct SetGoalSheet: View {
                 Spacer(minLength: 0)
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Set goal", action: submit)
+                Button("Set Goal", action: submit)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(trimmedTitle.isEmpty)
@@ -1199,13 +1199,13 @@ struct SetGoalSheet: View {
                 .accessibilityIdentifier("studio.goals.sheet.notebook")
                 Text("Its sources come along.")
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
         } else {
             Button {
                 isTagging = true
             } label: {
-                Label("Tag a notebook", systemImage: "plus")
+                Label("Tag a Notebook", systemImage: "plus")
                     .zoomedSystemFont(size: 12)
                     .foregroundStyle(.secondary)
             }
@@ -1236,13 +1236,13 @@ struct SetGoalSheet: View {
                 .accessibilityIdentifier("studio.goals.sheet.artifact")
                 Text("The row opens it.")
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
         } else if !choices.isEmpty {
             Button {
                 isLinking = true
             } label: {
-                Label("Link a page or site", systemImage: "link")
+                Label("Link a Page or Site", systemImage: "link")
                     .zoomedSystemFont(size: 12)
                     .foregroundStyle(.secondary)
             }

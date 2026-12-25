@@ -638,7 +638,7 @@ extension InternalReviewPanelContent {
                 // never be able to paste it into the chat.
                 Text(AIProviderErrorText.clamped(message))
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
@@ -652,6 +652,7 @@ extension InternalReviewPanelContent {
                 .buttonStyle(.hoverWash)
                 .foregroundStyle(.secondary)
                 .help("Dismiss error")
+                .accessibilityLabel("Dismiss error")
             }
 
             // Nothing can pay for the answer, and retrying cannot succeed — the

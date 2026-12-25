@@ -128,7 +128,7 @@ struct MobileNotebookColumns: View {
                     }
                     MobileNotebookStripButton(
                         systemImage: "plus",
-                        label: "Add sources",
+                        label: "Add Sources",
                         identifier: "notebook.sources.stripAdd",
                         action: onAddSources
                     )

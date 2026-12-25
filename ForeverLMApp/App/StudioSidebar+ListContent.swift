@@ -363,7 +363,7 @@ extension StudioSidebar {
                 }
                 Text("Google Drive, Read AI, Zoom and local folders all land here.")
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 240)

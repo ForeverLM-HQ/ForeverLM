@@ -327,7 +327,7 @@ struct ArticleRow: View {
             if let byline = compactByline {
                 Text(byline)
                     .zoomedSystemFont(size: 12)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .contentTransition(.identity)
@@ -448,7 +448,7 @@ struct ArticleRow: View {
                         Text(chapter.number ?? "")
                             .zoomedSystemFont(size: 11, weight: .semibold)
                             .monospacedDigit()
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .fixedSize()
                             .frame(minWidth: 16, alignment: .trailing)
@@ -599,7 +599,7 @@ struct ArticleRow: View {
                    !detail.isEmpty {
                     Text(detail)
                         .zoomedSystemFont(size: 10)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .lineLimit(2)
                 }
                 Button("Show Log") {
@@ -698,7 +698,7 @@ struct ArticleRow: View {
                     .zoomedSystemFont(size: 11, weight: .semibold)
                 Text(detail)
                     .zoomedSystemFont(size: 10)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
 
                 Button("Show Log") {

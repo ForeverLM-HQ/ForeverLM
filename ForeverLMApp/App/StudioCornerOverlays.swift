@@ -188,6 +188,7 @@ struct StudioCenteredOverlayChrome<Content: View>: View {
             }
             .buttonStyle(.hoverWash(in: Circle()))
             .help("Close (Esc)")
+            .accessibilityLabel("Close")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

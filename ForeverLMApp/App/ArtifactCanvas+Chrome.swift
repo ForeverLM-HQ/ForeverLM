@@ -126,6 +126,7 @@ extension ArtifactCanvas {
                 }
                 .buttonStyle(.hoverWash)
                 .help("Back")
+                .accessibilityLabel("Back")
             }
             listToggle
             if isSpaceCanvas, showsPage, let place = spaceSidebarSelection {
@@ -523,7 +524,7 @@ extension ArtifactCanvas {
         if let errorMessage = docChrome.errorMessage {
             Button("Reload") { docChrome.reloadGeneration += 1 }
                 .buttonStyle(.hoverWash)
-                .foregroundStyle(.red)
+                .foregroundStyle(.errorText)
                 .help(errorMessage)
         }
         if docChrome.showsPage {
@@ -882,7 +883,7 @@ extension ArtifactCanvas {
             Button {
                 togglePagesSidebar()
             } label: {
-                Label(showsSpaceSidebar ? "Hide pages" : "Show pages", systemImage: "sidebar.leading")
+                Label(showsSpaceSidebar ? "Hide Pages" : "Show Pages", systemImage: "sidebar.leading")
             }
             .keyboardShortcut("e", modifiers: [.command, .shift])
         }

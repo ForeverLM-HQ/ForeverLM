@@ -895,7 +895,7 @@ struct MobileCardReviewScreen: View {
                     if let error = session.saveError {
                         Label(error, systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.warningText)
                             .fixedSize(horizontal: false, vertical: true)
                             .accessibilityIdentifier("memory.cards.saveError")
                     }

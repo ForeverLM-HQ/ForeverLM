@@ -73,7 +73,7 @@ struct ArtifactsHomePane: View {
                     onSearch: search
                 )
                 .frame(width: SpaceSidebarMetrics.width)
-                .transition(.move(edge: .leading).combined(with: .opacity))
+                .transition(.edgeSlide(.leading))
                 Divider()
             }
             SpaceBrowseView(

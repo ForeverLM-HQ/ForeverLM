@@ -204,7 +204,7 @@ struct MobileNotebooksScreen: View {
             Image(systemName: "plus")
         }
         .disabled(vm.isMutatingLibrary)
-        .accessibilityLabel("New notebook")
+        .accessibilityLabel("New Notebook")
         .accessibilityIdentifier("notebooks.newNotebook")
     }
 

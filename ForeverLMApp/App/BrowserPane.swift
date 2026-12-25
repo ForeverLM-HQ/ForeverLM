@@ -208,7 +208,7 @@ struct BrowserPane: View {
         } label: {
             HStack(spacing: 4) {
                 Image(systemName: "cursorarrow.rays")
-                if !compact { Text("Ask for changes") }
+                if !compact { Text("Ask for Changes") }
             }
             .fixedSize()
             .padding(.horizontal, 2)
@@ -221,7 +221,7 @@ struct BrowserPane: View {
         .help(tab.isPickingElement
               ? "Stop selecting (Esc)"
               : "Click an element of this site to ask about it, have it explained or have it changed in the chat")
-        .accessibilityLabel("Ask for changes")
+        .accessibilityLabel("Ask for Changes")
         .accessibilityAddTraits(tab.isPickingElement ? .isSelected : [])
         .accessibilityIdentifier("studio.browser.askForChanges")
     }
@@ -239,6 +239,7 @@ struct BrowserPane: View {
         .buttonStyle(.hoverWash)
         .disabled(!enabled)
         .help(help)
+        .accessibilityLabel(help)
     }
 
     /// Reload, or Stop while the page loads: a small glyph inside the address
@@ -993,6 +994,7 @@ private struct BrowserProfileRow: View {
                 }
                 .buttonStyle(.borderless)
                 .help("Remove this profile and its logins")
+                .accessibilityLabel("Remove this profile and its logins")
             }
         }
         .padding(.horizontal, 12)

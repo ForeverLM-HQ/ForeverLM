@@ -286,7 +286,7 @@ struct MnemonicReadingView: View {
         case .rule:
             Text("\u{2042}")
                 .font(.title3)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
                 .textSelection(.disabled)
@@ -435,7 +435,7 @@ struct MnemonicQuestionCard: View {
             if let error = model.answerErrors[question.id] {
                 Text(error)
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.disabled)
             }

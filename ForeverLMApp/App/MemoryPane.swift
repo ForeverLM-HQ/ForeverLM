@@ -262,7 +262,7 @@ struct MemoryPane: View {
                 if let loadError {
                     Label(loadError, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.warningText)
                         .textSelection(.disabled)
                         .padding(.top, 14)
                 }
@@ -409,7 +409,7 @@ struct MemoryPane: View {
                 if let line = counts.todayLine {
                     Text(line)
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .monospacedDigit()
                         .padding(.top, 2)
                 }
@@ -730,7 +730,7 @@ struct MemoryPane: View {
                 Spacer(minLength: 8)
                 Text(Self.statusLine(card.schedule))
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .opacity(isHovered ? 1 : 0)
             }
@@ -945,10 +945,10 @@ struct MemoryReviewHistoryGrid: View {
         ZStack(alignment: .topLeading) {
             Color.clear
                 .frame(maxWidth: .infinity)
-                .frame(height: 10)
+                .frame(height: 12)
             ForEach(history.monthLabels) { label in
                 Text(label.title)
-                    .font(.system(size: 9))
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .fixedSize()
                     .textSelection(.disabled)
@@ -962,7 +962,7 @@ struct MemoryReviewHistoryGrid: View {
         VStack(alignment: .trailing, spacing: Self.cellSpacing) {
             ForEach(Array(Self.weekdaySymbols.enumerated()), id: \.offset) { index, symbol in
                 Text(symbol)
-                    .font(.system(size: 9))
+                    .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                     .textSelection(.disabled)
                     .opacity(index.isMultiple(of: 2) ? 0 : 1)

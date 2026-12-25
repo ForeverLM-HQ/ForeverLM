@@ -400,7 +400,7 @@ struct ReaderLevelsPanel: View {
                 if let failure = coordinator.failure(for: sourceID) {
                     Text(failure)
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.disabled)
@@ -461,7 +461,7 @@ struct ReaderLevelsPanel: View {
     private func failureLine(_ failure: String) -> some View {
         Text(failure)
             .font(.caption)
-            .foregroundStyle(.red)
+            .foregroundStyle(.errorText)
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12)
@@ -496,7 +496,7 @@ struct ReaderLevelsPanel: View {
             if let takeError {
                 Text(takeError)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.disabled)
             }
@@ -647,7 +647,7 @@ struct ReaderLevelsPanel: View {
                 if let section {
                     Text(section.title)
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }
@@ -807,7 +807,7 @@ struct ReaderLevelsPanel: View {
                                     .font(.caption.weight(.semibold))
                                 Text("\(levels.terms.count)")
                                     .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(.secondary)
                             }
                             .foregroundStyle(.secondary)
                             .contentShape(Rectangle())

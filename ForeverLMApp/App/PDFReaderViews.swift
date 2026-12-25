@@ -455,6 +455,7 @@ struct ReaderLoadingView: View {
     var subtitle: String? = nil
 
     @State private var animating = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         VStack(spacing: 24) {
@@ -480,6 +481,7 @@ struct ReaderLoadingView: View {
 }
 
 private struct DocumentSkeletonView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let animating: Bool
     private let lineWidths: [CGFloat] = [0.9, 0.75, 0.82, 0.5, 0.88, 0.7, 0.6]
 
@@ -511,7 +513,7 @@ private struct DocumentSkeletonView: View {
             RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(.quaternary, lineWidth: 1)
         )
-        .overlay(shimmer)
+        .overlay { if !reduceMotion { shimmer } }
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .shadow(color: .black.opacity(0.10), radius: 14, y: 6)
     }

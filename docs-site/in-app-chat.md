@@ -9,7 +9,7 @@ The Chat panel lets you review sources inside ForeverLM instead of opening Claud
 
 ## Prof
 
-Reading Prof’s briefing does not require an API key; a key is needed when you ask for a model reply. Prof’s daily briefing uses compact cards for new papers, today’s calendar, and what is worth explaining. A paper’s title opens that exact source in the Reader. **Explain**, **Plan today**, **Review cards**, and **Check new cards** prepare a message in the composer; edit it or send it to continue. Longer lists have **Show more**. The Mac and web share these widgets; iPhone briefings keep the same paper links and actions in the message.
+Reading Prof’s briefing does not require an API key; a key is needed when you ask for a model reply. Prof’s daily briefing uses compact cards for new papers, today’s calendar, and what is worth explaining. A paper’s title opens that exact source in the Reader. **Explain**, **Plan today**, **Review cards**, and **Check new cards** prepare a message in the composer; edit it or send it to continue. Longer lists have **Show More**. The Mac and web share these widgets; iPhone briefings keep the same paper links and actions in the message.
 
 
 Prof is your standing conversation on Mac and iPhone. Opening it again keeps the same messages and review progress. Its overnight briefing stays available even before you have replied.
@@ -32,7 +32,7 @@ Use in-app Chat when you want to:
 
 Chat is source-grounded. Add sources to the current context or open a scheduled source, then start a review from the Chat panel.
 
-In a [notebook](/studio#inside-a-notebook), the chat reads the sources ticked in the notebook's Sources column, its own and those of any notebook you put into its context, and it can still reach the rest of your library when you ask it to. A new chat there starts in the notebook, an empty one offers **Suggest questions**, **Quiz me on it** and **Feynman Technique**, and what the chat makes (a Page, a course, a picture) is filed in the notebook. Outside a notebook, **Feynman Technique** in the icon strip's ⋯ (pin it with **Show in Sidebar**) runs the same chat on what you read, heard or watched yesterday and today.
+In a [notebook](/studio#inside-a-notebook), the chat reads the sources ticked in the notebook's Sources column, its own and those of any notebook you put into its context, and it can still reach the rest of your library when you ask it to. A new chat there starts in the notebook, an empty one offers **Suggest questions**, **Quiz Me on It** and **Feynman Technique**, and what the chat makes (a Page, a course, a picture) is filed in the notebook. Outside a notebook, **Feynman Technique** in the icon strip's ⋯ (pin it with **Show in Sidebar**) runs the same chat on what you read, heard or watched yesterday and today.
 
 On the Mac, any chat can take you somewhere: "open this notebook", "show me that paper" or "go to my Bioelectricity notebook" opens it in the window, as clicking it would. Chat says it opened, made or changed something only when it actually did.
 
@@ -56,7 +56,7 @@ Your messages sit on the right in a grey pill; point at one for **Copy**. When a
 
 ### What you can do with the newest turn
 
-- **Try Again** on the newest reply's **⋯** asks your message again and replaces the reply; **Try Again With** asks it on another model, and the chat stays on that model. Web Studio has **Try again** in the newest reply's footer.
+- **Try Again** on the newest reply's **⋯** asks your message again and replaces the reply; **Try Again With** asks it on another model, and the chat stays on that model. Web Studio has **Try Again** in the newest reply's footer.
 - **Edit** (the pencil under your newest message, or **Edit Message** in its context menu) puts your words back in the composer under an **Editing message** line; sending replaces the message and the reply after it, and **Cancel** gives the composer back what it held. A message with pictures, a Reader passage, a side-question mark or a guess is not offered Edit.
 - Both are offered in chats, not in reviews, and not while a reply is being written.
 
@@ -165,7 +165,7 @@ When you ask a chat to quiz you on a source, the tutor sets out a plan: the topi
 
 As you answer, the tutor writes each point's answer under it: the step of the argument settled in a sentence or three, from what you said and what it corrected, with a picture from the chat when one shows it. A point with an answer has an arrow; click it to open the answer, or choose **Show All Answers** from the plan's **⋯** menu to read the whole argument top to bottom. Click a picture to see it full-window.
 
-When you leave the plan to ask about something else, the plan shows the path you took ("Plan › 1 What mitochondria do › Lane on apoptosis"). **Back to plan** drops the side questions and asks the open question again. To take the plan out of the chat, choose **Clear Plan** from the plan's **⋯** menu: the tray stops showing it and the tutor no longer works from it, until you ask for a new one. A plan the tutor replaced or you cleared is listed under **Earlier plans**. The plan is saved with the chat, so it is there again when you reopen it. On the iPhone and in Web Studio it shows as a **Review plan** line in the transcript for now.
+When you leave the plan to ask about something else, the plan shows the path you took ("Plan › 1 What mitochondria do › Lane on apoptosis"). **Back to Plan** drops the side questions and asks the open question again. To take the plan out of the chat, choose **Clear Plan** from the plan's **⋯** menu: the tray stops showing it and the tutor no longer works from it, until you ask for a new one. A plan the tutor replaced or you cleared is listed under **Earlier plans**. The plan is saved with the chat, so it is there again when you reopen it. On the iPhone and in Web Studio it shows as a **Review plan** line in the transcript for now.
 
 A notebook's **Feynman Technique** turns this around: you say what you know about the notebook first, from memory (press its chip, or just ask for it in the notebook's chat), and the tutor asks, one question at a time at the biggest gap, then fills in what is missing once you have tried, in pictures and one short question at a time: a figure from your sources when one fits, and a plain diagram it draws for the idea when none does, with no plan and no explaining before that (see [Inside a notebook](/studio#inside-a-notebook)). It is kept as a review too, and a reopened one goes on asking. On the iPhone it reads like any review, and continues on your Mac.
 

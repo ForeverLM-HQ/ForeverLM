@@ -274,7 +274,7 @@ private struct NotebookChatRow: View {
                     Text(Self.shortDate(date))
                         .zoomedSystemFont(size: 11.5)
                         .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .fixedSize()
                 }

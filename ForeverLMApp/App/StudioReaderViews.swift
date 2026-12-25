@@ -296,7 +296,7 @@ struct ArticleStateBadge: View {
             if statusFlag == .paywall {
                 Label("Paywalled", systemImage: "lock.fill")
                     .font(.caption2)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
             }
         case .error:
             // A paywall is not a failure: the learner's next step is to attach
@@ -305,7 +305,7 @@ struct ArticleStateBadge: View {
             if statusFlag == .paywall {
                 Label("Paywalled", systemImage: "lock.fill")
                     .font(.caption2)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     .lineLimit(1)
             } else if errorMessage == SourceError.accessDenied.errorDescription {
                 // A site that turned the fetch away is the same next step as a
@@ -313,7 +313,7 @@ struct ArticleStateBadge: View {
                 // mark; the full reason stays in the tooltip.
                 Label("Paywalled", systemImage: "lock.fill")
                     .font(.caption2)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     .lineLimit(1)
                     .help(errorMessage ?? "")
                     .textSelection(.disabled)
@@ -321,15 +321,15 @@ struct ArticleStateBadge: View {
             } else if statusFlag == .confirmPodcast {
                 Label("Confirm Match", systemImage: "questionmark.circle")
                     .font(.caption2)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
             } else if statusFlag == .needsTranscript {
                 Label("Fetch Transcript", systemImage: "text.bubble")
                     .font(.caption2)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
             } else {
                 Label(errorLabel ?? errorMessage ?? "Error", systemImage: "exclamationmark.triangle.fill")
                     .font(.caption2)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .lineLimit(1)
                     .help(errorMessage ?? "An error occurred")
                     // Selectable text cannot carry its own AX label on macOS;

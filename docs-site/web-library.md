@@ -69,7 +69,7 @@ page with three columns: **Sources** (tick the ones its chats read; a new chat
 reads the ticked sources, and a source you add arrives ticked, even one you
 unticked before removing it; each notebook it uses context from is a group
 below its own sources, whose box puts that notebook's sources into the chats
-or takes them out, and **Add a Notebook to Context…** in **Add sources** links
+or takes them out, and **Add a Notebook to Context…** in **Add Sources** links
 another notebook and puts it in at once), **Chat**, and **Studio**; on a window narrower than
 800 pixels they are three tabs, one at a time. A source you open, from
 Sources or a citation in the chat, opens in the full Reader (its PDF, page,
@@ -80,7 +80,7 @@ then the rest of your library, where a click reads a source without adding it
 and **＋** (or **＋ Add to notebook** in the Reader) adds it. Choose **Web**, or press Return, and your Mac searches the
 web for what you typed; the results arrive as a card in Sources, and one your
 library already holds is added from your library, never imported twice.
-**Add sources** takes a pasted link or DOI, or files from your computer.
+**Add Sources** takes a pasted link or DOI, or files from your computer.
 Studio lists what the notebook made, each with its kind, how many sources it
 was made from and how long ago: its Pages open in the column to read and edit,
 and **＋ Page** starts one in the notebook; an audio overview shows its recipe

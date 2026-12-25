@@ -1424,7 +1424,7 @@ struct StudioNavigationRail: View {
                 Image(systemName: "gift")
                     .font(.system(size: 13, weight: .medium))
                 Text(daysLeft > 0 ? "\(daysLeft)d" : "Last")
-                    .font(.system(size: 9, weight: .semibold))
+                    .font(.system(size: 10, weight: .semibold))
                     .monospacedDigit()
             }
             .foregroundStyle(Color.accentColor)

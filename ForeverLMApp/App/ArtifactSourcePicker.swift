@@ -170,6 +170,7 @@ struct ArtifactSourcePicker: View {
                 }
                 .buttonStyle(.hoverWash(inset: -3))
                 .help("All sources")
+                .accessibilityLabel("All sources")
                 Text(book.title)
                     .lineLimit(1)
                 Spacer(minLength: 0)
@@ -189,6 +190,7 @@ struct ArtifactSourcePicker: View {
             }
             .buttonStyle(.hoverWash(in: Circle(), inset: -3))
             .help("Close")
+            .accessibilityLabel("Close")
         }
         .padding(12)
     }
@@ -292,7 +294,7 @@ struct ArtifactSourcePicker: View {
                     Text(row.title)
                         .lineLimit(1)
                     Text(row.subtitle)
-                        .zoomedSystemFont(size: 9)
+                        .zoomedSystemFont(size: 10)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
@@ -357,7 +359,7 @@ struct ArtifactSourcePicker: View {
                     .lineLimit(1)
                 if let subtitle {
                     Text(subtitle)
-                        .zoomedSystemFont(size: 9)
+                        .zoomedSystemFont(size: 10)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }

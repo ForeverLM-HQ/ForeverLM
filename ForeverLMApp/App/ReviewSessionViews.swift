@@ -79,6 +79,7 @@ struct ReviewSessionsPanel: View {
                     .buttonStyle(.hoverWash)
                     .controlSize(.small)
                     .help(hideButtonHelp)
+                    .accessibilityLabel(hideButtonHelp)
                 }
             }
 
@@ -104,6 +105,7 @@ struct ReviewSessionsPanel: View {
                 }
                 .buttonStyle(.hoverWash)
                 .help("Clear search")
+                .accessibilityLabel("Clear search")
             }
         }
         .font(.subheadline)
@@ -135,6 +137,7 @@ struct ReviewSessionsPanel: View {
                 }
                 .buttonStyle(.hoverWash)
                 .help("Clear filter")
+                .accessibilityLabel("Clear filter")
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -179,7 +182,7 @@ struct ReviewSessionsPanel: View {
                     .foregroundStyle(.secondary)
                 Text(emptySessionsMessage)
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -472,6 +475,7 @@ struct ReviewSessionRow: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .help("More actions")
+            .accessibilityLabel("More actions")
         } else {
             Color.clear
                 .frame(width: 20, height: 14)
@@ -567,7 +571,7 @@ struct ReviewSessionLinkedSourcesControl: View {
         if linkedSources.isEmpty {
             Text("No linked sources")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         } else {
             Button {
                 isPopoverPresented = true
@@ -813,7 +817,7 @@ struct ReviewSessionTranscriptSheet: View {
                     if let score = message.score {
                         Text(String(format: "%.0f%%", score * 100))
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(score >= 0.7 ? .green : (score >= 0.4 ? .orange : .red))
+                            .foregroundStyle(score >= 0.7 ? .successText : (score >= 0.4 ? .warningText : .errorText))
                     }
                 }
                 Text(message.text)

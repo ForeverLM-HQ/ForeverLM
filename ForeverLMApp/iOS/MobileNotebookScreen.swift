@@ -930,7 +930,7 @@ struct MobileNotebookSourcesTab: View {
             // Pages, Photos, Upload PDF… and a pasted link.
             ToolbarItem(placement: .topBarTrailing) {
                 Button(action: onAddSources) {
-                    Label("Add sources", systemImage: "plus")
+                    Label("Add Sources", systemImage: "plus")
                 }
                 .accessibilityIdentifier("notebook.sources.add")
             }
@@ -1011,7 +1011,7 @@ struct MobileNotebookSourcesTab: View {
                 .accessibilityIdentifier("notebook.sources.count")
             Spacer(minLength: 0)
             if tally.isLoaded, tally.hasRows(own: sources.count), tally.state != .checked {
-                Text("Select all")
+                Text("Select All")
                     .font(.subheadline)
                 MobileChatTickBox(
                     state: tally.state,
@@ -1245,7 +1245,7 @@ struct MobileNotebookAddSourcesSheet: View {
                             Text("Suggested from your library")
                         } footer: {
                             if suggestions.count > 1 {
-                                Button("Add all \(suggestions.count)") {
+                                Button("Add All \(suggestions.count)") {
                                     Task { await add(suggestions) }
                                 }
                                 .font(.footnote.weight(.semibold))
@@ -1260,7 +1260,7 @@ struct MobileNotebookAddSourcesSheet: View {
                     Section {
                         Text(errorMessage)
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.errorText)
                     }
                 }
             }
@@ -1452,7 +1452,7 @@ struct MobileNotebookAddSourcesSheet: View {
                 if case .failed(let reason) = progress {
                     Text(reason)
                         .font(.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }

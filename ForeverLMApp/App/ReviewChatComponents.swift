@@ -425,6 +425,7 @@ struct ReviewChatBubble: View, Equatable {
         .foregroundStyle(Color.secondary)
         .background(Color.secondary.opacity(0.10), in: Circle())
         .help(updateLinkedNotebook == nil ? "Create a notebook from this reply" : "Add this reply to the notebook")
+        .accessibilityLabel(updateLinkedNotebook == nil ? "Create a notebook from this reply" : "Add this reply to the notebook")
     }
 }
 

@@ -96,7 +96,7 @@ struct ChatModelsPane: View {
         // A refused pick is said where the learner is looking: the row they
         // pressed may be far down the maker's list.
         .alert(
-            "Not selected",
+            "Can\u{2019}t Use This Model",
             isPresented: Binding(
                 get: { pickRefusal != nil },
                 set: { if !$0 { pickRefusal = nil } }
@@ -646,7 +646,7 @@ struct ChatModelsPane: View {
                 ? "A scheduled task moves to it when \(chosen) fails, at its own price."
                 : "A scheduled task moves to these, in order, when \(chosen) fails, each at its own price.")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .contain)
@@ -1289,13 +1289,13 @@ struct YourModelsSection<Row: View>: View {
             if let caption {
                 Text(caption)
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             if suggestions.isEmpty {
                 Text("Add a model from the table below: right-click it and choose Add to Your Models.")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 rows
@@ -1804,7 +1804,7 @@ struct ChatModelRow: View {
         }
         if let price = priceLabel {
             if let listPriceLabel {
-                parts.append(Text(listPriceLabel).strikethrough().foregroundStyle(.tertiary) + Text(verbatim: " ") + Text(price))
+                parts.append(Text(listPriceLabel).strikethrough().foregroundStyle(.secondary) + Text(verbatim: " ") + Text(price))
             } else {
                 parts.append(Text(price))
             }

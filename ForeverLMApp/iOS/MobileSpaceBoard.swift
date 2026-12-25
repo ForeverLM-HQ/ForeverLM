@@ -104,7 +104,7 @@ struct MobileSpaceBoard: View {
                 Button("Delete Card", role: .destructive) { run { try $0.deleteBoardCard(card.id) } }
             }
         }
-        .alert("Board", isPresented: presenting($failure)) {
+        .alert("Couldn\u{2019}t Update the Board", isPresented: presenting($failure)) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(failure ?? "")
@@ -195,7 +195,7 @@ struct MobileSpaceBoard: View {
                     if let due = card.dueAt {
                         Text(due, format: .dateTime.month(.abbreviated).day())
                             .font(.caption)
-                            .foregroundStyle(card.isOverdue ? Color.red : .secondary)
+                            .foregroundStyle(card.isOverdue ? Color.errorText : .secondary)
                     }
                 }
                 .padding(.vertical, 6)
@@ -392,7 +392,7 @@ private struct MobileBoardCardSheet: View {
                         }
                     }
                 }
-                if let error { Text(error).foregroundStyle(.red) }
+                if let error { Text(error).foregroundStyle(.errorText) }
             }
             .navigationTitle(entry.original == nil ? "New Card" : "Card")
             .navigationBarTitleDisplayMode(.inline)

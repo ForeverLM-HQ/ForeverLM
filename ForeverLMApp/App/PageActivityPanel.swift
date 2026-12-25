@@ -40,8 +40,8 @@ struct PageActivityPanel: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     Text("VERSIONS")
-                        .zoomedSystemFont(size: 9, weight: .semibold)
-                        .foregroundStyle(.tertiary)
+                        .zoomedSystemFont(size: 10, weight: .semibold)
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 8)
                         .padding(.bottom, 4)
                     row(title: "Current version", detail: nil, isSelected: previewedVersion == nil) {
@@ -64,7 +64,7 @@ struct PageActivityPanel: View {
                     }
                     Text("Versions are kept on this Mac: when an assistant or a restore changes the page, every ten minutes of writing, and when the page loses more than half its text at once.")
                         .zoomedSystemFont(size: 10)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 8)
                         .padding(.top, 12)
@@ -135,7 +135,7 @@ struct PageVersionOverlay: View {
                         .zoomedSystemFont(size: 12.5, weight: .semibold)
                     Text(restoreError ?? version.reason.summary)
                         .zoomedSystemFont(size: 10.5)
-                        .foregroundStyle(restoreError == nil ? Color.secondary : Color.red)
+                        .foregroundStyle(restoreError == nil ? Color.secondary : Color.errorText)
                         .lineLimit(2)
                 }
                 Spacer(minLength: 8)

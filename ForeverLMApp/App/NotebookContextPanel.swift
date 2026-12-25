@@ -565,7 +565,7 @@ struct NotebookSourcePoolView: View {
             Button {
                 isAddingSources.toggle()
             } label: {
-                Label("Add sources", systemImage: isAddingSources ? "chevron.up" : "plus")
+                Label("Add Sources", systemImage: isAddingSources ? "chevron.up" : "plus")
                     .zoomedSystemFont(size: 12, weight: .medium)
             }
             .buttonStyle(.bordered)
@@ -741,7 +741,7 @@ struct NotebookSourcePoolView: View {
                             .zoomedSystemFont(size: 11, weight: .semibold)
                         Text("\(articles.count)")
                             .zoomedSystemFont(size: 10, weight: .medium)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                         Rectangle()
                             .fill(Color.primary.opacity(0.06))
                             .frame(height: 1)
@@ -790,7 +790,7 @@ struct NotebookSourcePoolView: View {
                         .foregroundStyle(.secondary)
                     Text("\(visibleArticles.count)")
                         .zoomedSystemFont(size: 10, weight: .medium)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                     Rectangle()
                         .fill(Color.primary.opacity(0.06))
                         .frame(height: 1)
@@ -816,7 +816,7 @@ struct NotebookSourcePoolView: View {
                     .foregroundStyle(.secondary)
                 Text("\(section.groups.count)")
                     .zoomedSystemFont(size: 10, weight: .medium)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 Rectangle()
                     .fill(Color.primary.opacity(0.06))
                     .frame(height: 1)
@@ -1049,6 +1049,7 @@ struct NotebookSourcePoolView: View {
                 .buttonStyle(.hoverWash)
                 .disabled(!canChangeNotebook)
                 .help("Add to Notebook")
+                .accessibilityLabel("Add to Notebook")
                 Button {
                     Task { await vm.setCompanionReviewState(goalID: goal.id, sourceIDs: [item.sourceID], approved: false) }
                 } label: {
@@ -1057,6 +1058,7 @@ struct NotebookSourcePoolView: View {
                 .buttonStyle(.hoverWash)
                 .disabled(!canChangeNotebook)
                 .help("Not for this notebook")
+                .accessibilityLabel("Not for this notebook")
             }
         }
     }
@@ -1366,6 +1368,7 @@ private struct NotebookAddSourcesPicker: View {
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.hoverWash)
+            .accessibilityLabel("Close")
         }
     }
 
@@ -1381,6 +1384,7 @@ private struct NotebookAddSourcesPicker: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.hoverWash)
+                .accessibilityLabel("Clear Search")
             }
         }
         .font(.subheadline)
@@ -1439,6 +1443,7 @@ private struct NotebookAddSourcesPicker: View {
             }
             .buttonStyle(.hoverWash)
             .help("Add to this notebook")
+            .accessibilityLabel("Add to this notebook")
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 4)
@@ -1723,7 +1728,7 @@ struct NotebookPoolSourceRow: View {
             retryMenuItem
             OtherWindowSourceMenuItem(article)
             if isOwnSource {
-                Menu("Schedule for…") {
+                Menu("Schedule For…") {
                     ForEach(scheduleDays, id: \.self) { day in
                         Button(dayScheduleLabel(day)) {
                             Task {
@@ -1732,7 +1737,7 @@ struct NotebookPoolSourceRow: View {
                         }
                     }
                 }
-                Button("Start review") {
+                Button("Start Review") {
                     vm.startCompanionReview(goalID: goal.id, sourceIDs: [article.id], topic: goal.topic ?? goal.title)
                 }
                 usePublishedVersionItem
@@ -1910,7 +1915,7 @@ struct NotebookPoolSourceRow: View {
             Text(chapterNumber ?? "")
                 .zoomedSystemFont(size: 11, weight: .semibold)
                 .monospacedDigit()
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .textSelection(.disabled)
                 .frame(minWidth: 16, alignment: .trailing)

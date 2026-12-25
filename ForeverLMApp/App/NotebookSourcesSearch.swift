@@ -274,7 +274,7 @@ struct NotebookLibraryMatches: View {
                 if !matches.isEmpty || !bookMatches.isEmpty {
                     Text("\(matches.count + bookMatches.count)")
                         .zoomedSystemFont(size: 10, weight: .medium)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
                 if isSearching {
@@ -287,7 +287,7 @@ struct NotebookLibraryMatches: View {
             if matches.isEmpty, bookMatches.isEmpty, !isSearching, searchedKey == searchKey {
                 Text("No other sources match")
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
                     .padding(.horizontal, 6)
                     .padding(.vertical, 2)
@@ -299,7 +299,7 @@ struct NotebookLibraryMatches: View {
                 row(article)
             }
             if !showsAll, matches.count > Self.firstPage {
-                Button("Show \(matches.count - Self.firstPage) more") { showsAll = true }
+                Button("Show \(matches.count - Self.firstPage) More") { showsAll = true }
                     .buttonStyle(.hoverWash)
                     .zoomedSystemFont(size: 11)
                     .padding(.horizontal, 2)
@@ -667,7 +667,7 @@ struct NotebookDiscoveryCard: View {
             if session.mode == .web, let cost = listing.costUSD {
                 Text(chatCostText(cost))
                     .zoomedSystemFont(size: 10)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .textSelection(.disabled)
                     .help("What this search cost")

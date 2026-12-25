@@ -307,7 +307,7 @@ struct AtlasPane: View {
             }
             Text(buildingText(building))
                 .zoomedSystemFont(size: 12)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .textSelection(.disabled)
             Button("Stop") { model.stopBuilding() }
                 .buttonStyle(.hoverWash(cornerRadius: 6, inset: -6, opacity: 0.10))
@@ -363,7 +363,7 @@ struct AtlasPane: View {
                                     Spacer(minLength: 8)
                                     Text(listing.updatedAt, format: .dateTime.month(.abbreviated).day())
                                         .zoomedSystemFont(size: 11)
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(.secondary)
                                 }
                                 .padding(.vertical, 4)
                                 .contentShape(Rectangle())
@@ -642,7 +642,7 @@ struct AtlasFisheyeView: View {
                                 }
                                 Text("\(concept.kind.title)\(atlas.children(of: concept.id).isEmpty ? "" : " · \(atlas.children(of: concept.id).count) under it")")
                                     .zoomedSystemFont(size: 10.5)
-                                    .foregroundStyle(.tertiary)
+                                    .foregroundStyle(.secondary)
                             }
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(10)
@@ -1052,7 +1052,7 @@ struct AtlasLadderView: View {
                             .multilineTextAlignment(.leading)
                         Text(concept.kind.title)
                             .zoomedSystemFont(size: 10.5)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                         if concept.status != .established {
                             AtlasBadge(text: concept.status.title, tint: AtlasBadge.tint(concept.status))
                         }
@@ -1060,7 +1060,7 @@ struct AtlasLadderView: View {
                             Text("✦ not in your library yet")
                                 .zoomedSystemFont(size: 10.5)
                                 .italic()
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
                     }
                     Text(concept.prose(at: level))

@@ -33,6 +33,22 @@ extension View {
 
 // MARK: - Hover feedback
 
+/// `base` drawn at least 20 pt on each side, centred on the control: Apple's
+/// smallest target for a pointer. A 9 pt × with the usual 5 pt inset comes out
+/// at 19 pt and a tighter inset at less; the grey and the click both grow, and
+/// the layout does not.
+private struct MinimumTargetShape<S: Shape>: Shape {
+    let base: S
+    var minimum: CGFloat = 20
+
+    func path(in rect: CGRect) -> Path {
+        base.path(in: rect.insetBy(
+            dx: min(0, (rect.width - minimum) / 2),
+            dy: min(0, (rect.height - minimum) / 2)
+        ))
+    }
+}
+
 /// The geometry shared by the hover wash and the click target.
 ///
 /// The wash reaches `-inset` points past the label so small icon buttons get a
@@ -59,8 +75,8 @@ private struct HoverWash<S: Shape, Content: View>: View {
             // in the overhang still resolve here: SwiftUI does not clip children to
             // a parent's frame for drawing or for hit testing.
             .padding(-inset)
-            .contentShape(shape)
-            .background { shape.fill(Color.primary.opacity(isActive ? opacity : 0)) }
+            .contentShape(MinimumTargetShape(base: shape))
+            .background { MinimumTargetShape(base: shape).fill(Color.primary.opacity(isActive ? opacity : 0)) }
             .padding(inset)
             .opacity(isPressed ? 0.6 : 1)
             .onHover { isHovering = $0 }
@@ -166,8 +182,8 @@ private struct HoverHighlight<S: Shape>: ViewModifier {
         content
             .ownsRowHoverWash()
             .padding(-inset)
-            .contentShape(shape)
-            .background { shape.fill(Color.primary.opacity(isActive ? opacity : 0)) }
+            .contentShape(MinimumTargetShape(base: shape))
+            .background { MinimumTargetShape(base: shape).fill(Color.primary.opacity(isActive ? opacity : 0)) }
             .padding(inset)
             .onHover { isHovering = $0 }
             .animation(.easeOut(duration: 0.12), value: isActive)

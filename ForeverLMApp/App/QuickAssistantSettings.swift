@@ -71,7 +71,7 @@ struct QuickAssistantSettingsSection: View {
                 } else if refusedByMacOS, !isRecording, let shortcut {
                     Label("macOS would not let ForeverLM use \(shortcut.displayString). Choose another shortcut.", systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.warningText)
                         .padding(.top, 6)
                 }
             }

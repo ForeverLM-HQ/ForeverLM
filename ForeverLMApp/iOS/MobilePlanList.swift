@@ -259,7 +259,7 @@ private struct MobilePlanGoalSheet: View {
                 TextField("Title", text: $draft.title)
                 DatePicker("Deadline", selection: $draft.deadline, displayedComponents: .date)
                 if !isNew { Toggle("Done", isOn: $draft.isDone) }
-                if let failure { Text(failure).foregroundStyle(.red) }
+                if let failure { Text(failure).foregroundStyle(.errorText) }
             }
             .navigationTitle(isNew ? "New Goal" : "Goal")
             .navigationBarTitleDisplayMode(.inline)

@@ -3080,7 +3080,7 @@ struct LinkPageSheet: View {
             if let validationMessage {
                 Text(validationMessage)
                     .font(.system(size: 11))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {
@@ -3186,7 +3186,7 @@ struct ConvertToGoogleDocSheet: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(.system(size: 11))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {

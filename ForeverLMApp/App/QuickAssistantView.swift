@@ -13,7 +13,7 @@ struct QuickAssistantView: View {
         VStack(spacing: 10) {
             if let manager = model.manager {
                 QuickAssistantConversation(model: model, manager: manager)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(.edgeSlide(.bottom))
             }
             if let notice = model.notice {
                 Text(notice)
@@ -272,7 +272,7 @@ private struct QuickAssistantConversation: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(error)
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                     Spacer(minLength: 0)

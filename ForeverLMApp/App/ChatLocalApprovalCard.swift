@@ -52,7 +52,7 @@ struct ChatLocalApprovalCard: View {
                         if approval.previewOmitted > 0 {
                             Text("… \(approval.previewOmitted) more line\(approval.previewOmitted == 1 ? "" : "s")")
                                 .zoomedSystemFont(size: 11)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                                 .padding(.top, 4)
                         }
                     }

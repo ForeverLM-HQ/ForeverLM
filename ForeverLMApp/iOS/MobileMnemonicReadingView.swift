@@ -364,7 +364,8 @@ struct MobileMnemonicReadingView: View {
 
     /// The Reader's body, the system font at 18 points, and its spacing, scaled
     /// with Dynamic Type.
-    private static let bodyFont = Font.system(size: 18)
+    @ScaledMetric(relativeTo: .body) private var bodySize: CGFloat = 18
+    @ScaledMetric(relativeTo: .callout) private var captionSize: CGFloat = 16
     @ScaledMetric(relativeTo: .body) private var lineSpacing: CGFloat = 8
     @ScaledMetric(relativeTo: .body) private var paragraphGap: CGFloat = 14
 
@@ -590,7 +591,7 @@ struct MobileMnemonicReadingView: View {
         case .listItem(let marker):
             HStack(alignment: .firstTextBaseline, spacing: MobileDesign.Spacing.small) {
                 Text(["-", "*", "+", "\u{2022}"].contains(marker) ? "\u{2022}" : marker)
-                    .font(Self.bodyFont)
+                    .font(.system(size: bodySize))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 prose(block.text)
@@ -598,14 +599,14 @@ struct MobileMnemonicReadingView: View {
             .padding(.bottom, paragraphGap / 2)
         case .figure:
             Text(block.text)
-                .font(.system(size: 16).italic())
+                .font(.system(size: captionSize).italic())
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, paragraphGap)
         case .rule:
             Text("\u{2042}")
                 .font(.title3)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, MobileDesign.Spacing.medium)
                 .accessibilityHidden(true)
@@ -615,7 +616,7 @@ struct MobileMnemonicReadingView: View {
     /// A paragraph in the Reader's face, the system font: its inline Markdown drawn.
     private func prose(_ text: String) -> some View {
         Text(Self.inline(text))
-            .font(Self.bodyFont)
+            .font(.system(size: bodySize))
             .lineSpacing(lineSpacing)
             .fixedSize(horizontal: false, vertical: true)
             .textSelection(.enabled)
@@ -755,7 +756,7 @@ private struct MobileMnemonicQuestionCard: View {
             if let error = model.answerErrors[question.id] {
                 Text(error)
                     .font(.footnote)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

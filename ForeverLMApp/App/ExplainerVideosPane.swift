@@ -84,6 +84,7 @@ struct ExplainerVideosPane: View {
             }
             .buttonStyle(.hoverWash)
             .help("New video")
+            .accessibilityLabel("New video")
             .accessibilityIdentifier("studio.videos.new")
         }
     }
@@ -170,6 +171,7 @@ private struct ExplainerVideoJobRow: View {
             }
             .buttonStyle(.hoverWash)
             .help("Cancel")
+            .accessibilityLabel("Cancel")
         }
         .padding(8)
         // A group of its own: on a plain container the identifier landed on
@@ -534,6 +536,7 @@ struct ExplainerVideoComposeSheet: View {
                         }
                         .buttonStyle(.hoverWash)
                         .help("Remove the source")
+                        .accessibilityLabel("Remove the source")
                     }
                     .padding(8)
                     .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8, style: .continuous))

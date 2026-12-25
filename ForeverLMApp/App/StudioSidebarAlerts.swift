@@ -314,7 +314,7 @@ struct SidebarAlertsGroup2: ViewModifier {
                     Text("Existing categories: \(vm.allBookKinds.joined(separator: ", "))")
                 }
             }
-            .alert("Book Import Error", isPresented: Binding(
+            .alert("Couldn\u{2019}t Import the Book", isPresented: Binding(
                 get: { vm.showBookImportError && vm.isRequestTarget(vm.bookImportAlertWindowID, windowState) },
                 set: { vm.showBookImportError = $0 }
             )) {

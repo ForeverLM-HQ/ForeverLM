@@ -730,7 +730,7 @@ struct SpaceBrowseView: View {
             if !selected.isEmpty {
                 selectionBar(selected, drawn: drawn)
                     .padding(.bottom, 18)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.edgeSlide(.bottom))
             }
         }
         .animation(.easeOut(duration: 0.15), value: selected.isEmpty)
@@ -2057,7 +2057,7 @@ struct SpaceBrowseView: View {
                 Color.clear.frame(width: 26, height: 1)
             }
             .zoomedSystemFont(size: 11.5, weight: .medium)
-            .foregroundStyle(.tertiary)
+            .foregroundStyle(.secondary)
             .textSelection(.disabled)
             .padding(.horizontal, 8)
             .padding(.bottom, 6)

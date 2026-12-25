@@ -53,7 +53,7 @@ struct MobileSourceHighlightEditor: View {
                 }
 
                 Section {
-                    HStack(spacing: 18) {
+                    HStack(spacing: 2) {
                         ForEach(SourceHighlightColor.allCases, id: \.rawValue) { choice in
                             Button {
                                 color = choice
@@ -68,9 +68,15 @@ struct MobileSourceHighlightEditor: View {
                                                 .foregroundStyle(.black.opacity(0.65))
                                         }
                                     }
+                                    .frame(
+                                        width: MobileDesign.Metrics.minimumTouchTarget,
+                                        height: MobileDesign.Metrics.minimumTouchTarget
+                                    )
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
                             .accessibilityLabel(choice.spokenName)
+                            .accessibilityAddTraits(color == choice ? .isSelected : [])
                         }
                     }
                 } header: {

@@ -322,7 +322,7 @@ struct BillingRow<Controls: View>: View {
                     .font(.subheadline.weight(.medium))
                 Text(detail)
                     .font(.caption)
-                    .foregroundStyle(isWarning ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(isWarning ? AnyShapeStyle(Color.warningText) : AnyShapeStyle(.secondary))
                     .fixedSize(horizontal: false, vertical: true)
             }
 

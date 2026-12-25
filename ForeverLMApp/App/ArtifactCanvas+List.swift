@@ -22,6 +22,7 @@ extension ArtifactCanvas {
                     }
                     .buttonStyle(.hoverWash(in: Circle(), inset: -3))
                     .help("Clear search")
+                    .accessibilityLabel("Clear search")
                 }
                 if section == .animations {
                     animateSourceButton
@@ -70,7 +71,7 @@ extension ArtifactCanvas {
                                     teamMembershipBadge(for: artifact)
                                     if artifact.isDraft {
                                         Text("Draft")
-                                            .zoomedSystemFont(size: 8, weight: .semibold)
+                                            .zoomedSystemFont(size: 10, weight: .semibold)
                                             .foregroundStyle(.secondary)
                                             .padding(.horizontal, 5)
                                             .padding(.vertical, 2)
@@ -82,7 +83,7 @@ extension ArtifactCanvas {
                                     }
                                     if artifact.isArchived {
                                         Text("Archived")
-                                            .zoomedSystemFont(size: 8, weight: .semibold)
+                                            .zoomedSystemFont(size: 10, weight: .semibold)
                                             .foregroundStyle(.secondary)
                                             .padding(.horizontal, 5)
                                             .padding(.vertical, 2)
@@ -94,7 +95,7 @@ extension ArtifactCanvas {
                                     }
                                     if artifact.isHidden {
                                         Text("Hidden")
-                                            .zoomedSystemFont(size: 8, weight: .semibold)
+                                            .zoomedSystemFont(size: 10, weight: .semibold)
                                             .foregroundStyle(.secondary)
                                             .padding(.horizontal, 5)
                                             .padding(.vertical, 2)
@@ -106,7 +107,7 @@ extension ArtifactCanvas {
                                     }
                                     if publishedStatuses[artifact.id] != nil {
                                         Text("Published")
-                                            .zoomedSystemFont(size: 8, weight: .semibold)
+                                            .zoomedSystemFont(size: 10, weight: .semibold)
                                             .foregroundStyle(.secondary)
                                             .padding(.horizontal, 5)
                                             .padding(.vertical, 2)
@@ -119,8 +120,8 @@ extension ArtifactCanvas {
                                 }
                                 Text(docListDetail(for: artifact))
                                     .lineLimit(1)
-                                    .zoomedSystemFont(size: 9)
-                                    .foregroundStyle(.tertiary)
+                                    .zoomedSystemFont(size: 10)
+                                    .foregroundStyle(.secondary)
                             }
                             .zoomedSystemFont(size: 11)
                             .padding(.horizontal, 9)
@@ -511,7 +512,7 @@ extension ArtifactCanvas {
                     Spacer(minLength: 0)
                     Text("\(section == .docs ? "Edited" : "Updated") \(artifact.updatedAt.formatted(.dateTime.month(.abbreviated).day()))")
                         .zoomedSystemFont(size: 12)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
                 .padding(.top, 12)
@@ -546,7 +547,7 @@ extension ArtifactCanvas {
                     .zoomedSystemFont(size: 8, weight: .semibold)
             }
             Text(title)
-                .zoomedSystemFont(size: 9, weight: .semibold)
+                .zoomedSystemFont(size: 10, weight: .semibold)
                 .lineLimit(1)
         }
         .foregroundStyle(.secondary)

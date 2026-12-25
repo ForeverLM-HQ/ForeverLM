@@ -129,7 +129,7 @@ private struct NotebookDiscoverContent: View {
         case .failed(let message):
             Text(message)
                 .zoomedSystemFont(size: 11)
-                .foregroundStyle(.red)
+                .foregroundStyle(.errorText)
                 .fixedSize(horizontal: false, vertical: true)
         case .results:
             results
@@ -190,7 +190,7 @@ private struct NotebookDiscoverContent: View {
                 HStack(spacing: 6) {
                     Image(systemName: session.allTickableSelected ? "checkmark.square.fill" : "square")
                         .foregroundStyle(session.allTickableSelected ? Color.accentColor : .secondary)
-                    Text("Select all")
+                    Text("Select All")
                         .zoomedSystemFont(size: 12)
                 }
             }
@@ -216,14 +216,14 @@ private struct NotebookDiscoverContent: View {
             if session.mode == .web, let cost = listing.costUSD {
                 Text(chatCostText(cost))
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .textSelection(.disabled)
                     .help("What this search cost")
             }
             Spacer(minLength: 0)
             if let researchDeeply {
-                Button("Research this deeply") {
+                Button("Research This Deeply") {
                     let words = (listing.query ?? session.query).trimmingCharacters(in: .whitespacesAndNewlines)
                     researchDeeply(words.isEmpty ? notebook.title : words)
                 }
@@ -314,6 +314,7 @@ private struct NotebookDiscoverRowView: View {
                     }
                     .buttonStyle(.hoverWash(cornerRadius: 5, inset: -3))
                     .help("Open")
+                    .accessibilityLabel("Open")
                     .accessibilityIdentifier("notebook.discover.open")
                 }
                 Text(detail)
@@ -342,7 +343,7 @@ private struct NotebookDiscoverRowView: View {
                 if case .done(.failed(let reason)) = row.importState {
                     Text(reason)
                         .zoomedSystemFont(size: 11)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .lineLimit(2)
                         .textSelection(.disabled)
                 }

@@ -110,7 +110,7 @@ struct MobileMemoryScreen: View {
             } message: { _ in
                 Text("It is never asked again.")
             }
-            .alert("Not saved", isPresented: Binding(
+            .alert("Couldn\u{2019}t Save the Change", isPresented: Binding(
                 get: { writeError != nil },
                 set: { if !$0 { writeError = nil } }
             )) {

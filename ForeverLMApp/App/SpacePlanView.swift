@@ -221,7 +221,7 @@ struct SpacePlanPage: View {
                 }
                 Text(page.map { "Edited \(SpaceDateText.short($0.updatedAt))" } ?? "Not planned")
                     .zoomedSystemFont(size: 11.5)
-                    .foregroundStyle(page == nil ? HierarchicalShapeStyle.tertiary : .secondary)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .frame(minWidth: 84, alignment: .trailing)
             }
@@ -290,7 +290,7 @@ struct SpacePlanPage: View {
             if goals.isEmpty {
                 Text("No goals this quarter")
                     .zoomedSystemFont(size: 12.5)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
             } else {
@@ -337,7 +337,7 @@ struct SpacePlanPage: View {
                 if objectives.isEmpty {
                     Text(exists ? "No objectives written yet" : "\(quarter.title) has no plan yet")
                         .zoomedSystemFont(size: 12.5)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 } else {
                     ForEach(Array(objectives.enumerated()), id: \.offset) { index, objective in
                         HStack(alignment: .firstTextBaseline, spacing: 9) {
@@ -353,7 +353,7 @@ struct SpacePlanPage: View {
                             Spacer(minLength: 12)
                             Text(minutes[index].map(PlanQuarterWeeks.hoursText) ?? "—")
                                 .zoomedSystemFont(size: 11.5)
-                                .foregroundStyle(minutes[index] == nil ? HierarchicalShapeStyle.tertiary : .secondary)
+                                .foregroundStyle(.secondary)
                                 .monospacedDigit()
                         }
                     }
@@ -439,7 +439,7 @@ struct SpacePlanPage: View {
                 weekStrip(week)
                 Text(planned == 0 ? "Not planned" : "\(planned) \(planned == 1 ? "block" : "blocks") · \(PlanQuarterWeeks.hoursText(week.plannedMinutes))")
                     .zoomedSystemFont(size: 11.5)
-                    .foregroundStyle(planned == 0 ? HierarchicalShapeStyle.tertiary : .secondary)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .frame(minWidth: 110, alignment: .trailing)
             }
@@ -502,7 +502,7 @@ struct SpacePlanPage: View {
                 if let tickError {
                     Text(tickError)
                         .zoomedSystemFont(size: 11.5)
-                        .foregroundStyle(Color.red)
+                        .foregroundStyle(.errorText)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
@@ -721,6 +721,7 @@ struct SpacePlanPage: View {
             }
             .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
             .help("Previous year")
+            .accessibilityLabel("Previous year")
             Text(String(year))
                 .zoomedSystemFont(size: 12.5, weight: .medium)
                 .monospacedDigit()
@@ -735,6 +736,7 @@ struct SpacePlanPage: View {
             }
             .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
             .help("Next year")
+            .accessibilityLabel("Next year")
         }
     }
 
@@ -833,8 +835,8 @@ struct PlanWeekGrid: View {
                 VStack(alignment: .trailing, spacing: 0) {
                     ForEach(hours, id: \.self) { hour in
                         Text(Self.hourText(hour, calendar: calendar))
-                            .zoomedSystemFont(size: 9.5)
-                            .foregroundStyle(.tertiary)
+                            .zoomedSystemFont(size: 10)
+                            .foregroundStyle(.secondary)
                             .monospacedDigit()
                             .frame(width: Self.gutter - 6, height: Self.hourHeight, alignment: .topTrailing)
                             .offset(y: -6)
@@ -940,7 +942,7 @@ struct PlanWeekGrid: View {
                         .lineLimit(height >= 40 ? 2 : 1)
                     if height >= 44 {
                         Text(time)
-                            .zoomedSystemFont(size: 9.5)
+                            .zoomedSystemFont(size: 10)
                             .foregroundStyle(.secondary)
                             .monospacedDigit()
                             .lineLimit(1)

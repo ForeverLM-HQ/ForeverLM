@@ -36,7 +36,7 @@ struct MobileSignInGate: View {
             if let errorMessage = errorMessage ?? AppleSignInSupport.preflightMessage {
                 Text(errorMessage)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }

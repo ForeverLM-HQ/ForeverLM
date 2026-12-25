@@ -350,13 +350,13 @@ struct ZoteroImportCard: View {
                 if let result {
                     Label(result, systemImage: "checkmark.circle.fill")
                         .font(.headline)
-                        .foregroundStyle(.green)
+                        .foregroundStyle(.successText)
                         .multilineTextAlignment(.center)
                 }
                 if let error {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 }

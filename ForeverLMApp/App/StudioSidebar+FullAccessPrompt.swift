@@ -60,7 +60,7 @@ extension StudioSidebar {
                     if isDevelopmentBuild {
                         Text(fullAccessBundlePath)
                             .font(.caption2.monospaced())
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.leading, 22)
@@ -73,7 +73,7 @@ extension StudioSidebar {
                 if let detail = fullAccessPromptErrorDetail {
                     Text(detail)
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
 

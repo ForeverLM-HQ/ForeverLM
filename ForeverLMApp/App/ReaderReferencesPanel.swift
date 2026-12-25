@@ -130,7 +130,7 @@ struct ReaderReferencesPanel: View {
             if phase == .ready, referenceCount > 0 {
                 Text("\(referenceCount)")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
             }
             Spacer()
@@ -222,7 +222,7 @@ struct ReaderReferencesPanel: View {
                 if !block.breadcrumbs.isEmpty {
                     Text(block.breadcrumbs.joined(separator: " \u{203A} "))
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.head)
                 }

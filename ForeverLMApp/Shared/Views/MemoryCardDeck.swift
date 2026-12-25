@@ -37,7 +37,7 @@ enum MemoryCardMetrics {
     /// Why the answer holds, under the answer: a size down from it, close
     /// enough that it reads as the answer's next sentence.
     static let whyFont = Font.system(size: 15)
-    static let smallWordsStyle = HierarchicalShapeStyle.tertiary
+    static let smallWordsStyle = HierarchicalShapeStyle.secondary
     #endif
 }
 

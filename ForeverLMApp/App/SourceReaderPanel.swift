@@ -298,7 +298,7 @@ struct SourceReaderPanel: View {
                         if showsLevelsPanel(for: article) {
                             Divider()
                             ReaderLevelsPanel(article: article, state: readerPanels.levels)
-                                .transition(.move(edge: .trailing))
+                                .transition(.edgeSlide(.trailing))
                         }
 
                         // What in the Docs and Ideas links the source
@@ -306,7 +306,7 @@ struct SourceReaderPanel: View {
                         if showsReferencesPanel {
                             Divider()
                             ReaderReferencesPanel(article: article, state: readerPanels.references)
-                                .transition(.move(edge: .trailing))
+                                .transition(.edgeSlide(.trailing))
                         }
 
                         // Every figure's legend, following the page
@@ -314,13 +314,13 @@ struct SourceReaderPanel: View {
                         if showsFigureLegendsPanel(for: article) {
                             Divider()
                             ReaderFigureLegendsPanel(article: article, state: readerPanels.figureLegends)
-                                .transition(.move(edge: .trailing))
+                                .transition(.edgeSlide(.trailing))
                         }
 
                         if vm.readerNotesListVisible {
                             Divider()
                             ReaderNotesList(sourceID: article.id)
-                                .transition(.move(edge: .trailing))
+                                .transition(.edgeSlide(.trailing))
                         }
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -2054,7 +2054,7 @@ struct PodcastTranscriptRecoveryActions: View {
             if let searchError {
                 Text(searchError)
                     .font(.callout)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .multilineTextAlignment(.center)
             }
         }
@@ -2115,7 +2115,7 @@ struct PodcastTranscriptRecoveryActions: View {
                 if let importError {
                     Text(importError)
                         .font(.callout)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .multilineTextAlignment(.center)
                 }
 
@@ -2158,7 +2158,7 @@ struct PodcastTranscriptRecoveryActions: View {
                 if candidates.count > 1 {
                     Text("Match \(shownMatchIndex + 1) of \(candidates.count)")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(28)
@@ -2497,7 +2497,7 @@ private struct ReaderIdleStateView: View {
                         systemImage: "lock.shield"
                     )
                     .font(.system(size: 11))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     Button("Open Privacy Settings", action: openFullDiskAccessSettings)
                         .font(.system(size: 11, weight: .semibold))
                 }
@@ -2603,7 +2603,7 @@ private struct ReaderIdleStateView: View {
             Button {
                 vm.requestNotebookReview(notebook.id)
             } label: {
-                Text("Start review")
+                Text("Start Review")
                     .font(.system(size: 12, weight: .semibold))
             }
             .buttonStyle(.borderedProminent)
@@ -2625,7 +2625,7 @@ private struct ReaderIdleStateView: View {
                 // the button says what it does.
                 vm.makeAndOpenNotebook(in: windowState)
             } label: {
-                Text("New notebook")
+                Text("New Notebook")
                     .font(.system(size: 12, weight: .semibold))
             }
             .buttonStyle(.borderedProminent)
@@ -2660,7 +2660,8 @@ private struct ReaderIdleStateView: View {
                 }
                 .buttonStyle(.plain)
                 .padding(.trailing, 8)
-                .help("Remove from Continue reading")
+                .help("Remove from Continue Reading")
+                .accessibilityLabel("Remove from Continue Reading")
             }
         }
         .onHover { hovering in
@@ -2716,7 +2717,7 @@ private struct ReaderIdleStateView: View {
             OtherWindowSourceMenuItem(article)
             VideoWatchedMenuItems(article: article)
             Divider()
-            Button("Remove from Continue reading") {
+            Button("Remove from Continue Reading") {
                 removeFromContinueReading(article)
             }
         }

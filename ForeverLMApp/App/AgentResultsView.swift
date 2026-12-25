@@ -132,7 +132,7 @@ private struct AgentResultRow: View {
                     }
                     if item.run.status == .failed {
                         Text("·")
-                        Text(item.run.status.displayName).foregroundStyle(Color.red)
+                        Text(item.run.status.displayName).foregroundStyle(.errorText)
                     }
                     if onBoard {
                         Text("·")
@@ -140,7 +140,7 @@ private struct AgentResultRow: View {
                     }
                 }
                 .zoomedSystemFont(size: 11)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
             }
             .padding(.horizontal, 10)

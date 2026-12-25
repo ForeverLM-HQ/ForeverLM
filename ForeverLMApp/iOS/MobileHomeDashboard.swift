@@ -47,6 +47,7 @@ struct MobileHomeDashboard<Top: View, Concepts: View>: View {
 
     @State private var tab = MobileHomeTab.chat
     @State private var drawerIsOpen = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var dragOffset: CGFloat = 0
     @State private var draft = ""
     @FocusState private var composerIsFocused: Bool
@@ -256,11 +257,11 @@ struct MobileHomeDashboard<Top: View, Concepts: View>: View {
 
     private func openDrawer() {
         composerIsFocused = false
-        withAnimation(.snappy(duration: 0.3)) { drawerIsOpen = true }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { drawerIsOpen = true }
     }
 
     private func close() {
-        withAnimation(.snappy(duration: 0.3)) { drawerIsOpen = false }
+        withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { drawerIsOpen = false }
     }
 
     /// A place from the drawer or a suggestion: the drawer slides back as the
@@ -281,7 +282,7 @@ struct MobileHomeDashboard<Top: View, Concepts: View>: View {
                 let landed = (drawerIsOpen ? width : 0) + value.predictedEndTranslation.width
                 let opens = landed > width / 2
                 if opens { composerIsFocused = false }
-                withAnimation(.snappy(duration: 0.3)) { drawerIsOpen = opens }
+                withAnimation(reduceMotion ? nil : .snappy(duration: 0.3)) { drawerIsOpen = opens }
             }
     }
 }
@@ -585,7 +586,7 @@ struct MobileHomeDrawer: View {
                             .accessibilityIdentifier("home.drawer.recent")
                         }
                         Button { open(.notebooks(.all)) } label: {
-                            Text("See all…")
+                            Text("See All…")
                                 .font(.system(size: recentSize))
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)

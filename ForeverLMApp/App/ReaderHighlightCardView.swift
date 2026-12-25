@@ -119,7 +119,7 @@ struct ReaderHighlightCardView: View {
                 if let written = highlight.publicationUpdateAt {
                     Text("Checked \(written.formatted(.dateTime.month(.abbreviated).year()))")
                         .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
             .foregroundStyle(Color.accentColor)

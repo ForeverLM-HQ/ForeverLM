@@ -805,7 +805,7 @@ struct ReviewChatComposerBox: View {
                     .padding(.leading, ReviewChatComposerTextView.overlayTextLeadingInset)
                     .padding(.trailing, 4)
                     .padding(.top, 4)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(.edgeSlide(.bottom))
             }
             if !composer.referencedChats.isEmpty {
                 ReviewChatReferencedChats(chats: composer.referencedChats) { item in
@@ -814,7 +814,7 @@ struct ReviewChatComposerBox: View {
                 .padding(.leading, ReviewChatComposerTextView.overlayTextLeadingInset)
                 .padding(.trailing, 4)
                 .padding(.top, 4)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .transition(.edgeSlide(.bottom))
             }
             if !composer.referencedCards.isEmpty {
                 ReviewChatReferencedCards(cards: composer.referencedCards) { card in
@@ -823,7 +823,7 @@ struct ReviewChatComposerBox: View {
                 .padding(.leading, ReviewChatComposerTextView.overlayTextLeadingInset)
                 .padding(.trailing, 4)
                 .padding(.top, 4)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .transition(.edgeSlide(.bottom))
             }
             if !composer.pastedTexts.isEmpty {
                 ReviewChatPastedTexts(
@@ -842,14 +842,14 @@ struct ReviewChatComposerBox: View {
                 .padding(.leading, ReviewChatComposerTextView.overlayTextLeadingInset)
                 .padding(.trailing, 4)
                 .padding(.top, 4)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .transition(.edgeSlide(.bottom))
             }
             if let guessQuestion, skipGuess != nil {
                 ReviewChatGuessQuestion(question: guessQuestion)
                     .padding(.leading, ReviewChatComposerTextView.overlayTextLeadingInset)
                     .padding(.trailing, 4)
                     .padding(.top, 4)
-                    .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    .transition(.edgeSlide(.bottom))
             }
             HStack(alignment: .top, spacing: 6) {
                 if showsDeepResearchToken, skipGuess == nil {
@@ -917,7 +917,7 @@ struct ReviewChatComposerBox: View {
                     // that `zoomedSystemFont` returns: the hierarchical `.tertiary`
                     // style doesn't cross that modifier boundary and the
                     // placeholder rendered in the primary label color instead.
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .zoomedSystemFont(size: ChatMarkdownView.baseFontSize)
                     // Start just after the empty NSTextView's insertion caret,
                     // matching native composer placeholders instead of painting
@@ -1027,7 +1027,7 @@ struct ReviewChatComposerAnnotations: View {
                         .buttonStyle(.plain)
                         .padding(.trailing, 4)
                         .help("Send the message without the annotations")
-                        .accessibilityLabel("Remove annotations")
+                        .accessibilityLabel("Remove Annotations")
                         .accessibilityIdentifier("mac.chatComposerQuoteRemove")
                     }
                 }
@@ -1308,7 +1308,7 @@ private struct ReviewChatReferencedCardFace: View {
             if let source = card.sourceTitle, !source.isEmpty {
                 Text(source)
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
         }

@@ -926,7 +926,7 @@ private struct ReaderReferenceEntryView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     }
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.hoverWash(cornerRadius: 6, inset: -4))
                 .help("Open \(link.absoluteString)")

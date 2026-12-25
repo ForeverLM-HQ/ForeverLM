@@ -245,7 +245,7 @@ struct IdeasHomeView: View {
                         Spacer(minLength: 0)
                         Text(idea.createdAt.formatted(.dateTime.month(.abbreviated).day()))
                             .zoomedSystemFont(size: 11)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle())
                     .contextMenu {
@@ -319,7 +319,7 @@ struct IdeaRow: View {
             // its size, so the words never shift.
             Text(idea.createdAt.formatted(.dateTime.month(.abbreviated).day()))
                 .zoomedSystemFont(size: 11)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .opacity(isHovering ? 1 : 0)
         }
         .padding(StudioDesign.Spacing.large)
@@ -369,7 +369,7 @@ struct IdeaRow: View {
             )
             // A list of ideas in the Space holds it (`SpaceLists`).
             SpaceListMenu(recordID: idea.id, kind: .ideas)
-            Button("Make it a goal\u{2026}") { isMakingGoal = true }
+            Button("Make It a Goal\u{2026}") { isMakingGoal = true }
             if idea.isOpen {
                 Button("Find Directions") { vm.requestDirectionSearch(forIdea: idea) }
                 // Draw it as a visual explainer and put it on the Board
@@ -480,7 +480,7 @@ struct IdeaRow: View {
                         } label: {
                             Label(chips.isEmpty ? "Link research or a chat" : "Link", systemImage: "link")
                                 .zoomedSystemFont(size: 11)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.hoverWash)
                         .opacity(isHovering ? 1 : 0)
@@ -609,7 +609,7 @@ struct IdeaEditorSheet: View {
                     if notes.isEmpty {
                         Text("Notes")
                             .zoomedSystemFont(size: 13)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .padding(.horizontal, StudioDesign.Spacing.small + 5)
                             .padding(.vertical, StudioDesign.Spacing.small + 8)
                             .allowsHitTesting(false)
@@ -697,7 +697,7 @@ struct IdeaLinkedReferencesSection: View {
                     .textSelection(.disabled)
                 Text("\(blockCount)")
                     .zoomedSystemFont(size: 12)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
             }
             .padding(.leading, Self.washInset)
@@ -741,7 +741,7 @@ struct IdeaLinkedReferencesSection: View {
                         if !block.breadcrumbs.isEmpty {
                             Text(block.breadcrumbs.joined(separator: " \u{203A} "))
                                 .zoomedSystemFont(size: 10.5)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(.head)
                         }

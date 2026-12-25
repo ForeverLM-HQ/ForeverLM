@@ -413,7 +413,7 @@ struct ActivityHistoryListView: View {
                 Text(loadError)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-                Button("Try again") { Task { await load() } }
+                Button("Try Again") { Task { await load() } }
                     .buttonStyle(.bordered)
             }
             .padding(.leading, 4)
@@ -449,7 +449,7 @@ struct ActivityHistoryListView: View {
     }
 
     private var showEarlierButton: some View {
-        Button("Show earlier") {
+        Button("Show Earlier") {
             daysBack += Self.pageDays
             Task { await load() }
         }
@@ -546,7 +546,7 @@ private struct HistoryDaySection: View {
                 if day.loggedMinutes > 0 {
                     Text("· \(DayActivityText.durationText(day.loggedMinutes)) on the clock")
                         .font(.system(size: 12))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .textSelection(.disabled)
                         .help(Self.clockExplanation)
                 }
@@ -683,7 +683,7 @@ private struct HistoryBlockRow: View {
                 if let subtitle, !compact {
                     Text(subtitle)
                         .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }

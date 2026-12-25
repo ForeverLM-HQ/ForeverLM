@@ -626,8 +626,10 @@ struct ReaderClipPill: View {
                 .help("Keep this clip; it waits in the Canvas's Library (Return)")
             Button(action: copy) { Image(systemName: "doc.on.doc") }
                 .help("Copy the picture (⌘C)")
+                .accessibilityLabel("Copy Picture")
             Button(action: close) { Image(systemName: "xmark") }
                 .help("Clear the box (Esc)")
+                .accessibilityLabel("Clear Box")
         }
         .buttonStyle(.borderless)
         .controlSize(.small)
@@ -652,6 +654,7 @@ struct ReaderClipHint: View {
             Button(action: close) { Image(systemName: "xmark") }
                 .buttonStyle(.borderless)
                 .help("Stop clipping (Esc)")
+                .accessibilityLabel("Stop Clipping")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

@@ -144,7 +144,7 @@ private struct SlackPluginSettingsView: View {
                     if let message {
                         Text(message)
                             .font(.subheadline)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.errorText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -243,7 +243,7 @@ private struct SlackPluginSettingsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(error)
                             .font(.subheadline)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.errorText)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Try Again") {
                             Task { await loadPicker(teamID: teamID) }
@@ -508,7 +508,7 @@ private struct GatewayWorkspacesView: View {
             if let message {
                 Text(message)
                     .font(.subheadline)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -699,7 +699,7 @@ private struct GitHubPluginSettingsView: View {
                     if let account, account.reconnectRequired {
                         Text("GitHub no longer honours this connection. Reconnect on the GitHub page.")
                             .font(.subheadline)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.warningText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                     HStack(spacing: 12) {
@@ -729,7 +729,7 @@ private struct GitHubPluginSettingsView: View {
                     if let message {
                         Text(message)
                             .font(.subheadline)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.errorText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
                 }
@@ -867,7 +867,7 @@ private struct GitHubPluginSettingsView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(repositoriesError)
                             .font(.subheadline)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.errorText)
                             .fixedSize(horizontal: false, vertical: true)
                         Button("Try Again") {
                             Task { await loadRepositories() }
@@ -1072,7 +1072,7 @@ private struct UserPluginsSettingsDetailView: View {
                 if let errorMessage {
                     Text(errorMessage)
                         .font(.callout)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .textSelection(.enabled)
                 }
             }
@@ -1315,7 +1315,7 @@ private struct UserPluginSettingsRow: View {
                     .font(.body.weight(.medium))
                 Text(statusText)
                     .font(.caption)
-                    .foregroundStyle(plugin.needsAttention ? .orange : .secondary)
+                    .foregroundStyle(plugin.needsAttention ? .warningText : .secondary)
             }
             Spacer()
             if sourceCount > 0 {
@@ -1494,7 +1494,7 @@ private struct XPluginSettingsView: View {
                             .lineLimit(1)
                         Text(stateLine(account, needsReauth: needsReauth, isSyncing: isSyncing))
                             .font(.subheadline)
-                            .foregroundStyle(needsReauth ? Color.orange : Color.secondary)
+                            .foregroundStyle(needsReauth ? Color.warningText : Color.secondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 12)

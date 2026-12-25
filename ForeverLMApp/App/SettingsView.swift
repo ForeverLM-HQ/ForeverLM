@@ -454,6 +454,7 @@ private struct SettingsSidebar: View {
                 }
                 .buttonStyle(.hoverWash)
                 .help("Clear search")
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 8)
@@ -578,7 +579,7 @@ private struct SettingsSidebar: View {
                     if let appVersion {
                         Text(RunningBuildChannel.isBeta ? "Version \(appVersion) Beta" : "Version \(appVersion)")
                             .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                     }
                 }
                 .lineLimit(1)
@@ -1090,7 +1091,7 @@ private struct SourcesSettingsDetailView: View {
 
                     Text(zoomFolderStatus)
                         .font(.caption)
-                        .foregroundStyle(zoomFolderIsEmpty ? .orange : .secondary)
+                        .foregroundStyle(zoomFolderIsEmpty ? .warningText : .secondary)
 
                     // Every recording only Zoom can convert, the ignored ones
                     // too, so an Ignore made on the Meetings tab can be undone.
@@ -1316,7 +1317,7 @@ private struct BillingSettingsDetailView: View {
                 if let message = account.errorMessage {
                     Label(message, systemImage: "exclamationmark.circle.fill")
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
                 }

@@ -569,6 +569,7 @@ struct MobileCompactPlaybackBar: View {
 struct MobileFullScreenPlaybackView: View {
     @EnvironmentObject private var vm: MobileAudioReviewViewModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let item: MobileAudioItem
     @State private var scrubbedFraction: Double?
@@ -741,7 +742,7 @@ struct MobileFullScreenPlaybackView: View {
         Image(systemName: "waveform")
             .font(.system(size: 76, weight: .medium))
             .foregroundStyle(.white)
-            .symbolEffect(.variableColor.iterative, isActive: vm.isPlaying)
+            .symbolEffect(.variableColor.iterative, isActive: vm.isPlaying && !reduceMotion)
     }
 
     private var playbackProgress: some View {
@@ -1447,9 +1448,10 @@ private struct MobilePaperThumbnail: View {
                 .font(.system(size: 13, weight: .medium))
 
             Text(yearLabel)
-                .font(.system(size: 8, weight: .semibold))
+                .font(.system(size: 11, weight: .semibold))
                 .monospacedDigit()
                 .lineLimit(1)
+                .minimumScaleFactor(0.8)
         }
         .foregroundStyle(tint)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

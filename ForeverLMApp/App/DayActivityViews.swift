@@ -201,7 +201,7 @@ struct ActivityLogPane: View {
             }
             .studioCenterTabCloseChrome(for: .activityLog)
             .alert(
-                "Activity",
+                "Couldn\u{2019}t Finish That",
                 isPresented: Binding(
                     get: { actionErrorMessage != nil },
                     set: { if !$0 { actionErrorMessage = nil } }

@@ -32,7 +32,7 @@ struct ScheduledTasksReaderPane: View {
                 }
             }
             .alert(
-                "Scheduled task",
+                "Couldn\u{2019}t Update the Task",
                 isPresented: Binding(
                     get: { actionErrorMessage != nil },
                     set: { if !$0 { actionErrorMessage = nil } }
@@ -70,6 +70,7 @@ struct ScheduledTasksReaderPane: View {
             }
             .buttonStyle(.hoverWash)
             .help("New task in Chat")
+            .accessibilityLabel("New task in Chat")
             .accessibilityIdentifier("studio.tasks.new")
 
             Menu {
@@ -283,12 +284,12 @@ private struct ScheduledTaskRow: View {
                 if task.isEnabled, latest.isAwaitingRetry, let retryAt = latest.retryAt {
                     Text("Retrying at \(Self.clock.string(from: retryAt))")
                         .zoomedSystemFont(size: 10, weight: .medium)
-                        .foregroundStyle(Color.orange)
+                        .foregroundStyle(.warningText)
                         .monospacedDigit()
                 } else {
                     Text(latest.status.displayName)
                         .zoomedSystemFont(size: 10, weight: .medium)
-                        .foregroundStyle(latest.status == .failed ? Color.red : Color.secondary)
+                        .foregroundStyle(latest.status == .failed ? Color.errorText : Color.secondary)
                 }
             }
 
@@ -335,7 +336,7 @@ private struct ScheduledTaskRow: View {
                             .monospacedDigit()
                         Text(run.status.displayName)
                             .zoomedSystemFont(size: 11, weight: .medium)
-                            .foregroundStyle(run.status == .failed ? Color.red : Color.secondary)
+                            .foregroundStyle(run.status == .failed ? Color.errorText : Color.secondary)
                         if let tries = tryDetail(run) {
                             Text(tries)
                                 .zoomedSystemFont(size: 11)
@@ -356,7 +357,7 @@ private struct ScheduledTaskRow: View {
                         }
                         Spacer(minLength: 4)
                         if let sessionID = run.sessionID {
-                            Button("Open chat") { onOpenChat(sessionID) }
+                            Button("Open Chat") { onOpenChat(sessionID) }
                                 .buttonStyle(.hoverWash(tint: Color(nsColor: .linkColor)))
                                 .zoomedSystemFont(size: 11)
                                 .opensInOtherWindow(.chat(sessionID))
@@ -453,7 +454,7 @@ private struct ScheduledTaskEditor: View {
             if let errorMessage {
                 Text(errorMessage)
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
             }
 
             HStack {
@@ -613,6 +614,7 @@ private struct AttachedSourceChips: View {
                     }
                     .buttonStyle(.hoverWash(inset: -3))
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel("Remove \(title)")
                 }
                 .padding(.horizontal, 8)
                 .padding(.vertical, 3)

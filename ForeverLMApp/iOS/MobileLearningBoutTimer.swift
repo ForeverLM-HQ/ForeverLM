@@ -197,7 +197,7 @@ struct MobileLearningBoutCard: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(2)
             if phase == .resting {
-                Button("Back to work") {
+                Button("Back to Work") {
                     Task { await timer.endBreak() }
                 }
                 .buttonStyle(.borderedProminent)

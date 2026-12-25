@@ -551,7 +551,7 @@ struct MobileQueuedChatBubble: View {
             VStack(alignment: .trailing, spacing: 3) {
                 Text("Queued")
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 Text(message.text.isEmpty ? "Explain this passage" : message.text)
                     .padding(.horizontal, MobileDesign.Spacing.medium)
                     .padding(.vertical, MobileDesign.Spacing.small)
@@ -1093,7 +1093,7 @@ struct MobileProfScreen: View {
             if let error = chat.errorMessage {
                 Text(error)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("prof.error")
             }

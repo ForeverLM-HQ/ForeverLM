@@ -206,7 +206,7 @@ private struct KnowledgeMapReviewCard: View {
             if let error = session.saveError {
                 Label(error, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     .fixedSize(horizontal: false, vertical: true)
                     .textSelection(.disabled)
             }
@@ -299,7 +299,7 @@ private struct KnowledgeMapReviewCard: View {
                 } else if let attempt = sitting.attempt {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("YOUR ANSWER")
-                            .font(.system(size: 9.5, weight: .semibold))
+                            .font(.system(size: 10, weight: .semibold))
                             .tracking(0.5)
                             .foregroundStyle(.secondary)
                             .textSelection(.disabled)
@@ -439,7 +439,7 @@ private struct KnowledgeMapReviewCard: View {
 
     private func tag(_ text: String, tint: Color, help: String) -> some View {
         Text(text)
-            .font(.system(size: 9.5, weight: .semibold))
+            .font(.system(size: 10, weight: .semibold))
             .tracking(0.5)
             .foregroundStyle(tint)
             .padding(.horizontal, 6)

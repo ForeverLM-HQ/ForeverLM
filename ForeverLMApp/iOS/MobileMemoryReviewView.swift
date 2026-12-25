@@ -95,7 +95,7 @@ struct MobileMemoryReviewView: View {
                     if let errorMessage = viewModel.errorMessage {
                         Text(errorMessage)
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.errorText)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .accessibilityIdentifier("memory.error")
                     }
@@ -281,7 +281,7 @@ struct MobileMemoryReviewView: View {
                         if let ordinal {
                             Text("\(ordinal.0) / \(ordinal.1)")
                                 .font(.caption.monospacedDigit())
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                                 .textSelection(.disabled)
                                 .accessibilityLabel("Card \(ordinal.0) of \(ordinal.1)")
                         }
@@ -307,7 +307,7 @@ struct MobileMemoryReviewView: View {
                         if let errorMessage = viewModel.errorMessage {
                             Text(errorMessage)
                                 .font(.footnote)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(.errorText)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .accessibilityIdentifier("memory.error")
                         }
@@ -347,7 +347,7 @@ struct MobileMemoryReviewView: View {
             Button {
                 withAnimation { selectedCard = MemoryReviewCardDealing.step(selectedCard, by: -1, count: count) }
             } label: {
-                Label("Previous card", systemImage: "chevron.left")
+                Label("Previous Card", systemImage: "chevron.left")
                     .labelStyle(.iconOnly)
                     .font(.title3.weight(.semibold))
                     .frame(
@@ -365,7 +365,7 @@ struct MobileMemoryReviewView: View {
                 Button {
                     withAnimation { selectedCard = nil }
                 } label: {
-                    Label("Current card", systemImage: "arrow.uturn.forward")
+                    Label("Current Card", systemImage: "arrow.uturn.forward")
                         .font(.subheadline.weight(.semibold))
                         .frame(minHeight: MobileDesign.Metrics.minimumTouchTarget)
                         .contentShape(Rectangle())
@@ -378,7 +378,7 @@ struct MobileMemoryReviewView: View {
             Button {
                 withAnimation { selectedCard = MemoryReviewCardDealing.step(selectedCard, by: 1, count: count) }
             } label: {
-                Label("Next card", systemImage: "chevron.right")
+                Label("Next Card", systemImage: "chevron.right")
                     .labelStyle(.iconOnly)
                     .font(.title3.weight(.semibold))
                     .frame(

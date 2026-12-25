@@ -99,6 +99,7 @@ struct MeetingArtifactRow: View {
                 }
                 .buttonStyle(.hoverWash(inset: -3))
                 .help(externalHelp(for: external))
+                .accessibilityLabel(externalHelp(for: external))
             }
         }
         .onHover { isHovering = $0 }

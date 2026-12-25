@@ -863,7 +863,7 @@ struct BackgroundWorkList: View {
                     if let spend = item.spend { Text("· \(spend)") }
                 }
                 .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 HStack(spacing: 12) {
                     if !item.sources.isEmpty {
                         Button(expanded.contains(item.id) ? "Hide Sources" : "Show Sources") {

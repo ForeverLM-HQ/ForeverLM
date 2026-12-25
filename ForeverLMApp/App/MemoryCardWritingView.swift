@@ -29,7 +29,7 @@ struct MemoryCardWritingView: View {
                 if let problem {
                     Label(problem, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.warningText)
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.disabled)
                         .padding(.top, 14)
@@ -134,7 +134,7 @@ struct MemoryCardWritingView: View {
             if input.passage.isEmpty {
                 Text("Select the passage it stands on in the source")
                     .font(.callout)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             } else {
                 Text("\u{201C}\(input.passage)\u{201D}")
                     .font(.callout.italic())

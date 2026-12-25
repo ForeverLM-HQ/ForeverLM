@@ -73,7 +73,7 @@ struct SourceCardsTrailer: View {
             } label: {
                 Text(label)
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .lineLimit(1)
                     .padding(.horizontal, 4)
@@ -155,7 +155,7 @@ private struct SourceCardsPopover: View {
                     heading("To Follow Up")
                     Text("Highlights you flagged to follow up while reading.")
                         .zoomedSystemFont(size: 11.5)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .padding(.horizontal, 14)
                         .padding(.bottom, 4)
                     ForEach(marks) { mark in
@@ -266,7 +266,7 @@ private struct LibraryFollowUpRow: View {
                         }
                         Text(detail)
                             .zoomedSystemFont(size: 11.5, weight: .regular)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

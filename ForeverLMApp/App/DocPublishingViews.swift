@@ -130,7 +130,7 @@ struct PublishDocSheet: View {
                             ? "Type a new address to move the page; leave it as it is to keep the current one."
                             : "Leave it empty for a random twelve-character address, or choose your own words. An address in use by another page is refused.")
                     .font(.system(size: 11))
-                    .foregroundStyle(addressIsInvalid ? .red : .secondary)
+                    .foregroundStyle(addressIsInvalid ? .errorText : .secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Toggle("Share with specific people only", isOn: $restrictsReaders)
                     .font(.system(size: 12))
@@ -149,7 +149,7 @@ struct PublishDocSheet: View {
                            ? "This page is still guarded by its old password\(existing?.password.map { " (\($0))" } ?? ""). Listing readers replaces it; turning the switch off opens the page to anyone with the link."
                          : "Each reader enters their address on the page and follows the link that is emailed to them; the page then remembers them for thirty days. Removing an address shuts them out at once.")
                         .font(.system(size: 11))
-                        .foregroundStyle(readersAreInvalid ? .red : .secondary)
+                        .foregroundStyle(readersAreInvalid ? .errorText : .secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 if !isSignedIn {
@@ -171,7 +171,7 @@ struct PublishDocSheet: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(.system(size: 11))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             HStack {

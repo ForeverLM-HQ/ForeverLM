@@ -128,7 +128,7 @@ struct BackgroundModelsPane: View {
         // A refused pick is said where the learner is looking: the row they
         // pressed may be far down the maker's list.
         .alert(
-            "Not selected",
+            "Can\u{2019}t Use This Model",
             isPresented: Binding(
                 get: { pickRefusal != nil },
                 set: { if !$0 { pickRefusal = nil } }
@@ -485,12 +485,12 @@ struct BackgroundModelsPane: View {
                         systemImage: "exclamationmark.triangle.fill"
                     )
                     .font(.caption)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     .fixedSize(horizontal: false, vertical: true)
                 } else {
                     Text("Pick a model below to run this task on it instead.")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             } else {
                 HStack(spacing: 8) {
@@ -498,7 +498,7 @@ struct BackgroundModelsPane: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Button("Follow Background again") {
+                    Button("Follow Background Again") {
                         snapshot?.route = nil
                         Task {
                             await Task.detached(priority: .userInitiated) {
@@ -513,7 +513,7 @@ struct BackgroundModelsPane: View {
                 if task.sourceType == .meeting, let route, MeetingModels.isFree(route) {
                     Label(MeetingModels.privacyReason, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.warningText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -529,7 +529,7 @@ struct BackgroundModelsPane: View {
                 systemImage: "exclamationmark.triangle.fill"
             )
             .font(.caption)
-            .foregroundStyle(.orange)
+            .foregroundStyle(.warningText)
             .fixedSize(horizontal: false, vertical: true)
         }
         if let failure = snapshot?.routeQualificationFailure, let route {
@@ -538,7 +538,7 @@ struct BackgroundModelsPane: View {
                 systemImage: "exclamationmark.triangle.fill"
             )
             .font(.caption)
-            .foregroundStyle(.orange)
+            .foregroundStyle(.warningText)
             .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -666,7 +666,7 @@ struct BackgroundModelsPane: View {
                 ? "None. Right-click a model and choose Use as Backup: when \(chosen) is busy, fails or sends back nothing usable, the work moves to it. Up to \(AIBackupModels.limit), tried in order."
                 : "When \(chosen) is busy, fails or sends back nothing usable, the work moves to \(backups.count == 1 ? "this model" : "these, in order"). A backup is billed at its own price. Right-click a model to add or remove one.")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .contain)
@@ -773,7 +773,7 @@ struct BackgroundTasksList: View {
                     if row.isWaiting {
                         Label("Waiting for a paid model", systemImage: "exclamationmark.triangle.fill")
                             .font(.caption)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.warningText)
                     } else {
                         Text(row.isOwn ? row.modelName : "Background · \(row.modelName)")
                             .font(.caption)

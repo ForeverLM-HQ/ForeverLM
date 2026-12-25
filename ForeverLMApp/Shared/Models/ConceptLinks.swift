@@ -659,8 +659,8 @@ struct ConceptCardCaption: Equatable, Sendable {
     var html: String {
         var head = ""
         if let place {
-            head += Self.step("\u{2039}", to: place.previousID, label: "Previous card")
-            head += Self.step("\u{203A}", to: place.nextID, label: "Next card")
+            head += Self.step("\u{2039}", to: place.previousID, label: "Previous Card")
+            head += Self.step("\u{203A}", to: place.nextID, label: "Next Card")
             head += "<span class=\"p\">\(place.number) of \(place.count)</span>"
             head += "<span class=\"g\">\(Self.escaped(place.name))</span>"
         } else {

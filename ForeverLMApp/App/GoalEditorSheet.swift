@@ -240,7 +240,7 @@ struct GoalEditorSheet: View {
             Button {
                 leave { vm.requestGoalChat(goal) }
             } label: {
-                Label("Chat about it", systemImage: "bubble.left.and.text.bubble.right")
+                Label("Chat About It", systemImage: "bubble.left.and.text.bubble.right")
             }
             .buttonStyle(.borderedProminent)
             .help(goal.approvedSourceIDs.isEmpty
@@ -258,7 +258,7 @@ struct GoalEditorSheet: View {
                 }
             } label: {
                 // A chromeless label reads as disabled only by its colour.
-                Label("Quiz me on it", systemImage: "questionmark.bubble")
+                Label("Quiz Me on It", systemImage: "questionmark.bubble")
                     .foregroundStyle(goal.approvedSourceIDs.isEmpty ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.secondary))
             }
             .buttonStyle(.hoverWash)
@@ -274,7 +274,7 @@ struct GoalEditorSheet: View {
             Button {
                 leave { vm.requestDirectionSearch(forGoal: goal) }
             } label: {
-                Label("Find directions", systemImage: "signpost.right")
+                Label("Find Directions", systemImage: "signpost.right")
                     .foregroundStyle(.secondary)
             }
             .buttonStyle(.hoverWash)
@@ -310,7 +310,7 @@ struct GoalEditorSheet: View {
             if !deadlineIsSaveable {
                 Text("\(deadlineDetail) — a deadline is a day still to come.")
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(Color.orange)
+                    .foregroundStyle(.warningText)
                     .accessibilityIdentifier("studio.goals.editor.deadlineDetail")
             }
         }
@@ -453,7 +453,7 @@ struct GoalEditorSheet: View {
             Spacer(minLength: StudioDesign.Spacing.medium)
             Menu {
                 if isOpen {
-                    Button("Mark done") { finish(with: .done) }
+                    Button("Mark Done") { finish(with: .done) }
                         .accessibilityIdentifier("studio.goals.editor.done")
                     Button("Archive") { finish(with: .archived) }
                         .accessibilityIdentifier("studio.goals.editor.archive")

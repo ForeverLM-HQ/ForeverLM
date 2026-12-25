@@ -101,7 +101,7 @@ struct AppleAccountWall: View {
                     // one build_dev.sh installed usually exists a click away. Opening it
                     // here beats reading the path out of the message and typing it.
                     if let signedBuild = AppleSignInSupport.handoffDevelopmentBuildURL {
-                        Button("Open the signed Dev build") {
+                        Button("Open the Signed Dev Build") {
                             openSignedDevelopmentBuild(at: signedBuild)
                         }
                         .controlSize(.large)
@@ -110,7 +110,7 @@ struct AppleAccountWall: View {
                     if let message = account.errorMessage ?? AppleSignInSupport.preflightMessage {
                         Label(message, systemImage: "exclamationmark.triangle.fill")
                             .font(.footnote)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.errorText)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.horizontal, 12)
@@ -229,7 +229,7 @@ struct AppLockWall: View {
             if let message = account.errorMessage ?? account.balanceErrorMessage {
                 Label(message, systemImage: "exclamationmark.triangle.fill")
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 

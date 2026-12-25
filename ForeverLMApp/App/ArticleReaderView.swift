@@ -447,6 +447,7 @@ struct ArticleReaderZoomControls: View {
         .keyboardShortcut("-", modifiers: .control)
         .disabled(zoomScale <= ArticleReaderZoom.minScale)
         .help("Zoom out — currently \(Int((zoomScale * 100).rounded()))% (Control-minus)")
+        .accessibilityLabel("Zoom Out")
 
         Button {
             zoomIn()
@@ -457,6 +458,7 @@ struct ArticleReaderZoomControls: View {
         .keyboardShortcut("+", modifiers: .control)
         .disabled(zoomScale >= ArticleReaderZoom.maxScale)
         .help("Zoom in — currently \(Int((zoomScale * 100).rounded()))% (Control-plus)")
+        .accessibilityLabel("Zoom In")
 
         if zoomScale != ArticleReaderZoom.defaultScale {
             Button {
@@ -467,6 +469,7 @@ struct ArticleReaderZoomControls: View {
             .buttonStyle(.hoverWash(inset: -3))
             .keyboardShortcut("0", modifiers: .control)
             .help("Reset article zoom (Control-0)")
+            .accessibilityLabel("Reset Zoom")
         }
     }
 }
@@ -709,7 +712,7 @@ struct ArticleReaderView: View {
                         action: { articleReturn.returnToArticle() }
                     )
                     .padding(.bottom, 16)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+                    .transition(.edgeSlide(.bottom))
                 }
             }
             .overlay(alignment: .bottomLeading) {
@@ -780,7 +783,7 @@ struct ArticleReaderView: View {
         .onDisappear {
             vm.clearActiveReaderSelection(forSourceID: article.id)
         }
-        .alert("Text to Speech Error", isPresented: Binding(
+        .alert("Couldn\u{2019}t Read This Aloud", isPresented: Binding(
             get: { speech.errorMessage != nil },
             set: { isPresented in
                 if !isPresented {
@@ -845,6 +848,7 @@ struct ArticleReaderView: View {
             }
             .buttonStyle(.hoverWash(inset: -3))
             .help("Find in reader")
+            .accessibilityLabel("Find in reader")
 
             zoomControls
 
@@ -882,6 +886,7 @@ struct ArticleReaderView: View {
             }
             .buttonStyle(.hoverWash(inset: -3))
             .help("Open in browser")
+            .accessibilityLabel("Open in browser")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)

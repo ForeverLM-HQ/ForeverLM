@@ -240,7 +240,7 @@ struct MemoryCardEditorField: View {
             if text.isEmpty {
                 Text(prompt)
                     .font(font)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .padding(.leading, 5)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)

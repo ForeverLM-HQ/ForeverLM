@@ -138,11 +138,11 @@ struct GoogleDriveConnectionSettingsView: View {
         if !GoogleDriveService.shared.canConnect {
             Text("This build of ForeverLM has no Google Drive OAuth client configured.")
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(.errorText)
         } else if isSignedIn && !hasFolderReadAccess {
             Text("Reconnect to let ForeverLM read the files inside meeting folders.")
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.warningText)
         } else if let statusMessage {
             Text(statusMessage)
                 .font(.caption)
@@ -176,7 +176,7 @@ struct GoogleDriveConnectionSettingsView: View {
                     if !hasFolderReadAccess {
                         Label("Reconnect", systemImage: "exclamationmark.circle.fill")
                             .font(.caption.weight(.medium))
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.warningText)
                     }
                     Button("Disconnect", role: .destructive) {
                         disconnect(accountID: account.id)
@@ -449,7 +449,7 @@ struct AppleCalendarConnectionSettingsView: View {
                 if let statusMessage {
                     Text(statusMessage)
                         .font(.caption)
-                        .foregroundStyle(isBlockedBySystem ? .red : .secondary)
+                        .foregroundStyle(isBlockedBySystem ? .errorText : .secondary)
                         .textSelection(.enabled)
                 }
             }
@@ -743,6 +743,7 @@ private struct CalendarGroupsSettingsSection: View {
             }
             .buttonStyle(.borderless)
             .help("Remove the group. Its calendar and events stay.")
+            .accessibilityLabel("Remove Group")
         }
         .onChange(of: group.wrappedValue.name) { _, _ in saveSoon() }
         .onChange(of: group.wrappedValue.keywords) { _, _ in saveSoon() }
@@ -1028,7 +1029,7 @@ struct YouTubeConnectionSettingsView: View {
                         } label: {
                             Label("Reconnect", systemImage: "exclamationmark.circle.fill")
                                 .font(.caption.weight(.medium))
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(.warningText)
                         }
                         .buttonStyle(.hoverWash)
                         .disabled(isConnecting || !canConnect)
@@ -1150,7 +1151,7 @@ struct YouTubeConnectionSettingsView: View {
             if !canConnect {
                 Text("This build of ForeverLM has no YouTube OAuth client configured, so YouTube cannot be connected.")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
             } else if let statusMessage {
                 Text(statusMessage)

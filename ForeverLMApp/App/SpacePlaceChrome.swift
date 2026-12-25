@@ -136,6 +136,7 @@ struct SpaceSearchField: View {
                 }
                 .buttonStyle(.hoverWash(in: Circle(), inset: -3))
                 .help("Clear search")
+                .accessibilityLabel("Clear search")
             }
         }
         .padding(.horizontal, 12)
@@ -188,7 +189,7 @@ struct SpaceScopePill: View {
                 Text(title)
                 if let count, count > 0 {
                     Text("\(count)")
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .monospacedDigit()
                 }
             }

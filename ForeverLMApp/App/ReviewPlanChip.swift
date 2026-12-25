@@ -210,6 +210,7 @@ struct ReviewPlanPopover: View {
                 .buttonStyle(.hoverWash(inset: -3))
                 .fixedSize()
                 .help("More")
+                .accessibilityLabel("More Actions")
             }
             segmentBar
             Text(summaryLine)
@@ -263,7 +264,7 @@ struct ReviewPlanPopover: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Waiting for your answer")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                     Text(question)
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)
@@ -271,7 +272,7 @@ struct ReviewPlanPopover: View {
             }
             if plan.isOnDetour {
                 Button(action: onBackToPlan) {
-                    Label("Back to plan", systemImage: "arrow.uturn.backward")
+                    Label("Back to Plan", systemImage: "arrow.uturn.backward")
                         .font(.callout.weight(.medium))
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
@@ -413,7 +414,7 @@ struct ReviewPlanPopover: View {
             if !earlierTitles.isEmpty {
                 Text("Earlier plans: \(earlierTitles.joined(separator: " · "))")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, plan.parked.isEmpty ? 0 : 4)
             }
@@ -450,7 +451,7 @@ private struct ReviewPlanTopicHeader: View {
                 if !topic.points.isEmpty, topic.status != .done {
                     Text("\(topic.donePoints)/\(topic.points.count)")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .opacity(onGo != nil && isHovering ? 0 : 1)
                 }
                 if let onGo {
@@ -461,6 +462,7 @@ private struct ReviewPlanTopicHeader: View {
                     }
                     .buttonStyle(.hoverWash(in: Circle(), inset: -2))
                     .help("Go to this topic")
+                    .accessibilityLabel("Go to this topic")
                     .opacity(isHovering ? 1 : 0)
                     .allowsHitTesting(isHovering)
                 }
@@ -562,7 +564,7 @@ private struct ReviewPlanPointAnswer: View {
         } else if pictureMissing {
             Label("Picture unavailable", systemImage: "photo")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         } else {
             ProgressView()
                 .controlSize(.small)

@@ -107,7 +107,7 @@ struct DocSharePopover: View {
             if inviteIsInvalid {
                 Text("One of these is not an email address.")
                     .font(.system(size: 11))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
             }
             if !isSignedIn {
                 Text("Publishing is tied to your ForeverLM account. Sign in with Apple in Settings › Billing first.")
@@ -118,7 +118,7 @@ struct DocSharePopover: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(.system(size: 11))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Divider()
@@ -166,7 +166,7 @@ struct DocSharePopover: View {
                 // so there is one role and it is not a choice.
                 Text("Reader")
                     .font(.system(size: 12))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 10)
             .frame(height: 30)
@@ -367,7 +367,7 @@ struct DocSharePopover: View {
         case .author:
             Text("Author")
                 .font(.system(size: 12))
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
     }
 

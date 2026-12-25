@@ -169,7 +169,7 @@ struct MemoryCardSessionView: View {
                 if let error = session.saveError {
                     Label(error, systemImage: "exclamationmark.triangle.fill")
                         .font(.caption)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(.warningText)
                         .textSelection(.disabled)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("memory.cards.saveError")
@@ -294,7 +294,7 @@ struct MemoryCardSessionView: View {
                 if card.isFirstVariedServe, !sitting.isRepeat {
                     Text("Worded differently on purpose — same answer.")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .textSelection(.disabled)
                         .padding(.top, 10)
                 }
@@ -642,7 +642,7 @@ struct MemoryCardSessionView: View {
                 .disabled(session.isKeepingDraft)
                 Text("Answering keeps this card.")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
             }
         }
@@ -922,7 +922,7 @@ struct MemoryCardAttemptBox: View {
         .overlay(alignment: .topLeading) {
             if text.isEmpty {
                 Text("Type or dictate your answer")
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .padding(.leading, ReviewChatComposerTextView.overlayTextLeadingInset)
                     .padding(.top, isCompact ? 6 : 7)
                     .allowsHitTesting(false)
@@ -970,7 +970,7 @@ struct MemoryCardAttemptBox: View {
             if let failure = dictation.errorMessage {
                 Text(failure)
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .lineLimit(2)
                     .allowsHitTesting(false)
             }

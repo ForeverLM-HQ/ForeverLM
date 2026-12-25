@@ -152,7 +152,7 @@ extension StudioSidebar {
                                 if itemCount == 0 {
                                     Text("Drag sources here")
                                         .font(.caption)
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(.secondary)
                                         .frame(maxWidth: .infinity, alignment: .center)
                                         .padding(.vertical, 8)
                                 }
@@ -238,7 +238,7 @@ extension StudioSidebar {
                                 if !paperBatchProgressCaption.isEmpty {
                                     Text(paperBatchProgressCaption)
                                         .font(.caption2)
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                         .truncationMode(.tail)
                                 }

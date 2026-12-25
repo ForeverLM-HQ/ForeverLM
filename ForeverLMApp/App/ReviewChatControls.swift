@@ -684,7 +684,7 @@ private struct ReviewChatVideoMomentButton: View {
                         .foregroundStyle(.secondary)
                     Text(moment.title.isEmpty ? "Video" : moment.title)
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .frame(maxWidth: 220, alignment: .leading)

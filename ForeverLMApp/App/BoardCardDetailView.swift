@@ -127,6 +127,7 @@ struct BoardCardDetailView: View {
             } label: {
                 Image(systemName: "ellipsis")
             }
+            .accessibilityLabel("Card Actions")
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
@@ -144,6 +145,7 @@ struct BoardCardDetailView: View {
             .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
             .keyboardShortcut(.cancelAction)
             .help("Close")
+            .accessibilityLabel("Close")
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
@@ -272,7 +274,7 @@ struct BoardCardDetailView: View {
             if targets.isEmpty {
                 Text("No chats, Pages or sources linked")
                     .zoomedSystemFont(size: 12.5)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(targets, id: \.self) { target in
@@ -349,7 +351,7 @@ struct BoardCardDetailView: View {
             } else if sessions.isEmpty, sessionsRead, !planning {
                 Text("No sessions yet. A block on your calendar whose notes link this card counts here.")
                     .zoomedSystemFont(size: 12.5)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             } else {
                 VStack(alignment: .leading, spacing: 2) {
@@ -361,7 +363,7 @@ struct BoardCardDetailView: View {
             if let sessionError {
                 Text(sessionError)
                     .zoomedSystemFont(size: 11.5)
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(.errorText)
                     .textSelection(.enabled)
             }
         }

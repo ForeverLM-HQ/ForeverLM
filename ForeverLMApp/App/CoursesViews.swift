@@ -491,7 +491,7 @@ private struct CoursePageHeader: View {
                     } else if !counted.isEmpty {
                         Label("Finished", systemImage: "checkmark.circle.fill")
                             .zoomedSystemFont(size: 13, weight: .medium)
-                            .foregroundStyle(.green)
+                            .foregroundStyle(.successText)
                     }
                     Spacer(minLength: 0)
                     Menu {
@@ -506,6 +506,7 @@ private struct CoursePageHeader: View {
                     .fixedSize()
                     .hoverHighlight(cornerRadius: 6, inset: 0, opacity: 0.10)
                     .help("Course actions")
+                    .accessibilityLabel("Course actions")
                     .accessibilityIdentifier("studio.courses.menu")
                 }
             }
@@ -593,7 +594,7 @@ private struct CourseUnitCard: View {
                     Text("\(finished) of \(counted.count)")
                         .zoomedSystemFont(size: 11)
                         .monospacedDigit()
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .opacity(isHovering ? 1 : 0)
                 }
             }
@@ -618,7 +619,7 @@ private struct CourseUnitCard: View {
             if unit.entries.isEmpty {
                 Text("Nothing filed under this lecture yet.")
                     .zoomedSystemFont(size: 12)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .padding(.horizontal, StudioDesign.Spacing.small)
             }
         }

@@ -129,7 +129,7 @@ private struct LiveMeetingPaneContent: View {
             if let problem = controller.problem {
                 Text(problem)
                     .zoomedSystemFont(size: 12)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: 360)
                     .textSelection(.disabled)
@@ -195,7 +195,7 @@ private struct LiveMeetingPaneContent: View {
             if let problem = controller.problem {
                 Text(problem)
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .textSelection(.disabled)
@@ -223,7 +223,7 @@ private struct LiveMeetingPaneContent: View {
                         if let words = controller.hearing[voice] {
                             Text("\(voice.speakerName): \(words)")
                                 .zoomedSystemFont(size: 13)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                     }
@@ -275,7 +275,7 @@ private struct LiveMeetingLineRow: View {
                 Text(LiveMeetingTranscriptRules.wallClock(startedAt.addingTimeInterval(line.start)))
                     .zoomedSystemFont(size: 11)
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
             }
             (Text("\(line.voice.speakerName)  ").bold() + Text(line.text))

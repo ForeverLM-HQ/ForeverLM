@@ -55,7 +55,7 @@ extension SpaceCanvasMenuItems {
     /// Version's, as the View menu's item says.
     @ViewBuilder
     fileprivate var canvasExportItems: some View {
-        Menu("Export as Image…", systemImage: "photo") {
+        Menu("Export as Image", systemImage: "photo") {
             ForEach(CanvasExport.scales, id: \.self) { scale in
                 Button(CanvasExport.scaleLabel(scale)) {
                     vm.exportCanvasImage(canvasID: canvas.id, scale: scale)

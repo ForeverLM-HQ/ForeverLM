@@ -379,7 +379,7 @@ struct NotebookMergeSheet: View {
                 Spacer(minLength: 0)
                 Button("Cancel", role: .cancel) { dismiss() }
                     .keyboardShortcut(.cancelAction)
-                Button("Merge notebooks", action: merge)
+                Button("Merge Notebooks", action: merge)
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(survivorID == nil || isMerging)

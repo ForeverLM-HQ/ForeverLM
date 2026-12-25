@@ -238,7 +238,7 @@ struct WelcomeStory: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(moment.kind.uppercased())
-                    .font(.system(size: 8.5, weight: .bold))
+                    .font(.system(size: 10, weight: .bold))
                     .kerning(0.4)
                     .foregroundStyle(.secondary)
                 ZStack(alignment: .topLeading) {
@@ -363,7 +363,7 @@ struct WelcomeStory: View {
                 .multilineTextAlignment(.center)
                 .accessibilityIdentifier("welcome.price")
             Button(action: replay) {
-                Label("Watch the story again", systemImage: "arrow.counterclockwise")
+                Label("Watch the Story Again", systemImage: "arrow.counterclockwise")
             }
             .buttonStyle(.hoverWash)
             .foregroundStyle(.secondary)

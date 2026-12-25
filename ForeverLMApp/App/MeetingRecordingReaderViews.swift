@@ -472,6 +472,7 @@ struct MeetingRecordingReaderView: View {
         }
         .buttonStyle(.hoverWash(inset: -3))
         .help("Open in Google Drive")
+        .accessibilityLabel("Open in Google Drive")
         .padding(8)
     }
 
@@ -495,6 +496,7 @@ struct MeetingRecordingReaderView: View {
             }
             .buttonStyle(.hoverWash(inset: -3))
             .help("Could not download: \(offlineError). Click to try again.")
+            .accessibilityLabel("Download Failed. Try Again")
             .padding(8)
         } else if isAvailableOffline == true {
             Menu {
@@ -510,6 +512,7 @@ struct MeetingRecordingReaderView: View {
             .fixedSize()
             .hoverHighlight(inset: -3)
             .help("Available offline")
+            .accessibilityLabel("Available offline")
             .padding(8)
         } else if isAvailableOffline == false {
             Button {
@@ -520,6 +523,7 @@ struct MeetingRecordingReaderView: View {
             }
             .buttonStyle(.hoverWash(inset: -3))
             .help("Download for offline viewing")
+            .accessibilityLabel("Download for offline viewing")
             .padding(8)
         }
     }
@@ -678,7 +682,7 @@ struct MeetingRecordingReaderView: View {
                 if let error = article.errorMessage, !error.isEmpty {
                     Text(error)
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .padding(.horizontal)
                 }
@@ -689,7 +693,7 @@ struct MeetingRecordingReaderView: View {
                     Button {
                         Task { await getTranscript() }
                     } label: {
-                        Label("Get transcript", systemImage: "text.bubble")
+                        Label("Get Transcript", systemImage: "text.bubble")
                     }
                     .buttonStyle(.bordered)
                     .controlSize(.small)
@@ -700,7 +704,7 @@ struct MeetingRecordingReaderView: View {
                     // control that would only refuse.
                     Text("ForeverLM imports the transcript Google writes and doesn't make its own. Turn on \"Transcribe recordings Google didn't\" in Plugins › Google Drive to transcribe this recording.")
                         .font(.caption)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal)
@@ -723,7 +727,7 @@ struct MeetingRecordingReaderView: View {
         Button {
             withAnimation(.easeInOut(duration: 0.2)) { hidesTranscript = false }
         } label: {
-            Label("Show transcript", systemImage: "text.alignleft")
+            Label("Show Transcript", systemImage: "text.alignleft")
                 .font(.caption)
         }
         .buttonStyle(.bordered)
@@ -750,7 +754,7 @@ struct MeetingRecordingReaderView: View {
                     Button {
                         Task { await getTranscript() }
                     } label: {
-                        Label("Get transcript", systemImage: "text.bubble")
+                        Label("Get Transcript", systemImage: "text.bubble")
                             .font(.caption)
                     }
                     .buttonStyle(.bordered)
@@ -793,7 +797,7 @@ struct MeetingRecordingReaderView: View {
                         ProgressView()
                             .controlSize(.small)
                     } else {
-                        Label("Find mentioned papers", systemImage: "doc.text.magnifyingglass")
+                        Label("Find Mentioned Papers", systemImage: "doc.text.magnifyingglass")
                             .font(.caption)
                     }
                 }
@@ -869,7 +873,7 @@ struct MeetingRecordingReaderView: View {
                     ProgressView()
                         .controlSize(.small)
                 } else {
-                    Label("Read slides", systemImage: "rectangle.on.rectangle.angled")
+                    Label("Read Slides", systemImage: "rectangle.on.rectangle.angled")
                         .font(.caption)
                 }
             }
@@ -892,7 +896,7 @@ struct MeetingRecordingReaderView: View {
                     ProgressView()
                         .controlSize(.small)
                 } else {
-                    Label("Show slides", systemImage: "rectangle.on.rectangle.angled")
+                    Label("Show Slides", systemImage: "rectangle.on.rectangle.angled")
                         .font(.caption)
                 }
             }

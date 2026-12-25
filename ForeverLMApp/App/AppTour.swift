@@ -221,6 +221,7 @@ struct AppTourOverlay: View {
     var onEnd: () -> Void
 
     @State private var pulse = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let step = model.step {
@@ -245,6 +246,7 @@ struct AppTourOverlay: View {
                 .animation(.easeInOut(duration: 0.25), value: hole)
             }
             .onAppear {
+                guard !reduceMotion else { return }
                 withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { pulse = true }
             }
             .onDisappear { pulse = false }

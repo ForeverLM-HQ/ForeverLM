@@ -1025,6 +1025,7 @@ struct ArtifactEditor: View {
             .buttonStyle(.hoverWash(inset: -3))
             .foregroundStyle(.secondary)
             .help("Attach a source to this passage")
+            .accessibilityLabel("Attach a source to this passage")
         }
         .frame(height: 30)
         .padding(.horizontal, 14)
@@ -1772,9 +1773,9 @@ struct ArtifactEditor: View {
                     .zoomedSystemFont(size: 12, weight: .medium)
                     .lineLimit(1)
                 Spacer(minLength: 8)
-                Button("Use theirs") { resolveHeldRemoteVersion(keepMine: false) }
+                Button("Use Theirs") { resolveHeldRemoteVersion(keepMine: false) }
                     .buttonStyle(.hoverWash)
-                Button("Keep mine") { resolveHeldRemoteVersion(keepMine: true) }
+                Button("Keep Mine") { resolveHeldRemoteVersion(keepMine: true) }
                     .buttonStyle(.hoverWash)
             }
             .modifier(inset)
@@ -2199,8 +2200,8 @@ private struct ArtifactSelectionChatChip: View {
                     .zoomedSystemFont(size: 10)
                     .lineLimit(1)
                 Text(entry.link.createdAt, style: .relative)
-                    .zoomedSystemFont(size: 9)
-                    .foregroundStyle(.tertiary)
+                    .zoomedSystemFont(size: 10)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             .padding(.horizontal, 8)

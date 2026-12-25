@@ -336,6 +336,7 @@ struct WalkthroughCardDeck<Figure: View, Face: View, Chip: View>: View {
             .buttonStyle(.hoverWash(in: Circle(), inset: 0, opacity: 0.1))
             .disabled(!canGoBack)
             .help("Back")
+            .accessibilityLabel("Back")
             .accessibilityIdentifier("walkthrough.card.back")
             Button(action: next) {
                 HStack(spacing: 6) {
@@ -371,7 +372,7 @@ struct WalkthroughCardDeck<Figure: View, Face: View, Chip: View>: View {
             Text("\(cardOrdinal) / \(cardCount)")
                 .zoomedSystemFont(size: fillsPane ? 12 : 11, weight: .medium)
                 .monospacedDigit()
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .textSelection(.disabled)
                 .accessibilityLabel("Card \(cardOrdinal) of \(cardCount)")
                 .accessibilityIdentifier("walkthrough.card.ordinal")
@@ -417,6 +418,7 @@ struct WalkthroughCardDeck<Figure: View, Face: View, Chip: View>: View {
             .buttonStyle(.hoverWash)
             .disabled(!canGoBack)
             .help("Back")
+            .accessibilityLabel("Back")
             .accessibilityIdentifier("walkthrough.card.back")
             Button(action: next) {
                 Image(systemName: "chevron.right")
@@ -427,6 +429,7 @@ struct WalkthroughCardDeck<Figure: View, Face: View, Chip: View>: View {
             .buttonStyle(.hoverWash)
             .disabled(!canGoNext)
             .help(canGoNext ? "Next" : "The end of the walk")
+            .accessibilityLabel("Next")
             .accessibilityIdentifier("walkthrough.card.next")
             Button {
                 withAnimation(.easeOut(duration: 0.2)) { isFolded.toggle() }
@@ -438,6 +441,7 @@ struct WalkthroughCardDeck<Figure: View, Face: View, Chip: View>: View {
             }
             .buttonStyle(.hoverWash)
             .help(isFolded ? "Show the card" : "Fold the card to its title, to give its questions room")
+            .accessibilityLabel(isFolded ? "Show Card" : "Fold Card")
             .accessibilityIdentifier("walkthrough.card.fold")
         }
         .padding(.horizontal, 12)
@@ -609,7 +613,7 @@ struct WalkthroughRecallPrompt: View {
                         }
                         Spacer(minLength: 0)
                         Button(action: reveal) {
-                            Text("Show answer")
+                            Text("Show Answer")
                                 .zoomedSystemFont(size: 12)
                                 .foregroundStyle(.secondary)
                         }
@@ -626,9 +630,9 @@ struct WalkthroughRecallPrompt: View {
                     HStack(spacing: 10) {
                         Text(quiz.kind == .predict ? "Guess below, or" : "Answer below, or")
                             .zoomedSystemFont(size: 11)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                         Button(action: reveal) {
-                            Text("Show answer")
+                            Text("Show Answer")
                                 .zoomedSystemFont(size: 12, weight: .semibold)
                                 .padding(.horizontal, 10)
                                 .frame(height: 26)
@@ -676,12 +680,12 @@ struct WalkthroughRecallPrompt: View {
                             systemImage: recall == .remembered ? "checkmark.circle.fill" : (recall == .answered ? "text.bubble" : "arrow.counterclockwise.circle")
                         )
                             .zoomedSystemFont(size: 12, weight: .medium)
-                            .foregroundStyle(recall == .remembered ? AnyShapeStyle(Color.green) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(recall == .remembered ? AnyShapeStyle(Color.successText) : AnyShapeStyle(.secondary))
                         Spacer(minLength: 0)
                         if canGoNext {
                             Button(action: next) {
                                 HStack(spacing: 3) {
-                                    Text("Next card")
+                                    Text("Next Card")
                                     Image(systemName: "chevron.right")
                                 }
                                 .zoomedSystemFont(size: 12, weight: .semibold)
@@ -768,7 +772,7 @@ struct WalkthroughMoreChips: View {
                             Text("General knowledge")
                                 .zoomedSystemFont(size: 10, weight: .semibold)
                                 .textCase(.uppercase)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                                 .textSelection(.disabled)
                         }
                         Text(WalkthroughCardPoint.inline(chip.text))
@@ -867,7 +871,7 @@ private struct WalkthroughCitedWorkCard: View {
                     .zoomedSystemFont(size: 10, weight: .semibold)
                     .textCase(.uppercase)
                     .kerning(0.4)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
                 Text(shown.title)
                     .zoomedSystemFont(size: onStage ? 15 : 13, weight: .semibold)
@@ -911,7 +915,7 @@ private struct WalkthroughCitedWorkCard: View {
         if isHeld {
             Text("In library")
                 .zoomedSystemFont(size: 10)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .textSelection(.disabled)
         } else if let address = shown.address {
             Button {
@@ -1011,7 +1015,7 @@ struct WalkthroughRecapFace: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("You can now say")
                 .zoomedSystemFont(size: 11, weight: .semibold)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .textCase(.uppercase)
                 .textSelection(.disabled)
             Text(WalkthroughCardPoint.inline(claim))
@@ -1339,6 +1343,7 @@ struct WalkthroughPlaybackStrip: View {
             .buttonStyle(.hoverWash)
             .disabled(!canGoBack)
             .help("Back")
+            .accessibilityLabel("Back")
             .accessibilityIdentifier("walkthrough.back")
             Button(action: next) {
                 HStack(spacing: 3) {

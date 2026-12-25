@@ -565,6 +565,7 @@ private struct MobileWalkthroughPointCard: View {
                     )
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Enlarge \(figureLabel ?? match.figure.figureLabel)")
                 .accessibilityHint("Shows the figure full screen")
 
                 HStack(alignment: .firstTextBaseline) {
@@ -980,7 +981,7 @@ private struct MobileWalkthroughQuestionCard: View {
                         systemImage: recall ? "checkmark.seal" : "arrow.uturn.backward.circle"
                     )
                     .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(recall ? Color.green : Color.orange)
+                    .foregroundStyle(recall ? Color.successText : Color.warningText)
                     .textSelection(.disabled)
                 } else if !isFind {
                     HStack(spacing: MobileDesign.Spacing.small) {

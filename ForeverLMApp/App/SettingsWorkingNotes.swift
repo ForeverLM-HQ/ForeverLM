@@ -253,7 +253,7 @@ private struct WorkingNoteRow: View {
                 .onChange(of: isFocused) { _, focused in if !focused { commit() } }
             Text(note.updatedAt, format: .dateTime.month(.abbreviated).day())
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
             Button(action: onForget) {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.semibold))

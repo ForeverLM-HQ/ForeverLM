@@ -37,7 +37,7 @@ struct NotebookJournalSuggestionsSection: View {
                         .zoomedSystemFont(size: 11, weight: .semibold)
                     Text("\(rows.count)")
                         .zoomedSystemFont(size: 10, weight: .medium)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                     Rectangle()
                         .fill(Color.primary.opacity(0.06))
                         .frame(height: 1)
@@ -64,7 +64,7 @@ struct NotebookJournalSuggestionsSection: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(byline(suggestion))
                         .zoomedSystemFont(size: 10, weight: .medium)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Text(suggestion.item.title)
                         .zoomedSystemFont(size: 12, weight: .medium)

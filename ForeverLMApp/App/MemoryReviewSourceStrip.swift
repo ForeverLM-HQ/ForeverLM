@@ -77,7 +77,7 @@ struct MemoryReviewSourceStrip: View {
                     }
                     Text(summary)
                         .zoomedSystemFont(size: 10, weight: .semibold)
-                        .foregroundStyle(isComplete ? Color.green : Color.secondary)
+                        .foregroundStyle(isComplete ? Color.successText : Color.secondary)
                         .textCase(.uppercase)
                         .kerning(0.6)
                         .lineLimit(1)
@@ -302,14 +302,14 @@ private struct MemoryReviewSourceChip: View {
             Button(isReviewed ? "Go deeper on this" : "Review this now", action: steer)
                 .disabled(isBusy)
             if let open {
-                Button("Open in reader", action: open)
+                Button("Open in Reader", action: open)
             }
             if let article = source.article {
                 OtherWindowSourceMenuItem(article)
             }
             if let remove {
                 Divider()
-                Button("Remove from today's review", action: remove)
+                Button("Remove from Today's Review", action: remove)
                     .disabled(isBusy)
             }
         }
@@ -329,7 +329,7 @@ private struct MemoryReviewChipRemoveAction: ViewModifier {
 
     func body(content: Content) -> some View {
         if let remove {
-            content.accessibilityAction(named: "Remove from today's review", remove)
+            content.accessibilityAction(named: "Remove from Today's Review", remove)
         } else {
             content
         }
@@ -376,7 +376,7 @@ struct MemoryReviewSourceTurnRow: View {
                 if let positionText {
                     Text(positionText)
                         .zoomedSystemFont(size: 11)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .padding(.leading, 2)
                 }
                 Rectangle()

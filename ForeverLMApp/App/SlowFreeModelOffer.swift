@@ -112,7 +112,7 @@ struct SlowFreeModelOffer: View {
             Button {
                 isDismissed = true
             } label: {
-                Text("Don't ask again")
+                Text("Don't Ask Again")
                     .font(.caption)
             }
             .buttonStyle(.hoverWash(cornerRadius: 5, inset: -3))

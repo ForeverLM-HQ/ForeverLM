@@ -95,7 +95,7 @@ struct DirectionsPopover: View {
                 Button {
                     findMore()
                 } label: {
-                    Label("Find more", systemImage: "magnifyingglass")
+                    Label("Find More", systemImage: "magnifyingglass")
                         .zoomedSystemFont(size: 12)
                 }
                 .buttonStyle(.hoverWash)
@@ -184,7 +184,7 @@ struct DirectionCard: View {
                 Spacer(minLength: 0)
                 Text(direction.createdAt.formatted(.dateTime.month(.abbreviated).day()))
                     .zoomedSystemFont(size: 10)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
 
             Text(direction.title)
@@ -204,7 +204,7 @@ struct DirectionCard: View {
             if let answer = direction.verdictReason, !direction.isProposed {
                 Text("\(direction.isPursued ? "Why you're pursuing it" : "Why you set it aside"): \(answer)")
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -309,7 +309,7 @@ struct DirectionCard: View {
                     dismiss()
                     vm.requestDirectionChat(direction)
                 } label: {
-                    Label("Chat about it", systemImage: "bubble.left.and.text.bubble.right")
+                    Label("Chat About It", systemImage: "bubble.left.and.text.bubble.right")
                         .zoomedSystemFont(size: 12)
                 }
                 .buttonStyle(.hoverWash)
@@ -350,7 +350,7 @@ struct DirectionCard: View {
             Divider()
             Button("Delete\u{2026}", role: .destructive) { isConfirmingDelete = true }
         } label: {
-            Text("Set aside")
+            Text("Set Aside")
                 .zoomedSystemFont(size: 12)
                 .foregroundStyle(.secondary)
         }
@@ -368,12 +368,12 @@ struct DirectionCard: View {
     private var moreMenu: some View {
         Menu {
             if direction.isPursued {
-                Button("Set aside\u{2026}") {
+                Button("Set Aside\u{2026}") {
                     reason = ""
                     isWritingReason = true
                 }
             }
-            Button("Back to a proposal") {
+            Button("Back to a Proposal") {
                 Task { await vm.answerResearchDirection(direction.id, status: .proposed) }
             }
             Divider()
@@ -390,6 +390,7 @@ struct DirectionCard: View {
         .hoverHighlight()
         .menuIndicator(.hidden)
         .fixedSize()
+        .accessibilityLabel("Direction Actions")
         .accessibilityIdentifier("studio.directions.card.more")
     }
 }
@@ -433,7 +434,7 @@ private struct DirectionEvidenceRow: View {
             if librarySourceID != nil {
                 Text("In library")
                     .zoomedSystemFont(size: 10)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             } else if evidence.openURL != nil {
                 Button {
                     isAdding = true
@@ -483,7 +484,7 @@ private struct DirectionReasonSheet: View {
                 Spacer()
                 Button("Cancel", role: .cancel, action: cancel)
                     .keyboardShortcut(.cancelAction)
-                Button("Set aside") { save(reason) }
+                Button("Set Aside") { save(reason) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
                     .disabled(reason.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)

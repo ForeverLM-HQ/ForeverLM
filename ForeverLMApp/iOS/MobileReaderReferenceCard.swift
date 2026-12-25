@@ -160,7 +160,7 @@ struct MobileReaderReferenceCardView: View {
         case .failed(let message):
             Text(message)
                 .font(.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(.errorText)
         }
     }
 

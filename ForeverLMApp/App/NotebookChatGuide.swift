@@ -172,14 +172,14 @@ struct NotebookChatGuide: View {
                     .foregroundStyle(.secondary)
                     .frame(width: NotebookChatRow.iconWidth)
                     .accessibilityHidden(true)
-                Text("All chats")
+                Text("All Chats")
                     .font(.system(size: 12.5))
                     .foregroundStyle(.secondary)
                 Spacer(minLength: 8)
                 Text("\(chats.count)")
                     .font(.system(size: 11))
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -222,7 +222,7 @@ private struct NotebookChatRow: View {
                 if ScreenRecordMode.showsDateStamp(chat.date) {
                     Text(chat.date, format: .relative(presentation: .named))
                         .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }

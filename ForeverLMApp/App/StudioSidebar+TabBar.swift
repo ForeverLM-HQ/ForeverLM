@@ -430,7 +430,7 @@ extension StudioSidebar {
                             .zoomedSystemFont(size: 14 * sourceTabIconSize.scale)
                         if showLabel {
                             Text("Recent")
-                                .zoomedSystemFont(size: 9)
+                                .zoomedSystemFont(size: 10)
                                 .lineLimit(1)
                         }
                     }

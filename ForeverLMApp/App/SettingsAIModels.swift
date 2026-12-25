@@ -562,7 +562,7 @@ private struct AudioDirectoryStatus: View {
                      ? "\(message) Showing the list from the last read."
                      : "\(message) Showing the models this version of ForeverLM knows.")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
                 Button("Try Again", action: retry)
                     .buttonStyle(.link)
@@ -926,7 +926,7 @@ private struct TextToSpeechSettingsView: View {
                     if let error = previewService.lastError {
                         Text(error)
                             .font(.caption)
-                            .foregroundStyle(.red)
+                            .foregroundStyle(.errorText)
                     }
 
                     speedChoices
@@ -964,7 +964,7 @@ private struct TextToSpeechSettingsView: View {
         } else if let pickRefusal, pickRefusal.place == place {
             Text(pickRefusal.text)
                 .font(.caption)
-                .foregroundStyle(.red)
+                .foregroundStyle(.errorText)
                 .lineLimit(2)
                 .help(pickRefusal.text)
         }
@@ -1147,6 +1147,7 @@ private struct TextToSpeechVoicePreviewRow: View {
             }
             .buttonStyle(.hoverWash)
             .help(isPlaying ? "Stop preview" : "Preview voice")
+            .accessibilityLabel(isPlaying ? "Stop preview" : "Preview voice")
             .disabled(isLoading)
         }
         .padding(.horizontal, 10)
@@ -1245,7 +1246,7 @@ struct SettingsSection<Content: View>: View {
                 Text(eyebrow.uppercased())
                     .font(.caption.weight(.semibold))
                     .tracking(0.8)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
 
             VStack(alignment: .leading, spacing: 3) {
@@ -1384,7 +1385,7 @@ struct ModelHostPanel: View {
             if let hosts = hosts.map(listedHosts) {
                 Text("\(hosts.count) \(hosts.count == 1 ? "provider" : "providers")")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -1466,7 +1467,7 @@ struct ModelHostPanel: View {
                 Text(region.map { "OpenRouter lists no provider in \($0.name) for \(modelName)." }
                     ?? "OpenRouter lists no providers for \(modelName).")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             } else {
                 let shown = shownHosts(hosts)
                 VStack(alignment: .leading, spacing: 0) {
@@ -1488,14 +1489,14 @@ struct ModelHostPanel: View {
         } else if loadFailed {
             Text("OpenRouter's provider list could not be read. Automatic and Cheapest still work.")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         } else {
             HStack(spacing: 6) {
                 ProgressView()
                     .controlSize(.small)
                 Text("Loading providers…")
                     .font(.caption)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -1528,7 +1529,7 @@ struct ModelHostPanel: View {
             Text("Uptime").frame(width: 56, alignment: .trailing)
         }
         .font(.caption2)
-        .foregroundStyle(.tertiary)
+        .foregroundStyle(.secondary)
         .padding(.horizontal, 8)
         .padding(.bottom, 3)
     }
@@ -1563,7 +1564,7 @@ struct ModelHostPanel: View {
                         .lineLimit(1)
                     if let detail {
                         Text(detail)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                     }
                 }

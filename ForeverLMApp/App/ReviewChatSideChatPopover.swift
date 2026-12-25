@@ -118,7 +118,7 @@ struct ReviewChatSideChatPopover: View {
                 if let error = model.errorMessage {
                     Text(error)
                         .zoomedSystemFont(size: 11)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.horizontal, 14)
                         .padding(.bottom, 8)

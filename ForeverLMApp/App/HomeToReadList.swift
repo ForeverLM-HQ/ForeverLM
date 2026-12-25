@@ -25,7 +25,7 @@ struct HomeToReadList: View {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
                 Text("To read")
                     .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 if let showAll, totalCount > sources.count {
@@ -54,7 +54,7 @@ private struct HomeToReadSeeAll: View {
 
     var body: some View {
         Button(action: action) {
-            Text("See all")
+            Text("See All")
                 .font(.system(size: 11))
                 .foregroundStyle(isHovered ? Color.primary : Color.secondary)
                 .contentShape(Rectangle())
@@ -87,7 +87,7 @@ private struct HomeToReadRow: View {
                 Spacer(minLength: 8)
                 Text(detail)
                     .font(.system(size: 11))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     // Keeps its full width; the title is what gives way, so a
                     // long title can't squeeze this down to its first letter.

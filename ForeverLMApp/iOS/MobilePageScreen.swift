@@ -160,10 +160,10 @@ struct MobilePageScreen: View {
                 Label("Changed elsewhere while you were editing", systemImage: "arrow.triangle.branch")
                     .font(.subheadline.weight(.medium))
                 HStack(spacing: MobileDesign.Spacing.small) {
-                    Button("Use theirs") { model.useTheirs() }
+                    Button("Use Theirs") { model.useTheirs() }
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("page.conflict.useTheirs")
-                    Button("Keep mine") { model.keepMine() }
+                    Button("Keep Mine") { model.keepMine() }
                         .buttonStyle(.borderedProminent)
                         .accessibilityIdentifier("page.conflict.keepMine")
                 }
@@ -420,7 +420,7 @@ struct MobilePageTrail: View {
                 }
             }
             Text(title)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
         }
         .font(.footnote)

@@ -337,7 +337,7 @@ struct KnowledgeMapIdeaEditor: View {
                     if notes.isEmpty {
                         Text("Notes")
                             .zoomedSystemFont(size: 12.5)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .padding(.horizontal, 11)
                             .padding(.vertical, 6)
                             .allowsHitTesting(false)

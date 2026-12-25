@@ -426,7 +426,7 @@ struct MemoryCardsToCheckView: View {
                                 if let detail = sourceDetail(id) {
                                     Text(detail)
                                         .font(.system(size: 11))
-                                        .foregroundStyle(.tertiary)
+                                        .foregroundStyle(.secondary)
                                         .lineLimit(1)
                                         .truncationMode(.tail)
                                 }
@@ -485,7 +485,7 @@ struct MemoryCardsToCheckView: View {
             if more > 0 {
                 Text("+\(more)")
                     .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .textSelection(.disabled)
             }

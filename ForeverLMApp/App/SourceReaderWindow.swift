@@ -370,7 +370,7 @@ struct SourceReaderWindow: View {
             vm.clearActiveReaderSelection(forSourceID: displayedArticle.id)
             vm.readerPoppedOut = false
         }
-        .alert("Text to Speech Error", isPresented: Binding(
+        .alert("Couldn\u{2019}t Read This Aloud", isPresented: Binding(
             get: { speech.errorMessage != nil },
             set: { isPresented in
                 if !isPresented {

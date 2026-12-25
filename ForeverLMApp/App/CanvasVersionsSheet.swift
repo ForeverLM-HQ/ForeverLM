@@ -117,7 +117,7 @@ struct CanvasVersionsSheet: View {
                 if let actionError {
                     Text(actionError)
                         .zoomedSystemFont(size: 11)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .lineLimit(3)
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
@@ -137,7 +137,7 @@ struct CanvasVersionsSheet: View {
                         .truncationMode(.tail)
                     if version.kind == .auto {
                         Text("Automatic")
-                            .zoomedSystemFont(size: 9, weight: .semibold)
+                            .zoomedSystemFont(size: 10, weight: .semibold)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 6)
                             .padding(.vertical, 2)

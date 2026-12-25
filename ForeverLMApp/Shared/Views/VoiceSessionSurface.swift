@@ -244,7 +244,7 @@ struct VoiceSessionSurface: View {
                                 identifierPrefix: identifierPrefix
                             )
                             .padding(.top, 14)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                            .transition(.edgeSlide(.bottom))
                         }
 
                         if let message = state.inlineErrorMessage {
@@ -404,7 +404,7 @@ struct VoiceSessionSurface: View {
                 .accessibilityLabel("Dismiss voice error")
             }
         }
-        .foregroundStyle(.red)
+        .foregroundStyle(.errorText)
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
         .background(Color.red.opacity(0.1), in: Capsule())
@@ -428,7 +428,7 @@ struct VoiceContextSources: View {
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("In context: \(item.title)")
                         .accessibilityIdentifier("\(identifierPrefix).contextSource.\(item.id)")
-                        .transition(.move(edge: .leading).combined(with: .opacity))
+                        .transition(.edgeSlide(.leading))
                 }
             }
             .padding(.horizontal, 24)
@@ -1496,7 +1496,7 @@ struct VoiceOwnKeyPrompt: View {
             if let errorMessage {
                 Text(errorMessage)
                     .font(.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .multilineTextAlignment(.center)
                     .accessibilityIdentifier("voice.ownKey.error")
             }
@@ -1506,7 +1506,7 @@ struct VoiceOwnKeyPrompt: View {
                 Button {
                     Task { await save() }
                 } label: {
-                    if saving { ProgressView().controlSize(.small) } else { Text("Save and start") }
+                    if saving { ProgressView().controlSize(.small) } else { Text("Save and Start") }
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(trimmed.isEmpty || saving)

@@ -84,7 +84,7 @@ struct MobileCoursePageScreen: View {
         // Again when the course arrives or its lessons change: a page opened before the catalog held the course
         // has no quizzes to list until the load runs against the course.
         .task(id: satelliteQuizzesKey) { await loadSatelliteQuizzes() }
-        .alert("Locked", isPresented: Binding(
+        .alert("This Lesson Is Locked", isPresented: Binding(
             get: { lockedMessage != nil },
             set: { if !$0 { lockedMessage = nil } }
         )) {
@@ -127,7 +127,7 @@ struct MobileCoursePageScreen: View {
                 header(path: path, progress: progress, gate: gate)
             } footer: {
                 if let loadError {
-                    Text(loadError).foregroundStyle(.red)
+                    Text(loadError).foregroundStyle(.errorText)
                 }
             }
 
@@ -141,7 +141,7 @@ struct MobileCoursePageScreen: View {
                         if unit.rows.isEmpty {
                             Text("Nothing filed under this lecture yet.")
                                 .font(.subheadline)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                         }
                     } header: {
                         unitHeader(unit, gate: gate)
@@ -221,7 +221,7 @@ struct MobileCoursePageScreen: View {
             } else if !counted.isEmpty {
                 Label("Finished", systemImage: "checkmark.circle.fill")
                     .font(.headline)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.successText)
             } else {
                 Text("Nothing on this course has synced to this phone yet.")
                     .font(.subheadline)
@@ -251,7 +251,7 @@ struct MobileCoursePageScreen: View {
             } else if !counted.isEmpty {
                 Text("\(finished) of \(counted.count)")
                     .monospacedDigit()
-                    .foregroundStyle(finished == counted.count ? AnyShapeStyle(.green) : AnyShapeStyle(.tertiary))
+                    .foregroundStyle(finished == counted.count ? AnyShapeStyle(.successText) : AnyShapeStyle(.secondary))
             }
         }
     }

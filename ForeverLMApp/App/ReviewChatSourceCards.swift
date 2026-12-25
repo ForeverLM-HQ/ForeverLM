@@ -86,7 +86,7 @@ struct ReviewChatSourceBanner: View {
                     }
                     Text(typeLabel)
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
 
                 Spacer(minLength: 0)
@@ -170,7 +170,7 @@ struct ReviewChatRetrievedPassageCard: View {
                         }
                     }
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 }
 
                 Spacer(minLength: 0)
@@ -185,12 +185,12 @@ struct ReviewChatRetrievedPassageCard: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 if passage.passage.count > Self.clipLength {
-                    Button(showsWholePassage ? "Show less" : "Show more") {
+                    Button(showsWholePassage ? "Show Less" : "Show More") {
                         showsWholePassage.toggle()
                     }
                     .buttonStyle(.plain)
                     .font(.caption.weight(.medium))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 }
             }
         }

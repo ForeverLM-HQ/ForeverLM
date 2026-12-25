@@ -130,11 +130,12 @@ private struct ChatContextGaugePopover: View {
                 .buttonStyle(.hoverWash)
                 .foregroundStyle(.secondary)
                 .help("Copy this breakdown")
+                .accessibilityLabel("Copy this breakdown")
             }
 
             Text("\(breakdown.providerName) · \(breakdown.modelID)")
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .lineLimit(1)
 
             usageBar
@@ -154,7 +155,7 @@ private struct ChatContextGaugePopover: View {
                             .monospacedDigit()
                         Text(percentText(row.tokens))
                             .font(.caption)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .monospacedDigit()
                             .frame(width: 40, alignment: .trailing)
                     }
@@ -177,13 +178,13 @@ private struct ChatContextGaugePopover: View {
             if breakdown.contextWindowTokens == nil {
                 Text(unknownWindowNote)
                     .font(.caption2)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     .fixedSize(horizontal: false, vertical: true)
             }
 
             Text(footnote)
                 .font(.caption2)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
@@ -276,7 +277,7 @@ private struct ChatContextGaugePopover: View {
             if breakdown.perSource.count > maxSourceRows {
                 Text("+ \(breakdown.perSource.count - maxSourceRows) more")
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
             // Attributed against characters, not the rounded per-row tokens, so
             // the remainder can't pick up rounding drift across many sources.
@@ -337,12 +338,12 @@ private struct ChatContextGaugePopover: View {
                 if stablePrefixWasCached {
                     Label("Instructions, sources, and tools were served from cache", systemImage: "checkmark.circle.fill")
                         .font(.caption2)
-                        .foregroundStyle(.green)
+                        .foregroundStyle(.successText)
                 }
             } else {
                 Text("No completed request on \(breakdown.providerName) yet in this app run.")
                     .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -380,7 +381,7 @@ private struct ChatContextGaugePopover: View {
                 if cost.unpricedEventCount > 0 {
                     Text("\(cost.unpricedEventCount) of these carried no price — the total is a floor.")
                         .font(.caption2)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
         }

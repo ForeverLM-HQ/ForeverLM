@@ -520,7 +520,7 @@ struct InlineModelPicker: View {
     var body: some View {
         modelMenu
         .alert(
-            "Model not selected",
+            "Can\u{2019}t Use This Model",
             isPresented: Binding(get: { pickRefusal != nil }, set: { if !$0 { pickRefusal = nil } })
         ) {
             Button("OK", role: .cancel) { pickRefusal = nil }

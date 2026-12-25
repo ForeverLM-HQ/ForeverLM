@@ -657,7 +657,7 @@ struct ArtifactCanvas: View {
                     onSearch: searchSpace
                 )
                 .frame(width: SpaceSidebarMetrics.width)
-                .transition(.move(edge: .leading).combined(with: .opacity))
+                .transition(.edgeSlide(.leading))
                 Divider()
             }
             Group {
@@ -703,7 +703,7 @@ struct ArtifactCanvas: View {
         // page open, this is not here, so two panes never hold the key).
         .background {
             if spaceSidebarFitsPane, !showsSpaceList, selectedArtifact != nil {
-                Button("Show pages", action: togglePagesSidebar)
+                Button("Show Pages", action: togglePagesSidebar)
                     .keyboardShortcut("e", modifiers: [.command, .shift])
                     .opacity(0)
                     .allowsHitTesting(false)
@@ -759,7 +759,7 @@ struct ArtifactCanvas: View {
                     if isArtifactListVisible {
                         artifactList
                             .frame(minWidth: 200, idealWidth: 280, maxWidth: 340)
-                            .transition(.move(edge: .leading).combined(with: .opacity))
+                            .transition(.edgeSlide(.leading))
                     }
                     pageView
                 }

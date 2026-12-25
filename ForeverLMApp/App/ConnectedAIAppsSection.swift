@@ -44,7 +44,7 @@ struct ConnectedAIAppsSection: View {
                         if let problem {
                             Text(problem)
                                 .font(.caption)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(.errorText)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

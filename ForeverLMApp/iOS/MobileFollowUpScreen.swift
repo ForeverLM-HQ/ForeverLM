@@ -36,7 +36,7 @@ struct MobileFollowUpScreen: View {
                     if hasLoaded {
                         Text("Flag a highlight to follow up while you read on your Mac.")
                             .font(.footnote)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .multilineTextAlignment(.center)
                             .padding(.horizontal, 32)
                     }
@@ -126,7 +126,7 @@ private struct MobileFollowUpRow: View {
                     }
                     Text(detail)
                         .font(.footnote)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                         .lineLimit(1)
                 }
             }

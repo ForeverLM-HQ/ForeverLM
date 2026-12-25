@@ -263,7 +263,7 @@ private struct NotebookTaskColumn: View {
                 if !section.tasks.isEmpty {
                     Text("\(section.tasks.count)")
                         .zoomedSystemFont(size: 11, weight: .medium)
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
             Spacer(minLength: 0)
@@ -300,6 +300,7 @@ private struct NotebookTaskColumn: View {
         .fixedSize()
         .hoverHighlight(cornerRadius: 6, inset: 0)
         .help("List")
+        .accessibilityLabel("List Actions")
     }
 
     /// Every card in the list, those the lens, the search or Mine hides included.
@@ -645,7 +646,7 @@ struct NotebookTaskRow: View {
                         .zoomedSystemFont(size: 10, weight: .medium)
                 }
             }
-            .foregroundStyle(isOverdue ? Color.red : (task.dueAt == nil ? Color.secondary : Color.primary.opacity(0.75)))
+            .foregroundStyle(isOverdue ? Color.errorText : (task.dueAt == nil ? Color.secondary : Color.primary.opacity(0.75)))
             .padding(.horizontal, task.dueAt == nil ? 0 : 5)
             .frame(minWidth: 20, minHeight: 20)
             .contentShape(Rectangle())
@@ -861,7 +862,7 @@ private struct NotebookTaskNewListField: View {
                     editing = true
                     focused = true
                 } label: {
-                    Label("New list", systemImage: "plus")
+                    Label("New List", systemImage: "plus")
                         .zoomedSystemFont(size: 12, weight: .medium)
                         .foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, alignment: .leading)

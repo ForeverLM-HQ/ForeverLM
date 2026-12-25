@@ -267,7 +267,7 @@ struct AIUsageAccountSections: View {
                 HStack(spacing: 12) {
                     Label(message, systemImage: "exclamationmark.circle.fill")
                         .font(.caption)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(.errorText)
                         .textSelection(.enabled)
                         .fixedSize(horizontal: false, vertical: true)
 
@@ -469,7 +469,7 @@ struct AIActivitySettingsSection: View {
                     systemImage: "exclamationmark.triangle.fill"
                 )
                 .font(.callout)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.warningText)
                 .help("They are missing from everything below")
 
                 Spacer(minLength: 0)
@@ -597,7 +597,7 @@ struct AIActivitySettingsSection: View {
                     EmptyView()
                 case .optional:
                     if let control = Self.offSwitch(for: task) {
-                        Button("Turn off…") {
+                        Button("Turn Off…") {
                             control.row.open(settings: onOpenSettings)
                         }
                             .buttonStyle(.link)
@@ -892,7 +892,7 @@ struct AIActivitySettingsSection: View {
     private func byokCapsule(_ route: (label: String, isBYOK: Bool, help: String)) -> some View {
         Text(route.label)
             .font(.caption2.weight(.medium))
-            .foregroundStyle(route.isBYOK ? Color.green : Color.orange)
+            .foregroundStyle(route.isBYOK ? Color.successText : Color.warningText)
             .padding(.horizontal, 7)
             .padding(.vertical, 1)
             .background(
@@ -1267,7 +1267,7 @@ struct RealtimeVoiceOwnKeySection: View {
             if let errorMessage {
                 Label(errorMessage, systemImage: "exclamationmark.circle.fill")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("voice.ownKey.error")
             }

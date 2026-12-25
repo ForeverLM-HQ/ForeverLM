@@ -298,7 +298,7 @@ struct GettingStartedGuide: View {
     private func doneLabel(_ text: String) -> some View {
         Label(text, systemImage: "checkmark.circle.fill")
             .font(.headline)
-            .foregroundStyle(.green)
+            .foregroundStyle(.successText)
             .multilineTextAlignment(.center)
     }
 
@@ -313,7 +313,7 @@ struct GettingStartedGuide: View {
     private func errorNote(_ text: String) -> some View {
         Label(text, systemImage: "exclamationmark.triangle.fill")
             .font(.caption)
-            .foregroundStyle(.red)
+            .foregroundStyle(.errorText)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -1205,7 +1205,7 @@ struct GettingStartedGuide: View {
                     VStack(spacing: 8) {
                         Text(Bundle.main.bundleURL.path)
                             .font(.caption2.monospaced())
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .textSelection(.enabled)
                             .multilineTextAlignment(.center)
                             .fixedSize(horizontal: false, vertical: true)
@@ -1268,7 +1268,7 @@ struct GettingStartedGuide: View {
             if let own = account.ownKey {
                 Label("Connected · key ending in \(own.suffix)", systemImage: "checkmark.circle.fill")
                     .font(.headline)
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.successText)
             } else {
                 VStack(spacing: 14) {
                     // Signing in at OpenRouter hands the app a key; pasting one
@@ -1296,7 +1296,7 @@ struct GettingStartedGuide: View {
                             .foregroundStyle(.secondary)
                         // The browser tab got closed or lost: open a fresh
                         // sign-in in place of the waiting one.
-                        secondaryAction("Try again") {
+                        secondaryAction("Try Again") {
                             Task { await account.connectOpenRouter() }
                         }
                         .underline()
@@ -1307,7 +1307,7 @@ struct GettingStartedGuide: View {
             if let message = account.errorMessage {
                 Label(message, systemImage: "exclamationmark.circle.fill")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -1348,9 +1348,9 @@ struct GettingStartedGuide: View {
                 VStack(spacing: 10) {
                     primaryAction("Add my key on OpenRouter") { open(Self.openRouterIntegrationsURL) }
                     HStack(spacing: 16) {
-                        Button("Claim Claude credits") { open(Self.claudeCreditsURL) }
-                        Button("Claim ChatGPT credits") { open(Self.openAICreditsURL) }
-                        Button("Claim Google credits") { open(Self.googleCreditsURL) }
+                        Button("Claim Claude Credits") { open(Self.claudeCreditsURL) }
+                        Button("Claim ChatGPT Credits") { open(Self.openAICreditsURL) }
+                        Button("Claim Google Credits") { open(Self.googleCreditsURL) }
                     }
                     .buttonStyle(.link)
                     .font(.subheadline)
@@ -1396,7 +1396,7 @@ struct GettingStartedGuide: View {
             Spacer()
             switch forward {
             case .skip:
-                Button("Skip this step") { completeAndAdvance() }
+                Button("Skip This Step") { completeAndAdvance() }
             case .next, .finish, .waiting:
                 Button(forward == .finish ? "Finish" : "Continue") { goForward() }
                     .buttonStyle(.borderedProminent)
@@ -1795,7 +1795,7 @@ struct GettingStartedGuide: View {
             if let fileImportError {
                 Label(fileImportError, systemImage: "exclamationmark.triangle.fill")
                     .font(.caption)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.errorText)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }

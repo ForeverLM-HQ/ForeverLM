@@ -47,7 +47,7 @@ extension InternalReviewPanelContent {
                 ChatLocalApprovalCard(approval: approval) { answer in
                     manager.answerLocalApproval(answer)
                 }
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .transition(.edgeSlide(.bottom))
             }
             // Messages sent while a reply is being written wait above the
             // composer, as Codex's queue does, until the turn ends and they go.
@@ -58,7 +58,7 @@ extension InternalReviewPanelContent {
                     delete: { item in deleteQueuedFollowUp(item) },
                     sendNow: { item in Task { await manager.sendQueuedFollowUpNow(item.id) } }
                 )
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                .transition(.edgeSlide(.bottom))
             }
             composerStack
         }
@@ -814,7 +814,7 @@ extension InternalReviewPanelContent {
             if let summary = notebookSelectionSummary {
                 Text("\u{00B7} \(summary)")
                     .monospacedDigit()
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .fixedSize()
             }
         }
@@ -1001,7 +1001,7 @@ extension InternalReviewPanelContent {
                 if contextPillCount > 0 {
                     Text("\(contextPillCount)")
                         .font(.caption.monospacedDigit())
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 14)
@@ -1127,6 +1127,7 @@ extension InternalReviewPanelContent {
                 }
                 .buttonStyle(.hoverWash(opacity: 0.12))
                 .help(readerSelectionChipRemoveHelp(for: selection))
+                .accessibilityLabel(readerSelectionChipRemoveHelp(for: selection))
                 Spacer(minLength: 0)
                 if selection.memoryCard != nil {
                     Button("Quiz Me") { quizMeOnCard(selection) }

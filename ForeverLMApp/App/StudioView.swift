@@ -137,7 +137,7 @@ struct StudioView: View {
                             isGettingStarted: showGettingStarted
                         )
                         .appTourSpot(.region("Chats and notebooks"))
-                        .transition(.move(edge: .leading).combined(with: .opacity))
+                        .transition(.edgeSlide(.leading))
                     }
                     studioContent
                 }

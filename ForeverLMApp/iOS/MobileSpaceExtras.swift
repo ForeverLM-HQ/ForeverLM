@@ -263,7 +263,7 @@ struct MobileSpaceIdeaListRow: View {
         .confirmationDialog("Delete this list forever?", isPresented: $deletes, titleVisibility: .visible) {
             Button("Delete Forever", role: .destructive) { change { try $0.deleteIdeaList(list.id) } }
         }
-        .alert("Ideas", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+        .alert("Couldn\u{2019}t Save the Change", isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}
         } message: {
             Text(failure ?? "")
@@ -290,7 +290,7 @@ struct MobileSpaceNameSheet: View {
         NavigationStack {
             Form {
                 TextField("Name", text: $name)
-                if let failure { Text(failure).foregroundStyle(.red) }
+                if let failure { Text(failure).foregroundStyle(.errorText) }
             }
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
@@ -424,7 +424,7 @@ private struct MobileSpaceIdeaSheet: View {
                     MobileSpaceInlineText(markdown: draft.title).font(.headline)
                     if !draft.body.isEmpty { MobileSpaceInlineText(markdown: draft.body) }
                 }
-                if let failure { Text(failure).foregroundStyle(.red) }
+                if let failure { Text(failure).foregroundStyle(.errorText) }
             }
             .navigationTitle("Idea")
             .navigationBarTitleDisplayMode(.inline)
@@ -934,18 +934,18 @@ struct MobileConceptStepper: View {
             if let stands {
                 let source = stands.name
                 HStack(spacing: 2) {
-                    step("chevron.left", to: stands.previous, label: "Previous card", identifier: "concept.step.previous")
+                    step("chevron.left", to: stands.previous, label: "Previous Card", identifier: "concept.step.previous")
                     Text("\(stands.index + 1) of \(stands.count)")
                         .font(.footnote.weight(.medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                         .accessibilityLabel(source.map { "Card \(stands.index + 1) of \(stands.count) \(stands.joiner) \($0)" }
                                             ?? "Card \(stands.index + 1) of \(stands.count)")
-                    step("chevron.right", to: stands.next, label: "Next card", identifier: "concept.step.next")
+                    step("chevron.right", to: stands.next, label: "Next Card", identifier: "concept.step.next")
                     if let source {
                         Text(source)
                             .font(.footnote)
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .lineLimit(1)
                             .accessibilityHidden(true)
                     }
@@ -962,7 +962,7 @@ struct MobileConceptStepper: View {
         } label: {
             Image(systemName: symbol)
                 .font(.footnote.weight(.semibold))
-                .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: 36)
+                .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: MobileDesign.Metrics.minimumTouchTarget)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -1295,7 +1295,7 @@ struct MobileHomeConcepts: View {
                     }
                     if cards.count > Self.limit {
                         Button(action: showAll) {
-                            Text("See all\u{2026}")
+                            Text("See All\u{2026}")
                                 .font(.subheadline)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, minHeight: MobileDesign.Metrics.minimumTouchTarget, alignment: .leading)

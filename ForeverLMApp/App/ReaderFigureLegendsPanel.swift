@@ -158,7 +158,7 @@ struct ReaderFigureLegendsPanel: View {
             if phase == .ready, !entries.isEmpty {
                 Text("\(entries.count)")
                     .font(.caption.monospacedDigit())
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
             }
             Spacer()
@@ -245,7 +245,7 @@ struct ReaderFigureLegendsPanel: View {
             if entry.legend.isEmpty {
                 Text("No legend found")
                     .font(.callout)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .textSelection(.disabled)
             } else {
                 Text(entry.legend)

@@ -150,7 +150,7 @@ struct KnowledgeMapClipInspector: View {
         } else if placed {
             Text("On canvas")
                 .zoomedSystemFont(size: 11)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         } else if held != nil || paper.url?.isEmpty == false {
             Button(held != nil ? "Place" : "Add") {
                 hanging.insert(paper.id)
@@ -164,7 +164,7 @@ struct KnowledgeMapClipInspector: View {
         } else {
             Text("Not found")
                 .zoomedSystemFont(size: 11)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .help("No catalog had this paper, so it cannot be added")
         }
     }

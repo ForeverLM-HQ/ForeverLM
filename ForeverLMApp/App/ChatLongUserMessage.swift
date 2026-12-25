@@ -84,7 +84,7 @@ struct ReviewChatLongUserMessageView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                     .textSelection(.disabled)
-                Button(isExpanded ? "Show less" : "Show all") {
+                Button(isExpanded ? "Show Less" : "Show All") {
                     isExpanded.toggle()
                 }
                 .buttonStyle(.hoverWash(cornerRadius: 6, inset: -3))
@@ -99,6 +99,7 @@ struct ReviewChatLongUserMessageView: View {
                 .buttonStyle(.hoverWash)
                 .foregroundStyle(.secondary)
                 .help("Copy the whole message")
+                .accessibilityLabel("Copy the whole message")
             }
         }
         // A long message fills the column. The hug that keeps a three-word

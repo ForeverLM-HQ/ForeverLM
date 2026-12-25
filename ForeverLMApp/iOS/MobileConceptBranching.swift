@@ -125,7 +125,7 @@ struct MobileConceptLinkStrip: View {
                     HStack(spacing: 6) {
                         Text("Linked")
                             .font(.caption.weight(.semibold))
-                            .foregroundStyle(.tertiary)
+                            .foregroundStyle(.secondary)
                             .padding(.trailing, 2)
                         ForEach(neighbours) { neighbour in
                             Button {
@@ -598,6 +598,7 @@ struct MobileConceptCircleComposer: View {
                     .foregroundStyle(Color(uiColor: .systemBackground))
                     .frame(width: 32, height: 32)
                     .background(Circle().fill(canSubmit ? Color.primary : Color.secondary.opacity(0.35)))
+                    .minimumTouchTarget(drawnAt: 32)
             }
             .buttonStyle(.plain)
             .disabled(!canSubmit)

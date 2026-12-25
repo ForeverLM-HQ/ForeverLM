@@ -299,7 +299,7 @@ private struct ScreenRecordingSettingsSection: View {
                                 }
                                 if !shownMeetingGroupIDs.isEmpty {
                                     Divider()
-                                    Button("Show no meetings") {
+                                    Button("Show No Meetings") {
                                         ScreenRecordMode.setMeetingGroupIDs([])
                                     }
                                 }

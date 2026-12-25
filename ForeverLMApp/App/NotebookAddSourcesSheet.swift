@@ -443,12 +443,12 @@ struct NotebookAddSourcesSheet: View {
         return HStack(spacing: 8) {
             NotebookTickBox(
                 state: state,
-                label: "Select all",
+                label: "Select All",
                 help: state == .checked ? "Clear the selection" : "Select every result",
                 action: { picking.toggleAll(in: resultIDs) }
             )
             .disabled(isAdding)
-            Text("Select all")
+            Text("Select All")
                 .zoomedSystemFont(size: 12)
             Spacer(minLength: 0)
             Text(count == 1 ? "1 selected" : "\(count) selected")

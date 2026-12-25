@@ -151,7 +151,7 @@ struct KnowledgeMapOnCanvasesLine: View {
             FlowLayout(spacing: StudioDesign.Spacing.xSmall) {
                 Text("On canvases:")
                     .zoomedSystemFont(size: 11)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                 ForEach(Array(canvases.enumerated()), id: \.element.id) { index, canvas in
                     Button {
                         vm.task(in: windowState) { await vm.showCardOnCanvas(ref, canvasID: canvas.id, in: windowState) }

@@ -226,6 +226,7 @@ struct RailChatRow: View {
         .hoverHighlight(cornerRadius: 6, inset: 0, opacity: 0.10)
         .opacity(hovering ? 1 : 0)
         .help("More actions")
+        .accessibilityLabel("More actions")
     }
 
     /// The row's menu, in Codex's order (product owner, 2026-10-13: "at first it

@@ -111,7 +111,7 @@ struct SpaceListRow<Tile: View, Menu: View>: View {
                     }
                     if item.artifact?.isDraft == true {
                         Text("Draft")
-                            .zoomedSystemFont(size: 9.5, weight: .semibold)
+                            .zoomedSystemFont(size: 10, weight: .semibold)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1.5)

@@ -127,7 +127,7 @@ struct ReviewChatWorkingIndicator: View {
 
                 Text(Self.elapsedText(from: startedAt, to: context.date))
                     .font(.system(size: ReviewChatReasoningText.fontSize * uiZoomScale).monospacedDigit())
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
 
                 if chevron {
@@ -553,7 +553,7 @@ struct ReviewChatWorkFold: View {
                     if let failedDetail {
                         Text(failedDetail)
                             .zoomedSystemFont(size: ChatMarkdownView.baseFontSize)
-                            .foregroundStyle(.orange)
+                            .foregroundStyle(.warningText)
                     }
 
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
@@ -1054,7 +1054,7 @@ struct ReviewChatToolRow: View {
             if callCount == 1, let detail = activity.detail, !detail.isEmpty {
                 Text(detail)
                     .zoomedSystemFont(size: ReviewChatReasoningText.fontSize)
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(activity.sourcePresentation == nil ? .middle : .tail)
             }
@@ -1064,7 +1064,7 @@ struct ReviewChatToolRow: View {
             if let resultSummary {
                 Text(resultSummary)
                     .zoomedSystemFont(size: ReviewChatReasoningText.fontSize)
-                    .foregroundStyle(activity.state == .failed ? AnyShapeStyle(Color.orange) : AnyShapeStyle(.tertiary))
+                    .foregroundStyle(activity.state == .failed ? AnyShapeStyle(Color.warningText) : AnyShapeStyle(.secondary))
                     .lineLimit(1)
             }
 
@@ -1107,7 +1107,7 @@ struct ReviewChatToolRow: View {
                         if let detail = activity.detail, !detail.isEmpty {
                             Text(detail)
                                 .font(.caption)
-                                .foregroundStyle(.tertiary)
+                                .foregroundStyle(.secondary)
                                 .lineLimit(1)
                                 .truncationMode(activity.sourcePresentation == nil ? .middle : .tail)
                         }

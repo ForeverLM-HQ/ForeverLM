@@ -170,7 +170,7 @@ struct MemoryCardStoryView<Rest: View>: View {
                         }
                     }
                     .font(.system(size: 14))
-                    .foregroundStyle(.tertiary)
+                    .foregroundStyle(.secondary)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)

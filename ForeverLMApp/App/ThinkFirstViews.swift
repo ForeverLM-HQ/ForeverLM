@@ -125,7 +125,7 @@ struct ReviewChatGuessLine: View {
         VStack(alignment: .trailing, spacing: 2) {
             Text("Your guess")
                 .zoomedSystemFont(size: 10.5, weight: .semibold)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
                 .textSelection(.disabled)
             Text(guess)
                 .zoomedSystemFont(size: ChatMarkdownView.baseFontSize - 1)
