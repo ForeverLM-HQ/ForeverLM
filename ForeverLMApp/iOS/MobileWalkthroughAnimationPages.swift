@@ -48,6 +48,11 @@ actor MobileAnimationSiteStore {
     /// The record's text copy, kept beside the unpacked files: a concept card's
     /// copy opens with the sentence it was saved with (`conceptPoint`).
     private static let textCopyFile = ".textcopy"
+    /// The card's page as a small picture (`MobileConceptThumbnails`), kept with the files it was
+    /// made from, so a changed card, unpacked afresh, has none until a new one is made.
+    nonisolated static func thumbnailFile(artifactID: String) -> URL {
+        siteDirectory(artifactID: artifactID).appendingPathComponent(".thumbnail.jpg")
+    }
     /// The largest package fetched again only to read a card's text copy,
     /// for a card unpacked before the copy was kept.
     private static let textCopyFetchLimit: Int64 = 3_000_000
@@ -556,5 +561,145 @@ struct MobileCardAnimationView: View {
                 state = .failed(error.localizedDescription)
             }
         }
+    }
+}
+
+// MARK: - Small pictures of concept cards
+
+/// Each concept card's page as a small picture, for the rows of cards over an open one
+/// (`ConceptWebRows`). A row can hold hundreds of cards, so a card's page is opened once, behind
+/// the app, photographed and closed again, and the picture kept beside the card's files.
+@MainActor
+@Observable
+final class MobileConceptThumbnails {
+    static let shared = MobileConceptThumbnails()
+
+    /// The page is laid out this wide, twice a phone's width, so the picture holds the whole of
+    /// a card rather than its top corner.
+    private static let layout = CGSize(width: 780, height: 520)
+    /// The picture's width in points: a little over the widest it is drawn.
+    private static let pictureWidth: CGFloat = 72
+    private static let loadTimeout: Duration = .seconds(20)
+    /// How long a loaded page has to draw its first frame, as on the Mac.
+    private static let settleDelay: Duration = .milliseconds(1200)
+    private static let maximumConcurrent = 2
+    /// The most pictures kept in memory; the rest are read from their files again.
+    private static let maximumKept = 400
+
+    /// Pictures by `key`.
+    private(set) var images: [String: UIImage] = [:]
+    @ObservationIgnored private var order: [String] = []
+    @ObservationIgnored private var waiting: [(key: String, cardID: String)] = []
+    @ObservationIgnored private var asked: Set<String> = []
+    @ObservationIgnored private var running = 0
+
+    private init() {}
+
+    /// A changed card is another picture.
+    nonisolated static func key(cardID: String, revision: String?) -> String {
+        cardID.lowercased() + ":" + (revision ?? "")
+    }
+
+    /// Has the card's picture made if it is not ready or on its way.
+    func request(cardID: String, revision: String?) {
+        let key = Self.key(cardID: cardID, revision: revision)
+        guard images[key] == nil, asked.insert(key).inserted else { return }
+        waiting.append((key, cardID))
+        drain()
+    }
+
+    /// Takes a card scrolled away out of the line, so those on screen do not wait behind it.
+    func withdraw(_ key: String) {
+        guard let index = waiting.firstIndex(where: { $0.key == key }) else { return }
+        waiting.remove(at: index)
+        asked.remove(key)
+    }
+
+    private func drain() {
+        while running < Self.maximumConcurrent, !waiting.isEmpty {
+            let job = waiting.removeFirst()
+            running += 1
+            Task {
+                let image = await Self.picture(of: job.cardID)
+                running -= 1
+                // One that failed (no network, say) is asked for again when it is next on screen.
+                asked.remove(job.key)
+                if let image { keep(image, for: job.key) }
+                drain()
+            }
+        }
+    }
+
+    private func keep(_ image: UIImage, for key: String) {
+        images[key] = image
+        order.append(key)
+        if order.count > Self.maximumKept { images[order.removeFirst()] = nil }
+    }
+
+    private static func picture(of cardID: String) async -> UIImage? {
+        // Also brings the card's files up to its current revision, which drops an older picture.
+        guard case .local(let url)? = try? await MobileAnimationSiteStore.shared.page(forArtifactID: cardID, isAnimation: true)
+        else { return nil }
+        let file = MobileAnimationSiteStore.thumbnailFile(artifactID: cardID)
+        let held = await Task.detached(priority: .utility) {
+            UIImage(contentsOfFile: file.path)?.preparingForDisplay()
+        }.value
+        if let held { return held }
+        guard let image = await photograph(url) else { return nil }
+        Task.detached(priority: .utility) {
+            try? image.jpegData(compressionQuality: 0.8)?.write(to: file, options: .atomic)
+        }
+        return image
+    }
+
+    private static func photograph(_ url: URL) async -> UIImage? {
+        // WebKit draws a page only in a window: this one lies behind the app's own views.
+        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.activationState == .foregroundActive })?.windows.first else { return nil }
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = .nonPersistent()
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        configuration.mediaTypesRequiringUserActionForPlayback = .all
+        MobileLocalSiteSchemeHandler.install(on: configuration)
+        let webView = WKWebView(frame: CGRect(origin: .zero, size: layout), configuration: configuration)
+        webView.isUserInteractionEnabled = false
+        webView.accessibilityElementsHidden = true
+        let load = PageLoad()
+        webView.navigationDelegate = load
+        window.insertSubview(webView, at: 0)
+        defer { webView.removeFromSuperview() }
+        guard await load.finished(url, in: webView, timeout: loadTimeout) else { return nil }
+        try? await Task.sleep(for: settleDelay)
+        let snapshot = WKSnapshotConfiguration()
+        snapshot.snapshotWidth = NSNumber(value: Double(pictureWidth))
+        return try? await webView.takeSnapshot(configuration: snapshot)
+    }
+
+    /// Answers once: whether the page loaded in time.
+    @MainActor
+    private final class PageLoad: NSObject, WKNavigationDelegate {
+        private var continuation: CheckedContinuation<Bool, Never>?
+
+        func finished(_ url: URL, in webView: WKWebView, timeout: Duration) async -> Bool {
+            let limit = Task { [weak self] in
+                try await Task.sleep(for: timeout)
+                self?.resume(false)
+            }
+            defer { limit.cancel() }
+            return await withCheckedContinuation { continuation in
+                self.continuation = continuation
+                webView.load(URLRequest(url: url))
+            }
+        }
+
+        private func resume(_ loaded: Bool) {
+            continuation?.resume(returning: loaded)
+            continuation = nil
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { resume(true) }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { resume(false) }
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { resume(false) }
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) { resume(false) }
     }
 }

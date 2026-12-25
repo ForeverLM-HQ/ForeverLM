@@ -401,6 +401,52 @@ struct ConceptOrderTests {
         #expect(Set(rows.map(\.id)).count == rows.count)
     }
 
+    @Test("Over an open card are the rows down to it from the top, then a row for each set under it")
+    func rowsOverAnOpenCard() {
+        let web = ConceptWeb(web)
+        // At the top: its own row, then both sets under the card, neither with a card chosen.
+        let top = web.strips(of: "a2")
+        #expect(top.map(\.set.id) == ["top", "deep", "side"])
+        #expect(top.map(\.place) == [.current, .below, .below])
+        #expect(top.map(\.cardID) == ["a2", nil, nil] as [String?])
+        #expect(top.map(\.openers) == [[], ["a2"], ["a2"]])
+        // The cards more opens under are marked.
+        #expect(top.map(\.leads) == [["a2"], ["b2"], ["c1"]])
+        // A card with nothing under it has its own row alone.
+        #expect(web.strips(of: "A1").map(\.set.id) == ["top"])
+        // One of a lower row opened: the other set beside it folds away, and its own opens below.
+        let deep = web.strips(of: "b2", trail: top[1].openers)
+        #expect(deep.map(\.set.id) == ["top", "deep", "deepest"])
+        #expect(deep.map(\.place) == [.path, .current, .below])
+        #expect(deep.map(\.cardID) == ["a2", "b2", nil] as [String?])
+        // The way down is the one taken, else the first there is.
+        #expect(web.strips(of: "d1", trail: ["a2", "c1"]).map(\.set.id) == ["top", "side", "deepest"])
+        #expect(web.strips(of: "d1").map(\.set.id) == ["top", "deep", "deepest"])
+        #expect(web.strips(of: "d1").map(\.openers) == [[], ["a2"], ["a2", "b2"]])
+        // Back up from any row: its own trail is what is above it.
+        #expect(web.strips(of: "a3", trail: deep[0].openers).map(\.set.id) == ["top"])
+        #expect(web.strips(of: "loose").isEmpty)
+    }
+
+    @Test("Rows end on a ring of sets, go as deep as the sets do, and leave a card alone with nothing to go to")
+    func rowsOnARingAndFarDown() {
+        let ring = ConceptWeb([
+            ConceptSet(id: "x", name: "X", cardIDs: ["x1"], position: 1, opensFrom: ["y1"]),
+            ConceptSet(id: "y", name: "Y", cardIDs: ["y1"], position: 2, opensFrom: ["x1"]),
+        ])
+        #expect(ring.strips(of: "y1").map(\.set.id) == ["x", "y", "x"])
+        let round = ring.strips(of: "x1", trail: ["x1", "y1"])
+        #expect(round.map(\.set.id) == ["x", "y", "x", "y"])
+        #expect(Set(round.map(\.id)).count == round.count)
+        let far = ConceptWeb((0..<60).map { (level: Int) -> ConceptSet in
+            ConceptSet(id: "s\(level)", name: "S\(level)", cardIDs: ["k\(level)"], position: Double(level + 1),
+                       opensFrom: level == 0 ? [] : ["k\(level - 1)"])
+        })
+        #expect(far.strips(of: "k59").count == 60)
+        #expect(far.strips(of: "k59").last?.openers.count == 59)
+        #expect(ConceptWeb([ConceptSet(id: "one", name: "One", cardIDs: ["o1"], position: 1)]).strips(of: "o1").isEmpty)
+    }
+
     @Test("The arrows stay in a deeper set, and at the top pass the deeper cards over")
     func walkStaysInItsRow() {
         let web = ConceptWeb(web)

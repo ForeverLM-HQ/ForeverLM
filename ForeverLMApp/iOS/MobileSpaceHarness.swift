@@ -16,8 +16,8 @@ import SwiftUI
 // - `-foreverlm-uitest-space-place <key>` opens a place: `all`, `pages`, `sites`, `drive`, `trash`, or
 //   `lab`, the sample space.
 // - `-foreverlm-uitest-space-web <what>` adds two sets of concept cards, one with sets opening under its
-//   cards, and shows `list` (Concepts), `card` (the top set's first card), `deeper` (a set under a card
-//   under a card) or `outline` (the whole web).
+//   cards, and shows `list` (Concepts), `card` (the top set's first card), `middle` (a set under it),
+//   `deeper` (five sets down) or `outline` (the whole web).
 // - `-foreverlm-uitest-space-sheet move-to-page` opens Move to Page… for the open page.
 enum MobileSpaceHarness {
     static let launchArgument = "-foreverlm-uitest-space"
@@ -102,6 +102,8 @@ struct MobileSpaceHarnessView: View {
         switch MobileSpaceHarness.value(of: MobileSpaceHarness.webArgument) {
         case "card":
             MobileConceptReviewView(review: review(of: MobileSpaceHarnessLibrary.webTop, in: library.store))
+        case "middle":
+            MobileConceptReviewView(review: review(of: MobileSpaceHarnessLibrary.webMiddle, in: library.store))
         case "deeper":
             MobileConceptReviewView(review: review(of: MobileSpaceHarnessLibrary.webDeepest, in: library.store))
         case "outline":
@@ -351,32 +353,48 @@ final class MobileSpaceHarnessLibrary {
     }
 
     static let webTop = "set-harness-top"
-    static let webDeepest = "set-harness-voltage"
+    static let webMiddle = "set-harness-force"
+    static let webDeepest = "set-harness-dyes"
 
-    /// A set of three cards with two sets under its first card and one more under a card of those, a
-    /// set beside it, and a card in no set. `first` is the top set's first card.
+    /// A top set of eight cards with two sets under its first card and more under those, five rows
+    /// deep, a set beside it, and a card in no set. `first` is the top set's first card.
     private static func makeWeb(in store: MobileSpaceStore, startingWith first: String) async throws {
-        func card(_ title: String) async throws -> String {
-            let drawn = ConceptBranchWriting.Card(title: title, idea: "", quizIntro: title, svg: Samples.conceptPicture)
-            return try await store.saveConceptCard(
-                title: title, markdown: title + ".",
-                siteFiles: [SiteFile(path: SiteFilePath.entryFile, data: Data(ConceptBranchWriting.page(for: drawn).utf8))],
-                sourceIDs: []
-            ).id
+        let backgrounds = ["#FBF8F2", "#DBEAFE", "#DCFCE7", "#FEE2E2", "#1E3A8A", "#134E4A"]
+        var made = 0
+        func cards(_ titles: String...) async throws -> [String] {
+            var ids: [String] = []
+            for title in titles {
+                let svg = Samples.conceptPicture.replacingOccurrences(of: "#FBF8F2", with: backgrounds[made % backgrounds.count])
+                made += 1
+                let drawn = ConceptBranchWriting.Card(title: title, idea: "", quizIntro: title, svg: svg)
+                ids.append(try await store.saveConceptCard(
+                    title: title, markdown: title + ".",
+                    siteFiles: [SiteFile(path: SiteFilePath.entryFile, data: Data(ConceptBranchWriting.page(for: drawn).utf8))],
+                    sourceIDs: []
+                ).id)
+            }
+            return ids
         }
-        let top = [first, try await card("Each turn makes three ATP"), try await card("ATP leaves in exchange for ADP")]
-        let force = [try await card("Voltage and pH add up to one force"), try await card("The chain pumps protons out")]
+        let top = [first] + (try await cards("Each turn makes three ATP", "ATP leaves in exchange for ADP", "Electrons pass down the chain",
+                                             "Oxygen takes the electrons", "The membrane holds the charge", "Uncouplers let protons back",
+                                             "How much ATP a cell makes"))
+        let force = try await cards("Voltage and pH add up to one force", "The chain pumps protons out", "Complex I pumps four",
+                                    "Complex III pumps four", "Complex IV pumps two")
+        let voltage = try await cards("What a membrane voltage is", "How the voltage is measured", "How large the voltage is")
+        let measured = try await cards("Dyes that follow the voltage", "Electrodes for one mitochondrion")
         let sets = [
             ConceptSet(id: webTop, name: "How mitochondria make ATP", cardIDs: top, position: 1),
-            ConceptSet(id: "set-harness-force", name: "What pushes the protons?", cardIDs: force, position: 2, opensFrom: [first]),
-            ConceptSet(id: "set-harness-ring", name: "How does the ring turn?",
-                       cardIDs: [try await card("Eight subunits, eight protons")], position: 3, opensFrom: [first]),
-            ConceptSet(id: webDeepest, name: "Where does the voltage come from?",
-                       cardIDs: [try await card("A tiny charge makes the whole voltage")], position: 4, opensFrom: [force[0]]),
+            ConceptSet(id: webMiddle, name: "What pushes the protons", cardIDs: force, position: 2, opensFrom: [first]),
+            ConceptSet(id: "set-harness-ring", name: "How the ring turns",
+                       cardIDs: try await cards("Eight subunits, eight protons", "The shaft inside the ring"), position: 3, opensFrom: [first]),
+            ConceptSet(id: "set-harness-voltage", name: "Where the voltage comes from", cardIDs: voltage, position: 4, opensFrom: [force[0]]),
+            ConceptSet(id: "set-harness-measured", name: "Measuring the voltage", cardIDs: measured, position: 5, opensFrom: [voltage[0]]),
+            ConceptSet(id: webDeepest, name: "Dyes and their limits", cardIDs: try await cards("How a dye collects inside", "When a dye misleads"),
+                       position: 6, opensFrom: [measured[0]]),
             ConceptSet(id: "set-harness-heat", name: "How brown fat makes heat",
-                       cardIDs: [try await card("A leak turns the force into heat")], position: 5),
+                       cardIDs: try await cards("A leak turns the force into heat"), position: 7),
         ]
-        _ = try await card("Cristae give the membrane room")
+        _ = try await cards("Cristae give the membrane room")
         _ = try await store.writeBoard { writer in
             for set in sets {
                 try writer.writePreference(Prefs.Families.conceptSet.prefix + set.id, ConceptSets.storedValue(set))

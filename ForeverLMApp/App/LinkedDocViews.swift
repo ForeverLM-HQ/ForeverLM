@@ -104,6 +104,8 @@ struct LinkedDocView: View {
     /// While circling: what the loops enclose, and what the learner types.
     @State private var circle: ConceptCircle?
     @State private var branchAsk = ""
+    /// How tall the pane is: the rows of cards over a concept card take a share of it.
+    @State private var paneHeight: CGFloat = 0
 
     private var url: URL? { artifact.linkedURL.flatMap(URL.init(string:)) }
     /// Change is offered on a ForeverLM site kept in the learner's own entry
@@ -202,8 +204,23 @@ struct LinkedDocView: View {
             }
     }
 
+    /// The rows of cards over a concept card in a web, as in Concepts
+    /// (`ConceptViewer`); none where that view draws its own, for a team's
+    /// card, or for any other page.
+    private var webStrips: [ConceptWeb.Strip] {
+        guard artifact.isAnimation, showsConceptStrips, artifact.teamID == nil else { return [] }
+        let sets = ConceptSetStore.shared.sets
+        guard !sets.isEmpty else { return [] }
+        return ConceptWeb(sets, held: Set(vm.artifacts.lazy.filter(\.isAnimation).map(\.id))).strips(of: artifact.id)
+    }
+
     private var pane: some View {
-        VStack(spacing: 0) {
+        let webStrips = webStrips
+        return VStack(spacing: 0) {
+            ConceptWebCardRows(strips: webStrips, maxHeight: paneHeight * ConceptWebRowMetrics.share) { cardID, _ in
+                guard cardID != artifact.id else { return }
+                vm.revealArtifact(cardID, in: windowState)
+            }
             if isAtSignIn, let kind {
                 // The page runs on the app's own web session, which the
                 // browser's sign-ins never touch — so a doc converted a moment
@@ -456,35 +473,10 @@ struct LinkedDocView: View {
                         open: openCard
                     )
                 }
-                // The sets that open under it (`ConceptWeb`).
-                if artifact.teamID == nil {
-                    let held = Set(vm.artifacts.lazy.filter(\.isAnimation).map(\.id))
-                    ConceptDeeperStrip(
-                        sets: ConceptWeb(ConceptSetStore.shared.sets, held: held).opened(from: artifact.id),
-                        open: { set in
-                            if let first = set.cardIDs.first { openCard(first) }
-                        }
-                    )
-                }
-                // The cards it is taught with as pictures, the open one
-                // outlined, any of them one click away: its set's cards
-                // where it is in a set (`ConceptSet`), else the cards about
-                // its source.
-                if let set = ConceptSetStore.shared.home(of: artifact.id), set.cardIDs.count > 1 {
-                    let cardsByID = Dictionary(
-                        vm.artifacts.lazy.filter(\.isAnimation).map { ($0.id.lowercased(), $0) },
-                        uniquingKeysWith: { first, _ in first }
-                    )
-                    let inSet = set.cardIDs.compactMap { cardsByID[$0.lowercased()] }
-                    if inSet.count > 1 {
-                        ConceptCardStrip(
-                            cards: inSet,
-                            currentID: artifact.id,
-                            label: "The cards in \u{201C}\(set.name)\u{201D}",
-                            open: openCard
-                        )
-                    }
-                } else if let place, place.count > 1 {
+                // The cards about its source as pictures, the open one
+                // outlined, any of them one click away. A card in a set has
+                // its rows over the page instead (`webRows`).
+                if webStrips.isEmpty, let place, place.count > 1 {
                     let sequence = ConceptOrder.sequence(about: place.sourceID, in: cardRefs, chosen: chosenOrder)
                     ConceptCardStrip(
                         cards: sequence.compactMap { ref in vm.artifacts.first { $0.id == ref.id } },
@@ -495,6 +487,7 @@ struct LinkedDocView: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor))
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { paneHeight = $0 }
         // A card saved or changed anywhere can add a link to this one or
         // drop it, so the links are read again whenever a card changes.
         .task(id: conceptLinksKey) { await loadConceptNeighbours() }

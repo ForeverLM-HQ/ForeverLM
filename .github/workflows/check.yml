@@ -97,6 +97,9 @@ jobs:
           if [ "$TESTS" = all ]; then only=(-only-testing:"$BUNDLE")
           else for name in $TESTS; do only+=(-only-testing:"$BUNDLE/$name"); done; fi
           status=0
+          # A test that draws what it lays out puts its pictures here.
+          mkdir -p "$RUNNER_TEMP/drawn"
+          export TEST_RUNNER_FOREVERLM_PICTURES="$RUNNER_TEMP/drawn"
           xcodebuild test-without-building -project ForeverLM.xcodeproj -scheme "$SCHEME" \
             -configuration Debug -destination "$DESTINATION" -derivedDataPath "$RUNNER_TEMP/dd" \
             -resultBundlePath "$RUNNER_TEMP/tests.xcresult" "${only[@]}" CODE_SIGNING_ALLOWED=NO \
@@ -114,6 +117,17 @@ jobs:
           # xcodebuild calls a filter that matches nothing a success.
           sys.exit("no test ran: name the Swift types, not the suites' titles" if ran == 0 else int(os.environ["STATUS"]))
           PY
+
+      - name: Show what the tests drew
+        if: steps.build.outcome == 'success' && !cancelled() && inputs.tests != ''
+        run: |
+          shopt -s nullglob
+          for file in "$RUNNER_TEMP"/drawn/*.png; do
+            sips -Z 1100 -s format jpeg -s formatOptions 60 "$file" --out "$RUNNER_TEMP/small.jpg" >/dev/null
+            echo "::group::screenshot $(basename "$file" .png)"
+            base64 -i "$RUNNER_TEMP/small.jpg" | fold -w 200 | sed 's/^/JPEG /'
+            echo "::endgroup::"
+          done
 
       - name: Photograph the iPhone app
         if: steps.build.outcome == 'success' && !cancelled() && inputs.screenshot != '' && matrix.app == 'iphone'

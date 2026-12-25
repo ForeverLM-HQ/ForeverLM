@@ -679,6 +679,60 @@ struct ConceptWeb: Sendable {
         return opener(of: home.id)
     }
 
+    /// One row of cards over an open card (`strips`).
+    struct Strip: Equatable, Identifiable, Sendable {
+        enum Place: Equatable, Sendable {
+            /// A row above the open card's, on the way down to it.
+            case path
+            /// The row the open card is in.
+            case current
+            /// A set that opens under the open card.
+            case below
+        }
+
+        /// Unique among the rows: on a path round a ring, a set has a row each time.
+        let id: String
+        let set: ConceptSet
+        let place: Place
+        /// The row's card that is open or was gone deeper from; nil for a row below.
+        let cardID: String?
+        /// The cards gone deeper from to reach this row, the last one last: the trail once one
+        /// of its cards is opened.
+        let openers: [String]
+        /// The row's cards with sets under them, in lower case.
+        let leads: Set<String>
+    }
+
+    /// The rows over an open card (product owner, 2026-12-26: "there should be new rows that can
+    /// basically expand with the sequences that are downstream of this page; and there can be
+    /// arbitrarily many recursively"): one for each set on the way down to it from the top, its
+    /// own among them, then one for each set that opens under it. `trail` is as for `back`. None
+    /// for a card in no set, or alone in a set with nothing over or under it.
+    func strips(of cardID: String, trail: [String] = []) -> [Strip] {
+        guard let home = home(of: cardID) else { return [] }
+        var path = [(set: home, card: cardID)]
+        var trail = trail
+        while let from = back(from: path[path.count - 1].card, trail: trail), let above = self.home(of: from) {
+            if trail.last == from { trail.removeLast() } else { trail = [] }
+            path.append((above, from))
+        }
+        path.reverse()
+        var strips: [Strip] = []
+        var openers: [String] = []
+        func add(_ set: ConceptSet, _ place: Strip.Place, _ card: String?) {
+            strips.append(Strip(
+                id: "\(openers.count):\(set.id)", set: set, place: place, cardID: card, openers: openers,
+                leads: Set(set.cardIDs.map { $0.lowercased() }.filter { opened[$0] != nil })
+            ))
+        }
+        for (index, step) in path.enumerated() {
+            add(step.set, index == path.count - 1 ? .current : .path, step.card)
+            openers.append(step.card)
+        }
+        for set in opened(from: cardID) { add(set, .below, nil) }
+        return strips.count == 1 && home.cardIDs.count == 1 ? [] : strips
+    }
+
     /// The top set a set is under, itself for one at the top.
     func root(of setID: String) -> ConceptSet? {
         var current = ConceptSets.key(for: setID)

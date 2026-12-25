@@ -682,31 +682,16 @@ struct ConceptCardStrip: View {
 
 private struct ConceptCardThumbnail: View {
     let card: ArtifactRecord
-    /// Where the card stands in its source's cards, shown until its picture is ready.
+    /// Where the card stands in its source's cards.
     let number: Int
     let isCurrent: Bool
     let open: () -> Void
-    private let previews = ArtifactPreviewStore.shared
-
-    private var previewKey: String { ArtifactPreviewStore.cacheKey(id: card.id, updatedAt: card.updatedAt) }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         let title = card.title.isEmpty ? ArtifactKind.animation.label : card.title
         Button(action: open) {
-            Color.primary.opacity(0.05)
-                .overlay {
-                    if let image = previews.image(for: previewKey) {
-                        Image(nsImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Text("\(number)")
-                            .font(.system(size: 11, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                }
+            ConceptCardPicture(card: card, number: number)
                 .frame(width: 72, height: 45)
                 .clipShape(shape)
                 .overlay {
@@ -722,14 +707,70 @@ private struct ConceptCardThumbnail: View {
         .accessibilityLabel("Card \(number): \(title)")
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .accessibilityIdentifier("concept.strip.\(card.id)")
-        .task(id: previewKey) {
-            // An animation's page is photographed as a site's is.
-            guard let request = ArtifactsHomePane.previewRequest(
-                kind: .site, linkedURL: card.linkedURL, linkedKind: card.linkedKind
-            ) else { return }
-            previews.request(request, for: previewKey, earlierKey: ArtifactPreviewStore.earlierKey(id: card.id))
+    }
+}
+
+/// A card's page as the picture Concepts' grid made of it, filling the frame
+/// it is given; its number until that picture is ready.
+struct ConceptCardPicture: View {
+    let card: ArtifactRecord
+    let number: Int
+    private let previews = ArtifactPreviewStore.shared
+
+    private var previewKey: String { ArtifactPreviewStore.cacheKey(id: card.id, updatedAt: card.updatedAt) }
+
+    var body: some View {
+        Color.primary.opacity(0.05)
+            .overlay {
+                if let image = previews.image(for: previewKey) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Text("\(number)")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .task(id: previewKey) {
+                // An animation's page is photographed as a site's is.
+                guard let request = ArtifactsHomePane.previewRequest(
+                    kind: .site, linkedURL: card.linkedURL, linkedKind: card.linkedKind
+                ) else { return }
+                previews.request(request, for: previewKey, earlierKey: ArtifactPreviewStore.earlierKey(id: card.id))
+            }
+            .onDisappear { previews.withdraw(previewKey) }
+    }
+}
+
+/// The rows over an open card of a web (`ConceptWebRows`), with the pictures
+/// Concepts' grid made.
+struct ConceptWebCardRows: View {
+    @Environment(StudioViewModel.self) private var vm
+    let strips: [ConceptWeb.Strip]
+    let maxHeight: CGFloat
+    var showWeb: (() -> Void)?
+    let open: (String, ConceptWeb.Strip) -> Void
+
+    var body: some View {
+        if !strips.isEmpty {
+            let cards = Dictionary(
+                vm.artifacts.lazy.filter(\.isAnimation).map { ($0.id.lowercased(), $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            ConceptWebRows(
+                strips: strips,
+                maxHeight: maxHeight,
+                titles: cards.compactMapValues { $0.title.isEmpty ? nil : $0.title },
+                showWeb: showWeb,
+                // The record's own id, whatever the case the set names it in.
+                open: { id, strip in open(cards[id.lowercased()]?.id ?? id, strip) }
+            ) { id, number in
+                if let card = cards[id.lowercased()] { ConceptCardPicture(card: card, number: number) }
+            }
+            .overlay(alignment: .bottom) { Divider().opacity(0.6) }
         }
-        .onDisappear { previews.withdraw(previewKey) }
     }
 }
 
@@ -809,7 +850,8 @@ extension View {
 
 /// Concepts with one card on screen instead of the grid, and nothing else:
 /// the card's own page takes the whole pane, as a page does in Codex, with no
-/// head, no filters and no title over it (product owner, 2026-12-21: "i want
+/// head, no filters and no title over it but, for a card in a web, the rows of
+/// cards that lead to it and on from it (product owner, 2026-12-21: "i want
 /// more full screen like experience; and fewer buttons or the buttons kind of
 /// hidden away somewhere", then "see how the codex app would do it"). At rest
 /// the only chrome is where the card stands, small, at the pane's foot; under
@@ -829,7 +871,7 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     /// Where the card stands in its set, with the set's name, while the list
     /// is under the sets' headings: shown in place of its number in the list.
     var setPlace: ConceptPlace?
-    /// The sets as a web: what opens under the card, and the way back up.
+    /// The sets as a web: the rows of cards over the page.
     var web = ConceptWeb([])
     /// Shows the whole web the card is in.
     var showWeb: ((ConceptWebRequest) -> Void)?
@@ -856,9 +898,11 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     private var isRevealed: Bool { pointerIsNearFoot || pointerIsOnControls }
 
     var body: some View {
-        VStack(spacing: 0) {
-            page
-            deeperStrip
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                webRows(maxHeight: geometry.size.height * ConceptWebRowMetrics.share)
+                page
+            }
         }
         // While loops are being drawn the keys stay with the card, so a
         // stray one does not leave it and lose them.
@@ -873,34 +917,23 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
         }
     }
 
-    /// Back to the card this set opens from, the sets under the card and the
-    /// web's outline, on a line under the card.
-    private var deeperStrip: some View {
+    /// The top row, a row for each step down to the card, and a row for each
+    /// set under it (product owner, 2026-12-26, of the row at the top of the
+    /// magnet walkthrough: "i am looking for this at the top").
+    private func webRows(maxHeight: CGFloat) -> some View {
         let home = web.home(of: card.id)
-        let root = home.flatMap { web.root(of: $0.id) }
-        let hasWeb = root.map { web.outline(of: $0.id).count > 1 } ?? false
-        let back = web.back(from: card.id, trail: trail)
         var outline: (() -> Void)?
-        if hasWeb, let root, let showWeb {
-            outline = { showWeb(ConceptWebRequest(root: root.id, current: home?.id)) }
+        if let home, let root = web.root(of: home.id), web.outline(of: root.id).count > 1, let showWeb {
+            outline = { showWeb(ConceptWebRequest(root: root.id, current: home.id)) }
         }
-        return ConceptDeeperStrip(
-            sets: web.opened(from: card.id),
-            backTitle: back.map { id in
-                vm.artifacts.first { $0.id.lowercased() == id.lowercased() }?.title ?? "Back"
-            },
-            back: {
-                guard let back else { return }
-                if trail.last == back { trail.removeLast() } else { trail = [] }
-                show(back)
-            },
-            showWeb: outline,
-            open: { set in
-                guard let first = set.cardIDs.first else { return }
-                trail.append(card.id)
-                show(first)
-            }
-        )
+        return ConceptWebCardRows(
+            strips: web.strips(of: card.id, trail: trail),
+            maxHeight: maxHeight,
+            showWeb: outline
+        ) { cardID, strip in
+            trail = strip.openers
+            show(cardID)
+        }
     }
 
     private var page: some View {
@@ -2090,85 +2123,6 @@ struct ConceptSetMenuItems: View {
             Button("Remove from Set", systemImage: "rectangle.stack.badge.minus") {
                 store.remove(cardIDs)
             }
-        }
-    }
-}
-
-/// The foot of a card in a web: back to the card its set opens from, the sets
-/// that open under it, and the whole web as an outline. It has a line of its
-/// own under the card, so it covers none of it; nothing is drawn for a card
-/// with none of the three.
-struct ConceptDeeperStrip: View {
-    let sets: [ConceptSet]
-    /// The card gone back to, by title.
-    var backTitle: String?
-    var back: () -> Void = {}
-    var showWeb: (() -> Void)?
-    let open: (ConceptSet) -> Void
-
-    var body: some View {
-        if !sets.isEmpty || backTitle != nil || showWeb != nil {
-            HStack(spacing: 8) {
-                if let backTitle {
-                    Button(action: back) {
-                        Label(backTitle, systemImage: "chevron.left")
-                            .lineLimit(1)
-                            .frame(maxWidth: 240)
-                            .fixedSize(horizontal: true, vertical: false)
-                            .padding(.horizontal, 8)
-                            .frame(height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
-                    .help("Back to \u{201C}\(backTitle)\u{201D}")
-                    .accessibilityLabel("Back to \(backTitle)")
-                    .accessibilityIdentifier("space.concepts.web.back")
-                }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
-                        ForEach(sets) { set in
-                            Button { open(set) } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: "arrow.turn.down.right")
-                                        .foregroundStyle(.secondary)
-                                    Text(set.name)
-                                        .lineLimit(1)
-                                    Text("\(set.cardIDs.count)")
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
-                                }
-                                .frame(maxWidth: 320)
-                                .fixedSize(horizontal: true, vertical: false)
-                                .padding(.horizontal, 12)
-                                .frame(height: 28)
-                                .background(Capsule().fill(Color.primary.opacity(0.06)))
-                                .contentShape(Capsule())
-                            }
-                            .buttonStyle(.hoverWash(cornerRadius: 14, inset: 0))
-                            .help("Go deeper: \(set.name)")
-                            .accessibilityLabel("Go deeper: \(set.name), \(set.cardIDs.count == 1 ? "1 card" : "\(set.cardIDs.count) cards")")
-                            .accessibilityIdentifier("space.concepts.web.deeper.\(set.id)")
-                        }
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let showWeb {
-                    Button(action: showWeb) {
-                        Image(systemName: "list.bullet.indent")
-                            .foregroundStyle(.secondary)
-                            .frame(width: 28, height: 28)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0))
-                    .help("All sets in this web")
-                    .accessibilityLabel("All Sets in This Web")
-                    .accessibilityIdentifier("space.concepts.web.outline")
-                }
-            }
-            .zoomedSystemFont(size: 12, weight: .medium)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .overlay(alignment: .top) { Divider().opacity(0.6) }
         }
     }
 }
