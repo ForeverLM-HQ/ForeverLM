@@ -1,6 +1,6 @@
 # DESIGN.md — ForeverLM design rules
 
-Rules for what the learner sees, on every client (Mac, iPhone, web). The general UI rules (quiet chrome, the list head, hover washes) are under "UI design" in `AGENTS.md`; this file holds the rules about how content is drawn. Each rule carries its reason in one line.
+Rules for what the learner sees, on every client (Mac, iPhone, web). The general UI rules (quiet chrome, the list head, hover washes) are under "UI design" in `AGENTS.md`; this file holds the rules about how content is drawn. Apple's Human Interface Guidelines, through the [apple-design skill](https://github.com/dickwu/apple-design-skill), cover the rest: contrast, text size, targets, labels, motion, wording. Where they differ, ForeverLM's rules win. Each rule carries its reason in one line.
 
 ## App addresses are never shown as text
 
