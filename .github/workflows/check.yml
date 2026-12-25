@@ -1,0 +1,135 @@
+name: Check
+
+# Builds and tests a branch of the apps on GitHub's Macs, for a change made
+# with no Mac at hand. It runs only when someone starts it, on the branch they
+# name; it signs nothing, needs no secret and publishes nothing.
+#
+#   gh api -X POST repos/ForeverLM-HQ/ForeverLM/actions/workflows/check.yml/dispatches \
+#     -f ref=<branch> -f 'inputs[app]=iphone' -f 'inputs[tests]=MobileCardReviewTests'
+#
+# Every failing test is an annotation on the run. Some tests fail on `main` too
+# (they reach the network, or need a signed app): compare the names with a run
+# on `main`, not the count.
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: Which app
+        type: choice
+        options: [both, mac, iphone]
+        default: both
+      tests:
+        description: Test types to run, separated by spaces; "all", or empty to build only
+        type: string
+      screenshot:
+        description: Launch arguments for the iPhone app, to photograph what it then shows (such as -foreverlm-uitest-app)
+        type: string
+
+run-name: "Check ${{ inputs.app }} on ${{ github.ref_name }} ${{ inputs.tests }}"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}-${{ inputs.app }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        app: ${{ fromJSON(inputs.app == 'both' && '["mac", "iphone"]' || format('["{0}"]', inputs.app)) }}
+    name: ${{ matrix.app }}
+    runs-on: xcode-27
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: ForeverLMApp
+    env:
+      TESTS: ${{ inputs.tests }}
+      SCREENSHOT: ${{ inputs.screenshot }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Choose the scheme and the device
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -viE 'beta|candidate' | sort -V | tail -1)/Contents/Developer"
+          xcodebuild -version
+          if [ "${{ matrix.app }}" = mac ]; then
+            echo "SCHEME=ForeverLM (macOS)" >> "$GITHUB_ENV"
+            echo "BUNDLE=ForeverLMMacUnitTests" >> "$GITHUB_ENV"
+            echo "DESTINATION=platform=macOS,arch=arm64" >> "$GITHUB_ENV"
+          else
+            device=$(xcrun simctl list devices available --json | python3 -c '
+          import json, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          newest = max((r for r in runtimes if ".iOS-" in r and any("iPhone" in d["name"] for d in runtimes[r])),
+                       key=lambda r: [int(n) for n in r.split(".iOS-")[1].split("-")])
+          print(next(d["udid"] for d in runtimes[newest] if "iPhone" in d["name"]))')
+            echo "SCHEME=ForeverLM (iOS)" >> "$GITHUB_ENV"
+            echo "BUNDLE=ForeverLMiOSUnitTests" >> "$GITHUB_ENV"
+            echo "DESTINATION=platform=iOS Simulator,id=$device" >> "$GITHUB_ENV"
+            echo "DEVICE=$device" >> "$GITHUB_ENV"
+          fi
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project ForeverLM.xcodeproj -scheme "$SCHEME" \
+            -configuration Debug -destination "$DESTINATION" -derivedDataPath "$RUNNER_TEMP/dd" \
+            -only-testing:"$BUNDLE" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 || {
+              grep -E '(error|fatal error):' "$RUNNER_TEMP/build.log" | sort -u | head -40 | sed "s|$GITHUB_WORKSPACE/||; s/^/::error::/"
+              tail -20 "$RUNNER_TEMP/build.log"
+              exit 1
+            }
+          grep -cE 'warning:' "$RUNNER_TEMP/build.log" | sed 's/$/ warnings/' || true
+
+      - name: Test
+        if: inputs.tests != ''
+        run: |
+          only=()
+          if [ "$TESTS" = all ]; then only=(-only-testing:"$BUNDLE")
+          else for name in $TESTS; do only+=(-only-testing:"$BUNDLE/$name"); done; fi
+          status=0
+          xcodebuild test-without-building -project ForeverLM.xcodeproj -scheme "$SCHEME" \
+            -configuration Debug -destination "$DESTINATION" -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" "${only[@]}" CODE_SIGNING_ALLOWED=NO \
+            > "$RUNNER_TEMP/test.log" 2>&1 || status=$?
+          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult" > "$RUNNER_TEMP/summary.json" \
+            || { tail -40 "$RUNNER_TEMP/test.log"; exit 1; }
+          STATUS=$status python3 - "$RUNNER_TEMP/summary.json" <<'PY'
+          import json, os, sys
+          d = json.load(open(sys.argv[1]))
+          for f in d.get("testFailures", []):
+              text = " ".join(f.get("failureText", "").split())[:300]
+              print(f"::error title={f.get('testIdentifierString', f.get('testName'))}::{text}")
+          ran = d.get("passedTests", 0) + d.get("failedTests", 0)
+          print(f"::notice title=Tests::{ran} ran, {d.get('failedTests', 0)} failed, {d.get('skippedTests', 0)} skipped")
+          # xcodebuild calls a filter that matches nothing a success.
+          sys.exit("no test ran: name the Swift types, not the suites' titles" if ran == 0 else int(os.environ["STATUS"]))
+          PY
+
+      - name: Photograph the iPhone app
+        if: always() && inputs.screenshot != '' && matrix.app == 'iphone'
+        run: |
+          xcrun simctl boot "$DEVICE" 2>/dev/null || true
+          xcrun simctl bootstatus "$DEVICE"
+          xcrun simctl install "$DEVICE" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/ForeverLM.app"
+          mkdir -p "$RUNNER_TEMP/screens"
+          for appearance in light dark; do
+            xcrun simctl ui "$DEVICE" appearance "$appearance"
+            # The arguments are several words on purpose.
+            # shellcheck disable=SC2086
+            xcrun simctl launch --terminate-running-process "$DEVICE" com.foreverlm $SCREENSHOT
+            sleep 12
+            xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/screens/$appearance.png"
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.screenshot != '' && matrix.app == 'iphone'
+        with:
+          name: screens
+          path: ${{ runner.temp }}/screens
+          retention-days: 7
