@@ -64,7 +64,7 @@ struct MobileFollowUpScreen: View {
         .task { await load(forceRefresh: false) }
         .refreshable { await load(forceRefresh: true) }
         .alert(
-            "Highlight could not be saved",
+            "Couldn’t Save the Highlight",
             isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } }),
             actions: { Button("OK", role: .cancel) {} },
             message: { Text(saveError ?? "") }

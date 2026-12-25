@@ -477,7 +477,7 @@ struct StudioSidebar: View, Equatable {
         .alert("Rename Meeting Group", isPresented: showRenameMeetingAlert) {
             TextField("Meeting group name", text: $alertText)
             Button("Cancel", role: .cancel) { }
-            Button("Save") {
+            Button("Rename") {
                 if let group = renamingMeetingGroup.wrappedValue {
                     let value = alertText.trimmingCharacters(in: .whitespacesAndNewlines)
                     Task { await vm.updateMeetingMetadata(groupName: group) { $0.title = value.isEmpty ? group : value } }
@@ -512,7 +512,10 @@ struct StudioSidebar: View, Equatable {
         } message: {
             Text("Paste the web address of an image, or the path to one on this Mac. A web address follows your account to your other devices; a file path only works here. Leave it empty to go back to the default icon.")
         }
-        .alert("Delete Meeting Group", isPresented: showRemoveMeetingAlert) {
+        .alert(
+            "Delete “\(removingMeetingGroup.wrappedValue.map { vm.meetingDisplayName($0) } ?? "This Meeting Group")”?",
+            isPresented: showRemoveMeetingAlert
+        ) {
             Button("Cancel", role: .cancel) { }
             Button("Delete", role: .destructive) {
                 if let group = removingMeetingGroup.wrappedValue {
@@ -521,11 +524,10 @@ struct StudioSidebar: View, Equatable {
             }
         } message: {
             let group = removingMeetingGroup.wrappedValue
-            let name = group.flatMap { vm.meetingDisplayName($0) } ?? "this meeting group"
             let sessions = group.map { vm.meetingSessionCount(for: $0) } ?? 0
-            let sessionText = sessions == 1 ? " and its 1 session" : " and its \(sessions) sessions"
+            let sessionText = sessions == 1 ? "Its 1 session goes with it. " : "Its \(sessions) sessions go with it. "
             Text(
-                "Delete \(name)\(sessions == 0 ? "" : sessionText) from ForeverLM? "
+                (sessions == 0 ? "" : sessionText)
                     + "The folder and its files are left alone where they came from, "
                     + "so you can add it again later. "
                     + "You can undo for a few seconds; after that it is gone for good."
@@ -590,15 +592,16 @@ struct StudioSidebar: View, Equatable {
         .alert("Rename Playlist", isPresented: showRenameVideoPlaylistAlert) {
             TextField("Playlist title", text: $alertText)
             Button("Cancel", role: .cancel) { }
-            Button("Save") {
+            Button("Rename") {
                 if let group = renamingVideoPlaylistGroup.wrappedValue {
                     Task { await vm.updateVideoPlaylistTitle(groupName: group, title: alertText) }
                 }
             }
-        } message: {
-            Text("Enter a display title for this playlist.")
         }
-        .alert("Remove Playlist", isPresented: showRemoveVideoPlaylistAlert) {
+        .alert(
+            "Remove “\(removingVideoPlaylistGroup.wrappedValue.map { vm.videoPlaylistDisplayName($0) } ?? "This Playlist")”?",
+            isPresented: showRemoveVideoPlaylistAlert
+        ) {
             Button("Cancel", role: .cancel) { }
             Button("Remove", role: .destructive) {
                 if let group = removingVideoPlaylistGroup.wrappedValue {
@@ -606,8 +609,7 @@ struct StudioSidebar: View, Equatable {
                 }
             }
         } message: {
-            let name = removingVideoPlaylistGroup.wrappedValue.flatMap { vm.videoPlaylistDisplayName($0) } ?? "this playlist"
-            Text("Remove \"\(name)\"? You can undo immediately after removal.")
+            Text("You can undo right after you remove it.")
         }
         .sheet(item: $chapterManagerTarget) { target in
             ManageBookChaptersSheet(groupName: target.groupName)

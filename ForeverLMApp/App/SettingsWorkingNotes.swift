@@ -135,6 +135,7 @@ struct WorkingNotesReviewSheet: View {
             }
         }
         .frame(width: 560, height: 560)
+        .onExitCommand { dismiss() }
         .task { await load() }
         .alert("Forget all notes?", isPresented: $confirmsForgetAll) {
             Button("Forget All", role: .destructive) { Task { await forgetAll() } }
@@ -257,8 +258,9 @@ private struct WorkingNoteRow: View {
             Button(action: onForget) {
                 Image(systemName: "xmark")
                     .font(.caption.weight(.semibold))
+                    .frame(width: 20, height: 20)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10))
             .foregroundStyle(.secondary)
             .opacity(isHovering ? 1 : 0)
             .help("Forget this note")
@@ -271,6 +273,10 @@ private struct WorkingNoteRow: View {
                 .fill(Color(nsColor: .controlBackgroundColor))
         )
         .onHover { isHovering = $0 }
+        // The × shows under a pointer; a tap or the keyboard has this.
+        .contextMenu {
+            Button("Forget This Note", systemImage: "xmark", role: .destructive, action: onForget)
+        }
         .onChange(of: note.text) { _, text in if !isFocused { draft = text } }
     }
 

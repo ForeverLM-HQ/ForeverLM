@@ -11,6 +11,9 @@ extension Notification.Name {
     /// is the object (`ShellActionRequest.chatIndexKey`,
     /// `ShellActionRequest.recentKey`).
     static let shellGoToChat = Notification.Name("shellGoToChat")
+    /// View › Go To: a place (`ShellCommands.goToPlaces`), in the window whose
+    /// id is the object (`ShellActionRequest.placeKey`).
+    static let shellGoToPlace = Notification.Name("shellGoToPlace")
     /// Chat › Side Chat (⌥⌘S): the side chat about the whole conversation, in
     /// the docked chat of the window whose id is the object.
     static let openThreadSideChat = Notification.Name("openThreadSideChat")
@@ -20,10 +23,17 @@ enum ShellActionRequest {
     static let actionKey = "action"
     static let chatIndexKey = "index"
     static let recentKey = "recent"
+    static let placeKey = "place"
 
     @MainActor
     static func post(_ action: ShellAction, to windowID: UUID?) {
         NotificationCenter.default.post(name: .shellAction, object: windowID, userInfo: [actionKey: action.rawValue])
+    }
+
+    /// A place of `ShellCommands.places`, by its row's id.
+    @MainActor
+    static func postGoToPlace(_ place: ShellCommand, to windowID: UUID?) {
+        NotificationCenter.default.post(name: .shellGoToPlace, object: windowID, userInfo: [placeKey: place.id])
     }
 
     /// The `index`th chat (from 0) of Home's sidebar, or of the recent chats.
@@ -78,6 +88,46 @@ struct NewStudioWindowMenuItem: View {
         Button(ShellAction.newWindow.title) { openWindow(id: "studio") }
             .shellShortcut(.newWindow)
     }
+}
+
+/// Edit › Find…. What ⌘F finds in is settled by the window (the clicked
+/// reader, the chat with the focus, the sources column:
+/// `ReaderShortcutRouter`), so a click on the item sends the key.
+@MainActor
+enum FindMenuCommand {
+    private static var sentAt: TimeInterval = -.infinity
+
+    static func run() {
+        // The key itself, or the one sent below, which nothing in the window
+        // took: there is nothing to find in, and sending it again would come
+        // back here.
+        let now = ProcessInfo.processInfo.systemUptime
+        guard NSApp.currentEvent?.isCommandFindShortcut != true, now - sentAt > 0.5,
+              let window = NSApp.keyWindow,
+              let key = NSEvent.keyEvent(
+                with: .keyDown,
+                location: .zero,
+                modifierFlags: .command,
+                timestamp: now,
+                windowNumber: window.windowNumber,
+                context: nil,
+                characters: "f",
+                charactersIgnoringModifiers: "f",
+                isARepeat: false,
+                keyCode: 3 // kVK_ANSI_F
+              ) else {
+            NSSound.beep()
+            return
+        }
+        sentAt = now
+        NSApp.postEvent(key, atStart: false)
+    }
+}
+
+/// The Help menu's pages.
+enum HelpLinks {
+    static let guide = URL(string: "https://docs.foreverlm.com")!
+    static let support = URL(string: "https://foreverlm.com/support.html")!
 }
 
 // MARK: - The chats in Home's sidebar order
@@ -166,6 +216,12 @@ struct ShellCommandHost: ViewModifier {
                       let raw = note.userInfo?[ShellActionRequest.actionKey] as? String,
                       let action = ShellAction(rawValue: raw) else { return }
                 perform(action)
+            }
+            .onReceive(NotificationCenter.default.publisher(for: .shellGoToPlace)) { note in
+                guard handles(note),
+                      let id = note.userInfo?[ShellActionRequest.placeKey] as? String,
+                      let place = ShellCommands.places(includingBeta: true).first(where: { $0.id == id }) else { return }
+                run(place)
             }
             .onReceive(NotificationCenter.default.publisher(for: .shellGoToChat)) { note in
                 guard handles(note), let index = note.userInfo?[ShellActionRequest.chatIndexKey] as? Int else { return }

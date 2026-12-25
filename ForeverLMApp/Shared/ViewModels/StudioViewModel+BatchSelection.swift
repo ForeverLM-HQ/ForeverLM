@@ -186,7 +186,7 @@ extension StudioViewModel {
 
     /// Remove everything a removal gesture pointed at, with the shared undo
     /// window. A book's files stay in iCloud here; deleting them as well is the
-    /// book menu's own "Remove & Delete Files".
+    /// book menu's own "Delete Files Too".
     func removeSidebarRemovalTargets(_ targets: SidebarRemovalTargets) async {
         for group in targets.bookGroups {
             await removeBookGroup(group, deleteFiles: false)

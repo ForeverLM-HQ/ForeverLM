@@ -2454,7 +2454,11 @@ private struct ConceptRequestRow: View {
             .help(request.isPending ? "Take this request back" : "Remove")
             .accessibilityLabel(request.isPending ? "Take this request back" : "Remove")
         }
+        .contentShape(Rectangle())
         .onHover { isHovering = $0 }
+        .contextMenu {
+            Button(request.isPending ? "Take This Request Back" : "Remove", systemImage: "xmark", action: remove)
+        }
         .accessibilityIdentifier(request.isPending ? "concept.changeRequest.waiting" : "concept.changeRequest.done")
     }
 }

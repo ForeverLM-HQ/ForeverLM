@@ -141,6 +141,9 @@ struct ComposerRemovableChip: View {
         .contentShape(Capsule())
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovering)
+        .contextMenu {
+            Button("Remove from Chat", systemImage: "xmark", action: remove)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel)
         // A press on the chip itself opens what it names, or does nothing. Left
@@ -231,8 +234,13 @@ private struct KnowledgeMapChatOverflowRow: View {
         .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.primary.opacity(isHovering ? 0.06 : 0)))
         .onHover { isHovering = $0 }
         .animation(.easeOut(duration: 0.12), value: isHovering)
+        .contextMenu {
+            Button("Remove from Chat", systemImage: "xmark", action: remove)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Canvas card: \(card.title)")
+        // The press opens the card, as a click does (`ComposerRemovableChip`).
+        .accessibilityAction { open() }
         .accessibilityActions {
             if !isHovering {
                 Button("Remove from Chat", action: remove)

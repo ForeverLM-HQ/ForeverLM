@@ -1591,7 +1591,7 @@ struct CourseAlerts: ViewModifier {
             } message: {
                 Text("Paste a YouTube playlist URL. Each lecture will be added to this course.")
             }
-            .alert("Remove Course", isPresented: isPresenting { if case .remove = $0 { return true }; return false }) {
+            .alert("Remove “\(subject.map { vm.courseDisplayName($0) } ?? "This Course")”?", isPresented: isPresenting { if case .remove = $0 { return true }; return false }) {
                 Button("Remove", role: .destructive) {
                     if let subject {
                         Task { await vm.removeCourse(name: subject) }
@@ -1599,32 +1599,27 @@ struct CourseAlerts: ViewModifier {
                 }
                 Button("Cancel", role: .cancel) { }
             } message: {
-                let name = subject.map { vm.courseDisplayName($0) } ?? "this course"
-                Text("Remove \"\(name)\"? You can undo immediately after removal.")
+                Text("You can undo right after you remove it.")
             }
             .alert("Rename Course", isPresented: isPresenting { if case .rename = $0 { return true }; return false }) {
                 TextField("Course title", text: $actions.alertText)
                 Button("Cancel", role: .cancel) { }
-                Button("Save") {
+                Button("Rename") {
                     if let subject {
                         let value = actions.alertText.trimmingCharacters(in: .whitespacesAndNewlines)
                         Task { await vm.updateCourseMetadata(groupName: subject) { $0.title = value.isEmpty ? nil : value } }
                     }
                 }
-            } message: {
-                Text("Enter a display title for this course.")
             }
             .alert("Rename Lecture", isPresented: isPresenting { if case .renameLecture = $0 { return true }; return false }) {
                 TextField("Lecture title", text: $actions.alertText)
                 Button("Cancel", role: .cancel) { }
-                Button("Save") {
+                Button("Rename") {
                     if let subject {
                         let value = actions.alertText.trimmingCharacters(in: .whitespacesAndNewlines)
                         Task { await vm.renameCourseLecture(subject, title: value.isEmpty ? nil : value) }
                     }
                 }
-            } message: {
-                Text("Enter a display title for this lecture.")
             }
             .alert("Instructor(s)", isPresented: isPresenting { if case .instructors = $0 { return true }; return false }) {
                 TextField("e.g. Andrew Ng, Fei-Fei Li", text: $actions.alertText)
@@ -1635,8 +1630,6 @@ struct CourseAlerts: ViewModifier {
                         Task { await vm.updateCourseMetadata(groupName: subject) { $0.instructors = value.isEmpty ? nil : value } }
                     }
                 }
-            } message: {
-                Text("Enter the instructor name(s) for this course.")
             }
             .alert("Course Code", isPresented: isPresenting { if case .courseCode = $0 { return true }; return false }) {
                 TextField("e.g. CS229, MIT 6.006", text: $actions.alertText)
@@ -1647,8 +1640,6 @@ struct CourseAlerts: ViewModifier {
                         Task { await vm.updateCourseMetadata(groupName: subject) { $0.courseCode = value.isEmpty ? nil : value } }
                     }
                 }
-            } message: {
-                Text("Enter the course code.")
             }
             .alert("Institution", isPresented: isPresenting { if case .institution = $0 { return true }; return false }) {
                 TextField("e.g. Stanford, MIT", text: $actions.alertText)
@@ -1659,8 +1650,6 @@ struct CourseAlerts: ViewModifier {
                         Task { await vm.updateCourseMetadata(groupName: subject) { $0.institution = value.isEmpty ? nil : value } }
                     }
                 }
-            } message: {
-                Text("Enter the institution name.")
             }
     }
 }

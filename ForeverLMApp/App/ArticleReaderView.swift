@@ -1293,10 +1293,10 @@ final class ArticleReadingViewMaker {
                     instruction: instruction
                 )
                 if view.removals.isEmpty {
-                    Self.tell("Nothing to hide", "The model found nothing in this article that matches “\(view.instruction)”.")
+                    Self.tell("Nothing to Hide", "The model found nothing in this article that matches “\(view.instruction)”.")
                 }
             } catch {
-                Self.tell("Couldn't make a reading view", error.localizedDescription)
+                Self.tell("Couldn’t Make a Reading View", error.localizedDescription)
             }
         }
     }
@@ -1377,7 +1377,7 @@ final class PaperReadingViewMaker {
                     _ = try await PaperReadingViewService.make(sourceID: article.id, title: article.title)
                 }
             } catch {
-                Self.tell("Couldn't make a reading view", error.localizedDescription)
+                Self.tell("Couldn’t Make a Reading View", error.localizedDescription)
             }
         }
     }
@@ -1386,7 +1386,7 @@ final class PaperReadingViewMaker {
         do {
             try PaperReadingViewStore.setShown(shown, sourceID: article.id)
         } catch {
-            Self.tell("Couldn't switch the reading view", error.localizedDescription)
+            Self.tell("Couldn’t Switch the Reading View", error.localizedDescription)
         }
     }
 
@@ -1394,7 +1394,7 @@ final class PaperReadingViewMaker {
         do {
             try PaperReadingViewStore.remove(sourceID: article.id)
         } catch {
-            Self.tell("Couldn't remove the reading view", error.localizedDescription)
+            Self.tell("Couldn’t Remove the Reading View", error.localizedDescription)
         }
     }
 

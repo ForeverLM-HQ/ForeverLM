@@ -54,6 +54,10 @@ struct ContextRow<Label: View>: View {
             }
             .onHover { isHovering = $0 }
             .animation(.easeOut(duration: 0.12), value: isHovering)
+            // The × for a tap, which has no pointer to bring it out.
+            .contextMenu {
+                Button("Remove from Chat Context", systemImage: "xmark", action: remove)
+            }
     }
 
     @ViewBuilder

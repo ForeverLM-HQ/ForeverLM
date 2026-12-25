@@ -333,18 +333,16 @@ struct MobileNotebookChatTab: View {
                 Button {
                     showsChatHistory = true
                 } label: {
-                    Image(systemName: "bubble.left.and.bubble.right")
+                    Label("Chats in This Notebook", systemImage: "bubble.left.and.bubble.right")
                 }
                 .disabled(vm.notebookChats(in: notebook.id).isEmpty)
-                .accessibilityLabel("Chats in this notebook")
                 .accessibilityIdentifier("notebook.chat.history")
                 if session.chat != nil || session.openingChatID != nil {
                     Button {
                         session.closeChat()
                     } label: {
-                        Image(systemName: "square.and.pencil")
+                        Label("New Chat", systemImage: "square.and.pencil")
                     }
-                    .accessibilityLabel("New chat")
                     .accessibilityIdentifier("notebook.chat.new")
                 }
             }

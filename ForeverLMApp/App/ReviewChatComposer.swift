@@ -1020,11 +1020,13 @@ struct ReviewChatComposerAnnotations: View {
                         Button(action: removeAll) {
                             Image(systemName: "xmark")
                                 .font(.system(size: 8, weight: .bold))
-                                .foregroundStyle(.white)
-                                .frame(width: 18, height: 18)
+                                // The window's own colour, so the × reads on
+                                // the disc in dark mode too.
+                                .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+                                .frame(width: 20, height: 20)
                                 .background(Circle().fill(Color.primary.opacity(0.85)))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.hoverWash(in: Circle(), inset: 0))
                         .padding(.trailing, 4)
                         .help("Send the message without the annotations")
                         .accessibilityLabel("Remove Annotations")
@@ -1035,6 +1037,9 @@ struct ReviewChatComposerAnnotations: View {
             }
             .buttonStyle(.plain)
             .onHover { hovering = $0 }
+            .contextMenu {
+                Button("Remove Annotations", systemImage: "xmark", action: removeAll)
+            }
             .popover(isPresented: $showsList, arrowEdge: .top) {
                 ReviewChatAnnotationList(annotations: $annotations, close: { showsList = false })
             }

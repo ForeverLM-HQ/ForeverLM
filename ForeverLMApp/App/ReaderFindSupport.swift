@@ -572,7 +572,7 @@ struct LocalTextFileContentView<LoadedContent: View>: View {
             if let content, !content.isEmpty {
                 loadedContent(content)
             } else if didFail {
-                Text("Unable to load text.")
+                Text("Couldn't load the text")
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
