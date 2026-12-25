@@ -240,11 +240,14 @@ struct MobileAudioReviewView: View {
 
     /// Opens a route Home asked for. On a screen with the room for it the Space is the split view
     /// over Home (a page in it, for today's note); everything else, and the Space on a phone, is
-    /// pushed.
+    /// pushed. The Board is pushed at any size: it is a place of its own in Home's menu, and its
+    /// columns take the whole width without the Space's sidebar beside them.
     private func open(_ route: MobileShellRoute) {
         let roomy = MobileSpaceLayout.usesSplitView(isRegularWidth: horizontalSizeClass == .regular,
                                                     isRegularHeight: verticalSizeClass == .regular)
         switch route {
+        case .space(.board?):
+            path.append(route)
         case .space(let place) where roomy:
             spaceCover = MobileSpaceCoverRequest(place: place ?? .all)
         case .page(let pageID) where roomy:

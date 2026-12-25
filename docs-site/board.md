@@ -69,7 +69,7 @@ An assistant over MCP can add a title too: `create_notebook_task` with `list_id`
 
 ## On iPhone and iPad
 
-Open **Space → Board**. Tap a column name on a narrow screen or use the side-by-side columns when there is room. Tap **+** to add a card, tap a card to see its notes and links, and use **Edit** to change its text or due date. Touch and hold a card to move it, reorder it, or delete it. The Board's **⋯** menu adds a list.
+Tap the menu button at the top left of Home and choose **Board**. It is also in **Spaces**, under Notebooks. Tap a column name on a narrow screen or use the side-by-side columns when there is room. Tap **+** to add a card, tap a card to see its notes and links, and use **Edit** to change its text or due date. Touch and hold a card to move it, reorder it, or delete it. The Board's **⋯** menu adds a list.
 
 Cards, lists, due dates, completion and links sync with your Mac. The Mac also offers calendar sessions and **Chat About This**.
 

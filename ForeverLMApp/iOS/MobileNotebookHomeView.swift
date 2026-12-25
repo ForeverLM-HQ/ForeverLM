@@ -28,10 +28,12 @@ struct MobileNotebookHomeView: View {
     @ObservedObject private var railStore = MobileNotebookRailStore.shared
 
     /// The five notebooks worked in last, as the Notebooks screen's Recent
-    /// order reads them, for the drawer's list under its rule.
+    /// order reads them, for the drawer's list under its rule. The Board is
+    /// stored as a notebook but has its own row above, so it is not one of them.
     private var recents: [MobileHomeRecent] {
         let recency = MobileNotebookRailRules.recency(opened: railStore.opened, lastChatAt: vm.lastNotebookChatAt)
         return vm.notebooks
+            .filter { $0.id != NotebookTaskBoard.notebookID }
             .sorted {
                 recency.lastWorkedAt($0.id, updatedAt: $0.updatedAt) > recency.lastWorkedAt($1.id, updatedAt: $1.updatedAt)
             }

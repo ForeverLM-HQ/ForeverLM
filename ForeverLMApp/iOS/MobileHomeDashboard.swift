@@ -22,8 +22,8 @@ import SwiftUI
 ///
 /// The drawer holds what Home's menu holds, laid out as ChatGPT's sidebar:
 /// the title with a search circle, one row per place (Prof, Concepts,
-/// notebooks, the library, To Read, Follow Up, the Space, Review Cards,
-/// Memory), a rule, the notebooks worked in last with "See all…", and at the
+/// notebooks, the Board, the library, To Read, Follow Up, the Space, Review
+/// Cards, Memory), a rule, the notebooks worked in last with "See all…", and at the
 /// foot a Voice pill and Settings. Swipe right opens it, swipe left or a tap
 /// on Home closes it.
 ///
@@ -31,7 +31,7 @@ import SwiftUI
 /// DEBUG harness (`MobileHomeHarness`) draw the same screen.
 struct MobileHomeDashboard<Top: View, Concepts: View>: View {
     /// Whether the drawer offers the Space (it opens on generation 2), and
-    /// with it the Space's Concepts.
+    /// with it the Space's Concepts and the Board.
     let showsSpaces: Bool
     /// Whether there are concept cards, and so a Concepts tab beside Chat.
     /// Without any, Home is the chat alone and draws no switch.
@@ -508,8 +508,19 @@ struct MobileHomeDrawer: View {
                 identifier: "home.drawer.concepts"
             ))
         }
+        places.append(Place(title: "Notebooks", symbol: MobileNotebookGlyph.symbolName, route: .notebooks(.all), identifier: "home.drawer.notebooks"))
+        // The Board under Notebooks, as the Space's own list has it: one tap
+        // from Home rather than a stop inside Spaces. Its cards are read
+        // through the Space's store, so it comes with the Space.
+        if showsSpaces {
+            places.append(Place(
+                title: MobileSpacePlace.board.title,
+                symbol: MobileSpacePlace.board.symbolName,
+                route: .space(.board),
+                identifier: "home.drawer.board"
+            ))
+        }
         places += [
-            Place(title: "Notebooks", symbol: MobileNotebookGlyph.symbolName, route: .notebooks(.all), identifier: "home.drawer.notebooks"),
             Place(title: "Library", symbol: "books.vertical", route: .library, identifier: "home.drawer.library"),
             Place(title: "To Read", symbol: "bookmark", route: .toRead, identifier: "home.drawer.toRead"),
             Place(title: "Follow Up", symbol: "flag", route: .followUp, identifier: "home.drawer.followUp"),

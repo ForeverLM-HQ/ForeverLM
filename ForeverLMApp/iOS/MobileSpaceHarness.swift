@@ -245,7 +245,7 @@ final class MobileSpaceHarnessLibrary {
         clock.now = Date().addingTimeInterval(-40 * day)
         let lab = try await store.createSpace(named: "🧪 Lab")
         let krebs = try await store.createPage(title: "Krebs cycle", markdown: Samples.krebs, spaceID: lab, parentID: nil, id: "harness-krebs")
-        if MobileSpaceHarness.isEnabled {
+        if MobileSpaceHarness.isEnabled || MobileAppHarness.isEnabled {
             _ = try await store.writeBoard { writer in
                 try writer.saveBoardCard(NotebookTaskRecord(notebookID: NotebookTaskBoard.notebookID, title: "Map the energy cycle",
                     notes: "Review [Krebs cycle](foreverlm://doc/harness-krebs) and note the two regulated steps."), editing: nil)

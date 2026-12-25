@@ -54,6 +54,19 @@ final class MobileVoiceUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Mitochondria"].waitForExistence(timeout: 15))
     }
 
+    func testHomeOpensBoardFromDrawer() throws {
+        app.launchArguments = ["-foreverlm-uitest-app"]
+        app.launch()
+        try openDrawer()
+        let board = app.buttons["home.drawer.board"]
+        XCTAssertTrue(board.waitForExistence(timeout: 10))
+        board.tap()
+        XCTAssertTrue(app.navigationBars["Board"].waitForExistence(timeout: 15))
+        // A card's title is part of its button's label, not a text of its own.
+        let card = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Map the energy cycle")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 15))
+    }
+
     func testPrivacySettingsExplainWhoReceivesAndBillsAIRequests() throws {
         app.launchArguments = ["-foreverlm-uitest-app"]
         app.launch()
