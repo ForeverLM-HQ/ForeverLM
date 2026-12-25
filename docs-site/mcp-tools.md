@@ -1081,7 +1081,16 @@ is durably recorded.
 
 The official plugin has one stable list and public input contract regardless
 of execution mode. Many calls can run from the always-on hosted CloudKit
-projection, including creating a notebook and attaching sources to it. The
+projection. Without a Mac awake, an assistant can add, edit, move and delete
+sources, highlights, Ideas, notebooks (with their notes, open questions,
+suggested sources and collections), Goals, Board cards, pages and chats, and
+place sources on the Schedule. Those changes are saved to the learner's iCloud
+library and reach each device as it syncs. A source added this way without its
+text is fetched when ForeverLM next opens on a Mac.
+
+What a team shares, sites and concept cards, Canvases, courses, study cards,
+pictures inside pages, a Goal's topic, and everything that generates audio,
+pictures or video need an active Mac. The
 semantic index (and with it `create_notebook`'s `discover` option), iCloud Drive
 workspace-file bodies, structured Memory Review completion, and ambient app
 selection remain device-local. Calls

@@ -11,7 +11,9 @@ Connecting an assistant is part of ForeverLM, with nothing extra to buy: it work
 The easiest way to use your sources with AI is to [drag & drop](/drag-and-drop) them directly from Studio. A persistent connection lets an assistant search your full library and run review sessions without dragging files each time.
 :::
 
-ForeverLM can host the connection from your private iCloud library, so the Mac app and Web Studio can both stay closed. Open Web Studio once, choose **MCP** in Chat, and complete the separate iCloud authorization for always-on access.
+ForeverLM can host the connection from your private iCloud library, so the Mac app and Web Studio can both stay closed. Open Web Studio once, choose **MCP** in Chat, and complete the separate iCloud authorization for always-on access. You can also do it on a phone, at [always-on MCP setup](https://app.foreverlm.com/mcp-connect.html).
+
+With always-on access, an assistant can also change your library while your Mac sleeps: add, edit, move and delete sources, highlights, ideas, notebooks, Goals, Board cards, pages and chats, and plan your Schedule. [Hosted and active-Mac execution](/mcp-tools#hosted-and-active-mac-execution) lists what still needs a Mac.
 
 Without always-on access, assistants reach your library through ForeverLM on your Mac, which keeps running in the menu bar when you close its windows or press ⌘Q. Quit it for good from the ∞ icon in the menu bar, or with ⌥⌘Q. To have ⌘Q quit as usual, turn off **Keep ForeverLM in the menu bar** in **Settings → MCP**.
 
