@@ -79,6 +79,8 @@ jobs:
         id: build
         run: |
           set -o pipefail
+          # The app's own phase writes this file too, but it has to exist before.
+          bash scripts/generate_secrets.sh
           xcodebuild build-for-testing -project ForeverLM.xcodeproj -scheme "$SCHEME" \
             -configuration Debug -destination "$DESTINATION" -derivedDataPath "$RUNNER_TEMP/dd" \
             -only-testing:"$BUNDLE" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 || {
