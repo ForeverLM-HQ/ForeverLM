@@ -114,3 +114,17 @@ struct MobileCircularActionLabel: View {
             .contentShape(Circle())
     }
 }
+
+extension View {
+    /// Takes touches across 44 pt while the control is drawn, and laid out,
+    /// at `size`. For a small glyph in a row or a field that must not grow.
+    /// Goes on the button's label, not on the button.
+    /// Not for a `Menu`, which takes touches only inside its own frame: give
+    /// that label a real 44 pt frame.
+    func minimumTouchTarget(drawnAt size: CGFloat) -> some View {
+        let overhang = max(0, (MobileDesign.Metrics.minimumTouchTarget - size) / 2)
+        return padding(overhang)
+            .contentShape(Rectangle())
+            .padding(-overhang)
+    }
+}

@@ -279,6 +279,7 @@ struct MobileInlineSearchField: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.secondary)
+                            .minimumTouchTarget(drawnAt: 20)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Clear search")
@@ -1142,6 +1143,7 @@ struct MobileNotebookSourcesTab: View {
                 } label: {
                     Image(systemName: "xmark")
                         .font(.caption.weight(.semibold))
+                        .minimumTouchTarget(drawnAt: 12)
                 }
                 .buttonStyle(.borderless)
                 .accessibilityLabel("Dismiss")

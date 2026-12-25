@@ -192,7 +192,9 @@ final class CloudArticleTTSRoutingTests: XCTestCase {
             for model in ArticleSpeechCatalog.models {
                 XCTAssertNotEqual(model.priceLabel, OpenRouterAudioPrices.unknownPriceLabel, model.id)
                 if model.ratePerMillionCharacters == nil {
-                    XCTAssertTrue(model.priceLabel.hasSuffix("per 1M tokens"), "\(model.id): \(model.priceLabel)")
+                    // An OpenAI voice's price also says whose key pays.
+                    let label = model.priceLabel.replacingOccurrences(of: " · \(ArticleSpeechCatalog.ownKeyPriceMark)", with: "")
+                    XCTAssertTrue(label.hasSuffix("per 1M tokens"), "\(model.id): \(model.priceLabel)")
                 }
             }
         }
@@ -326,11 +328,11 @@ final class MobileCloudMutationServiceTests: XCTestCase {
     }
 
     func testExplainerScriptsAreNarratedFromTheirOwnText() {
-        // Papers and articles wait for the Mac's prepared narration…
+        // Papers, articles and books wait for the Mac's prepared narration…
         XCTAssertTrue(MobileTextToSpeechNarrationPolicy.requiresMacPreparedNarration(sourceType: "paper", url: "https://j.example/p"))
         XCTAssertTrue(MobileTextToSpeechNarrationPolicy.requiresMacPreparedNarration(sourceType: "article", url: nil))
         XCTAssertTrue(MobileTextToSpeechNarrationPolicy.mayHaveMacPreparedNarration(sourceType: "book", url: "https://b.example"))
-        XCTAssertFalse(MobileTextToSpeechNarrationPolicy.requiresMacPreparedNarration(sourceType: "book", url: "https://b.example"))
+        XCTAssertTrue(MobileTextToSpeechNarrationPolicy.requiresMacPreparedNarration(sourceType: "book", url: "https://b.example"))
         // …and an explainer, an article written for the ear, never does.
         let script = "foreverlm://explainer/abc-123"
         XCTAssertFalse(MobileTextToSpeechNarrationPolicy.requiresMacPreparedNarration(sourceType: "article", url: script))

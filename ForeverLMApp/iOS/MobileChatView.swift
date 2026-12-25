@@ -281,6 +281,7 @@ struct MobileChatView: View {
                     .font(.caption2)
                     .symbolRenderingMode(.hierarchical)
                     .foregroundStyle(.secondary)
+                    .minimumTouchTarget(drawnAt: 14)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Remove selected passage")
@@ -1086,8 +1087,13 @@ struct MobileProfScreen: View {
                 HStack {
                     Text(source.title).font(.caption).lineLimit(1)
                     Spacer()
-                    Button("Remove", systemImage: "xmark") { chat.selectedSourceID = nil }
-                        .labelStyle(.iconOnly)
+                    Button {
+                        chat.selectedSourceID = nil
+                    } label: {
+                        Label("Remove Source", systemImage: "xmark")
+                            .labelStyle(.iconOnly)
+                            .minimumTouchTarget(drawnAt: 16)
+                    }
                 }
             }
             if let error = chat.errorMessage {
