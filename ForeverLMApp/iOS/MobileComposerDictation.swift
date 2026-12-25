@@ -91,17 +91,6 @@ final class MobileComposerDictation: ObservableObject {
     private var silenceTask: Task<Void, Never>?
     private var startTask: Task<Void, Never>?
 
-    init() {
-        // The arbiter drives this when another holder takes the session, so a
-        // preempted composer tears its tap down instead of leaving a dead one
-        // installed and a mic indicator burning.
-        Task { [weak self] in
-            await MobileAudioSessionArbiter.shared.register(.readingDictation) { [weak self] in
-                await self?.cancel()
-            }
-        }
-    }
-
     /// Resolves the recognizer once, off-main, and keeps it for the session — so
     /// the answer costs one XPC round trip whether or not the user dictates.
     private func refreshOnDeviceAvailability() async {
@@ -131,6 +120,14 @@ final class MobileComposerDictation: ObservableObject {
             do {
                 try await Self.requestPermissions()
                 try Task.checkCancellation()
+                // The arbiter drives this when another holder takes the session, so a
+                // preempted composer tears its tap down instead of leaving a dead one
+                // installed and a mic indicator burning. Registered by the composer that
+                // is about to listen, not at its creation: a sheet's composer over a
+                // screen's own would otherwise keep the handler after it closed.
+                await MobileAudioSessionArbiter.shared.register(.readingDictation) { [weak self] in
+                    await self?.cancel()
+                }
                 try await MobileAudioSessionArbiter.shared.acquire(.readingDictation, for: .record)
                 try Task.checkCancellation()
                 try await self.startRecognition()

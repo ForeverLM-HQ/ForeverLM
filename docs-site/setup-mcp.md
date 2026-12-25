@@ -91,7 +91,7 @@ Every change keeps the card as it was. Say "undo that", or click **Undo** in the
 
 The chat inside ForeverLM knows the same thing: with a card open beside it, "this piece" means what your pointer last rested on.
 
-On the iPhone, tap **Change** (the pencil) at the top of an open card, circle the part you mean if it is not the whole card, and say or type what should change. The card is redrawn in place on your chat model while you carry on, and **Undo** in the note that follows puts it back as it was.
+On the iPhone, type what should change in the line under an open card, or tap its microphone and say it. To point at a part, tap the lasso and **Circle What to Change** first. The card is redrawn in place on your chat model while you carry on, and **Undo** in the note that follows puts it back as it was.
 
 ## Grok custom connector
 

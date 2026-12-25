@@ -17,9 +17,9 @@ import SwiftUI
 //
 // And two of the phone's own (product owner, 2026-12-21: "an easy way to, from
 // my phone, give feedback on these concept cards and update / edit / change
-// them"; "phone also should be able to create concept cards"): Change, the
-// Circle sheet with what should change, which redraws the open card in place
-// with an Undo; and New Card, a card drawn from what the learner says it should
+// them"; "phone also should be able to create concept cards"): Change, said or
+// typed under the open card itself or on the Circle sheet, which redraws the
+// card in place with an Undo; and New Card, a card drawn from what the learner says it should
 // show, about the source they are reading or have Concepts narrowed to.
 
 // MARK: - Links
@@ -507,6 +507,14 @@ struct MobileConceptCircleScreen: View {
     @State private var ask = ""
     @State private var clearGeneration = 0
 
+    private var hasLoops: Bool { (circle?.loopCount ?? 0) > 0 }
+    private var placeholder: String {
+        switch purpose {
+        case .branch: return hasLoops ? "What should the new card show?" : "Circle a part, or say what to draw"
+        case .change: return hasLoops ? "What should change here?" : "Say what should change, or circle where"
+        }
+    }
+
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
@@ -524,13 +532,22 @@ struct MobileConceptCircleScreen: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                MobileConceptCircleComposer(
+                MobileConceptComposer(
                     ask: $ask,
-                    purpose: purpose,
-                    circle: circle,
-                    onClear: { clearGeneration += 1 },
+                    placeholder: placeholder,
+                    submitLabel: purpose == .change ? "Change the card" : "Draw the new card",
+                    identifierPrefix: "concept.circle",
+                    onClear: hasLoops ? { clearGeneration += 1 } : nil,
                     onSubmit: submit
-                )
+                ) {
+                    Image(systemName: "lasso")
+                        .font(.body.weight(.medium))
+                        .foregroundStyle(hasLoops ? Color.orange : Color.secondary)
+                        .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: MobileDesign.Metrics.minimumTouchTarget)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 8)
             }
             .navigationTitle(card.title)
             .navigationBarTitleDisplayMode(.inline)
@@ -556,62 +573,167 @@ struct MobileConceptCircleScreen: View {
     }
 }
 
-/// What the learner types while circling, at the foot of the card, as the
-/// chat's composer: it does not take the keyboard by itself, so the whole card
-/// stays clear to draw on.
-struct MobileConceptCircleComposer: View {
+/// What the learner types or says about a card, at the foot of it, as the
+/// chat's composer: on the open card itself (product owner, 2026-12-25: "Here i
+/// want the ability to chat and talk to give feedback with voice") and on the
+/// sheet to circle on. It does not take the keyboard by itself, so the whole
+/// card stays clear. The mic is the chat composer's, on this device; what was
+/// said lands in the field to read over, and the arrow sends it.
+struct MobileConceptComposer<Leading: View>: View {
     @Binding var ask: String
-    var purpose: MobileConceptCirclePurpose = .branch
-    let circle: ConceptCircle?
-    let onClear: () -> Void
+    let placeholder: String
+    let submitLabel: String
+    /// Names the composer's parts for accessibility: `<prefix>.ask`, `.dictate`, `.send`.
+    let identifierPrefix: String
+    /// Takes the loops away; nil where there are none.
+    var onClear: (() -> Void)? = nil
     let onSubmit: () -> Void
+    @ViewBuilder let leading: Leading
+    @StateObject private var dictation = MobileComposerDictation()
+    @FocusState private var focused: Bool
 
-    private var hasLoops: Bool { (circle?.loopCount ?? 0) > 0 }
-    private var placeholder: String {
-        switch purpose {
-        case .branch: return hasLoops ? "What should the new card show?" : "Circle a part, or say what to draw"
-        case .change: return hasLoops ? "What should change here?" : "Say what should change, or circle where"
+    private var isListening: Bool { dictation.state == .listening }
+    private var canSubmit: Bool {
+        !(isListening ? dictation.partialText : ask).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    private var dictationProblem: String? {
+        switch dictation.state {
+        case .denied(let message), .failed(let message): return message
+        case .idle, .requestingPermission, .listening: return nil
         }
     }
-    private var canSubmit: Bool { !ask.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "lasso")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(hasLoops ? Color.orange : Color.secondary)
-                .accessibilityHidden(true)
-            TextField(placeholder, text: $ask, axis: .vertical)
-                .lineLimit(1...4)
-                .submitLabel(.send)
-                .onSubmit { if canSubmit { onSubmit() } }
-                .accessibilityIdentifier("concept.circle.ask")
-            if hasLoops {
-                Button("Clear", action: onClear)
-                    .font(.subheadline)
-                    .accessibilityHint("Takes away the loops")
-                    .accessibilityIdentifier("concept.circle.clear")
+        VStack(alignment: .leading, spacing: 6) {
+            if let dictationProblem {
+                Text(dictationProblem)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 16)
             }
-            Button(action: onSubmit) {
-                Image(systemName: "arrow.up")
-                    .font(.system(size: 14, weight: .bold))
-                    .foregroundStyle(Color(uiColor: .systemBackground))
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(canSubmit ? Color.primary : Color.secondary.opacity(0.35)))
-                    .minimumTouchTarget(drawnAt: 32)
+            HStack(spacing: 0) {
+                leading
+                TextField(placeholder, text: shownText, axis: .vertical)
+                    .lineLimit(1...4)
+                    .focused($focused)
+                    .disabled(isListening)
+                    .submitLabel(.send)
+                    .onSubmit(submit)
+                    .padding(.vertical, 8)
+                    .accessibilityIdentifier("\(identifierPrefix).ask")
+                if let onClear {
+                    Button("Clear", action: onClear)
+                        .font(.subheadline)
+                        .frame(minWidth: MobileDesign.Metrics.minimumTouchTarget, minHeight: MobileDesign.Metrics.minimumTouchTarget)
+                        .accessibilityHint("Takes away the loops")
+                        .accessibilityIdentifier("\(identifierPrefix).clear")
+                }
+                if dictation.isAvailable {
+                    Button {
+                        dictation.toggle(onFinalText: append)
+                    } label: {
+                        Image(systemName: isListening ? "stop.fill" : "mic")
+                            .font(.body.weight(.medium))
+                            .foregroundStyle(isListening ? Color.red : Color.secondary)
+                            .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: MobileDesign.Metrics.minimumTouchTarget)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(isListening ? "Stop dictation" : "Say it")
+                    .accessibilityIdentifier("\(identifierPrefix).dictate")
+                }
+                if canSubmit || !dictation.isAvailable {
+                    Button(action: submit) {
+                        MobileComposerDiscLabel(systemImage: "arrow.up")
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!canSubmit)
+                    .accessibilityLabel(submitLabel)
+                    .accessibilityIdentifier("\(identifierPrefix).send")
+                }
             }
-            .buttonStyle(.plain)
-            .disabled(!canSubmit)
-            .accessibilityLabel(purpose == .change ? "Change the card" : "Draw the new card")
-            .accessibilityIdentifier("concept.circle.draw")
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+            .background(RoundedRectangle(cornerRadius: 24, style: .continuous).fill(.regularMaterial))
+            .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
         }
-        .padding(.leading, 16)
-        .padding(.trailing, 6)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 22, style: .continuous).fill(.regularMaterial))
-        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(Color.primary.opacity(0.1)))
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .task { await dictation.refreshAvailability() }
+        // Typing instead puts away why the mic could not listen.
+        .onChange(of: focused) { if focused, dictationProblem != nil { Task { await dictation.cancel() } } }
+        .onDisappear { Task { await dictation.cancel() } }
+    }
+
+    /// The words as they are said, after anything already typed; no typing while the mic listens.
+    private var shownText: Binding<String> {
+        Binding(
+            get: { isListening ? joined(dictation.partialText) : ask },
+            set: { if !isListening { ask = $0 } }
+        )
+    }
+
+    private func joined(_ spoken: String) -> String {
+        let typed = ask.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typed.isEmpty ? spoken : spoken.isEmpty ? typed : "\(typed) \(spoken)"
+    }
+
+    private func append(_ spoken: String) {
+        ask = joined(spoken)
+    }
+
+    /// The arrow while the mic listens ends the utterance first, so its last words go along.
+    private func submit() {
+        guard canSubmit else { return }
+        focused = false
+        guard isListening else {
+            onSubmit()
+            return
+        }
+        Task {
+            await dictation.finish()
+            onSubmit()
+        }
+    }
+}
+
+/// The composer on an open card: what should change, typed or said, changes the
+/// card in place. The lasso offers the two sheets to circle on. Each card
+/// keeps its own unsent words, so give it the card's identity.
+struct MobileConceptChangeBar: View {
+    let card: ConceptReview.Card
+    /// Where the card stands among those being gone through, as "3 of 12".
+    var place: String? = nil
+    let circle: (MobileConceptCirclePurpose) -> Void
+    @Environment(MobileSpaceStore.self) private var spaceStore
+    @State private var ask = ""
+
+    var body: some View {
+        MobileConceptComposer(
+            ask: $ask,
+            placeholder: "What should change?",
+            submitLabel: "Change the card",
+            identifierPrefix: "concept.change",
+            onSubmit: {
+                MobileConceptBranchCoordinator.shared.change(card, ask: ask, circle: nil, store: spaceStore)
+                ask = ""
+            }
+        ) {
+            Menu {
+                Section(place.map { "\(card.title) (\($0))" } ?? card.title) {
+                    Button("Circle What to Change", systemImage: "pencil") { circle(.change) }
+                    Button("New Card from a Part", systemImage: "plus.rectangle.on.rectangle") { circle(.branch) }
+                }
+            } label: {
+                Image(systemName: "lasso")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(.secondary)
+                    .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: MobileDesign.Metrics.minimumTouchTarget)
+                    .contentShape(Rectangle())
+            }
+            .tint(.secondary)
+            .accessibilityLabel("Circle")
+            .accessibilityIdentifier("concept.circle")
+        }
+        .frame(maxWidth: 640)
     }
 }
 

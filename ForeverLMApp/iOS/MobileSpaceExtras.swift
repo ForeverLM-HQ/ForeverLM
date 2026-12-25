@@ -62,23 +62,27 @@ struct MobileSpaceItemScreen: View {
 }
 
 /// A site or a concept card from the Space. A card shows the cards it is linked
-/// to under it, each opening on the stack, and offers Change and Circle.
+/// to under it, each opening on the stack, and takes what should change at its foot.
 private struct MobileSpaceLocalSiteScreen: View {
     let item: MobileSpacePage
     @Environment(MobileSpaceStore.self) private var store
     @Environment(\.spaceNavigation) private var navigation
     @State private var page: MobileAnimationSiteStore.Page?
+    /// The revision the page was unpacked at: its address stays the same when the card
+    /// changes, so a new revision takes a new web view.
+    @State private var pageRevision: String?
     @State private var failure: String?
-    @State private var circling: ConceptReview.Card?
-    @State private var changing: ConceptReview.Card?
+    @State private var circling: MobileConceptCirclePurpose?
 
     private var isAnimation: Bool { item.spaceKind == .animation }
+    private var card: ConceptReview.Card { ConceptReview.Card(id: item.id, title: MobileSpacePageTitle.display(item)) }
 
     var body: some View {
         Group {
             if let page, isAnimation {
                 VStack(spacing: 0) {
-                    MobileAnimationPageWebView(page: page)
+                    MobileAnimationPageWebView(page: page, scrolls: true)
+                        .id(pageRevision)
                     // What the picture shows, in words, then the sources it is about, then where
                     // the card stands in its set (else among its source's cards), then the cards
                     // it is linked to. Each keeps its own
@@ -90,7 +94,8 @@ private struct MobileSpaceLocalSiteScreen: View {
                         .padding(.vertical, 8)
                 }
             } else if let page {
-                MobileAnimationPageWebView(page: page)
+                MobileAnimationPageWebView(page: page, scrolls: true)
+                    .id(pageRevision)
             } else if let failure {
                 ContentUnavailableView(isAnimation ? "Concept Unavailable" : "Site Unavailable",
                                        systemImage: isAnimation ? "play.rectangle" : "globe", description: Text(failure))
@@ -99,38 +104,30 @@ private struct MobileSpaceLocalSiteScreen: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if isAnimation { MobileConceptDrawingBanner(open: { navigation.openPage($0) }) }
-        }
-        .navigationTitle(MobileSpacePageTitle.display(item))
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if isAnimation, page != nil {
-                ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button {
-                        changing = ConceptReview.Card(id: item.id, title: MobileSpacePageTitle.display(item))
-                    } label: {
-                        Label("Change", systemImage: "pencil")
+            if isAnimation {
+                VStack(spacing: 0) {
+                    MobileConceptDrawingBanner(open: { navigation.openPage($0) })
+                    if page != nil {
+                        MobileConceptChangeBar(card: card) { circling = $0 }
+                            .id(item.id)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
                     }
-                    .accessibilityIdentifier("concept.change")
-                    Button {
-                        circling = ConceptReview.Card(id: item.id, title: MobileSpacePageTitle.display(item))
-                    } label: {
-                        Label("Circle", systemImage: "lasso")
-                    }
-                    .accessibilityIdentifier("concept.circle")
                 }
             }
         }
-        .fullScreenCover(item: $circling) { card in
-            MobileConceptCircleScreen(card: card)
-                .environment(store)
-        }
-        .fullScreenCover(item: $changing) { card in
-            MobileConceptCircleScreen(card: card, purpose: .change)
+        .navigationTitle(MobileSpacePageTitle.display(item))
+        .navigationBarTitleDisplayMode(.inline)
+        .fullScreenCover(item: $circling) { purpose in
+            MobileConceptCircleScreen(card: card, purpose: purpose)
                 .environment(store)
         }
         .task(id: [item.id, item.bodyRevision]) {
-            do { page = try await MobileAnimationSiteStore.shared.page(forArtifactID: item.id, isAnimation: item.spaceKind == .animation) }
+            do {
+                let opened = try await MobileAnimationSiteStore.shared.page(forArtifactID: item.id, isAnimation: item.spaceKind == .animation)
+                pageRevision = item.bodyRevision
+                page = opened
+            }
             catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }
@@ -519,8 +516,17 @@ struct MobileConceptReviewView: View {
     /// One by One's cards: the review's, and any card opened from a link or
     /// drawn here that it did not hold, put after the card shown.
     @State private var lookCards: [ConceptReview.Card]
-    @State private var circling: ConceptReview.Card?
-    @State private var changing: ConceptReview.Card?
+    /// The sheet to circle on, over the card it was opened from.
+    @State private var circling: Circling?
+    /// Each card's own background, once its page is drawn (`MobileAnimationPageWebView.onPageColor`).
+    @State private var pageColors: [String: UIColor] = [:]
+    @Environment(\.colorScheme) private var colorScheme
+
+    private struct Circling: Identifiable {
+        let card: ConceptReview.Card
+        let purpose: MobileConceptCirclePurpose
+        var id: String { card.id + purpose.rawValue }
+    }
 
     /// A pass a story's last page starts over the same cards: Quiz or Picture It First.
     @State private var testing: ConceptReview?
@@ -563,8 +569,18 @@ struct MobileConceptReviewView: View {
             }
             .navigationTitle(modeTitle)
             .navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom) {
-                MobileConceptDrawingBanner(open: review.mode == .look ? { show($0) } : nil)
+            // One by One is the card and nothing over it (product owner, 2026-12-25: "The top
+            // bar i don't like and don't want to show by default"): Done, Change and Circle are
+            // at its foot. A quiz keeps its bar.
+            .toolbar(review.mode == .look ? .hidden : .automatic, for: .navigationBar)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    MobileConceptDrawingBanner(open: review.mode == .look ? { show($0) } : nil)
+                    if review.mode == .look { lookFoot }
+                }
+            }
+            .background {
+                if let lookColor { Color(uiColor: lookColor).ignoresSafeArea() }
             }
             .toolbar {
                 // A pass through one source's cards names the source under the mode.
@@ -593,36 +609,54 @@ struct MobileConceptReviewView: View {
                     }
                 }
                 ToolbarItem(placement: .primaryAction) {
-                    Text(progress).foregroundStyle(.secondary).monospacedDigit()
-                }
-                if review.mode == .look, lookCards.indices.contains(index) {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        Button {
-                            changing = lookCards[index]
-                        } label: {
-                            Label("Change", systemImage: "pencil")
-                        }
-                        .accessibilityIdentifier("concept.change")
-                        Button {
-                            circling = lookCards[index]
-                        } label: {
-                            Label("Circle", systemImage: "lasso")
-                        }
-                        .accessibilityIdentifier("concept.circle")
-                    }
+                    Text(progress).foregroundStyle(.secondary).monospacedDigit().fixedSize()
                 }
             }
         }
         .interactiveDismissDisabled(grades.hasPending)
-        .fullScreenCover(item: $circling) { card in
-            MobileConceptCircleScreen(card: card)
-                .environment(spaceStore)
-        }
-        .fullScreenCover(item: $changing) { card in
-            MobileConceptCircleScreen(card: card, purpose: .change)
+        .fullScreenCover(item: $circling) { circling in
+            MobileConceptCircleScreen(card: circling.card, purpose: circling.purpose)
                 .environment(spaceStore)
         }
         .onAppear { queue = review.cards }
+    }
+
+    /// The card's own background around it, so the card and its foot read as one page. Only
+    /// where it suits the appearance the words over it are drawn for: a light card in Dark
+    /// Mode keeps the system's background.
+    private var lookColor: UIColor? {
+        guard review.mode == .look, lookCards.indices.contains(index),
+              let color = pageColors[lookCards[index].id] else { return nil }
+        var (red, green, blue): (CGFloat, CGFloat, CGFloat) = (0, 0, 0)
+        guard color.getRed(&red, green: &green, blue: &blue, alpha: nil) else { return nil }
+        let brightness = 0.299 * red + 0.587 * green + 0.114 * blue
+        return (brightness > 0.5) == (colorScheme == .light) ? color : nil
+    }
+
+    /// Done, and what should change on the card shown.
+    private var lookFoot: some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            Button { dismiss() } label: {
+                Image(systemName: "xmark")
+                    .font(.body.weight(.semibold))
+                    .frame(width: 48, height: 48)
+                    .background(Circle().fill(.regularMaterial))
+                    .overlay(Circle().strokeBorder(Color.primary.opacity(0.1)))
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Done")
+            .accessibilityIdentifier("concepts.review.done")
+            if lookCards.indices.contains(index) {
+                let card = lookCards[index]
+                MobileConceptChangeBar(card: card, place: progress) { circling = Circling(card: card, purpose: $0) }
+                    .id(card.id)
+            } else {
+                Spacer(minLength: 0)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
     }
 
     private var modeTitle: String {
@@ -635,6 +669,11 @@ struct MobileConceptReviewView: View {
         case .quiz: return "\(min(index + 1, review.cards.count)) of \(review.cards.count)"
         case .recall: return "\(held) of \(review.cards.count)"
         }
+    }
+
+    /// The card's body as the phone holds it now: a change made here, or its Undo, draws the page again.
+    private func revision(of cardID: String) -> String? {
+        spaceStore.pages.first { $0.id == cardID }?.bodyRevision
     }
 
     /// One by One turns to `cardID`: a card it holds, or one it does not
@@ -697,17 +736,18 @@ struct MobileConceptReviewView: View {
     }
 
     /// One card a page, swiped through: the picture, what it shows in words, the sources it is
-    /// about (each opening in the Reader, which closes the pass), the cards it is linked to and its
-    /// name. A pass through one set's or one source's cards ends on a page that offers to be
-    /// tested on them (product owner, 2026-12-20: "for each one i need the ability to get quizzed
+    /// about (each opening in the Reader, which closes the pass), the cards it is linked to and
+    /// where it stands in the pass; its name is in the lasso's menu, since most pages open with it.
+    /// A pass through one set's or one source's cards ends on a page that offers to be tested on them (product owner, 2026-12-20: "for each one i need the ability to get quizzed
     /// on it too"; "the text and context behind the picture and the associated sources have to be
     /// shown; also on iphone and ipad").
     private var look: some View {
         TabView(selection: $index) {
             ForEach(Array(lookCards.enumerated()), id: \.element.id) { offset, card in
                 VStack(spacing: 8) {
-                    MobileConceptCardPage(cardID: card.id)
-                    MobileConceptPointLine(cardID: card.id)
+                    MobileConceptCardPage(cardID: card.id, revision: revision(of: card.id),
+                                          onPageColor: { pageColors[card.id] = $0 })
+                    MobileConceptPointLine(cardID: card.id, revision: revision(of: card.id))
                     if let openSource {
                         MobileConceptSourceLine(cardID: card.id) { sourceID in
                             dismiss()
@@ -715,13 +755,10 @@ struct MobileConceptReviewView: View {
                         }
                     }
                     MobileConceptLinkStrip(cardID: card.id) { show($0) }
-                    Text(card.title)
-                        .font(.subheadline)
+                    Text("\(offset + 1) of \(lookCards.count)")
+                        .font(.caption)
+                        .monospacedDigit()
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal)
-                        .padding(.bottom, 28)
                 }
                 .tag(offset)
             }
@@ -823,18 +860,25 @@ struct MobileConceptReviewView: View {
 /// One concept card's page, read from the synced animation as its Space row opens it.
 private struct MobileConceptCardPage: View {
     let cardID: String
+    /// The card's body revision where the screen follows it: a new one opens the page again, at
+    /// the same address, in a new web view. A quiz leaves it out, so a card changed on another
+    /// device does not cover its parts again halfway.
+    var revision: String? = nil
+    var onPageColor: ((UIColor) -> Void)? = nil
     /// Opens the page with every marked part covered (`?recall=*`), each grade
     /// recorded in the concept's synced schedule.
     var onRecall: ((String, String, SiteRecallGrade) -> Void)? = nil
     @State private var page: MobileAnimationSiteStore.Page?
+    @State private var pageRevision: String?
     @State private var failure: String?
 
     var body: some View {
         Group {
             if let page, let onRecall, case .local(let url) = page {
-                MobileAnimationPageWebView(page: .local(LocalSiteServing.quizURL(url)), onRecall: onRecall)
+                MobileAnimationPageWebView(page: .local(LocalSiteServing.quizURL(url)), onRecall: onRecall, scrolls: true)
             } else if let page {
-                MobileAnimationPageWebView(page: page)
+                MobileAnimationPageWebView(page: page, scrolls: true, onPageColor: onPageColor)
+                    .id(pageRevision)
             } else if let failure {
                 ContentUnavailableView("Concept Unavailable", systemImage: "play.rectangle", description: Text(failure))
             } else {
@@ -842,9 +886,11 @@ private struct MobileConceptCardPage: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .task(id: cardID) {
+        .task(id: [cardID, revision]) {
             do {
-                page = try await MobileAnimationSiteStore.shared.page(forArtifactID: cardID, isAnimation: true)
+                let opened = try await MobileAnimationSiteStore.shared.page(forArtifactID: cardID, isAnimation: true)
+                pageRevision = revision
+                page = opened
                 MobileConceptLinkStore.shared.shown(cardID)
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
@@ -1397,7 +1443,7 @@ struct MobileHomeConcepts: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         let scale = width / Self.pageSize.width
         let size = CGSize(width: width, height: Self.pageSize.height * scale)
-        return MobileConceptCardPage(cardID: cardID)
+        return MobileConceptCardPage(cardID: cardID, revision: spaceStore.pages.first { $0.id == cardID }?.bodyRevision)
             .frame(width: Self.pageSize.width, height: Self.pageSize.height)
             .scaleEffect(scale)
             .frame(width: size.width, height: size.height)

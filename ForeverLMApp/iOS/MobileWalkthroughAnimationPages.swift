@@ -303,6 +303,10 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
     var onCircle: ((ConceptCircle) -> Void)? = nil
     /// Moved on to take the loops away.
     var circleClearGeneration = 0
+    /// A page read on its own, not a walk's stage: one taller than the screen scrolls.
+    var scrolls = false
+    /// Told the page's own background once it has one, for the screen around it to take.
+    var onPageColor: ((UIColor) -> Void)? = nil
 
     private static let recallContentWorld = WKContentWorld.world(name: "ForeverLMConceptRecall")
     /// Circle's own world, as on the Mac: the page cannot reach its handler.
@@ -355,7 +359,8 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
         webView.isOpaque = false
         webView.backgroundColor = .clear
-        webView.scrollView.isScrollEnabled = isCardPlayer
+        webView.scrollView.isScrollEnabled = isCardPlayer || scrolls
+        context.coordinator.onPageColor = onPageColor
         load(into: webView, coordinator: context.coordinator)
         return webView
     }
@@ -363,6 +368,7 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.onRecall = onRecall
         context.coordinator.onCircle = onCircle
+        context.coordinator.onPageColor = onPageColor
         if onCircle != nil, context.coordinator.appliedCircleClear != circleClearGeneration {
             context.coordinator.appliedCircleClear = circleClearGeneration
             webView.evaluateJavaScript(
@@ -394,7 +400,21 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
         var onRecall: ((String, String, SiteRecallGrade) -> Void)?
         var onCircle: ((ConceptCircle) -> Void)?
         var appliedCircleClear = 0
+        var onPageColor: ((UIColor) -> Void)?
         private var reports = 0
+
+        /// The page's own background, read once it has loaded: the body's, else the
+        /// document's. A page that paints neither, or paints one that is see-through, reports none.
+        private func reportPageColor(of webView: WKWebView) {
+            let script = """
+            [document.body, document.documentElement].map(e => e ? (getComputedStyle(e).backgroundColor.match(/[\\d.]+/g) || []).map(Number) : [])
+                .find(c => c.length === 3 || c[3] === 1) || null
+            """
+            webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { [weak self] result in
+                guard case .success(let value) = result, let parts = value as? [Double], parts.count >= 3 else { return }
+                self?.onPageColor?(UIColor(red: parts[0] / 255, green: parts[1] / 255, blue: parts[2] / 255, alpha: 1))
+            }
+        }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == MobileAnimationPageWebView.circleMessageName {
@@ -413,6 +433,7 @@ struct MobileAnimationPageWebView: UIViewRepresentable {
         /// A card opened to circle reports at once, with no loops: the card as
         /// it looks goes with a request that circles nothing, as on the Mac.
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            if onPageColor != nil { reportPageColor(of: webView) }
             guard onCircle != nil else { return }
             report(ConceptCircle(), in: webView)
         }
