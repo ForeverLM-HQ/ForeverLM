@@ -1,0 +1,42 @@
+name: Release page
+
+# Publishes a Mac build's page under Releases. The release runs on a machine
+# that may push here but not call GitHub's API, so it pushes a tag,
+# release-page/<beta|production>/<the build's tag>, whose message is the page's
+# notes. This writes the page and deletes that tag, which tells the release it
+# is done.
+
+on:
+  push:
+    tags: ["release-page/**"]
+
+permissions:
+  contents: write
+
+concurrency: release-page
+
+jobs:
+  page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PAGE_TAG: ${{ github.ref_name }}
+    steps:
+      - name: Publish the page
+        run: |
+          IFS=/ read -r _ channel tag <<<"$PAGE_TAG"
+          [[ "$tag" =~ ^v([0-9][0-9.]*)-build([0-9]+)$ ]] || { echo "::error::$tag is not a build's tag"; exit 1; }
+          title="ForeverLM ${BASH_REMATCH[1]} (build ${BASH_REMATCH[2]})"
+          case "$channel" in
+            beta) flags=(--prerelease --latest=false) ;;
+            production) flags=(--prerelease=false --latest) ;;
+            *) echo "::error::$channel is not a channel"; exit 1 ;;
+          esac
+          object=$(gh api "repos/$GH_REPO/git/ref/tags/$PAGE_TAG" --jq .object.sha)
+          gh api "repos/$GH_REPO/git/tags/$object" --jq .message > "$RUNNER_TEMP/notes.md"
+          [ -s "$RUNNER_TEMP/notes.md" ] || { echo "::error::the tag carries no notes"; exit 1; }
+          if gh release view "$tag" >/dev/null 2>&1; then verb=edit; else verb=create; flags+=(--verify-tag); fi
+          gh release "$verb" "$tag" --title "$title" --notes-file "$RUNNER_TEMP/notes.md" "${flags[@]}"
+          gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$PAGE_TAG"
