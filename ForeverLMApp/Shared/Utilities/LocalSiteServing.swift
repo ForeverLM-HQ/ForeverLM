@@ -407,6 +407,14 @@ enum LocalSiteServing {
             "Cache-Control": "no-cache",
             "X-Content-Type-Options": "nosniff",
         ]
+        // The page a story's pictures are drawn on, and the script of a story's own page, are the
+        // app's, at the card's address.
+        if siteID(from: url) != nil, let own = ConceptStoryStage.served(url.path) {
+            let body = Data(own.text.utf8)
+            headers["Content-Type"] = own.type + "; charset=utf-8"
+            headers["Content-Length"] = String(body.count)
+            return (HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: headers)!, body)
+        }
         guard let file = fileURL(for: url, siteDirectory: siteDirectory),
               let data = try? Data(contentsOf: file, options: [.mappedIfSafe]) else {
             let body = Data("<!doctype html><title>There is no page here</title><p>\(missingPage)</p>".utf8)

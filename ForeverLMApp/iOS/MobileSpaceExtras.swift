@@ -67,6 +67,7 @@ private struct MobileSpaceLocalSiteScreen: View {
     let item: MobileSpacePage
     @Environment(MobileSpaceStore.self) private var store
     @Environment(\.spaceNavigation) private var navigation
+    @Environment(\.openURL) private var openURL
     @State private var page: MobileAnimationSiteStore.Page?
     /// The revision the page was unpacked at: its address stays the same when the card
     /// changes, so a new revision takes a new web view.
@@ -78,13 +79,18 @@ private struct MobileSpaceLocalSiteScreen: View {
     @State private var circling: MobileConceptCirclePurpose?
     /// How tall the screen is: the rows of cards take a share of it.
     @State private var height: CGFloat = 0
+    /// The story the card's files hold, shown in place of its page.
+    @State private var story: ConceptStorySite?
 
     private var isAnimation: Bool { item.spaceKind == .animation }
     private var card: ConceptReview.Card { ConceptReview.Card(id: item.id, title: MobileSpacePageTitle.display(item)) }
 
     var body: some View {
         Group {
-            if let page, isAnimation {
+            if let story {
+                ConceptStoryView(site: story, asked: openedPart?.part, askedToken: openedPart?.token) { follow($0) }
+                    .id(story.revision)
+            } else if let page, isAnimation {
                 let strips = MobileSpaceListing.conceptWeb(in: store.pages, sets: store.conceptSets).strips(of: item.id)
                 VStack(spacing: 0) {
                     // The rows of cards around it in its web; a tap turns this screen to that card.
@@ -131,6 +137,13 @@ private struct MobileSpaceLocalSiteScreen: View {
         }
         .navigationTitle(MobileSpacePageTitle.display(item))
         .navigationBarTitleDisplayMode(.inline)
+        // A story says its own name, on a ground of its own colour under the bar.
+        .toolbar {
+            if story != nil {
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+            }
+        }
+        .toolbarColorScheme(story == nil ? nil : .dark, for: .navigationBar)
         .fullScreenCover(item: $circling) { purpose in
             MobileConceptCircleScreen(card: card, purpose: purpose)
                 .environment(store)
@@ -143,10 +156,22 @@ private struct MobileSpaceLocalSiteScreen: View {
         .task(id: [item.id, item.bodyRevision]) {
             do {
                 let opened = try await MobileAnimationSiteStore.shared.page(forArtifactID: item.id, isAnimation: item.spaceKind == .animation)
+                let read = isAnimation ? await opened.story(cardID: item.id, revision: item.bodyRevision) : nil
+                guard !Task.isCancelled else { return }
                 pageRevision = item.bodyRevision
+                story = read
                 page = opened
             }
             catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+    }
+
+    /// A story's link: a source of the library opens here, any other address where it belongs.
+    private func follow(_ url: URL) {
+        if case .source(let id)? = MobileDeepLink.parse(url) {
+            navigation.openRoute(.source(id, notebookID: nil))
+        } else {
+            openURL(url)
         }
     }
 }
@@ -552,6 +577,9 @@ struct MobileConceptReviewView: View {
     @State private var circling: Circling?
     /// Each card's own background, once its page is drawn (`MobileAnimationPageWebView.onPageColor`).
     @State private var pageColors: [String: UIColor] = [:]
+    /// The cards that are stories of their own: a swipe goes through the story, not the pass.
+    @State private var stories: Set<String> = []
+    @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var colorScheme
 
     private struct Pass {
@@ -756,6 +784,10 @@ struct MobileConceptReviewView: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Done")
             .accessibilityIdentifier("concepts.review.done")
+            if showsStory {
+                stepButton("chevron.left", to: index - 1, label: "Previous Concept")
+                stepButton("chevron.right", to: index + 1, label: "Next Concept")
+            }
             if lookCards.indices.contains(index) {
                 let card = lookCards[index]
                 MobileConceptChangeBar(card: card, place: progress) { circling = Circling(card: card, purpose: $0) }
@@ -766,6 +798,23 @@ struct MobileConceptReviewView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
+    }
+
+    /// To the concept before or after a story, where a swipe stays inside the story.
+    private func stepButton(_ symbol: String, to target: Int, label: String) -> some View {
+        let isThere = target >= 0 && target < lookCards.count + (lookHeading == nil ? 0 : 1)
+        return Button { withAnimation { index = target } } label: {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .frame(width: 48, height: 48)
+                .background(Circle().fill(.regularMaterial))
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.1)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(!isThere)
+        .opacity(isThere ? 1 : 0.4)
+        .accessibilityLabel(label)
     }
 
     private var modeTitle: String {
@@ -864,12 +913,29 @@ struct MobileConceptReviewView: View {
         let isWeb = strips.count > 1 || strips.contains { !$0.leads.isEmpty }
         return GeometryReader { proxy in
             VStack(spacing: 0) {
-                MobileConceptWebRows(strips: strips, maxHeight: proxy.size.height * ConceptWebRowMetrics.share,
-                                     showWeb: isWeb ? { showsOutline = true } : nil) { cardID, strip in
-                    enter(strip.set, at: cardID, trail: strip.openers)
+                if !showsStory {
+                    MobileConceptWebRows(strips: strips, maxHeight: proxy.size.height * ConceptWebRowMetrics.share,
+                                         showWeb: isWeb ? { showsOutline = true } : nil) { cardID, strip in
+                        enter(strip.set, at: cardID, trail: strip.openers)
+                    }
                 }
                 pager(isUnderRows: !strips.isEmpty)
             }
+        }
+    }
+
+    /// The card on screen is a story.
+    private var showsStory: Bool {
+        lookCards.indices.contains(index) && stories.contains(lookCards[index].id)
+    }
+
+    /// A story's link: a source opens in the Reader, which closes the pass, as a card's source does.
+    private func follow(_ url: URL) {
+        if case .source(let id)? = MobileDeepLink.parse(url), let openSource {
+            dismiss()
+            openSource(id)
+        } else {
+            openURL(url)
         }
     }
 
@@ -878,23 +944,28 @@ struct MobileConceptReviewView: View {
             ForEach(Array(lookCards.enumerated()), id: \.element.id) { offset, card in
                 VStack(spacing: 8) {
                     MobileConceptCardPage(cardID: card.id, revision: revision(of: card.id),
-                                          onPageColor: { pageColors[card.id] = $0 })
-                    MobileConceptPointLine(cardID: card.id, revision: revision(of: card.id))
-                    if let openSource {
-                        MobileConceptSourceLine(cardID: card.id) { sourceID in
-                            dismiss()
-                            openSource(sourceID)
+                                          onPageColor: { pageColors[card.id] = $0 },
+                                          onStory: { stories.insert(card.id) }, openStoryLink: { follow($0) })
+                    // A story says its own words and names its own sources.
+                    if !stories.contains(card.id) {
+                        MobileConceptPointLine(cardID: card.id, revision: revision(of: card.id))
+                        if let openSource {
+                            MobileConceptSourceLine(cardID: card.id) { sourceID in
+                                dismiss()
+                                openSource(sourceID)
+                            }
+                        }
+                        MobileConceptLinkStrip(cardID: card.id) { show($0) }
+                        // The card's own row says where it stands.
+                        if !isUnderRows {
+                            Text("\(offset + 1) of \(lookCards.count)")
+                                .font(.caption)
+                                .monospacedDigit()
+                                .foregroundStyle(.secondary)
                         }
                     }
-                    MobileConceptLinkStrip(cardID: card.id) { show($0) }
-                    // The card's own row says where it stands.
-                    if !isUnderRows {
-                        Text("\(offset + 1) of \(lookCards.count)")
-                            .font(.caption)
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
                 }
+                .background(MobilePagerHold(isHeld: showsStory && offset == index))
                 .tag(offset)
             }
             if lookHeading != nil, !lookCards.isEmpty {
@@ -1019,14 +1090,25 @@ private struct MobileConceptCardPage: View {
     /// Opens the page with every marked part covered (`?recall=*`), each grade
     /// recorded in the concept's synced schedule.
     var onRecall: ((String, String, SiteRecallGrade) -> Void)? = nil
+    /// Told once when the card turns out to be a story, which is then shown as one.
+    var onStory: (() -> Void)? = nil
+    /// Opens a source, or another address, a story's card links.
+    var openStoryLink: ((URL) -> Void)? = nil
     @State private var page: MobileAnimationSiteStore.Page?
     @State private var pageRevision: String?
+    @State private var story: ConceptStorySite?
+    @Environment(\.openURL) private var openURL
     @State private var failure: String?
 
     var body: some View {
         Group {
             if let page, let onRecall, case .local(let url) = page {
                 MobileAnimationPageWebView(page: .local(LocalSiteServing.quizURL(url)), onRecall: onRecall, scrolls: true)
+            } else if let story {
+                ConceptStoryView(site: story) { url in
+                    if let openStoryLink { openStoryLink(url) } else { openURL(url) }
+                }
+                .id(story.revision)
             } else if let page {
                 MobileAnimationPageWebView(page: page, scrolls: true, onPageColor: onPageColor)
                     .id(pageRevision)
@@ -1040,10 +1122,59 @@ private struct MobileConceptCardPage: View {
         .task(id: [cardID, revision]) {
             do {
                 let opened = try await MobileAnimationSiteStore.shared.page(forArtifactID: cardID, isAnimation: true)
+                // A quiz covers parts of the page itself.
+                let read = onRecall == nil ? await opened.story(cardID: cardID, revision: revision) : nil
+                guard !Task.isCancelled else { return }
                 pageRevision = revision
+                story = read
+                if read != nil { onStory?() }
                 page = opened
                 MobileConceptLinkStore.shared.shown(cardID)
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
+        }
+    }
+}
+
+/// Holds the pager it is in still while `isHeld`, so a swipe is the page's own.
+private struct MobilePagerHold: UIViewRepresentable {
+    let isHeld: Bool
+
+    func makeUIView(context: Context) -> Hold { Hold() }
+
+    func updateUIView(_ view: Hold, context: Context) {
+        view.isHeld = isHeld
+        view.apply()
+    }
+
+    static func dismantleUIView(_ view: Hold, coordinator: ()) {
+        view.isHeld = false
+        view.apply()
+    }
+
+    final class Hold: UIView {
+        var isHeld = false
+        private weak var held: UIScrollView?
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            apply()
+        }
+
+        func apply() {
+            guard isHeld, window != nil else {
+                held?.isScrollEnabled = true
+                held = nil
+                return
+            }
+            var view = superview
+            while let next = view {
+                if let pager = next as? UIScrollView, pager.isPagingEnabled {
+                    pager.isScrollEnabled = false
+                    held = pager
+                    return
+                }
+                view = next.superview
+            }
         }
     }
 }

@@ -2525,6 +2525,12 @@
       "synced": false
     },
     {
+      "prefix": "concept.storyPlace.",
+      "reason": "where this device left each story made of cards",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "prefix": "connectorHealth.",
       "record": "device",
       "scope": "account",

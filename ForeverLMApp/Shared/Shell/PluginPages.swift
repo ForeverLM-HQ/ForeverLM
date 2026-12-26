@@ -17,14 +17,13 @@ enum PluginPage: String, CaseIterable, Sendable {
     case googleDrive = "google_drive"
     case appleCalendar = "apple_calendar"
     case slack
-    case linear
     case github
     case notion
     /// Your Plugins: the learner's own ingest plugins and how to build one.
     case yourPlugins = "build_your_own_plugin"
 
     /// The built-in plugins, in the directory's order.
-    static let builtIn: [PluginPage] = [.x, .youtube, .googleDrive, .appleCalendar, .slack, .linear, .github, .notion]
+    static let builtIn: [PluginPage] = [.x, .youtube, .googleDrive, .appleCalendar, .slack, .github, .notion]
 
     /// The name the directory and the page give it.
     var title: String {
@@ -34,7 +33,6 @@ enum PluginPage: String, CaseIterable, Sendable {
         case .googleDrive: return "Google Drive"
         case .appleCalendar: return "Calendar"
         case .slack: return "Slack"
-        case .linear: return "Linear"
         case .github: return "GitHub"
         case .notion: return "Notion"
         case .yourPlugins: return "Build Your Own"
@@ -49,7 +47,6 @@ enum PluginPage: String, CaseIterable, Sendable {
         case .googleDrive: return "Import meeting recordings and transcripts from a folder you choose."
         case .appleCalendar: return "Your Mac's calendars, for the Now chip and planning in a chat."
         case .slack: return "Read preparation material from channels you choose."
-        case .linear: return "Read issues, teams and projects as you. Read-only."
         case .github: return "Read repositories, issues and pull requests as you. Read-only."
         case .notion: return "Read the pages and databases you share as you. Read-only."
         case .yourPlugins: return "Add sources from any service your own plugin can reach."
@@ -81,8 +78,6 @@ enum PluginPage: String, CaseIterable, Sendable {
             ]
         case .slack:
             return ["list_slack_channels", "read_slack_channel", "read_slack_thread", "search_slack_messages", "set_slack_channel_enabled"]
-        case .linear:
-            return ["list_linear_teams", "list_linear_projects", "list_linear_issues", "search_linear_issues", "get_linear_issue", "get_linear_project"]
         case .github:
             return [
                 "list_github_repositories", "get_github_repository", "list_github_files", "read_github_file",

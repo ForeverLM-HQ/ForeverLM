@@ -43,6 +43,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.4.0 (build 379) — 2026-12-26
+
+**Highlights:**
+- **The arrow keys stay in the story you have open.** Right and left go through its cards, up and down between its rows.
+- **ForeverLM draws stories of many cards itself,** with their rows, their text and a map of all the cards.
+- **Tell your assistant what to change in a story,** also with no Mac awake.
+- **Linear is no longer a plugin.**
+
+- **A story made of many cards is shown by ForeverLM itself.** One concept card can hold a whole story, up to a book: a row of cards on top, and under any card one or more rows of its own, to any depth. The Mac, iPhone and iPad now draw those rows, the text, one sentence or two at a time, and the map of all the cards themselves, instead of one web page inside a card. Each device keeps your place in a story, a link such as `…/open/site/<id>#8.3` opens one card of it, and on the Mac the arrow keys go through it. It stays one item in Concepts.
+- **Tell your assistant what to change in a story.** Two new MCP tools: `get_card_story` reads a story's outline or one of its cards, and `edit_card_story` changes words, adds, moves and removes cards and rows, all in one go, or previews it. `restore_site_version` takes a change back. Both work with no Mac awake, and `save_animation` saves a new story from its `story.json`.
+- **On the Mac, the arrow keys stay in the story you have open.** Right and left go through its own texts and cards, up goes to the card above and down to the first card under it. They used to jump to the next concept card, also in the older stories that are web pages. The outer row of cards and the count at the bottom step aside while a story is open; **All Cards** at the top leads back.
+- **Linear is no longer a plugin.** Its row in **Plugins**, its page, `@linear` in the chat and the six Linear tools are gone. Chats that used Linear stay as they were.
+
 ## 1.3.1 (build 378) — 2026-12-26
 
 **Highlights:**

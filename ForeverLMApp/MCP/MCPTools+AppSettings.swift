@@ -1206,8 +1206,7 @@ extension MCPDataStore {
         ("mcp", .pane(.mcp)), ("mcp_pairing", .pane(.mcpPairing)), (PluginPage.x.rawValue, .plugins(.x)),
         (PluginPage.youtube.rawValue, .plugins(.youtube)), (PluginPage.googleDrive.rawValue, .plugins(.googleDrive)),
         (PluginPage.appleCalendar.rawValue, .plugins(.appleCalendar)),
-        (PluginPage.slack.rawValue, .plugins(.slack)), (PluginPage.linear.rawValue, .plugins(.linear)),
-        (PluginPage.github.rawValue, .plugins(.github)),
+        (PluginPage.slack.rawValue, .plugins(.slack)), (PluginPage.github.rawValue, .plugins(.github)),
         (PluginPage.notion.rawValue, .plugins(.notion)), (PluginPage.yourPlugins.rawValue, .plugins(.yourPlugins)),
     ]
 
@@ -1391,7 +1390,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "open_settings",
-                description: "Open ForeverLM's Settings window on the learner's Mac at one pane, for what a chat must leave to the learner — signing in, paying for ForeverLM, managing team members in Apple's sharing sheet. team_general and team_members open the open team's own Settings, a separate window from the learner's, and need a team library open. Plugins are not in Settings: plugins, and a plugin's id (x, youtube, google_drive, apple_calendar, slack, linear, github, notion, build_your_own_plugin), open the Plugins place on the icon strip at every plugin or at that plugin's page, where the learner connects it through the provider's consent page. Brings ForeverLM to the front.",
+                description: "Open ForeverLM's Settings window on the learner's Mac at one pane, for what a chat must leave to the learner — signing in, paying for ForeverLM, managing team members in Apple's sharing sheet. team_general and team_members open the open team's own Settings, a separate window from the learner's, and need a team library open. Plugins are not in Settings: plugins, and a plugin's id (x, youtube, google_drive, apple_calendar, slack, github, notion, build_your_own_plugin), open the Plugins place on the icon strip at every plugin or at that plugin's page, where the learner connects it through the provider's consent page. Brings ForeverLM to the front.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -1402,7 +1401,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "open_in_app",
-                description: "Show one of the learner's things in the ForeverLM window on this Mac, as a click on it would: a notebook opens in its workspace, a doc comes forward in Docs, a chat resumes in the chat panel, a source opens in the Reader (one already open in any window is brought forward, not opened again), a course quiz is taken, an idea opens, space shows the Space's All list, where every notebook and course is listed, and plugins shows the Plugins place, at one plugin's page when id names it (x, youtube, google_drive, apple_calendar, slack, linear, github, notion, build_your_own_plugin). Use it whenever the learner asks to open, show, go to or switch to something (\"open this notebook\") — listing or loading it for yourself (list_notebooks, get_notebook) changes nothing on screen. id is the thing's own id from the list tools or the call that created it; space takes none, and plugins none for every plugin. Opens in the window the learner last used and brings ForeverLM to the front. Writes nothing synced. Needs a Studio window open.",
+                description: "Show one of the learner's things in the ForeverLM window on this Mac, as a click on it would: a notebook opens in its workspace, a doc comes forward in Docs, a chat resumes in the chat panel, a source opens in the Reader (one already open in any window is brought forward, not opened again), a course quiz is taken, an idea opens, space shows the Space's All list, where every notebook and course is listed, and plugins shows the Plugins place, at one plugin's page when id names it (x, youtube, google_drive, apple_calendar, slack, github, notion, build_your_own_plugin). Use it whenever the learner asks to open, show, go to or switch to something (\"open this notebook\") — listing or loading it for yourself (list_notebooks, get_notebook) changes nothing on screen. id is the thing's own id from the list tools or the call that created it; space takes none, and plugins none for every plugin. Opens in the window the learner last used and brings ForeverLM to the front. Writes nothing synced. Needs a Studio window open.",
                 inputSchema: [
                     "type": "object",
                     "properties": [

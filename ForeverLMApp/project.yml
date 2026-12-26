@@ -265,8 +265,8 @@ targets:
         CODE_SIGN_ALLOW_ENTITLEMENTS_MODIFICATION: "YES"
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: App/Info.plist
-        MARKETING_VERSION: "1.3.1"
-        CURRENT_PROJECT_VERSION: "378"
+        MARKETING_VERSION: "1.4.0"
+        CURRENT_PROJECT_VERSION: "379"
         PRODUCT_NAME: "$(FOREVERLM_PRODUCT_NAME)"
         PRODUCT_MODULE_NAME: "ForeverLM"
         # Production identity. The Debug config below replaces these values so the
@@ -477,6 +477,13 @@ targets:
       # strip, drawing and circling screen.
       - Shared/Models/ConceptLinks.swift
       - Shared/Views/ConceptWebRows.swift
+      # A story made of cards inside one concept card: its file, the way through it, and its player.
+      - Shared/Models/ConceptStory.swift
+      - Shared/Models/ConceptStoryPlace.swift
+      - Shared/Models/ConceptStorySample.swift
+      - Shared/Utilities/ConceptStoryStage.swift
+      - Shared/Views/ConceptStoryStageView.swift
+      - Shared/Views/ConceptStoryView.swift
       - Shared/Models/ConceptBranchWriting.swift
       - iOS/MobileConceptBranching.swift
       # Space › Plan: the quarters of a year, each opening its plan Page.
@@ -922,7 +929,7 @@ targets:
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: iOS/Info.plist
         MARKETING_VERSION: "1.0.4"
-        CURRENT_PROJECT_VERSION: "67"
+        CURRENT_PROJECT_VERSION: "68"
         SDKROOT: iphoneos
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -973,7 +980,7 @@ targets:
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: iOSWidget/Info.plist
         MARKETING_VERSION: "1.0.4"
-        CURRENT_PROJECT_VERSION: "67"
+        CURRENT_PROJECT_VERSION: "68"
         SDKROOT: iphoneos
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         TARGETED_DEVICE_FAMILY: "1,2"
@@ -1005,7 +1012,7 @@ targets:
         INFOPLIST_FILE: Watch/App/Info.plist
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         MARKETING_VERSION: "1.0.4"
-        CURRENT_PROJECT_VERSION: "67"
+        CURRENT_PROJECT_VERSION: "68"
         SDKROOT: watchos
         SUPPORTED_PLATFORMS: "watchos watchsimulator"
         TARGETED_DEVICE_FAMILY: "4"
@@ -1035,7 +1042,7 @@ targets:
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: Watch/Complications/Info.plist
         MARKETING_VERSION: "1.0.4"
-        CURRENT_PROJECT_VERSION: "67"
+        CURRENT_PROJECT_VERSION: "68"
         SDKROOT: watchos
         SUPPORTED_PLATFORMS: "watchos watchsimulator"
         TARGETED_DEVICE_FAMILY: "4"
@@ -1062,7 +1069,7 @@ targets:
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: iOSShare/Info.plist
         MARKETING_VERSION: "1.0.4"
-        CURRENT_PROJECT_VERSION: "67"
+        CURRENT_PROJECT_VERSION: "68"
         SDKROOT: iphoneos
         SUPPORTED_PLATFORMS: "iphoneos iphonesimulator"
         TARGETED_DEVICE_FAMILY: "1,2"

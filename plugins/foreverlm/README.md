@@ -105,7 +105,7 @@ surface the error instead of guessing library contents.
 
 The plugin exposes ForeverLM's public MCP contract: the library, highlights, meeting
 groups, Notebooks, Pages, the Schedule, reviews, cards, Settings, scheduled tasks,
-and reading Slack, Linear, GitHub and Notion. In Claude (Claude Code, Cowork,
+and reading Slack, GitHub and Notion. In Claude (Claude Code, Cowork,
 claude.ai) that contract leaves out ForeverLM's AI image, video and audio generation
 and the import of whole chats: those tools are neither listed nor callable from Claude.
 A picture Claude makes itself is kept with `save_image`, and a review held with
@@ -122,7 +122,7 @@ and no local MCP server. It declares one remote MCP server,
 `https://plugin.foreverlm.com/mcp`, run by ForeverLM. The assistant's tool calls and
 their arguments go there, and ForeverLM's servers pass them to your own library: the
 ForeverLM app on your Mac, or ForeverLM's always-on host that reads your library from
-your iCloud account. A tool that reads Slack, Linear, GitHub or Notion calls that
+your iCloud account. A tool that reads Slack, GitHub or Notion calls that
 service only for a workspace you connected in ForeverLM. The eight skills are
 instructions to the assistant and run no code of their own.
 

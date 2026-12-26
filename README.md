@@ -70,7 +70,7 @@ to these hosted services:
 - `ai.foreverlm.com`, the account service: Sign in with Apple, the trial and the
   paid unlock, and publishing.
 - `plugin.foreverlm.com`, the remote MCP gateway, and the per-Mac MCP relay.
-- `app.foreverlm.com`, the setup pages for the Slack, GitHub, Linear and
+- `app.foreverlm.com`, the setup pages for the Slack, GitHub and
   Notion connectors.
 
 Model calls go straight from the device to OpenRouter with the learner's own

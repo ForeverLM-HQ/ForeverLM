@@ -89,7 +89,7 @@ struct DataPrivacySettingsDetailView: View {
                             icon: "key.fill",
                             tint: .orange,
                             title: "Cloud plugins",
-                            text: "Slack, Linear, GitHub and Notion sign-in tokens are stored encrypted until you disconnect."
+                            text: "Slack, GitHub and Notion sign-in tokens are stored encrypted until you disconnect."
                         )
                     }
                 }

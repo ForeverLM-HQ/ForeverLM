@@ -420,10 +420,22 @@ extension MCPDataStore {
         } catch let failure as SiteSourceEdit.Failure {
             throw MCPError.invalidInput("Nothing was changed in \(path). \(failure.localizedDescription)")
         }
+        // A story is checked whole whichever way it is changed, and its page follows it.
+        var files: [[String: Any]] = [["path": path, "content": applied.text]]
+        if path == ConceptStory.fileName {
+            var stored = try await notebookFileStorage.localSiteFiles(artifactID: artifact.id) ?? []
+            stored.removeAll { $0.path == path }
+            stored.append(SiteFile(path: path, data: Data(applied.text.utf8)))
+            let before = stored.first { $0.path == LocalSite.entryFile }?.data
+            _ = try Self.settleStory(in: &stored)
+            if let page = stored.first(where: { $0.path == LocalSite.entryFile })?.data, page != before {
+                files.append(["path": LocalSite.entryFile, "content": String(decoding: page, as: UTF8.self)])
+            }
+        }
         let known = Set(try await notebookFileStorage.siteVersions(artifactID: artifact.id).map(\.id))
         let saved = try await saveSiteFiles(
             site: artifact.id, title: nil, html: nil,
-            files: [["path": path, "content": applied.text]],
+            files: files,
             repository: nil, repositoryPath: nil, ref: nil,
             removeFiles: [], replaceAll: false,
             homeNotebookID: nil, notebookIDs: [],

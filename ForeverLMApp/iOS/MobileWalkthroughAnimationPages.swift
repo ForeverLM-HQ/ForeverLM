@@ -24,6 +24,17 @@ actor MobileAnimationSiteStore {
             case .local(let url): .local(ConceptCardLink.page(url, at: part))
             }
         }
+
+        /// The story among the card's files; nil where the card is a page (`ConceptStory`).
+        func story(cardID: String, revision: String?) async -> ConceptStorySite? {
+            switch self {
+            case .local(let url):
+                await ConceptStorySite.read(
+                    cardID: cardID, address: url,
+                    directory: MobileAnimationSiteStore.siteDirectory(artifactID: cardID), revision: revision ?? ""
+                )
+            }
+        }
     }
 
     enum PageError: LocalizedError {

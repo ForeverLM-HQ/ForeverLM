@@ -36,10 +36,6 @@ struct PluginPageContent: View {
             PluginSetupDetailView(title: page.title, description: page.about, includedTools: page.includedTools) {
                 SlackPluginSettingsView()
             }
-        case .linear:
-            PluginSetupDetailView(title: page.title, description: page.about, includedTools: page.includedTools) {
-                LinearPluginSettingsView()
-            }
         case .github:
             PluginSetupDetailView(title: page.title, description: page.about, includedTools: page.includedTools) {
                 GitHubPluginSettingsView()
@@ -68,7 +64,7 @@ extension EnvironmentValues {
 }
 
 /// The gateway's answers about the plugins it holds the tokens for: Slack,
-/// Linear, GitHub and Notion. One copy for the whole app, so the page a row
+/// GitHub and Notion. One copy for the whole app, so the page a row
 /// opens starts from the answer the row already shows instead of blank, and a
 /// refresh from either place updates both. nil until the gateway has
 /// answered at all — no chip, rather than a wrong one for a moment.
@@ -80,7 +76,6 @@ final class GatewayPluginState {
     /// The whole answer is kept, not just a flag, because the row names what
     /// the connection reads: the workspaces and their channel counts.
     var slack: MCPDataStore.SlackWorkspaceConnection?
-    var linear: MCPDataStore.LinearConnection?
     var github: MCPDataStore.GitHubConnection?
     var notion: MCPDataStore.NotionConnection?
 
@@ -409,7 +404,7 @@ private struct SlackPluginSettingsView: View {
     }
 }
 
-/// A provider's consent screen (Slack, Linear, Notion) in an
+/// A provider's consent screen (Slack, Notion) in an
 /// `ASWebAuthenticationSession` over the Studio window. The session is told to
 /// stop at the registered redirect address and hand its query back, so the code
 /// never loads the web page; the app finishes the install with the gateway
@@ -465,7 +460,7 @@ private struct GatewayWorkspaceCard: Identifiable, Equatable {
 }
 
 /// The page of a plugin whose grants the gateway holds, one per workspace
-/// (Linear, Notion): a card for each connected workspace with its own
+/// (Notion): a card for each connected workspace with its own
 /// Disconnect, and one quiet action below to connect another. The consent
 /// screen opens in a sheet over this window and the app finishes the connect
 /// with the gateway, the way the Slack page does.
@@ -635,34 +630,6 @@ private struct GatewayWorkspacesView: View {
         } catch {
             message = error.localizedDescription
         }
-    }
-}
-
-/// The Linear plugin: one card per connected workspace.
-@MainActor
-private struct LinearPluginSettingsView: View {
-    private var connection: MCPDataStore.LinearConnection? { GatewayPluginState.shared.linear }
-
-    var body: some View {
-        GatewayWorkspacesView(
-            provider: "Linear",
-            setupURL: URL(string: "https://app.foreverlm.com/linear-connect")!,
-            redirect: MCPDataStore.linearInstallRedirectURL,
-            workspaces: connection.map { connection in
-                connection.workspaces.map {
-                    GatewayWorkspaceCard(id: $0.id, label: $0.label, detail: $0.user.map { "Reads as \($0)" })
-                }
-            },
-            isSignedOut: connection == .signedOut,
-            authorize: { try await MCPDataStore.linearAuthorizationURL() },
-            complete: { code, state in try await MCPDataStore.completeLinearInstall(code: code, state: state) },
-            disconnect: { id in _ = try await MCPDataStore.disconnectLinearWorkspace(id: id) },
-            refresh: {
-                if let connection = await MCPDataStore.linearConnection() {
-                    GatewayPluginState.shared.linear = connection
-                }
-            }
-        )
     }
 }
 
@@ -1664,11 +1631,6 @@ enum PluginScopeCopy {
 
     /// "Reads the Bench Lab workspace as Alan Young. Read-only." With several
     /// workspaces, "Reads the Bench Lab and Acme Lab workspaces. Read-only."
-    static func linear(_ workspaces: [MCPDataStore.LinearWorkspace]) -> String? {
-        workspaceScope(workspaces.map { ($0.name ?? $0.urlKey, $0.user) }, provider: "Linear")
-    }
-
-    /// The same sentences for Notion workspaces.
     static func notion(_ workspaces: [MCPDataStore.NotionWorkspace]) -> String? {
         workspaceScope(workspaces.map { ($0.name, $0.user) }, provider: "Notion")
     }

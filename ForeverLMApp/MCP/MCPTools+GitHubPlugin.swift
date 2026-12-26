@@ -10,9 +10,8 @@ import Foundation
 /// Over MCP these tools are executed by the gateway, because only the gateway
 /// holds the learner's GitHub grant. The Mac is an MCP *host*, so its in-app
 /// chat sees the local catalog and never the gateway's additions; without these
-/// twins a chat could not read GitHub at all (Slack and Linear carry twins for
-/// exactly this reason, `MCPTools+SlackPlugin.swift` and
-/// `MCPTools+LinearPlugin.swift`).
+/// twins a chat could not read GitHub at all (Slack carries twins for
+/// exactly this reason, `MCPTools+SlackPlugin.swift`).
 ///
 /// Each twin asks the gateway for the same read over a `GET /github/…` route,
 /// authenticated with the managed Sign in with Apple session, and the gateway
@@ -330,7 +329,7 @@ extension MCPDataStore {
     }
 
     /// Whether this Mac can read GitHub right now, as the Plugins place's
-    /// list reports it beside Slack and Linear.
+    /// list reports it beside Slack.
     ///
     /// GitHub is connected on the web, not in the app, so there is no local
     /// credential to inspect: the gateway holds the grant, and `/github/status`
@@ -496,5 +495,13 @@ extension MCPDataStore {
     static func disconnectGitHub() async throws -> Bool {
         let payload = try await githubGatewayJSON(path: "/github/disconnect", method: "POST", body: [:])
         return payload["connected"] as? Bool ?? false
+    }
+
+    /// A JSON string with something in it, or nil for a missing, null, blank
+    /// or non-string value.
+    static func nonEmptyString(_ value: Any?) -> String? {
+        guard let string = value as? String else { return nil }
+        let trimmed = string.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 }
