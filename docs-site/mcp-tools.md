@@ -51,7 +51,7 @@ choosing the closest match. `get_mcp_status` says which Mac that is.
 | `get_source_content` | `source_id` | Return canonical readable text for one exact source ID. |
 | `inspect_paper_figure` | `source_id`, `figure_label`, `panel_label?`, `approved_spend_usd?` | See a figure of a paper as an image, rendered from the paper's own PDF on the Mac and cropped to the figure, with its caption and ForeverLM's explanation of it. `panel_label` crops to one subfigure. The first look at a figure runs the vision model. Needs the Mac open and connected. |
 | `show_source_image` | `source_id`, `query?`, `page?`, `slide?`, `at?`, `crop?` | See a picture from a source as an image: a figure from a paper, chapter or article by label or caption words, a PDF page a listing named, or a slide captured from a video or recording. `at` captures the frame on screen at any time in a video (`4:25`, or seconds), and `crop` zooms in on part of a slide or frame. No filter lists the pictures; up to four matches come back as images. Needs the Mac open and connected. |
-| `search_sources_semantic` | `query?`, `source_type?`, `added_from?`, `added_to?`, `limit?`, `threshold?`, `notebook_id?`, `exclude_notebook_id?`, `show?` | Search on-device source embeddings, optionally within one source type or by the local day a source was saved to the library (`added_from`, `added_to`, full `YYYY-MM-DD` days; a work's publication year belongs in `query`, never here). `query` may be left out when the type or the days name the sources. This requires an active Mac; hosted MCP reports the capability as unavailable instead of silently changing the result. |
+| `search_sources_semantic` | `query?`, `source_type?`, `added_from?`, `added_to?`, `limit?`, `threshold?`, `notebook_id?`, `exclude_notebook_id?`, `show?` | Search on-device source embeddings, optionally within one source type or by the local day a source was saved to the library (`added_from`, `added_to`, full `YYYY-MM-DD` days; a work's publication year belongs in `query`, never here). `query` may be left out when the type or the days name the sources. Without an active Mac it works once `prepare_index` has made the hosted index ([Hosted and active-Mac execution](#hosted-and-active-mac-execution)); until then the answer says so instead of silently changing the result. |
 | `search_sources_keyword` | `keywords`, `match?`, `limit?`, `snippets_per_source?`, `source_type?`, `notebook_id?`, `show?`, `source_ids?` | Find every source whose title, author, or text literally contains a word or phrase, as a case-insensitive substring, with a mention count and passages for each. This is the exhaustive sweep the ranked search is not: `uncoupler` finds a source that only says `uncouplers`. One call takes up to 30 keywords; `source_ids` limits the sweep to particular sources, such as the papers in a chat, and the answer names the keywords none of them contain. It requires an active Mac, because the full text lives there. |
 | `list_shows` | `kind?` | List every podcast show and YouTube channel in the library with its episode count. Gives the exact names `filter_sources` and a search's `show` take. Needs the Mac open and connected. |
 | `list_books` | `text?`, `book_id?`, `source_id?`, `include_chapters?`, `offset?`, `limit?` | Find books in My Library, including hidden and archived chapters. Returns book IDs, details and counts. Pass either ID or `include_chapters` to see each chapter's source ID, title, date added and status. Needs the Mac open and connected. |
@@ -1083,18 +1083,33 @@ The official plugin has one stable list and public input contract regardless
 of execution mode. Many calls can run from the always-on hosted CloudKit
 projection. Without a Mac awake, an assistant can add, edit, move and delete
 sources, highlights, Ideas, notebooks (with their notes, open questions,
-suggested sources and collections), Goals, Board cards, pages and chats, and
-place sources on the Schedule. Those changes are saved to the learner's iCloud
-library and reach each device as it syncs. A source added this way without its
-text is fetched when ForeverLM next opens on a Mac.
+suggested sources and collections), Goals, Board cards, pages with their
+comments, chats, study cards, courses, Canvases, sites and concept cards,
+scheduled tasks, settings and what a team shares, and place sources on the
+Schedule. Those changes are saved to the learner's iCloud library and reach
+each device as it syncs. A source added this way without its text is fetched
+when ForeverLM next opens on a Mac.
 
-What a team shares, sites and concept cards, Canvases, courses, study cards,
-pictures inside pages, a Goal's topic, and everything that generates audio,
-pictures or video need an active Mac. The
-semantic index (and with it `create_notebook`'s `discover` option), iCloud Drive
-workspace-file bodies, structured Memory Review completion, and ambient app
-selection remain device-local. Calls
-that need those capabilities route to an active Mac when available; otherwise
-`get_mcp_status` and the affected response state the limitation directly.
+Four arguments belong to the hosted server, on top of those listed above:
+
+- `create_course` takes `modules`, each with `title`, `lesson` and optionally
+  `exercises`, `objectives` and `source_ids`: a whole course the assistant
+  wrote, saved in one call.
+- `generate_course` and `generate_report` take `queue_for_mac`. Without a Mac
+  awake they answer with how to write the course or report in the chat;
+  `queue_for_mac: true` leaves it for ForeverLM on the Mac.
+- `search_sources_semantic` takes `prepare_index`. `true` makes a search index
+  of the library's text on ForeverLM's server, so search by meaning works
+  without a Mac; `false` removes it. Nothing is indexed until it is asked for.
+- `save_site` and `save_animation` take a `url` for a file, and `save_image`
+  takes `image_url`: a public https address that the server fetches, up to 2 MB
+  a file and 10 MB a call, or 15 MB for `save_image`.
+
+Generating audio, pictures or video, `save_image`, importing local files,
+reading a paper's PDF, running a scheduled task, `create_notebook`'s `discover`
+option, iCloud Drive workspace-file bodies, structured Memory Review completion
+and ambient app selection need an active Mac. Calls that need those
+capabilities route to an active Mac when available; otherwise `get_mcp_status`
+and the affected response state the limitation directly.
 Enabling hosted MCP never removes a tool or silently substitutes a different
 result.
