@@ -1,6 +1,6 @@
 import Foundation
 
-/// A message the learner addressed to a plugin — `@slack`, `@linear`,
+/// A message the learner addressed to a plugin — `@slack`,
 /// `@github`, `@notion` in the composer — is a question about that service, and the model
 /// has to read the service live in this turn rather than search the library or
 /// answer from memory.
@@ -18,7 +18,6 @@ enum ChatPluginRequest {
     /// raw value is the mention's name (`@slack`) and the tag's `name` attribute.
     enum Plugin: String, CaseIterable, Hashable, Sendable {
         case slack
-        case linear
         case github
         case notion
     }
@@ -65,7 +64,10 @@ enum ChatPluginRequest {
         }
         let firstLineEnd = content.firstIndex(where: \.isNewline) ?? content.endIndex
         let firstLine = String(content[..<firstLineEnd])
-        guard let plugin = Plugin.allCases.first(where: { marker(for: $0) == firstLine }) else {
+        // A chat sent to a plugin ForeverLM no longer has (Linear, removed
+        // 2026-12-26) still carries its mark: taken off, naming no plugin.
+        let plugin = Plugin.allCases.first(where: { marker(for: $0) == firstLine })
+        guard plugin != nil || firstLine == "<\(tagName) name=\"linear\"/>" else {
             return Parsed(plugin: nil, remainder: content)
         }
         let rest = String(content[firstLineEnd...]).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -84,10 +86,6 @@ enum ChatPluginRequest {
         case .slack:
             return """
             The learner addressed this message to @slack: it is a question about Slack. Answer it from Slack itself, read live in this turn — search_slack_messages for something specific, list_slack_channels and then read_slack_channel for what a channel has been discussing or for its latest message (no since_days; never a from: search), read_slack_thread for a whole thread — not from the library and not from memory. If Slack is not connected or a channel is not enabled, say so and point at Plugins → Slack.
-            """
-        case .linear:
-            return """
-            The learner addressed this message to @linear: it is a question about Linear. Answer it from Linear itself, read live in this turn with the Linear tools — search_linear_issues, list_linear_issues, get_linear_issue, list_linear_teams, list_linear_projects, get_linear_project — not from the library and not from memory. The connection is read-only: report what you find and never offer to change an issue. If Linear is not connected, say so and point at Plugins → Linear.
             """
         case .github:
             return """
@@ -190,7 +188,7 @@ enum ChatPluginRequest {
 
     // MARK: - The mention in the composer
 
-    /// `@slack`, `@linear`, `@github`, `@notion` as typed into the composer, the way
+    /// `@slack`, `@github`, `@notion` as typed into the composer, the way
     /// Claude's composer takes an `@` for a plugin. Pure text rules, shared
     /// by the popup that offers the mention, the composer that paints it and
     /// the send that reads it off, so the three never disagree about what

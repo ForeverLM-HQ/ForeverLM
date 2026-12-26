@@ -3,7 +3,7 @@ import SwiftUI
 
 // MARK: - Plugins in the chat composer
 
-/// A workspace plugin the chat can read live — Slack, Linear, GitHub,
+/// A workspace plugin the chat can read live — Slack, GitHub,
 /// Notion — as the composer sees it: an `@` mention while it is connected,
 /// offered by the popup the moment an `@` starts a word, the way Claude's
 /// composer takes an `@` for a plugin. No brand mark sits in the composer's chrome; the mark
@@ -27,7 +27,6 @@ extension ChatPluginRequest.Plugin: Identifiable {
     var title: String {
         switch self {
         case .slack: return "Slack"
-        case .linear: return "Linear"
         case .github: return "GitHub"
         case .notion: return "Notion"
         }
@@ -43,7 +42,6 @@ extension ChatPluginRequest.Plugin: Identifiable {
     var pluginPage: PluginPage {
         switch self {
         case .slack: return .slack
-        case .linear: return .linear
         case .github: return .github
         case .notion: return .notion
         }
@@ -52,15 +50,14 @@ extension ChatPluginRequest.Plugin: Identifiable {
     var iconAssetName: String {
         switch self {
         case .slack: return "SlackIcon"
-        case .linear: return "LinearIcon"
         case .github: return "GitHubIcon"
         case .notion: return "NotionIcon"
         }
     }
 
     /// GitHub's and Notion's marks are black on light and white on dark, so
-    /// they are drawn as templates in the foreground colour; the other two
-    /// carry their own colours.
+    /// they are drawn as templates in the foreground colour; Slack's
+    /// carries its own colours.
     var iconIsTemplate: Bool { self == .github || self == .notion }
 
     /// The tool a chat must carry for the mention to be answerable. Study-mode
@@ -70,7 +67,6 @@ extension ChatPluginRequest.Plugin: Identifiable {
     var requiredToolName: String {
         switch self {
         case .slack: return "read_slack_channel"
-        case .linear: return "search_linear_issues"
         case .github: return "list_github_repositories"
         case .notion: return "search_notion"
         }
@@ -91,8 +87,6 @@ extension ChatPluginRequest.Plugin: Identifiable {
             let named = slackWorkspaces.filter { !$0.trimmingCharacters(in: .whitespaces).isEmpty }
             guard !named.isEmpty else { return "Ask Slack, read live" }
             return "Ask Slack · \(ListFormatter.localizedString(byJoining: named))"
-        case .linear:
-            return "Ask Linear about issues, teams and projects"
         case .github:
             return "Ask GitHub about repositories, issues and pull requests"
         case .notion:
@@ -106,8 +100,6 @@ extension ChatPluginRequest.Plugin: Identifiable {
         switch self {
         case .slack:
             return "What has been posted in my Slack channels recently? Read the channels live and summarize what each has been discussing."
-        case .linear:
-            return "Show my open Linear issues, newest first, and say which are in progress."
         case .github:
             if let repository = repository?.trimmingCharacters(in: .whitespacesAndNewlines), !repository.isEmpty {
                 return "Summarize recent activity in \(repository): the latest commits, open pull requests and open issues."
@@ -127,7 +119,6 @@ extension ChatPluginRequest.Plugin: Identifiable {
     var composerTokenColor: NSColor {
         switch self {
         case .slack: return .systemPurple
-        case .linear: return .systemIndigo
         case .github: return .labelColor
         case .notion: return .labelColor
         }
@@ -138,7 +129,7 @@ extension ChatPluginRequest.Plugin: Identifiable {
 
 /// The connection state of the workspace plugins, as the gateway last
 /// reported it, shared by every chat pane so the answer is fetched once rather
-/// than per composer. Four round trips run together; one that fails keeps what
+/// than per composer. Three round trips run together; one that fails keeps what
 /// it last knew, so a gateway blip never makes a connected Slack disappear
 /// from the composer for a moment.
 @MainActor
@@ -183,17 +174,15 @@ final class ChatPluginPresence {
     }
 
     private func load() async {
-        // The four answer .signedOut themselves when there is no managed
+        // The three answer .signedOut themselves when there is no managed
         // session, and each is a nonisolated async call, so the Keychain read
         // and the network round trips stay off the main actor.
         async let slack = MCPDataStore.slackWorkspaceConnection()
-        async let linear = MCPDataStore.linearConnection()
         async let github = MCPDataStore.githubConnection()
         async let notion = MCPDataStore.notionConnection()
-        let answers = await (slack: slack, linear: linear, github: github, notion: notion)
+        let answers = await (slack: slack, github: github, notion: notion)
         let next = Self.apply(
             slack: answers.slack,
-            linear: answers.linear,
             github: answers.github,
             notion: answers.notion,
             to: (connected: connected, slackWorkspaces: slackWorkspaces)
@@ -203,11 +192,10 @@ final class ChatPluginPresence {
         lastRefresh = Date()
     }
 
-    /// Pure: folds the gateway's four answers into the last known state. `nil`
+    /// Pure: folds the gateway's three answers into the last known state. `nil`
     /// — the gateway could not be reached — leaves that plugin as it was.
     static func apply(
         slack: MCPDataStore.SlackWorkspaceConnection?,
-        linear: MCPDataStore.LinearConnection?,
         github: MCPDataStore.GitHubConnection?,
         notion: MCPDataStore.NotionConnection? = nil,
         to previous: (connected: Set<ChatPlugin>, slackWorkspaces: [String])
@@ -222,9 +210,6 @@ final class ChatPluginPresence {
                 connected.remove(.slack)
                 workspaces = []
             }
-        }
-        if let linear {
-            if linear.isConnected { connected.insert(.linear) } else { connected.remove(.linear) }
         }
         if let github {
             if github.isConnected { connected.insert(.github) } else { connected.remove(.github) }

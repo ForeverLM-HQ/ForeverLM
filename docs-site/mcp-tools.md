@@ -121,10 +121,10 @@ three from report to approved change. These need an active Mac:
 | `get_app_settings` | `pane?`, `setting?` | Every catalog setting with its `id`, `value`, `type` (`boolean`, `number`, `choice`, `text`, `string_list`), `reach` (`account` or `this_mac`) and the `options` its picker offers, plus `dedicated_tools` (the panes with a pair of their own), `actions` and `only_in_the_settings_window`. |
 | `set_app_setting` | `setting`, `value` | Change one catalog setting exactly as the pane does. A choice outside the pane's options is refused with them. Returns the setting and `changed`. Model and voice pickers change what work is billed at; ask first. |
 | `run_settings_action` | `action`, `approved_spend_usd?` | One of the buttons that act once, whether or not a pane still shows it: `sync_icloud_now`, `prepare_memory_review_now`, `draw_missing_meeting_icons`, `sync_x_bookmarks`, `clear_usage_ledger_warning`, and the iCloud pane's `confirm_this_mac_holds_my_library`, `upload_library_to_icloud_again`, and `replace_icloud_library`, which only an assistant presses when you ask: it deletes iCloud's copy of your library and uploads this Mac's from the start. |
-| `open_settings` | `pane?` | Open the Settings window on the Mac at one pane, for a sign-in, a payment or the sharing sheet. `plugins` and a plugin's id (`x`, `youtube`, `google_drive`, `apple_calendar`, `slack`, `linear`, `github`, `notion`, `build_your_own_plugin`) open the Plugins place on the icon strip instead, at that plugin's page, where its consent page is opened. |
+| `open_settings` | `pane?` | Open the Settings window on the Mac at one pane, for a sign-in, a payment or the sharing sheet. `plugins` and a plugin's id (`x`, `youtube`, `google_drive`, `apple_calendar`, `slack`, `github`, `notion`, `build_your_own_plugin`) open the Plugins place on the icon strip instead, at that plugin's page, where its consent page is opened. |
 | `open_in_app` | `kind`, `id?`, `side_by_side?` | Show a notebook, doc, chat, source, quiz or idea in the Mac's window as a click would, `space` (the Space's All list), or `plugins` (the Plugins place, at a plugin's page when `id` names one). Listing or loading a notebook changes nothing on screen; this does. |
-| `get_plugin_connections` | `include_slack_channels?` | Plugins: which of X, YouTube, Google Drive, Calendar (the Mac's), Slack, GitHub, Linear, Notion and the learner's own plugins are connected, their accounts (every X, YouTube and Google account listed on its own, a YouTube account with its import source), Slack channels, followed and hidden YouTube channels, and what connecting each takes. |
-| `disconnect_plugin` | `plugin`, `account_id?` | The pane's Disconnect, Turn Off or Remove Access for `x`, `youtube`, `google_drive`, `apple_calendar`, `slack`, `github`, `linear`, `notion` or `user_plugin`. `x` takes the account as `account_id` (its user id or @username) when more than one is connected, and disconnects that account only: its bookmark sync stops and the posts already imported stay. `youtube` takes the account as `account_id` (its channel id, or its channel title) when more than one is connected, and disconnects that account only: it stops importing, while followed channels and the videos already imported stay. `linear` and `notion` take the workspace as `account_id` (its id, or its name) when more than one is connected, and revoke that workspace only. `apple_calendar` turns the Mac's Calendar off for ForeverLM; every event stays in the calendar. Ask first. |
+| `get_plugin_connections` | `include_slack_channels?` | Plugins: which of X, YouTube, Google Drive, Calendar (the Mac's), Slack, GitHub, Notion and the learner's own plugins are connected, their accounts (every X, YouTube and Google account listed on its own, a YouTube account with its import source), Slack channels, followed and hidden YouTube channels, and what connecting each takes. |
+| `disconnect_plugin` | `plugin`, `account_id?` | The pane's Disconnect, Turn Off or Remove Access for `x`, `youtube`, `google_drive`, `apple_calendar`, `slack`, `github`, `notion` or `user_plugin`. `x` takes the account as `account_id` (its user id or @username) when more than one is connected, and disconnects that account only: its bookmark sync stops and the posts already imported stay. `youtube` takes the account as `account_id` (its channel id, or its channel title) when more than one is connected, and disconnects that account only: it stops importing, while followed channels and the videos already imported stay. `notion` takes the workspace as `account_id` (its id, or its name) when more than one is connected, and revokes that workspace only. `apple_calendar` turns the Mac's Calendar off for ForeverLM; every event stays in the calendar. Ask first. |
 | `set_slack_channel_enabled` | `channel_id`, `enabled`, `team_id?` | A Slack channel's switch in Plugins › Slack. |
 | `get_calendar_settings` | — | Plugins › Calendar: whether the Mac's Calendar is on for ForeverLM and macOS granted access, every calendar the Mac holds (iCloud, Google, Exchange, subscriptions) with whether it takes new events (`writable`) and whether it is part of the day (`on_day`), and `new_events_calendar`, where new events go. |
 | `set_calendar_settings` | `apple_calendar_enabled?`, `apple_calendar_ids?`, `new_events_calendar_id?` | Turn the Mac's Calendar on (may show the macOS permission prompt) or off, set the whole list of calendars that make up the day, or choose the calendar new events go to (`""` for the Calendar app's default). |
@@ -757,34 +757,6 @@ to complete a paper already in the library, and `import_paper_from_url` takes
 it as `url` with `source_url` set to the file's permalink to add a new one, the
 permalink becoming the paper's canonical URL. A remote client can list the
 files but not file them.
-
-## Linear
-
-ForeverLM reads Linear as the learner, through a grant they made with the single
-`read` scope, and never creates, edits, comments on or assigns anything. There
-is no mutation anywhere in the plugin, so nothing an assistant asks for can
-change a workspace. Nothing read from Linear is filed into the library: an issue
-is fetched when a chat asks, returned, and forgotten.
-
-These tools are answered by the gateway rather than by a Mac or a hosted
-account, because the gateway is the only place that holds the grant. The learner
-connects Linear in Plugins › Linear, or at
-[app.foreverlm.com/linear-connect](https://app.foreverlm.com/linear-connect),
-and can connect more than one workspace, each its own grant. Every tool takes an
-optional `workspace` (a workspace's name, URL key or id): omitted, it reads every
-connected workspace and tags each result with the workspace it came from; an
-identifier such as `ENG-123` is looked up in each workspace until one knows it.
-A workspace that needs reconnecting, or does not answer, is named in the result
-and does not stop the others.
-
-| Tool | Parameters | Description |
-|---|---|---|
-| `get_linear_issue` | `issue`, `workspace?` | One issue by identifier (`ENG-123`) or id: description, state, priority, assignee, labels, project, team, URL, dates, sub-issues and every comment, oldest first. |
-| `search_linear_issues` | `term`, `team_key?`, `limit?`, `workspace?` | Issues matching words, ranked by Linear's relevance, optionally within one team. Each hit carries its identifier and an excerpt of its description. |
-| `list_linear_issues` | `team_key?`, `state_type?`, `assigned_to_me?`, `updated_since_days?`, `project?`, `limit?`, `workspace?` | Issues most recently updated first, filtered by team key, workflow state type (`triage`, `backlog`, `unstarted`, `started`, `completed`, `canceled`, `duplicate`), assignment to the learner, project, or how recently they changed. Says (`truncated`) when more matched than fit. |
-| `list_linear_teams` | `workspace?` | The teams with their keys, names, descriptions and issue counts, and the workspace each belongs to. A team's key is the prefix of its identifiers. |
-| `list_linear_projects` | `team_key?`, `status_type?`, `limit?`, `workspace?` | Projects most recently updated first, with status, health, lead, teams, progress, start and target dates. |
-| `get_linear_project` | `project`, `workspace?` | One project by id or slug: description and content, its issues summarised by state type and listed, its recent updates with their health, and its comments. |
 
 ## GitHub
 
