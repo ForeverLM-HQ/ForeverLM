@@ -605,7 +605,7 @@ struct ReviewSlashSuggestion: Identifiable, Equatable {
     enum Payload: Equatable {
         case command(ReviewSlashCommand)
         case argument(ReviewSlashCommand.Argument, command: ReviewSlashCommand)
-        /// `@slack`, `@linear`, `@github`: the message is addressed to a
+        /// `@slack`, `@github`, `@notion`: the message is addressed to a
         /// connected workspace plugin, and the model reads it live
         /// (`ChatPluginRequest`). `completion` is the whole draft with the
         /// `@` being typed replaced by the mention, since the mention can sit

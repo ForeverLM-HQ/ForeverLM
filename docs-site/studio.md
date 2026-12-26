@@ -343,7 +343,7 @@ and sources ([Web library](./web-library)).
 
 **Plugins** — the rail's grid icon under Library, or View → Plugins — is
 where every plugin lives, as in Codex: the built-in ones (X, YouTube, Google
-Drive, Calendar, Slack, Linear, GitHub, Notion) and then yours (the meeting
+Drive, Calendar, Slack, GitHub, Notion) and then yours (the meeting
 plugins and the ones you built), each with what it reads and **Connected**,
 **Not connected** or **Reconnect needed**. Search narrows the list by name.
 Click a plugin to open its page in the same place, where you connect it,

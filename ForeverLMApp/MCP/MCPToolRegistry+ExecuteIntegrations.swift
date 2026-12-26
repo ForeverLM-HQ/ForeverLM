@@ -28,37 +28,6 @@ extension MCPToolRegistry {
                 sinceDays: try MCPDataStore.intArgument(arguments, "since_days"),
                 sort: arguments["sort"] as? String
             )
-        case "get_linear_issue":
-            return try await store.getLinearIssue(issue: arguments["issue"] as? String ?? "", workspace: arguments["workspace"] as? String)
-        case "search_linear_issues":
-            return try await store.searchLinearIssues(
-                term: arguments["term"] as? String ?? "",
-                teamKey: arguments["team_key"] as? String,
-                limit: try MCPDataStore.intArgument(arguments, "limit"),
-                workspace: arguments["workspace"] as? String
-            )
-        case "list_linear_issues":
-            return try await store.listLinearIssues(
-                teamKey: arguments["team_key"] as? String,
-                stateType: arguments["state_type"] as? String,
-                assignedToMe: (arguments["assigned_to_me"] as? Bool)
-                    ?? (arguments["assigned_to_me"] as? String).map { ["true", "1", "yes"].contains($0.lowercased()) },
-                updatedSinceDays: try MCPDataStore.intArgument(arguments, "updated_since_days"),
-                project: arguments["project"] as? String,
-                limit: try MCPDataStore.intArgument(arguments, "limit"),
-                workspace: arguments["workspace"] as? String
-            )
-        case "list_linear_teams":
-            return try await store.listLinearTeams(workspace: arguments["workspace"] as? String)
-        case "list_linear_projects":
-            return try await store.listLinearProjects(
-                teamKey: arguments["team_key"] as? String,
-                statusType: arguments["status_type"] as? String,
-                limit: try MCPDataStore.intArgument(arguments, "limit"),
-                workspace: arguments["workspace"] as? String
-            )
-        case "get_linear_project":
-            return try await store.getLinearProject(project: arguments["project"] as? String ?? "", workspace: arguments["workspace"] as? String)
         case "list_github_repositories":
             return try await store.listGitHubRepositories(
                 query: arguments["query"] as? String,
