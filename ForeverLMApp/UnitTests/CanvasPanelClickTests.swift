@@ -4,7 +4,7 @@ import Testing
 import WebKit
 @testable import ForeverLM
 
-/// Diagnostic, not to be merged: presses the buttons of the canvas's details
+/// Diagnostic, never to be merged: presses the buttons of the canvas's details
 /// panel in a real window and says which answer, and what each press meets.
 @MainActor
 @Suite("Diagnostic: presses on the canvas's details panel", .serialized)
@@ -46,37 +46,10 @@ struct CanvasPanelClickTests {
         }
         guard let down = event(.leftMouseDown), let up = event(.leftMouseUp) else { return (false, meets) }
         NSApp.postEvent(up, atStart: false)
-        window.sendEvent(down)
-        while let left = NSApp.nextEvent(matching: [.leftMouseUp], until: Date(timeIntervalSinceNow: 0.02), inMode: .default, dequeue: true) { window.sendEvent(left) }
-        return (opened, String(meets.prefix(60)))
-    }
-
-    @Test("Variants", .timeLimit(.minutes(1)))
-    func variants() async throws {
-        var lines: [String] = []
-        for selectable in [false, true] {
-            for scrolls in [false, true] {
-                for plain in [false, true] {
-                    HoverWashButtonStyle.debugSelectable = selectable
-                    let count = Count()
-                    let button = Button("Ask in Chat") { count.n += 1 }
-                    let row = Group {
-                        if plain { button.buttonStyle(.plain) } else { button.buttonStyle(.hoverWash(cornerRadius: 6, inset: -4)) }
-                    }.padding(14).frame(width: 290, alignment: .leading)
-                    let window = Self.window(ZStack(alignment: .topLeading) {
-                        Color.gray
-                        if scrolls { ScrollView { row }.frame(width: 290, height: 60) } else { row }
-                    }.textSelection(.enabled), CGSize(width: 400, height: 300))
-                    try await Task.sleep(for: .milliseconds(500))
-                    let result = Self.press(window, 45, 22)
-                    try await Task.sleep(for: .milliseconds(100))
-                    lines.append("\(selectable ? "before" : "after")\(scrolls ? " scroll" : "")\(plain ? " plain" : ""): pressed \(count.n), meets \(result.meets.prefix(30))")
-                    window.close()
-                }
-            }
-        }
-        HoverWashButtonStyle.debugSelectable = false
-        Issue.record(Comment(rawValue: "DIAG " + lines.joined(separator: " | ")))
+        NSApp.sendEvent(down)
+        while let left = NSApp.nextEvent(matching: [.leftMouseUp], until: Date(timeIntervalSinceNow: 0.02), inMode: .default, dequeue: true) { NSApp.sendEvent(left) }
+        let taken = TitlebarBandHitSurfaceView.registeredSurface(at: point, in: window).map { " TAKEN BY " + String(describing: type(of: $0)) } ?? ""
+        return (opened, String(meets.prefix(16)) + taken)
     }
 
     /// Presses down the four columns the panel's buttons are in, counted from
@@ -104,7 +77,7 @@ struct CanvasPanelClickTests {
                 let ask = vm.reviewChatResetRequestID, toast = vm.toastMessage
                 let result = press(window, right - inset, y)
                 try await Task.sleep(for: .milliseconds(150))
-                met.append("\(Int(y)) \(result.meets.prefix(9))")
+                met.append("\(Int(y)) \(result.meets)")
                 if result.menu { found.append("\(name) opened at \(Int(y))") }
                 if vm.reviewChatResetRequestID != ask { found.append("\(name) asked at \(Int(y))"); break }
                 if vm.toastMessage != toast { found.append("\(name) toast at \(Int(y))"); break }
@@ -120,15 +93,40 @@ struct CanvasPanelClickTests {
         return StudioViewModel(storageService: StorageService(storeRoot: root), observeCloudKitChanges: false)
     }
 
-    @Test("The panel in its pane, text selectable as in the main window", .timeLimit(.minutes(3)), arguments: [true, false])
-    func pane(before: Bool) async throws {
-        HoverWashButtonStyle.debugSelectable = before
-        defer { HoverWashButtonStyle.debugSelectable = false }
-        let vm = Self.model(), state = StudioWindowState()
-        let window = Self.window(KnowledgeMapPane().environment(vm).environment(state).textSelection(.enabled), CGSize(width: 1100, height: 700))
+    private static func mainWindow(_ tabs: [StudioCenterTab], picture: String) async throws -> String {
+        let vm = model(), state = StudioWindowState()
+        StudioWindowRegistry.shared.register(state, makeActive: true)
+        let view = StudioView()
+            .environment(vm).environment(vm.articlesStore).environment(vm.readingProgressStore)
+            .environment(ManagedAIAccountModel()).environment(state).environment(state.sidebarStore)
+            .environmentObject(AppUpdateController()).environmentObject(CloudKitSyncStatusCenter.shared)
+            .textSelection(.enabled)
+        let window = NSWindow(contentRect: CGRect(x: 40, y: 40, width: 1400, height: 800), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.contentView = NSHostingView(rootView: view)
+        window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         try await Task.sleep(for: .seconds(2))
-        let result = try await Self.pressPanel(vm, state, window, picture: before ? "pane-before" : "pane-after")
-        Issue.record(Comment(rawValue: "DIAG pane \(before ? "before" : "after"): " + result))
+        for tab in tabs {
+            vm.activateCenterTab(tab, in: state)
+            try await Task.sleep(for: .milliseconds(700))
+        }
+        vm.openKnowledgeMap(in: state)
+        try await Task.sleep(for: .seconds(2))
+        return try await pressPanel(vm, state, window, picture: picture)
+    }
+
+    @Test("The panel in the main window", .timeLimit(.minutes(2)))
+    func alone() async throws {
+        let result = try await Self.mainWindow([], picture: "main-alone")
+        Issue.record(Comment(rawValue: "DIAG main window: " + result))
+    }
+
+    @Test("The panel in the main window, with other tabs behind the canvas", .timeLimit(.minutes(2)))
+    func overTabs() async throws {
+        let result = try await Self.mainWindow([.chat, .browser, .library, .artifacts], picture: "main-tabs")
+        Issue.record(Comment(rawValue: "DIAG over tabs: " + result))
     }
 }
