@@ -24,6 +24,9 @@ struct MobilePageScreen: View {
     @State private var titleDraft = ""
     /// Rename… asked for the title while the page's first heading names it, so it is drawn.
     @State private var isEditingTitle = false
+    /// The page was on this screen, so one that is gone now was deleted.
+    @State private var wasHere = false
+    @State private var gaveUpWaiting = false
     @FocusState private var titleFocused: Bool
 
     /// How wide the page is drawn, which sets where the editor's text starts.
@@ -46,17 +49,37 @@ struct MobilePageScreen: View {
         store.pages.first { $0.id == pageID }
     }
 
+    /// The page has not been on this screen and may still be on its way.
+    private var awaitsPage: Bool { !wasHere && !gaveUpWaiting }
+
+    /// Asks for a sync and gives the page time to arrive; the screen turns to it by itself when it does.
+    private func awaitPage() async {
+        Task { await MobileSyncSession.current?.foreground() }
+        try? await Task.sleep(for: .seconds(30))
+        if !Task.isCancelled { gaveUpWaiting = true }
+    }
+
     var body: some View {
         MobileSpaceAvailability {
             if let page {
                 pageView(page)
+            } else if awaitsPage {
+                // A link can be tapped before what it opens has reached this phone.
+                ProgressView("Getting this page from iCloud\u{2026}")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .accessibilityIdentifier("page.arriving")
+                    .task { await awaitPage() }
             } else {
                 ContentUnavailableView {
                     Label("Page Not Here", systemImage: "doc.text")
                 } description: {
-                    Text(MobileSpaceError.notFound.localizedDescription)
+                    Text(wasHere ? MobileSpaceError.notFound.localizedDescription
+                        : "It may have been deleted, or it hasn\u{2019}t reached this device yet. If it was just made, try again in a minute.")
                 }
             }
+        }
+        .onChange(of: page != nil, initial: true) { _, isHere in
+            if isHere { wasHere = true }
         }
         .navigationTitle(page.map(MobileSpacePageTitle.display) ?? "Page")
         .navigationBarTitleDisplayMode(.inline)

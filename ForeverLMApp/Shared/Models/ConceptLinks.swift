@@ -1187,6 +1187,15 @@ enum ConceptCardPoint {
 
 // MARK: - A card's link
 
+/// A place inside a card's page to open it at. The page's own view takes the
+/// request and clears it. Asking for the same place twice is two requests:
+/// the learner may have moved on from it in between.
+struct ConceptPartRequest: Equatable, Sendable {
+    let cardID: String
+    let part: String
+    let token = UUID()
+}
+
 /// The link that names one concept card to a person, to the chat and to an
 /// assistant reading a request (product owner, 2026-12-20: "i'll need a way
 /// to easily get a link for a concept card ... to easily point to those cards
@@ -1199,9 +1208,30 @@ enum ConceptCardPoint {
 enum ConceptCardLink {
     static let hosts: Set<String> = ["foreverlm.com", "www.foreverlm.com"]
 
-    /// The link Copy Link copies.
-    static func address(_ cardID: String) -> String {
+    /// The link Copy Link copies; with `part`, the link to one place inside
+    /// the card's page (`part(from:)`).
+    static func address(_ cardID: String, part: String? = nil) -> String {
         "https://foreverlm.com/open/site/" + (cardID.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? cardID)
+            + (part.map { "#" + $0 } ?? "")
+    }
+
+    /// The place inside a page a link names after its `#`, as on any web
+    /// page: a card holding a whole book is hundreds of smaller cards, each
+    /// with a code of its own (`…/open/site/<card id>#11c3`; product owner,
+    /// 2026-12-26: "it needs to be fixed such that there are deeper links").
+    /// The page reads it from its own address. Nil when the link names none,
+    /// or holds what no such code does.
+    static func part(from url: URL) -> String? {
+        guard let part = url.fragment, (1...100).contains(part.count),
+              part.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil else { return nil }
+        return part
+    }
+
+    /// `page` opened at `part`.
+    static func page(_ page: URL, at part: String) -> URL {
+        var components = URLComponents(url: page, resolvingAgainstBaseURL: false)
+        components?.fragment = part
+        return components?.url ?? page
     }
 
     /// The card an address names, in any form a card is addressed by: the

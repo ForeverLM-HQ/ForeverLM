@@ -1074,6 +1074,12 @@ class StudioViewModel {
     /// A site to open at the page for recalling its due figures
     /// (`openSiteRecall`); the site's pane takes it and clears it.
     var siteRecallRequest: SiteRecallRequest?
+    /// The place inside a concept card a link asked for (`open(_:at:)`); the
+    /// card's page takes it and clears it.
+    var conceptPartRequest: ConceptPartRequest?
+    /// The page a link asked for that has not reached this Mac yet
+    /// (`waitForArtifact`); a later link takes its place.
+    @ObservationIgnored var awaitedArtifactID: String?
     /// Bumped when a site figure is graded, so Memory's Review recounts.
     var siteRecallGeneration = 0
     /// The pages being written, as the Planner's log last heard of them: a

@@ -401,7 +401,7 @@ struct ConceptCardLinkOpeningTests {
         }
         #expect(state.linkedArtifactIDsOnScreen.isEmpty, "the list is up, with no card open")
 
-        await vm.open(.doc(Self.cardID))
+        await vm.open(.doc(Self.cardID), at: "11c3")
         #expect(state.spaceDestinationKey == SpaceDestination.animations.key)
         for _ in 0..<80 where !state.linkedArtifactIDsOnScreen.contains(Self.cardID) {
             window.displayIfNeeded()
@@ -409,5 +409,43 @@ struct ConceptCardLinkOpeningTests {
         }
         #expect(state.linkedArtifactIDsOnScreen == [Self.cardID], "the card's own page is what Concepts shows")
         #expect(state.conceptViewerNextCardID == nil)
+        #expect(vm.conceptPartRequest == nil, "the card's page took the place inside it")
+    }
+
+    @Test("A link to one place inside a card asks the card's page for it; a card's plain link and a page's anchor do not")
+    func asksForThePart() async throws {
+        let (vm, root) = try makeViewModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let now = Date()
+        vm.artifacts = [
+            card(Self.cardID),
+            ArtifactRecord(id: "page", title: "Page", homeNotebookID: nil, linkedNotebookIDs: [], createdAt: now, updatedAt: now),
+        ]
+        await vm.open(.doc(Self.cardID))
+        #expect(vm.conceptPartRequest == nil)
+        await vm.open(.doc("page"), at: "11c3")
+        #expect(vm.conceptPartRequest == nil)
+
+        await vm.open(.doc(Self.cardID), at: "11c3")
+        let first = try #require(vm.conceptPartRequest)
+        #expect(first.cardID == Self.cardID)
+        #expect(first.part == "11c3")
+        await vm.open(.doc(Self.cardID), at: "11c3")
+        #expect(vm.conceptPartRequest != first, "the same link again goes back to the place")
+    }
+
+    @Test("A link to a card still on its way says so, and opens the card when it arrives")
+    func waitsForACardOnItsWay() async throws {
+        let (vm, root) = try makeViewModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let opening = Task { await vm.open(.doc(Self.cardID)) }
+        for _ in 0..<80 where vm.awaitedArtifactID == nil { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(vm.awaitedArtifactID == Self.cardID)
+        #expect(vm.toastMessage?.contains("iCloud") == true)
+        #expect(vm.activeWindowState.conceptViewerNextCardID == nil)
+        vm.artifacts = [card(Self.cardID)]
+        await opening.value
+        #expect(vm.activeWindowState.conceptViewerNextCardID == Self.cardID)
+        #expect(vm.awaitedArtifactID == nil)
     }
 }

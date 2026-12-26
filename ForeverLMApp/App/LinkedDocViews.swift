@@ -96,6 +96,9 @@ struct LinkedDocView: View {
     /// The page Memory's Review opened this site at, with its due figures in
     /// the address (`SiteRecallRequest`); nil for the site's own address.
     @State private var recallURL: URL?
+    /// The place inside this card's page a link opened it at
+    /// (`ConceptPartRequest`); nil for the page as it opens itself.
+    @State private var openedPart: ConceptPartRequest?
     /// A concept card's links to other cards, both ways (`ConceptLinkGraph`).
     @State private var conceptNeighbours: [ConceptNeighbour] = []
     /// What this page reports itself under to an assistant
@@ -248,8 +251,9 @@ struct LinkedDocView: View {
             }
             if let url, let kind {
                 LinkedDocWebView(
-                    url: recallURL ?? url,
+                    url: recallURL ?? openedPart.map { ConceptCardLink.page(url, at: $0.part) } ?? url,
                     kind: kind,
+                    openedPart: openedPart?.token,
                     reloadGeneration: bridge.reloadGeneration,
                     zoomScale: zoomScale,
                     dataStore: BrowserProfileStore.shared.dataStore(for: profile),
@@ -394,6 +398,13 @@ struct LinkedDocView: View {
                     vm.siteRecallRequest = nil
                     recallURL = request.url
                     bridge.reloadGeneration += 1
+                }
+                // A link to one place inside the card.
+                .onChange(of: vm.conceptPartRequest, initial: true) { _, request in
+                    guard let request, request.cardID == artifact.id else { return }
+                    vm.conceptPartRequest = nil
+                    recallURL = nil
+                    openedPart = request
                 }
                 // A profile change is a different jar: the web view is
                 // rebuilt on it, and the page asks that jar for its sign-in.
@@ -1069,6 +1080,9 @@ enum LinkedPageSelectionMessage: Equatable {
 struct LinkedDocWebView: NSViewRepresentable {
     let url: URL
     let kind: LinkedPageKind
+    /// The link to a place on the page that was last followed; a new one
+    /// loads `url` again.
+    var openedPart: UUID? = nil
     let reloadGeneration: Int
     let zoomScale: CGFloat
     /// The cookie jar the page runs on: Library's shared store unless the
@@ -2299,6 +2313,7 @@ struct LinkedDocWebView: NSViewRepresentable {
         context.coordinator.observeTitle(of: webView)
         context.coordinator.observeSitePage(of: webView)
         context.coordinator.loadedGeneration = reloadGeneration
+        context.coordinator.loadedPart = openedPart
         context.coordinator.loadedURL = url
         ArticleReaderZoom.apply(zoomScale, to: webView)
         webView.load(URLRequest(url: url))
@@ -2312,7 +2327,14 @@ struct LinkedDocWebView: NSViewRepresentable {
         context.coordinator.sourceCardForToken = sourceCardForToken
         context.coordinator.sourceCardsForWebAddresses = sourceCardsForWebAddresses
         context.coordinator.onOpenSource = onOpenSource
-        if context.coordinator.loadedGeneration != reloadGeneration {
+        if context.coordinator.loadedPart != openedPart {
+            // A link to a place on the page goes there, also from another
+            // place on it.
+            context.coordinator.loadedPart = openedPart
+            context.coordinator.loadedGeneration = reloadGeneration
+            context.coordinator.loadedURL = url
+            webView.load(URLRequest(url: url))
+        } else if context.coordinator.loadedGeneration != reloadGeneration {
             context.coordinator.loadedGeneration = reloadGeneration
             if sitePageID != nil, context.coordinator.loadedURL == url, webView.url != nil {
                 // The same page with new files, or the header's Reload: the
@@ -2628,6 +2650,8 @@ struct LinkedDocWebView: NSViewRepresentable {
 
         /// The address the web view was last asked to load.
         var loadedURL: URL?
+        /// The link to a place on the page that was last followed.
+        var loadedPart: UUID?
         private var siteObservers: [NSObjectProtocol] = []
         private weak var siteWebView: WKWebView?
         /// A redraw under way: the learner's place as the old page gave it,

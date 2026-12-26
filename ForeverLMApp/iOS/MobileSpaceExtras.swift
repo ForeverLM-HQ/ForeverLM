@@ -71,6 +71,9 @@ private struct MobileSpaceLocalSiteScreen: View {
     /// The revision the page was unpacked at: its address stays the same when the card
     /// changes, so a new revision takes a new web view.
     @State private var pageRevision: String?
+    /// The link to one place inside the card that was last followed. The page opens there in a web
+    /// view of its own, also from another place in it.
+    @State private var openedPart: ConceptPartRequest?
     @State private var failure: String?
     @State private var circling: MobileConceptCirclePurpose?
     /// How tall the screen is: the rows of cards take a share of it.
@@ -88,8 +91,8 @@ private struct MobileSpaceLocalSiteScreen: View {
                     MobileConceptWebRows(strips: strips, maxHeight: height * ConceptWebRowMetrics.share) { cardID, _ in
                         if cardID != item.id { navigation.replacePage(item.id, cardID) }
                     }
-                    MobileAnimationPageWebView(page: page, scrolls: true)
-                        .id(pageRevision)
+                    MobileAnimationPageWebView(page: openedPart.map { page.opened(at: $0.part) } ?? page, scrolls: true)
+                        .id([pageRevision, openedPart?.token.uuidString])
                     // What the picture shows, in words, then the sources it is about, then where
                     // the card stands in its set (else among its source's cards), then the cards
                     // it is linked to. Each keeps its own
@@ -131,6 +134,11 @@ private struct MobileSpaceLocalSiteScreen: View {
         .fullScreenCover(item: $circling) { purpose in
             MobileConceptCircleScreen(card: card, purpose: purpose)
                 .environment(store)
+        }
+        .onChange(of: store.conceptPart, initial: true) { _, request in
+            guard let request, request.cardID == item.id else { return }
+            store.conceptPart = nil
+            openedPart = request
         }
         .task(id: [item.id, item.bodyRevision]) {
             do {

@@ -83,6 +83,7 @@ struct MobileAudioReviewView: View {
         // is followed here, in this stack, rather than handed to the system.
         .environment(\.openURL, OpenURLAction { url in
             guard let link = MobileDeepLink.parse(url) else { return .systemAction }
+            MobileSpaceStore.shared.notePart(of: link, from: url)
             follow(link, fromInsideApp: true)
             return .handled
         })
