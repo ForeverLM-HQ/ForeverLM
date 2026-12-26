@@ -67,11 +67,10 @@ enum KnowledgeMapRows {
     }
 
     static func setFoldedLibrarySections(_ sections: Set<String>) {
-        let key = Prefs.KnowledgeMap.foldedLibrarySections
         if let override = overrideDefaults {
-            override.defaults.set(sections.sorted(), forKey: key.name)
+            override.defaults.set(sections.sorted(), forKey: Prefs.KnowledgeMap.foldedLibrarySections.name)
         } else {
-            Preferences.set(sections.sorted(), for: key)
+            Preferences.set(sections.sorted(), for: Prefs.KnowledgeMap.foldedLibrarySections)
         }
     }
 
