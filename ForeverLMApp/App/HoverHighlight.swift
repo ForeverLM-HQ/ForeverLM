@@ -117,10 +117,13 @@ struct HoverWashButtonStyle: ButtonStyle {
     /// every button that relies on that inheritance.
     @ViewBuilder
     private func label(of configuration: Configuration) -> some View {
+        // The main window turns `.textSelection(.enabled)` on, and a press on
+        // selectable words starts a selection instead of pressing the button:
+        // a button's words are never selectable.
         if let tint {
-            configuration.label.foregroundStyle(tint)
+            configuration.label.textSelection(.disabled).foregroundStyle(tint)
         } else {
-            configuration.label
+            configuration.label.textSelection(.disabled)
         }
     }
 }
