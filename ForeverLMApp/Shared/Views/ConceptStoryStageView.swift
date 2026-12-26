@@ -27,6 +27,7 @@ struct ConceptStorySite: Equatable, Sendable {
         }.value
     }
 
+    @MainActor
     fileprivate static func install(on configuration: WKWebViewConfiguration) {
         #if os(macOS)
         LocalSiteSchemeHandler.install(on: configuration)
@@ -45,6 +46,7 @@ struct ConceptStoryStageView {
     /// A sideways swipe over the picture: 1 for on, -1 for back.
     let turn: (Int) -> Void
 
+    @MainActor
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     @MainActor
