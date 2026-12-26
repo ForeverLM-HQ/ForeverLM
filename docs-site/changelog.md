@@ -45,6 +45,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.4.3 (build 382) — 2026-12-26
+
+**Highlights:**
+- **Put any card under another on the Canvas by dragging it there.** Lay your slides out anywhere, then let one go on the middle of another.
+- **Hide what is under a card,** or everything below a level you choose.
+- **Export a canvas as PowerPoint.** One editable slide per card; what you have hidden is in it as hidden slides.
+
+- **A canvas as a PowerPoint file.** **Export as PowerPoint…** in the canvas's menu makes one editable slide per card, with its words and picture, each card's own cards right after it. What you have hidden is in the deck as hidden slides. Keynote and Google Slides open it too.
+- **Put any card under another on the Canvas by dragging it there.** Lay your slides out anywhere, then let one go on the middle of another: it goes under that card, at any depth, and the rest of the canvas stays where you put it. Drag it out again and it is loose. The round **−** beside a card, or **.** (full stop), hides what is under it, and **Levels** in the canvas's menu hides everything below a level you choose. It works for notes, figures and PDF pages; a paper or a Doc let go on an idea is still linked as evidence.
+
 ## 1.4.2 (build 381) — 2026-12-26
 
 **Highlights:**
