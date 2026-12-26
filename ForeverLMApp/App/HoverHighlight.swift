@@ -97,6 +97,7 @@ private struct HoverWash<S: Shape, Content: View>: View {
 /// foreground for the label. Labels that set their own `.foregroundStyle` still
 /// win, so passing it is safe for icon buttons that already colour themselves.
 struct HoverWashButtonStyle: ButtonStyle {
+    @MainActor static var debugSelectable = false
     var shape: AnyShape = AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     var inset: CGFloat = -5
     var opacity: Double = 0.08
@@ -120,7 +121,9 @@ struct HoverWashButtonStyle: ButtonStyle {
         // The main window turns `.textSelection(.enabled)` on, and a press on
         // selectable words starts a selection instead of pressing the button:
         // a button's words are never selectable.
-        if let tint {
+        if Self.debugSelectable {
+            configuration.label
+        } else if let tint {
             configuration.label.textSelection(.disabled).foregroundStyle(tint)
         } else {
             configuration.label.textSelection(.disabled)

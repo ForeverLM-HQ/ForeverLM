@@ -54,19 +54,28 @@ struct CanvasPanelClickTests {
     @Test("Variants", .timeLimit(.minutes(1)))
     func variants() async throws {
         var lines: [String] = []
-        for (name, scrolls, web) in [("bare", false, false), ("scroll", true, false), ("web", false, true), ("scroll+web", true, true)] {
-            let count = Count()
-            let row = Button("Ask in Chat") { count.n += 1 }.buttonStyle(.hoverWash(cornerRadius: 6, inset: -4)).padding(14).frame(width: 290, alignment: .leading)
-            let window = Self.window(ZStack(alignment: .topLeading) {
-                if web { Web() } else { Color.gray }
-                if scrolls { ScrollView { row }.frame(width: 290, height: 60) } else { row }
-            }, CGSize(width: 400, height: 300))
-            try await Task.sleep(for: .milliseconds(500))
-            let result = Self.press(window, 45, 22)
-            try await Task.sleep(for: .milliseconds(60))
-            lines.append("\(name): pressed \(count.n), meets \(result.meets)")
-            window.close()
+        for selectable in [false, true] {
+            for scrolls in [false, true] {
+                for plain in [false, true] {
+                    HoverWashButtonStyle.debugSelectable = selectable
+                    let count = Count()
+                    let button = Button("Ask in Chat") { count.n += 1 }
+                    let row = Group {
+                        if plain { button.buttonStyle(.plain) } else { button.buttonStyle(.hoverWash(cornerRadius: 6, inset: -4)) }
+                    }.padding(14).frame(width: 290, alignment: .leading)
+                    let window = Self.window(ZStack(alignment: .topLeading) {
+                        Color.gray
+                        if scrolls { ScrollView { row }.frame(width: 290, height: 60) } else { row }
+                    }.textSelection(.enabled), CGSize(width: 400, height: 300))
+                    try await Task.sleep(for: .milliseconds(500))
+                    let result = Self.press(window, 45, 22)
+                    try await Task.sleep(for: .milliseconds(100))
+                    lines.append("\(selectable ? "before" : "after")\(scrolls ? " scroll" : "")\(plain ? " plain" : ""): pressed \(count.n), meets \(result.meets.prefix(30))")
+                    window.close()
+                }
+            }
         }
+        HoverWashButtonStyle.debugSelectable = false
         Issue.record(Comment(rawValue: "DIAG " + lines.joined(separator: " | ")))
     }
 
@@ -111,34 +120,15 @@ struct CanvasPanelClickTests {
         return StudioViewModel(storageService: StorageService(storeRoot: root), observeCloudKitChanges: false)
     }
 
-    @Test("The panel in its pane", .timeLimit(.minutes(2)))
-    func pane() async throws {
+    @Test("The panel in its pane, text selectable as in the main window", .timeLimit(.minutes(3)), arguments: [true, false])
+    func pane(before: Bool) async throws {
+        HoverWashButtonStyle.debugSelectable = before
+        defer { HoverWashButtonStyle.debugSelectable = false }
         let vm = Self.model(), state = StudioWindowState()
-        let window = Self.window(KnowledgeMapPane().environment(vm).environment(state), CGSize(width: 1100, height: 700))
+        let window = Self.window(KnowledgeMapPane().environment(vm).environment(state).textSelection(.enabled), CGSize(width: 1100, height: 700))
         defer { window.close() }
         try await Task.sleep(for: .seconds(2))
-        let result = try await Self.pressPanel(vm, state, window, picture: "pane")
-        Issue.record(Comment(rawValue: "DIAG pane: " + result))
-    }
-
-    @Test("The panel in the main window", .timeLimit(.minutes(2)))
-    func mainWindow() async throws {
-        let vm = Self.model(), state = StudioWindowState()
-        StudioWindowRegistry.shared.register(state, makeActive: true)
-        let view = StudioView()
-            .environment(vm).environment(vm.articlesStore).environment(vm.readingProgressStore)
-            .environment(ManagedAIAccountModel()).environment(state).environment(state.sidebarStore)
-        let window = NSWindow(contentRect: CGRect(x: 60, y: 60, width: 1300, height: 800), styleMask: [.titled, .closable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.contentView = NSHostingView(rootView: view)
-        window.makeKeyAndOrderFront(nil)
-        defer { window.close() }
-        try await Task.sleep(for: .seconds(2))
-        vm.openKnowledgeMap(in: state)
-        try await Task.sleep(for: .seconds(2))
-        let result = try await Self.pressPanel(vm, state, window, picture: "main-window")
-        Issue.record(Comment(rawValue: "DIAG main window: " + result))
+        let result = try await Self.pressPanel(vm, state, window, picture: before ? "pane-before" : "pane-after")
+        Issue.record(Comment(rawValue: "DIAG pane \(before ? "before" : "after"): " + result))
     }
 }
