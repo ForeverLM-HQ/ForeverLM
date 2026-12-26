@@ -467,9 +467,31 @@ struct KnowledgeMapPane: View {
         // Hold S on the plane to speak, or tap it; this is the same.
         Button("Speak to the Canvas", systemImage: "mic") { KnowledgeMapVoice.shared.toggle() }
             .accessibilityIdentifier("knowledgeMap.speak")
+        levelsMenu
         showMenuSection
         regionsMenuSection
     }
+
+    /// **Levels**: how many levels of cards under cards show, over the whole
+    /// canvas. Listed once a card has one under it, as deep as they go (at
+    /// most `levelMenuLimit`).
+    @ViewBuilder
+    private var levelsMenu: some View {
+        let depth = map.layout.treeDepth()
+        if depth > 1 {
+            Menu("Levels", systemImage: "list.bullet.indent") {
+                Button("Show All Levels") { canvasHandle.coordinator?.call("showLevels", "0") }
+                Divider()
+                Button("Top Level Only") { canvasHandle.coordinator?.call("showLevels", "1") }
+                ForEach(Array(2..<max(2, min(depth, Self.levelMenuLimit + 1))), id: \.self) { level in
+                    Button("\(level) Levels") { canvasHandle.coordinator?.call("showLevels", String(level)) }
+                }
+            }
+            .accessibilityIdentifier("knowledgeMap.levels")
+        }
+    }
+
+    private static let levelMenuLimit = 8
 
     /// The canvas's menu as a ⋯ after the tools, under a tab strip. ‹ › over
     /// the canvases this window opened are its first items there.

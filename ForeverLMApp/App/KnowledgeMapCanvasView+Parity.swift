@@ -13,15 +13,16 @@ import Observation
 // Messages answered here, besides the ones `KnowledgeMapCanvasView` has always
 // answered:
 //
-// - `placementChanged {items: [{ref, w?, h?, folded?, color?, page?, annotation?,
-//   plain?, answered?}]}`: a card's size, fold, colour, page (a paper shown as
+// - `placementChanged {items: [{ref, w?, h?, folded?, closed?, color?, page?,
+//   annotation?, plain?, answered?}]}`: a card's size, fold, whether the cards
+//   under it are hidden, colour, page (a paper shown as
 //   its page), words, and an Idea's plain and answered marks; a missing key
 //   leaves the field, `null` clears it.
 // - `edgeChanged {id, route?, dashed?, heads?, color?, label?, stance?}`: an
 //   arrow's style, label and stance (`supports`, `contradicts`).
 // - `branchMoved {edges: [{id, from, to}], removed: [id], items: [{ref, x, y}],
-//   regions: [{id, x, y, w, h, name, color, layout?}]}`: a card of a mind map
-//   moved with everything under it: the branches that lead elsewhere now, the
+//   regions: [{id, x, y, w, h, name, color, layout?}]}`: a card of a mind map,
+//   or one in the open with cards under it, moved with everything under it: the branches that lead elsewhere now, the
 //   ones gone, and every spot and frame that changed (a frame the canvas does
 //   not have is a new mind map).
 // - `chatContextRequested {refs}`: Add to Chat on cards.
@@ -180,6 +181,7 @@ extension KnowledgeMapCanvasView.Coordinator {
         style.w = change(item, "w", Double.self)
         style.h = change(item, "h", Double.self)
         style.folded = change(item, "folded", Bool.self)
+        style.closed = change(item, "closed", Bool.self)
         style.color = change(item, "color", String.self)
         style.page = pageChange(item["page"])
         style.annotation = change(item, "annotation", String.self)

@@ -357,7 +357,7 @@ const host = { post(type, body) {
   else if (type === 'regionDeleted') delete layout.regions[body.id]
   else if (type === 'regionCollapsed') { const r = layout.regions[body.id]; if (r) { if (body.collapsed) r.collapsed = true; else delete r.collapsed } }
   // The parity build's writes, as the model keeps them: a missing key leaves the field, null clears it.
-  else if (type === 'placementChanged') { for (const it of body.items) { const p = layout.placements[it.ref]; if (!p) continue; for (const k of ['w', 'h', 'folded', 'color', 'page', 'annotation', 'plain', 'answered']) if (k in it) { if (it[k] == null || it[k] === false) delete p[k]; else p[k] = it[k] } } }
+  else if (type === 'placementChanged') { for (const it of body.items) { const p = layout.placements[it.ref]; if (!p) continue; for (const k of ['w', 'h', 'folded', 'closed', 'color', 'page', 'annotation', 'plain', 'answered']) if (k in it) { if (it[k] == null || it[k] === false) delete p[k]; else p[k] = it[k] } } }
   else if (type === 'edgeChanged') { const e = layout.edges[body.id]; if (!e) return; for (const k of ['route', 'dashed', 'heads', 'color', 'label', 'stance']) if (k in body) { if (body[k] == null || body[k] === false) delete e[k]; else e[k] = body[k] } }
   else if (type === 'edgeRequested') { layout.edges['e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4)] = Object.assign({ from: body.from, to: body.to, label: '' }, body.tree ? { tree: true } : {}) }
   else if (type === 'edgeDeleted') delete layout.edges[body.id]

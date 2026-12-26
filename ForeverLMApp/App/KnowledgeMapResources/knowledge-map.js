@@ -317,9 +317,9 @@
           if (folded.some(f => f.id !== r.id && f.w * f.h > r.w * r.h && holds(f, r.x + r.w / 2, r.y + r.h / 2))) regions.add(r.id)
         }
       }
-      // A card folded in a mind map hides everything that hangs from it.
+      // A card folded or closed in a mind map hides everything that hangs from it.
       for (const [ref, p] of Object.entries(state.placements)) {
-        if (p.folded) for (const d of treeDescendants(ref)) refs.add(d)
+        if (p.folded || p.closed) for (const d of treeDescendants(ref)) refs.add(d)
       }
       state.hiddenCache = { refs, regions }
       return state.hiddenCache
@@ -365,7 +365,8 @@
     //
     // A card is CARD_W wide and its kind's height (CARD_H; a clip, page or
     // picture as tall as its picture) unless the learner sized it: a
-    // placement may carry `w`, `h`, `folded` (drawn as its title line) and a
+    // placement may carry `w`, `h`, `folded` (drawn as its title line),
+    // `closed` (drawn as it is, what hangs from it in a mind map hidden) and a
     // `color`. Everything that measures a card goes through these, never the
     // constants. While a lens shows, every card is its usual size: the lens's
     // layout was worked out for that.
@@ -377,6 +378,8 @@
       return mind ? treeNodeSize(node.title, mind.role).w : CARD_W
     }
     function isFoldedCard(node) { const p = !state.lens && placementOf(node); return !!(p && p.folded) }
+    // Whether what hangs from a card is hidden: it is closed, or folded.
+    function isShut(ref) { const p = !state.lens && state.placements[ref]; return !!(p && (p.folded || p.closed)) }
     function cardColor(node) { const p = !state.lens && placementOf(node); return p && p.color ? p.color : null }
     // A card's height: its title line when folded, else what the learner sized
     // it to (which holds the annotation too), else its kind's own and, but for
@@ -457,6 +460,12 @@
       const r = state.regions[mind.regionID]
       const own = r && r.color ? r.color : REGION_TINTS[0]
       return mind.role === 'root' ? own : stackLayout().branchTint.get(node.ref) || own
+    }
+    // The same colour for any card with cards under it: a figure, a sized Idea,
+    // or a card in the open.
+    function cardTreeTint(node) {
+      const id = stackLayout().innermost.get(node.ref)
+      return isMindRegion(state.regions[id]) ? nodeTint(node, { regionID: id, role: treeIndex().parent.has(node.ref) ? 'branch' : 'root' }) : state.colors.select
     }
     // An Idea's note: its sub line, unless that is just the word Idea.
     function ideaNote(node) { return node && node.kind === 'idea' && node.sub && node.sub !== 'Idea' ? node.sub : '' }
@@ -830,6 +839,16 @@
       ctx.restore()
       if (kids) drawTreeBadge(node, x + w, my, kids, tint)
     }
+    // A closed card is drawn as it is, with the same pill on its right edge.
+    function drawClosedBadge(node, L) {
+      const at = !state.lens && L > 0 && state.placements[node.ref]
+      if (!at || !at.closed || at.folded || isFanned(node)) return
+      const n = treeDescendants(node.ref).length, p = pos(node)
+      if (!n || !p) return
+      const [w, h] = sizeOf(node), [x, y] = toScreen(p[0] + w, p[1] + h / 2)
+      // Clear of the card's resize handle, where the − was.
+      drawTreeBadge(node, x + 26, y, n, cardTreeTint(node))
+    }
     function drawTreeBadge(node, rx, my, n, tint) {
       const c = state.colors
       ctx.font = '600 11px ' + state.font
@@ -1129,7 +1148,7 @@
         ctx.globalAlpha = (1 - fold) * appear(node, now) * reviewDim(node) * focusDim(node)
         if (isFanned(node)) { drawEvidenceCard(node, L, W, H); ctx.restore(); continue }
         const lifted = isCarried(node)
-        if (lifted && L > 0) {
+        if (lifted && L > 0 && pos(node)) {
           const p = pos(node)
           const [lw, lh] = sizeOf(node)
           const [cx, cy] = toScreen(p[0] + lw / 2, p[1] + lh / 2)
@@ -1144,6 +1163,7 @@
           // A card folding into its series slides in under the stack.
           else if (state.moves.has(node.ref)) drawNode(node, L, W, H, allowShadow)
         } else drawNode(node, L, W, H, allowShadow)
+        drawClosedBadge(node, L)
         state.lifting = false
         ctx.restore()
       }
@@ -1441,6 +1461,8 @@
       if (state.lens || state.review || state.exporting || level() < 2) return null
       const node = state.byRef.get(ref)
       if (!node || !isPlaced(node) || isFanned(node) || stackOf(node) || hiddenByFold(ref)) return null
+      // The pill that opens a closed card stands there.
+      if (isShut(ref) && (treeIndex().kids.get(ref) || []).length) return null
       const p = pos(node)
       if (!p) return null
       const [w, h] = sizeOf(node)
@@ -1453,7 +1475,7 @@
       const refs = state.hover ? [state.hover] : []
       if (state.selection.size === 1) {
         const ref = [...state.selection][0]
-        if (!refs.includes(ref) && mindInfo(state.byRef.get(ref))) refs.push(ref)
+        if (!refs.includes(ref) && (mindInfo(state.byRef.get(ref)) || foldHandleOf(ref))) refs.push(ref)
       }
       return refs
     }
@@ -3047,6 +3069,11 @@
       if (bundled) return bundled
       if (e.tree) {
         const p0 = [a.x + a.w, a.y + a.h / 2], p3 = [b.x, b.y + b.h / 2]
+        if (b.x < a.x + a.w && b.y >= a.y + a.h) {
+          // Under its parent: down from the parent's left, then across.
+          const x = Math.min(a.x + 20, b.x - 12), q0 = [x, a.y + a.h], q = [x, p3[1]]
+          return { kind: 'cubic', pts: [q0, q, q, p3], mid: cubicPoint(q0, q, q, p3, 0.5) }
+        }
         const k = Math.max(24, Math.abs(p3[0] - p0[0]) * 0.5)
         const p1 = [p0[0] + k, p0[1]], p2 = [p3[0] - k, p3[1]]
         return { kind: 'cubic', pts: [p0, p1, p2, p3], mid: cubicPoint(p0, p1, p2, p3, 0.5) }
@@ -3839,11 +3866,14 @@
     // the colour it had in the map until it is let go.
     function beginBranchDrag(d) {
       const picked = d.starts.map(st => st.ref)
-      const carry = new Set(picked), under = new Set()
+      const carry = new Set(picked), under = new Set(), below = new Set()
       let tied = false
       for (const ref of picked) {
         const home = d.base.innermost.get(ref)
-        if (!isMindRegion(state.regions[home])) continue
+        if (!isMindRegion(state.regions[home])) {
+          if (inTheOpen(ref, d.base)) for (const k of treeDescendants(ref)) if (state.placements[k] && inTheOpen(k, d.base)) { carry.add(k); below.add(k) }
+          continue
+        }
         tied = true
         for (const k of treeDescendants(ref)) if (d.base.innermost.get(k) === home) { carry.add(k); under.add(k) }
       }
@@ -3855,12 +3885,14 @@
       }
       for (const ref of carry) {
         if (picked.includes(ref)) continue
-        const node = state.byRef.get(ref), p = node && pos(node), was = state.placements[ref]
+        const node = state.byRef.get(ref), was = state.placements[ref]
+        // What a closed card hides goes along from where it is stored.
+        const p = node && (pos(node) || (below.has(ref) && was ? [was.x, was.y] : null))
         if (p && was) d.starts.push({ ref, p, placed: true, was: Object.assign({}, was) })
       }
       const at = new Map(d.starts.map(st => [st.ref, st.p]))
-      const roots = picked.filter(ref => !under.has(ref)).sort((a, b) => at.get(a)[1] - at.get(b)[1] || at.get(a)[0] - at.get(b)[0])
-      d.branch = { roots, carry, tied, deep: under.size > 0, mind, tints, target: null, blocked: false }
+      const roots = picked.filter(ref => !under.has(ref) && !below.has(ref)).sort((a, b) => at.get(a)[1] - at.get(b)[1] || at.get(a)[0] - at.get(b)[0])
+      d.branch = { roots, carry, tied, deep: under.size > 0, mind, tints, target: null, blocked: false, alone: false }
     }
 
     // The cards of a mind map as `base` draws them, less the ones carried:
@@ -3895,6 +3927,9 @@
         const id = regionAt(state.placements[b.roots[0]], b.roots[0])
         if (id && isMindRegion(state.regions[id])) r = shownRegions().find(o => o.id === id)
       }
+      const inside = isMindRegion(r) && wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h
+      const open = inside || b.alone ? null : openTargetAt(d, wx, wy)
+      if (open) { b.blocked = false; return open }
       b.blocked = isMindRegion(r) && !!r.locked
       if (!isMindRegion(r) || r.locked || r.collapsed) return null
       const { boxes, kids, up } = mindOutline(d.base, r.id, b.carry)
@@ -3924,10 +3959,203 @@
       for (let i = 0; i <= kids.get(null).length; i++) weigh(slot(null, i))
       for (const ref of boxes.keys()) {
         // What is folded away takes a card let go on it, never beside it.
-        if (isFoldedCard(state.byRef.get(ref))) continue
+        if (isShut(ref)) continue
         for (let i = 0; i <= (kids.get(ref) || []).length; i++) weigh(slot(ref, i))
       }
       return best
+    }
+
+    // ---- Cards under cards, in the open
+    //
+    // On the bare canvas, or in a region with no layout of its own, a card let
+    // go on the middle of another goes under it: a branch (`tree: true`) joins
+    // them, and the cards under a card line up beside it, in the order of their
+    // spots, or below it where the canvas beside it is taken. No region is made
+    // and nothing else moves: not the card at the top, nor any card around.
+    // A card carries what is under it; let go between others it takes that
+    // place; let go anywhere else it is loose again. The spots are stored, so
+    // this runs only when such a tree changes (`tidyTrees`).
+    const OPEN_ROOM = 24
+    // Whether a card stands where the learner put it: not in a mind map, a
+    // region laid out in rows, or a series.
+    function inTheOpen(ref, base) {
+      const lay = base || stackLayout()
+      return !!state.placements[ref] && !lay.pos.has(ref) && !isMindRegion(state.regions[lay.innermost.get(ref)])
+    }
+    function openParentOf(ref) { const p = treeIndex().parent.get(ref); return p && inTheOpen(p) ? p : null }
+    function rootOf(ref) {
+      const seen = new Set([ref])
+      for (let up = openParentOf(ref); up && !seen.has(up); up = openParentOf(up)) { seen.add(up); ref = up }
+      return ref
+    }
+    function openKids(ref) {
+      return (treeIndex().kids.get(ref) || []).filter(k => state.byRef.has(k) && inTheOpen(k))
+        .sort((a, b) => state.placements[a].y - state.placements[b].y || (a < b ? -1 : 1))
+    }
+    // Where the carried cards would land among cards in the open: under the
+    // card whose middle the pointer is on, else between two under one card.
+    function openTargetAt(d, wx, wy) {
+      const b = d.branch
+      if (state.lens || !b.roots.length) return null
+      const fits = (ref) => !b.carry.has(ref) && inTheOpen(ref, d.base) && !lockedRegionOf(ref) && !b.roots.some(o => treeDescendants(o).includes(ref))
+      const node = hitNode(...toScreen(wx, wy), b.carry)
+      if (node && !isFanned(node) && !String(node.ref).startsWith('proposal:') && fits(node.ref)) {
+        const p = pos(node), [w, h] = sizeOf(node)
+        const kx = (wx - p[0]) / w, ky = (wy - p[1]) / h
+        const free = kx > 0.12 && kx < 0.88 && ky > (openParentOf(node.ref) ? BRANCH_BAND : 0.15) && ky < (openParentOf(node.ref) ? 1 - BRANCH_BAND : 0.85)
+        if (free) return { open: true, parent: node.ref, index: Infinity, onto: true, line: { x: p[0] + w + TREE_COL, y: p[1] + h / 2, w: 120 } }
+      }
+      let best = null
+      for (const parent of treeIndex().kids.keys()) {
+        if (isShut(parent) || hiddenByFold(parent) || !fits(parent)) continue
+        // A carried card's own place counts until it is let go.
+        const boxes = openKids(parent).map(ref => {
+          const st = b.carry.has(ref) && d.starts.find(s => s.ref === ref), at = st ? st.p : [state.placements[ref].x, state.placements[ref].y]
+          const n = state.byRef.get(ref)
+          return { ref, x: at[0], y: at[1], w: cardW(n), h: cardH(n) }
+        }).sort((a, c) => a.y - c.y)
+        if (!boxes.length) continue
+        const x0 = Math.min(...boxes.map(k => k.x)), x1 = Math.max(...boxes.map(k => k.x + k.w))
+        const y0 = boxes[0].y, last = boxes[boxes.length - 1], y1 = last.y + last.h
+        if (wx < x0 - 16 || wx > x1 + 16 || wy < y0 - TREE_GAP || wy > y1 + TREE_GAP) continue
+        if (best && best.w <= x1 - x0) continue
+        const rest = boxes.filter(k => !b.carry.has(k.ref))
+        const index = rest.filter(k => wy > k.y + k.h / 2).length
+        const prev = rest[index - 1], next = rest[index]
+        const y = prev && next ? (prev.y + prev.h + next.y) / 2 : prev ? prev.y + prev.h + TREE_GAP / 2 : next ? next.y - TREE_GAP / 2 : y0 + last.h / 2
+        best = { open: true, parent, index, line: { x: x0, y, w: x1 - x0 }, w: x1 - x0 }
+      }
+      return best
+    }
+    // Hangs the carried cards from `target.parent` at `target.index`, or
+    // (`target` null) takes them loose where they are. False when nothing changes.
+    function moveInTheOpen(d, target) {
+      const b = d.branch, before = Object.assign({}, state.placements)
+      for (const st of d.starts) if (st.was) before[st.ref] = st.was
+      const old = [...new Set(b.roots.map(openParentOf).filter(p => p && !b.carry.has(p)))]
+      const edges = [], removed = []
+      if (target) {
+        const all = openKids(target.parent).map(ref => ({ ref, y: before[ref] ? before[ref].y : 0 })).sort((a, c) => a.y - c.y).map(k => k.ref)
+        const rest = all.filter(ref => !b.carry.has(ref)), i = clamp(target.index, 0, rest.length)
+        const order = rest.slice(0, i).concat(b.roots, rest.slice(i))
+        if (order.length === all.length && order.every((ref, k) => ref === all[k])) return false
+        const from = state.placements[target.parent]
+        for (const ref of b.roots) {
+          const had = branchEdgeTo(ref)
+          const e = had ? Object.assign({}, had, { from: target.parent }) : { id: 'e' + Math.random().toString(36).slice(2, 10), from: target.parent, to: ref, label: '', tree: true }
+          state.edges[e.id] = e
+          edges.push({ id: e.id, from: e.from, to: e.to })
+        }
+        // A region the cards were in, or would be in where they were let go,
+        // has no say: until they are lined up they stand on their parent.
+        for (const ref of b.carry) if (state.placements[ref]) state.placements[ref] = spotAt(ref, from.x, from.y + (state.placements[ref].y - from.y) * 1e-6)
+        order.forEach((ref, k) => { state.placements[ref] = spotAt(ref, from.x, from.y + (k + 1) * 0.001) })
+      } else for (const ref of b.roots) {
+        const had = branchEdgeTo(ref)
+        if (had && old.includes(had.from)) { delete state.edges[had.id]; removed.push(had.id) }
+      }
+      dropCaches()
+      tidyTrees([...old, ...(target ? [target.parent] : b.roots)].map(rootOf), { before, edges, removed, carry: b.carry })
+      return true
+    }
+    // Lines up everything under each of `roots`, which stay where they are, and
+    // tells the host in one message.
+    function tidyTrees(roots, change = {}) {
+      const before = change.before || Object.assign({}, state.placements), carry = change.carry || new Set()
+      const frames = new Map(Object.values(state.regions).map(o => [o.id, Object.assign({}, o)]))
+      dropCaches()
+      const homes = new Map(stackLayout().innermost)
+      for (const root of new Set(roots)) {
+        if (!inTheOpen(root)) continue
+        const spots = openTreeSpots(root, homes)
+        for (const [ref, p] of spots) state.placements[ref] = spotAt(ref, p[0], p[1])
+        // The region it is in grows to hold it; nothing around that moves.
+        const within = homes.get(root), o = state.regions[within]
+        if (o && !o.locked) {
+          let right = o.x + o.w, bottom = o.y + o.h
+          for (const [ref, p] of spots) { const n = state.byRef.get(ref); right = Math.max(right, p[0] + Math.max(cardW(n), CARD_W) + 24); bottom = Math.max(bottom, p[1] + Math.max(cardH(n), CARD_H) + 24) }
+          let top = Math.min(o.y, ...[...spots.values()].map(p => p[1] - 24))
+          o.w = round(right - o.x); o.h = round(bottom - top); o.y = round(top)
+        }
+        dropCaches()
+      }
+      const items = []
+      for (const [ref, p] of Object.entries(state.placements)) {
+        const q = before[ref]
+        if (carry.has(ref) || !q || Math.abs(q.x - p.x) > 0.01 || Math.abs(q.y - p.y) > 0.001) items.push({ ref, x: round(p.x), y: Math.round(p.y * 1000) / 1000 })
+      }
+      const regions = Object.values(state.regions).filter(o => { const q = frames.get(o.id); return !q || q.x !== o.x || q.y !== o.y || q.w !== o.w || q.h !== o.h }).map(cleanRegion)
+      const { edges = [], removed = [] } = change
+      if (items.length || regions.length || edges.length || removed.length) host.post('branchMoved', { edges, removed, items, regions })
+      invalidate()
+    }
+    // The spots of the cards under `root`: each card's own a column to its
+    // right, centred on it, as in a mind map; the whole block then goes the
+    // least way (up, down, further right, or below the root) to where it
+    // stands on no other card. What a shut card hides waits at its spot.
+    function openTreeSpots(root, homes) {
+      const nodeOf = (ref) => state.byRef.get(ref), at = state.placements[root]
+      const size = new Map(), kidsOf = new Map(), mine = new Set([root])
+      const measure = (ref) => {
+        const ks = (isShut(ref) ? [] : openKids(ref)).filter(k => !mine.has(k))
+        for (const k of ks) mine.add(k)
+        kidsOf.set(ref, ks)
+        let block = 0
+        for (const k of ks) block += measure(k) + (block ? TREE_GAP : 0)
+        size.set(ref, { total: Math.max(cardH(nodeOf(ref)), block), block })
+        return size.get(ref).total
+      }
+      measure(root)
+      const spots = new Map()
+      const put = (ref, x, top) => {
+        const { total, block } = size.get(ref), h = cardH(nodeOf(ref)), w = cardW(nodeOf(ref))
+        if (ref !== root) spots.set(ref, [x, top + (total - h) / 2])
+        let y = top + (total - block) / 2
+        for (const k of kidsOf.get(ref)) { put(k, x + w + TREE_COL, y); y += size.get(k).total + TREE_GAP }
+      }
+      const rootH = cardH(nodeOf(root)), rootW = cardW(nodeOf(root))
+      put(root, at.x, at.y + rootH / 2 - size.get(root).total / 2)
+      for (const ref of treeDescendants(root)) mine.add(ref)
+      if (spots.size) {
+        const rects = [...spots].map(([ref, p]) => ({ x: p[0], y: p[1], w: cardW(nodeOf(ref)), h: cardH(nodeOf(ref)) }))
+        // A region the root is in is no obstacle, nor is one around that.
+        const holds = (o) => at.x + CARD_W / 2 >= o.x && at.x + CARD_W / 2 <= o.x + o.w && at.y + CARD_H / 2 >= o.y && at.y + CARD_H / 2 <= o.y + o.h
+        const others = shownRegions().filter(o => o.id !== homes.get(root) && !holds(o)).map(o => ({ x: o.x, y: o.y, w: o.w, h: o.h }))
+        for (const n of state.nodes) {
+          if (mine.has(n.ref) || !state.placements[n.ref] || hiddenByFold(n.ref)) continue
+          const p = basePos(n), [w, h] = sizeOf(n)
+          if (p) others.push({ x: p[0], y: p[1], w, h })
+        }
+        const own = { x: at.x, y: at.y, w: rootW, h: rootH }
+        const slide = (dx, dy, sx, sy) => {
+          for (let turn = 0; turn < 400; turn++) {
+            let push = 0
+            for (const q of rects) {
+              const now = { x: q.x + dx, y: q.y + dy, w: q.w, h: q.h }
+              for (const o of others) if (overlaps(now, o, OPEN_ROOM - 0.5)) push = Math.max(push, sx ? o.x + o.w + OPEN_ROOM - now.x : sy > 0 ? o.y + o.h + OPEN_ROOM - now.y : now.y + now.h + OPEN_ROOM - o.y)
+              if (overlaps(now, own, OPEN_ROOM - 0.5)) push = Math.max(push, sy > 0 ? own.y + own.h + OPEN_ROOM - now.y : 0)
+            }
+            if (push <= 0) return [dx, dy]
+            dx += sx * push; dy += sy * push
+          }
+          return null
+        }
+        const x0 = Math.min(...rects.map(q => q.x)), y0 = Math.min(...rects.map(q => q.y))
+        const ways = [slide(0, 0, 0, 1), slide(0, 0, 0, -1), slide(0, 0, 1, 0)].filter(Boolean).map(m => ({ m, far: Math.abs(m[0]) + Math.abs(m[1]) }))
+        const under = slide(at.x + 48 - x0, at.y + rootH + OPEN_ROOM - y0, 0, 1)
+        if (under) ways.push({ m: under, far: 160 + under[1] - (at.y + rootH + OPEN_ROOM - y0) })
+        ways.sort((a, b) => a.far - b.far)
+        if (ways.length) for (const p of spots.values()) { p[0] = round(p[0] + ways[0].m[0]); p[1] = round(p[1] + ways[0].m[1]) }
+      }
+      // Hidden cards, in their order, at the spot of the one that hides them.
+      const tuck = (ref) => {
+        const p = spots.get(ref) || [at.x, at.y]
+        let n = 0
+        const walk = (up) => { for (const k of openKids(up)) if (!spots.has(k) && k !== root) { n++; spots.set(k, [p[0], p[1] + Math.min(n * 0.01, 20)]); walk(k) } }
+        walk(ref)
+      }
+      for (const ref of [root, ...kidsOf.keys()]) if (isShut(ref)) tuck(ref)
+      return spots
     }
 
     // The layout while a branch is carried over a mind map: as it was at the
@@ -4018,8 +4246,8 @@
             state.placements[ref] = spotAt(ref, p[0], p[1])
             // The Mac holds a card by a usual card's middle at its spot.
             right = Math.max(right, p[0] + CARD_W / 2 + 1); bottom = Math.max(bottom, p[1] + CARD_H / 2 + 1)
-            if (!isFoldedCard(state.byRef.get(ref))) continue
-            // What a folded card hides waits at its spot, in order.
+            if (!isShut(ref)) continue
+            // What a shut card hides waits at its spot, in order.
             let n = 0
             const tuck = (up) => { for (const k of (treeIndex().kids.get(up) || []).filter(k => state.placements[k] && home.get(k) === id).sort((a, b) => state.placements[a].y - state.placements[b].y)) { n++; state.placements[k] = spotAt(k, p[0], p[1] + Math.min(n * 0.1, 50)); tuck(k) } }
             tuck(ref)
@@ -4162,7 +4390,7 @@
       if (key === 'ArrowUp' && i > 0) target = { parent, index: i - 1 }
       else if (key === 'ArrowDown' && i < row.length - 1) target = { parent, index: i + 1 }
       else if (key === 'ArrowRight' && i > 0) {
-        if (isFoldedCard(state.byRef.get(row[i - 1]))) setCardFolded(row[i - 1], false)
+        if (isShut(row[i - 1])) setCardClosed(row[i - 1], false)
         target = { parent: row[i - 1], index: Infinity }
       } else if (key === 'ArrowLeft' && parent) {
         const above = up(parent)
@@ -4172,8 +4400,7 @@
       return true
     }
 
-    // Folds a card to its title, or opens it again; in a mind map what hangs
-    // from it goes with it.
+    // Folds a card to its title, or opens it again.
     function setCardFolded(ref, on) {
       const p = state.placements[ref]
       if (!p || !!p.folded === on) return
@@ -4181,12 +4408,57 @@
       host.post('placementChanged', { items: [{ ref, folded: on ? true : null }] })
       invalidate()
     }
-    // The round − under a mind map card's +, which folds what hangs from it
-    // (the pill on a folded card opens it again).
+    // Hides what hangs from a card, which stays as it is, or shows it again
+    // (a card folded to its title opens with it).
+    function setCardClosed(ref, on) {
+      const p = state.placements[ref]
+      if (!p || isShut(ref) === on) return
+      const item = { ref, closed: on ? true : null }
+      if (on) p.closed = true
+      else { delete p.closed; if (p.folded) { delete p.folded; item.folded = null } }
+      host.post('placementChanged', { items: [item] })
+      if (inTheOpen(ref)) tidyTrees([rootOf(ref)])
+      const gone = on ? [...state.selection].filter(hiddenByFoldNow) : []
+      if (gone.length) setSelection([...state.selection].filter(r => !gone.includes(r)))
+      invalidate()
+    }
+    // Shows `n` levels of cards under cards over the whole canvas, the card at
+    // the top the first, and hides what is deeper; 0 shows them all.
+    function showLevels(n) {
+      const { kids } = treeIndex(), items = [], seen = new Set()
+      const visit = (ref, level) => {
+        if (seen.has(ref)) return
+        seen.add(ref)
+        const under = (kids.get(ref) || []).filter(k => state.placements[k]), p = state.placements[ref]
+        if (under.length && p) {
+          const on = n > 0 && level >= n
+          if (on !== isShut(ref) && !(on && level > n)) {
+            const item = { ref, closed: on ? true : null }
+            if (on) p.closed = true
+            else { delete p.closed; if (p.folded) { delete p.folded; item.folded = null } }
+            items.push(item)
+          }
+        }
+        for (const k of under) visit(k, level + 1)
+      }
+      const tops = [...kids.keys()].filter(ref => state.placements[ref] && !state.placements[treeIndex().parent.get(ref)])
+      for (const ref of tops) visit(ref, 1)
+      if (!items.length) return
+      host.post('placementChanged', { items })
+      dropCaches()
+      tidyTrees(tops)
+      const kept = [...state.selection].filter(ref => !hiddenByFold(ref))
+      if (kept.length !== state.selection.size) setSelection(kept)
+      invalidate()
+    }
+    function hiddenByFoldNow(ref) { state.hiddenCache = null; return hiddenByFold(ref) }
+    // The round − beside a card with cards under it, which hides them (the
+    // pill that takes its place shows them again).
     function foldHandleOf(ref) {
+      const node = state.byRef.get(ref)
+      if (!node || !(treeIndex().kids.get(ref) || []).length || (stackLayout().pos.has(ref) && !isMindRegion(state.regions[stackLayout().innermost.get(ref)]))) return null
       const h = connectHandleOf(ref)
-      if (!h || !h.plus || !(treeIndex().kids.get(ref) || []).length) return null
-      return Object.assign({}, h, { y: h.y + BADGE_R * 2 + 5, fold: true })
+      return h && Object.assign({}, h, { y: h.y + BADGE_R * 2 + 5, plus: true, tint: h.tint || cardTreeTint(node), fold: true })
     }
     function hitFoldHandle(px, py) {
       for (const ref of handleRefs()) {
@@ -4211,15 +4483,16 @@
         const [fx, fy] = toScreen(from.x + from.w, from.y + from.h / 2)
         const k = Math.max(24 * s, Math.abs(x - fx) * 0.5)
         ctx.lineWidth = 2; ctx.setLineDash([5, 5])
-        ctx.beginPath(); ctx.moveTo(fx, fy); ctx.bezierCurveTo(fx + k, fy, x - k, y, x, y); ctx.stroke(); ctx.setLineDash([])
+        if (!t.open) { ctx.beginPath(); ctx.moveTo(fx, fy); ctx.bezierCurveTo(fx + k, fy, x - k, y, x, y); ctx.stroke() }
+        ctx.setLineDash([])
         if (t.onto) {
           const [rx, ry] = toScreen(from.x, from.y)
           ctx.lineWidth = 2.5
           roundRect(rx - 4, ry - 4, from.w * s + 8, from.h * s + 8, Math.max(6, 10 * s)); ctx.stroke()
         }
       }
-      ctx.lineWidth = 4
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.max(24, w), y); ctx.stroke()
+      // In the open the ring says it all: where it lines up is worked out on the drop.
+      if (!(t.open && t.onto)) { ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.max(24, w), y); ctx.stroke() }
       ctx.restore()
     }
 
@@ -4266,6 +4539,7 @@
       d.guides = []
       let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
       for (const st of d.starts) {
+        if (hiddenByFold(st.ref)) continue
         x0 = Math.min(x0, st.p[0] + dx); y0 = Math.min(y0, st.p[1] + dy)
         const sn = state.byRef.get(st.ref)
         x1 = Math.max(x1, st.p[0] + dx + cardW(sn)); y1 = Math.max(y1, st.p[1] + dy + cardH(sn))
@@ -6316,7 +6590,7 @@
       const pill = state.stackPills.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h)
       if (pill) { state.openStacks.delete(pill.key); invalidate(); return }
       const fold = tool === 'select' ? hitFoldHandle(px, py) : null
-      if (fold) { setCardFolded(fold.ref, true); return }
+      if (fold) { setCardClosed(fold.ref, true); return }
       const link = tool === 'select' ? hitConnectHandle(px, py) : null
       if (link && link.plus) { addTreeChild(link.ref); return }
       if (link) { state.drag = { kind: 'connect', from: link.ref, fx: link.wx, fy: link.wy, px, py, viaHandle: true }; return }
@@ -6330,7 +6604,7 @@
       }
       const badge = tool === 'select' ? state.badgeHits.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) : null
       if (badge && state.placements[badge.ref]) {
-        setCardFolded(badge.ref, false)
+        setCardClosed(badge.ref, false)
         return
       }
       const padlock = tool === 'select' && !state.lens ? state.lockHits.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) : null
@@ -6474,7 +6748,11 @@
           d.carrying = new Set(d.starts.map(st => st.ref))
           hidePeek()
         }
-        const linkable = d.moved && !d.branch.tied && d.starts.every(st => { const n = state.byRef.get(st.ref); return n && n.kind !== 'idea' })
+        // Papers and Docs let go on an Idea are its evidence; any other card
+        // (a figure, a page, a note) goes under the card it is let go on. ⌘
+        // sets it down there and joins nothing.
+        const linkable = d.moved && !d.branch.tied && d.starts.every(st => { const n = state.byRef.get(st.ref); return n && (n.kind === 'doc' || (n.kind === 'source' && !isPageFace(n))) })
+        if (d.branch) d.branch.alone = e.metaKey
         const idea = linkable ? hitIdea(px, py, d.carrying) : null
         d.ideaTarget = idea ? idea.ref : null
         if (d.moved) {
@@ -6501,7 +6779,7 @@
             const [sx, sy] = snapCarried(d, dx, dy)
             if (sx !== dx || sy !== dy) placeAt(sx, sy)
           }
-          d.overRegion = d.branch.target ? d.branch.target.regionID : lead ? regionAt(state.placements[lead.ref], lead.ref) : null
+          d.overRegion = d.branch.target ? d.branch.target.regionID || null : lead ? regionAt(state.placements[lead.ref], lead.ref) : null
           canvas.style.cursor = d.branch.tied && d.branch.blocked ? 'not-allowed' : ''
         }
         // Sources and Docs carried over a placed Idea become its evidence on
@@ -6676,12 +6954,18 @@
         // (its own place, a locked map) puts the cards back.
         const [wx, wy] = toWorld(...linkedPoint(px, py))
         const b = d.branch
-        const moved = b.target ? moveBranches(d.base, b.roots, b.carry, b.target) : !b.blocked && branchOut(d, wx, wy)
+        const left = [...new Set(b.roots.map(openParentOf).filter(p => p && !b.carry.has(p)))].map(rootOf)
+        if (b.target && b.target.open && b.tied) moveBranches(d.base, b.roots, b.carry, { loose: true, parent: null, index: 0 })
+        const moved = b.target && b.target.open ? moveInTheOpen(d, b.target) : b.target ? moveBranches(d.base, b.roots, b.carry, b.target) : !b.blocked && branchOut(d, wx, wy)
+        if (moved && left.length && !b.target.open) tidyTrees(left)
         if (!moved) for (const st of d.starts) { if (st.was) state.placements[st.ref] = st.was; else delete state.placements[st.ref] }
       } else if (d.kind === 'cards' && d.moved) {
         // A card out of a mind map with nothing under it is a card again, and
         // the map closes up behind it.
         const left = d.branch && d.branch.tied
+        // A card from under another, let go in the open, is loose there, and
+        // what is under a card lines up beside it where it stands now.
+        if (!left && d.branch && d.branch.roots.some(ref => { const p = openParentOf(ref); return openKids(ref).length || (p && !d.branch.carry.has(p)) })) moveInTheOpen(d, null)
         if (left) moveBranches(d.base, d.branch.roots, d.branch.carry, { loose: true, parent: null, index: 0 })
         const items = d.starts.map(st => ({ ref: st.ref, x: round(state.placements[st.ref].x), y: round(state.placements[st.ref].y) }))
         // A region laid out in rows reads its cards in the reading order of
@@ -6910,11 +7194,13 @@
         if (e.altKey) { if (state.selection.size && !moveBranchByKey(e.key)) nudge(e.key, e.shiftKey) }
         else if (!focusWalk(e.key)) walkTo(e.key, e.shiftKey)
       }
-      // . folds the selected cards, or opens them again.
+      // . folds the selected cards (or hides what is under them), or opens them again.
       else if (e.key === '.' && !e.altKey && !e.repeat && !state.editor && state.selection.size) {
         const refs = [...state.selection].filter(ref => state.placements[ref])
-        const on = !refs.every(ref => state.placements[ref].folded)
-        for (const ref of refs) setCardFolded(ref, on)
+        const on = !refs.every(isShut)
+        // One with cards under it stays as it is and hides them.
+        const under = (ref) => (treeIndex().kids.get(ref) || []).length > 0
+        for (const ref of refs) if (under(ref) || (!on && state.placements[ref].closed)) setCardClosed(ref, on); else setCardFolded(ref, on)
       }
       // The shortcuts are the host's: a popover over the whole pane.
       else if (e.key === '?') host.post('shortcuts', {})
@@ -7048,7 +7334,9 @@
       const [ddx, ddy] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[key] || [0, 0]
       const flow = stackLayout().pos
       const moved = state.nudge || new Map()
-      for (const ref of state.selection) {
+      const going = new Set(state.selection)
+      for (const ref of state.selection) if (inTheOpen(ref)) for (const k of treeDescendants(ref)) if (inTheOpen(k)) going.add(k)
+      for (const ref of going) {
         const p = state.placements[ref]
         if (!p || flow.has(ref) || lockedRegionOf(ref)) continue
         state.placements[ref] = spotAt(ref, p.x + ddx, p.y + ddy)
@@ -7258,6 +7546,7 @@
           if (p.w > 0) q.w = p.w
           if (p.h > 0) q.h = p.h
           if (p.folded) q.folded = true
+          if (p.closed) q.closed = true
           if (p.color) q.color = p.color
           // What Sapience showed: the page a paper's card shows, the words about a
           // card on this canvas, an Idea as plain words, a question marked answered.
@@ -7291,6 +7580,7 @@
       },
       setTool,
       zoom(factor) { zoomBy(factor, viewW() / 2, viewH() / 2) },
+      showLevels,
       // A trackpad pinch, as the Mac hands it over: a factor about a point.
       pinch(factor, px, py) {
         if (!(factor > 0)) return

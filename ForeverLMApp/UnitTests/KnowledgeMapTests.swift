@@ -321,6 +321,30 @@ struct KnowledgeMapBranchMoveTests {
         }
     }
 
+    @Test("On a bare canvas a card goes under another with no region, and hiding what is under it leaves the card as it is")
+    func nestsInTheOpen() throws {
+        var layout = KnowledgeMapLayout()
+        layout.place("idea:a", x: 0, y: 0, at: 1)
+        layout.place("source:b", x: 600, y: 400, at: 1)
+        let move = try #require(KnowledgeMapBranchMove(message: [
+            "edges": [["id": "ab", "from": "idea:a", "to": "source:b"]],
+            "removed": [String](),
+            "items": [["ref": "source:b", "x": 300, "y": 0]],
+            "regions": [[String: Any]](),
+        ]))
+        #expect(move.apply(to: &layout, at: 2))
+        #expect(layout.treeParent(of: "source:b") == "idea:a")
+        #expect(layout.regions.isEmpty)
+        #expect(layout.treeDepth() == 2)
+        #expect(Self.tree().treeDepth() == 3)
+        let card = try #require(layout.placements["idea:a"])
+        let closed = card.styled(by: .init(ref: "idea:a", closed: .set(true)))
+        #expect(closed.isClosed && !closed.isFolded)
+        #expect(closed.styled(by: .init(ref: "idea:a", closed: .clear)) == card)
+        let read = try JSONDecoder().decode(KnowledgeMapLayout.Placement.self, from: JSONEncoder().encode(closed))
+        #expect(read == closed)
+    }
+
     @Test("A branch let go outside becomes a mind map of its own, and one Undo takes it all back")
     func branchOutAndUndo() {
         let suite = UserDefaults(suiteName: "KnowledgeMapBranchMoveTests.\(UUID().uuidString)")!
