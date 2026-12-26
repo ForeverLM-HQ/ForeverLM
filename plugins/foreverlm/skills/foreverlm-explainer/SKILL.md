@@ -155,6 +155,8 @@ files inline as `files: [{path, content}]`. `index.html` at the root is required
   one open in ForeverLM, the part the user's pointer rests on and that part's source; change that
   part with `edit_site_file`. In a story made of cards (a concept card with a `story.json`), the
   words, cards and rows are changed with `edit_card_story`, after `get_card_story`.
+  A web page that has its own cards and reads the arrow keys itself says so in its head, with
+  `<meta name="foreverlm-keys" content="arrows">`; the Mac app then leaves the keys to it.
 - Tell the user the site's title and where it is (Library → Sites), and give them its two links from
   the result: `local_url` (`http://127.0.0.1:…/<site_id>/`) opens it live in any browser on their Mac,
   the in-app browser of Codex or ChatGPT included, and `open_url` opens it in ForeverLM. Say plainly
