@@ -308,7 +308,7 @@ private struct ConceptStoryRows: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private typealias Metrics = ConceptStoryMetrics
-    private static let space = "concept.story.rows"
+    private nonisolated static let space = "concept.story.rows"
 
     var body: some View {
         let levels = map.levels(of: open)
@@ -349,7 +349,7 @@ private struct ConceptStoryRows: View {
         proxy.scrollTo(last.id, anchor: .bottom)
     }
 
-    static func midX(_ proxy: GeometryProxy) -> CGFloat { proxy.frame(in: .named(space)).midX }
+    nonisolated static func midX(_ proxy: GeometryProxy) -> CGFloat { proxy.frame(in: .named(space)).midX }
 }
 
 /// A box with a small point on its upper edge, under the card it belongs to.
@@ -493,7 +493,8 @@ private struct ConceptStoryLevel: View {
 
     private func button(_ card: ConceptStory.Card) -> some View {
         let isOpen = card.id == open
-        let isOnTheWay = card.id == level.chosen && !isOpen
+        let isChosen = card.id == level.chosen
+        let isOnTheWay = isChosen && !isOpen
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         return Button { go(card.id) } label: {
             VStack(spacing: 3) {
@@ -517,7 +518,7 @@ private struct ConceptStoryLevel: View {
             .background(shape.fill(.white.opacity(isOpen ? 1 : isOnTheWay ? 0.3 : 0)))
             .overlay(alignment: .bottom) {
                 // More opens under this card.
-                if card.rows?.isEmpty == false, card.id != level.chosen, !isTop {
+                if card.rows?.isEmpty == false, !isChosen, !isTop {
                     Capsule().fill(.white.opacity(0.65)).frame(width: 16, height: 3).offset(y: 1)
                 }
             }
@@ -525,7 +526,7 @@ private struct ConceptStoryLevel: View {
         }
         .conceptStoryButtonStyle()
         .onGeometryChange(for: CGFloat?.self) { proxy in
-            card.id == level.chosen ? ConceptStoryRows.midX(proxy) : nil
+            isChosen ? ConceptStoryRows.midX(proxy) : nil
         } action: { x in
             if let x { onTip(x) }
         }
