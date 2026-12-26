@@ -129,6 +129,12 @@ jobs:
             xcrun simctl launch --terminate-running-process "$DEVICE" com.foreverlm $SCREENSHOT
             sleep 12
             xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/screens/$appearance.png"
+            # Also in the log, small: a session that reads logs over the API may not
+            # reach the host that artifacts download from. Decode it with base64 -d.
+            sips -Z 1100 -s format jpeg -s formatOptions 60 "$RUNNER_TEMP/screens/$appearance.png" --out "$RUNNER_TEMP/small.jpg" >/dev/null
+            echo "::group::screenshot $appearance"
+            base64 -i "$RUNNER_TEMP/small.jpg" | fold -w 200 | sed 's/^/JPEG /'
+            echo "::endgroup::"
           done
 
       - uses: actions/upload-artifact@v4

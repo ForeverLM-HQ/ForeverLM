@@ -355,6 +355,7 @@ struct MobileSourceReaderView: View {
                 Image(systemName: "xmark")
                     .font(.caption2.weight(.semibold))
                     .foregroundStyle(.secondary)
+                    .minimumTouchTarget(drawnAt: 12)
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Dismiss")

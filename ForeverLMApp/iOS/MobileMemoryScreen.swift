@@ -354,6 +354,7 @@ struct MobileMemoryScreen: View {
                 } label: {
                     Label("Check by Voice", systemImage: "waveform")
                         .labelStyle(.iconOnly)
+                        .minimumTouchTarget(drawnAt: 20)
                 }
                 .disabled(realtime.isActive || vm.cardsToCheckTotal == 0)
                 .accessibilityLabel("Check Cards by Voice")

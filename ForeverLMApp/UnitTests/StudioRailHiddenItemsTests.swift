@@ -21,8 +21,10 @@ struct StudioRailHiddenItemsTests {
         // in the Space. The Home row (2026-10-07) left on 2026-10-09, with
         // the Notebooks home it opened: the Space lists every notebook.
         // Plugins came out of Settings onto the strip on 2026-10-13.
-        #expect(StudioRailItem.allCases == [.home, .newChat, .memory, .space, .browser, .library, .plugins])
+        // Concepts (2026-12-18) is a row of Home's sidebar, never a top row.
+        #expect(StudioRailItem.allCases == [.home, .newChat, .concepts, .memory, .space, .browser, .library, .plugins])
         let rows = StudioRailHiddenItems().visibleTopItems.map(\.rawValue)
+        #expect(!rows.contains("concepts"))
         #expect(!rows.contains("activity"))
         #expect(!rows.contains("courses"))
         #expect(!rows.contains("artifacts"))

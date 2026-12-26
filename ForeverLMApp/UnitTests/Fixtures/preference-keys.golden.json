@@ -2676,7 +2676,6 @@
       "synced": true
     },
     {
-      "phoneWritable": true,
       "prefix": "readAloud.modelVoice.",
       "scope": "account",
       "synced": true

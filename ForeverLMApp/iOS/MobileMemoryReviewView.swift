@@ -512,6 +512,7 @@ struct MobileMemoryReviewView: View {
             } label: {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.title2)
+                    .minimumTouchTarget(drawnAt: 26)
             }
             .buttonStyle(.plain)
             .disabled(!viewModel.canSend)
