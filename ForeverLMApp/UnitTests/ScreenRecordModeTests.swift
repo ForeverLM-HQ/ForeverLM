@@ -1302,6 +1302,8 @@ struct ScreenRecordNarrowedAnswerTests {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = MCPDataStore(dbPath: root.appendingPathComponent("knowledge.db").path)
+        // Status only reads the library, so the empty one it counts is made first.
+        _ = try store.knowledgeStore()
         let macIdentity = { MCPDataStore.MacIdentity(deviceID: "abcd2345", model: "Mac15,8", computerName: "Zara’s Mac") }
         let iCloudAccount = { MCPDataStore.iCloudAccountStatus(syncs: false, userRecordName: nil, environment: "development") }
         let syncHealth: () -> [String: Any] = { ["sync_generation": 2, "phase": "not_started"] }

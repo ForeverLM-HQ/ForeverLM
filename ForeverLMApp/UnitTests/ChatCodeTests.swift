@@ -187,7 +187,8 @@ struct ChatCodeTests {
             workspace: "/w/chat \"a\"",
             runtime: ChatCode.SandboxRuntime(
                 readable: ["/c/venv", "/py/cpython-3.12"],
-                executables: ["/py/cpython-3.12/bin/python3.12"]
+                executables: ["/py/cpython-3.12/bin/python3.12"],
+                waypoints: ["/usr/local/bin", "/usr/local/bin/python3.12"]
             )
         )
         let lines = profile.components(separatedBy: "\n")
@@ -195,6 +196,8 @@ struct ChatCodeTests {
         #expect(!profile.contains("(allow default)"))
         #expect(profile.contains("(allow file-read* file-write* (subpath \"/w/chat \\\"a\\\"\"))"))
         #expect(profile.contains("(allow file-read* file-map-executable (subpath \"/c/venv\") (subpath \"/py/cpython-3.12\"))"))
+        // What is on the way to the interpreter may be passed through, and nothing beside it read.
+        #expect(profile.contains("(allow file-read-metadata (literal \"/usr/local/bin\") (literal \"/usr/local/bin/python3.12\"))"))
         // One program may start, named exactly: no shell, no `open`, no fork.
         #expect(profile.contains("(allow process-exec (literal \"/py/cpython-3.12/bin/python3.12\"))"))
         #expect(!profile.contains("process-fork"))
@@ -204,6 +207,35 @@ struct ChatCodeTests {
         // last, so no earlier allow reaches a socket.
         #expect(lines.filter { $0.contains("file-write") }.count == 1)
         #expect(lines.last == "(deny network*)")
+    }
+
+    @Test("Each folder and link on the way to an environment's Python is named, relative targets included")
+    func waypointsToThePython() throws {
+        let root = CodeProcess.realPath(try temporaryRoot())
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fm = FileManager.default
+        for folder in ["Cellar/python/3.12/bin", "opt", "bin", "venv/bin"] {
+            try fm.createDirectory(at: root.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        try "".write(to: root.appendingPathComponent("Cellar/python/3.12/bin/python3.12"), atomically: true, encoding: .utf8)
+        func link(_ path: String, to target: String) throws {
+            try fm.createSymbolicLink(atPath: root.appendingPathComponent(path).path, withDestinationPath: target)
+        }
+        try link("opt/python", to: "../Cellar/python/3.12")
+        try link("bin/python3.12", to: "../opt/python/bin/python3.12")
+        try link("venv/bin/python3.12", to: root.appendingPathComponent("bin/python3.12").path)
+        try link("venv/bin/python", to: "python3.12")
+
+        let inside = CodeProcess.waypoints(to: root.appendingPathComponent("venv/bin/python"))
+            .filter { $0.hasPrefix(root.path + "/") }
+            .map { String($0.dropFirst(root.path.count + 1)) }
+        #expect(inside == [
+            "venv", "venv/bin", "venv/bin/python", "venv/bin/python3.12",
+            "bin", "bin/python3.12", "opt", "opt/python",
+            "Cellar", "Cellar/python", "Cellar/python/3.12", "Cellar/python/3.12/bin",
+        ])
+        #expect(CodeProcess.waypoints(to: root).first == "/")
+        #expect(!CodeProcess.waypoints(to: root).contains(root.path), "the file itself is not on the way to it")
     }
 
     private func temporaryRoot() throws -> URL {

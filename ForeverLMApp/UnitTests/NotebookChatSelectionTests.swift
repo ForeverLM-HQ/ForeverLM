@@ -223,15 +223,11 @@ struct NotebookChatContextTests {
     }
 
     private static func vectors() throws -> Vectors {
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // UnitTests
-            .deletingLastPathComponent()   // ForeverLMApp
-            .deletingLastPathComponent()
-        let data = try Data(contentsOf: repo.appendingPathComponent("docs-site/website/test/notebook-chat-context-vectors.json"))
+        let data = try Data(contentsOf: SharedVectors.url("notebook-chat-context-vectors.json"))
         return try JSONDecoder().decode(Vectors.self, from: data)
     }
 
-    @Test("Every shared vector reads and writes the rows as the web's twin does")
+    @Test("Every shared vector reads and writes the rows as the web's twin does", .enabled(if: SharedVectors.exist("notebook-chat-context-vectors.json"), SharedVectors.missing))
     func sharedVectors() throws {
         let vectors = try Self.vectors()
         #expect(vectors.cases.count >= 16)

@@ -1657,6 +1657,7 @@
 		AC1BF576EA69A3422D075010 /* ReaderSelectionCallout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0751448635A6A676536271CE /* ReaderSelectionCallout.swift */; };
 		AC30BE3A8AB4FC3D9A691D8A /* PaperIngestionDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC7C3ED1C4812ACB5532815A /* PaperIngestionDiagnostics.swift */; };
 		AC5C8513CE67FD2DA74D5638 /* StudioViewModel+SpaceLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B388A6C15389C1F47BAD98D /* StudioViewModel+SpaceLists.swift */; };
+		AC6317126B83AA0992872672 /* TestRequirements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1659FBFED996D8365B8A9855 /* TestRequirements.swift */; };
 		AC8CA1588B100A703777CCA0 /* KnowledgeMapWindowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 419D1939D6C62CAAA3864509 /* KnowledgeMapWindowsTests.swift */; };
 		AC90EF10B2953DFB7BE6A239 /* SyncedPreferenceKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 525C6DB276BAFB9339F28173 /* SyncedPreferenceKeys.swift */; };
 		ACA7B0F6F6AB39AA2374C279 /* CloudKitRecordMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76B1E248533816396B718454 /* CloudKitRecordMapper.swift */; };
@@ -2704,6 +2705,7 @@
 		15CAF24EA5E29C618DF0D260 /* MobileReplicaTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileReplicaTests.swift; sourceTree = "<group>"; };
 		15D1069B403E3405FE583C0B /* StudioViewModel+CenterTabs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+CenterTabs.swift"; sourceTree = "<group>"; };
 		16572D89115F695052048CDA /* ReaderLoadProgressBar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderLoadProgressBar.swift; sourceTree = "<group>"; };
+		1659FBFED996D8365B8A9855 /* TestRequirements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestRequirements.swift; sourceTree = "<group>"; };
 		167AC0BD27C193DFC252CD70 /* MCPTools+NotionPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+NotionPlugin.swift"; sourceTree = "<group>"; };
 		16A64027ECB9D6117D12257C /* SettingsWorkingNotes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsWorkingNotes.swift; sourceTree = "<group>"; };
 		16CDD950D9AB1E7A90DC64E8 /* ChatSyncFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChatSyncFixture.swift; sourceTree = "<group>"; };
@@ -6043,6 +6045,7 @@
 			children = (
 				7156949B9775F85A2BF60F52 /* EngineTestDriver.swift */,
 				AA8767D5DE1E65D141C973C0 /* FakeCloudKit.swift */,
+				1659FBFED996D8365B8A9855 /* TestRequirements.swift */,
 				839883B125506AA5B1DD16DC /* TestStores.swift */,
 			);
 			path = Support;
@@ -8483,6 +8486,7 @@
 				B922F864CF9A12C051D8DAF9 /* TeamCopyFetchRefreshTests.swift in Sources */,
 				DEC71866B0C8518CC64CCDFC /* TeamToSpaceMigrationTests.swift in Sources */,
 				1AB80509B9E35CCAFFE9EE4C /* TeamsStoreTests.swift in Sources */,
+				AC6317126B83AA0992872672 /* TestRequirements.swift in Sources */,
 				B87B1F6542D8FB02142D2244 /* TestStores.swift in Sources */,
 				ED625829A6E511FC2E385C2E /* TextToSpeechPreparationPolicyTests.swift in Sources */,
 				A78576728D71F5BD1184E19B /* TextbookReadingTests.swift in Sources */,

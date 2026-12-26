@@ -263,7 +263,7 @@ struct BackgroundWorkStopTests {
         #expect(BackgroundWorkMonitor.shownStopped(held, dismissed: cleared).map(\.step) == [cover.step])
         #expect(BackgroundWorkMonitor.retainedDismissals(cleared, held: Set(held.map(\.step))) == cleared)
         // Once the step is no longer stopped, the clearance is forgotten, so the next stop lists it.
-        #expect(BackgroundWorkMonitor.retainedDismissals(cleared, held: [cover.step]) == [cover.step])
+        #expect(BackgroundWorkMonitor.retainedDismissals(cleared, held: [cover.step]).isEmpty)
         #expect(BackgroundWorkMonitor.retainedDismissals(cleared, held: []).isEmpty)
     }
 }

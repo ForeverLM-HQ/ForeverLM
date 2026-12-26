@@ -7,9 +7,8 @@ name: Check
 #   gh api -X POST repos/ForeverLM-HQ/ForeverLM/actions/workflows/check.yml/dispatches \
 #     -f ref=<branch> -f 'inputs[app]=iphone' -f 'inputs[tests]=MobileCardReviewTests'
 #
-# Every failing test is an annotation on the run. Some tests fail on `main` too
-# (they reach the network, or need a signed app): compare the names with a run
-# on `main`, not the count.
+# Every failing test is an annotation on the run, and is about the change: `main`
+# passes. A test that needs what a runner lacks is skipped with its reason.
 
 on:
   workflow_dispatch:
@@ -74,6 +73,28 @@ jobs:
             echo "DESTINATION=platform=iOS Simulator,id=$device" >> "$GITHUB_ENV"
             echo "DEVICE=$device" >> "$GITHUB_ENV"
           fi
+
+      - name: Match the Xcode project to project.yml
+        run: |
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
+          bash scripts/sync_project.sh
+          # A new file is in no target until the committed project names it. This run
+          # has it either way. Another XcodeGen version also reorders the project, so
+          # only the lines about files that came or went are printed.
+          python3 - <<'PY'
+          import re, subprocess
+          path = "ForeverLM.xcodeproj/project.pbxproj"
+          old = subprocess.run(["git", "show", f"HEAD:./{path}"], capture_output=True, text=True, check=True).stdout
+          new = open(path).read()
+          names = lambda text: set(re.findall(r"/\* (.+?) in (?:Sources|Resources) \*/", text))
+          moved = names(old) ^ names(new)
+          if moved:
+              print(f"::warning::project.pbxproj is behind project.yml for {', '.join(sorted(moved))}; the lines to commit are in this step's log")
+              for sign, text in (("-", old), ("+", new)):
+                  for number, line in enumerate(text.splitlines(), 1):
+                      if any(f"/* {name} " in line for name in moved):
+                          print(f"{sign}{number}:{line}")
+          PY
 
       - name: Build
         id: build

@@ -251,12 +251,13 @@ actor CodeEnvironment {
         let probe = await CodeProcess.run(
             executable: venvPython.path,
             // `-S`: no site-packages, so no installed package's `.pth` line runs outside the sandbox.
-            arguments: ["-I", "-S", "-c", "import os, sys; print(os.path.realpath(sys.base_prefix))"],
+            arguments: ["-I", "-S", "-c", "import os, sys; print(os.path.realpath(sys.base_prefix)); print(sys.base_prefix)"],
             environment: ["PATH": "/usr/bin:/bin", "LANG": "en_US.UTF-8"],
             directory: root.path,
             timeout: 30
         )
-        let installation = probe.stdout.trimmingCharacters(in: .whitespacesAndNewlines)
+        let answer = probe.stdout.split(whereSeparator: \.isNewline).map(String.init)
+        let installation = answer.first ?? ""
         guard probe.status == 0, installation.hasPrefix("/"), installation != "/" else {
             return .failure(Failure(message: "Could not ask the code environment's Python where it is installed, so no code was run: \(Self.tail(probe.stderr.isEmpty ? probe.stdout : probe.stderr))"))
         }
@@ -265,9 +266,16 @@ actor CodeEnvironment {
         if FileManager.default.isExecutableFile(atPath: launcherTarget) {
             executables.append(CodeProcess.realPath(URL(fileURLWithPath: launcherTarget)).path)
         }
+        // Python opens its library by the name it was installed under, which for
+        // Homebrew is a link too.
+        var waypoints = CodeProcess.waypoints(to: venvPython)
+        for named in answer.dropFirst() where named.hasPrefix("/") {
+            waypoints += CodeProcess.waypoints(to: URL(fileURLWithPath: named)).filter { !waypoints.contains($0) }
+        }
         let found = ChatCode.SandboxRuntime(
             readable: [CodeProcess.realPath(venv).path, installation],
-            executables: executables
+            executables: executables,
+            waypoints: waypoints
         )
         runtime = found
         return .success(found)
@@ -597,6 +605,36 @@ enum CodeProcess {
         var buffer = [CChar](repeating: 0, count: Int(PATH_MAX))
         guard realpath(url.path, &buffer) != nil else { return url }
         return URL(fileURLWithPath: String(cString: buffer))
+    }
+
+    /// Every folder entered and symbolic link followed from `/` to the real
+    /// file, each named by the real path of the folder it is in: the names the
+    /// sandbox checks. The file itself is not one.
+    static func waypoints(to url: URL) -> [String] {
+        var found = ["/"]
+        var linksFollowed = 0
+        var resolved = ""
+        var pending = Array(url.path.split(separator: "/").map(String.init).reversed())
+        while let name = pending.popLast() {
+            if name == "." { continue }
+            if name == ".." {
+                resolved = resolved.lastIndex(of: "/").map { String(resolved[..<$0]) } ?? ""
+                continue
+            }
+            let path = resolved + "/" + name
+            guard let target = try? FileManager.default.destinationOfSymbolicLink(atPath: path) else {
+                resolved = path
+                if !pending.isEmpty, !found.contains(path) { found.append(path) }
+                continue
+            }
+            // As many links as the system follows before it gives up on a loop.
+            linksFollowed += 1
+            guard linksFollowed <= Int(MAXSYMLINKS) else { break }
+            if !found.contains(path) { found.append(path) }
+            if target.hasPrefix("/") { resolved = "" }
+            pending += target.split(separator: "/").map(String.init).reversed()
+        }
+        return found
     }
 
     /// Reads what a pipe holds right now, without blocking on a writer that

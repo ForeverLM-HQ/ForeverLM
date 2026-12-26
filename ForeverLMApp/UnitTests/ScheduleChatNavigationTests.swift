@@ -420,6 +420,8 @@ struct ScheduleChatNavigationTests {
         #expect(vm.contextSourceIds == ["source-b"])
     }
 
+    /// Hiding a show only tidies a list, so its episodes are read and counted like any other
+    /// source; one that is not in the library is not.
     @Test("the tally counts only sources a chat could read")
     func notebookChatTallyCountsReadableSources() {
         let vm = makeViewModel()
@@ -438,13 +440,13 @@ struct ScheduleChatNavigationTests {
         vm.hiddenPodcastShows = ["Hidden Show"]
 
         let untouched = vm.notebookChatTally(tallied)
-        #expect(untouched.inChat == 2)
-        #expect(untouched.total == 2)
+        #expect(untouched.inChat == 3)
+        #expect(untouched.total == 3)
 
         vm.notebookChatExclusions["notebook-1"] = ["source-b", "episode"]
         let tally = vm.notebookChatTally(tallied)
         #expect(tally.inChat == 1)
-        #expect(tally.total == 2)
+        #expect(tally.total == 3)
     }
 
     @Test("creating a Goal from Notebook detail saves it directly under that Notebook")

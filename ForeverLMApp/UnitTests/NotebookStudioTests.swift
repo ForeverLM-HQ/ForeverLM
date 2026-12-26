@@ -224,15 +224,16 @@ struct NotebookStudioTests {
         #expect(AudioOverviewOutput.byID([saved, run])["overview-1"]?.isWriting == false)
     }
 
-    @Test("A Site and an animation open in their own canvases")
-    func siteAndAnimationOpenInTheirCanvases() async {
+    @Test("A Site opens in the Browser and an animation in its own canvas")
+    func siteOpensInTheBrowserAndAnimationInItsCanvas() async {
         let restore = capturingSharedDefaults()
         defer { restore() }
         let (vm, window, _, _) = studio()
 
         await vm.openNotebookOutput(output(.site, "site-bio"), in: window)
-        #expect(shows(.sites, in: window))
-        #expect(vm.artifactRevealRequest?.section == .sites)
+        #expect(shows(.browser, in: window))
+        #expect(vm.browserOpenRequest?.url.absoluteString == "https://claude.ai/code/artifact/0b2c1f0e-aaaa-bbbb-cccc-0123456789ab")
+        #expect(vm.browserOpenRequest?.windowID == window.id)
 
         await vm.openNotebookOutput(output(.animation, "animation-bio"), in: window)
         #expect(shows(.animations, in: window))
