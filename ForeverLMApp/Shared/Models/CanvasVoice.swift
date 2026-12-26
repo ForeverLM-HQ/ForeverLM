@@ -218,7 +218,7 @@ enum CanvasVoice {
         }
         if !waiting.isEmpty {
             lines.append("")
-            lines.append("WAITING IN THE CANVAS'S LIBRARY (not placed):")
+            lines.append("WAITING UNDER ADD TO CANVAS (not placed):")
             for card in waiting {
                 guard let alias = aliasOfRef[card.ref] else { continue }
                 lines.append("\(alias) \(kind(card.type)) \(quoted(card.title))")

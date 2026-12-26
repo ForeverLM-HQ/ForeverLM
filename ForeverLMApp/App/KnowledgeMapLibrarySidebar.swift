@@ -3,7 +3,11 @@ import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 
-// MARK: - The Library: what is not on this canvas yet
+// MARK: - Add to canvas: what is not on this canvas yet
+//
+// The learner reads "Add to canvas" (2026-12-26: "Library" did not say what the
+// panel is for, and is the name of the whole library's own place); the code and
+// its identifiers keep calling it the Library sidebar.
 //
 // docs/knowledge-map-design.md, "Adding to the canvas (2026-10-10)", part 3.
 // A real sidebar on the plane's trailing edge (the plane narrows), closed until
@@ -21,13 +25,13 @@ struct KnowledgeMapLibrarySidebar: View {
 
     let onClose: () -> Void
 
-    /// The sections folded up; the notebooks start folded.
-    @State private var folded: Set<String> = ["notebooks"]
     @State private var showsAllIdeas = false
     /// The card or notebook whose popover shows, one at a time.
     @State private var popoverRef: String?
 
     private var map: KnowledgeMapModel { vm.knowledgeMap(in: windowState) }
+    /// The sections folded up, as this Mac last left them.
+    private var folded: Set<String> { map.foldedLibrarySections }
 
     /// The Ideas that show before Show All.
     private static let ideasShown = 12
@@ -35,7 +39,7 @@ struct KnowledgeMapLibrarySidebar: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text("Library")
+                Text("Add to canvas")
                     .zoomedSystemFont(size: 13, weight: .semibold)
                     .textSelection(.disabled)
                 Spacer()
@@ -45,8 +49,8 @@ struct KnowledgeMapLibrarySidebar: View {
                         .frame(width: 22, height: 22)
                 }
                 .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10))
-                .help("Hide the Library (L)")
-                .accessibilityLabel("Hide the Library")
+                .help("Hide Add to canvas (L)")
+                .accessibilityLabel("Hide Add to canvas")
                 .accessibilityIdentifier("knowledgeMap.library.close")
             }
             .padding(.horizontal, 14)
@@ -62,7 +66,7 @@ struct KnowledgeMapLibrarySidebar: View {
             }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Library")
+        .accessibilityLabel("Add to canvas")
         .accessibilityIdentifier("knowledgeMap.library")
     }
 
@@ -205,7 +209,7 @@ struct KnowledgeMapLibrarySidebar: View {
         let isFolded = folded.contains(id)
         return HStack(spacing: 4) {
             Button {
-                if isFolded { folded.remove(id) } else { folded.insert(id) }
+                if isFolded { map.foldedLibrarySections.remove(id) } else { map.foldedLibrarySections.insert(id) }
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: "chevron.right")

@@ -495,6 +495,14 @@ canvas to make it a mind map of its own. From the keys, **⌥↑** and **⌥↓*
 reorder, **⌥→** nests a card under the one above it and **⌥←** takes it out a
 level.
 
+#### Adding what is not on the canvas yet
+
+**L**, or the button after the find field, opens **Add to canvas** beside the
+canvas: what is related to it, then your **Clips** (figures and passages cut
+from your papers), **Ideas** and **Notebooks** that are not on it yet. Drag one
+onto the canvas, or click it to look first. Clips and Notebooks start folded,
+and the panel remembers which sections you fold or open.
+
 #### Speaking to a canvas
 
 On a canvas (beta, Mac), hold **S** and say what to change, then let go: "put
