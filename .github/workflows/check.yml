@@ -21,6 +21,10 @@ on:
       tests:
         description: Test types to run, separated by spaces; "all", or empty to build only
         type: string
+      repeat:
+        description: Run each named test this many times, to tell one that always fails from one that sometimes does
+        type: string
+        default: "1"
       screenshot:
         description: Launch arguments for the iPhone app, to photograph what it then shows (such as -foreverlm-uitest-app); several screens are separated by "|"
         type: string
@@ -48,6 +52,7 @@ jobs:
         working-directory: ForeverLMApp
     env:
       TESTS: ${{ inputs.tests }}
+      REPEAT: ${{ inputs.repeat }}
       SCREENSHOT: ${{ inputs.screenshot }}
     steps:
       - uses: actions/checkout@v4
@@ -117,6 +122,7 @@ jobs:
           only=()
           if [ "$TESTS" = all ]; then only=(-only-testing:"$BUNDLE")
           else for name in $TESTS; do only+=(-only-testing:"$BUNDLE/$name"); done; fi
+          if [ "${REPEAT:-1}" -gt 1 ]; then only+=(-test-iterations "$REPEAT"); fi
           status=0
           # A test that draws what it lays out puts its pictures here.
           mkdir -p "$RUNNER_TEMP/drawn"
@@ -127,6 +133,15 @@ jobs:
             > "$RUNNER_TEMP/test.log" 2>&1 || status=$?
           xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult" > "$RUNNER_TEMP/summary.json" \
             || { tail -40 "$RUNNER_TEMP/test.log"; exit 1; }
+          if [ "${REPEAT:-1}" -gt 1 ]; then
+            grep -E "^Test [Cc]ase .*(passed|failed)" "$RUNNER_TEMP/test.log" | sed -E 's/ (on|\().*//' | sort | uniq -c || true
+          fi
+          # What the app itself noted, which says more than the failed check.
+          if [ "$status" -ne 0 ] && [ "${{ matrix.app }}" = iphone ]; then
+            xcrun simctl boot "$DEVICE" 2>/dev/null || true
+            xcrun simctl spawn "$DEVICE" log show --last 20m --style compact \
+              --predicate 'subsystem BEGINSWITH "com.foreverlm"' 2>/dev/null | tail -150 || true
+          fi
           STATUS=$status python3 - "$RUNNER_TEMP/summary.json" <<'PY'
           import json, os, sys
           d = json.load(open(sys.argv[1]))
