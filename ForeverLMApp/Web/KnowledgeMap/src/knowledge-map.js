@@ -167,7 +167,7 @@
       evidence: new Map(), fan: new Map(),
       scale: 0.2, ox: 0, oy: 0,
       tool: 'select', selection: new Set(), selectedRegion: null, selectedEdge: null,
-      highlight: new Set(), lens: null, lensT: 1, lensFrom: null,
+      highlight: new Set(), marks: new Set(), lens: null, lensT: 1, lensFrom: null,
       drag: null, lasso: null, hover: null, dark: false,
       summaries: { clusters: {}, regions: {} },
       // Each source's picture (a cover, a PDF's first page, artwork), by ref, as the Mac sends them.
@@ -2054,7 +2054,7 @@
       if (!ghost && state.highlight.size && !state.highlight.has(node.ref)) alpha *= 0.3
       ctx.globalAlpha = alpha * base
       const radius = Math.max(2, 10 * s)
-      const ringed = !ghost && (state.selection.has(node.ref) || state.highlight.has(node.ref))
+      const ringed = !ghost && (state.selection.has(node.ref) || state.highlight.has(node.ref) || state.marks.has(node.ref))
       const img = state.thumbs.get(node.ref)
       const ready = !!(img && img.complete && img.naturalWidth)
       if (L === 0) {
@@ -2308,7 +2308,7 @@
       if (!ghost && state.highlight.size && !state.highlight.has(node.ref)) alpha *= 0.3
       const mark = ghost ? null : markOf(node.ref)
       if (mark && mark.dusty) alpha *= DUSTY_ALPHA
-      const ringed = !ghost && (state.selection.has(node.ref) || state.highlight.has(node.ref))
+      const ringed = !ghost && (state.selection.has(node.ref) || state.highlight.has(node.ref) || state.marks.has(node.ref))
       const base = ctx.globalAlpha
       ctx.globalAlpha = alpha * base
       const radius = leaf ? h / 2 : root ? Math.max(3, 12 * s) : Math.max(2, 6 * s)
@@ -2421,7 +2421,7 @@
       if (dusty) alpha *= DUSTY_ALPHA
       ctx.globalAlpha = alpha * base
       const radius = Math.max(2, 10 * s)
-      const ringed = state.selection.has(node.ref) || state.highlight.has(node.ref)
+      const ringed = state.selection.has(node.ref) || state.highlight.has(node.ref) || state.marks.has(node.ref)
       if (L === 0) {
         ctx.fillStyle = '#ffffff'
         roundRect(x, y, Math.max(2, w), Math.max(2, h), radius); ctx.fill()
@@ -2597,7 +2597,7 @@
       const dusty = !!(mark && mark.dusty)
       if (dusty) alpha *= DUSTY_ALPHA
       const face = isIdea ? null : faceOf(node)
-      const ringed = !ghost && (state.selection.has(node.ref) || state.highlight.has(node.ref))
+      const ringed = !ghost && (state.selection.has(node.ref) || state.highlight.has(node.ref) || state.marks.has(node.ref))
       const radius = Math.max(2, (isIdea ? 4 : 12) * s)
       const base = ctx.globalAlpha
       ctx.globalAlpha = alpha * base
@@ -5130,6 +5130,17 @@
       }, 2600)
     }
 
+    // The cards an assistant's edit touched, ringed for a moment with nothing
+    // else dimmed: edits come one after another while a canvas is built, and
+    // the plane must stay readable, and still, under the learner.
+    let marksTimer = null
+    function markCards(refs) {
+      clearTimeout(marksTimer)
+      for (const ref of refs) state.marks.add(ref)
+      marksTimer = setTimeout(() => { state.marks = new Set(); redraw() }, 2600)
+      redraw()
+    }
+
     // A notebook whose frame is on the plane already is not framed twice:
     // the frame is selected and shown instead.
     function showFrameOf(notebookID) {
@@ -6851,6 +6862,8 @@
         if (refs && refs.length) ringCards(refs)
         invalidate()
       },
+      // What an assistant's edit touched: ringed where it is, the camera left alone.
+      mark(refs) { if (refs && refs.length) markCards(refs) },
       // Sources, Docs or a notebook dropped from elsewhere in the app, at a
       // point in the view: set down as one block there, cards already on the
       // map moving with it; selected and ringed.
@@ -6943,7 +6956,7 @@
         const keep = {
           ctx, view: state.view, scale: state.scale, ox: state.ox, oy: state.oy, selection: state.selection,
           selectedRegion: state.selectedRegion, selectedEdge: state.selectedEdge, hover: state.hover, drag: state.drag,
-          ghostSelected: state.ghostSelected, ghostHover: state.ghostHover, highlight: state.highlight, review: state.review,
+          ghostSelected: state.ghostSelected, ghostHover: state.ghostHover, highlight: state.highlight, marks: state.marks, review: state.review,
           proposals: state.proposals, lasso: state.lasso, pendingIdeas: state.pendingIdeas, fan: state.fan,
           labelHits: state.labelHits, chevronHits: state.chevronHits, lockHits: state.lockHits, stackPills: state.stackPills,
           ghostHits: state.ghostHits, ghostButtons: state.ghostButtons, badgeHits: state.badgeHits, edgePills: state.edgePills, handles: state.handles,
@@ -6956,7 +6969,7 @@
           state.view = { w: off.width, h: off.height }
           state.scale = s; state.ox = -b.x * s; state.oy = -b.y * s
           state.selection = new Set(); state.selectedRegion = null; state.selectedEdge = null; state.hover = null; state.drag = null
-          state.ghostSelected = null; state.ghostHover = null; state.highlight = new Set(); state.review = null
+          state.ghostSelected = null; state.ghostHover = null; state.highlight = new Set(); state.marks = new Set(); state.review = null
           state.proposals = null; state.lasso = null; state.pendingIdeas = []
           state.bundleCache = null
           draw()

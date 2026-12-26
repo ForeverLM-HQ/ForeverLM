@@ -695,6 +695,28 @@ struct KnowledgeMapSapienceMCPTests {
         }
     }
 
+    @Test("An assistant's edits leave the view where the learner has it: cards are ringed in place, never flown to")
+    func editsLeaveTheView() async throws {
+        try await withMap { map in
+            _ = try Store.placeOnCanvas(["item_ids": ["idea:a", "idea:c"]], map: map)
+            let region = try Store.createCanvasRegion(["name": "Claims", "item_ids": ["idea:a"]], map: map, notebook: { _ in nil })
+            let id = try #require((region["region"] as? [String: Any])?["region_id"] as? String)
+            _ = try Store.updateCanvasRegion(["region": id, "name": "What we claim"], map: map, notebook: { _ in nil })
+            _ = try Store.drawCanvasArrow(["from": "idea:a", "to": "idea:c"], map: map)
+            _ = try Store.drawCanvasArrow(["from": "region:\(id)", "to": "idea:c"], map: map)
+            _ = try Store.updateCanvasCard(["item_ids": ["idea:c"], "folded": true], map: map)
+            _ = try Store.arrangeOnCanvas(["item_ids": ["idea:a", "idea:c"], "arrangement": "row"], map: map)
+            #expect(map.commands.map(\.action) == [
+                .mark(refs: ["idea:a", "idea:c"]),
+                .mark(refs: ["idea:a"]),
+                .mark(refs: ["idea:a", "idea:c"]),
+                .mark(refs: ["idea:c"]),
+                .mark(refs: ["idea:c"]),
+                .mark(refs: ["idea:a", "idea:c"]),
+            ], "a region renamed rings nothing, and nothing moves the view")
+        }
+    }
+
     @Test("Arrows take a stance when drawn and when changed, report it, and refuse any other word")
     func arrowStance() async throws {
         try await withMap { map in

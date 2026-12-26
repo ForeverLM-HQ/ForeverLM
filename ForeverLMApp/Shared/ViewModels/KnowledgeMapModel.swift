@@ -84,6 +84,10 @@ enum KnowledgeMapRows {
 struct KnowledgeMapCommand: Identifiable, Equatable {
     enum Action: Equatable {
         case focus(refs: [String], regionID: String?)
+        /// Ring the cards an assistant's edit touched, leaving the view where the
+        /// learner has it: an assistant building a canvas makes many edits in
+        /// a row, and a flight to each took the view away from the learner.
+        case mark(refs: [String])
         case select(refs: [String])
         case zoom(Double)
         case fit
