@@ -149,6 +149,7 @@ extension StudioViewModel {
         let model = KnowledgeMapModel(mapID: canvasID)
         model.showsMinimap = shown.showsMinimap
         model.showsLibrary = shown.showsLibrary
+        model.foldedLibrarySections = shown.foldedLibrarySections
         setKnowledgeMap(model, in: window)
     }
 

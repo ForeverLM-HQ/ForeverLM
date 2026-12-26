@@ -175,6 +175,8 @@
       // Figures played in place (`node.live`): where each figure card's
       // picture was drawn this frame, on screen; the live views open, by
       // ref; and each figure's width on its page (`setLiveWidths`).
+      // A chosen slide pressed again takes the pointer (`playing`).
+      playing: null, playTimer: null,
       liveSpots: new Map(), live: new Map(), liveWidths: new Map(),
       // Series stacks: the ones the learner fanned out, the layout worked out
       // for the current placements, and the fold pills drawn this frame.
@@ -984,6 +986,7 @@
       ctx.fillStyle = state.colors.bg
       ctx.fillRect(0, 0, W, H)
       drawGrid(W, H)
+      copiesLeft = state.exporting ? Infinity : 6
       const L = level()
       const s = state.scale
       const c = state.colors
@@ -1243,7 +1246,9 @@
     // the card leaves the screen or shrinks. Only the chosen card's frame
     // takes the pointer (to press a figure's buttons or drag its slider);
     // the others let the plane be panned and their cards picked through
-    // them. Inside, the page reports the figure's height (`foreverlmLive`)
+    // them. A slide fills its card, so chosen it is still carried by a drag:
+    // a click on it once it is chosen (`state.playing`) hands it the pointer.
+    // Inside, the page reports the figure's height (`foreverlmLive`)
     // so the frame shows all of it.
     const LIVE_MAX = 3
     // How wide a picture must be drawn, in screen points, before it plays
@@ -1258,6 +1263,7 @@
     function positionLive() {
       const W = viewW(), H = viewH()
       const picked = state.selection.size === 1 ? [...state.selection][0] : null
+      if (state.playing !== picked) state.playing = null
       const off = !!(state.view || state.lens || state.review || state.lifting)
       const want = []
       if (!off) {
@@ -1313,7 +1319,7 @@
         v.wrap.style.width = r.w + 'px'
         v.wrap.style.height = r.h + 'px'
         v.wrap.style.borderRadius = r.r + 'px'
-        v.wrap.style.pointerEvents = ref === picked && !carrying ? 'auto' : 'none'
+        v.wrap.style.pointerEvents = ref === picked && !carrying && (!node.slide || state.playing === ref) ? 'auto' : 'none'
         v.frame.style.width = pageW + 'px'
         v.frame.style.height = pageH + 'px'
         v.frame.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + k + ')'
@@ -1371,10 +1377,12 @@
       if (rc) {
         const [w, h] = sizeOf(rc.node)
         const [x, y] = toScreen(rc.p[0], rc.p[1])
-        box(x, y, w * state.scale, h * state.scale, 'card', rc.node.ref)
+        // A slide plays to its very edge: its handles stand on the ring around it.
+        const out = rc.node.slide ? 4 : 0
+        box(x - out, y - out, w * state.scale + out * 2, h * state.scale + out * 2, 'card', rc.node.ref)
       }
       const r = state.selectedRegion && state.regions[state.selectedRegion]
-      if (r && !r.collapsed && !r.locked && !state.lens && !state.review && !state.exporting && foldK() < 0.5 && tileK(r) < 1 && !hidden().regions.has(r.id)) {
+      if (r && !r.collapsed && !r.locked && !state.lens && !state.review && !state.exporting && foldK(r) < 0.5 && tileK(r) < 1 && !hidden().regions.has(r.id)) {
         const sr = shownRegions().find(s => s.id === r.id) || r
         const [x, y] = toScreen(sr.x, sr.y)
         box(x, y, sr.w * state.scale, sr.h * state.scale, 'region', r.id)
@@ -1406,7 +1414,7 @@
     // picture) and the room for the words about it.
     function footOf(node, width) {
       let foot = 0
-      if (node.kind === 'clip' || node.kind === 'page' || node.kind === 'figure') foot = CLIP_FOOT + (node.caption ? CAPTION_ROOM : 0)
+      if (node.kind === 'clip' || node.kind === 'page' || (node.kind === 'figure' && !node.slide)) foot = CLIP_FOOT + (node.caption ? CAPTION_ROOM : 0)
       else if (isPageFace(node)) foot = PAGE_FOOT
       return foot + (isFoldedCard(node) ? 0 : annotationHeight(annotationOf(node), width == null ? cardW(node) : width))
     }
@@ -1421,7 +1429,7 @@
       const p = state.placements[h.id]
       const [w0, h0] = [cardW(node), cardH(node)]
       const aspect = node.kind === 'clip' || node.kind === 'page' || node.kind === 'picture' || node.kind === 'figure' || isPageFace(node)
-      state.drag = { kind: 'resizeCard', ref: h.id, dir: h.dir, px, py, x: p.x, y: p.y, w: w0, h: h0, was: Object.assign({}, p), aspect, ratio: aspect ? (h0 - footOf(node)) / w0 : 0, moved: false }
+      state.drag = { kind: 'resizeCard', ref: h.id, dir: h.dir, px, py, x: p.x, y: p.y, w: w0, h: h0, was: Object.assign({}, p), aspect, ratio: node.slide ? node.h / CARD_W : aspect ? (h0 - footOf(node)) / w0 : 0, moved: false }
     }
     // The resize under way, for the pointer at world offset (dx, dy).
     function resizeCardTo(d, dx, dy) {
@@ -1788,7 +1796,7 @@
         const tile = tileK(r)
         if (tile >= 1) continue
         // Every region folds into its face once its cards are too small to read.
-        const fold = foldK()
+        const fold = foldK(r)
         if (fold > 0) {
           const hit = drawRegionFace(r, nb, refs, gist, x, y, w, h, fold * dim * (1 - tile), mem, clamp(fold * 2 - 1, 0, 1) * dim * (1 - tile))
           if (hit) state.labelHits.push(Object.assign({ id: r.id }, hit))
@@ -1798,7 +1806,7 @@
         // hands over to the face's own words as they come in (the second
         // half of the fold), so the region is never named only faintly.
         ctx.save(); ctx.globalAlpha = (1 - clamp(fold * 2 - 1, 0, 1)) * dim
-        if (L === 0) {
+        if (L === 0 && !keepsPictures(r)) {
           const count = mem && mem.cards ? { text: memoryText(mem), pip: memoryTone(mem) } : { text: countWord(refs) }
           const hit = label(x + 14, y + 12, w - 14, h - 12, regionName(r), r.color || REGION_TINTS[0], count, gist ? gist.short : null)
           if (hit) state.labelHits.push(Object.assign({ id: r.id }, hit))
@@ -1811,7 +1819,7 @@
         for (const ref of refs) { const n = state.byRef.get(ref); const p = n && pos(n); if (p) top = Math.min(top, p[1]) }
         const band = (isFinite(top) ? top - r.y : r.h) * s - 10
         const hit = regionHeader(x + 14, y + 12, w - 28, band - 12, regionName(r), r.color || REGION_TINTS[0],
-          refs.length ? countWord(refs) : 0, gist && L <= 2 ? (gist.long || gist.short) : null, mem, r)
+          refs.length ? countWord(refs) : 0, gist && L <= 2 && foldK() === 0 ? (gist.long || gist.short) : null, mem, r)
         if (hit) {
           state.labelHits.push(Object.assign({ id: r.id }, hit))
           if (hit.chev) state.chevronHits.push(Object.assign({ id: r.id }, hit.chev))
@@ -2051,6 +2059,38 @@
       return { x: left - 4, y: ty - 4, w: width + 8, h: bottom - ty + 8, chev, lock, nameRect: { x: lx, y: ty - 1, w: nameW, h: big + 6 } }
     }
 
+    // A picture sized for the few pixels it gets: a slide is sent 1600 wide,
+    // and thirty of them scaled down in every frame are slow and come out
+    // jagged. Its small copies (320, 160 and 80 wide, each halved from the one
+    // before) are made the first time it is drawn small, a few to a frame.
+    const SMALL_WIDTHS = [320, 160, 80]
+    const smallCopies = new WeakMap()
+    let copiesLeft = 0
+    function fitted(img, width) {
+      const need = width * (state.exporting ? 1 : window.devicePixelRatio || 1)
+      if (need > SMALL_WIDTHS[0] || img.naturalWidth <= SMALL_WIDTHS[0]) return img
+      let copies = smallCopies.get(img)
+      if (!copies) {
+        if (copiesLeft <= 0) { redraw(); return img }
+        copiesLeft -= 1
+        copies = []
+        let from = img, fw = img.naturalWidth, fh = img.naturalHeight
+        for (const w of SMALL_WIDTHS) {
+          const copy = document.createElement('canvas')
+          copy.width = w; copy.height = Math.max(1, Math.round(w * img.naturalHeight / img.naturalWidth))
+          const g = copy.getContext('2d')
+          g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'
+          g.drawImage(from, 0, 0, fw, fh, 0, 0, copy.width, copy.height)
+          copies.push(copy)
+          from = copy; fw = copy.width; fh = copy.height
+        }
+        smallCopies.set(img, copies)
+      }
+      let best = copies[0]
+      for (const copy of copies) if (copy.width >= need) best = copy
+      return best
+    }
+
     // A source's picture, filling the box (cropped to it), or false when
     // there is none yet.
     function drawThumb(node, x, y, w, h, r) {
@@ -2059,14 +2099,15 @@
       const k = Math.max(w / img.naturalWidth, h / img.naturalHeight)
       const iw = img.naturalWidth * k, ih = img.naturalHeight * k
       ctx.save(); roundRect(x, y, w, h, r); ctx.clip()
-      ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
+      ctx.drawImage(fitted(img, iw), x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
       ctx.restore()
       return true
     }
 
     // A clip: the picture cut out of the page, whole (never cropped further),
     // on white like the page it came from, with its name and the learner's
-    // note in the foot. Small, it is only its picture.
+    // note in the foot. Small, it is only its picture. A site's slide
+    // (`node.slide`) is the slide and nothing else, edge to edge.
     function drawClip(node, L, W, H, allowShadow, ghost) {
       const c = state.colors
       const s = state.scale
@@ -2079,7 +2120,7 @@
       if (x + w < 0 || y + h < 0) return
       const base = ctx.globalAlpha
       const tc = ghost ? null : cardColor(node)
-      const isPicture = node.kind === 'picture'
+      const isPicture = node.kind === 'picture', isSlide = !!node.slide
       // The room for the learner's words sits at the card's foot; the clip is the rest.
       const annPx = ghost ? 0 : annotationH(node) * s
       const hb = h - annPx
@@ -2091,10 +2132,25 @@
       const ringed = !ghost && (state.selection.has(node.ref) || state.highlight.has(node.ref) || state.marks.has(node.ref))
       const img = state.thumbs.get(node.ref)
       const ready = !!(img && img.complete && img.naturalWidth)
+      // From afar it is still its picture, only smaller: a deck is laid out by
+      // seeing all of it at once.
       if (L === 0) {
-        ctx.fillStyle = c.card
-        roundRect(x, y, Math.max(2, w), Math.max(2, h), radius); ctx.fill()
-        if (ringed) { ctx.strokeStyle = c.select; ctx.lineWidth = 1.5; ctx.stroke() }
+        const fw = Math.max(2, w), fh = Math.max(2, h)
+        ctx.fillStyle = ready && !isPicture ? '#ffffff' : c.card
+        roundRect(x, y, fw, fh, radius); ctx.fill()
+        if (ready) {
+          const inset = isSlide ? 0 : Math.min(2, 8 * s)
+          const k = Math.min((fw - inset * 2) / img.naturalWidth, (Math.max(2, hb) - inset * 2) / img.naturalHeight)
+          const iw = img.naturalWidth * k, ih = img.naturalHeight * k
+          if (iw > 0 && ih > 0) {
+            ctx.save(); roundRect(x, y, fw, fh, radius); ctx.clip()
+            ctx.drawImage(fitted(img, iw), x + (fw - iw) / 2, y + (Math.max(2, hb) - ih) / 2, iw, ih)
+            ctx.restore()
+          }
+          ctx.strokeStyle = tc ? withAlpha(tc, 0.7) : c.hairline; ctx.lineWidth = 1
+          roundRect(x, y, fw, fh, radius); ctx.stroke()
+        }
+        if (ringed) { ctx.strokeStyle = c.select; ctx.lineWidth = 1.5; roundRect(x - 1.5, y - 1.5, fw + 3, fh + 3, radius + 1.5); ctx.stroke() }
         ctx.globalAlpha = base
         return
       }
@@ -2128,8 +2184,8 @@
       // The foot shows from the middle zoom in; below that the clip is its
       // picture. A picture has no foot at all: it is its picture, its name a
       // line under it when the card is close.
-      const foot = L >= 2 && !isPicture ? (CLIP_FOOT + (node.caption ? CAPTION_ROOM : 0)) * s : 0
-      const pad = Math.max(3, 8 * s)
+      const foot = L >= 2 && !isPicture && !isSlide ? (CLIP_FOOT + (node.caption ? CAPTION_ROOM : 0)) * s : 0
+      const pad = isSlide ? 0 : Math.max(3, 8 * s)
       const bx = x + pad, by = y + pad, bw = w - pad * 2, bh = hb - foot - pad * (foot ? 1 : 2)
       if (node.quote) {
         // A passage: the words the learner marked in the paper, on the
@@ -2153,12 +2209,17 @@
         const k = Math.min(bw / img.naturalWidth, bh / img.naturalHeight)
         const iw = img.naturalWidth * k, ih = img.naturalHeight * k
         ctx.save(); roundRect(x, y, w, hb - foot, radius); ctx.clip()
-        ctx.drawImage(img, bx + (bw - iw) / 2, by + (bh - ih) / 2, iw, ih)
+        ctx.drawImage(fitted(img, iw), bx + (bw - iw) / 2, by + (bh - ih) / 2, iw, ih)
         ctx.restore()
         // A figure that plays: its live view goes over this picture
         // (`positionLive`), unless the card is dimmed or carried.
         if (node.live && !ghost && alpha >= 0.99 && !lift) {
-          state.liveSpots.set(node.ref, { x: bx + (bw - iw) / 2, y: by + (bh - ih) / 2, w: iw, h: ih, r: Math.max(2, 6 * s) })
+          state.liveSpots.set(node.ref, { x: bx + (bw - iw) / 2, y: by + (bh - ih) / 2, w: iw, h: ih, r: isSlide ? radius : Math.max(2, 6 * s) })
+        }
+        // The slide covers the card's edge: it is drawn again over it.
+        if (isSlide) {
+          if (tc) { ctx.strokeStyle = withAlpha(tc, 0.7); ctx.lineWidth = 1.6 } else { ctx.strokeStyle = c.hairline; ctx.lineWidth = 1 }
+          roundRect(x, y, w, h, radius); ctx.stroke()
         }
       } else if (bw > 2 && bh > 2) {
         ctx.fillStyle = withAlpha(TYPE_TINTS[node.type] || TYPE_TINTS.clip, 0.08)
@@ -2459,6 +2520,14 @@
       if (L === 0) {
         ctx.fillStyle = '#ffffff'
         roundRect(x, y, Math.max(2, w), Math.max(2, h), radius); ctx.fill()
+        const far = pageFaceImage(node, pageOf(node))
+        if (far && w > 2) {
+          const fh = Math.min(h, w * far.naturalHeight / far.naturalWidth)
+          ctx.save(); ctx.clip()
+          ctx.drawImage(fitted(far, w), x, y, w, fh)
+          ctx.restore()
+          roundRect(x, y, w, h, radius)
+        }
         if (ringed) { ctx.strokeStyle = c.select; ctx.lineWidth = 1.5; ctx.stroke() }
         ctx.globalAlpha = base
         return
@@ -2493,7 +2562,7 @@
       const ratio = img ? img.naturalWidth / img.naturalHeight : node.aspect > 0 ? node.aspect : LETTER_ASPECT
       const dw = Math.min(w, pageH * ratio), dh = dw / ratio
       const ix = x + (w - dw) / 2
-      if (img) ctx.drawImage(img, ix, y, dw, dh)
+      if (img) ctx.drawImage(fitted(img, dw), ix, y, dw, dh)
       else {
         // The picture has not come: a blank sheet with its number.
         ctx.fillStyle = '#f1f1ef'; ctx.fillRect(ix, y, dw, dh)
@@ -2639,7 +2708,8 @@
       if (L === 0) {
         ctx.fillStyle = plain ? withAlpha(c.text, 0.16) : isIdea ? (pal ? pal.fill : c.sticky) : lifted ? c.card : c.flat
         roundRect(x, y, Math.max(2, w), Math.max(2, h), radius); ctx.fill()
-        if (tc && !isIdea) { ctx.fillStyle = withAlpha(tc, state.dark ? 0.22 : 0.14); ctx.fill() }
+        if (!isIdea && w > 2 && h > 2 && drawThumb(node, x, y, w, h, radius)) roundRect(x, y, w, h, radius)
+        else if (tc && !isIdea) { ctx.fillStyle = withAlpha(tc, state.dark ? 0.22 : 0.14); ctx.fill() }
         if (ringed) { ctx.strokeStyle = c.select; ctx.lineWidth = 1.5; ctx.stroke() }
         if (dusty) drawHatch(x, y, Math.max(2, w), Math.max(2, h), radius)
         ctx.globalAlpha = base
@@ -3276,11 +3346,14 @@
           pill(count + (count === 1 ? ' arrow' : ' arrows'), (x1 + x2) / 2, (y1 + y2) / 2, false)
         }
       }
-      if (L === 0) return
+      // From afar only the lines that hold a slide or a figure under its
+      // argument are drawn, beside the pictures they join.
+      const far = L === 0
+      const pictured = (ref) => { const n = state.byRef.get(ref); return !!n && PICTURED.has(n.kind) && !folded(n) }
       const W = viewW(), H = viewH()
       const base = ctx.globalAlpha
       for (const e of list) {
-        if (!edgeShown(e)) continue
+        if (!edgeShown(e) || (far && !(e.tree && (pictured(e.from) || pictured(e.to))))) continue
         // A branch being carried has let go of its parent.
         const held = state.drag && state.drag.moved && state.drag.branch
         if (held && e.tree && held.carry.has(e.to) && !held.carry.has(e.from)) continue
@@ -3294,7 +3367,7 @@
         ctx.globalAlpha = base * focusDim(e)
         const color = selected ? c.select : edgeColor(e)
         ctx.strokeStyle = color; ctx.fillStyle = color
-        ctx.lineWidth = e.tree ? (selected ? 2.8 : 2) : selected ? 2.2 : 1.6
+        ctx.lineWidth = far ? 1.2 : e.tree ? (selected ? 2.8 : 2) : selected ? 2.2 : 1.6
         ctx.lineCap = e.dashed ? 'butt' : 'round'; ctx.lineJoin = 'round'
         if (e.dashed) ctx.setLineDash(DASH)
         ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1])
@@ -3324,7 +3397,7 @@
           state.edgeLabels.push({ e, x: lx, y: ly, selected, alpha: ctx.globalAlpha })
         }
       }
-      drawStems(base)
+      if (!far) drawStems(base)
       ctx.globalAlpha = base
     }
     // The arrows' words, drawn over the cards so a card never hides them.
@@ -3536,12 +3609,23 @@
     // How far a region's cards have folded into its face: 0 while they read
     // (a card 130 points wide or more), 1 once they are tiles too small to
     // say anything (100 or less), crossfading between.
-    function foldK() { return state.lens ? 0 : clamp((130 - CARD_W * state.scale) / 30, 0, 1) }
+    // A region with a slide in it, or mostly pictures, never folds (nor does one
+    // around it): small, its cards still say what they are. `r` left out is
+    // any other region.
+    function foldK(r) { return state.lens || (r && keepsPictures(r)) ? 0 : clamp((130 - CARD_W * state.scale) / 30, 0, 1) }
+    const PICTURED = new Set(['figure', 'picture', 'clip', 'page'])
+    function keepsPictures(r) {
+      const cards = refsInRegion(r).map(ref => state.byRef.get(ref)).filter(Boolean)
+      return cards.some(n => n.slide) || cards.filter(n => PICTURED.has(n.kind)).length * 2 > cards.length
+    }
     // A card in a region (or drawn unplaced in a notebook's frame) folds away
     // with it; a card on the open plane never does.
     function folded(node) {
       const lay = stackLayout()
-      return lay.frameOf.get(node.ref) || lay.innermost.get(node.ref) ? foldK() : 0
+      if (lay.frameOf.get(node.ref)) return foldK()
+      const id = lay.innermost.get(node.ref)
+      if (!id || foldK() === 0) return 0
+      return Math.max(...ancestorRegions(id).concat(state.regions[id] || []).map(r => foldK(r)))
     }
 
     // The cards a region holds: those whose stored spot (or the other
@@ -5762,7 +5846,7 @@
         const onLabel = x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + 40 / state.scale
         const inside = x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
         // A folded region's face is its handle, as a notebook's frame's is.
-        if (onLabel || (inside && (level() === 0 || foldK() > 0.5))) {
+        if (onLabel || (inside && !keepsPictures(r) && (level() === 0 || foldK() > 0.5))) {
           if (!best || r.w * r.h < best.region.w * best.region.h) best = { region: r, handle: false }
         }
       }
@@ -6540,6 +6624,7 @@
       if (e.ctrlKey && e.button === 0) return
       // The view at the press: a drag is measured on the plane from there, so a
       // scroll or a zoom while it goes on keeps what is carried under the pointer.
+      clearTimeout(state.playTimer)
       state.pressCamera = { ox: state.ox, oy: state.oy, scale: state.scale }
       if (state.editor) closeEditor(true)
       canvas.focus()
@@ -6640,6 +6725,7 @@
         // under an Idea can fold the Idea's evidence away.
         const before = new Map(state.nodes.filter(n => basePos(n)).map(n => [n.ref, pos(n)]))
         const st = stackOf(node)
+        const again = node.slide && !e.shiftKey && !e.metaKey && state.selection.size === 1 && state.selection.has(node.ref)
         if (st) setSelection(e.shiftKey ? [...state.selection, ...st.refs] : st.refs)
         else if (e.shiftKey) toggleSelection(node.ref)
         else if (!state.selection.has(node.ref)) setSelection([node.ref])
@@ -6650,7 +6736,7 @@
         // once the pointer moves the carried cards follow it and the rest
         // make room as they would on a drop.
         state.drag = {
-          kind: 'cards', px, py, moved: false, ideaTarget: null, base: stackLayout(), preview: null, carrying: null,
+          kind: 'cards', px, py, moved: false, again: again ? node.ref : null, ideaTarget: null, base: stackLayout(), preview: null, carrying: null,
           guides: [], overRegion: null, snapOff: false,
           // A card in a locked region is not carried: the press only selects.
           locked: moving.some(n => lockedRegionOf(n.ref)),
@@ -6941,6 +7027,9 @@
           else delete state.placements[st.ref]
         }
         host.post('linkEvidence', { idea: d.ideaTarget, refs: d.starts.map(st => st.ref) })
+      } else if (d.kind === 'cards' && !d.moved && d.again) {
+        // Once it is not the first press of a double-click, which opens the site.
+        state.playTimer = setTimeout(() => { state.playing = d.again; redraw() }, 350)
       } else if (d.kind === 'cards' && !d.moved && d.cmdClick) {
         // ⌘-click: a popup card beside the card, told where it is on screen.
         const node = state.byRef.get(d.cmdClick), p = node && pos(node)
@@ -7076,6 +7165,7 @@
     })
 
     canvas.addEventListener('dblclick', (e) => {
+      clearTimeout(state.playTimer)
       const [px, py] = localPoint(e)
       if (state.tool !== 'select' || state.spaceHeld || state.review) return
       // A double-click on a ghost keeps it where it is drawn; the presses of
@@ -7215,6 +7305,8 @@
       // the case where one does get here.
       else if (e.key === '/' && !e.altKey && !e.repeat && !state.editor) host.post('addRequested', pointerSpot())
       else if ((e.key === 'l' || e.key === 'L') && !e.altKey && !cmd && !e.repeat && !state.editor) host.post('libraryToggled', {})
+      // I shows or hides the host's details of what is selected.
+      else if ((e.key === 'i' || e.key === 'I') && !e.altKey && !cmd && !e.repeat && !state.editor) host.post('detailsToggled', {})
       // S: held, the host listens until it comes up; tapped, until the
       // learner pauses. What they say changes the canvas (KnowledgeMapVoice).
       else if ((e.key === 's' || e.key === 'S') && !e.altKey && !state.editor) {

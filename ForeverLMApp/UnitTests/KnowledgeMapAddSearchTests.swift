@@ -437,4 +437,18 @@ struct KnowledgeMapLibraryChoiceTests {
             #expect(!suite.bool(forKey: "knowledgeMap.library.v1"))
         }
     }
+
+    @Test("Clips and notebooks start folded, and what the learner folds or opens is remembered, all open included")
+    @MainActor
+    func foldedSectionsAreRemembered() {
+        let suite = UserDefaults(suiteName: "KnowledgeMapLibraryChoiceTests.\(UUID().uuidString)")!
+        KnowledgeMapRows.$overrideDefaults.withValue(.init(defaults: suite)) {
+            let model = KnowledgeMapModel(mapID: "cnv-x")
+            #expect(model.foldedLibrarySections == ["clips", "notebooks"])
+            model.foldedLibrarySections.remove("clips")
+            #expect(KnowledgeMapModel(mapID: "cnv-y").foldedLibrarySections == ["notebooks"])
+            model.foldedLibrarySections.remove("notebooks")
+            #expect(KnowledgeMapModel(mapID: "cnv-y").foldedLibrarySections.isEmpty)
+        }
+    }
 }

@@ -36,7 +36,7 @@ extension StudioViewModel {
         knowledgeMapClipRevision &+= 1
         if announce {
             showToast(
-                "Clip saved · it waits in the Canvas's Library",
+                "Clip saved · it waits under Add to canvas",
                 action: StudioToastAction(title: "Open Canvas") { [weak self] window in
                     self?.openKnowledgeMap(in: window)
                 }

@@ -6,7 +6,7 @@ import ZIPFoundation
 
 // MARK: - What the canvas menu does with a canvas
 //
-// Export as Image…, Copy as Markdown, Save Version…, Versions… and Publish…
+// Export ▸, Copy as Markdown, Save Version…, Versions… and Publish…
 // (docs/knowledge-map-design.md, "Versions, export and publishing"). A menu
 // cannot hold a sheet, and the menu is drawn in places that have none to offer
 // (a row's right-click, the chrome line's), so a name is asked and a sheet

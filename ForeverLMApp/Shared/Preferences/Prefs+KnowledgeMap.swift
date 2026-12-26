@@ -7,6 +7,7 @@ extension Prefs {
     /// The canvas.
     enum KnowledgeMap {
         static let showsLibrary = DeviceKey<Bool?>("knowledgeMap.library.v1", reason: "view state of this Mac's canvas")
+        static let foldedLibrarySections = DeviceKey<[String]?>("knowledgeMap.library.folded.v1", reason: "view state of this Mac's canvas")
         static let showsMinimap = DeviceKey<Bool?>("knowledgeMap.minimap.v1", reason: "view state of this Mac's canvas")
         static let openCanvasID = DeviceKey<String?>("knowledgeMap.openCanvasID", reason: "the canvas this Mac last had open")
         static let summaryCache = DeviceKey<Data?>("knowledgeMap.summaryCache.v1", reason: "cache of generated summaries, rebuilt on demand")
@@ -15,6 +16,7 @@ extension Prefs {
 
         static let all: [AnyPreferenceKey] = [
             showsLibrary.erased,
+            foldedLibrarySections.erased,
             showsMinimap.erased,
             openCanvasID.erased,
             summaryCache.erased,

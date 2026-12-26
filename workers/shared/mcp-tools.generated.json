@@ -11820,7 +11820,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Take cards off the learner's Canvas, as the inspector's Take Off Canvas does: each waits in the canvas's Library again (a notebook's source is drawn flat in its notebook's frame again when the frame is on the Canvas), and the arrows drawn to it go with it. Nothing is deleted from the library. Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit of theirs, which Undo (⌘Z, or undo_canvas) takes back. Returns the cards taken off and those that were not on the Canvas.",
+    "description" : "Take cards off the learner's Canvas, as the inspector's Take Off Canvas does: each waits in the canvas's Add to canvas panel again (a notebook's source is drawn flat in its notebook's frame again when the frame is on the Canvas), and the arrows drawn to it go with it. Nothing is deleted from the library. Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit of theirs, which Undo (⌘Z, or undo_canvas) takes back. Returns the cards taken off and those that were not on the Canvas.",
     "inputSchema" : {
       "properties" : {
         "item_ids" : {

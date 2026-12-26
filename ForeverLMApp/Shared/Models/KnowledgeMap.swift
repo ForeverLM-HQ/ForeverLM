@@ -204,6 +204,18 @@ enum KnowledgeMap {
         return pages.isEmpty ? nil : pages
     }
 
+    /// A slide of a site: 16:9, as slides are. Its card is the slide alone,
+    /// so it is as tall as the slide and has no foot.
+    static func isSlideShape(_ aspect: Double?) -> Bool {
+        aspect.map { abs($0 - 16.0 / 9) < 0.02 } ?? false
+    }
+
+    /// A site's figure as a card: a slide is its picture alone, any other
+    /// figure a clip's shape.
+    static func figureHeight(aspect: Double?, isSlide: Bool) -> Double {
+        isSlide ? pictureHeight(aspect: aspect) : clipHeight(aspect: aspect)
+    }
+
     static func clipHeight(aspect: Double?, captioned: Bool = false) -> Double {
         let picture = aspect.map { cardWidth / max($0, 0.05) } ?? 160
         return min(max(picture, 70), 420) + clipFootHeight + (captioned ? clipCaptionHeight : 0)
@@ -1196,6 +1208,9 @@ struct KnowledgeMapNode: Encodable, Equatable, Sendable {
     /// the renderer plays it in place over its picture when the card is
     /// chosen or drawn large. Nil for any other card.
     var live: String? = nil
+    /// True for a site's slide (`KnowledgeMapFigureCard.isSlide`): the card is
+    /// the slide alone; its title and its deck's name are in the details.
+    var slide: Bool? = nil
 }
 
 /// One page of a PDF source that is a card on a canvas: its ref and the
@@ -1242,6 +1257,15 @@ struct KnowledgeMapFigureCard: Equatable, Sendable {
     /// Whether its recall is due: it was graded before and its day has
     /// come. A figure never reviewed is not called due on its card.
     var isDue: Bool = false
+    /// False for a figure marked `data-canvas` alone (`SiteRecallFigure.recalls`).
+    var recalls: Bool = true
+
+    /// Whether it is a slide, photographed at `aspect`: one 16:9 element that
+    /// asks nothing. A recall figure keeps its foot, which holds its question,
+    /// and so does an animation's whole page, which holds its name.
+    func isSlide(aspect: Double?) -> Bool {
+        !recalls && !isWholePage && KnowledgeMap.isSlideShape(aspect)
+    }
 
     var ref: String { KnowledgeMap.figureRef(artifactID: artifactID, page: page, figureID: figureID) }
     var isWholePage: Bool { figureID == KnowledgeMap.wholePageFigureID }

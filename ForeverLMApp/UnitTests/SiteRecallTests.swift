@@ -158,6 +158,22 @@ struct SiteRecallTests {
         #expect(figure.siteRef == "doc:A1")
     }
 
+    @Test("A site's slide is a card of the slide alone; a 16:9 recall figure keeps its question")
+    func slideNodes() {
+        var figure = KnowledgeMapFigureCard(
+            artifactID: "A1", siteID: "s1", siteTitle: "Norn · Slides", revision: 1,
+            page: "index.html", figureID: "why", question: "Why age?", recalls: false
+        )
+        let slide = KnowledgeMapModel.figureNodes([figure], aspects: [figure.ref: 16.0 / 9]).first
+        #expect(slide?.slide == true)
+        #expect(slide?.h == 135)
+        #expect(slide?.title == "Why age?" && slide?.sub == "Norn · Slides")
+        #expect(KnowledgeMapModel.figureNodes([figure], aspects: [figure.ref: 2]).first?.slide == nil)
+        figure.recalls = true
+        let asked = KnowledgeMapModel.figureNodes([figure], aspects: [figure.ref: 16.0 / 9]).first
+        #expect(asked?.slide == nil && asked?.h == KnowledgeMap.clipHeight(aspect: 16.0 / 9))
+    }
+
     @Test("data-canvas marks a Canvas card that recall never asks: its caption, or its id in words; recall alone reads none of them")
     func canvasMarks() {
         let html = """

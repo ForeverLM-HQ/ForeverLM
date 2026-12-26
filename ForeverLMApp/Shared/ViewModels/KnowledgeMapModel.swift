@@ -60,6 +60,20 @@ enum KnowledgeMapRows {
         }
     }
 
+    /// The Library sidebar's folded sections as this Mac last left them.
+    static func foldedLibrarySections() -> Set<String> {
+        let stored = defaults.stringArray(forKey: Prefs.KnowledgeMap.foldedLibrarySections.name)
+        return stored.map(Set.init) ?? ["clips", "notebooks"]
+    }
+
+    static func setFoldedLibrarySections(_ sections: Set<String>) {
+        if let override = overrideDefaults {
+            override.defaults.set(sections.sorted(), forKey: Prefs.KnowledgeMap.foldedLibrarySections.name)
+        } else {
+            Preferences.set(sections.sorted(), for: Prefs.KnowledgeMap.foldedLibrarySections)
+        }
+    }
+
     /// Reads the stored row, applies `change`, and writes the result. Reading
     /// first keeps what a remote write brought in since this Mac last read.
     @discardableResult
@@ -203,6 +217,10 @@ final class KnowledgeMapModel {
     var selection: [String] = []
     var selectedRegionID: String?
     var selectedEdgeID: String?
+    var hasSelection: Bool { !selection.isEmpty || selectedRegionID != nil || selectedEdgeID != nil }
+    /// Whether the details of what is selected show. Off until the learner
+    /// asks for them; selecting, dragging or adding never turns it on.
+    var showsDetails = false
     var tool = "select"
     /// Whether the shortcuts popover shows: the keyboard button, or ? on the plane.
     var showsShortcuts = false
@@ -281,6 +299,17 @@ final class KnowledgeMapModel {
         didSet {
             guard showsLibrary != oldValue else { return }
             KnowledgeMapRows.setFlag(showsLibrary, for: Prefs.KnowledgeMap.showsLibrary)
+        }
+    }
+
+    /// The Library sidebar's sections folded up, by id: this Mac's choice,
+    /// remembered here and never synced. Until one is folded or opened, the
+    /// clips (of every paper, related to the canvas or not) and the notebooks
+    /// are folded, so what is related to the canvas is what shows.
+    var foldedLibrarySections = KnowledgeMapRows.foldedLibrarySections() {
+        didSet {
+            guard foldedLibrarySections != oldValue else { return }
+            KnowledgeMapRows.setFoldedLibrarySections(foldedLibrarySections)
         }
     }
 
@@ -867,7 +896,8 @@ final class KnowledgeMapModel {
             return KnowledgeMap.pictureHeight(aspect: pictureAspects[ref].flatMap { $0 > 0 ? $0 : nil })
         }
         if ref.hasPrefix("figure:") {
-            return KnowledgeMap.clipHeight(aspect: figureAspects[ref].flatMap { $0 > 0 ? $0 : nil })
+            let aspect = figureAspects[ref].flatMap { $0 > 0 ? $0 : nil }
+            return KnowledgeMap.figureHeight(aspect: aspect, isSlide: figureCards[ref]?.isSlide(aspect: aspect) ?? false)
         }
         if let item = KnowledgeMap.ItemRef(ref), item.kind == .source,
            layout.placements[ref]?.page != nil, let face = pageFaces[item.id], face.pageCount > 0 {

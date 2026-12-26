@@ -623,7 +623,7 @@ struct ReaderClipPill: View {
                 .frame(maxWidth: 280, alignment: .leading)
             Divider().frame(height: 14)
             Button("Save Clip", action: save)
-                .help("Keep this clip; it waits in the Canvas's Library (Return)")
+                .help("Keep this clip; it waits under Add to canvas (Return)")
             Button(action: copy) { Image(systemName: "doc.on.doc") }
                 .help("Copy the picture (⌘C)")
                 .accessibilityLabel("Copy Picture")

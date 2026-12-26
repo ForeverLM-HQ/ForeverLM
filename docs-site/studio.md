@@ -471,12 +471,20 @@ or as many levels as you choose, over the whole canvas. Hold **⌘** while you
 drag to set a card down on another without joining them. A paper or a Doc let
 go on an idea is linked to it as evidence, as before.
 
-**Export as PowerPoint…** in the canvas's menu makes a deck you can edit in
+**Export ▸ PowerPoint…** in the canvas's menu makes a deck you can edit in
 PowerPoint, Keynote or Google Slides: one slide per card, with its picture and
 words. The slides run in rows from the top of the canvas, left to right, and
 each card's own cards come right after it, so moving cards changes the order.
 Cards hidden under another are in their place as hidden slides, which are
-passed over when you present.
+passed over when you present. A slide of a site fills its slide as it is.
+
+A 16:9 slide from one of your sites is a card with nothing around it. Drag it to
+move it, chosen or not; click it once more to use what is on the slide, such as
+a button.
+
+The details of a card, a region or an arrow, and your note on why it is on this
+canvas, show when you ask for them: the **ⓘ** beside the tools, **I**, or **Show
+Details** in the right-click menu. The same button puts them away.
 
 For a tidy outline in one frame, use a mind map: draw a region
 (**R**), then right-click it and choose **Layout ▸ Mind Map**. While you write
@@ -486,6 +494,14 @@ nest it there, between two to reorder, into another mind map, or onto the empty
 canvas to make it a mind map of its own. From the keys, **⌥↑** and **⌥↓**
 reorder, **⌥→** nests a card under the one above it and **⌥←** takes it out a
 level.
+
+#### Adding what is not on the canvas yet
+
+**L**, or the button after the find field, opens **Add to canvas** beside the
+canvas: what is related to it, then your **Clips** (figures and passages cut
+from your papers), **Ideas** and **Notebooks** that are not on it yet. Drag one
+onto the canvas, or click it to look first. Clips and Notebooks start folded,
+and the panel remembers which sections you fold or open.
 
 #### Speaking to a canvas
 
