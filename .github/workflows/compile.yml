@@ -67,7 +67,7 @@ jobs:
 
   universal:
     needs: compile
-    runs-on: macos-latest
+    runs-on: xcode-27 # macos-latest can queue long after these are free
     timeout-minutes: 20
     steps:
       - uses: actions/download-artifact@v4
