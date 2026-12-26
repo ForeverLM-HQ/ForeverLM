@@ -55,7 +55,9 @@ struct CanvasPanelClickTests {
     /// Presses down the four columns the panel's buttons are in, counted from
     /// the pane's right edge, the ones that change the window last.
     private static func pressPanel(_ vm: StudioViewModel, _ state: StudioWindowState, _ window: NSWindow, picture: String) async throws -> String {
-        let map = vm.knowledgeMap(in: state), ref = "figure:x/index.html#a"
+        let map = vm.knowledgeMap(in: state), ref = Self.slide.ref
+        map.place([(ref: ref, x: 0, y: 0)])
+        map.rebuildContent(articles: [], ideas: [], notebooks: [], chats: [], artifacts: [], firstHighlights: [:], figures: [Self.slide], figureAspects: [Self.slide.ref: 16.0 / 9])
         func show() async throws {
             map.showsLibrary = false
             map.selection = [ref]
@@ -70,7 +72,7 @@ struct CanvasPanelClickTests {
             try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent(picture + ".png"))
         }
         let right = window.contentView?.bounds.width ?? 0
-        var found = ["library \(map.showsLibrary)"]
+        var found = ["library \(map.showsLibrary), card \(map.nodesByRef[ref]?.title ?? "none")"]
         for (name, inset) in [("dots", 40.0), ("askMenu", 138), ("askInChat", 250), ("open", 181)] {
             var met: [String] = []
             for y in stride(from: 56.0, through: 200, by: 8) {
@@ -124,9 +126,37 @@ struct CanvasPanelClickTests {
         Issue.record(Comment(rawValue: "DIAG main window: " + result))
     }
 
-    @Test("The panel in the main window, with other tabs behind the canvas", .timeLimit(.minutes(2)))
-    func overTabs() async throws {
-        let result = try await Self.mainWindow([.chat, .browser, .library, .artifacts], picture: "main-tabs")
-        Issue.record(Comment(rawValue: "DIAG over tabs: " + result))
+    private static let slide = KnowledgeMapFigureCard(
+        artifactID: "A1", siteID: "s1", siteTitle: "Norn · The price of staying the same · Slides", revision: 1,
+        page: "index.html", figureID: "why", question: "How do we measure bioenergetics?", recalls: false
+    )
+
+    @Test("The ⋯ as it was in 1.4.3, and as it is now", .timeLimit(.minutes(1)))
+    func dots() async throws {
+        var lines: [String] = []
+        for old in [true, false] {
+            let icon = Image(systemName: "ellipsis").font(.system(size: 12))
+            let view = Group {
+                if old {
+                    Menu { Button("A") {} } label: { icon }
+                        .menuStyle(.button).buttonStyle(.plain).hoverHighlight().menuIndicator(.hidden).fixedSize()
+                } else {
+                    Menu { Button("A") {} } label: { icon.frame(width: 24, height: 20).contentShape(Rectangle()) }
+                        .menuStyle(.button).buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10)).menuIndicator(.hidden).fixedSize()
+                }
+            }.frame(width: 100, height: 100)
+            let window = Self.window(view, CGSize(width: 100, height: 100))
+            try await Task.sleep(for: .milliseconds(500))
+            var down: [String] = [], across: [String] = []
+            for offset in stride(from: -10, through: 10, by: 2) {
+                if Self.press(window, 50, 50 + CGFloat(offset)).menu { down.append("\(offset)") }
+                try await Task.sleep(for: .milliseconds(80))
+                if Self.press(window, 50 + CGFloat(offset), 50).menu { across.append("\(offset)") }
+                try await Task.sleep(for: .milliseconds(80))
+            }
+            lines.append("\(old ? "old" : "new") opens at y \(down.joined(separator: ",")) and x \(across.joined(separator: ","))")
+            window.close()
+        }
+        Issue.record(Comment(rawValue: "DIAG " + lines.joined(separator: " | ")))
     }
 }
