@@ -195,6 +195,13 @@ enum ChatCode {
         /// `bin/python3.x` launcher hands over to. Nothing else — no shell, no
         /// `open`, no second Python started by the script.
         var executables: [String]
+        /// The symbolic links and the folders on the way from `/` to the
+        /// interpreter. A Homebrew or python.org Python is reached through a
+        /// link in `/opt/homebrew` or `/usr/local/bin`, and asks for its own
+        /// real path when it starts, which looks at each folder above it.
+        /// Only that each exists and where a link points can be seen: no
+        /// folder is listed and no file beside them is read.
+        var waypoints: [String] = []
     }
 
     /// The macOS sandbox profile a script runs under. A model's code is code
@@ -219,6 +226,10 @@ enum ChatCode {
         if !runtime.readable.isEmpty {
             let paths = runtime.readable.map { "(subpath \(quoted($0)))" }.joined(separator: " ")
             lines.append("(allow file-read* file-map-executable \(paths))")
+        }
+        if !runtime.waypoints.isEmpty {
+            let paths = runtime.waypoints.map { "(literal \(quoted($0)))" }.joined(separator: " ")
+            lines.append("(allow file-read-metadata \(paths))")
         }
         lines.append("(allow file-read* file-write* (subpath \(quoted(workspace))))")
         if !runtime.executables.isEmpty {

@@ -105,7 +105,7 @@ struct ScannedBookTextLayerTests {
         (text ?? "").lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")
     }
 
-    @Test("Only a page with no text of its own is read by OCR")
+    @Test("Only a page with no text of its own is read by OCR", .enabled(if: TextRecognition.works, TextRecognition.missing))
     func onlyTextlessPagesAreRead() throws {
         let book = try Self.makeBook()
         defer { try? FileManager.default.removeItem(at: book.deletingLastPathComponent()) }
@@ -202,7 +202,7 @@ struct ScannedBookTextLayerTests {
         #expect(pages.lines.isEmpty)
     }
 
-    @Test("The text layer makes a scanned page read as its text and leaves the rest of the book as it was")
+    @Test("The text layer makes a scanned page read as its text and leaves the rest of the book as it was", .enabled(if: TextRecognition.works, TextRecognition.missing))
     func textLayerReadsAsPageText() throws {
         let book = try Self.makeBook()
         defer { try? FileManager.default.removeItem(at: book.deletingLastPathComponent()) }
@@ -230,7 +230,7 @@ struct ScannedBookTextLayerTests {
         #expect(outline.child(at: 1)?.destination?.page.map { after.index(for: $0) } == 1)
     }
 
-    @Test("Proofread lines are what the layer says, each over the print it was read from")
+    @Test("Proofread lines are what the layer says, each over the print it was read from", .enabled(if: TextRecognition.works, TextRecognition.missing))
     func proofreadLinesAreWritten() throws {
         let book = try Self.makeBook()
         defer { try? FileManager.default.removeItem(at: book.deletingLastPathComponent()) }
@@ -253,7 +253,7 @@ struct ScannedBookTextLayerTests {
         #expect(printed.insetBy(dx: -4, dy: -4).contains(CGPoint(x: bounds.midX, y: bounds.midY)))
     }
 
-    @Test("A sideways scan keeps its rotation and its layer reads in line order")
+    @Test("A sideways scan keeps its rotation and its layer reads in line order", .enabled(if: TextRecognition.works, TextRecognition.missing))
     func sidewaysScanReadsAsText() throws {
         let book = try Self.makeBook(sideways: true)
         defer { try? FileManager.default.removeItem(at: book.deletingLastPathComponent()) }

@@ -88,9 +88,15 @@ struct GenerationActivationTests {
             for _ in 0..<4 {
                 group.addTask {
                     do {
-                        let store = try KnowledgeStore(storeDirectory: root)
-                        #expect(try store.scalarInteger("PRAGMA user_version") == Int64(KnowledgeStore.schemaVersion))
-                        return try #require(try store.scalarText("PRAGMA journal_mode"))
+                        // An open waits for the writer without giving up its thread. On threads of
+                        // their own the openers leave Swift's few alone, one of which has to come
+                        // back from the sleep below to end the writer's transaction.
+                        let (version, journalMode) = try await Self.onItsOwnThread {
+                            let store = try KnowledgeStore(storeDirectory: root)
+                            return (try store.scalarInteger("PRAGMA user_version"), try store.scalarText("PRAGMA journal_mode"))
+                        }
+                        #expect(version == Int64(KnowledgeStore.schemaVersion))
+                        return try #require(journalMode)
                     } catch KnowledgeStoreError.invalidData(let message) {
                         #expect(message.contains("older than this build migrates"))
                         return "refused"
@@ -107,6 +113,14 @@ struct GenerationActivationTests {
             #expect(try writer.scalarInteger("PRAGMA user_version") == 0)
             #expect(try writer.scalarText("PRAGMA journal_mode") == "delete")
             #expect(try writer.scalarInteger("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table'") == 1)
+        }
+    }
+
+    private static func onItsOwnThread<Value: Sendable>(
+        _ body: @escaping @Sendable () throws -> Value
+    ) async throws -> Value {
+        try await withCheckedThrowingContinuation { continuation in
+            Thread.detachNewThread { continuation.resume(with: Result(catching: body)) }
         }
     }
 

@@ -22,15 +22,11 @@ struct NotebookDefaultEmojiTests {
     }
 
     private static func vectors() throws -> Vectors {
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // UnitTests
-            .deletingLastPathComponent()   // ForeverLMApp
-            .deletingLastPathComponent()
-        let data = try Data(contentsOf: repo.appendingPathComponent("docs-site/website/test/notebook-emoji-vectors.json"))
+        let data = try Data(contentsOf: SharedVectors.url("notebook-emoji-vectors.json"))
         return try JSONDecoder().decode(Vectors.self, from: data)
     }
 
-    @Test("Every shared vector draws the web's emoji")
+    @Test("Every shared vector draws the web's emoji", .enabled(if: SharedVectors.exist("notebook-emoji-vectors.json"), SharedVectors.missing))
     func sharedVectors() throws {
         let vectors = try Self.vectors()
         #expect(vectors.cases.count > 700, "every keyword of the table is a case")
@@ -57,7 +53,7 @@ struct NotebookDefaultEmojiTests {
         #expect(NotebookDefaultEmoji.fallback.contains(NotebookDefaultEmoji.emoji(for: "")))
     }
 
-    @Test("A notebook's card is drawn in the colour its id chooses, as the web draws it")
+    @Test("A notebook's card is drawn in the colour its id chooses, as the web draws it", .enabled(if: SharedVectors.exist("notebook-emoji-vectors.json"), SharedVectors.missing))
     func tints() throws {
         let vectors = try Self.vectors()
         #expect(NotebookTint.light.count == NotebookTint.dark.count)

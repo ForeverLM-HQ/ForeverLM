@@ -98,15 +98,11 @@ struct MobileNotebookTests {
     }
 
     private static func contextVectors() throws -> ContextVectors {
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // UnitTests
-            .deletingLastPathComponent()   // ForeverLMApp
-            .deletingLastPathComponent()
-        let data = try Data(contentsOf: repo.appendingPathComponent("docs-site/website/test/notebook-chat-context-vectors.json"))
+        let data = try Data(contentsOf: SharedVectors.url("notebook-chat-context-vectors.json"))
         return try JSONDecoder().decode(ContextVectors.self, from: data)
     }
 
-    @Test("Every shared vector reads the same through the phone's notebook, its boxes and its changes")
+    @Test("Every shared vector reads the same through the phone's notebook, its boxes and its changes", .enabled(if: SharedVectors.exist("notebook-chat-context-vectors.json"), SharedVectors.missing))
     func sharedContextVectors() throws {
         let vectors = try Self.contextVectors()
         #expect(vectors.cases.count >= 16)

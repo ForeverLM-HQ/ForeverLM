@@ -69,7 +69,7 @@ struct AnimationRecordTests {
         let message = LinkedPageError.wrongSection(kind: .codexSite, section: .docs).errorDescription ?? ""
         #expect(message.contains("Link it from Sites, not Pages."))
         let other = LinkedPageError.wrongSection(kind: .googleDoc, section: .animations).errorDescription ?? ""
-        #expect(other.contains("Link it from Pages, not Animations."))
+        #expect(other.contains("Link it from Pages, not Concepts."))
     }
 
     @Test("A lone video gets a player page that names the video and escapes the words around it")

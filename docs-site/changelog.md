@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Running code in a chat works with a Homebrew or python.org Python.** On a Mac without uv, every script stopped with "Operation not permitted" before it started.
 - **A crash while syncing is fixed, on the Mac, iPhone and iPad.** When iCloud asked ForeverLM to slow down, the app could quit by itself a moment later, as it sent the changes that had been waiting. It now sends them without quitting.
 - **Claude no longer imports whole chats into ForeverLM.** Anthropic's directory does not list connectors that extract chat history, so the tool is gone from Claude; other assistants keep it. A review you hold in Claude through ForeverLM is still saved. Claude also asks before it deletes a Goal.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.

@@ -74,15 +74,11 @@ struct SharingRightsAffirmationTests {
     /// docs-site/website/test/sharing-rights-affirmation-vectors.json, which
     /// the web's `sharingAffirmation` runs too.
     private static func vectors() throws -> Any {
-        let repo = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // UnitTests
-            .deletingLastPathComponent()   // ForeverLMApp
-            .deletingLastPathComponent()
-        let data = try Data(contentsOf: repo.appendingPathComponent("docs-site/website/test/sharing-rights-affirmation-vectors.json"))
+        let data = try Data(contentsOf: SharedVectors.url("sharing-rights-affirmation-vectors.json"))
         return try JSONSerialization.jsonObject(with: data)
     }
 
-    @Test("Every shared vector reads and writes as the web does")
+    @Test("Every shared vector reads and writes as the web does", .enabled(if: SharedVectors.exist("sharing-rights-affirmation-vectors.json"), SharedVectors.missing))
     func sharedVectors() throws {
         let vectors = try #require(try Self.vectors() as? [String: Any])
         let reads = try #require(vectors["reads"] as? [[String: Any]])

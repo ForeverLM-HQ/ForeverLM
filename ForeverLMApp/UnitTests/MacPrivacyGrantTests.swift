@@ -40,8 +40,8 @@ struct MacPrivacyGrantTests {
     func origin() {
         let wide = CGRect(x: 0, y: 80, width: 1440, height: 800)
         let centred = MacPrivacyGrant.panelOrigin(panelSize: CGSize(width: 384, height: 120), visibleFrame: wide)
-        #expect(centred.x == (1440 - 384) / 2)
-        #expect(centred.y == 80 + 36)
+        #expect(centred.x == 528, "(1440 - 384) / 2")
+        #expect(centred.y == 116, "80 + 36")
 
         let narrow = CGRect(x: 100, y: 40, width: 320, height: 500)
         let clamped = MacPrivacyGrant.panelOrigin(panelSize: CGSize(width: 348, height: 120), visibleFrame: narrow)
