@@ -31,6 +31,16 @@ final class LinkedDocBridge {
     /// The card is a story shown as one (`ConceptStoryView`): the arrow keys
     /// go through its own cards.
     var showsStory = false
+    /// The card is a web page with cards of its own (`ConceptDeck`).
+    var isDeck = false
+    /// The card on screen has its own cards to go through, and its own rows of them.
+    var navigatesItself: Bool { showsStory || isDeck }
+    /// The page on screen, for a key pressed while the keyboard is elsewhere.
+    @ObservationIgnored weak var page: WKWebView?
+
+    func press(_ key: ConceptArrow) {
+        page?.evaluateJavaScript(ConceptDeck.press(key.rawValue))
+    }
 
     func noteLinkedSource(_ id: String) {
         if !linkedSourceIDs.contains(id) { linkedSourceIDs.append(id) }
@@ -280,8 +290,10 @@ struct LinkedDocView: View {
         let read = await ConceptStorySite.read(
             cardID: artifact.id, address: url, directory: directory, revision: "\(siteID)|\(bridge.reloadGeneration)"
         )
+        let isDeck = read == nil ? await ConceptDeck.isDeck(in: directory) : false
         guard !Task.isCancelled else { return }
         story = read
+        bridge.isDeck = isDeck
         storyIsRead = true
     }
 
@@ -335,6 +347,7 @@ struct LinkedDocView: View {
             circleClearGeneration: bridge.circleClearGeneration,
             onCircle: { drawn in circle = drawn },
             onCircleEnded: { bridge.isCircling = false },
+            onMade: { bridge.page = $0 },
             onOpenSource: { openSource($0) },
             // "Open Link in New Window" on a source card, a Cmd-click, or a
             // card the page opens with target="_blank": the source in a
@@ -1202,6 +1215,8 @@ struct LinkedDocWebView: NSViewRepresentable {
     var circleClearGeneration = 0
     var onCircle: (ConceptCircle) -> Void = { _ in }
     var onCircleEnded: () -> Void = {}
+    /// The page's web view, once it is made.
+    var onMade: (WKWebView) -> Void = { _ in }
     let onOpenSource: (ChatSourceLink) -> Void
     /// The source in a Studio window of its own: WebKit's "Open Link in New
     /// Window" on a source card, a Cmd-click, a `target="_blank"`.
@@ -2397,6 +2412,7 @@ struct LinkedDocWebView: NSViewRepresentable {
         context.coordinator.loadedURL = url
         ArticleReaderZoom.apply(zoomScale, to: webView)
         webView.load(URLRequest(url: url))
+        onMade(webView)
         return webView
     }
 

@@ -228,3 +228,27 @@ enum ConceptStoryStage {
     })();
     """#
 }
+
+/// A concept card that is one web page with many cards of its own: it has its own rows and map,
+/// and reads the arrow keys to go through them, so the app gives it both. Such a page says so in
+/// its head: `<meta name="foreverlm-keys" content="arrows">`. The decks made before that was
+/// asked for are known by the parts their kit gives every one of them.
+enum ConceptDeck {
+    static func isDeck(html: String) -> Bool {
+        if html.range(of: #"<meta\s[^>]*name=["']?foreverlm-keys["'\s][^>]*arrows"#, options: [.regularExpression, .caseInsensitive]) != nil { return true }
+        return ["map-open", "tree", "next"].allSatisfy { html.contains("id=\"\($0)\"") }
+    }
+
+    /// Whether the page among a card's files is one.
+    static func isDeck(in directory: URL) async -> Bool {
+        await Task.detached(priority: .userInitiated) {
+            guard let data = try? Data(contentsOf: directory.appendingPathComponent("index.html")) else { return false }
+            return isDeck(html: String(decoding: data, as: UTF8.self))
+        }.value
+    }
+
+    /// The key as the page would hear it.
+    static func press(_ key: String) -> String {
+        "document.body?.dispatchEvent(new KeyboardEvent('keydown', {key: '\(key)', code: '\(key)', bubbles: true, cancelable: true}));0"
+    }
+}

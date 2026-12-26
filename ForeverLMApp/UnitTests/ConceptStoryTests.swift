@@ -33,6 +33,13 @@ struct ConceptStoryTests {
 
     private static func map() throws -> ConceptStoryMap { ConceptStoryMap(try ConceptStory.decoded(Data(json.utf8))) }
 
+    @Test("A web page with its own cards is known as a deck, by its word or by its kit's parts")
+    func decks() {
+        #expect(ConceptDeck.isDeck(html: #"<head><meta name="foreverlm-keys" content="arrows"></head>"#))
+        #expect(ConceptDeck.isDeck(html: #"<div id="tree"></div><button id="map-open">Map</button><button id="next">Next</button>"#))
+        #expect(!ConceptDeck.isDeck(html: #"<meta name="viewport" content="width=device-width"><button id="next">Next</button> arrows"#))
+    }
+
     @Test("Every card has a code, and is found by its id, its code or a code it had before")
     func codes() throws {
         let map = try Self.map()

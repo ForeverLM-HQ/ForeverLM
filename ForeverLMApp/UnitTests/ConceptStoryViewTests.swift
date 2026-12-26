@@ -67,6 +67,41 @@ struct ConceptStoryViewTests {
         }
     }
 
+    @Test("An arrow key goes to the deck on screen, once, and names whether its page already has it")
+    func arrowKeys() async throws {
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = try #require(window.contentView)
+        let page = WKWebView(frame: content.bounds)
+        let keys = ConceptStepKeys.KeyView(frame: content.bounds)
+        content.addSubview(keys)
+        content.addSubview(page)
+        page.loadHTMLString("<body><script>heard = []; addEventListener('keydown', e => heard.push(e.key))</script></body>", baseURL: nil)
+        for _ in 0..<50 where (try? await page.evaluateJavaScript("heard.length")) == nil { try await Task.sleep(for: .milliseconds(100)) }
+
+        let bridge = LinkedDocBridge()
+        bridge.page = page
+        var taken: [(ConceptArrow, Bool)] = []
+        keys.arrow = { key, isInPage in
+            taken.append((key, isInPage))
+            if !isInPage { bridge.press(key) }
+            return !isInPage
+        }
+        func press(_ code: UInt16) throws -> Bool {
+            keys.consume(try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                                                       context: nil, characters: "", charactersIgnoringModifiers: "", isARepeat: false, keyCode: code)))
+        }
+        window.makeFirstResponder(nil)
+        #expect(try press(124))
+        #expect(try press(126))
+        #expect(try await page.evaluateJavaScript("heard.join()") as? String == "ArrowRight,ArrowUp")
+        window.makeFirstResponder(page)
+        #expect(try !press(123))
+        #expect(taken.map(\.0) == [.right, .up, .left])
+        #expect(taken.map(\.1) == [false, false, true])
+    }
+
     private static func brightness(_ image: CGImage) -> Double {
         var pixel: [UInt8] = [0, 0, 0, 0]
         let context = CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,

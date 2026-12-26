@@ -83,7 +83,7 @@ struct MobileSpaceHarnessView: View {
         .task {
             do {
                 let made = try await MobileSpaceHarnessLibrary.make()
-                if MobileSpaceHarness.value(of: MobileSpaceHarness.webArgument) != nil {
+                if [MobileSpaceHarness.webArgument, MobileSpaceHarness.storyArgument].contains(where: { MobileSpaceHarness.value(of: $0) != nil }) {
                     // A card's page is read through the shared satellites, so they read this library.
                     MobileAppHarness.backend = MobileAppHarness.Backend(projection: made.projection, writer: made.writer,
                                                                        satellites: made.satellites)

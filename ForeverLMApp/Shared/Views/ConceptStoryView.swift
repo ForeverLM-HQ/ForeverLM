@@ -71,7 +71,7 @@ struct ConceptStoryView: View {
             .foregroundStyle(.white)
             #if os(macOS)
             .background {
-                ConceptStepKeys(isEnabled: !showsMap) { turn($0) }
+                ConceptStepKeys(isEnabled: !showsMap) { key, _ in arrow(key) }
             }
             #endif
             .onChange(of: askedToken) { _, _ in
@@ -118,6 +118,23 @@ struct ConceptStoryView: View {
         if step < 0 { take(back) } else if !isAtEnd { take(next) }
     }
 
+    #if os(macOS)
+    /// ← and → are Back and Next; ↑ is the card this one opens under, ↓ the first card under it.
+    private func arrow(_ key: ConceptArrow) -> Bool {
+        switch key {
+        case .left: turn(-1)
+        case .right: turn(1)
+        case .up:
+            guard let above = map[open]?.parent else { return false }
+            go(to: above)
+        case .down:
+            guard let under = map.rows(under: open).first?.cards.first else { return false }
+            go(to: under.id)
+        }
+        return true
+    }
+    #endif
+
     private var isAtEnd: Bool { open == map.last && part + 1 == map[open]?.card.words.count }
 
     // MARK: The screen
@@ -146,7 +163,8 @@ struct ConceptStoryView: View {
             .frame(maxWidth: 1180, maxHeight: .infinity)
             foot
         }
-        .padding(.bottom, footRoom)
+        // In a wide pane what floats over the foot stands between Back and Next.
+        .padding(.bottom, size.width >= 900 ? 0 : footRoom)
     }
 
     private func picture(_ place: ConceptStoryMap.Place) -> some View {
