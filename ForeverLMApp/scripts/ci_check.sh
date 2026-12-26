@@ -92,13 +92,16 @@ trap 'kill "$BEAT" 2>/dev/null || true' EXIT
 echo "$(date -u +%T) Building"
 # The app's own phase writes this file too, but it has to exist before.
 bash scripts/generate_secrets.sh
-xcodebuild build-for-testing -project ForeverLM.xcodeproj -scheme "$SCHEME" \
+bash scripts/check_locks_beside.sh > "$WORK/locks.log" 2>&1 &
+LOCKS=$!
+FOREVERLM_LOCKS_CHECKED_BESIDE=1 xcodebuild build-for-testing -project ForeverLM.xcodeproj -scheme "$SCHEME" \
     -configuration Debug -destination "$DESTINATION" -derivedDataPath "$WORK/dd" \
     -only-testing:"$BUNDLE" CODE_SIGNING_ALLOWED=NO > "$WORK/build.log" 2>&1 || {
         grep -E '(error|fatal error):' "$WORK/build.log" | grep -v '`- error:' | sort -u | head -40 | sed "s|$ROOT/||; s/^/::error::/"
         tail -20 "$WORK/build.log"
         exit 1
     }
+wait "$LOCKS" || { sed 's/^/::error::/' "$WORK/locks.log"; exit 1; }
 echo "$(date -u +%T) Built, $(grep -cE 'warning:' "$WORK/build.log" || true) warnings"
 
 picture() {

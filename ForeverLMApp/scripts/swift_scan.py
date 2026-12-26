@@ -42,6 +42,9 @@ class Stamp:
         self.fingerprint = f"{len(files)} {newest} {marks}"
 
     def fresh(self):
+        # A cloud build runs the checks beside the compile (check_locks_beside.sh).
+        if os.environ.get('FOREVERLM_LOCKS_CHECKED_BESIDE') == '1':
+            return True
         try:
             return open(self.path).read() == self.fingerprint
         except OSError:
