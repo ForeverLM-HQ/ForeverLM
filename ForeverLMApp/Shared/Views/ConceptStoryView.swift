@@ -334,7 +334,7 @@ private struct ConceptStoryRows: View {
             }
             .coordinateSpace(name: Self.space)
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: min(height, maxHeight))
+            .frame(height: room)
             // The open card's row and the first row under it in view.
             .onChange(of: open, initial: true) { _, _ in show(levels, proxy) }
             .onChange(of: height) { _, _ in show(levels, proxy) }
@@ -344,8 +344,11 @@ private struct ConceptStoryRows: View {
         .accessibilityIdentifier("concept.story.rows")
     }
 
+    /// Rows a little taller than their share stay whole rather than cut by a few points.
+    private var room: CGFloat { height <= maxHeight * 1.12 ? height : maxHeight }
+
     private func show(_ levels: [ConceptStoryMap.Level], _ proxy: ScrollViewProxy) {
-        guard height > maxHeight, let last = levels.last else { return }
+        guard height > room, let last = levels.last else { return }
         proxy.scrollTo(last.id, anchor: .bottom)
     }
 
@@ -468,6 +471,7 @@ private struct ConceptStoryLevel: View {
                         .font(Metrics.headingFont)
                         .multilineTextAlignment(.leading)
                         .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                         .opacity(isHere ? 1 : 0.85)
                         .frame(maxWidth: .infinity, alignment: .bottomLeading)
                         .contentShape(Rectangle())

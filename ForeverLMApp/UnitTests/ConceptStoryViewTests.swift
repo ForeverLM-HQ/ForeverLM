@@ -94,7 +94,7 @@ struct ConceptStoryViewTests {
             func page(in view: NSView) -> WKWebView? { view as? WKWebView ?? view.subviews.lazy.compactMap(page).first }
             let image = NSImage(size: size)
             image.addRepresentation(bitmap)
-            if let stage = page(in: view), let drawn = try? await stage.takeSnapshot(configuration: nil) {
+            if cardID != "map", let stage = page(in: view), let drawn = try? await stage.takeSnapshot(configuration: nil) {
                 let frame = stage.convert(stage.bounds, to: view)
                 image.lockFocus()
                 drawn.draw(in: view.isFlipped ? CGRect(x: frame.minX, y: size.height - frame.maxY, width: frame.width, height: frame.height) : frame)
