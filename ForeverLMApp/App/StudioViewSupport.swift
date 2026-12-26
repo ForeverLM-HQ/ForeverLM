@@ -1297,7 +1297,11 @@ struct StudioCenterTabGroupsView<TabContent: View>: View {
                 if dropTarget == .tab(group: groupIndex, index: tabIndex) {
                     dropIndicatorCapsule(height: tabHeight)
                 }
-                let title = tab.stripTitle(readerShowsVideo: readerShowsVideo, spaceTitle: spaceTitle)
+                // A canvas's tab is named after the canvas: under the strip
+                // the pane has no line of its own to say it.
+                let title = tab == .knowledgeMap
+                    ? vm.canvasName(of: vm.knowledgeMap(in: windowState))
+                    : tab.stripTitle(readerShowsVideo: readerShowsVideo, spaceTitle: spaceTitle)
                 let systemImage = tab.stripSystemImage(readerShowsVideo: readerShowsVideo)
                 if let store = chatStore(tab, group.id) {
                     // A chat place is a tab per chat it keeps (`ChatTab`),
