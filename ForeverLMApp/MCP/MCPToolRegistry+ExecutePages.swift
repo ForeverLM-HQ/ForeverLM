@@ -222,8 +222,25 @@ extension MCPToolRegistry {
                 setID: arguments["set_id"] as? String,
                 name: arguments["name"] as? String,
                 animationIDs: arguments["animation_ids"] as? [String],
-                position: (arguments["position"] as? NSNumber)?.intValue
+                position: (arguments["position"] as? NSNumber)?.intValue,
+                opensFrom: arguments["opens_from"] as? [String]
             )
+        case "get_concept_web":
+            return try await store.conceptWebOutline(
+                setID: arguments["set_id"] as? String,
+                depth: (arguments["depth"] as? NSNumber)?.intValue
+            )
+        case "edit_concept_web":
+            guard let changes = arguments["changes"] as? [[String: Any]] else {
+                throw MCPError.invalidInput("changes is missing: a list of changes, each with its action.")
+            }
+            return try await store.editConceptWeb(
+                changes: changes,
+                note: arguments["note"] as? String,
+                preview: arguments["preview"] as? Bool ?? false
+            )
+        case "undo_concept_web":
+            return try await store.undoConceptWeb(editID: arguments["edit_id"] as? String)
         case "delete_animation":
             return try await store.deleteAnimation(animation: arguments["animation"] as? String ?? "")
         case "list_source_artifacts":

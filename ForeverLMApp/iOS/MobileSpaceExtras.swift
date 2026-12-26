@@ -73,6 +73,8 @@ private struct MobileSpaceLocalSiteScreen: View {
     @State private var pageRevision: String?
     @State private var failure: String?
     @State private var circling: MobileConceptCirclePurpose?
+    /// How tall the screen is: the rows of cards take a share of it.
+    @State private var height: CGFloat = 0
 
     private var isAnimation: Bool { item.spaceKind == .animation }
     private var card: ConceptReview.Card { ConceptReview.Card(id: item.id, title: MobileSpacePageTitle.display(item)) }
@@ -80,7 +82,12 @@ private struct MobileSpaceLocalSiteScreen: View {
     var body: some View {
         Group {
             if let page, isAnimation {
+                let strips = MobileSpaceListing.conceptWeb(in: store.pages, sets: store.conceptSets).strips(of: item.id)
                 VStack(spacing: 0) {
+                    // The rows of cards around it in its web; a tap turns this screen to that card.
+                    MobileConceptWebRows(strips: strips, maxHeight: height * ConceptWebRowMetrics.share) { cardID, _ in
+                        if cardID != item.id { navigation.replacePage(item.id, cardID) }
+                    }
                     MobileAnimationPageWebView(page: page, scrolls: true)
                         .id(pageRevision)
                     // What the picture shows, in words, then the sources it is about, then where
@@ -89,7 +96,9 @@ private struct MobileSpaceLocalSiteScreen: View {
                     // margin, so a card with none of them gives the picture the whole screen.
                     MobileConceptPointLine(cardID: item.id, revision: item.bodyRevision, margin: 8)
                     MobileConceptSourceLine(cardID: item.id) { navigation.openRoute(.source($0, notebookID: nil)) }
-                    MobileConceptStepper(cardID: item.id) { navigation.replacePage(item.id, $0) }
+                    if strips.isEmpty {
+                        MobileConceptStepper(cardID: item.id) { navigation.replacePage(item.id, $0) }
+                    }
                     MobileConceptLinkStrip(cardID: item.id) { navigation.openPage($0) }
                         .padding(.vertical, 8)
                 }
@@ -103,6 +112,7 @@ private struct MobileSpaceLocalSiteScreen: View {
                 ProgressView()
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
         .safeAreaInset(edge: .bottom) {
             if isAnimation {
                 VStack(spacing: 0) {
@@ -520,11 +530,26 @@ struct MobileConceptReviewView: View {
     /// One by One's cards: the review's, and any card opened from a link or
     /// drawn here that it did not hold, put after the card shown.
     @State private var lookCards: [ConceptReview.Card]
+    /// The set or source One by One is going through now, by name.
+    @State private var lookHeading: String?
+    /// The cards the learner went deeper from, the last one last (`ConceptWeb.strips`).
+    @State private var trail: [String] = []
+    /// The pass as it was before going deeper: a card of it is gone back to among its own cards.
+    @State private var pass: Pass?
+    /// A new one draws the pager afresh, so it opens at the card asked for.
+    @State private var levelID = UUID()
+    /// The web of the card on screen, as an outline.
+    @State private var showsOutline = false
     /// The sheet to circle on, over the card it was opened from.
     @State private var circling: Circling?
     /// Each card's own background, once its page is drawn (`MobileAnimationPageWebView.onPageColor`).
     @State private var pageColors: [String: UIColor] = [:]
     @Environment(\.colorScheme) private var colorScheme
+
+    private struct Pass {
+        let cards: [ConceptReview.Card]
+        let heading: String?
+    }
 
     private struct Circling: Identifiable {
         let card: ConceptReview.Card
@@ -539,6 +564,7 @@ struct MobileConceptReviewView: View {
         self.review = review
         self.openSource = openSource
         _lookCards = State(initialValue: review.cards)
+        _lookHeading = State(initialValue: review.heading)
     }
 
     /// A page that is a concept card to go through: an animation that is
@@ -573,14 +599,17 @@ struct MobileConceptReviewView: View {
             }
             .navigationTitle(modeTitle)
             .navigationBarTitleDisplayMode(.inline)
-            // One by One is the card and nothing over it (product owner, 2026-12-25: "The top
-            // bar i don't like and don't want to show by default"): Done, Change and Circle are
-            // at its foot. A quiz keeps its bar.
+            // One by One has no bar over the card (product owner, 2026-12-25: "The top bar i
+            // don't like and don't want to show by default"): Done, Change and Circle are at its
+            // foot. A card in a web has the rows of cards around it there (2026-12-26: "i am
+            // looking for this at the top"). A quiz keeps its bar.
             .toolbar(review.mode == .look ? .hidden : .automatic, for: .navigationBar)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 VStack(spacing: 0) {
                     MobileConceptDrawingBanner(open: review.mode == .look ? { show($0) } : nil)
-                    if review.mode == .look { lookFoot }
+                    if review.mode == .look {
+                        lookFoot
+                    }
                 }
             }
             .background {
@@ -622,7 +651,75 @@ struct MobileConceptReviewView: View {
             MobileConceptCircleScreen(card: circling.card, purpose: circling.purpose)
                 .environment(spaceStore)
         }
+        .sheet(isPresented: $showsOutline) {
+            if let card = shownCard, let root = web.home(of: card.id).flatMap({ web.root(of: $0.id) }) {
+                MobileConceptWebOutline(web: web, root: root, current: web.home(of: card.id)?.id, titles: cardTitles) { set in
+                    showsOutline = false
+                    if let first = set.cardIDs.first { enter(set, at: first, trail: []) }
+                }
+            }
+        }
         .onAppear { queue = review.cards }
+    }
+
+    // MARK: Going deeper
+
+    private var web: ConceptWeb {
+        MobileSpaceListing.conceptWeb(in: spaceStore.pages, sets: spaceStore.conceptSets)
+    }
+
+    private var cardTitles: [String: String] {
+        Dictionary(MobileSpaceListing.conceptRefs(in: spaceStore.pages).map { ($0.id.lowercased(), $0.title) },
+                   uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The card on screen; on the page after the last, the last.
+    private var shownCard: ConceptReview.Card? {
+        lookCards.indices.contains(index) ? lookCards[index] : lookCards.last
+    }
+
+    /// Goes through `set` from `cardID`, reached by way of the cards in `openers`.
+    private func enter(_ set: ConceptSet, at cardID: String, trail openers: [String]) {
+        func position(in cards: [ConceptReview.Card]) -> Int? {
+            cards.firstIndex { $0.id.lowercased() == cardID.lowercased() }
+        }
+        if trail.isEmpty, pass == nil { pass = Pass(cards: lookCards, heading: lookHeading) }
+        trail = openers
+        // The pass the learner came with, where the card is one of its own: it can run on past
+        // the set.
+        if openers.isEmpty, let pass, let start = position(in: pass.cards) {
+            turn(to: pass.cards, at: start, heading: pass.heading)
+            self.pass = nil
+            return
+        }
+        let titles = cardTitles
+        let cards = set.cardIDs.compactMap { id in titles[id.lowercased()].map { ConceptReview.Card(id: id, title: $0) } }
+        guard let start = position(in: cards) else { return }
+        turn(to: cards, at: start, heading: set.name)
+    }
+
+    /// The rows over the card on screen.
+    private var strips: [ConceptWeb.Strip] {
+        shownCard.map { web.strips(of: $0.id, trail: trail) } ?? []
+    }
+
+    /// The card this set was gone into from, with its row.
+    private var above: (card: String, strip: ConceptWeb.Strip)? {
+        strips.last { $0.place == .path }.flatMap { strip in strip.cardID.map { ($0, strip) } }
+    }
+
+    private func turn(to cards: [ConceptReview.Card], at start: Int, heading: String?) {
+        // The cards already on screen: only the one shown changes.
+        if cards == lookCards {
+            withAnimation { index = start }
+            return
+        }
+        withAnimation(.easeInOut(duration: 0.2)) {
+            lookCards = cards
+            index = start
+            lookHeading = heading
+            levelID = UUID()
+        }
     }
 
     /// The card's own background around it, so the card and its foot read as one page. Only
@@ -687,6 +784,13 @@ struct MobileConceptReviewView: View {
             withAnimation { index = offset }
             return
         }
+        // A card in another set is shown in that set, with the way back.
+        if let home = web.home(of: cardID) {
+            // Under the card shown, the way down to it is kept.
+            let below = strips.first { $0.place == .below && $0.set.id == home.id }
+            enter(home, at: cardID, trail: below?.openers ?? [])
+            return
+        }
         guard let card = Self.cards(in: spaceStore.pages).first(where: { $0.id == cardID }) else { return }
         let position = lookCards.isEmpty ? 0 : min(index + 1, lookCards.count)
         lookCards.insert(card, at: position)
@@ -745,7 +849,23 @@ struct MobileConceptReviewView: View {
     /// A pass through one set's or one source's cards ends on a page that offers to be tested on them (product owner, 2026-12-20: "for each one i need the ability to get quizzed
     /// on it too"; "the text and context behind the picture and the associated sources have to be
     /// shown; also on iphone and ipad").
+    ///
+    /// Over a card in a web are the rows of cards that lead to it and on from it.
     private var look: some View {
+        let strips = strips
+        let isWeb = strips.count > 1 || strips.contains { !$0.leads.isEmpty }
+        return GeometryReader { proxy in
+            VStack(spacing: 0) {
+                MobileConceptWebRows(strips: strips, maxHeight: proxy.size.height * ConceptWebRowMetrics.share,
+                                     showWeb: isWeb ? { showsOutline = true } : nil) { cardID, strip in
+                    enter(strip.set, at: cardID, trail: strip.openers)
+                }
+                pager(isUnderRows: !strips.isEmpty)
+            }
+        }
+    }
+
+    private func pager(isUnderRows: Bool) -> some View {
         TabView(selection: $index) {
             ForEach(Array(lookCards.enumerated()), id: \.element.id) { offset, card in
                 VStack(spacing: 8) {
@@ -759,39 +879,49 @@ struct MobileConceptReviewView: View {
                         }
                     }
                     MobileConceptLinkStrip(cardID: card.id) { show($0) }
-                    Text("\(offset + 1) of \(lookCards.count)")
-                        .font(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
+                    // The card's own row says where it stands.
+                    if !isUnderRows {
+                        Text("\(offset + 1) of \(lookCards.count)")
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .tag(offset)
             }
-            if review.heading != nil, !lookCards.isEmpty {
+            if lookHeading != nil, !lookCards.isEmpty {
                 lookEnd.tag(lookCards.count)
             }
         }
         .tabViewStyle(.page(indexDisplayMode: .never))
+        .id(levelID)
     }
 
     /// The page after a story's last card: the story's name, and a test on the cards just seen.
+    /// After a deeper set, the way back up comes first.
     private var lookEnd: some View {
         VStack(spacing: 14) {
             Spacer()
-            Text(review.heading ?? "")
+            Text(lookHeading ?? "")
                 .font(.title2.weight(.semibold))
                 .multilineTextAlignment(.center)
             Text(lookCards.count == 1 ? "1 card" : "\(lookCards.count) cards")
                 .foregroundStyle(.secondary)
             VStack(spacing: 10) {
-                Button {
-                    testing = ConceptReview(cards: lookCards, mode: .quiz, heading: review.heading)
-                } label: {
-                    Text(ConceptReview.title(.quiz)).frame(maxWidth: .infinity)
+                if let above {
+                    Button { enter(above.strip.set, at: above.card, trail: above.strip.openers) } label: {
+                        Text("Back to \u{201C}\(cardTitles[above.card.lowercased()] ?? above.strip.set.name)\u{201D}")
+                            .lineLimit(2)
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .accessibilityIdentifier("concepts.story.back")
+                    quizButton.buttonStyle(.bordered)
+                } else {
+                    quizButton.buttonStyle(.borderedProminent)
                 }
-                .buttonStyle(.borderedProminent)
-                .accessibilityIdentifier("concepts.story.quiz")
                 Button {
-                    testing = ConceptReview(cards: lookCards, mode: .recall, heading: review.heading)
+                    testing = ConceptReview(cards: lookCards, mode: .recall, heading: lookHeading)
                 } label: {
                     Text(ConceptReview.title(.recall)).frame(maxWidth: .infinity)
                 }
@@ -808,6 +938,15 @@ struct MobileConceptReviewView: View {
         }
         .padding(.horizontal, 28)
         .accessibilityIdentifier("concepts.story.end")
+    }
+
+    private var quizButton: some View {
+        Button {
+            testing = ConceptReview(cards: lookCards, mode: .quiz, heading: lookHeading)
+        } label: {
+            Text(ConceptReview.title(.quiz)).frame(maxWidth: .infinity)
+        }
+        .accessibilityIdentifier("concepts.story.quiz")
     }
 
     @ViewBuilder
@@ -1020,6 +1159,113 @@ struct MobileConceptStepper: View {
         .disabled(cardID == nil)
         .accessibilityLabel(label)
         .accessibilityIdentifier(identifier)
+    }
+}
+
+/// The rows over an open card of a web (`ConceptWebRows`), with the pictures this phone made of
+/// each card's page (`MobileConceptThumbnails`).
+struct MobileConceptWebRows: View {
+    let strips: [ConceptWeb.Strip]
+    let maxHeight: CGFloat
+    var showWeb: (() -> Void)? = nil
+    let open: (String, ConceptWeb.Strip) -> Void
+    @Environment(MobileSpaceStore.self) private var spaceStore
+
+    var body: some View {
+        if !strips.isEmpty {
+            let pages = Dictionary(spaceStore.pages.lazy.filter(MobileSpaceListing.isConceptCard).map { ($0.id.lowercased(), $0) },
+                                   uniquingKeysWith: { first, _ in first })
+            ConceptWebRows(strips: strips, maxHeight: maxHeight, titles: pages.mapValues(MobileSpacePageTitle.display),
+                           showWeb: showWeb, open: { id, strip in open(pages[id.lowercased()]?.id ?? id, strip) }) { id, number in
+                MobileConceptThumbnail(cardID: pages[id.lowercased()]?.id ?? id, revision: pages[id.lowercased()]?.bodyRevision,
+                                       number: number)
+            }
+        }
+    }
+}
+
+/// One card's page as a small picture; its number in its row until the picture is ready.
+private struct MobileConceptThumbnail: View {
+    let cardID: String
+    let revision: String?
+    let number: Int
+    private let thumbnails = MobileConceptThumbnails.shared
+
+    var body: some View {
+        let key = MobileConceptThumbnails.key(cardID: cardID, revision: revision)
+        Color.clear
+            .overlay {
+                if let image = thumbnails.images[key] {
+                    Image(uiImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Text("\(number)")
+                        .font(.caption2.weight(.medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .onAppear { thumbnails.request(cardID: cardID, revision: revision, number: number) }
+            .onChange(of: key) { _, _ in thumbnails.request(cardID: cardID, revision: revision, number: number) }
+            .onDisappear { thumbnails.withdraw(key) }
+    }
+}
+
+/// A whole web from its top set down, one row a set, each under the card it opens from: the way
+/// around a web of hundreds of cards. A tap goes through that set.
+struct MobileConceptWebOutline: View {
+    let web: ConceptWeb
+    let root: ConceptSet
+    /// The set on screen.
+    let current: String?
+    /// Every card's title, by its id in lower case.
+    let titles: [String: String]
+    let open: (ConceptSet) -> Void
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List(web.outline(of: root.id)) { row in
+                Button { open(row.set) } label: {
+                    HStack(spacing: 8) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(row.set.name)
+                                .font(row.level == 0 ? .body.weight(.semibold) : .body)
+                                .lineLimit(2)
+                            Text(detail(of: row))
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        if row.set.id == current {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.tint)
+                                .accessibilityLabel("On screen")
+                        }
+                    }
+                    // Past a few levels the indent would leave no room for the names.
+                    .padding(.leading, CGFloat(min(row.level, 6)) * 16)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityValue(row.level == 0 ? "" : "Level \(row.level + 1)")
+            }
+            .navigationTitle(root.name)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
+            }
+        }
+        .presentationDetents([.medium, .large])
+        .accessibilityIdentifier("concepts.web.outlineSheet")
+    }
+
+    private func detail(of row: ConceptWeb.Row) -> String {
+        let count = row.set.cardIDs.count == 1 ? "1 card" : "\(row.set.cardIDs.count) cards"
+        guard let from = row.from, let title = titles[from.lowercased()] else { return count }
+        return "\(count), under \u{201C}\(title)\u{201D}"
     }
 }
 
@@ -1292,13 +1538,18 @@ struct MobileHomeConcepts: View {
 
     var body: some View {
         let cards = MobileConceptReviewView.cards(in: spaceStore.pages, chosen: spaceStore.conceptOrder)
-        let stories = MobileSpaceListing.conceptSetRuns(in: spaceStore.pages, sets: spaceStore.conceptSets)
+        let sections = MobileSpaceListing.conceptSetRuns(in: spaceStore.pages, sets: spaceStore.conceptSets,
+                                                         chosen: spaceStore.conceptOrder)
+        let stories = sections.filter { $0.set != nil }
+        let unsorted = sections.first { $0.set == nil }
         GeometryReader { proxy in
             let grid = Self.grid(width: proxy.size.width - 2 * MobileHomeMetrics.margin)
             ScrollView {
                 VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
                     HStack {
-                        Text(cards.count == 1 ? "1 concept" : "\(cards.count) concepts")
+                        Text(stories.isEmpty
+                             ? (cards.count == 1 ? "1 concept" : "\(cards.count) concepts")
+                             : (stories.count == 1 ? "1 set" : "\(stories.count) sets"))
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                         Spacer(minLength: 0)
@@ -1321,12 +1572,9 @@ struct MobileHomeConcepts: View {
                         .accessibilityIdentifier("home.concepts.review")
                     }
                     MobileConceptDrawingBanner(open: { id in open(id, in: cards) }, inset: 0)
-                    if !stories.isEmpty {
-                        storyShelf(stories)
-                        Text("Latest")
-                            .font(.subheadline.weight(.semibold))
-                            .accessibilityAddTraits(.isHeader)
-                    }
+                    // With sets, Home is the sets at the top of each web and one row for the cards
+                    // in none (product owner, 2026-12-25, of 217 loose cards: "maybe I should
+                    // only look at sets"); without, the newest cards.
                     LazyVGrid(
                         columns: Array(
                             repeating: GridItem(.fixed(grid.cardWidth), spacing: Self.gap, alignment: .top),
@@ -1335,7 +1583,10 @@ struct MobileHomeConcepts: View {
                         alignment: .leading,
                         spacing: MobileDesign.Spacing.large
                     ) {
-                        ForEach(cards.prefix(Self.limit)) { card in
+                        ForEach(stories) { story in
+                            storyTile(story, width: grid.cardWidth)
+                        }
+                        ForEach(stories.isEmpty ? Array(cards.prefix(Self.limit)) : []) { card in
                             Button { open(card.id, in: cards) } label: {
                                 cardView(card, width: grid.cardWidth)
                             }
@@ -1343,7 +1594,10 @@ struct MobileHomeConcepts: View {
                             .accessibilityIdentifier("home.concept.\(card.id)")
                         }
                     }
-                    if cards.count > Self.limit {
+                    if let unsorted {
+                        unsortedRow(unsorted)
+                    }
+                    if stories.isEmpty, cards.count > Self.limit {
                         Button(action: showAll) {
                             Text("See All\u{2026}")
                                 .font(.subheadline)
@@ -1370,30 +1624,37 @@ struct MobileHomeConcepts: View {
         .accessibilityIdentifier("home.concepts")
     }
 
-    /// How wide a set's cover is drawn on the shelf: a phone shows one and the edge of the next,
-    /// so the shelf reads as something to swipe along.
-    private static let storyWidth: CGFloat = 240
-
-    /// The sets, each a story with its first card as the cover: a tap swipes through it card by
-    /// card, Quiz tests on its cards alone, a long press offers Picture It First too. Covers are
-    /// live pages, so the shelf draws them as they come into view.
-    private func storyShelf(_ stories: [MobileSpaceListing.ConceptSetSection]) -> some View {
-        VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
-            Text("Sets")
-                .font(.subheadline.weight(.semibold))
-                .accessibilityAddTraits(.isHeader)
-            ScrollView(.horizontal, showsIndicators: false) {
-                LazyHStack(alignment: .top, spacing: Self.gap) {
-                    ForEach(stories) { story in
-                        storyTile(story)
-                    }
+    /// The cards in no set, as one row: a tap goes through them one by one.
+    private func unsortedRow(_ section: MobileSpaceListing.ConceptSetSection) -> some View {
+        Button {
+            review = ConceptReview(cards: section.cards, mode: .look, heading: section.title)
+        } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(section.title)
+                        .font(.body)
+                    Text(section.countText)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
+            .frame(minHeight: MobileDesign.Metrics.minimumTouchTarget)
+            .contentShape(Rectangle())
         }
-        .accessibilityIdentifier("home.concepts.sets")
+        .buttonStyle(.plain)
+        .accessibilityHint("Swipe through the cards")
+        .accessibilityIdentifier("home.concepts.unsorted")
     }
 
-    private func storyTile(_ story: MobileSpaceListing.ConceptSetSection) -> some View {
+    /// A set, with its first card as the cover: a tap swipes through it card by card, Quiz tests
+    /// on its cards alone, a long press offers Picture It First too. Covers are live pages, so
+    /// the grid draws them as they come into view.
+    private func storyTile(_ story: MobileSpaceListing.ConceptSetSection, width: CGFloat) -> some View {
         let start: (ConceptReview.Mode) -> Void = { mode in
             review = ConceptReview(cards: story.cards, mode: mode, heading: story.title)
         }
@@ -1401,14 +1662,14 @@ struct MobileHomeConcepts: View {
             Button { start(.look) } label: {
                 VStack(alignment: .leading, spacing: 6) {
                     if let cover = story.pages.first {
-                        picture(cover.id, width: Self.storyWidth)
+                        picture(cover.id, width: width)
                     }
-                    // Two lines kept for every name, so the counts and Quiz line up along the shelf.
+                    // Two lines kept for every name, so the counts and Quiz line up across the grid.
                     Text(story.title)
                         .font(.footnote.weight(.medium))
                         .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
-                        .frame(width: Self.storyWidth, alignment: .leading)
+                        .frame(width: width, alignment: .leading)
                 }
                 .contentShape(Rectangle())
             }
@@ -1426,7 +1687,7 @@ struct MobileHomeConcepts: View {
                     .accessibilityLabel("Quiz on \(story.title)")
                     .accessibilityIdentifier("home.concepts.\(story.id).quiz")
             }
-            .frame(width: Self.storyWidth)
+            .frame(width: width)
         }
         .contextMenu {
             Button(ConceptReview.title(.look), systemImage: "rectangle.stack") { start(.look) }

@@ -641,6 +641,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         // The animations kept in the library, and an article's reading view
         // read from its file: neither changes anything.
         "list_animations", "get_article_reading_view",
+        // The sets of concept cards as webs, read.
+        "get_concept_web",
         "list_slack_channels", "read_slack_channel", "read_slack_thread", "search_slack_messages",
         "get_linear_issue", "search_linear_issues", "list_linear_issues",
         "list_linear_teams", "list_linear_projects", "get_linear_project",
@@ -881,7 +883,9 @@ final class MCPToolRegistry: @unchecked Sendable {
         // retired card is never asked again.
         "update_card",
         // Replacing links, order or membership also accepts an empty list.
-        "set_card_details", "reorder_concept_cards", "save_concept_set",
+        "set_card_details", "reorder_concept_cards", "save_concept_set", "edit_concept_web",
+        // Puts the sets back as they were, over what they are now.
+        "undo_concept_web",
         // The old date or list membership is replaced when moving an item.
         "assign_sources_to_day", "create_space_list",
         // Can remove filing links or move a canvas to Trash.

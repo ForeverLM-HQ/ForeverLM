@@ -432,6 +432,8 @@ struct SpaceBrowseView: View {
     @State private var collectionToDelete: NotebookCollection?
     /// A set of concept cards whose name is being asked for.
     @State private var conceptSetNameRequest: ConceptSetNameRequest?
+    /// The web of sets shown as an outline.
+    @State private var conceptWebRequest: ConceptWebRequest?
     /// The rows chosen for the selection bar (`SpaceSelection`).
     @State private var selection = SpaceSelection()
     /// The pages whose text holds the search's words (`pageIDsMatchingText`),
@@ -580,6 +582,21 @@ struct SpaceBrowseView: View {
         .spaceListRenameAlert($renamingList)
         .notebookCollectionNamePrompt($collectionNameRequest)
         .conceptSetNamePrompt($conceptSetNameRequest)
+        .sheet(item: $conceptWebRequest) { request in
+            ConceptWebOutline(
+                web: conceptWeb(over: inPlace),
+                request: request,
+                titles: Dictionary(inPlace.map { ($0.id.lowercased(), $0.title) }, uniquingKeysWith: { first, _ in first }),
+                open: { set in
+                    conceptWebRequest = nil
+                    conceptCardID = set.cardIDs.first
+                },
+                delete: { set in
+                    deleteConceptSet(set)
+                    if set.id == request.root { conceptWebRequest = nil }
+                }
+            )
+        }
         .notebookCollectionDeleteConfirmation($collectionToDelete)
         .sheet(item: $conceptReview) { review in
             ConceptReviewSheet(review: review)
@@ -791,7 +808,11 @@ struct SpaceBrowseView: View {
     /// Which cards the arrows walk is still the scope, the sources and the
     /// search, all under the card's ⋯ with the way back to the grid.
     private func conceptViewer(_ item: SpaceItem, card: ArtifactRecord, inPlace: [SpaceItem], shown: [SpaceItem]) -> some View {
-        let listed = shown.map(\.id)
+        // The arrows keep to the card's own row of its web; a filter or a
+        // search walks every card it finds.
+        let web = conceptWeb(over: inPlace)
+        let every = shown.map(\.id)
+        let listed = listsConceptWebs ? web.walk(from: card.id, in: every) : every
         // Trash is the archive, so the card can come back: from the toast's
         // Undo, or from Trash. A team's card is not the learner's to trash.
         let canTrash = item.isOwnedHere && !vm.isActiveLibraryReadOnly
@@ -799,6 +820,8 @@ struct SpaceBrowseView: View {
             card: card,
             listed: listed,
             setPlace: conceptSetPlace(of: card.id, in: shown),
+            web: web,
+            showWeb: { conceptWebRequest = $0 },
             // A linked card Concepts does not list (a team's, seen from
             // My Library) opens as any page does.
             show: { cardID in
@@ -1025,12 +1048,38 @@ struct SpaceBrowseView: View {
         return ConceptSetStore.shared.sets
     }
 
+    /// The sets as a web over the cards Concepts holds; empty wherever sets
+    /// do not apply.
+    private func conceptWeb(over items: [SpaceItem]) -> ConceptWeb {
+        guard destination == .animations, vm.activeTeamID == nil else { return ConceptWeb([]) }
+        let sets = ConceptSetStore.shared.sets
+        return sets.isEmpty ? ConceptWeb([]) : ConceptWeb(sets, held: Set(items.map(\.id)))
+    }
+
+    /// Whether Concepts lists only the sets at the top of a web, the others
+    /// reached from the card they open under (product owner, 2026-12-25:
+    /// "maybe I should only look at sets"). A search or a filter looks for
+    /// cards, so it lists every set that holds one.
+    private var listsConceptWebs: Bool {
+        !conceptSetsInUse.isEmpty && query.isEmpty && effectiveScope == .all && effectiveNotebookFilter == .all
+    }
+
     /// `shown` (already in the sets' order, `sorted`) under each set's
     /// heading, then the cards in no set; nil while no card shown is in a
     /// set, and wherever sets do not apply.
     private func conceptSetSections(_ shown: [SpaceItem]) -> [SpaceCollectionSection]? {
         let sets = conceptSetsInUse
         guard !sets.isEmpty else { return nil }
+        if listsConceptWebs {
+            let web = ConceptWeb(sets, held: Set(shown.map(\.id)))
+            guard !web.top.isEmpty else { return nil }
+            let byKey = Dictionary(shown.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+            let top = web.top.map { set in
+                SpaceCollectionSection(collection: nil, items: set.cardIDs.compactMap { byKey[$0.lowercased()] }, conceptSet: set)
+            }
+            let loose = shown.filter { web.home(of: $0.id) == nil }
+            return loose.isEmpty ? top : top + [SpaceCollectionSection(collection: nil, items: loose)]
+        }
         let runs = ConceptSets.runs(of: shown.map(\.id), in: sets)
         guard runs.contains(where: { $0.set != nil }) else { return nil }
         let byID = Dictionary(shown.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1053,29 +1102,45 @@ struct SpaceBrowseView: View {
     @ViewBuilder
     private func conceptSetHeading(for section: SpaceCollectionSection) -> some View {
         if let set = section.conceptSet {
-            let sets = ConceptSetStore.shared.sets
+            // The web over every card there is, not the section's alone.
+            let web = ConceptWeb(ConceptSetStore.shared.sets, held: Set(vm.artifacts.lazy.filter(\.isAnimation).map(\.id)))
+            let sets = listsConceptWebs ? web.top : web.sets
+            let index = sets.firstIndex { $0.id == set.id }
+            let earlier = index.flatMap { $0 > 0 ? sets[$0 - 1].id : nil }
+            let later = index.flatMap { $0 + 1 < sets.count ? sets[$0 + 1].id : nil }
+            let deeper = listsConceptWebs ? web.deeperCount(under: set.id) : 0
             ConceptSetHeading(
                 title: set.name,
                 count: section.items.count,
+                deeper: deeper,
                 actions: ConceptSetHeading.Actions(
                     goThrough: { conceptCardID = section.items.first?.id },
+                    showWeb: deeper == 0 ? nil : { conceptWebRequest = ConceptWebRequest(root: set.id) },
                     rename: { ConceptSetStore.shared.rename(set.id, to: $0) },
-                    moveEarlier: sets.first?.id == set.id ? nil : { ConceptSetStore.shared.move(set.id, by: -1) },
-                    moveLater: sets.last?.id == set.id ? nil : { ConceptSetStore.shared.move(set.id, by: 1) },
-                    delete: {
-                        // The cards stay; the set and its order come back
-                        // with Undo.
-                        let before = ConceptSetStore.shared.sets
-                        ConceptSetStore.shared.delete(set.id)
-                        vm.showToast("Deleted the set \u{201C}\(set.name)\u{201D}", undo: {
-                            await MainActor.run { ConceptSetStore.shared.keep(before) }
-                        })
-                    }
+                    moveEarlier: moveConceptSet(set.id, toPlaceOf: earlier),
+                    moveLater: moveConceptSet(set.id, toPlaceOf: later),
+                    delete: { deleteConceptSet(set) }
                 )
             )
         } else {
-            ConceptSetHeading(title: "In no set", count: section.items.count)
+            ConceptSetHeading(title: "Not sorted yet", count: section.items.count)
         }
+    }
+
+    /// Moves a set past `other`, the one listed before or after it; nil at
+    /// that end of the list.
+    private func moveConceptSet(_ setID: String, toPlaceOf other: String?) -> (() -> Void)? {
+        guard let other else { return nil }
+        return { ConceptSetStore.shared.move(setID, toPlaceOf: other) }
+    }
+
+    /// The cards stay; the set and its order come back with Undo.
+    private func deleteConceptSet(_ set: ConceptSet) {
+        let before = ConceptSetStore.shared.sets
+        ConceptSetStore.shared.delete(set.id)
+        vm.showToast("Deleted the set \u{201C}\(set.name)\u{201D}", undo: {
+            await MainActor.run { ConceptSetStore.shared.keep(before) }
+        })
     }
 
     /// The order as it applies here: a chat keeps no date of its last turn,

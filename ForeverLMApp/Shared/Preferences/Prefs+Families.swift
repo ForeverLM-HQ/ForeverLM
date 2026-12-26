@@ -177,11 +177,16 @@ extension Prefs {
         static let conceptOrder = AccountFamily<String, Any?>(prefix: "concept.order.", coding: .any)
 
         /// `concept.set.<setID>` — a named run of concept cards in a chosen
-        /// order (`ConceptSet`), as a JSON string `{name, cards, position}`:
-        /// the cards' ids first to last, and where the set stands among the
-        /// sets. One row per set, so a set changed on one device never
+        /// order (`ConceptSet`), as a JSON string `{name, cards, position,
+        /// opens_from}`: the cards' ids first to last, where the set stands
+        /// among the sets, and the cards it opens under. One row per set, so a set changed on one device never
         /// overwrites another changed elsewhere.
         static let conceptSet = AccountFamily<String, Any?>(prefix: "concept.set.", coding: .any)
+        /// `concept.setHistory.<editID>` — the sets one change by an assistant
+        /// touched, as they were before and after it (`ConceptSetChange`), as
+        /// JSON, so the change can be taken back. The last twenty are kept on
+        /// the Mac that made them.
+        static let conceptSetHistory = DeviceFamily<String, String?>(prefix: "concept.setHistory.", reason: "undo for changes this Mac made to the sets")
         /// `site.folder.<artifactID>` — the folder on this Mac a Site was last
         /// added or updated from (Add Site from Folder…, or `save_site` with a
         /// folder), so Update from Folder can read it again without asking. A
@@ -251,6 +256,7 @@ extension Prefs {
             conceptRequest.erased,
             conceptOrder.erased,
             conceptSet.erased,
+            conceptSetHistory.erased,
             siteFolder.erased,
             movableOverlay.erased,
             screenRecordMode.erased,

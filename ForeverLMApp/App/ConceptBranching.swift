@@ -682,31 +682,16 @@ struct ConceptCardStrip: View {
 
 private struct ConceptCardThumbnail: View {
     let card: ArtifactRecord
-    /// Where the card stands in its source's cards, shown until its picture is ready.
+    /// Where the card stands in its source's cards.
     let number: Int
     let isCurrent: Bool
     let open: () -> Void
-    private let previews = ArtifactPreviewStore.shared
-
-    private var previewKey: String { ArtifactPreviewStore.cacheKey(id: card.id, updatedAt: card.updatedAt) }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
         let title = card.title.isEmpty ? ArtifactKind.animation.label : card.title
         Button(action: open) {
-            Color.primary.opacity(0.05)
-                .overlay {
-                    if let image = previews.image(for: previewKey) {
-                        Image(nsImage: image)
-                            .resizable()
-                            .scaledToFill()
-                    } else {
-                        Text("\(number)")
-                            .font(.system(size: 11, weight: .medium))
-                            .monospacedDigit()
-                            .foregroundStyle(.secondary)
-                    }
-                }
+            ConceptCardPicture(card: card, number: number)
                 .frame(width: 72, height: 45)
                 .clipShape(shape)
                 .overlay {
@@ -722,14 +707,70 @@ private struct ConceptCardThumbnail: View {
         .accessibilityLabel("Card \(number): \(title)")
         .accessibilityAddTraits(isCurrent ? .isSelected : [])
         .accessibilityIdentifier("concept.strip.\(card.id)")
-        .task(id: previewKey) {
-            // An animation's page is photographed as a site's is.
-            guard let request = ArtifactsHomePane.previewRequest(
-                kind: .site, linkedURL: card.linkedURL, linkedKind: card.linkedKind
-            ) else { return }
-            previews.request(request, for: previewKey, earlierKey: ArtifactPreviewStore.earlierKey(id: card.id))
+    }
+}
+
+/// A card's page as the picture Concepts' grid made of it, filling the frame
+/// it is given; its number until that picture is ready.
+struct ConceptCardPicture: View {
+    let card: ArtifactRecord
+    let number: Int
+    private let previews = ArtifactPreviewStore.shared
+
+    private var previewKey: String { ArtifactPreviewStore.cacheKey(id: card.id, updatedAt: card.updatedAt) }
+
+    var body: some View {
+        Color.primary.opacity(0.05)
+            .overlay {
+                if let image = previews.image(for: previewKey) {
+                    Image(nsImage: image)
+                        .resizable()
+                        .scaledToFill()
+                } else {
+                    Text("\(number)")
+                        .font(.system(size: 11, weight: .medium))
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .task(id: previewKey) {
+                // An animation's page is photographed as a site's is.
+                guard let request = ArtifactsHomePane.previewRequest(
+                    kind: .site, linkedURL: card.linkedURL, linkedKind: card.linkedKind
+                ) else { return }
+                previews.request(request, for: previewKey, earlierKey: ArtifactPreviewStore.earlierKey(id: card.id))
+            }
+            .onDisappear { previews.withdraw(previewKey) }
+    }
+}
+
+/// The rows over an open card of a web (`ConceptWebRows`), with the pictures
+/// Concepts' grid made.
+struct ConceptWebCardRows: View {
+    @Environment(StudioViewModel.self) private var vm
+    let strips: [ConceptWeb.Strip]
+    let maxHeight: CGFloat
+    var showWeb: (() -> Void)?
+    let open: (String, ConceptWeb.Strip) -> Void
+
+    var body: some View {
+        if !strips.isEmpty {
+            let cards = Dictionary(
+                vm.artifacts.lazy.filter(\.isAnimation).map { ($0.id.lowercased(), $0) },
+                uniquingKeysWith: { first, _ in first }
+            )
+            ConceptWebRows(
+                strips: strips,
+                maxHeight: maxHeight,
+                titles: cards.compactMapValues { $0.title.isEmpty ? nil : $0.title },
+                showWeb: showWeb,
+                // The record's own id, whatever the case the set names it in.
+                open: { id, strip in open(cards[id.lowercased()]?.id ?? id, strip) }
+            ) { id, number in
+                if let card = cards[id.lowercased()] { ConceptCardPicture(card: card, number: number) }
+            }
+            .overlay(alignment: .bottom) { Divider().opacity(0.6) }
         }
-        .onDisappear { previews.withdraw(previewKey) }
     }
 }
 
@@ -809,7 +850,8 @@ extension View {
 
 /// Concepts with one card on screen instead of the grid, and nothing else:
 /// the card's own page takes the whole pane, as a page does in Codex, with no
-/// head, no filters and no title over it (product owner, 2026-12-21: "i want
+/// head, no filters and no title over it but, for a card in a web, the rows of
+/// cards that lead to it and on from it (product owner, 2026-12-21: "i want
 /// more full screen like experience; and fewer buttons or the buttons kind of
 /// hidden away somewhere", then "see how the codex app would do it"). At rest
 /// the only chrome is where the card stands, small, at the pane's foot; under
@@ -829,6 +871,10 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     /// Where the card stands in its set, with the set's name, while the list
     /// is under the sets' headings: shown in place of its number in the list.
     var setPlace: ConceptPlace?
+    /// The sets as a web: the rows of cards over the page.
+    var web = ConceptWeb([])
+    /// Shows the whole web the card is in.
+    var showWeb: ((ConceptWebRequest) -> Void)?
     /// Puts another card on screen.
     let show: (String) -> Void
     /// Moves the card to Trash and shows the one after it; nil for a card
@@ -839,6 +885,8 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     /// Which cards are walked, and the way back to all of them: ⋯'s first rows.
     @ViewBuilder let listMenu: () -> ListMenu
     @State private var bridge = LinkedDocBridge()
+    /// The cards gone deeper from, the last one last (`ConceptWeb.back`).
+    @State private var trail: [String] = []
     /// The pointer is over the foot of the pane, or over the controls.
     @State private var pointerIsNearFoot = false
     @State private var pointerIsOnControls = false
@@ -850,6 +898,45 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     private var isRevealed: Bool { pointerIsNearFoot || pointerIsOnControls }
 
     var body: some View {
+        GeometryReader { geometry in
+            VStack(spacing: 0) {
+                webRows(maxHeight: geometry.size.height * ConceptWebRowMetrics.share)
+                page
+            }
+        }
+        // While loops are being drawn the keys stay with the card, so a
+        // stray one does not leave it and lose them.
+        .background {
+            ConceptStepKeys(isEnabled: !bridge.isCircling, trash: trash) { step($0) }
+        }
+        .onChange(of: card.id) { _, _ in
+            bridge.isCircling = false
+            bridge.isPickingElement = false
+            bridge.conceptNeighbours = []
+            bridge.linkedSourceIDs = []
+        }
+    }
+
+    /// The top row, a row for each step down to the card, and a row for each
+    /// set under it (product owner, 2026-12-26, of the row at the top of the
+    /// magnet walkthrough: "i am looking for this at the top").
+    private func webRows(maxHeight: CGFloat) -> some View {
+        let home = web.home(of: card.id)
+        var outline: (() -> Void)?
+        if let home, let root = web.root(of: home.id), web.outline(of: root.id).count > 1, let showWeb {
+            outline = { showWeb(ConceptWebRequest(root: root.id, current: home.id)) }
+        }
+        return ConceptWebCardRows(
+            strips: web.strips(of: card.id, trail: trail),
+            maxHeight: maxHeight,
+            showWeb: outline
+        ) { cardID, strip in
+            trail = strip.openers
+            show(cardID)
+        }
+    }
+
+    private var page: some View {
         GeometryReader { geometry in
             LinkedDocView(artifact: card, bridge: bridge, openConceptCard: show, showsConceptStrips: false)
                 .id(card.id)
@@ -870,17 +957,6 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
                     }
                     if isNear != pointerIsNearFoot { pointerIsNearFoot = isNear }
                 }
-        }
-        // While loops are being drawn the keys stay with the card, so a
-        // stray one does not leave it and lose them.
-        .background {
-            ConceptStepKeys(isEnabled: !bridge.isCircling, trash: trash) { step($0) }
-        }
-        .onChange(of: card.id) { _, _ in
-            bridge.isCircling = false
-            bridge.isPickingElement = false
-            bridge.conceptNeighbours = []
-            bridge.linkedSourceIDs = []
         }
     }
 
@@ -1746,6 +1822,39 @@ final class ConceptSetStore {
         reload()
     }
 
+    /// Keeps `changed` as an assistant's change, which `undo` can take back.
+    /// Nil when nothing changed.
+    func keep(_ changed: [ConceptSet], summary: String) -> ConceptSetChange? {
+        reload()
+        let before = sets
+        keep(changed)
+        guard let change = ConceptSetChange.between(before, sets, summary: summary) else { return nil }
+        if let data = try? JSONEncoder().encode(change) {
+            Preferences.set(String(decoding: data, as: UTF8.self), for: Prefs.Families.conceptSetHistory.key(change.id))
+        }
+        for old in Self.changes().dropFirst(ConceptSetChange.kept) {
+            Preferences.reset(Prefs.Families.conceptSetHistory.key(old.id))
+        }
+        return change
+    }
+
+    /// The changes assistants made on this Mac, the newest first.
+    nonisolated static func changes() -> [ConceptSetChange] {
+        Prefs.Families.conceptSetHistory.rows().values
+            .compactMap { value in value.flatMap { try? JSONDecoder().decode(ConceptSetChange.self, from: Data($0.utf8)) } }
+            .sorted { $0.at != $1.at ? $0.at > $1.at : $0.id > $1.id }
+    }
+
+    /// Takes `change` back. False, and nothing done, when a set it touched
+    /// was changed again since.
+    func undo(_ change: ConceptSetChange) -> Bool {
+        reload()
+        guard let back = change.undone(in: sets) else { return false }
+        keep(back)
+        Preferences.reset(Prefs.Families.conceptSetHistory.key(change.id))
+        return true
+    }
+
     /// A new set, after every other, holding `cardIDs` (which leave the set
     /// they were in). Nil for a name with nothing in it, and for no cards.
     @discardableResult
@@ -1785,11 +1894,25 @@ final class ConceptSetStore {
         keep(ConceptSets.removing(cardIDs, from: sets))
     }
 
-    /// Moves a set one place earlier (-1) or later (1) among the sets.
-    func move(_ setID: String, by step: Int) {
+    /// Moves a set to where `other` stands among the sets, which makes room
+    /// for it: Move Earlier and Move Later pass the set listed next to it, not
+    /// the one stored next to it, which may open under a card out of sight.
+    func move(_ setID: String, toPlaceOf other: String) {
         reload()
-        guard let index = sets.firstIndex(where: { $0.id == setID }) else { return }
-        keep(ConceptSets.placing(setID, at: index + step, in: sets))
+        guard let index = sets.firstIndex(where: { $0.id == other }) else { return }
+        keep(ConceptSets.placing(setID, at: index, in: sets))
+    }
+
+    /// Opens the set from a card, or no longer does.
+    func setOpens(_ setID: String, from cardID: String, _ opens: Bool) {
+        reload()
+        keep(sets.map { set in
+            guard set.id == setID else { return set }
+            var changed = set
+            changed.opensFrom.removeAll { $0.lowercased() == cardID.lowercased() }
+            if opens { changed.opensFrom.append(cardID) }
+            return changed
+        })
     }
 }
 
@@ -1802,6 +1925,8 @@ final class ConceptSetStore {
 struct ConceptSetHeading: View {
     struct Actions {
         let goThrough: () -> Void
+        /// Shows every set under this one; nil for a set with none.
+        let showWeb: (() -> Void)?
         /// Keeps the name typed over the heading.
         let rename: (String) -> Void
         /// Nil for the first set.
@@ -1813,6 +1938,8 @@ struct ConceptSetHeading: View {
 
     let title: String
     let count: Int
+    /// How many cards are in the sets that open under this one's cards.
+    var deeper = 0
     var actions: Actions?
     @State private var isHovering = false
     @State private var isHoveringName = false
@@ -1826,7 +1953,7 @@ struct ConceptSetHeading: View {
                 nameField
             } else {
                 name
-                Text("\(count)")
+                Text(deeper == 0 ? "\(count)" : "\(count), \(deeper) deeper")
                     .zoomedSystemFont(size: 12)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
@@ -1862,7 +1989,7 @@ struct ConceptSetHeading: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isHeader)
-        .accessibilityLabel("\(title), \(count)")
+        .accessibilityLabel(deeper == 0 ? "\(title), \(count)" : "\(title), \(count), \(deeper) deeper")
         .accessibilityIdentifier("space.concepts.setHeading")
     }
 
@@ -1936,6 +2063,9 @@ struct ConceptSetHeading: View {
     @ViewBuilder
     private func menuItems(_ actions: Actions) -> some View {
         Button("Go Through One by One", systemImage: "rectangle", action: actions.goThrough)
+        if let showWeb = actions.showWeb {
+            Button("Show All Sets in This Web", systemImage: "list.bullet.indent", action: showWeb)
+        }
         Divider()
         Button("Rename", systemImage: "pencil") { beginRename() }
         if let moveEarlier = actions.moveEarlier {
@@ -1975,11 +2105,108 @@ struct ConceptSetMenuItems: View {
             if !sets.isEmpty { Divider() }
             Button("New Set\u{2026}", systemImage: "plus", action: newSet)
         }
+        // The sets that open under one card: a tick on each that does.
+        if cardIDs.count == 1, let cardID = cardIDs.first {
+            let others = sets.filter { !homes.contains($0.id) }
+            if !homes.isEmpty, !others.isEmpty {
+                Menu("Sets Under This Card", systemImage: "arrow.turn.down.right") {
+                    ForEach(others) { set in
+                        Toggle(set.name, isOn: Binding(
+                            get: { set.opensFrom.contains { $0.lowercased() == cardID.lowercased() } },
+                            set: { store.setOpens(set.id, from: cardID, $0) }
+                        ))
+                    }
+                }
+            }
+        }
         if !homes.isEmpty {
             Button("Remove from Set", systemImage: "rectangle.stack.badge.minus") {
                 store.remove(cardIDs)
             }
         }
+    }
+}
+
+/// The web an outline is asked for, by the set it starts at.
+struct ConceptWebRequest: Identifiable, Equatable {
+    let root: String
+    /// The set on screen, ticked.
+    var current: String?
+    var id: String { root }
+}
+
+/// A whole web from its top set down, one row a set, each under the card it
+/// opens from: the way around a web of hundreds of cards. A click goes through
+/// that set; its menu renames it or deletes it, the cards staying.
+struct ConceptWebOutline: View {
+    let web: ConceptWeb
+    let request: ConceptWebRequest
+    /// Every card's title, by its id in lower case.
+    let titles: [String: String]
+    let open: (ConceptSet) -> Void
+    let delete: (ConceptSet) -> Void
+    @Environment(\.dismiss) private var dismiss
+    @State private var renaming: ConceptSet?
+    @State private var draft = ""
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(web.set(request.root)?.name ?? "")
+                .zoomedSystemFont(size: 15, weight: .semibold)
+                .lineLimit(2)
+                .padding(16)
+            List(web.outline(of: request.root)) { row in
+                Button { open(row.set) } label: {
+                    HStack(spacing: 8) {
+                        Text(row.set.name)
+                            .zoomedSystemFont(size: 13, weight: row.level == 0 ? .semibold : .regular)
+                            .lineLimit(1)
+                        Text(detail(of: row))
+                            .zoomedSystemFont(size: 12)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        if row.set.id == request.current {
+                            Image(systemName: "checkmark")
+                                .foregroundStyle(.tint)
+                                .accessibilityLabel("On screen")
+                        }
+                    }
+                    // Past a few levels the indent would leave no room for the names.
+                    .padding(.leading, CGFloat(min(row.level, 8)) * 18)
+                    .frame(minHeight: 28)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .contextMenu {
+                    Button("Rename\u{2026}", systemImage: "pencil") {
+                        draft = row.set.name
+                        renaming = row.set
+                    }
+                    Divider()
+                    Button("Delete Set", systemImage: "trash", role: .destructive) { delete(row.set) }
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(16)
+        }
+        .frame(width: 560, height: 520)
+        .alert("Rename Set", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { set in
+            TextField("Name", text: $draft)
+            Button("Cancel", role: .cancel) {}
+            Button("Rename") { ConceptSetStore.shared.rename(set.id, to: draft) }
+        }
+        .accessibilityIdentifier("space.concepts.web.outlineSheet")
+    }
+
+    private func detail(of row: ConceptWeb.Row) -> String {
+        let count = row.set.cardIDs.count == 1 ? "1 card" : "\(row.set.cardIDs.count) cards"
+        guard let from = row.from, let title = titles[from.lowercased()] else { return count }
+        return "\(count), under \u{201C}\(title)\u{201D}"
     }
 }
 

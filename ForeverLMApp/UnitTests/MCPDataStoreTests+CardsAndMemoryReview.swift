@@ -514,7 +514,7 @@ extension MCPDataStoreTests {
         #expect(MCPToolRegistry.annotations(for: "record_card_result")["readOnlyHint"] as? Bool == false)
         #expect(MCPToolRegistry.annotations(for: "record_card_result")["destructiveHint"] as? Bool == false)
         #expect(MCPToolRegistry.annotations(for: "update_card")["destructiveHint"] as? Bool == true)
-        for name in ["set_card_details", "save_concept_set", "reorder_concept_cards", "save_animation"] {
+        for name in ["set_card_details", "save_concept_set", "edit_concept_web", "undo_concept_web", "reorder_concept_cards", "save_animation"] {
             #expect(names.contains(name))
             #expect(MCPToolRegistry.annotations(for: name)["destructiveHint"] as? Bool == true)
         }

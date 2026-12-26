@@ -361,6 +361,188 @@ struct ConceptOrderTests {
         #expect(ConceptSets.nextPosition(in: []) == 1)
     }
 
+    // MARK: Webs
+
+    /// Top row a1 a2 a3; a2 opens Deep (b1 b2) and Side (c1); b2 opens Deepest (d1).
+    private var web: [ConceptSet] {
+        [
+            ConceptSet(id: "top", name: "Top", cardIDs: ["a1", "a2", "a3"], position: 1),
+            ConceptSet(id: "deep", name: "Deep", cardIDs: ["b1", "b2"], position: 2, opensFrom: ["A2"]),
+            ConceptSet(id: "side", name: "Side", cardIDs: ["c1"], position: 3, opensFrom: ["a2"]),
+            ConceptSet(id: "deepest", name: "Deepest", cardIDs: ["d1"], position: 4, opensFrom: ["b2", "c1"]),
+        ]
+    }
+
+    @Test("What a set opens from is stored with it, and a set without it is stored as before")
+    func opensFromIsStored() throws {
+        let deep = web[1]
+        #expect(ConceptSets.set(id: "deep", storedValue: ConceptSets.storedValue(deep)) == deep)
+        #expect(try #require(ConceptSets.storedValue(web[0])).contains("opens_from") == false)
+    }
+
+    @Test("Only the sets no card opens stand at the top, and each card knows what it opens and where to go back to")
+    func webFromSets() {
+        let web = ConceptWeb(web)
+        #expect(web.top.map(\.id) == ["top"])
+        #expect(web.opened(from: "a2").map(\.id) == ["deep", "side"])
+        #expect(web.opened(from: "a1").isEmpty)
+        #expect(web.root(of: "deepest")?.id == "top")
+        #expect(web.countText(of: self.web[0]) == "3 cards, 4 deeper")
+        #expect(web.countText(of: self.web[2]) == "1 card, 1 deeper")
+        // Back is the card come from while it opens this set, else the first that does.
+        #expect(web.back(from: "d1", trail: ["a2", "c1"]) == "c1")
+        #expect(web.back(from: "d1", trail: ["a1"]) == "b2")
+        #expect(web.back(from: "a1", trail: ["b2"]) == nil)
+        // A set opened from two cards is listed under both, with what is under it once.
+        let rows = web.outline(of: "top")
+        #expect(rows.map(\.set.id) == ["top", "deep", "deepest", "side", "deepest"])
+        #expect(rows.map(\.level) == [0, 1, 2, 1, 2])
+        #expect(rows.map(\.isRepeat) == [false, false, false, false, true])
+        #expect(Set(rows.map(\.id)).count == rows.count)
+    }
+
+    @Test("Over an open card are the rows down to it from the top, then a row for each set under it")
+    func rowsOverAnOpenCard() {
+        let web = ConceptWeb(web)
+        // At the top: its own row, then both sets under the card, neither with a card chosen.
+        let top = web.strips(of: "a2")
+        #expect(top.map(\.set.id) == ["top", "deep", "side"])
+        #expect(top.map(\.place) == [.current, .below, .below])
+        #expect(top.map(\.cardID) == ["a2", nil, nil] as [String?])
+        #expect(top.map(\.openers) == [[], ["a2"], ["a2"]])
+        // The cards more opens under are marked.
+        #expect(top.map(\.leads) == [["a2"], ["b2"], ["c1"]])
+        // A card with nothing under it has its own row alone.
+        #expect(web.strips(of: "A1").map(\.set.id) == ["top"])
+        // One of a lower row opened: the other set beside it folds away, and its own opens below.
+        let deep = web.strips(of: "b2", trail: top[1].openers)
+        #expect(deep.map(\.set.id) == ["top", "deep", "deepest"])
+        #expect(deep.map(\.place) == [.path, .current, .below])
+        #expect(deep.map(\.cardID) == ["a2", "b2", nil] as [String?])
+        // The way down is the one taken, else the first there is.
+        #expect(web.strips(of: "d1", trail: ["a2", "c1"]).map(\.set.id) == ["top", "side", "deepest"])
+        #expect(web.strips(of: "d1").map(\.set.id) == ["top", "deep", "deepest"])
+        #expect(web.strips(of: "d1").map(\.openers) == [[], ["a2"], ["a2", "b2"]])
+        // Back up from any row: its own trail is what is above it.
+        #expect(web.strips(of: "a3", trail: deep[0].openers).map(\.set.id) == ["top"])
+        #expect(web.strips(of: "loose").isEmpty)
+    }
+
+    @Test("Rows end on a ring of sets, go as deep as the sets do, and leave a card alone with nothing to go to")
+    func rowsOnARingAndFarDown() {
+        let ring = ConceptWeb([
+            ConceptSet(id: "x", name: "X", cardIDs: ["x1"], position: 1, opensFrom: ["y1"]),
+            ConceptSet(id: "y", name: "Y", cardIDs: ["y1"], position: 2, opensFrom: ["x1"]),
+        ])
+        #expect(ring.strips(of: "y1").map(\.set.id) == ["x", "y", "x"])
+        let round = ring.strips(of: "x1", trail: ["x1", "y1"])
+        #expect(round.map(\.set.id) == ["x", "y", "x", "y"])
+        #expect(Set(round.map(\.id)).count == round.count)
+        let far = ConceptWeb((0..<60).map { (level: Int) -> ConceptSet in
+            ConceptSet(id: "s\(level)", name: "S\(level)", cardIDs: ["k\(level)"], position: Double(level + 1),
+                       opensFrom: level == 0 ? [] : ["k\(level - 1)"])
+        })
+        #expect(far.strips(of: "k59").count == 60)
+        #expect(far.strips(of: "k59").last?.openers.count == 59)
+        #expect(ConceptWeb([ConceptSet(id: "one", name: "One", cardIDs: ["o1"], position: 1)]).strips(of: "o1").isEmpty)
+    }
+
+    @Test("The arrows stay in a deeper set, and at the top pass the deeper cards over")
+    func walkStaysInItsRow() {
+        let web = ConceptWeb(web)
+        let listed = ["a1", "a2", "a3", "b1", "b2", "c1", "d1", "loose"]
+        #expect(web.walk(from: "b1", in: listed) == ["b1", "b2"])
+        #expect(web.walk(from: "a1", in: listed) == ["a1", "a2", "a3", "loose"])
+        #expect(web.walk(from: "loose", in: listed) == ["a1", "a2", "a3", "loose"])
+    }
+
+    @Test("No set is ever lost: one whose card is gone is at the top, and a ring of sets shows its first")
+    func everySetIsReachable() {
+        let withoutA2 = ConceptWeb(web, held: ["a1", "a3", "b1", "b2", "c1", "d1"])
+        #expect(withoutA2.top.map(\.id) == ["top", "deep", "side"])
+        let ring = ConceptWeb([
+            ConceptSet(id: "x", name: "X", cardIDs: ["x1"], position: 1, opensFrom: ["y1"]),
+            ConceptSet(id: "y", name: "Y", cardIDs: ["y1"], position: 2, opensFrom: ["x1", "y1"]),
+        ])
+        #expect(ring.top.map(\.id) == ["x"])
+        #expect(ring.outline(of: "x").map(\.set.id) == ["x", "y", "x"])
+        #expect(ring.root(of: "y")?.id == "x")
+        #expect(ConceptWeb([]).top.isEmpty)
+    }
+
+    @Test("A book's web, three hundred cards deep in one line, is read whole")
+    func bookSizedWeb() {
+        let sets = (0..<300).map { n in
+            ConceptSet(id: "s\(n)", name: "Set \(n)", cardIDs: ["c\(n)", "e\(n)"], position: Double(n), opensFrom: n == 0 ? [] : ["c\(n - 1)"])
+        }
+        let web = ConceptWeb(sets)
+        #expect(web.top.count == 1)
+        #expect(web.outline(of: "s0").last?.level == 299)
+        #expect(web.countText(of: sets[0]) == "2 cards, 598 deeper")
+        #expect(web.root(of: "s299")?.id == "s0")
+    }
+
+    private func edited(_ changes: [[String: Any]]) throws -> ConceptWebEdit.Outcome {
+        let known: Set<String> = ["a1", "a2", "a3", "b1", "b2", "c1", "d1", "new"]
+        return try ConceptWebEdit.applying(changes, to: web) { known.contains($0.lowercased()) ? $0.lowercased() : nil }
+    }
+
+    @Test("Several changes to a web are made in one go, a new set named by a later one")
+    func webEdits() throws {
+        let outcome = try edited([
+            ["action": "create_set", "as": "spin", "name": "Spin", "cards": ["new", "c1"], "opens_from": ["a3"]],
+            ["action": "move_cards", "cards": ["b1"], "set": "spin", "after_card": "new"],
+            ["action": "change_set", "set": "Deep", "name": "Deeper", "opens_from": ["a1"], "before": "top"],
+            ["action": "remove_cards", "cards": ["a3"]],
+        ])
+        let spin = try #require(outcome.made["spin"])
+        let byID = Dictionary(uniqueKeysWithValues: outcome.sets.map { ($0.id, $0) })
+        #expect(byID[spin]?.cardIDs == ["new", "b1", "c1"])
+        #expect(byID["deep"]?.name == "Deeper")
+        #expect(byID["deep"]?.cardIDs == ["b2"])
+        #expect(byID["deep"]?.opensFrom == ["a1"])
+        #expect(byID["top"]?.cardIDs == ["a1", "a2"])
+        #expect(ConceptSets.inOrder(outcome.sets).first?.id == "deep")
+        #expect(outcome.emptied.map(\.id) == ["side"], "a set left with no card is not kept")
+        #expect(outcome.log.count == 4)
+    }
+
+    @Test("A change that can not be made is refused with its number, and none is made")
+    func webEditsRefused() {
+        for (changes, word) in [
+            ([["action": "move_cards", "cards": ["zz"], "set": "top"]], "zz"),
+            ([["action": "delete_set", "set": "nowhere"]], "nowhere"),
+            ([["action": "change_set", "set": "deep", "opens_from": ["b1"]]], "own cards"),
+            ([["action": "change_set", "set": "deep", "position": 2]], "position"),
+            ([["action": "rewrite"]], "action must be"),
+            ([], "empty"),
+        ] as [([[String: Any]], String)] {
+            do {
+                _ = try edited(changes)
+                Issue.record("not refused: \(word)")
+            } catch let refusal as ConceptWebEdit.Refusal {
+                #expect(refusal.message.contains(word))
+            } catch { Issue.record(error) }
+        }
+    }
+
+    @Test("A change is taken back whole, unless a set it touched was changed since")
+    func webEditUndone() throws {
+        let after = try edited([
+            ["action": "delete_set", "set": "side"],
+            ["action": "create_set", "name": "Spin", "cards": ["new"]],
+        ]).sets
+        let change = try #require(ConceptSetChange.between(web, after, summary: "Tidied"))
+        let read = try JSONDecoder().decode(ConceptSetChange.self, from: JSONEncoder().encode(change))
+        #expect(read.undone(in: after) == web)
+        // Another set changed since does not stand in the way; a touched one does.
+        var renamed = after
+        renamed[0].name = "Renamed"
+        #expect(read.undone(in: renamed)?.first { $0.id == "top" }?.name == "Renamed")
+        #expect(read.undone(in: after.filter { $0.name != "Spin" }) == nil)
+        #expect(ConceptSetChange.between(web, web, summary: "Nothing") == nil)
+    }
+
     @Test("Stepping through the listed cards stops at the ends, and a card the list dropped steps to the first")
     func steppingThroughTheListedCards() {
         let listed = ["a", "b", "c"]

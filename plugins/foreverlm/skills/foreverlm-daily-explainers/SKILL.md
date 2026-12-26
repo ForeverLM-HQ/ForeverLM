@@ -29,7 +29,8 @@ back to the next run, which keeps the learner's taste up to date.
    `save_animation`, passing their words as `change_note` (a change to the order of a source's
    cards is `reorder_concept_cards`; grouping cards, or putting cards from several sources in the
    order to learn them in, is `save_concept_set`, one set per theme, never a Page of links to
-   cards), then call `finish_concept_request` with
+   cards; putting a set under a card, or several such changes at once, is `edit_concept_web`,
+   after `get_concept_web`), then call `finish_concept_request` with
    the `request_id` and a sentence on what you changed. A request you cannot make stays waiting;
    say why when you finish.
 3. Read `taste` and `feedback` before drawing anything. The taste is what the learner said they

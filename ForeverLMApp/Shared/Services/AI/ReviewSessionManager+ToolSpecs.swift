@@ -100,6 +100,12 @@ extension ReviewSessionManager {
         "save_animation",
         "list_animations",
         "delete_animation",
+        // "Put this card under that one" is said in any chat (product owner,
+        // 2026-12-25: "I should be able to easily tell AI what to change
+        // about the whole web of cards").
+        "get_concept_web",
+        "edit_concept_web",
+        "undo_concept_web",
         // "Walk me through this paper" in the chat about the paper: the steps
         // the Reader's Walk Through panel follows beside the PDF, written by
         // the app or authored by the chat itself (walkthrough-design.md).

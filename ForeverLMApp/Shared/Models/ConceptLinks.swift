@@ -398,6 +398,13 @@ struct ConceptSet: Equatable, Identifiable, Sendable {
     var cardIDs: [String]
     /// Where the set stands among the sets, the lowest first.
     var position: Double
+    /// The cards this set opens from, each in some other set: under such a
+    /// card the set is a deeper run the learner can go into and come back
+    /// from (product owner, 2026-12-25: "a row at the top of sequential cards,
+    /// then under each card there can be one or more sequences of cards that
+    /// explain concepts", with no limit on how many or how deep). Empty for a
+    /// set that stands at the top. `ConceptWeb` reads the whole of it.
+    var opensFrom: [String] = []
 }
 
 enum ConceptSets {
@@ -413,9 +420,11 @@ enum ConceptSets {
         name.split(whereSeparator: \.isNewline).joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// A set as its Setting holds it: `{"name", "cards", "position"}`.
+    /// A set as its Setting holds it: `{"name", "cards", "position"}`, with
+    /// `"opens_from"` for a set that opens from cards.
     static func storedValue(_ set: ConceptSet) -> String? {
-        let object: [String: Any] = ["name": set.name, "cards": set.cardIDs, "position": set.position]
+        var object: [String: Any] = ["name": set.name, "cards": set.cardIDs, "position": set.position]
+        if !set.opensFrom.isEmpty { object["opens_from"] = set.opensFrom }
         return (try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys, .withoutEscapingSlashes]))
             .map { String(decoding: $0, as: UTF8.self) }
     }
@@ -427,12 +436,15 @@ enum ConceptSets {
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         let name = cleanName(object["name"] as? String ?? "")
         guard !name.isEmpty else { return nil }
-        let cards = (object["cards"] as? [String] ?? [])
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
+        func ids(_ field: String) -> [String] {
+            (object[field] as? [String] ?? [])
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+        }
         return ConceptSet(
-            id: key(for: id), name: name, cardIDs: cards,
-            position: (object["position"] as? NSNumber)?.doubleValue ?? 0
+            id: key(for: id), name: name, cardIDs: ids("cards"),
+            position: (object["position"] as? NSNumber)?.doubleValue ?? 0,
+            opensFrom: ids("opens_from")
         )
     }
 
@@ -564,6 +576,410 @@ enum ConceptSets {
     /// The position a set made now takes: after every other.
     static func nextPosition(in sets: [ConceptSet]) -> Double {
         (sets.map(\.position).max() ?? 0) + 1
+    }
+}
+
+// MARK: - Webs: sets that open from cards
+
+/// The sets as a web: which stand at the top, and which open from a card,
+/// under it, as deep as they go. It is worked out from the sets each time and
+/// never stored, so it can not disagree with them.
+///
+/// Every set with a card is somewhere in it. A set whose cards to open from
+/// are gone, or are in no set, stands at the top again, and so does the first
+/// of a ring of sets that only open from each other. A set may open from
+/// several cards, in one web or in many. A book is hundreds of cards here, so
+/// each question is answered from an index made once.
+struct ConceptWeb: Sendable {
+    /// Every set with a card to show, in the sets' order.
+    let sets: [ConceptSet]
+    /// The sets Concepts lists: those that open from no card in another set.
+    let top: [ConceptSet]
+    private let byID: [String: ConceptSet]
+    /// The set each card is in, by the card's id in lower case.
+    private let homes: [String: String]
+    /// The sets each card opens, in the sets' order, by the card's id in lower case.
+    private let opened: [String: [String]]
+    /// The card each set below the top is first reached from.
+    private let reachedFrom: [String: String]
+
+    /// `held` is the cards there are to show; nil takes every card a set
+    /// names. A card not held is passed over.
+    init(_ all: [ConceptSet], held: Set<String>? = nil) {
+        let present = held.map { Set($0.map { $0.lowercased() }) }
+        let sets = ConceptSets.oneHomeEach(ConceptSets.inOrder(all)).compactMap { set -> ConceptSet? in
+            var kept = set
+            if let present { kept.cardIDs = set.cardIDs.filter { present.contains($0.lowercased()) } }
+            return kept.cardIDs.isEmpty ? nil : kept
+        }
+        var homes: [String: String] = [:]
+        for set in sets { for card in set.cardIDs { homes[card.lowercased()] = set.id } }
+        var opened: [String: [String]] = [:]
+        var hasOpener = Set<String>()
+        for set in sets {
+            var named = Set<String>()
+            for card in set.opensFrom {
+                let key = card.lowercased()
+                guard let home = homes[key], home != set.id, named.insert(key).inserted else { continue }
+                opened[key, default: []].append(set.id)
+                hasOpener.insert(set.id)
+            }
+        }
+        let byID = Dictionary(sets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        // Down from the sets nothing opens; then, for each set still not
+        // reached (a ring), from the first of them.
+        var top = Set<String>()
+        var reached = Set<String>()
+        var reachedFrom: [String: String] = [:]
+        func descend(from start: String) {
+            top.insert(start)
+            reached.insert(start)
+            var waiting = [start]
+            var next = 0
+            while next < waiting.count {
+                for card in byID[waiting[next]]?.cardIDs ?? [] {
+                    for id in opened[card.lowercased()] ?? [] where reached.insert(id).inserted {
+                        reachedFrom[id] = card
+                        waiting.append(id)
+                    }
+                }
+                next += 1
+            }
+        }
+        for set in sets where !hasOpener.contains(set.id) { descend(from: set.id) }
+        for set in sets where !reached.contains(set.id) { descend(from: set.id) }
+        self.sets = sets
+        self.top = sets.filter { top.contains($0.id) }
+        self.byID = byID
+        self.homes = homes
+        self.opened = opened
+        self.reachedFrom = reachedFrom
+    }
+
+    func set(_ id: String) -> ConceptSet? { byID[ConceptSets.key(for: id)] }
+
+    /// The set a card is in.
+    func home(of cardID: String) -> ConceptSet? { homes[cardID.lowercased()].flatMap { byID[$0] } }
+
+    /// The sets that open under a card, in order.
+    func opened(from cardID: String) -> [ConceptSet] {
+        (opened[cardID.lowercased()] ?? []).compactMap { byID[$0] }
+    }
+
+    /// The card a set is gone back to when it was not come to from one: the
+    /// first that opens it on the way down from the top. Nil at the top.
+    func opener(of setID: String) -> String? { reachedFrom[ConceptSets.key(for: setID)] }
+
+    /// The card to go back to from `cardID`. `trail` is the cards the learner
+    /// went deeper from, the last one last; one that does not open the set
+    /// now shown is stale and passed over.
+    func back(from cardID: String, trail: [String] = []) -> String? {
+        guard let home = home(of: cardID) else { return nil }
+        if let last = trail.last, opened(from: last).contains(where: { $0.id == home.id }) { return last }
+        return opener(of: home.id)
+    }
+
+    /// One row of cards over an open card (`strips`).
+    struct Strip: Equatable, Identifiable, Sendable {
+        enum Place: Equatable, Sendable {
+            /// A row above the open card's, on the way down to it.
+            case path
+            /// The row the open card is in.
+            case current
+            /// A set that opens under the open card.
+            case below
+        }
+
+        /// Unique among the rows: on a path round a ring, a set has a row each time.
+        let id: String
+        let set: ConceptSet
+        let place: Place
+        /// The row's card that is open or was gone deeper from; nil for a row below.
+        let cardID: String?
+        /// The cards gone deeper from to reach this row, the last one last: the trail once one
+        /// of its cards is opened.
+        let openers: [String]
+        /// The row's cards with sets under them, in lower case.
+        let leads: Set<String>
+    }
+
+    /// The rows over an open card (product owner, 2026-12-26: "there should be new rows that can
+    /// basically expand with the sequences that are downstream of this page; and there can be
+    /// arbitrarily many recursively"): one for each set on the way down to it from the top, its
+    /// own among them, then one for each set that opens under it. `trail` is as for `back`. None
+    /// for a card in no set, or alone in a set with nothing over or under it.
+    func strips(of cardID: String, trail: [String] = []) -> [Strip] {
+        guard let home = home(of: cardID) else { return [] }
+        var path = [(set: home, card: cardID)]
+        var trail = trail
+        while let from = back(from: path[path.count - 1].card, trail: trail), let above = self.home(of: from) {
+            if trail.last == from { trail.removeLast() } else { trail = [] }
+            path.append((above, from))
+        }
+        path.reverse()
+        var strips: [Strip] = []
+        var openers: [String] = []
+        func add(_ set: ConceptSet, _ place: Strip.Place, _ card: String?) {
+            strips.append(Strip(
+                id: "\(openers.count):\(set.id)", set: set, place: place, cardID: card, openers: openers,
+                leads: Set(set.cardIDs.map { $0.lowercased() }.filter { opened[$0] != nil })
+            ))
+        }
+        for (index, step) in path.enumerated() {
+            add(step.set, index == path.count - 1 ? .current : .path, step.card)
+            openers.append(step.card)
+        }
+        for set in opened(from: cardID) { add(set, .below, nil) }
+        return strips.count == 1 && home.cardIDs.count == 1 ? [] : strips
+    }
+
+    /// The top set a set is under, itself for one at the top.
+    func root(of setID: String) -> ConceptSet? {
+        var current = ConceptSets.key(for: setID)
+        while let card = reachedFrom[current], let above = homes[card.lowercased()] { current = above }
+        return byID[current]
+    }
+
+    /// One line of a web read from the top down.
+    struct Row: Equatable, Identifiable, Sendable {
+        /// Unique in the outline: a set that opens from two cards has two rows.
+        let id: String
+        let set: ConceptSet
+        /// 0 for the set the outline starts at.
+        let level: Int
+        /// The card it opens from here; nil for the set the outline starts at.
+        let from: String?
+        /// The set has a row above with what is under it: this one only points there.
+        let isRepeat: Bool
+    }
+
+    /// A set and every set under it, each after the card it opens from, in the
+    /// order they are read.
+    func outline(of setID: String) -> [Row] {
+        guard let start = set(setID) else { return [] }
+        var rows: [Row] = []
+        var seen = Set<String>()
+        var waiting: [(set: ConceptSet, level: Int, from: String?)] = [(start, 0, nil)]
+        while let next = waiting.popLast() {
+            let isFirst = seen.insert(next.set.id).inserted
+            rows.append(Row(id: "\(rows.count):\(next.set.id)", set: next.set, level: next.level, from: next.from, isRepeat: !isFirst))
+            guard isFirst else { continue }
+            let below = next.set.cardIDs.flatMap { card in opened(from: card).map { (set: $0, level: next.level + 1, from: Optional(card)) } }
+            waiting.append(contentsOf: below.reversed())
+        }
+        return rows
+    }
+
+    /// How many cards are in the sets under a set, each counted once.
+    func deeperCount(under setID: String) -> Int {
+        outline(of: setID).dropFirst().filter { !$0.isRepeat }.reduce(0) { $0 + $1.set.cardIDs.count }
+    }
+
+    /// "8 cards", or "8 cards, 41 deeper" for a set with sets under it.
+    func countText(of set: ConceptSet) -> String {
+        let count = set.cardIDs.count
+        let own = count == 1 ? "1 card" : "\(count) cards"
+        let deeper = deeperCount(under: set.id)
+        return deeper == 0 ? own : "\(own), \(deeper) deeper"
+    }
+
+    /// The cards of `listed` that ← and → step through from `cardID`: its own
+    /// set's, for a set that opens from a card, so the end of a deeper run
+    /// never runs on into another; else the top sets' cards and those in no set.
+    func walk(from cardID: String, in listed: [String]) -> [String] {
+        let atTop = Set(top.map(\.id))
+        if let home = home(of: cardID), !atTop.contains(home.id) {
+            let held = Set(listed.map { $0.lowercased() })
+            return home.cardIDs.filter { held.contains($0.lowercased()) }
+        }
+        return listed.filter { card in homes[card.lowercased()].map(atTop.contains) ?? true }
+    }
+}
+
+/// Changes to the sets of a web, asked for together and made together or not
+/// at all (`edit_concept_web`; product owner, 2026-12-25: "I should be able to
+/// easily tell AI what to change about the whole web of cards and you should
+/// have all the tools to make those edits").
+enum ConceptWebEdit {
+    struct Refusal: Error, Equatable { let message: String }
+
+    struct Outcome: Equatable, Sendable {
+        var sets: [ConceptSet]
+        /// What each change did, in words, in order.
+        var log: [String]
+        /// The ids given to new sets, by the name a later change used for them.
+        var made: [String: String]
+        /// Sets left with no card, which are not kept.
+        var emptied: [ConceptSet]
+    }
+
+    /// `sets` after `changes`, first to last. `card` finds a card's id from
+    /// what the caller called it, nil for one that is not the learner's own
+    /// concept card.
+    static func applying(_ changes: [[String: Any]], to sets: [ConceptSet], card: (String) -> String?) throws -> Outcome {
+        guard !changes.isEmpty else { throw Refusal(message: "changes is empty. Pass at least one change.") }
+        var sets = ConceptSets.inOrder(sets)
+        var log: [String] = []
+        var made: [String: String] = [:]
+        for (index, change) in changes.enumerated() {
+            let label = "Change \(index + 1)"
+            func refuse(_ why: String) -> Refusal { Refusal(message: "\(label): \(why) Nothing was changed.") }
+            func text(_ field: String) throws -> String? {
+                guard let raw = change[field] else { return nil }
+                guard let value = raw as? String else { throw refuse("\(field) must be text.") }
+                return value.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+            func cards(_ field: String) throws -> [String]? {
+                guard let raw = change[field] else { return nil }
+                guard let handles = raw as? [String] else { throw refuse("\(field) must be a list of cards.") }
+                var seen = Set<String>()
+                var ids: [String] = []
+                for handle in handles {
+                    guard let id = card(handle) else { throw refuse("\(handle) is not a concept card of the learner's own.") }
+                    guard seen.insert(id.lowercased()).inserted else { throw refuse("\(handle) is named twice in \(field).") }
+                    ids.append(id)
+                }
+                return ids
+            }
+            func found(_ field: String) throws -> Int {
+                guard let handle = try text(field), !handle.isEmpty else { throw refuse("\(field) is missing.") }
+                let key = made[handle] ?? ConceptSets.key(for: handle)
+                if let at = sets.firstIndex(where: { $0.id == key }) { return at }
+                let named = sets.indices.filter { sets[$0].name.compare(handle, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }
+                guard named.count == 1 else {
+                    throw refuse(named.isEmpty ? "No set answers to \(handle)." : "Several sets are called \(handle); pass the set_id.")
+                }
+                return named[0]
+            }
+            /// Puts the set where before or after says, among all the sets.
+            func place(_ id: String) throws {
+                let fields = ["before", "after"].filter { change[$0] != nil }
+                guard let field = fields.first else { return }
+                guard fields.count == 1 else { throw refuse("Pass before or after, not both.") }
+                let other = sets[try found(field)].id
+                guard other != id else { throw refuse("A set can not stand \(field) itself.") }
+                let rest = sets.filter { $0.id != id }
+                let at = rest.firstIndex { $0.id == other } ?? 0
+                sets = ConceptSets.placing(id, at: field == "before" ? at : at + 1, in: sets)
+            }
+            func openFrom(_ id: String) throws {
+                guard let from = try cards("opens_from"), let at = sets.firstIndex(where: { $0.id == id }) else { return }
+                sets[at].opensFrom = from
+            }
+            func cleanName() throws -> String? {
+                guard let name = try text("name").map(ConceptSets.cleanName) else { return nil }
+                guard !name.isEmpty else { throw refuse("name is empty.") }
+                return name
+            }
+            let action = try text("action") ?? ""
+            let known: Set<String>
+            switch action {
+            case "create_set": known = ["name", "cards", "opens_from", "before", "after", "as"]
+            case "change_set": known = ["set", "name", "cards", "opens_from", "before", "after"]
+            case "move_cards": known = ["cards", "set", "before_card", "after_card"]
+            case "remove_cards": known = ["cards"]
+            case "delete_set": known = ["set"]
+            default: throw refuse("action must be create_set, change_set, move_cards, remove_cards or delete_set.")
+            }
+            // A field that does nothing here is a change the caller believes was made.
+            if let stray = change.keys.filter({ $0 != "action" && !known.contains($0) }).sorted().first {
+                throw refuse("\(action) takes no \(stray).")
+            }
+            switch action {
+            case "create_set":
+                guard let name = try cleanName() else { throw refuse("A new set needs a name.") }
+                let set = ConceptSet(id: ConceptSets.newID(), name: name, cardIDs: [], position: ConceptSets.nextPosition(in: sets))
+                sets.append(set)
+                if let handle = try text("as"), !handle.isEmpty {
+                    guard made[handle] == nil else { throw refuse("\(handle) already names a set made here.") }
+                    made[handle] = set.id
+                }
+                if let ids = try cards("cards") { sets = ConceptSets.setting(ids, as: set.id, in: sets) }
+                try openFrom(set.id)
+                try place(set.id)
+                log.append("Made \u{201C}\(name)\u{201D}")
+            case "change_set":
+                let at = try found("set")
+                let id = sets[at].id
+                let name = sets[at].name
+                guard change.keys.contains(where: { $0 != "action" && $0 != "set" }) else { throw refuse("It changes nothing.") }
+                if let renamed = try cleanName() { sets[at].name = renamed }
+                if let ids = try cards("cards") { sets = ConceptSets.setting(ids, as: id, in: sets) }
+                try openFrom(id)
+                try place(id)
+                log.append("Changed \u{201C}\(name)\u{201D}")
+            case "move_cards":
+                let id = sets[try found("set")].id
+                guard let ids = try cards("cards"), !ids.isEmpty else { throw refuse("cards is missing.") }
+                let fields = ["before_card", "after_card"].filter { change[$0] != nil }
+                guard fields.count < 2 else { throw refuse("Pass before_card or after_card, not both.") }
+                sets = ConceptSets.removing(ids, from: sets)
+                guard let at = sets.firstIndex(where: { $0.id == id }) else { throw refuse("No set answers to \(id).") }
+                var spot = sets[at].cardIDs.count
+                if let field = fields.first {
+                    let handle = try text(field) ?? ""
+                    guard let beside = card(handle)?.lowercased(),
+                          let index = sets[at].cardIDs.firstIndex(where: { $0.lowercased() == beside }) else {
+                        throw refuse("\(handle) is not another card in \u{201C}\(sets[at].name)\u{201D}.")
+                    }
+                    spot = field == "before_card" ? index : index + 1
+                }
+                sets[at].cardIDs.insert(contentsOf: ids, at: spot)
+                log.append("Moved \(ids.count == 1 ? "1 card" : "\(ids.count) cards") to \u{201C}\(sets[at].name)\u{201D}")
+            case "remove_cards":
+                guard let ids = try cards("cards"), !ids.isEmpty else { throw refuse("cards is missing.") }
+                sets = ConceptSets.removing(ids, from: sets)
+                log.append("Took \(ids.count == 1 ? "1 card" : "\(ids.count) cards") out of the sets")
+            default:
+                let gone = sets.remove(at: try found("set"))
+                log.append("Deleted the set \u{201C}\(gone.name)\u{201D}; its cards stay")
+            }
+        }
+        for set in sets {
+            let own = Set(set.cardIDs.map { $0.lowercased() })
+            if set.opensFrom.contains(where: { own.contains($0.lowercased()) }) {
+                throw Refusal(message: "\u{201C}\(set.name)\u{201D} would open from one of its own cards. A set opens from a card in another set. Nothing was changed.")
+            }
+        }
+        return Outcome(sets: sets.filter { !$0.cardIDs.isEmpty }, log: log, made: made, emptied: sets.filter(\.cardIDs.isEmpty))
+    }
+}
+
+/// The sets as they were before an assistant changed them, so the change can
+/// be taken back: only the sets it touched, each as its Setting held it.
+struct ConceptSetChange: Codable, Equatable, Sendable {
+    let id: String
+    let at: Date
+    let summary: String
+    /// Each touched set's stored value before and after; nil where there was
+    /// no such set.
+    let before: [String: String?]
+    let after: [String: String?]
+
+    static let kept = 20
+
+    static func between(_ old: [ConceptSet], _ new: [ConceptSet], summary: String, at: Date = Date()) -> ConceptSetChange? {
+        let was = Dictionary(old.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let now = Dictionary(new.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var before: [String: String?] = [:]
+        var after: [String: String?] = [:]
+        for id in Set(was.keys).union(now.keys) where was[id] != now[id] {
+            before[id] = .some(was[id].flatMap(ConceptSets.storedValue))
+            after[id] = .some(now[id].flatMap(ConceptSets.storedValue))
+        }
+        guard !before.isEmpty else { return nil }
+        return ConceptSetChange(id: "edit-" + UUID().uuidString.lowercased().prefix(8), at: at, summary: summary, before: before, after: after)
+    }
+
+    /// `sets` with the change taken back; nil when a set it touched was
+    /// changed again since, which taking it back would lose.
+    func undone(in sets: [ConceptSet]) -> [ConceptSet]? {
+        let now = Dictionary(sets.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for (id, value) in after {
+            guard now[id] == value.flatMap({ ConceptSets.set(id: id, storedValue: $0) }) else { return nil }
+        }
+        let back = before.compactMap { id, value in value.flatMap { ConceptSets.set(id: id, storedValue: $0) } }
+        return ConceptSets.inOrder(sets.filter { before[$0.id] == nil } + back)
     }
 }
 

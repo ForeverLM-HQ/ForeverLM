@@ -355,7 +355,7 @@ struct MobileSpaceModelsTests {
         #expect(MobileSpaceListing.conceptSetsInUse(sets, sort: .activity, about: "paper").isEmpty)
 
         let stories = MobileSpaceListing.conceptSetSections(listed, sets: sets)
-        #expect(stories?.map(\.title) == ["First", "Second", "In no set"])
+        #expect(stories?.map(\.title) == ["First", "Second", "Not sorted yet"])
         #expect(stories?.map { $0.pages.map(\.id) } == [["talk1", "paper2"], ["loose"], ["paper1"]])
         #expect(stories?.map(\.countText) == ["2 cards", "1 card", "1 card"])
         #expect(stories?.first?.cards.map(\.id) == ["talk1", "paper2"])
@@ -363,9 +363,9 @@ struct MobileSpaceModelsTests {
         // A library with no set, and a list none of whose cards is in one, keep the plain list.
         #expect(MobileSpaceListing.conceptSetSections(listed, sets: []) == nil)
         #expect(MobileSpaceListing.conceptSetSections(listed.filter { $0.id == "paper1" }, sets: sets) == nil)
-        // Home's shelf holds the sets alone, a trashed card left out of its set.
+        // Home holds the sets, then the cards in none, a trashed card left out of its set.
         let home = MobileSpaceListing.conceptSetRuns(in: Self.concepts + [Self.card("gone", created: 1, trashed: true)], sets: sets)
-        #expect(home.map(\.title) == ["First", "Second"])
+        #expect(home.map(\.title) == ["First", "Second", "Not sorted yet"])
         #expect(home.first?.pages.map(\.id) == ["talk1", "paper2"])
 
         let refs = MobileSpaceListing.conceptRefs(in: Self.concepts)
@@ -376,6 +376,23 @@ struct MobileSpaceModelsTests {
         #expect(place?.previous == "talk1")
         #expect(place?.next == nil)
         #expect(MobileSpaceListing.conceptSetPlace(of: "paper1", among: refs, sets: sets) == nil, "a card in no set")
+    }
+
+    @Test("A set that opens from a card is not listed beside the set that card is in, nor its cards as unsorted")
+    func deeperSetsAreReachedFromTheirCard() {
+        let sets = [
+            ConceptSet(id: "set-a", name: "First", cardIDs: ["talk1", "paper2"], position: 1),
+            ConceptSet(id: "set-b", name: "Deeper", cardIDs: ["loose"], position: 2, opensFrom: ["paper2"]),
+        ]
+        let stories = MobileSpaceListing.conceptSetSections(Self.concepts, sets: sets)
+        #expect(stories?.map(\.title) == ["First", "Not sorted yet"])
+        #expect(stories?.map(\.countText) == ["2 cards, 1 deeper", "1 card"])
+        #expect(stories?.last?.pages.map(\.id) == ["paper1"])
+        let web = MobileSpaceListing.conceptWeb(in: Self.concepts, sets: sets)
+        #expect(web.opened(from: "paper2").map(\.name) == ["Deeper"])
+        // The card it opens from in Trash: the set is at the top, so it can still be found.
+        let without = Self.concepts.filter { $0.id != "paper2" }
+        #expect(MobileSpaceListing.conceptSetSections(without, sets: sets)?.map(\.title) == ["First", "Deeper", "Not sorted yet"])
     }
 
     @Test("A card names the sources it is about, each once, those this phone can name")
