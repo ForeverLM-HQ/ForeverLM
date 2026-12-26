@@ -42,6 +42,10 @@ A site in your library has an address on your Mac. Choose **Copy Link** in the s
 
 To open a site in ForeverLM itself from a link, use `https://foreverlm.com/open/site/<site_id>`. What follows a `#` is handed to a concept card, so a web of cards can open at one card: `https://foreverlm.com/open/site/<animation_id>#11c3`.
 
+### A story made of cards
+
+A concept card can hold a whole story, up to a book, in many small cards: a row on top (a book's chapters, say), and under any card one or more rows that go deeper. ForeverLM on the Mac, iPhone and iPad shows it: the rows over the picture, one short text at a time, and a map of every card. Ask your assistant to make one ("turn this book into a story of cards") or to change one ("split the second card of chapter 3 in two", "move the figures under the card they belong to"). It reads the story with `get_card_story` and changes it with `edit_card_story`; "undo that" puts it back.
+
 ## Review sessions
 
 The idea is simple: explain a concept from scratch, as if teaching it. If you can't explain it simply, you don't understand it yet.
