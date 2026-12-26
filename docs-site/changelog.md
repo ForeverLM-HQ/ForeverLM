@@ -6,11 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A slide on the Canvas is just the slide.** The line under it, with a dot, its title and its deck, is gone. A chosen slide can be dragged by any part of it, and one more click lets you press what is on it. In a PowerPoint export a slide now fills its slide, with no second title or deck name on it.
-- **Slides, figures and pictures stay pictures however far you zoom out.** They used to turn into empty gray boxes, so a deck could not be seen whole. A region with slides in it, or mostly pictures, now keeps showing them too, and the lines that hold a sub slide under its argument stay.
-- **The Canvas shows details only when you ask.** Choosing, dragging or adding a card no longer opens the panel at the top right. Press **ⓘ** beside the tools, or **I**, to see the details of what is chosen, and again to put them away.
-- **The Canvas's ⋯ menu is shorter and lines up.** Both exports are under **Export**, and what the canvas shows is under **Show**. In every menu of the app, a row that opens another menu now has its icon and stands level with the rows around it.
-- **The panel beside a canvas is called Add to canvas.** It was called Library, which did not say what it is for: it holds what is not on this canvas yet, to drag in. **Clips**, which lists the figures and passages you cut from every paper, now starts folded, so what is related to the canvas is not lost under it. The panel also remembers which sections you fold or open.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
 - **Change and make concept cards on the iPhone.** Under an open card, say or type what should change and the card is redrawn in place: "make the arrow thicker", "this label should say triplet". Circle the part you mean first, from the lasso, if it is not the whole card. It is drawn on your chat model while you carry on, the rest of the card stays as it was, and **Undo** in the note that follows puts the card back. **New Concept Card** (the **+** in Concepts and on Home's Concepts tab, and in a source's **⋯** menu in the Reader) draws a card from what you say it should show, about the source you are reading or have Concepts narrowed to, and files it under Concepts.
@@ -46,6 +41,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.4.4 (build 383) — 2026-12-26
+
+**Highlights:**
+- **Slides on the Canvas are just the slides,** and they stay pictures however far you zoom out.
+- **The details panel opens only when you ask,** with ⓘ beside the tools.
+- **A shorter ⋯ menu,** and the panel at the side is now called Add to canvas.
+
+- **A slide on the Canvas is just the slide.** The line under it, with a dot, its title and its deck, is gone. A chosen slide can be dragged by any part of it, and one more click lets you press what is on it. In a PowerPoint export a slide now fills its slide, with no second title or deck name on it.
+- **Slides, figures and pictures stay pictures however far you zoom out.** They used to turn into empty gray boxes, so a deck could not be seen whole. A region with slides in it, or mostly pictures, now keeps showing them too, and the lines that hold a sub slide under its argument stay.
+- **The Canvas shows details only when you ask.** Choosing, dragging or adding a card no longer opens the panel at the top right. Press **ⓘ** beside the tools, or **I**, to see the details of what is chosen, and again to put them away.
+- **The Canvas's ⋯ menu is shorter and lines up.** Both exports are under **Export**, and what the canvas shows is under **Show**. In every menu of the app, a row that opens another menu now has its icon and stands level with the rows around it.
+- **The panel beside a canvas is called Add to canvas.** It was called Library, which did not say what it is for: it holds what is not on this canvas yet, to drag in. **Clips**, which lists the figures and passages you cut from every paper, now starts folded, so what is related to the canvas is not lost under it. The panel also remembers which sections you fold or open.
 
 ## 1.4.3 (build 382) — 2026-12-26
 
