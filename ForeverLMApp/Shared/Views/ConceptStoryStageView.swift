@@ -288,7 +288,8 @@ final class ConceptStoryPictures {
         #if os(macOS)
         ArtifactPreviewHostWindow.shared.release(page)
         #else
-        page.removeFromSuperview()
+        // A story closes while its view goes, where nothing may leave the window.
+        DispatchQueue.main.async { page.removeFromSuperview() }
         #endif
         self.page = nil
     }

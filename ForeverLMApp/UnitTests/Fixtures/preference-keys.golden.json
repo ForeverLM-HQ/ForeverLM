@@ -2525,7 +2525,7 @@
       "synced": false
     },
     {
-      "prefix": "concept.story.",
+      "prefix": "concept.storyPlace.",
       "reason": "where this device left each story made of cards",
       "scope": "device",
       "synced": false
