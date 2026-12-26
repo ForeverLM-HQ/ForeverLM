@@ -117,8 +117,27 @@ picture() {
 }
 
 # ─── Test ───────────────────────────────────────────────────────────────────
+# A test that waits for something that never comes would hold the machine for
+# hours. After five silent minutes this says where the app stands and ends it;
+# xcodebuild counts that test as failed and goes on with the rest.
+end_a_stuck_test() {
+    local run="$1" host
+    while kill -0 "$run" 2>/dev/null; do
+        sleep 10
+        [ $(($(date +%s) - $(stat -f %m "$WORK/test.log"))) -gt 300 ] || continue
+        host=$(pgrep -f 'ForeverLM\.app/(Contents/MacOS/)?ForeverLM' | head -1) || true
+        [ -n "$host" ] || continue
+        echo "::error title=A test is stuck::nothing happened for five minutes; the last lines and the main thread follow"
+        grep -E '^(.. )?Test ' "$WORK/test.log" | tail -5 || true
+        sample "$host" 1 -mayDie -file "$WORK/stuck.txt" >/dev/null 2>&1 || true
+        sed -n '/^Call graph/,$p' "$WORK/stuck.txt" 2>/dev/null | cut -c1-200 | head -70 || true
+        kill -9 "$host" || true
+        touch "$WORK/test.log"
+    done
+}
+
 run_tests() {
-    local only=() name status=0
+    local only=() name status=0 run
     if [ "$TESTS" = all ]; then only=(-only-testing:"$BUNDLE")
     else for name in $TESTS; do only+=(-only-testing:"$BUNDLE/$name"); done; fi
     if [ "$REPEAT" -gt 1 ]; then only+=(-test-iterations "$REPEAT"); fi
@@ -128,7 +147,10 @@ run_tests() {
     xcodebuild test-without-building -project ForeverLM.xcodeproj -scheme "$SCHEME" \
         -configuration Debug -destination "$DESTINATION" -derivedDataPath "$WORK/dd" \
         -resultBundlePath "$WORK/tests.xcresult" "${only[@]}" CODE_SIGNING_ALLOWED=NO \
-        > "$WORK/test.log" 2>&1 || status=$?
+        > "$WORK/test.log" 2>&1 &
+    run=$!
+    end_a_stuck_test "$run"
+    wait "$run" || status=$?
     xcrun xcresulttool get test-results summary --path "$WORK/tests.xcresult" > "$WORK/summary.json" \
         || { tail -40 "$WORK/test.log"; return 1; }
     if [ "$REPEAT" -gt 1 ]; then
@@ -144,7 +166,7 @@ run_tests() {
 import json, os, sys
 d = json.load(open(sys.argv[1]))
 for f in d.get("testFailures", []):
-    text = " ".join(f.get("failureText", "").split())[:300]
+    text = " ".join(f.get("failureText", "").split())[:4000]
     print(f"::error title={f.get('testIdentifierString', f.get('testName'))}::{text}")
 ran = d.get("passedTests", 0) + d.get("failedTests", 0)
 print(f"::notice title=Tests::{ran} ran, {d.get('failedTests', 0)} failed, {d.get('skippedTests', 0)} skipped")
