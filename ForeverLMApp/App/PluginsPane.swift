@@ -212,12 +212,11 @@ private struct PluginDirectoryView: View {
     /// connected" and the rows would hop up into Installed one by one as each
     /// check returned, so the list stays hidden and then appears whole.
     @State private var hasLoadedStates = false
-    /// Slack, Linear, GitHub and Notion are connected on the web and their
+    /// Slack, GitHub and Notion are connected on the web and their
     /// tokens live on the gateway, so each state is a network answer rather
     /// than a Keychain read. They live in `GatewayPluginState` so the page a
     /// row opens starts from the same answer instead of asking again from blank.
     private var slackConnection: MCPDataStore.SlackWorkspaceConnection? { GatewayPluginState.shared.slack }
-    private var linearConnection: MCPDataStore.LinearConnection? { GatewayPluginState.shared.linear }
     private var githubConnection: MCPDataStore.GitHubConnection? { GatewayPluginState.shared.github }
     private var notionConnection: MCPDataStore.NotionConnection? { GatewayPluginState.shared.notion }
 
@@ -290,15 +289,6 @@ private struct PluginDirectoryView: View {
                 status: slackConnection.map { $0.isConnected ? .connected : .notConnected },
                 logo: .asset("SlackIcon", width: 22, height: 22, template: false), page: .slack,
                 disconnects: slackDisconnects
-            ),
-            Row(
-                id: PluginPage.linear.rawValue, title: PluginPage.linear.title, subtitle: linearSubtitle,
-                status: linearConnection.map { $0.isConnected ? .connected : .notConnected },
-                logo: .asset("LinearIcon", width: 20, height: 20, template: false), page: .linear,
-                connectionCount: linearConnection?.workspaces.count ?? 1,
-                disconnects: (linearConnection?.workspaces ?? []).map {
-                    PluginDisconnectTarget(plugin: "linear", accountID: $0.id, label: $0.label)
-                }
             ),
             Row(
                 id: PluginPage.github.rawValue, title: PluginPage.github.title, subtitle: githubSubtitle,
@@ -445,13 +435,6 @@ private struct PluginDirectoryView: View {
             return scope
         }
         return "Read messages and threads from channels you choose."
-    }
-
-    private var linearSubtitle: String {
-        if let scope = PluginScopeCopy.linear(linearConnection?.workspaces ?? []) {
-            return scope
-        }
-        return "Read issues, teams and projects as you. Read-only."
     }
 
     private var githubSubtitle: String {
@@ -681,11 +664,6 @@ private struct PluginDirectoryView: View {
                 GatewayPluginState.shared.slack = connection
             }
         }
-        let linear = Task {
-            if let connection = await MCPDataStore.linearConnection() {
-                GatewayPluginState.shared.linear = connection
-            }
-        }
         let github = Task {
             if let connection = await MCPDataStore.githubConnection() {
                 GatewayPluginState.shared.github = connection
@@ -705,7 +683,6 @@ private struct PluginDirectoryView: View {
         Task {
             await local.value
             await slack.value
-            await linear.value
             await github.value
             await notion.value
             hasLoadedStates = true
@@ -722,12 +699,11 @@ private struct PluginDirectoryView: View {
 
     /// A registered ingest client with a known brand is represented by its
     /// branded card above. Keep the remaining user-built clients in the list
-    /// without showing the same plugin twice; Slack, Linear, GitHub and
+    /// without showing the same plugin twice; Slack, GitHub and
     /// Notion are the built-in rows.
     private var unrepresentedUserPlugins: [MCPOAuthProvider.UserPluginSummary] {
         userPlugins.filter { plugin in
             plugin.name.caseInsensitiveCompare("Slack") != .orderedSame
-            && plugin.name.caseInsensitiveCompare("Linear") != .orderedSame
             && plugin.name.caseInsensitiveCompare("GitHub") != .orderedSame
             && plugin.name.caseInsensitiveCompare("Notion") != .orderedSame
             && !customPluginTabs.contains { tab in

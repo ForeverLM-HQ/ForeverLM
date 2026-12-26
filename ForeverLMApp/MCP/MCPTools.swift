@@ -644,8 +644,6 @@ final class MCPToolRegistry: @unchecked Sendable {
         // The sets of concept cards as webs, read.
         "get_concept_web",
         "list_slack_channels", "read_slack_channel", "read_slack_thread", "search_slack_messages",
-        "get_linear_issue", "search_linear_issues", "list_linear_issues",
-        "list_linear_teams", "list_linear_projects", "get_linear_project",
         "list_github_repositories", "get_github_repository", "list_github_files",
         "read_github_file", "search_github_code", "list_github_issues",
         "get_github_issue", "list_github_pull_requests", "get_github_pull_request",
@@ -680,8 +678,8 @@ final class MCPToolRegistry: @unchecked Sendable {
     ///
     /// A Slack read is a round trip to the gateway and then to Slack — seconds,
     /// not milliseconds — and the library query it ends with opens a connection
-    /// of its own. A Linear read is the same round trip and touches the store
-    /// not at all; so is a GitHub read, and so is a Notion read.
+    /// of its own. A GitHub read is the same round trip and touches the store
+    /// not at all, and so is a Notion read.
     static let storeGateExemptToolNames: Set<String> = [
         // The storage actor reads the session and its artifacts. Drive can
         // then take minutes without occupying the shared library connection.
@@ -726,8 +724,6 @@ final class MCPToolRegistry: @unchecked Sendable {
         // generate_image waits on an image model for tens of seconds.
         "list_images", "get_image", "generate_image", "save_image", "rename_image", "delete_image",
         "list_slack_channels", "read_slack_channel", "read_slack_thread", "search_slack_messages",
-        "get_linear_issue", "search_linear_issues", "list_linear_issues",
-        "list_linear_teams", "list_linear_projects", "get_linear_project",
         "list_github_repositories", "get_github_repository", "list_github_files",
         "read_github_file", "search_github_code", "list_github_issues",
         "get_github_issue", "list_github_pull_requests", "get_github_pull_request",
@@ -946,13 +942,6 @@ final class MCPToolRegistry: @unchecked Sendable {
         "read_slack_channel",
         "read_slack_thread",
         "search_slack_messages",
-        // Read live from the learner's Linear workspace through the gateway.
-        "get_linear_issue",
-        "search_linear_issues",
-        "list_linear_issues",
-        "list_linear_teams",
-        "list_linear_projects",
-        "get_linear_project",
         // Read live from the learner's GitHub repositories through the gateway.
         "list_github_repositories",
         "get_github_repository",

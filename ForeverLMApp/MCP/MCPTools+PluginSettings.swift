@@ -32,7 +32,7 @@ extension MCPToolRegistry {
         [
             MCPToolDef(
                 name: "get_plugin_connections",
-                description: "Read the Plugins place as the learner sees it: for each plugin whether it is connected, which account(s), and what connecting would take. X (each connected account with its user id, @username, whether it needs reconnecting, can post, last sync); YouTube (every connected account — channel title and id, whether its grant still works, which import source it follows — liked videos or the ForeverLM playlist — and its liked-import choice; automatic import on/off, the channels followed with their group_id, hidden channels); Google Drive (connected accounts with id and email, the meeting folders each reads); Calendar, the Mac's own (on/off, macOS permission) — the learner's day; Slack (workspaces with team_id, and each workspace's channels with id, name and whether ForeverLM may read it); GitHub (the account and the organisations the App is installed on); Linear and Notion (every connected workspace with its id); and the learner's own Build Your Own plugins (id, name, health, sources added). Every entry names its open_settings pane and the tool that disconnects it. Connecting any plugin needs the provider's consent page, so it cannot be done from a chat: offer open_settings with the pane named here. The Slack channel lists cost one Slack call per workspace; pass include_slack_channels false to skip them.",
+                description: "Read the Plugins place as the learner sees it: for each plugin whether it is connected, which account(s), and what connecting would take. X (each connected account with its user id, @username, whether it needs reconnecting, can post, last sync); YouTube (every connected account — channel title and id, whether its grant still works, which import source it follows — liked videos or the ForeverLM playlist — and its liked-import choice; automatic import on/off, the channels followed with their group_id, hidden channels); Google Drive (connected accounts with id and email, the meeting folders each reads); Calendar, the Mac's own (on/off, macOS permission) — the learner's day; Slack (workspaces with team_id, and each workspace's channels with id, name and whether ForeverLM may read it); GitHub (the account and the organisations the App is installed on); Notion (every connected workspace with its id); and the learner's own Build Your Own plugins (id, name, health, sources added). Every entry names its open_settings pane and the tool that disconnects it. Connecting any plugin needs the provider's consent page, so it cannot be done from a chat: offer open_settings with the pane named here. The Slack channel lists cost one Slack call per workspace; pass include_slack_channels false to skip them.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -43,7 +43,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "disconnect_plugin",
-                description: "Do exactly what a plugin pane's Disconnect / Turn Off / Remove Access button does. x: disconnects one X account (account_id is its user id or @username from get_plugin_connections; optional when only one is connected); its bookmark sync stops, imported posts stay. youtube: disconnects one YouTube account (account_id from get_plugin_connections, a channel title works too; optional when only one is connected); that account stops importing, followed channels and imported videos stay. google_drive: disconnects one Google account (account_id from get_plugin_connections; optional when only one is connected); its meeting folders stop importing, meetings already imported stay. apple_calendar: turns the Mac's Calendar off for ForeverLM (the macOS permission itself stays; the learner revokes that in System Settings) and forgets the calendar choice; the events stay in the calendar. slack: revokes one workspace's Slack tokens (account_id is its team_id; optional when only one). github: revokes ForeverLM's GitHub token (the GitHub App stays installed on the organisations). linear / notion: revokes one workspace's grant (account_id is its id, or its name; optional when only one). user_plugin: removes a Build Your Own plugin's access at once (account_id is its id or name); the sources it added stay — remove_connector_sources removes those. Google accounts, Slack, GitHub, Linear, Notion and user plugins follow the learner's account on every device; X, YouTube and Calendar are this Mac's. Reconnecting needs the provider's consent page again, so ALWAYS ask the learner before disconnecting anything.",
+                description: "Do exactly what a plugin pane's Disconnect / Turn Off / Remove Access button does. x: disconnects one X account (account_id is its user id or @username from get_plugin_connections; optional when only one is connected); its bookmark sync stops, imported posts stay. youtube: disconnects one YouTube account (account_id from get_plugin_connections, a channel title works too; optional when only one is connected); that account stops importing, followed channels and imported videos stay. google_drive: disconnects one Google account (account_id from get_plugin_connections; optional when only one is connected); its meeting folders stop importing, meetings already imported stay. apple_calendar: turns the Mac's Calendar off for ForeverLM (the macOS permission itself stays; the learner revokes that in System Settings) and forgets the calendar choice; the events stay in the calendar. slack: revokes one workspace's Slack tokens (account_id is its team_id; optional when only one). github: revokes ForeverLM's GitHub token (the GitHub App stays installed on the organisations). notion: revokes one workspace's grant (account_id is its id, or its name; optional when only one). user_plugin: removes a Build Your Own plugin's access at once (account_id is its id or name); the sources it added stay — remove_connector_sources removes those. Google accounts, Slack, GitHub, Notion and user plugins follow the learner's account on every device; X, YouTube and Calendar are this Mac's. Reconnecting needs the provider's consent page again, so ALWAYS ask the learner before disconnecting anything.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -52,7 +52,7 @@ extension MCPToolRegistry {
                             "enum": MCPDataStore.disconnectablePlugins,
                             "description": "Which plugin to disconnect.",
                         ],
-                        "account_id": ["type": "string", "description": "x: the X user id or @username; google_drive: the account id (or email); youtube: the account id (or channel title); slack: the workspace team_id (or name); linear: the workspace id, URL key or name; notion: the workspace id or name; user_plugin: the plugin id (or name). Optional when only one is connected."],
+                        "account_id": ["type": "string", "description": "x: the X user id or @username; google_drive: the account id (or email); youtube: the account id (or channel title); slack: the workspace team_id (or name); notion: the workspace id or name; user_plugin: the plugin id (or name). Optional when only one is connected."],
                     ],
                     "required": ["plugin"],
                 ]
@@ -167,7 +167,7 @@ extension MCPToolRegistry {
 extension MCPDataStore {
 
     static let disconnectablePlugins = [
-        "x", "youtube", "google_drive", "apple_calendar", "slack", "github", "linear", "notion", "user_plugin",
+        "x", "youtube", "google_drive", "apple_calendar", "slack", "github", "notion", "user_plugin",
     ]
 
     /// The dispatch for `pluginSettingsToolDefs`; nil for any other name.
@@ -281,7 +281,6 @@ extension MCPDataStore {
     func getPluginConnections(includeSlackChannels: Bool) async throws -> String {
         async let slackAnswer = Self.slackWorkspaceConnection()
         async let githubAnswer = Self.githubConnection()
-        async let linearAnswer = Self.linearConnection()
         async let notionAnswer = Self.notionConnection()
 
         var plugins: [[String: Any]] = []
@@ -291,7 +290,6 @@ extension MCPDataStore {
         plugins.append(Self.appleCalendarConnectionPayload())
         plugins.append(await Self.slackConnectionPayload(await slackAnswer, includeChannels: includeSlackChannels))
         plugins.append(Self.githubConnectionPayload(await githubAnswer))
-        plugins.append(Self.linearConnectionPayload(await linearAnswer))
         plugins.append(Self.notionConnectionPayload(await notionAnswer))
         plugins.append(await userPluginsPayload())
 
@@ -549,38 +547,6 @@ extension MCPDataStore {
         return row
     }
 
-    private static func linearConnectionPayload(_ answer: LinearConnection?) -> [String: Any] {
-        var row: [String: Any] = [
-            "plugin": "linear",
-            "name": "Linear",
-            "reach": "account",
-            "open_settings": "linear",
-            "connect_requires": "Plugins › Linear › Connect opens Linear's consent page in a sheet; connect again for each further workspace.",
-            "disconnect": "disconnect_plugin with plugin linear and account_id (the workspace id, URL key or name) when more than one is connected",
-        ]
-        switch answer {
-        case .connected(let workspaces)?:
-            row["status"] = "connected"
-            row["connected"] = true
-            row["workspaces"] = workspaces.map { workspace -> [String: Any] in
-                var entry: [String: Any] = ["id": workspace.id]
-                if let name = workspace.name { entry["name"] = name }
-                if let urlKey = workspace.urlKey { entry["url_key"] = urlKey }
-                if let user = workspace.user { entry["user"] = user }
-                return entry
-            }
-        case .notConnected?:
-            row["status"] = "not_connected"
-            row["connected"] = false
-        case .signedOut?:
-            row["status"] = "signed_out"
-            row["connected"] = false
-        case nil:
-            row["status"] = "unknown"
-        }
-        return row
-    }
-
     private static func notionConnectionPayload(_ answer: NotionConnection?) -> [String: Any] {
         var row: [String: Any] = [
             "plugin": "notion",
@@ -729,29 +695,6 @@ extension MCPDataStore {
             await Self.announcePluginConnectionChanged()
             result["disconnected"] = !stillConnected
             result["message"] = "Disconnected GitHub\(account.login.map { " (@\($0))" } ?? ""). Its token is revoked; the ForeverLM App stays installed on the organisations."
-
-        case "linear":
-            guard case .connected(let workspaces)? = await Self.linearConnection() else {
-                result["disconnected"] = false
-                result["message"] = "No Linear workspace is connected (or the ForeverLM gateway did not answer)."
-                break
-            }
-            let workspace = try Self.pluginPick(
-                workspaces,
-                requested: accountID,
-                id: \.id,
-                label: { $0.label },
-                what: "Linear workspace"
-            )
-            let stillConnected = try await Self.disconnectLinearWorkspace(id: workspace.id)
-            if let answer = await Self.linearConnection() {
-                await MainActor.run { GatewayPluginState.shared.linear = answer }
-            }
-            await Self.announcePluginConnectionChanged()
-            result["disconnected"] = true
-            result["workspace_id"] = workspace.id
-            result["any_workspace_still_connected"] = stillConnected
-            result["message"] = "Disconnected \(workspace.label). ForeverLM stops reading it and its Linear grant is revoked."
 
         case "notion":
             guard case .connected(let workspaces)? = await Self.notionConnection() else {

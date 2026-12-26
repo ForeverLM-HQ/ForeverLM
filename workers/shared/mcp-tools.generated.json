@@ -2706,11 +2706,11 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Do exactly what a plugin pane's Disconnect / Turn Off / Remove Access button does. x: disconnects one X account (account_id is its user id or @username from get_plugin_connections; optional when only one is connected); its bookmark sync stops, imported posts stay. youtube: disconnects one YouTube account (account_id from get_plugin_connections, a channel title works too; optional when only one is connected); that account stops importing, followed channels and imported videos stay. google_drive: disconnects one Google account (account_id from get_plugin_connections; optional when only one is connected); its meeting folders stop importing, meetings already imported stay. apple_calendar: turns the Mac's Calendar off for ForeverLM (the macOS permission itself stays; the learner revokes that in System Settings) and forgets the calendar choice; the events stay in the calendar. slack: revokes one workspace's Slack tokens (account_id is its team_id; optional when only one). github: revokes ForeverLM's GitHub token (the GitHub App stays installed on the organisations). linear / notion: revokes one workspace's grant (account_id is its id, or its name; optional when only one). user_plugin: removes a Build Your Own plugin's access at once (account_id is its id or name); the sources it added stay — remove_connector_sources removes those. Google accounts, Slack, GitHub, Linear, Notion and user plugins follow the learner's account on every device; X, YouTube and Calendar are this Mac's. Reconnecting needs the provider's consent page again, so ALWAYS ask the learner before disconnecting anything.",
+    "description" : "Do exactly what a plugin pane's Disconnect / Turn Off / Remove Access button does. x: disconnects one X account (account_id is its user id or @username from get_plugin_connections; optional when only one is connected); its bookmark sync stops, imported posts stay. youtube: disconnects one YouTube account (account_id from get_plugin_connections, a channel title works too; optional when only one is connected); that account stops importing, followed channels and imported videos stay. google_drive: disconnects one Google account (account_id from get_plugin_connections; optional when only one is connected); its meeting folders stop importing, meetings already imported stay. apple_calendar: turns the Mac's Calendar off for ForeverLM (the macOS permission itself stays; the learner revokes that in System Settings) and forgets the calendar choice; the events stay in the calendar. slack: revokes one workspace's Slack tokens (account_id is its team_id; optional when only one). github: revokes ForeverLM's GitHub token (the GitHub App stays installed on the organisations). notion: revokes one workspace's grant (account_id is its id, or its name; optional when only one). user_plugin: removes a Build Your Own plugin's access at once (account_id is its id or name); the sources it added stay — remove_connector_sources removes those. Google accounts, Slack, GitHub, Notion and user plugins follow the learner's account on every device; X, YouTube and Calendar are this Mac's. Reconnecting needs the provider's consent page again, so ALWAYS ask the learner before disconnecting anything.",
     "inputSchema" : {
       "properties" : {
         "account_id" : {
-          "description" : "x: the X user id or @username; google_drive: the account id (or email); youtube: the account id (or channel title); slack: the workspace team_id (or name); linear: the workspace id, URL key or name; notion: the workspace id or name; user_plugin: the plugin id (or name). Optional when only one is connected.",
+          "description" : "x: the X user id or @username; google_drive: the account id (or email); youtube: the account id (or channel title); slack: the workspace team_id (or name); notion: the workspace id or name; user_plugin: the plugin id (or name). Optional when only one is connected.",
           "type" : "string"
         },
         "plugin" : {
@@ -2722,7 +2722,6 @@
             "apple_calendar",
             "slack",
             "github",
-            "linear",
             "notion",
             "user_plugin"
           ],
@@ -4813,48 +4812,6 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "Read one Linear issue live and in full: title, description, state, priority, assignee, labels, project, team, URL, dates, sub-issues, and every comment. Takes an identifier such as ENG-123 or an issue id. Linear tools are the only way into Linear: nothing from it is stored in the library. ForeverLM reads Linear as the learner through a read-only grant and cannot comment, assign, or change anything; point the learner at the issue's url to act.",
-    "inputSchema" : {
-      "properties" : {
-        "issue" : {
-          "description" : "Issue identifier such as ENG-123, or the issue id, from a search hit or a list.",
-          "type" : "string"
-        },
-        "workspace" : {
-          "description" : "Read one connected Linear workspace, by name, URL key or id. Omit to read every connected workspace; each result then says which one it came from.",
-          "type" : "string"
-        }
-      },
-      "required" : [
-        "issue"
-      ],
-      "type" : "object"
-    },
-    "name" : "get_linear_issue",
-    "readOnlyHint" : true
-  },
-  {
-    "description" : "Read one Linear project live and in full: description and content, status, health, lead, teams, progress and dates, its issues summarised by state type and listed, its recent project updates, and its comments. Takes the project's id or slug_id (the token at the end of its URL). Read-only: ForeverLM never writes to Linear.",
-    "inputSchema" : {
-      "properties" : {
-        "project" : {
-          "description" : "Project id or slug_id, from list_linear_projects or the project's URL.",
-          "type" : "string"
-        },
-        "workspace" : {
-          "description" : "Read one connected Linear workspace, by name, URL key or id. Omit to read every connected workspace; each result then says which one it came from.",
-          "type" : "string"
-        }
-      },
-      "required" : [
-        "project"
-      ],
-      "type" : "object"
-    },
-    "name" : "get_linear_project",
-    "readOnlyHint" : true
-  },
-  {
     "description" : "Read the Linked References of a page, an Idea, a source or one block in the learner's Docs: what points at it. Pass exactly one of doc_id, idea_id, source_id or block_id. Answers with the pages that point there, newest edit first: each page's kind (doc, dailyNote or idea), id and title, and the blocks in it that point, each with its Markdown, plain text, block_id (null until something references the block), breadcrumbs (the bullets and heading it sits under, outermost first) and the Markdown nested under it. The Ideas linked to a Doc or a source come as idea pages without blocks. include_unlinked (doc_id only) adds the Unlinked References: blocks of other Docs that write the page's title without linking it. A team Doc's references are its team's Docs. The grammar a block points with: [Title](foreverlm://doc/<id>), [[Title]], #tag and #[[Two words]] name a page (a daily note's title is its day written out, \"October 6th, 2026\"); [Title](foreverlm://idea/<id>) an Idea; a foreverlm://source/<id> link or the source's web address cites a source; ((id)) references a block and {{embed: ((id))}} on a line of its own embeds it, where id is the nine lowercase letters and digits the block ends with as ` ^id`. Read-only.",
     "inputSchema" : {
       "properties" : {
@@ -5110,7 +5067,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Read the Plugins place as the learner sees it: for each plugin whether it is connected, which account(s), and what connecting would take. X (each connected account with its user id, @username, whether it needs reconnecting, can post, last sync); YouTube (every connected account — channel title and id, whether its grant still works, which import source it follows — liked videos or the ForeverLM playlist — and its liked-import choice; automatic import on/off, the channels followed with their group_id, hidden channels); Google Drive (connected accounts with id and email, the meeting folders each reads); Calendar, the Mac's own (on/off, macOS permission) — the learner's day; Slack (workspaces with team_id, and each workspace's channels with id, name and whether ForeverLM may read it); GitHub (the account and the organisations the App is installed on); Linear and Notion (every connected workspace with its id); and the learner's own Build Your Own plugins (id, name, health, sources added). Every entry names its open_settings pane and the tool that disconnects it. Connecting any plugin needs the provider's consent page, so it cannot be done from a chat: offer open_settings with the pane named here. The Slack channel lists cost one Slack call per workspace; pass include_slack_channels false to skip them.",
+    "description" : "Read the Plugins place as the learner sees it: for each plugin whether it is connected, which account(s), and what connecting would take. X (each connected account with its user id, @username, whether it needs reconnecting, can post, last sync); YouTube (every connected account — channel title and id, whether its grant still works, which import source it follows — liked videos or the ForeverLM playlist — and its liked-import choice; automatic import on/off, the channels followed with their group_id, hidden channels); Google Drive (connected accounts with id and email, the meeting folders each reads); Calendar, the Mac's own (on/off, macOS permission) — the learner's day; Slack (workspaces with team_id, and each workspace's channels with id, name and whether ForeverLM may read it); GitHub (the account and the organisations the App is installed on); Notion (every connected workspace with its id); and the learner's own Build Your Own plugins (id, name, health, sources added). Every entry names its open_settings pane and the tool that disconnects it. Connecting any plugin needs the provider's consent page, so it cannot be done from a chat: offer open_settings with the pane named here. The Slack channel lists cost one Slack call per workspace; pass include_slack_channels false to skip them.",
     "inputSchema" : {
       "properties" : {
         "include_slack_channels" : {
@@ -6528,110 +6485,6 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "List Linear issues live, most recently updated first, filtered by team, workflow state type, assignment to the learner, project, or how recently they changed. Use it for what is in progress for a team or what is assigned to the learner; to find an issue by words, call search_linear_issues. Read-only: ForeverLM never writes to Linear.",
-    "inputSchema" : {
-      "properties" : {
-        "assigned_to_me" : {
-          "description" : "Only issues assigned to the learner.",
-          "type" : "boolean"
-        },
-        "limit" : {
-          "description" : "Most issues to return. Defaults to 25, maximum 100.",
-          "type" : "integer"
-        },
-        "project" : {
-          "description" : "Only issues in this project, by id or slug_id from list_linear_projects.",
-          "type" : "string"
-        },
-        "state_type" : {
-          "description" : "Workflow state type. started is in progress; unstarted is todo.",
-          "enum" : [
-            "triage",
-            "backlog",
-            "unstarted",
-            "started",
-            "completed",
-            "canceled",
-            "duplicate"
-          ],
-          "type" : "string"
-        },
-        "team_key" : {
-          "description" : "Team key such as ENG, from list_linear_teams.",
-          "type" : "string"
-        },
-        "updated_since_days" : {
-          "description" : "Only issues changed within this many days.",
-          "type" : "integer"
-        },
-        "workspace" : {
-          "description" : "Read one connected Linear workspace, by name, URL key or id. Omit to read every connected workspace; each result then says which one it came from.",
-          "type" : "string"
-        }
-      },
-      "required" : [
-
-      ],
-      "type" : "object"
-    },
-    "name" : "list_linear_issues",
-    "readOnlyHint" : true
-  },
-  {
-    "description" : "List Linear projects live, most recently updated first, with status, health, lead, teams, progress, start and target dates. Optionally filter by team key or status type. Read-only: ForeverLM never writes to Linear.",
-    "inputSchema" : {
-      "properties" : {
-        "limit" : {
-          "description" : "Most projects to return. Defaults to 25, maximum 100.",
-          "type" : "integer"
-        },
-        "status_type" : {
-          "description" : "Project status type.",
-          "enum" : [
-            "backlog",
-            "planned",
-            "started",
-            "paused",
-            "completed",
-            "canceled"
-          ],
-          "type" : "string"
-        },
-        "team_key" : {
-          "description" : "Only projects a team with this key can see, from list_linear_teams.",
-          "type" : "string"
-        },
-        "workspace" : {
-          "description" : "Read one connected Linear workspace, by name, URL key or id. Omit to read every connected workspace; each result then says which one it came from.",
-          "type" : "string"
-        }
-      },
-      "required" : [
-
-      ],
-      "type" : "object"
-    },
-    "name" : "list_linear_projects",
-    "readOnlyHint" : true
-  },
-  {
-    "description" : "List the teams in the learner's connected Linear workspaces (every one unless workspace names one) with their keys, names, descriptions and issue counts. A team's key is the prefix of its issue identifiers (ENG in ENG-123) and the team_key the other Linear tools take. Read-only.",
-    "inputSchema" : {
-      "properties" : {
-        "workspace" : {
-          "description" : "Read one connected Linear workspace, by name, URL key or id. Omit to read every connected workspace; each result then says which one it came from.",
-          "type" : "string"
-        }
-      },
-      "required" : [
-
-      ],
-      "type" : "object"
-    },
-    "name" : "list_linear_teams",
-    "readOnlyHint" : true
-  },
-  {
     "description" : "The action items ForeverLM read out of a meeting series' session transcripts: what each session asked someone to do, with owner and due hint when the transcript named them, and whether the learner ticked it off. Pass group_id from list_meeting_groups, or source_id for one session. latest_only true returns just the most recent session's items, open first.",
     "inputSchema" : {
       "properties" : {
@@ -7491,7 +7344,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Show one of the learner's things in the ForeverLM window on this Mac, as a click on it would: a notebook opens in its workspace, a doc comes forward in Docs, a chat resumes in the chat panel, a source opens in the Reader (one already open in any window is brought forward, not opened again), a course quiz is taken, an idea opens, space shows the Space's All list, where every notebook and course is listed, and plugins shows the Plugins place, at one plugin's page when id names it (x, youtube, google_drive, apple_calendar, slack, linear, github, notion, build_your_own_plugin). Use it whenever the learner asks to open, show, go to or switch to something (\"open this notebook\") — listing or loading it for yourself (list_notebooks, get_notebook) changes nothing on screen. id is the thing's own id from the list tools or the call that created it; space takes none, and plugins none for every plugin. Opens in the window the learner last used and brings ForeverLM to the front. Writes nothing synced. Needs a Studio window open.",
+    "description" : "Show one of the learner's things in the ForeverLM window on this Mac, as a click on it would: a notebook opens in its workspace, a doc comes forward in Docs, a chat resumes in the chat panel, a source opens in the Reader (one already open in any window is brought forward, not opened again), a course quiz is taken, an idea opens, space shows the Space's All list, where every notebook and course is listed, and plugins shows the Plugins place, at one plugin's page when id names it (x, youtube, google_drive, apple_calendar, slack, github, notion, build_your_own_plugin). Use it whenever the learner asks to open, show, go to or switch to something (\"open this notebook\") — listing or loading it for yourself (list_notebooks, get_notebook) changes nothing on screen. id is the thing's own id from the list tools or the call that created it; space takes none, and plugins none for every plugin. Opens in the window the learner last used and brings ForeverLM to the front. Writes nothing synced. Needs a Studio window open.",
     "inputSchema" : {
       "properties" : {
         "id" : {
@@ -7526,7 +7379,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Open ForeverLM's Settings window on the learner's Mac at one pane, for what a chat must leave to the learner — signing in, paying for ForeverLM, managing team members in Apple's sharing sheet. team_general and team_members open the open team's own Settings, a separate window from the learner's, and need a team library open. Plugins are not in Settings: plugins, and a plugin's id (x, youtube, google_drive, apple_calendar, slack, linear, github, notion, build_your_own_plugin), open the Plugins place on the icon strip at every plugin or at that plugin's page, where the learner connects it through the provider's consent page. Brings ForeverLM to the front.",
+    "description" : "Open ForeverLM's Settings window on the learner's Mac at one pane, for what a chat must leave to the learner — signing in, paying for ForeverLM, managing team members in Apple's sharing sheet. team_general and team_members open the open team's own Settings, a separate window from the learner's, and need a team library open. Plugins are not in Settings: plugins, and a plugin's id (x, youtube, google_drive, apple_calendar, slack, github, notion, build_your_own_plugin), open the Plugins place on the icon strip at every plugin or at that plugin's page, where the learner connects it through the provider's consent page. Brings ForeverLM to the front.",
     "inputSchema" : {
       "properties" : {
         "pane" : {
@@ -7552,7 +7405,6 @@
             "google_drive",
             "apple_calendar",
             "slack",
-            "linear",
             "github",
             "notion",
             "build_your_own_plugin"
@@ -10282,35 +10134,6 @@
       "type" : "object"
     },
     "name" : "search_github_code",
-    "readOnlyHint" : true
-  },
-  {
-    "description" : "Search the learner's Linear workspaces live (all connected ones unless workspace names one) for issues by words, ranked by relevance, optionally within one team. This is how to find an issue by what it is about rather than by identifier. Each hit carries its identifier for get_linear_issue. Read-only: ForeverLM never writes to Linear.",
-    "inputSchema" : {
-      "properties" : {
-        "limit" : {
-          "description" : "Most issues to return. Defaults to 25, maximum 100.",
-          "type" : "integer"
-        },
-        "team_key" : {
-          "description" : "Restrict to one team by its key (the ENG in ENG-123), from list_linear_teams.",
-          "type" : "string"
-        },
-        "term" : {
-          "description" : "Words from the issue's title or description, an identifier, or a name.",
-          "type" : "string"
-        },
-        "workspace" : {
-          "description" : "Read one connected Linear workspace, by name, URL key or id. Omit to read every connected workspace; each result then says which one it came from.",
-          "type" : "string"
-        }
-      },
-      "required" : [
-        "term"
-      ],
-      "type" : "object"
-    },
-    "name" : "search_linear_issues",
     "readOnlyHint" : true
   },
   {

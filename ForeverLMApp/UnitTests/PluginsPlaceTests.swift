@@ -13,9 +13,9 @@ struct PluginsPlaceTests {
     @Test("A plugin's page keeps the id open_settings always took for it")
     func pageIDsAreTheOpenSettingsIDs() {
         #expect(PluginPage.allCases.map(\.rawValue) == [
-            "x", "youtube", "google_drive", "apple_calendar", "slack", "linear", "github", "notion", "build_your_own_plugin",
+            "x", "youtube", "google_drive", "apple_calendar", "slack", "github", "notion", "build_your_own_plugin",
         ])
-        #expect(PluginPage.builtIn == [.x, .youtube, .googleDrive, .appleCalendar, .slack, .linear, .github, .notion])
+        #expect(PluginPage.builtIn == [.x, .youtube, .googleDrive, .appleCalendar, .slack, .github, .notion])
         for page in PluginPage.allCases {
             #expect(!page.title.isEmpty)
             #expect(page.about.hasSuffix("."), "\(page)'s line is a sentence")
@@ -49,7 +49,7 @@ struct PluginsPlaceTests {
         #expect(MCPDataStore.settingsPaneIDs.map(\.id) == [
             "general", "chat", "voice", "images", "videos", "background", "billing", "ai_usage", "data_privacy",
             "team_general", "team_members", "sources", "plugins", "mcp", "mcp_pairing", "x", "youtube",
-            "google_drive", "apple_calendar", "slack", "linear", "github", "notion", "build_your_own_plugin",
+            "google_drive", "apple_calendar", "slack", "github", "notion", "build_your_own_plugin",
         ], "the tool's enum is a published contract")
         let target = { (id: String) in MCPDataStore.settingsPaneIDs.first { $0.id == id }?.target }
         #expect(target("plugins") == .plugins(nil))
