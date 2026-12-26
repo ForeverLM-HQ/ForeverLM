@@ -37,9 +37,9 @@ struct KnowledgeMapPanelPressTests {
         return opened
     }
 
-    /// The panel's note field, in points from the window's top left.
-    private static func noteField(in window: NSWindow) -> CGRect? {
-        guard let content = window.contentView else { return nil }
+    /// The window's text fields, in points from its top left, highest first.
+    private static func textFields(in window: NSWindow) -> [CGRect] {
+        guard let content = window.contentView else { return [] }
         var views = [content], found: [CGRect] = []
         while let view = views.popLast() {
             views += view.subviews
@@ -47,8 +47,7 @@ struct KnowledgeMapPanelPressTests {
             let frame = view.convert(view.bounds, to: nil)
             found.append(CGRect(x: frame.minX, y: content.bounds.height - frame.maxY, width: frame.width, height: frame.height))
         }
-        // The find field is above the panel.
-        return found.filter { $0.minY > 150 }.min { $0.minY < $1.minY }
+        return found.sorted { $0.minY < $1.minY }
     }
 
     @Test("Its margins keep it open, its note takes the click, its ⋯ opens off the dots, and Ask in Chat asks", .timeLimit(.minutes(1)))
@@ -64,8 +63,9 @@ struct KnowledgeMapPanelPressTests {
         defer { window.close() }
         try await Task.sleep(for: .seconds(2))
         // A card the library holds: the pane rebuilds its cards from there.
-        let idea = try #require(await vm.createIdea(title: "How do we measure it?"))
-        let ref = "idea:\(idea.id)"
+        // Not an Idea, which is offered no note.
+        vm.articles = [StudioArticle(url: "https://example.com/a", title: "How do we measure it?", sourceType: .article, id: "panel-press")]
+        let ref = KnowledgeMap.ItemRef(kind: .source, id: "panel-press").description
         map.place([(ref: ref, x: 0, y: 0)])
         defer { map.unplace([ref]) }
         await vm.refreshKnowledgeMapContent(for: map)
@@ -76,8 +76,16 @@ struct KnowledgeMapPanelPressTests {
         map.showsDetails = true
         try await Task.sleep(for: .seconds(1))
         try #require(!map.showsLibrary && map.nodesByRef[ref] != nil)
-        let note = try #require(Self.noteField(in: window))
-        let right = try #require(window.contentView).bounds.width - 14
+        let content = try #require(window.contentView)
+        if let folder = ProcessInfo.processInfo.environment["FOREVERLM_PICTURES"],
+           let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+            content.cacheDisplay(in: content.bounds, to: image)
+            try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("details-panel.png"))
+        }
+        // The find field is above the panel.
+        let fields = Self.textFields(in: window)
+        let note = try #require(fields.first { $0.minY > 150 }, "no note among the text fields \(fields)")
+        let right = content.bounds.width - 14
 
         // Down the panel's left margin, from its buttons to its note.
         for y in stride(from: 130, through: note.maxY, by: 12) {
