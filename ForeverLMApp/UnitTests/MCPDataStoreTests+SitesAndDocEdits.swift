@@ -541,7 +541,7 @@ extension MCPDataStoreTests {
         #expect(try await copy().contains("160 millivolts"))
 
         // A page of the maker's own is never written over.
-        _ = try await store.saveAnimation(animation: animationID, title: nil, description: nil, html: "<!doctype html><title>Own</title><p>A page of its own</p>", files: [], sources: nil, homeNotebookID: nil, notebookIDs: [])
+        _ = try await store.saveAnimation(animation: animationID, title: nil, description: nil, html: "<!doctype html><title>Own</title><p>A page of its own</p>", files: [], sources: [], homeNotebookID: nil, notebookIDs: [])
         _ = try await store.editCardStory(animation: animationID, changes: changes, note: nil, preview: false)
         #expect(try await file("index.html").contains("A page of its own"))
     }
