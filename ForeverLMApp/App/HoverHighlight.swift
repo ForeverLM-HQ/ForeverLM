@@ -97,7 +97,7 @@ private struct HoverWash<S: Shape, Content: View>: View {
 /// foreground for the label. Labels that set their own `.foregroundStyle` still
 /// win, so passing it is safe for icon buttons that already colour themselves.
 struct HoverWashButtonStyle: ButtonStyle {
-    @MainActor static var debugSelectable = false
+    nonisolated(unsafe) static var debugSelectable = false
     var shape: AnyShape = AnyShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     var inset: CGFloat = -5
     var opacity: Double = 0.08
