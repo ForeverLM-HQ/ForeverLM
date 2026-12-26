@@ -246,7 +246,7 @@ extension KnowledgeMapModel {
         var moved = layout
         guard move.apply(to: &moved, at: 0) else {
             // The page drew the move already: it takes the canvas back as it is.
-            layoutRevision &+= 1
+            updateLayout(undoable: false) { _, _ in }
             return false
         }
         updateLayout { row, at in _ = move.apply(to: &row, at: at) }
