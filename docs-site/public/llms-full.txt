@@ -640,13 +640,24 @@ and the left keeps whichever sidebar it has.
 Goals belong to [Plan](/plan): each appears under the quarter that contains
 its deadline, and `/goal` sets one. Ideas may be kept in lists in the Space.
 
+#### Nested arguments on a canvas
+
+To work out a talk or a paper, make each part a mind map: draw a region
+(**R**), then right-click it and choose **Layout ▸ Mind Map**. While you write
+a card, **Tab** adds one under it and **Return** one beside it, as deep as you
+like. Drag a card and everything under it comes along: onto another card to
+nest it there, between two to reorder, into another mind map, or onto the empty
+canvas to make it a mind map of its own. From the keys, **⌥↑** and **⌥↓**
+reorder, **⌥→** nests a card under the one above it and **⌥←** takes it out a
+level. The round **−** beside a card, or **.** (full stop), folds what is under it.
+
 #### Speaking to a canvas
 
 On a canvas (beta, Mac), hold **S** and say what to change, then let go: "put
 these three papers together under Mitophagy", "move the PINK1 note to the
 left", "connect this to the Parkin paper", "take the reviews off", "add my
 paper on Drp1 next to it". Tap **S** instead, or choose **Speak to the
-Canvas** in the canvas's menu, to talk until you pause. The canvas changes
+Canvas** in the canvas's menu (**⋯** beside the tools), to talk until you pause. The canvas changes
 as the answer arrives, and a small bar at its foot says what it heard and
 what it did; its **×** or **Esc** stops it. Its **Undo**, or one **⌘Z**, takes
 the whole request back. "Move the Methods region down" moves the region with
@@ -6944,6 +6955,15 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.4.2 (build 381) — 2026-12-26
+
+**Highlights:**
+- **Move whole arguments around in a mind map on the Canvas.** Drag a card and everything under it comes along. Drop it on another card to nest it, or between two to reorder.
+- **One bar over a canvas, not two.** Its menu is the ⋯ beside the tools.
+
+- **Move whole arguments around in a mind map on the Canvas.** Drag a card and everything under it comes along: let it go on another card to nest it there, or between two to reorder them, at any depth and from one mind map to another. A bar shows where it will land, and nothing else moves until you let go. Let go on the empty canvas and it becomes a mind map of its own. **⌥↑** and **⌥↓** reorder, **⌥→** nests and **⌥←** un-nests. The round **−** beside a card folds what is under it, as does **.** (full stop). A map that grows pushes its neighbours aside instead of running over them, and one **⌘Z** takes a move back.
+- **One bar over a canvas, not two.** With tabs showing, the tab says the canvas's name and the second bar is gone; its menu is the **⋯** beside the tools.
 
 ## 1.4.1 (build 380) — 2026-12-26
 
