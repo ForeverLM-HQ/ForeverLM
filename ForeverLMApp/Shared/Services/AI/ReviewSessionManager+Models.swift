@@ -344,6 +344,8 @@ extension ReviewSessionManager {
                 case "delete_animation": return "Removed animation"
                 case "get_concept_web": return "Read the web of cards"
                 case "edit_concept_web": return "Changed the web of cards"
+                case "get_card_story": return "Read the story"
+                case "edit_card_story": return "Changed the story"
                 case "undo_concept_web": return "Undid a change to the cards"
                 case "generate_explainer_video": return "Started video"
                 case "generate_walkthrough": return "Wrote walkthrough"

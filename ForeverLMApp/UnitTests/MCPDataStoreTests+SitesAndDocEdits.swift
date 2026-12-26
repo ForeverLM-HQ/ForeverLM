@@ -466,6 +466,86 @@ extension MCPDataStoreTests {
         #expect(MCPToolRegistry.storeGateMode(for: "edit_site_file") == .shared)
     }
 
+    @Test("a story made of cards is checked when saved, read card by card, and changed all together or not at all")
+    func mcpCardStory() async throws {
+        let (store, tmpPath) = try TestStores.mcp()
+        defer { cleanup(tmpPath) }
+        func save(_ story: String, animation: String? = nil) async throws -> [String: Any] {
+            try parseJSON(try await store.saveAnimation(
+                animation: animation, title: "How a cell makes ATP", description: "The motor that makes ATP, from its protons to its product.",
+                html: nil,
+                files: [["path": "story.json", "content": story]]
+                    + ConceptStorySample.files.filter { !["story.json", "index.html"].contains($0.path) }.map { ["path": $0.path, "content": $0.text] },
+                sources: [], homeNotebookID: nil, notebookIDs: []
+            ))
+        }
+        // A story that names a drawing it does not have is refused, with the card that names it.
+        do {
+            _ = try await save(ConceptStorySample.json.replacingOccurrences(of: "\"drawing\" : \"motor\"", with: "\"drawing\" : \"turbine\""))
+            Issue.record("a story with a missing drawing was saved")
+        } catch {
+            #expect(error.localizedDescription.contains("turbine"), "\(error.localizedDescription)")
+        }
+
+        let animationID = try #require(try await save(ConceptStorySample.json)["animation_id"] as? String)
+        func file(_ path: String) async throws -> String {
+            String(decoding: try #require(try await store.notebookFileStorage.readLocalSiteFile(artifactID: animationID, path: path)), as: UTF8.self)
+        }
+        func copy() async throws -> String { try await store.notebookFileStorage.artifactMarkdown(animationID).markdown }
+        // Its page is written from it, so search and chat read every card's words.
+        #expect(try await file("index.html").contains("id=\"voltage\""))
+        #expect(try await copy().hasPrefix("The motor that makes ATP"))
+        #expect(try await copy().contains("about 160 millivolts apart"))
+
+        let outline = try parseJSON(try await store.getCardStory(animation: animationID, card: nil, depth: nil))
+        #expect(outline["card_count"] as? Int == ConceptStoryMap(ConceptStorySample.story).order.count)
+        #expect((outline["outline"] as? String)?.contains("1.2 voltage: The membrane is charged") == true)
+        #expect((outline["outline"] as? String)?.contains("[row row-measured] How the voltage is measured") == true)
+        let one = try parseJSON(try await store.getCardStory(animation: animationID, card: "1.2", depth: nil))
+        #expect((one["card"] as? [String: Any])?["id"] as? String == "voltage")
+        #expect((one["rows_under_it"] as? String)?.contains("dyes: Dyes that follow the voltage") == true)
+
+        let changes: [Any] = [
+            ["action": "change_card", "id": "voltage", "set": ["words": ["The inside is negative by about 170 millivolts."]]],
+            ["action": "add_cards", "after": "voltage", "cards": [["title": "What the charge is used for", "words": ["It pulls protons back in."], "drawing": "cells"]]],
+        ]
+        let before = try await file("story.json")
+        let preview = try parseJSON(try await store.editCardStory(animation: animationID, changes: changes, note: nil, preview: true))
+        #expect(preview["status"] as? String == "preview")
+        #expect(try await file("story.json") == before, "a preview changes nothing")
+        do {
+            _ = try await store.editCardStory(animation: animationID, changes: changes + [["action": "remove_cards", "ids": ["nowhere"]]], note: nil, preview: false)
+            Issue.record("a change to a card that is not there went through")
+        } catch {
+            #expect(error.localizedDescription.contains("changes[2]"), "\(error.localizedDescription)")
+        }
+        #expect(try await file("story.json") == before, "all of it or none")
+
+        let changed = try parseJSON(try await store.editCardStory(animation: animationID, changes: changes, note: nil, preview: false))
+        #expect(changed["status"] as? String == "changed")
+        #expect((changed["changes"] as? [String])?.count == 2)
+        let version = try #require(changed["replaced_version_id"] as? String)
+        #expect(try await file("index.html").contains("id=\"what-the-charge-is-used-for\""))
+        #expect(try await copy().contains("about 170 millivolts"))
+        #expect(try await !copy().contains("160 millivolts"))
+        #expect(try await copy().hasPrefix("The motor that makes ATP"))
+
+        // The file edited as text is checked the same way.
+        do {
+            _ = try await store.editSiteFile(site: animationID, path: "story.json", edits: [["find": "\"drawing\" : \"motor\"", "replace": "\"drawing\" : \"turbine\""]])
+            Issue.record("an edit that breaks the story went through")
+        } catch {
+            #expect(error.localizedDescription.contains("turbine"), "\(error.localizedDescription)")
+        }
+        _ = try await store.restoreSiteVersion(site: animationID, versionID: version)
+        #expect(try await copy().contains("160 millivolts"))
+
+        // A page of the maker's own is never written over.
+        _ = try await store.saveAnimation(animation: animationID, title: nil, description: nil, html: "<!doctype html><title>Own</title><p>A page of its own</p>", files: [], sources: [], homeNotebookID: nil, notebookIDs: [])
+        _ = try await store.editCardStory(animation: animationID, changes: changes, note: nil, preview: false)
+        #expect(try await file("index.html").contains("A page of its own"))
+    }
+
     @Test("get_app_context names the concept card open in the Browser, the part the pointer rests on and that part's source")
     func mcpAppContextOpenConceptCard() async throws {
         let (store, tmpPath) = try TestStores.mcp()

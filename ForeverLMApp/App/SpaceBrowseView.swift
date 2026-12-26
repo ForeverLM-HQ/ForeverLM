@@ -840,6 +840,7 @@ struct SpaceBrowseView: View {
                     onOpen(record)
                 }
             },
+            showAll: { conceptCardID = nil },
             // The card after it takes its place, or the one before the
             // last; with none left Concepts is its grid again.
             trash: canTrash ? {
@@ -2728,6 +2729,8 @@ struct ConceptReviewSheet: View {
     @State private var queue: [ConceptReview.Card] = []
     @State private var revealed = false
     @State private var held = 0
+    /// The card in view is a page with its own cards, which the arrow keys go through.
+    @State private var isDeck = false
 
     private var current: ConceptReview.Card? {
         review.mode == .recall ? queue.first : (review.cards.indices.contains(index) ? review.cards[index] : nil)
@@ -2768,6 +2771,14 @@ struct ConceptReviewSheet: View {
         }
         .frame(minWidth: 760, idealWidth: 960, minHeight: 560, idealHeight: 720)
         .onAppear { queue = review.cards }
+        .task(id: current?.id) {
+            guard let id = current?.id else { return }
+            isDeck = false
+            let found = await ConceptDeck.isDeck(in: LocalSiteSchemeHandler.siteDirectory(
+                artifactID: id, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+            ))
+            if !Task.isCancelled { isDeck = found }
+        }
     }
 
     private var progress: String {
@@ -2803,7 +2814,7 @@ struct ConceptReviewSheet: View {
                 Divider()
                 HStack {
                     Button("Previous") { index -= 1 }
-                        .keyboardShortcut(.leftArrow, modifiers: [])
+                        .keyboardShortcut(isDeck ? nil : KeyboardShortcut(.leftArrow, modifiers: []))
                         .disabled(index == 0)
                     Spacer()
                     Text(card.title).lineLimit(1).foregroundStyle(.secondary)
@@ -2811,7 +2822,7 @@ struct ConceptReviewSheet: View {
                     Button(index + 1 < review.cards.count ? "Next" : "Finish") {
                         if index + 1 < review.cards.count { index += 1 } else { dismiss() }
                     }
-                    .keyboardShortcut(.rightArrow, modifiers: [])
+                    .keyboardShortcut(isDeck ? nil : KeyboardShortcut(.rightArrow, modifiers: []))
                 }
                 .padding(12)
             }

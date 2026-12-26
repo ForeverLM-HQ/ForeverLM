@@ -477,6 +477,13 @@ targets:
       # strip, drawing and circling screen.
       - Shared/Models/ConceptLinks.swift
       - Shared/Views/ConceptWebRows.swift
+      # A story made of cards inside one concept card: its file, the way through it, and its player.
+      - Shared/Models/ConceptStory.swift
+      - Shared/Models/ConceptStoryPlace.swift
+      - Shared/Models/ConceptStorySample.swift
+      - Shared/Utilities/ConceptStoryStage.swift
+      - Shared/Views/ConceptStoryStageView.swift
+      - Shared/Views/ConceptStoryView.swift
       - Shared/Models/ConceptBranchWriting.swift
       - iOS/MobileConceptBranching.swift
       # Space › Plan: the quarters of a year, each opening its plan Page.

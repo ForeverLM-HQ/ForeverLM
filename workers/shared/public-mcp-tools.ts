@@ -255,6 +255,8 @@ const destructive = new Set([
   // Several such changes at once, and the sets put back as they were before one.
   "edit_concept_web",
   "undo_concept_web",
+  // The same inside one card that holds a story: cards and rows can go.
+  "edit_card_story",
   // Free-text quiz and explainer preferences can be overwritten or cleared.
   "set_memory_review_settings",
   // Replaces an ordered backup list, a saved settings value or the chosen
@@ -849,6 +851,9 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   "get_concept_web",
   "edit_concept_web",
   "undo_concept_web",
+  // A story made of cards is the files of one concept card, as a site is.
+  "get_card_story",
+  "edit_card_story",
   // One part of a site's file replaced in place, and the versions the Mac
   // keeps of a site beside knowledge.db: nothing syncs those, so only the Mac
   // that made a change can list or restore what it replaced.

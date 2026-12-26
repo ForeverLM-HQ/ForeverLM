@@ -2,6 +2,7 @@
 import AppKit
 import Foundation
 import SwiftUI
+import WebKit
 
 // MARK: - A new concept card from part of another
 //
@@ -877,6 +878,8 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     var showWeb: ((ConceptWebRequest) -> Void)?
     /// Puts another card on screen.
     let show: (String) -> Void
+    /// Back to every card, the grid.
+    let showAll: () -> Void
     /// Moves the card to Trash and shows the one after it; nil for a card
     /// that is not the learner's to trash.
     var trash: (() -> Void)? = nil
@@ -900,18 +903,25 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
-                webRows(maxHeight: geometry.size.height * ConceptWebRowMetrics.share)
+                // A story, and a deck that is a web page, bring rows of their own: one
+                // navigation at a time, and a line that leads back out.
+                if bridge.navigatesItself {
+                    wayBack
+                } else {
+                    webRows(maxHeight: geometry.size.height * ConceptWebRowMetrics.share)
+                }
                 page
             }
         }
         // While loops are being drawn the keys stay with the card, so a
         // stray one does not leave it and lose them.
         .background {
-            ConceptStepKeys(isEnabled: !bridge.isCircling, trash: trash) { step($0) }
+            ConceptStepKeys(isEnabled: !bridge.isCircling, trash: trash) { arrow($0, isInPage: $1) }
         }
         .onChange(of: card.id) { _, _ in
             bridge.isCircling = false
             bridge.isPickingElement = false
+            bridge.isDeck = false
             bridge.conceptNeighbours = []
             bridge.linkedSourceIDs = []
         }
@@ -921,12 +931,7 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     /// set under it (product owner, 2026-12-26, of the row at the top of the
     /// magnet walkthrough: "i am looking for this at the top").
     private func webRows(maxHeight: CGFloat) -> some View {
-        let home = web.home(of: card.id)
-        var outline: (() -> Void)?
-        if let home, let root = web.root(of: home.id), web.outline(of: root.id).count > 1, let showWeb {
-            outline = { showWeb(ConceptWebRequest(root: root.id, current: home.id)) }
-        }
-        return ConceptWebCardRows(
+        ConceptWebCardRows(
             strips: web.strips(of: card.id, trail: trail),
             maxHeight: maxHeight,
             showWeb: outline
@@ -934,6 +939,40 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
             trail = strip.openers
             show(cardID)
         }
+    }
+
+    /// Shows every set of the web the card is in; nil for a card in none, or in a web of one set.
+    private var outline: (() -> Void)? {
+        guard let showWeb, let home = web.home(of: card.id), let root = web.root(of: home.id),
+              web.outline(of: root.id).count > 1 else { return nil }
+        return { showWeb(ConceptWebRequest(root: root.id, current: home.id)) }
+    }
+
+    /// The line over a story or a deck: back to every card, and the web it is filed in.
+    private var wayBack: some View {
+        HStack(spacing: 0) {
+            Button(action: showAll) {
+                HStack(spacing: 4) {
+                    Image(systemName: "chevron.left")
+                        .zoomedSystemFont(size: 11, weight: .semibold)
+                    Text("All Cards")
+                        .zoomedSystemFont(size: 12, weight: .medium)
+                }
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 8)
+                .frame(height: ConceptControl.side)
+            }
+            .buttonStyle(ConceptControl.wash)
+            .help("Back to all concept cards")
+            .accessibilityIdentifier("space.concepts.viewer.all")
+            Spacer(minLength: 8)
+            if let outline {
+                iconButton("list.bullet.indent", help: "All sets in this web", label: "All Sets in This Web",
+                           id: "space.concepts.viewer.outline", action: outline)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2)
     }
 
     private var page: some View {
@@ -958,6 +997,24 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
                     if isNear != pointerIsNearFoot { pointerIsNearFoot = isNear }
                 }
         }
+    }
+
+    /// An arrow key; false leaves it to what has the keyboard. A story goes through its own cards
+    /// (`ConceptStoryView`) and so does a deck, which is handed the key where it does not have
+    /// the keyboard; neither ever gives way to the next concept card (product owner,
+    /// 2026-12-26: "when i do right arrow it goes to the next one").
+    private func arrow(_ key: ConceptArrow, isInPage: Bool) -> Bool {
+        if bridge.showsStory { return false }
+        if bridge.isDeck {
+            if !isInPage { bridge.press(key) }
+            return !isInPage
+        }
+        switch key {
+        case .left: step(-1)
+        case .right: step(1)
+        case .up, .down: return false
+        }
+        return true
     }
 
     /// The card before (-1) or after (1) in the list (`ConceptOrder.step`).
@@ -985,8 +1042,9 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     /// it and the row fades.
     private var controls: some View {
         ZStack {
+            // Not over a story or a deck, whose own place and buttons are there.
             placeMark
-                .opacity(isRevealed ? 0 : 1)
+                .opacity(isRevealed || bridge.navigatesItself ? 0 : 1)
                 .allowsHitTesting(false)
             // The row comes up a few points as it fades in, so it reads as
             // arriving from the foot it stands on.
@@ -1023,13 +1081,13 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     /// end buttons' washes run concentric with its ends.
     private var controlRow: some View {
         HStack(spacing: 0) {
-            stepButton("chevron.left", direction: -1, help: "Previous card (\u{2190})", id: "space.concepts.viewer.previous")
+            stepButton("chevron.left", direction: -1, help: bridge.navigatesItself ? "Previous card" : "Previous card (\u{2190})", id: "space.concepts.viewer.previous")
             if let place {
                 ConceptPlaceLabel(place: place, size: 12)
                     .padding(.horizontal, 4)
                     .accessibilityIdentifier("space.concepts.viewer.place")
             }
-            stepButton("chevron.right", direction: 1, help: "Next card (\u{2192})", id: "space.concepts.viewer.next")
+            stepButton("chevron.right", direction: 1, help: bridge.navigatesItself ? "Next card" : "Next card (\u{2192})", id: "space.concepts.viewer.next")
             Rectangle()
                 .fill(StudioDesign.Chat.composerHairline)
                 .frame(width: 1, height: 16)
@@ -1170,24 +1228,41 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     }
 }
 
-/// ← and → for `ConceptViewer`: the card before and the card after; and ⌘⌫,
+/// An arrow key, by the name a web page knows it by.
+enum ConceptArrow: String {
+    case left = "ArrowLeft", right = "ArrowRight", up = "ArrowUp", down = "ArrowDown"
+
+    init?(keyCode: UInt16) {
+        switch keyCode {
+        case 123: self = .left
+        case 124: self = .right
+        case 125: self = .down
+        case 126: self = .up
+        default: return nil
+        }
+    }
+}
+
+/// The arrow keys for `ConceptViewer`, where ← and → are the card before and the card after, and
+/// for a story, which goes through its own cards; and ⌘⌫,
 /// the Finder's Move to Trash, for the card on screen (product owner,
 /// 2026-12-21: "i should have easy ability to delete these kinds of concept
 /// cards as i go through them"). The keys are the viewer's only while the
 /// keyboard is in it (its page, or one of its own controls) or nowhere in the
 /// window; a field being typed in, and a pane beside this one that holds the
-/// keyboard, keep them. A card's page that reads the arrow keys itself does
-/// not get them here: stepping through the cards is what they are for in
-/// this view, as in the review sheet.
+/// keyboard, keep them. A card's page that reads ← and → itself gets them only
+/// when it is a deck (`ConceptDeck`): stepping through the cards is what they
+/// are for in this view, as in the review sheet.
 struct ConceptStepKeys: NSViewRepresentable {
     var isEnabled = true
     /// Moves the card on screen to Trash; nil where it is not the learner's.
     var trash: (() -> Void)? = nil
-    let step: (Int) -> Void
+    /// Takes the key, told whether a web page has the keyboard; false leaves the key to it.
+    let arrow: (ConceptArrow, Bool) -> Bool
 
     func makeNSView(context: Context) -> KeyView {
         let view = KeyView(frame: .zero)
-        view.step = step
+        view.arrow = arrow
         view.trash = trash
         view.isEnabled = isEnabled
         return view
@@ -1196,7 +1271,7 @@ struct ConceptStepKeys: NSViewRepresentable {
     func updateNSView(_ view: KeyView, context: Context) {
         // Hidden with its pane tab when kept behind another (`StudioKeptPaneTabs`).
         StudioKeptPaneTabs.apply(isShown: context.environment.studioPaneTabIsShown, to: view, suspendsMedia: false)
-        view.step = step
+        view.arrow = arrow
         view.trash = trash
         view.isEnabled = isEnabled
     }
@@ -1206,13 +1281,11 @@ struct ConceptStepKeys: NSViewRepresentable {
     }
 
     final class KeyView: NSView {
-        var step: (Int) -> Void = { _ in }
+        var arrow: (ConceptArrow, Bool) -> Bool = { _, _ in false }
         var trash: (() -> Void)?
         var isEnabled = true
         private var monitor: Any?
 
-        private static let leftArrow: UInt16 = 123
-        private static let rightArrow: UInt16 = 124
         private static let backspace: UInt16 = 51
 
         override func viewDidMoveToWindow() {
@@ -1225,6 +1298,16 @@ struct ConceptStepKeys: NSViewRepresentable {
             }
         }
 
+        /// Whether the keyboard is in a web page: WebKit's own view, or one inside it.
+        private static func isInPage(_ responder: NSResponder?) -> Bool {
+            var view = responder as? NSView
+            while let held = view {
+                if held is WKWebView { return true }
+                view = held.superview
+            }
+            return false
+        }
+
         // Never in the way of the pointer: the card over it takes every click.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -1233,18 +1316,13 @@ struct ConceptStepKeys: NSViewRepresentable {
             monitor = nil
         }
 
-        private func consume(_ event: NSEvent) -> Bool {
+        func consume(_ event: NSEvent) -> Bool {
             guard isEnabled, let window, event.window === window, window.attachedSheet == nil,
                   !isHiddenOrHasHiddenAncestor else { return false }
             let modifiers = event.modifierFlags.intersection([.command, .option, .control, .shift])
-            /// -1 and 1 step; 0 is Move to Trash.
-            let direction: Int
-            switch (event.keyCode, modifiers) {
-            case (Self.leftArrow, []): direction = -1
-            case (Self.rightArrow, []): direction = 1
-            case (Self.backspace, .command) where trash != nil: direction = 0
-            default: return false
-            }
+            let key = modifiers.isEmpty ? ConceptArrow(keyCode: event.keyCode) : nil
+            let isTrash = event.keyCode == Self.backspace && modifiers == .command && trash != nil
+            guard key != nil || isTrash else { return false }
             let responder = window.firstResponder
             // A field being typed in moves its own caret.
             if responder is NSText { return false }
@@ -1254,11 +1332,8 @@ struct ConceptStepKeys: NSViewRepresentable {
                 let held = view.convert(view.bounds, to: nil)
                 guard convert(bounds, to: nil).contains(CGPoint(x: held.midX, y: held.midY)) else { return false }
             }
-            if direction == 0 {
-                trash?()
-            } else {
-                step(direction)
-            }
+            if let key { return arrow(key, Self.isInPage(responder)) }
+            trash?()
             return true
         }
     }

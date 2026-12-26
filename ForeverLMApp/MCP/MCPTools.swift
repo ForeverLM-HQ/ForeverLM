@@ -643,6 +643,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         "list_animations", "get_article_reading_view",
         // The sets of concept cards as webs, read.
         "get_concept_web",
+        // A story made of cards inside one concept card, read.
+        "get_card_story",
         "list_slack_channels", "read_slack_channel", "read_slack_thread", "search_slack_messages",
         "list_github_repositories", "get_github_repository", "list_github_files",
         "read_github_file", "search_github_code", "list_github_issues",
@@ -855,7 +857,7 @@ final class MCPToolRegistry: @unchecked Sendable {
     static let sharedGateWritingToolNames: Set<String> = [
         "publish_doc", "unpublish_doc", "replace_site_text",
         // The same save as replace_site_text, and a restore through it.
-        "edit_site_file", "restore_site_version",
+        "edit_site_file", "edit_card_story", "restore_site_version",
     ]
 
     /// How a tool holds the store gate: alone when it writes through the cached
@@ -879,7 +881,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         // retired card is never asked again.
         "update_card",
         // Replacing links, order or membership also accepts an empty list.
-        "set_card_details", "reorder_concept_cards", "save_concept_set", "edit_concept_web",
+        "set_card_details", "reorder_concept_cards", "save_concept_set", "edit_concept_web", "edit_card_story",
         // Puts the sets back as they were, over what they are now.
         "undo_concept_web",
         // The old date or list membership is replaced when moving an item.

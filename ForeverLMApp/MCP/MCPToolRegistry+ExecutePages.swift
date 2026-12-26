@@ -239,6 +239,22 @@ extension MCPToolRegistry {
                 note: arguments["note"] as? String,
                 preview: arguments["preview"] as? Bool ?? false
             )
+        case "get_card_story":
+            return try await store.getCardStory(
+                animation: arguments["animation"] as? String ?? "",
+                card: arguments["card"] as? String,
+                depth: (arguments["depth"] as? NSNumber)?.intValue
+            )
+        case "edit_card_story":
+            guard let changes = arguments["changes"] as? [Any] else {
+                throw MCPError.invalidInput("changes is missing: a list of changes, each with its action.")
+            }
+            return try await store.editCardStory(
+                animation: arguments["animation"] as? String ?? "",
+                changes: changes,
+                note: arguments["note"] as? String,
+                preview: arguments["preview"] as? Bool ?? false
+            )
         case "undo_concept_web":
             return try await store.undoConceptWeb(editID: arguments["edit_id"] as? String)
         case "delete_animation":
