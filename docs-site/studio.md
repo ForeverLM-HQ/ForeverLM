@@ -457,13 +457,24 @@ and the left keeps whichever sidebar it has.
 Goals belong to [Plan](/plan): each appears under the quarter that contains
 its deadline, and `/goal` sets one. Ideas may be kept in lists in the Space.
 
+#### Nested arguments on a canvas
+
+To work out a talk or a paper, make each part a mind map: draw a region
+(**R**), then right-click it and choose **Layout ▸ Mind Map**. While you write
+a card, **Tab** adds one under it and **Return** one beside it, as deep as you
+like. Drag a card and everything under it comes along: onto another card to
+nest it there, between two to reorder, into another mind map, or onto the empty
+canvas to make it a mind map of its own. From the keys, **⌥↑** and **⌥↓**
+reorder, **⌥→** nests a card under the one above it and **⌥←** takes it out a
+level. The round **−** beside a card, or **.** (full stop), folds what is under it.
+
 #### Speaking to a canvas
 
 On a canvas (beta, Mac), hold **S** and say what to change, then let go: "put
 these three papers together under Mitophagy", "move the PINK1 note to the
 left", "connect this to the Parkin paper", "take the reviews off", "add my
 paper on Drp1 next to it". Tap **S** instead, or choose **Speak to the
-Canvas** in the canvas's menu, to talk until you pause. The canvas changes
+Canvas** in the canvas's menu (**⋯** beside the tools), to talk until you pause. The canvas changes
 as the answer arrives, and a small bar at its foot says what it heard and
 what it did; its **×** or **Esc** stops it. Its **Undo**, or one **⌘Z**, takes
 the whole request back. "Move the Methods region down" moves the region with

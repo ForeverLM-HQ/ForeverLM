@@ -356,6 +356,113 @@ extension KnowledgeMapArranging {
     }
 }
 
+// MARK: - Moving a branch
+
+/// A card of a mind map moved with everything under it, as the page posts it
+/// (`branchMoved`): the branches that lead elsewhere now, the ones gone, and
+/// every spot and frame that changed. The page lays the maps out, so it knows
+/// all of them; this writes them as one edit.
+struct KnowledgeMapBranchMove: Equatable, Sendable {
+    struct Branch: Equatable, Sendable {
+        var id: String
+        var from: String
+        var to: String
+    }
+
+    struct Spot: Equatable, Sendable {
+        var ref: String
+        var x: Double
+        var y: Double
+    }
+
+    struct Frame: Equatable, Sendable {
+        var id: String
+        var x: Double
+        var y: Double
+        var w: Double
+        var h: Double
+        /// For a frame the canvas does not have yet: a branch let go outside
+        /// every mind map becomes one of its own.
+        var name: String = ""
+        var color: String?
+        var layout: String?
+    }
+
+    var branches: [Branch] = []
+    var removed: [String] = []
+    var spots: [Spot] = []
+    var frames: [Frame] = []
+
+    /// Writes the move into `layout`. Returns false, with `layout` as it was,
+    /// when a branch would end at a card that is not placed, give a card two
+    /// parents or close a loop.
+    func apply(to layout: inout KnowledgeMapLayout, at: Double) -> Bool {
+        var row = layout
+        for id in removed where row.edges[id]?.isTree == true { row.removeEdge(id, at: at) }
+        for branch in branches {
+            guard branch.from != branch.to, row.placements[branch.from] != nil, row.placements[branch.to] != nil else { return false }
+            // The branch it had keeps its label and colour under a new parent.
+            var edge = row.edges[branch.id] ?? .init(from: branch.from, to: branch.to, label: "", at: at)
+            edge.from = branch.from
+            edge.to = branch.to
+            edge.tree = true
+            edge.at = at
+            row.setEdge(branch.id, edge)
+        }
+        for branch in branches {
+            let parents = row.edges.values.filter { $0.isTree && $0.to == branch.to }
+            guard parents.count == 1 else { return false }
+            var seen: Set<String> = [branch.to]
+            var above: String? = branch.from
+            while let card = above {
+                guard seen.insert(card).inserted else { return false }
+                above = row.treeParent(of: card)
+            }
+        }
+        for spot in spots where row.placements[spot.ref] != nil { row.place(spot.ref, x: spot.x, y: spot.y, at: at) }
+        for frame in frames {
+            var region = row.regions[frame.id] ?? .init(
+                name: frame.name, x: 0, y: 0, w: 0, h: 0,
+                color: frame.color ?? "#7F77DD", at: at,
+                layout: frame.layout == KnowledgeMapLayout.treeLayout ? KnowledgeMapLayout.treeLayout : nil
+            )
+            region.x = frame.x
+            region.y = frame.y
+            region.w = frame.w
+            region.h = frame.h
+            region.at = at
+            row.setRegion(frame.id, region)
+        }
+        layout = row
+        return true
+    }
+}
+
+extension KnowledgeMapBranchMove {
+    /// The page's message; nil when it moves nothing or a part cannot be read.
+    init?(message: [String: Any]) {
+        func number(_ item: [String: Any], _ key: String) -> Double? { KnowledgeMapModel.proposalNumber(item[key]) }
+        for item in message["edges"] as? [[String: Any]] ?? [] {
+            guard let id = item["id"] as? String, let from = item["from"] as? String, let to = item["to"] as? String else { return nil }
+            branches.append(.init(id: id, from: from, to: to))
+        }
+        removed = message["removed"] as? [String] ?? []
+        for item in message["items"] as? [[String: Any]] ?? [] {
+            guard let ref = item["ref"] as? String, let x = number(item, "x"), let y = number(item, "y") else { return nil }
+            spots.append(.init(ref: ref, x: x, y: y))
+        }
+        for item in message["regions"] as? [[String: Any]] ?? [] {
+            guard let id = item["id"] as? String, let x = number(item, "x"), let y = number(item, "y"),
+                  let w = number(item, "w"), let h = number(item, "h"), w > 0, h > 0 else { return nil }
+            frames.append(.init(
+                id: id, x: x, y: y, w: w, h: h,
+                name: item["name"] as? String ?? "", color: item["color"] as? String, layout: item["layout"] as? String
+            ))
+        }
+        guard !(branches.isEmpty && removed.isEmpty && spots.isEmpty && frames.isEmpty) else { return nil }
+    }
+}
+
 // MARK: - Checking a layout
 
 /// One thing a check of the Canvas found (`KnowledgeMapModel.lint()`,

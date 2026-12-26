@@ -273,6 +273,78 @@ struct KnowledgeMapLayoutTests {
     }
 }
 
+@Suite("Map: moving a branch of a mind map")
+@MainActor
+struct KnowledgeMapBranchMoveTests {
+    /// a › b › c, and d beside b.
+    private static func tree() -> KnowledgeMapLayout {
+        var layout = KnowledgeMapLayout()
+        for (index, ref) in ["idea:a", "idea:b", "idea:c", "idea:d"].enumerated() {
+            layout.place(ref, x: Double(index) * 100, y: 0, at: 1)
+        }
+        layout.setRegion("r1", .init(name: "Slide 1", x: 0, y: 0, w: 600, h: 300, color: "#378ADD", at: 1, layout: "tree"))
+        layout.setEdge("ab", .init(from: "idea:a", to: "idea:b", label: "because", at: 1, tree: true))
+        layout.setEdge("bc", .init(from: "idea:b", to: "idea:c", label: "", at: 1, tree: true))
+        layout.setEdge("ad", .init(from: "idea:a", to: "idea:d", label: "", at: 1, tree: true))
+        return layout
+    }
+
+    @Test("A branch hangs from its new parent with its label, and what is under it stays under it")
+    func nests() throws {
+        var layout = Self.tree()
+        let move = try #require(KnowledgeMapBranchMove(message: [
+            "edges": [["id": "ab", "from": "idea:d", "to": "idea:b"]],
+            "removed": [String](),
+            "items": [["ref": "idea:b", "x": 400, "y": 12.5]],
+            "regions": [["id": "r1", "x": 0, "y": 0, "w": 900, "h": 320, "name": "Slide 1", "color": "#378ADD", "layout": "tree"]],
+        ]))
+        #expect(move.apply(to: &layout, at: 2))
+        #expect(layout.treeParent(of: "idea:b") == "idea:d")
+        #expect(layout.treeParent(of: "idea:c") == "idea:b")
+        #expect(layout.edges["ab"]?.label == "because")
+        #expect(layout.placements["idea:b"]?.y == 12.5)
+        #expect(layout.regions["r1"]?.w == 900)
+    }
+
+    @Test("A move that would close a loop, give a card two parents or end off the canvas changes nothing")
+    func refuses() {
+        let before = Self.tree()
+        let refused: [KnowledgeMapBranchMove] = [
+            .init(branches: [.init(id: "ab", from: "idea:c", to: "idea:b")]),
+            .init(branches: [.init(id: "new", from: "idea:d", to: "idea:b")]),
+            .init(branches: [.init(id: "ab", from: "idea:gone", to: "idea:b")]),
+        ]
+        for move in refused {
+            var layout = before
+            #expect(!move.apply(to: &layout, at: 2))
+            #expect(layout == before)
+        }
+    }
+
+    @Test("A branch let go outside becomes a mind map of its own, and one Undo takes it all back")
+    func branchOutAndUndo() {
+        let suite = UserDefaults(suiteName: "KnowledgeMapBranchMoveTests.\(UUID().uuidString)")!
+        KnowledgeMapRows.$overrideDefaults.withValue(.init(defaults: suite)) {
+            let model = KnowledgeMapModel(mapID: KnowledgeMap.firstCanvasID)
+            model.updateLayout { row, _ in row = Self.tree() }
+            Thread.sleep(forTimeInterval: KnowledgeMapModel.editBurst + 0.05)
+            #expect(model.applyBranchMove(.init(
+                removed: ["ab"],
+                spots: [.init(ref: "idea:b", x: 40, y: 700), .init(ref: "idea:c", x: 300, y: 700)],
+                frames: [.init(id: "r2", x: 0, y: 660, w: 600, h: 160, name: "B", color: "#1D9E75", layout: "tree")]
+            )))
+            #expect(model.treeParent(of: "idea:b") == nil)
+            #expect(model.treeParent(of: "idea:c") == "idea:b")
+            #expect(model.layout.regions["r2"]?.isTree == true)
+            #expect(model.layout.regions["r2"]?.name == "B")
+            model.undo()
+            #expect(model.treeParent(of: "idea:b") == "idea:a")
+            #expect(model.layout.regions["r2"] == nil)
+            #expect(model.layout.placements["idea:b"]?.y == 0)
+        }
+    }
+}
+
 /// Regions inside regions (docs/knowledge-map-design.md, "Regions inside
 /// regions"): nothing is stored for nesting; a region drawn inside another
 /// is inside it by its rect.

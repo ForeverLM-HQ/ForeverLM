@@ -19,6 +19,11 @@ import Observation
 //   leaves the field, `null` clears it.
 // - `edgeChanged {id, route?, dashed?, heads?, color?, label?, stance?}`: an
 //   arrow's style, label and stance (`supports`, `contradicts`).
+// - `branchMoved {edges: [{id, from, to}], removed: [id], items: [{ref, x, y}],
+//   regions: [{id, x, y, w, h, name, color, layout?}]}`: a card of a mind map
+//   moved with everything under it: the branches that lead elsewhere now, the
+//   ones gone, and every spot and frame that changed (a frame the canvas does
+//   not have is a new mind map).
 // - `chatContextRequested {refs}`: Add to Chat on cards.
 // - `regionRenamed {id, name}` and `regionLocked {id, locked}`.
 // - `ideaEdited {ref, title, note}` and `ideaRequested {x, y, title?, note?,
@@ -81,6 +86,9 @@ extension KnowledgeMapCanvasView.Coordinator {
                     stance: stance.edgeValue(clearedBy: "")
                 )
             }
+        case "branchMoved":
+            // A card of a mind map moved with everything under it: one edit.
+            if let move = KnowledgeMapBranchMove(message: body) { model.applyBranchMove(move) }
         case "regionRenamed":
             if let id = body["id"] as? String, let name = body["name"] as? String { model.renameRegion(id, to: name) }
         case "regionLocked":

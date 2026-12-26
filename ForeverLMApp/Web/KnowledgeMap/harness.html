@@ -337,7 +337,7 @@ const host = { post(type, body) {
     sendLayout()
     return
   }
-  if (['placed', 'unplace', 'regionCreated', 'regionChanged', 'regionDeleted', 'regionCollapsed', 'placementChanged', 'edgeChanged', 'edgeRequested', 'edgeDeleted', 'regionRenamed', 'regionLocked', 'ideaEdited', 'ideaRequested', 'deleteRequested'].includes(type)) {
+  if (['placed', 'unplace', 'regionCreated', 'regionChanged', 'regionDeleted', 'regionCollapsed', 'placementChanged', 'edgeChanged', 'edgeRequested', 'edgeDeleted', 'regionRenamed', 'regionLocked', 'ideaEdited', 'ideaRequested', 'deleteRequested', 'branchMoved'].includes(type)) {
     const now = performance.now()
     if (now - lastEdit > 400 || !undo.length) undo.push(snapshot())
     lastEdit = now
@@ -345,6 +345,13 @@ const host = { post(type, body) {
   }
   // A move keeps what the learner sized (the model's place() must too).
   if (type === 'placed') for (const it of body.items) layout.placements[it.ref] = Object.assign({}, layout.placements[it.ref], { x: it.x, y: it.y })
+  // A branch moved in a mind map: its new parent, every spot and frame that changed, in one edit.
+  else if (type === 'branchMoved') {
+    for (const id of body.removed) delete layout.edges[id]
+    for (const { id, from, to } of body.edges) layout.edges[id] = Object.assign({ label: '' }, layout.edges[id], { from, to, tree: true })
+    for (const { id, ...r } of body.regions) layout.regions[id] = Object.assign({}, layout.regions[id] || {}, r)
+    for (const it of body.items) layout.placements[it.ref] = Object.assign({}, layout.placements[it.ref], { x: it.x, y: it.y })
+  }
   else if (type === 'unplace') for (const ref of body.refs) delete layout.placements[ref]
   else if (type === 'regionCreated' || type === 'regionChanged') { const { id, ...r } = body.region; layout.regions[id] = Object.assign({}, layout.regions[id] || {}, r) }
   else if (type === 'regionDeleted') delete layout.regions[body.id]
