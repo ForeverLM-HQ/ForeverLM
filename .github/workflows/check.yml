@@ -27,6 +27,9 @@ jobs:
           sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -viE 'beta|candidate' | sort -V | tail -1)/Contents/Developer"
           xcodebuild -version; sysctl hw.ncpu hw.memsize machdep.cpu.brand_string; df -h /
       - name: Compile
+        env:
+          YOUTUBE_OAUTH_CLIENT_ID: timing-only
+          YOUTUBE_OAUTH_CLIENT_SECRET: timing-only
         run: |
           bash scripts/generate_secrets.sh
           ( while sleep 60; do echo "$(date +%T) load$(sysctl -n vm.loadavg) swap: $(sysctl -n vm.swapusage)"; ps -Ao pcpu,rss,etime,command -r | grep swift-frontend | grep -v grep | cut -c1-90 | head -6; done ) > "$RUNNER_TEMP/watch.log" 2>&1 &
