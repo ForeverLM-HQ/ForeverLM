@@ -93,6 +93,7 @@ struct MobileAppHarnessView: View {
                    ProcessInfo.processInfo.arguments.indices.contains(index + 1),
                    let url = URL(string: ProcessInfo.processInfo.arguments[index + 1]),
                    let link = MobileDeepLink.parse(url) {
+                    MobileSpaceStore.shared.notePart(of: link, from: url)
                     viewModel.pendingDeepLink = link
                 }
             } catch {

@@ -87,7 +87,8 @@ struct ContentView: View {
                 .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
                 .onReceive(NotificationCenter.default.publisher(for: .requestOpenStudioEntityLink)) { note in
                     guard let link = note.object as? StudioEntityLink else { return }
-                    Task { await vm.open(link) }
+                    let part = (note.userInfo?["address"] as? URL).flatMap(ConceptCardLink.part(from:))
+                    Task { await vm.open(link, at: part) }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: .requestOpenChatSavedCards)) { note in
                     guard let cards = note.object as? ChatSavedCards else { return }
@@ -192,7 +193,7 @@ struct ContentView: View {
         let isWebSourceLink = SourceLinkWebForm.sourceID(from: url) != nil
         if url.scheme?.lowercased() == "https", let entity = StudioEntityLink.parse(url) {
             StudioWorkspaceWindowCoordinator.shared.bringActiveWindowForward()
-            Task { await vm.open(entity) }
+            Task { await vm.open(entity, at: ConceptCardLink.part(from: url)) }
             return
         }
         if !isWebSourceLink, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
@@ -275,7 +276,7 @@ struct ContentView: View {
         // A doc or a Notebook, addressed the way a doc's own links address them.
         if let entity = StudioEntityLink.parse(url) {
             StudioWorkspaceWindowCoordinator.shared.bringActiveWindowForward()
-            Task { await vm.open(entity) }
+            Task { await vm.open(entity, at: ConceptCardLink.part(from: url)) }
             return
         }
 

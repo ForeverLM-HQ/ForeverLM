@@ -536,11 +536,6 @@ struct SpaceBrowseView: View {
                 close: { pickingConceptSource = false }
             )
         }
-        // A card asked for from elsewhere (a link, a chat, a close-up just
-        // drawn) is shown here, alone.
-        .onChange(of: windowState?.conceptViewerNextCardID, initial: true) { _, _ in
-            takeRequestedConceptCard()
-        }
         // What pages say, searched off the main actor once the typing rests.
         .task(id: searchesPageText ? query : "") {
             let asked = searchesPageText ? query : ""
@@ -556,11 +551,19 @@ struct SpaceBrowseView: View {
             textMatches = found
             textMatchesQuery = asked
         }
-        .onChange(of: destination) { _, _ in
-            scope = .all
-            conceptSourcesChosen = []
-            conceptCardID = nil
-            selection.clear()
+        // A card asked for from elsewhere (a link, a chat, a close-up just
+        // drawn) is shown here, alone. The place and the card are heard as one
+        // change: a link asks for both at once, and heard apart, the card was
+        // taken first and then cleared with the place that was left, so the
+        // link landed on the grid (product owner, 2026-12-26: "it doesn't open
+        // the correct thing right away; it just goes to concept").
+        .onChange(of: PlaceAsk(destination: destination, conceptCardID: windowState?.conceptViewerNextCardID), initial: true) { old, new in
+            if old.destination != new.destination {
+                scope = .all
+                conceptSourcesChosen = []
+                conceptCardID = nil
+                selection.clear()
+            }
             takeRequestedConceptCard()
         }
         .onChange(of: drawn) { _, drawn in
@@ -772,6 +775,12 @@ struct SpaceBrowseView: View {
         windowState.conceptViewerNextCardID = nil
         if conceptCardID == nil { conceptSourcesChosen = [] }
         conceptCardID = cardID
+    }
+
+    /// The place this list shows and the concept card asked for in it.
+    private struct PlaceAsk: Equatable {
+        let destination: SpaceDestination
+        let conceptCardID: String?
     }
 
     /// What the one-card view walks, to tell when the card on screen has

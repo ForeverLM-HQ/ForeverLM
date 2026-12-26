@@ -1038,6 +1038,7 @@ struct MobileSpaceSplitView: View {
             // An Idea or a chat is the Mac's; the web goes to the browser.
             return url.scheme?.lowercased() == MobileDeepLink.productScheme ? .handled : .systemAction
         }
+        store.notePart(of: link, from: url)
         if case .doc(let id) = link {
             open(id)
         } else {

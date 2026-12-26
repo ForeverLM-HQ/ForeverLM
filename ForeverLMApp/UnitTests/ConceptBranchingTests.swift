@@ -652,6 +652,27 @@ struct ConceptOrderTests {
         #expect(id("foreverlm://source/abc") == nil)
     }
 
+    @Test("A card's link can name one place inside its page, which the page opens at")
+    func cardLinkToAPart() throws {
+        let link = ConceptCardLink.address("A1B2", part: "11c3")
+        #expect(link == "https://foreverlm.com/open/site/A1B2#11c3")
+        let url = try #require(URL(string: link))
+        #expect(ConceptCardLink.part(from: url) == "11c3")
+        // The card is the same card, however deep the link goes.
+        #expect(ConceptCardLink.cardID(from: url) == "A1B2")
+        #expect(StudioEntityLink.parse(url) == .doc("A1B2"))
+
+        func part(_ address: String) -> String? { URL(string: address).flatMap(ConceptCardLink.part(from:)) }
+        #expect(part("foreverlm://doc/A1B2#fig-1-2") == "fig-1-2", "the form the web page hands to the app")
+        #expect(part("https://foreverlm.com/open/site/A1B2") == nil)
+        #expect(part("https://foreverlm.com/open/site/A1B2#") == nil)
+        #expect(part("https://foreverlm.com/open/site/A1B2#a%20b") == nil, "nothing a card's code never holds")
+        #expect(part("https://foreverlm.com/open/site/A1B2#" + String(repeating: "a", count: 101)) == nil)
+
+        let page = try #require(URL(string: "foreverlm-site://a1b2/"))
+        #expect(ConceptCardLink.page(page, at: "11c3").absoluteString == "foreverlm-site://a1b2/#11c3")
+    }
+
     @Test("Links in a sentence name their cards once each, without the sentence's punctuation")
     func cardLinksInText() {
         let text = """

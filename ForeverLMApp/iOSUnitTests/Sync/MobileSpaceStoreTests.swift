@@ -54,6 +54,27 @@ struct MobileSpaceStoreTests {
         try await Fixture.held(phone.device.replica, .artifact, id, in: Fixture.library)?.fields["body"].flatMap(FileRef.init(json:))
     }
 
+    // MARK: - Links
+
+    @Test("A followed link's place inside a card waits for that card; a link with none, or to something else, clears it")
+    func keepsTheLinkedPart() throws {
+        let store = MobileSpaceStore(connect: { nil }, recents: MobileSpaceRecents(defaults: nil), observesReplica: false)
+        func follow(_ address: String) throws {
+            let url = try #require(URL(string: address))
+            store.notePart(of: try #require(MobileDeepLink.parse(url)), from: url)
+        }
+        try follow("https://foreverlm.com/open/site/deck#8.3b2")
+        #expect(store.conceptPart?.cardID == "deck")
+        #expect(store.conceptPart?.part == "8.3b2")
+        try follow("foreverlm://doc/deck#11c3")
+        #expect(store.conceptPart?.part == "11c3")
+        try follow("https://foreverlm.com/open/site/deck")
+        #expect(store.conceptPart == nil)
+        try follow("foreverlm://doc/deck#11c3")
+        try follow("https://foreverlm.com/open/source/paper#11c3")
+        #expect(store.conceptPart == nil)
+    }
+
     // MARK: - Pages
 
     @Test("A new page is the web's Doc in Library, its body the package uploaded before the record names it, on the list at once")

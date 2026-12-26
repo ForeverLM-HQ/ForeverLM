@@ -91,6 +91,8 @@ struct FakeCloudKitTests {
         let phone = try entitlements("iOS/ForeverLMiOS.entitlements")
         #expect(phone["aps-environment"] as? String == "production")
         #expect(phone["com.apple.developer.icloud-container-environment"] as? String == "Production")
+        #expect(phone["com.apple.developer.associated-domains"] as? [String] == ["applinks:foreverlm.com"],
+                "a foreverlm.com/open link opens the iPhone app itself, not Safari")
         let phoneDebug = try entitlements("iOS/ForeverLMiOSDevelopment.entitlements")
         #expect(phoneDebug["com.apple.developer.icloud-container-environment"] as? String == "Development")
         #expect(phoneDebug["aps-environment"] as? String == "development")
