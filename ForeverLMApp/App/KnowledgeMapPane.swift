@@ -330,7 +330,11 @@ struct KnowledgeMapPane: View {
             }
             .onChange(of: map.selectedRegionID) { _, id in
                 regionName = id.flatMap { map.layout.regions[$0]?.name } ?? ""
-                if let id, map.layout.regions[id]?.name.isEmpty == true { regionNameFocused = true }
+                if let id, map.showsDetails, map.layout.regions[id]?.name.isEmpty == true { regionNameFocused = true }
+            }
+            // Nothing selected closes the details, so the next selection opens none.
+            .onChange(of: map.hasSelection) { _, hasSelection in
+                if !hasSelection { map.showsDetails = false }
             }
             // ⌘F on the plane: the cursor goes to the find field, in the window
             // the learner is working in.
@@ -467,8 +471,11 @@ struct KnowledgeMapPane: View {
         // Hold S on the plane to speak, or tap it; this is the same.
         Button("Speak to the Canvas", systemImage: "mic") { KnowledgeMapVoice.shared.toggle() }
             .accessibilityIdentifier("knowledgeMap.speak")
+        Divider()
         levelsMenu
-        showMenuSection
+        showMenu
+        Button("Keyboard Shortcuts", systemImage: "keyboard") { map.showsShortcuts = true }
+            .accessibilityIdentifier("knowledgeMap.show.shortcuts")
         regionsMenuSection
     }
 
@@ -570,25 +577,23 @@ struct KnowledgeMapPane: View {
         .accessibilityIdentifier("knowledgeMap.canvasMenu")
     }
 
-    /// **Show**, in the canvas's menu: how the plane is drawn, and the keys.
+    /// **Show ▸**, in the canvas's menu: how the plane is drawn.
     /// A switch that is on shows bottom right as well (`switchesOn`), so it is
     /// turned off where it shows.
-    private var showMenuSection: some View {
+    private var showMenu: some View {
         @Bindable var map = map
         let memory = map.memory
-        return Section("Show") {
-            Toggle("Minimap", isOn: $map.showsMinimap)
+        return Menu("Show", systemImage: "eye") {
+            Toggle("Minimap", systemImage: "map", isOn: $map.showsMinimap)
                 .accessibilityIdentifier("knowledgeMap.show.minimap")
-            Toggle("Focus on the Selection", isOn: $map.focusMode)
+            Toggle("Focus on the Selection", systemImage: "scope", isOn: $map.focusMode)
                 .accessibilityIdentifier("knowledgeMap.show.focus")
-            Toggle("Written Faces", isOn: $map.showsWrittenFaces)
+            Toggle("Written Faces", systemImage: "text.below.photo", isOn: $map.showsWrittenFaces)
                 .accessibilityIdentifier("knowledgeMap.show.writtenFaces")
-            Toggle("Memory", isOn: Binding(get: { memory.isShown }, set: { memory.isShown = $0 }))
+            Toggle("Memory", systemImage: "brain", isOn: Binding(get: { memory.isShown }, set: { memory.isShown = $0 }))
                 .accessibilityIdentifier("knowledgeMap.show.memory")
-            Toggle("Describe the View", isOn: $map.describesView)
+            Toggle("Describe the View", systemImage: "text.bubble", isOn: $map.describesView)
                 .accessibilityIdentifier("knowledgeMap.show.describeView")
-            Button("Keyboard Shortcuts") { map.showsShortcuts = true }
-                .accessibilityIdentifier("knowledgeMap.show.shortcuts")
         }
     }
 
@@ -715,11 +720,31 @@ struct KnowledgeMapPane: View {
                 .accessibilityLabel(tool.title)
                 .accessibilityIdentifier("knowledgeMap.tool.\(tool.id)")
             }
+            detailsToggle
             if tabStripVisible { canvasMoreMenu }
         }
         .padding(4)
         .mapFloatingChrome(cornerRadius: 12)
         .anchorPreference(key: KnowledgeMapChromeAnchorKey.self, value: .bounds) { KnowledgeMapChromeAnchors(tools: $0) }
+    }
+
+    /// The details of what is selected: they show only once asked for here,
+    /// with I, or by Show Details in a right-click.
+    private var detailsToggle: some View {
+        Button {
+            map.showsDetails.toggle()
+        } label: {
+            Image(systemName: "info.circle")
+                .zoomedSystemFont(size: 14)
+                .frame(width: 32, height: 28)
+                .foregroundStyle(showsInspector ? Color.accentColor : Color.primary.opacity(map.hasSelection ? 0.8 : 0.3))
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 8, inset: 0, opacity: 0.10))
+        .disabled(!map.hasSelection)
+        .help("Details of what is selected (I)")
+        .accessibilityLabel("Details")
+        .accessibilityValue(showsInspector ? "Showing" : "")
+        .accessibilityIdentifier("knowledgeMap.details.toggle")
     }
 
     /// The find field's width, the whole pill's, and the pill with the Library
@@ -893,7 +918,7 @@ struct KnowledgeMapPane: View {
 
     /// Zoom and nothing else: − and + around the percentage, which shows the
     /// whole canvas (as 0 does). Undo is ⌘Z, Extend Canvas to Other Display is
-    /// in the View menu, and the shortcuts (?, or Show ▸ Keyboard Shortcuts in
+    /// in the View menu, and the shortcuts (?, or Keyboard Shortcuts in
     /// the canvas's menu) hang from here.
     private var zoomPill: some View {
         @Bindable var map = map
@@ -1133,7 +1158,7 @@ struct KnowledgeMapPane: View {
     private var showsInspector: Bool {
         // A review in place has the Canvas to itself (WP-B2).
         guard map.memory.review == nil else { return false }
-        return !map.selection.isEmpty || map.selectedRegionID != nil || map.selectedEdgeID != nil
+        return map.showsDetails && map.hasSelection
     }
 
     /// The most the inspector grows to before it scrolls.
@@ -1228,6 +1253,7 @@ struct KnowledgeMapPane: View {
                     KnowledgeMapAskSection(refs: cards, notebookID: map.notebook(ofRegion: id)?.id)
                 }
             }
+            .zoomedSystemFont(size: 12)
             .padding(.trailing, 28)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topTrailing) {
@@ -1302,10 +1328,11 @@ struct KnowledgeMapPane: View {
             Image(systemName: "ellipsis")
                 .zoomedSystemFont(size: 12)
                 .foregroundStyle(.secondary)
+                .frame(width: 24, height: 20)
+                .contentShape(Rectangle())
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
-        .hoverHighlight()
+        .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10))
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel("More")
@@ -1451,12 +1478,13 @@ struct KnowledgeMapPane: View {
             Image(systemName: "ellipsis")
                 .zoomedSystemFont(size: 12)
                 .foregroundStyle(.secondary)
+                .frame(width: 24, height: 20)
+                .contentShape(Rectangle())
         }
         // A borderless Menu redraws its label as a native popup
         // title and drops the font; the button style keeps it.
         .menuStyle(.button)
-        .buttonStyle(.plain)
-        .hoverHighlight()
+        .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10))
         .menuIndicator(.hidden)
         .fixedSize()
         .accessibilityLabel("More")
@@ -1511,6 +1539,7 @@ struct KnowledgeMapPane: View {
                 }
                 KnowledgeMapAskSection(refs: refs) // Ask (WP-B1)
             }
+            .zoomedSystemFont(size: 12)
             .padding(.trailing, 28)
             .frame(maxWidth: .infinity, alignment: .leading)
             .overlay(alignment: .topTrailing) {
@@ -1762,6 +1791,7 @@ struct KnowledgeMapShortcutsView: View {
         .init("Find on the canvas, or add", "⌘F"),
         .init("Show or hide the Library", "L"),
         .init("Change the canvas by speaking", "Hold S and speak; or tap S, speak and pause; Esc stops"),
+        .init("Show or hide the details of what is selected", "I"),
         .init("Open a card", "Double-click it"),
         .init("Open it beside the canvas", "⌥-click it, or Return (an idea edits instead)"),
         .init("Float it as a popup", "⌘-click it; Esc or a click elsewhere closes it"),

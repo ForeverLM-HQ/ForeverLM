@@ -1209,7 +1209,7 @@ struct KnowledgeMapNode: Encodable, Equatable, Sendable {
     /// chosen or drawn large. Nil for any other card.
     var live: String? = nil
     /// True for a site's slide (`KnowledgeMapFigureCard.isSlide`): the card is
-    /// the slide alone, and its deck's name shows only while it is chosen.
+    /// the slide alone; its title and its deck's name are in the details.
     var slide: Bool? = nil
 }
 

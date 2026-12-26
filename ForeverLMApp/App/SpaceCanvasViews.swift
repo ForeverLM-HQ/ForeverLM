@@ -48,24 +48,24 @@ struct SpaceCanvasMenuItems: View {
 }
 
 extension SpaceCanvasMenuItems {
-    /// Export as Image…, Export as PowerPoint…, Copy as Markdown, Save Version…, Versions… and
+    /// Export ▸ (PowerPoint…, an image), Copy as Markdown, Save Version…, Versions… and
     /// Publish… (docs/knowledge-map-design.md, "Versions, export and
     /// publishing"): of the canvas open on this Mac, whose picture a Canvas
     /// pane draws and whose cards' words its model holds. ⌥⇧⌘S is Save
     /// Version's, as the View menu's item says.
     @ViewBuilder
     fileprivate var canvasExportItems: some View {
-        Menu("Export as Image", systemImage: "photo") {
+        Menu("Export", systemImage: "square.and.arrow.up") {
+            Button("PowerPoint…", systemImage: "play.rectangle") {
+                vm.exportCanvasSlides(canvasID: canvas.id)
+            }
+            .accessibilityIdentifier("knowledgeMap.exportSlides")
             ForEach(CanvasExport.scales, id: \.self) { scale in
-                Button(CanvasExport.scaleLabel(scale)) {
+                Button("Image, " + CanvasExport.scaleLabel(scale), systemImage: "photo") {
                     vm.exportCanvasImage(canvasID: canvas.id, scale: scale)
                 }
             }
         }
-        Button("Export as PowerPoint…", systemImage: "play.rectangle") {
-            vm.exportCanvasSlides(canvasID: canvas.id)
-        }
-        .accessibilityIdentifier("knowledgeMap.exportSlides")
         Button("Copy as Markdown", systemImage: "doc.plaintext") {
             vm.copyKnowledgeMapMarkdown([])
         }

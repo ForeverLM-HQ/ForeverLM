@@ -275,12 +275,15 @@ final class StudioMenuRowView: NSView {
     private let icon: NSImage?
     private let shortcut: String?
     private let isTicked: Bool
+    /// A row that opens a submenu: a chevron at its trailing edge.
+    let opensSubmenu: Bool
 
-    init(title: String, icon: NSImage?, shortcut: String?, isTicked: Bool, width: CGFloat) {
+    init(title: String, icon: NSImage?, shortcut: String?, isTicked: Bool, opensSubmenu: Bool = false, width: CGFloat) {
         self.title = title
         self.icon = icon
         self.shortcut = shortcut
         self.isTicked = isTicked
+        self.opensSubmenu = opensSubmenu
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: Self.height))
         setAccessibilityElement(true)
         setAccessibilityRole(.menuItem)
@@ -335,7 +338,7 @@ final class StudioMenuRowView: NSView {
         (title as NSString).draw(at: NSPoint(x: x, y: bounds.midY - titleSize.height / 2), withAttributes: titleAttributes)
 
         let trailing = wash.maxX - Self.innerPadding
-        if isTicked, let mark = NSImage(systemSymbolName: "checkmark", accessibilityDescription: nil)?
+        if isTicked || opensSubmenu, let mark = NSImage(systemSymbolName: opensSubmenu ? "chevron.right" : "checkmark", accessibilityDescription: nil)?
             .withSymbolConfiguration(.init(pointSize: 11, weight: .semibold))?
             .tinted(textColor) {
             let size = mark.size
@@ -357,7 +360,8 @@ final class StudioMenuRowView: NSView {
     }
 
     private func fire() {
-        guard let item = enclosingMenuItem, item.isEnabled, let menu = item.menu else { return }
+        // A submenu's row opens under the pointer; a click on it leaves the menu open.
+        guard let item = enclosingMenuItem, item.isEnabled, item.submenu == nil, let menu = item.menu else { return }
         let index = menu.index(of: item)
         menu.cancelTracking()
         menu.performActionForItem(at: index)
@@ -370,17 +374,16 @@ final class StudioMenuRowView: NSView {
 /// with greyscales; not blue", then "Yes, all menus"). SwiftUI's `Menu`,
 /// `.contextMenu` and `Picker` all open an `NSMenu`, so the rows go in as each
 /// menu begins tracking (`MenuItemIcons.start`), submenus with it. An item
-/// that already has a view keeps it. Two kinds keep the system's row: an item
-/// that opens a submenu (that a view-backed row still opens its submenu is
-/// unverified, and a lost submenu is worse than a blue row), and every item of
-/// a menu with Option-key alternates, since a view-backed item cannot swap
-/// for its alternate.
+/// that already has a view keeps it. An item that opens a submenu is drawn the
+/// same way, with a chevron: the system's row beside these is lower and its
+/// title further right. Every item of a menu with Option-key alternates keeps
+/// the system's row, since a view-backed item cannot swap for its alternate.
 @MainActor
 enum QuietMenuStyle {
     static func apply(to menu: NSMenu) {
         let items = menu.items.filter { !$0.isHidden }
         if items.contains(where: \.isAlternate) { return }
-        let styled = items.filter { $0.view == nil && $0.submenu == nil && !$0.isSeparatorItem && !$0.isSectionHeader }
+        let styled = items.filter { $0.view == nil && !$0.isSeparatorItem && !$0.isSectionHeader }
         for item in items {
             if let submenu = item.submenu { apply(to: submenu) }
         }
@@ -397,6 +400,7 @@ enum QuietMenuStyle {
                 icon: item.image,
                 shortcut: shortcuts[index],
                 isTicked: item.state == .on,
+                opensSubmenu: item.submenu != nil,
                 width: width
             )
         }

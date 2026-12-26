@@ -128,6 +128,7 @@ struct KnowledgeMapCanvasMenu {
             menu.addItem(.separator())
         }
 
+        menu.addItem(item("Show Details") { model.showsDetails = true })
         menu.addItem(item("Ask in Chat") { vm.requestChatAboutKnowledgeMapSelection(refs) })
         menu.addItem(item("Add to Chat") { vm.addKnowledgeMapCardsToChat(refs, in: windowState) })
         menu.addItem(submenu("Ask", CanvasAskTool.allCases.map { tool in
@@ -252,6 +253,7 @@ struct KnowledgeMapCanvasMenu {
             menu.addItem(item("Turn into Cards and Arrows") { turnTreeIntoArrows(id) })
         }
         menu.addItem(.separator())
+        menu.addItem(item("Show Details") { model.showsDetails = true })
         menu.addItem(item("Ask in Chat") { vm.requestChatAboutKnowledgeMapSelection(model.refsInRegion(id)) })
         menu.addItem(.separator())
         // The region and everything inside it; Keep Cards takes only the frame.
@@ -308,6 +310,7 @@ struct KnowledgeMapCanvasMenu {
             model.updateEdgeStyle(id, color: hex ?? "")
         }))
         menu.addItem(.separator())
+        menu.addItem(item("Show Details") { model.showsDetails = true })
         menu.addItem(item("Edit Label") {
             canvas.call("editEdgeLabel", KnowledgeMapCanvasView.Coordinator.jsString(id))
         })

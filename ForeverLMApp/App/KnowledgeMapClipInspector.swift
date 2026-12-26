@@ -57,6 +57,7 @@ struct KnowledgeMapClipInspector: View {
                 HStack(spacing: 10) {
                     Button("Ask in Chat") { vm.requestChatAboutKnowledgeMapSelection([ref]) }
                         .buttonStyle(.hoverWash(cornerRadius: 6, inset: -4, opacity: 0.10))
+                        .zoomedSystemFont(size: 12)
                         .accessibilityIdentifier("knowledgeMap.selection.ask")
                     Spacer()
                     Menu {
@@ -87,12 +88,13 @@ struct KnowledgeMapClipInspector: View {
                         Image(systemName: "ellipsis")
                             .zoomedSystemFont(size: 12)
                             .foregroundStyle(.secondary)
+                            .frame(width: 24, height: 20)
+                            .contentShape(Rectangle())
                     }
                     // A borderless Menu redraws its label as a native popup
                     // title and drops the font; the button style keeps it.
                     .menuStyle(.button)
-                    .buttonStyle(.plain)
-                    .hoverHighlight()
+                    .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10))
                     .menuIndicator(.hidden)
                     .fixedSize()
                     .accessibilityLabel("More")

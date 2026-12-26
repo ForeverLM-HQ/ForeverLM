@@ -1843,6 +1843,7 @@
 		BFC0380B1AD8246C54DDEEAA /* ConceptBranching.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1B927718228BECAFAF5D588 /* ConceptBranching.swift */; };
 		BFD7B873FE51113E9D01F203 /* KnowledgeMapMarkdownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA6F7AD2AE9429F80A6B7A0B /* KnowledgeMapMarkdownTests.swift */; };
 		5CD7B873FE51113E9D01F2A1 /* KnowledgeMapSlidesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6F7AD2AE9429F80A6B7AA2 /* KnowledgeMapSlidesTests.swift */; };
+		5CD7B873FE51113E9D01F2B7 /* QuietMenuStyleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C6F7AD2AE9429F80A6B7AB8 /* QuietMenuStyleTests.swift */; };
 		C0093574A72C81F185D136F1 /* LoadingIndicatorSpeed.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70208EAC2F2579469CFC05F3 /* LoadingIndicatorSpeed.swift */; };
 		C010CF43687014253A5D58DD /* ArticleSpeechPickRepair.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3C39552513B19DFC9DBA733 /* ArticleSpeechPickRepair.swift */; };
 		C02B640A98E7D2F50317AFCE /* ChatMarkdownView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E83CE0AFCDD733CEB8955584 /* ChatMarkdownView.swift */; };
@@ -4038,6 +4039,7 @@
 		AA48CEB5CC7FFEA2F7522A68 /* ForeverLMCore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForeverLMCore.swift; sourceTree = "<group>"; };
 		AA6F7AD2AE9429F80A6B7A0B /* KnowledgeMapMarkdownTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapMarkdownTests.swift; sourceTree = "<group>"; };
 		5C6F7AD2AE9429F80A6B7AA2 /* KnowledgeMapSlidesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapSlidesTests.swift; sourceTree = "<group>"; };
+		5C6F7AD2AE9429F80A6B7AB8 /* QuietMenuStyleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuietMenuStyleTests.swift; sourceTree = "<group>"; };
 		AA7792C5C679A9DEF5492856 /* ReaderClipTool.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderClipTool.swift; sourceTree = "<group>"; };
 		AA8767D5DE1E65D141C973C0 /* FakeCloudKit.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FakeCloudKit.swift; sourceTree = "<group>"; };
 		AA95FFBC07FC3B1DB593B96D /* KnowledgeStore+SourceSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeStore+SourceSearch.swift"; sourceTree = "<group>"; };
@@ -5539,6 +5541,7 @@
 				808022F800B52AC95BAA658B /* KnowledgeMapChatContextTests.swift */,
 				AA6F7AD2AE9429F80A6B7A0B /* KnowledgeMapMarkdownTests.swift */,
 				5C6F7AD2AE9429F80A6B7AA2 /* KnowledgeMapSlidesTests.swift */,
+				5C6F7AD2AE9429F80A6B7AB8 /* QuietMenuStyleTests.swift */,
 				964E6970C687081467386A82 /* KnowledgeMapOpenNavigateTests.swift */,
 				E4757A7762948E7EC64A83C5 /* KnowledgeMapOutsideTests.swift */,
 				C0E2C907B3F7C4F7FB28874E /* KnowledgeMapSapienceTests.swift */,
@@ -8183,6 +8186,7 @@
 				2A87346C8CE9928523B6447A /* KnowledgeMapChatContextTests.swift in Sources */,
 				BFD7B873FE51113E9D01F203 /* KnowledgeMapMarkdownTests.swift in Sources */,
 				5CD7B873FE51113E9D01F2A1 /* KnowledgeMapSlidesTests.swift in Sources */,
+				5CD7B873FE51113E9D01F2B7 /* QuietMenuStyleTests.swift in Sources */,
 				8742B2A33EF27EC5EC5694DD /* KnowledgeMapOpenNavigateTests.swift in Sources */,
 				CAF5B542762F4856E51FFE8B /* KnowledgeMapOutsideTests.swift in Sources */,
 				F7DB13D008B5721DB828D46B /* KnowledgeMapSapienceTests.swift in Sources */,

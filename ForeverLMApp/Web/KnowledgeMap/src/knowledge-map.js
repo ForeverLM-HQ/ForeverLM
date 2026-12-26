@@ -1191,7 +1191,6 @@
       drawPendingIdeas(L, W, H)
       drawCarriedCopy(L, W, H)
       drawReviewRing(now)
-      drawSlideDecks()
       drawHandles()
       drawConnectHandle()
 
@@ -2221,19 +2220,6 @@
       }
       if (annPx > 0 && L >= 2) drawAnnotation(node, x, y + hb, w, annPx, isPicture ? c.text : '#1d1d1f')
       ctx.globalAlpha = base
-    }
-
-    // The deck a chosen slide is from, just under its card: the card says
-    // nothing of it, and nothing moves for it.
-    function drawSlideDecks() {
-      if (state.exporting || state.lens || state.review || level() < 1 || (state.drag && state.drag.moved)) return
-      for (const ref of state.selection) {
-        const node = state.byRef.get(ref), p = node && node.slide && node.sub && shown(node) && pos(node)
-        if (!p || stackOf(node) || isFoldedCard(node)) continue
-        const [w, h] = sizeOf(node), [x, y] = toScreen(p[0] + w / 2, p[1] + h)
-        ctx.font = '500 11.5px ' + state.font
-        pill(wrapLines(node.sub, ctx.font, Math.max(160, w * state.scale - 18), 1)[0] || '', x, y + 24, false)
-      }
     }
 
     // ---- What Sapience showed: the small marks
@@ -7248,6 +7234,8 @@
       // the case where one does get here.
       else if (e.key === '/' && !e.altKey && !e.repeat && !state.editor) host.post('addRequested', pointerSpot())
       else if ((e.key === 'l' || e.key === 'L') && !e.altKey && !cmd && !e.repeat && !state.editor) host.post('libraryToggled', {})
+      // I shows or hides the host's details of what is selected.
+      else if ((e.key === 'i' || e.key === 'I') && !e.altKey && !cmd && !e.repeat && !state.editor) host.post('detailsToggled', {})
       // S: held, the host listens until it comes up; tapped, until the
       // learner pauses. What they say changes the canvas (KnowledgeMapVoice).
       else if ((e.key === 's' || e.key === 'S') && !e.altKey && !state.editor) {

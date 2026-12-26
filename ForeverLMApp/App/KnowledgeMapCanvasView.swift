@@ -558,6 +558,14 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                     model.selection = []
                     model.selectedEdgeID = nil
                     KnowledgeMapDisplayExtension.shared.relay(from: self, method: "mirror", ["region": id])
+                    // A region with no name is named on the plane next.
+                    if model.layout.regions[id]?.name.isEmpty == true {
+                        Task { @MainActor [weak self] in
+                            try? await Task.sleep(for: .milliseconds(150))
+                            self?.sync()
+                            self?.call("renameRegion", Self.jsString(id))
+                        }
+                    }
                 }
             case "regionCollapsed":
                 // The chevron on a region's name: fold it up, or open it again.
@@ -639,6 +647,9 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             case "libraryToggled":
                 // L: the Library sidebar, shown or hidden on this Mac.
                 if role == .pane { model.showsLibrary.toggle() }
+            case "detailsToggled":
+                // I: the details of what is selected.
+                if role == .pane, model.hasSelection { model.showsDetails.toggle() }
             case "voiceKey":
                 // S held or tapped: speaking to the canvas (`KnowledgeMapVoice`).
                 guard role == .pane else { return }

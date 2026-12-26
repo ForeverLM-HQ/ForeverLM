@@ -203,6 +203,10 @@ final class KnowledgeMapModel {
     var selection: [String] = []
     var selectedRegionID: String?
     var selectedEdgeID: String?
+    var hasSelection: Bool { !selection.isEmpty || selectedRegionID != nil || selectedEdgeID != nil }
+    /// Whether the details of what is selected show. Off until the learner
+    /// asks for them; selecting, dragging or adding never turns it on.
+    var showsDetails = false
     var tool = "select"
     /// Whether the shortcuts popover shows: the keyboard button, or ? on the plane.
     var showsShortcuts = false
