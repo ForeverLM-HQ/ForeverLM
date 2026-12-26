@@ -219,6 +219,11 @@ struct KnowledgeMapPane: View {
                     if showsInspector {
                         inspector
                             .frame(width: 290)
+                            // A click on its words or its margins stays in it: one
+                            // that fell through to the plane cleared the
+                            // selection, and the panel went with it.
+                            .contentShape(Rectangle())
+                            .onTapGesture {}
                             .mapFloatingChrome(cornerRadius: 14)
                             .padding(.trailing, 14)
                             .transition(.edgeSlide(.trailing))
