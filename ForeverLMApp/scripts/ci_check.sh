@@ -12,11 +12,13 @@ set -euo pipefail
 #   SCREENSHOT  launch arguments for the iPhone app, to photograph what it then
 #               shows (such as -foreverlm-uitest-app); several screens are
 #               separated by "|"
-#   WORK        a folder for what it makes; the pictures are left in $WORK/screens
+#   WORK        a folder for what it makes; the pictures are left in $WORK/screens,
+#               and small ones in $WORK/pictures
 #
-# The ::error:: lines are GitHub's annotations, and read well enough in a log. A
-# picture is printed as JPEG lines between ::group:: marks, for a session that
-# can only read the log: cut the first five characters off and base64 -d them.
+# The ::error:: lines are GitHub's annotations, and read well enough in a log. On
+# GitHub a picture is also printed, as JPEG lines between ::group:: marks, for a
+# session that can only read the log: cut the first five characters off and
+# base64 -d them.
 
 if [ "${GITHUB_ACTIONS:-}" != true ] && [ "${CI_XCODE_CLOUD:-}" != TRUE ]; then
     echo "✗ for a cloud machine only" >&2
@@ -93,16 +95,21 @@ bash scripts/generate_secrets.sh
 xcodebuild build-for-testing -project ForeverLM.xcodeproj -scheme "$SCHEME" \
     -configuration Debug -destination "$DESTINATION" -derivedDataPath "$WORK/dd" \
     -only-testing:"$BUNDLE" CODE_SIGNING_ALLOWED=NO > "$WORK/build.log" 2>&1 || {
-        grep -E '(error|fatal error):' "$WORK/build.log" | sort -u | head -40 | sed "s|$ROOT/||; s/^/::error::/"
+        grep -E '(error|fatal error):' "$WORK/build.log" | grep -v '`- error:' | sort -u | head -40 | sed "s|$ROOT/||; s/^/::error::/"
         tail -20 "$WORK/build.log"
         exit 1
     }
 echo "$(date -u +%T) Built, $(grep -cE 'warning:' "$WORK/build.log" || true) warnings"
 
 picture() {
-    sips -Z 1100 -s format jpeg -s formatOptions 60 "$1" --out "$WORK/small.jpg" >/dev/null
-    echo "::group::screenshot $(basename "$1" .png)"
-    base64 -i "$WORK/small.jpg" | fold -w 200 | sed 's/^/JPEG /'
+    local name small
+    name=$(basename "$1" .png)
+    small="$WORK/pictures/$name.jpg"
+    mkdir -p "$WORK/pictures"
+    sips -Z 1100 -s format jpeg -s formatOptions 60 "$1" --out "$small" >/dev/null
+    [ "${GITHUB_ACTIONS:-}" = true ] || { echo "Picture: $name.jpg"; return 0; }
+    echo "::group::screenshot $name"
+    base64 -i "$small" | fold -w 200 | sed 's/^/JPEG /'
     echo "::endgroup::"
 }
 
