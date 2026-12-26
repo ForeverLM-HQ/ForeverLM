@@ -37,6 +37,8 @@ struct KnowledgeMapPlacementStyle: Equatable, Sendable {
     var w: KnowledgeMapFieldChange<Double> = .keep
     var h: KnowledgeMapFieldChange<Double> = .keep
     var folded: KnowledgeMapFieldChange<Bool> = .keep
+    /// Whether the cards under this one are hidden (`Placement.closed`).
+    var closed: KnowledgeMapFieldChange<Bool> = .keep
     var color: KnowledgeMapFieldChange<String> = .keep
     /// The page a source shows as its card (`Placement.page`).
     var page: KnowledgeMapFieldChange<Int> = .keep
@@ -49,7 +51,7 @@ struct KnowledgeMapPlacementStyle: Equatable, Sendable {
 
     /// Whether the edit changes nothing.
     var isKeep: Bool {
-        w.isKeep && h.isKeep && folded.isKeep && color.isKeep && page.isKeep && annotation.isKeep && plain.isKeep && answered.isKeep
+        w.isKeep && h.isKeep && folded.isKeep && closed.isKeep && color.isKeep && page.isKeep && annotation.isKeep && plain.isKeep && answered.isKeep
     }
 }
 
@@ -66,6 +68,7 @@ extension KnowledgeMapLayout.Placement {
         copy.w = style.w.applied(to: w).map { min(max($0, KnowledgeMap.cardWidthRange.lowerBound), KnowledgeMap.cardWidthRange.upperBound).rounded() }
         copy.h = style.h.applied(to: h).map { min(max($0, KnowledgeMap.cardHeightRange.lowerBound), KnowledgeMap.cardHeightRange.upperBound).rounded() }
         copy.folded = style.folded.applied(to: folded).flatMap { $0 ? true : nil }
+        copy.closed = style.closed.applied(to: closed).flatMap { $0 ? true : nil }
         copy.color = style.color.applied(to: color).flatMap { $0.isEmpty ? nil : $0.uppercased() }
         guard let kind = KnowledgeMap.ItemRef(style.ref)?.kind else { return copy }
         switch kind {

@@ -457,16 +457,28 @@ and the left keeps whichever sidebar it has.
 Goals belong to [Plan](/plan): each appears under the quarter that contains
 its deadline, and `/goal` sets one. Ideas may be kept in lists in the Space.
 
-#### Nested arguments on a canvas
+#### Nested slides and arguments on a canvas
 
-To work out a talk or a paper, make each part a mind map: draw a region
+Scatter cards wherever you like, one per slide, then drag one onto the middle
+of another to put it under that card. Any card works: a note, a figure, a page
+of a PDF. The cards under a card line up beside it, or below it where there is
+no room, and nothing else on the canvas moves. Drag a card and everything under
+it comes along; let go between two cards to reorder, or anywhere else to make
+the card loose again. The round **−** beside a card, or **.** (full stop),
+hides what is under it and leaves the card as it is; the number that takes its
+place shows it again. **Levels** in the canvas's menu shows only the top level,
+or as many levels as you choose, over the whole canvas. Hold **⌘** while you
+drag to set a card down on another without joining them. A paper or a Doc let
+go on an idea is linked to it as evidence, as before.
+
+For a tidy outline in one frame, use a mind map: draw a region
 (**R**), then right-click it and choose **Layout ▸ Mind Map**. While you write
 a card, **Tab** adds one under it and **Return** one beside it, as deep as you
 like. Drag a card and everything under it comes along: onto another card to
 nest it there, between two to reorder, into another mind map, or onto the empty
 canvas to make it a mind map of its own. From the keys, **⌥↑** and **⌥↓**
 reorder, **⌥→** nests a card under the one above it and **⌥←** takes it out a
-level. The round **−** beside a card, or **.** (full stop), folds what is under it.
+level.
 
 #### Speaking to a canvas
 

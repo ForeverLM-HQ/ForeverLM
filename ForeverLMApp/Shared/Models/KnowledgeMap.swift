@@ -359,6 +359,10 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         /// Whether the card is folded to its title line. Nil and false are
         /// the same.
         var folded: Bool? = nil
+        /// Whether the cards under this one (its branches, `Edge.tree`) are
+        /// hidden while the card itself stays as it is. Nil and false are the
+        /// same.
+        var closed: Bool? = nil
         /// A tint, one of `KnowledgeMapModel.regionColors`; nil is the kind's
         /// own.
         var color: String? = nil
@@ -383,6 +387,7 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         var answered: Bool? = nil
 
         var isFolded: Bool { folded == true }
+        var isClosed: Bool { closed == true }
         var isPlain: Bool { plain == true }
         var isAnswered: Bool { answered == true }
     }
@@ -586,6 +591,24 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
     func edgesTouching(region id: String) -> [String] {
         let ref = KnowledgeMap.regionRef(id)
         return edges.filter { $0.value.from == ref || $0.value.to == ref }.keys.sorted()
+    }
+
+    /// How many levels the placed cards go under one another: 1 when no card
+    /// has another under it, 0 with no cards. The first of two branches to a
+    /// card by id counts, as in `treeParent(of:)`.
+    func treeDepth() -> Int {
+        var parent: [String: String] = [:]
+        for (_, edge) in edges.sorted(by: { $0.key < $1.key }) where edge.isTree && placements[edge.from] != nil && placements[edge.to] != nil {
+            if parent[edge.to] == nil { parent[edge.to] = edge.from }
+        }
+        var deepest = placements.isEmpty ? 0 : 1
+        for ref in parent.keys {
+            var seen: Set<String> = [ref]
+            var above = parent[ref]
+            while let card = above, seen.insert(card).inserted { above = parent[card] }
+            deepest = max(deepest, seen.count)
+        }
+        return deepest
     }
 
     /// The card a tree edge leads to `ref` from: the parent of a branch in a
