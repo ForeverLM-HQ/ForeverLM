@@ -237,6 +237,22 @@ extension KnowledgeMapModel {
     /// The cards a card's branches lead to, top to bottom as they sit.
     func treeChildren(of ref: String) -> [String] { layout.treeChildren(of: ref) }
 
+    /// Moves a branch of a mind map as the page laid it out: its new parent,
+    /// the spots and the frames that changed, in one edit, so one Undo takes
+    /// all of it back. A branch that would give a card two parents, close a
+    /// loop or end at a card not on the canvas refuses the whole move.
+    @discardableResult
+    func applyBranchMove(_ move: KnowledgeMapBranchMove) -> Bool {
+        var moved = layout
+        guard move.apply(to: &moved, at: 0) else {
+            // The page drew the move already: it takes the canvas back as it is.
+            layoutRevision &+= 1
+            return false
+        }
+        updateLayout { row, at in _ = move.apply(to: &row, at: at) }
+        return true
+    }
+
     // MARK: Regions
 
     /// Locks a region, so its cards cannot be dragged nor it moved or resized
