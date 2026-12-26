@@ -96,12 +96,12 @@ private struct ConceptMapBox<Picture: View, RowMenu: View>: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(row.name)
                         .font(Metrics.nameFont)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.primary.opacity(0.7))
                         .fixedSize(horizontal: false, vertical: true)
                     if !showsCards {
                         Text(row.cards.isEmpty ? "Shown under another card" : row.cardCount == 1 ? "1 card" : "\(row.cardCount) cards")
                             .font(Metrics.cardFont)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.primary.opacity(0.7))
                     }
                 }
                 .multilineTextAlignment(.leading)
