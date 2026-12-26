@@ -1,166 +1,48 @@
 name: Check
-
-# Builds and tests a branch of the apps on GitHub's Macs, for a change made
-# with no Mac at hand. It runs only when someone starts it, on the branch they
-# name; it signs nothing, needs no secret and publishes nothing.
-#
-#   gh api -X POST repos/ForeverLM-HQ/ForeverLM/actions/workflows/check.yml/dispatches \
-#     -f ref=<branch> -f 'inputs[app]=iphone' -f 'inputs[tests]=MobileCardReviewTests'
-#
-# Every failing test is an annotation on the run, and is about the change: `main`
-# passes. A test that needs what a runner lacks is skipped with its reason.
-
 on:
   workflow_dispatch:
-    inputs:
-      app:
-        description: Which app
-        type: choice
-        options: [both, mac, iphone]
-        default: both
-      tests:
-        description: Test types to run, separated by spaces; "all", or empty to build only
-        type: string
-      screenshot:
-        description: Launch arguments for the iPhone app, to photograph what it then shows (such as -foreverlm-uitest-app)
-        type: string
-
-run-name: "Check ${{ inputs.app }} on ${{ github.ref_name }} ${{ inputs.tests }}"
-
+run-name: "Compile timing"
 permissions:
   contents: read
-
-concurrency:
-  group: check-${{ github.ref }}-${{ inputs.app }}
-  cancel-in-progress: true
-
 jobs:
-  check:
+  time:
     strategy:
       fail-fast: false
       matrix:
-        app: ${{ fromJSON(inputs.app == 'both' && '["mac", "iphone"]' || format('["{0}"]', inputs.app)) }}
-    name: ${{ matrix.app }}
+        include:
+          - { name: arm64-whole, archs: arm64, mode: wholemodule, flags: "" }
+          - { name: arm64-batch, archs: arm64, mode: incremental, flags: "-Xfrontend -warn-long-function-bodies=400 -Xfrontend -warn-long-expression-type-checking=400" }
+          - { name: intel-batch, archs: x86_64, mode: incremental, flags: "" }
+          - { name: both-batch, archs: "arm64 x86_64", mode: incremental, flags: "" }
+    name: ${{ matrix.name }}
     runs-on: xcode-27
-    timeout-minutes: 90
+    timeout-minutes: 120
     defaults:
       run:
         working-directory: ForeverLMApp
-    env:
-      TESTS: ${{ inputs.tests }}
-      SCREENSHOT: ${{ inputs.screenshot }}
     steps:
       - uses: actions/checkout@v4
-
-      - name: Choose the scheme and the device
+      - name: Machine
         run: |
           sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -viE 'beta|candidate' | sort -V | tail -1)/Contents/Developer"
-          xcodebuild -version
-          if [ "${{ matrix.app }}" = mac ]; then
-            echo "SCHEME=ForeverLM (macOS)" >> "$GITHUB_ENV"
-            echo "BUNDLE=ForeverLMMacUnitTests" >> "$GITHUB_ENV"
-            echo "DESTINATION=platform=macOS,arch=arm64" >> "$GITHUB_ENV"
-          else
-            device=$(xcrun simctl list devices available --json | python3 -c '
-          import json, re, sys
-          # A runtime can also be named for one model (".iOS-iPhone19..."); only plain versions count.
-          phones = {tuple(map(int, m[1].split("-"))): [d["udid"] for d in devices if "iPhone" in d["name"]]
-                    for runtime, devices in json.load(sys.stdin)["devices"].items()
-                    if (m := re.search(r"\.iOS-(\d+(?:-\d+)*)$", runtime))}
-          print(phones[max(v for v in phones if phones[v])][0])')
-            echo "SCHEME=ForeverLM (iOS)" >> "$GITHUB_ENV"
-            echo "BUNDLE=ForeverLMiOSUnitTests" >> "$GITHUB_ENV"
-            echo "DESTINATION=platform=iOS Simulator,id=$device" >> "$GITHUB_ENV"
-            echo "DEVICE=$device" >> "$GITHUB_ENV"
-          fi
-
-      - name: Match the Xcode project to project.yml
+          xcodebuild -version; sysctl hw.ncpu hw.memsize machdep.cpu.brand_string; df -h /
+      - name: Compile
         run: |
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
-          bash scripts/sync_project.sh
-          # A new file is in no target until the committed project names it. This run
-          # has it either way. Another XcodeGen version also reorders the project, so
-          # only the lines about files that came or went are printed.
-          python3 - <<'PY'
-          import re, subprocess
-          path = "ForeverLM.xcodeproj/project.pbxproj"
-          old = subprocess.run(["git", "show", f"HEAD:./{path}"], capture_output=True, text=True, check=True).stdout
-          new = open(path).read()
-          names = lambda text: set(re.findall(r"/\* (.+?) in (?:Sources|Resources) \*/", text))
-          moved = names(old) ^ names(new)
-          if moved:
-              print(f"::warning::project.pbxproj is behind project.yml for {', '.join(sorted(moved))}; the lines to commit are in this step's log")
-              for sign, text in (("-", old), ("+", new)):
-                  for number, line in enumerate(text.splitlines(), 1):
-                      if any(f"/* {name} " in line for name in moved):
-                          print(f"{sign}{number}:{line}")
-          PY
-
-      - name: Build
-        id: build
-        run: |
-          set -o pipefail
-          # The app's own phase writes this file too, but it has to exist before.
           bash scripts/generate_secrets.sh
-          xcodebuild build-for-testing -project ForeverLM.xcodeproj -scheme "$SCHEME" \
-            -configuration Debug -destination "$DESTINATION" -derivedDataPath "$RUNNER_TEMP/dd" \
-            -only-testing:"$BUNDLE" CODE_SIGNING_ALLOWED=NO > "$RUNNER_TEMP/build.log" 2>&1 || {
-              grep -E '(error|fatal error):' "$RUNNER_TEMP/build.log" | sort -u | head -40 | sed "s|$GITHUB_WORKSPACE/||; s/^/::error::/"
-              tail -20 "$RUNNER_TEMP/build.log"
-              exit 1
-            }
-          grep -cE 'warning:' "$RUNNER_TEMP/build.log" | sed 's/$/ warnings/' || true
-
-      - name: Test
-        if: inputs.tests != ''
-        run: |
-          only=()
-          if [ "$TESTS" = all ]; then only=(-only-testing:"$BUNDLE")
-          else for name in $TESTS; do only+=(-only-testing:"$BUNDLE/$name"); done; fi
-          status=0
-          xcodebuild test-without-building -project ForeverLM.xcodeproj -scheme "$SCHEME" \
-            -configuration Debug -destination "$DESTINATION" -derivedDataPath "$RUNNER_TEMP/dd" \
-            -resultBundlePath "$RUNNER_TEMP/tests.xcresult" "${only[@]}" CODE_SIGNING_ALLOWED=NO \
-            > "$RUNNER_TEMP/test.log" 2>&1 || status=$?
-          xcrun xcresulttool get test-results summary --path "$RUNNER_TEMP/tests.xcresult" > "$RUNNER_TEMP/summary.json" \
-            || { tail -40 "$RUNNER_TEMP/test.log"; exit 1; }
-          STATUS=$status python3 - "$RUNNER_TEMP/summary.json" <<'PY'
-          import json, os, sys
-          d = json.load(open(sys.argv[1]))
-          for f in d.get("testFailures", []):
-              text = " ".join(f.get("failureText", "").split())[:300]
-              print(f"::error title={f.get('testIdentifierString', f.get('testName'))}::{text}")
-          ran = d.get("passedTests", 0) + d.get("failedTests", 0)
-          print(f"::notice title=Tests::{ran} ran, {d.get('failedTests', 0)} failed, {d.get('skippedTests', 0)} skipped")
-          # xcodebuild calls a filter that matches nothing a success.
-          sys.exit("no test ran: name the Swift types, not the suites' titles" if ran == 0 else int(os.environ["STATUS"]))
-          PY
-
-      - name: Photograph the iPhone app
-        if: steps.build.outcome == 'success' && !cancelled() && inputs.screenshot != '' && matrix.app == 'iphone'
-        run: |
-          xcrun simctl boot "$DEVICE" 2>/dev/null || true
-          xcrun simctl bootstatus "$DEVICE"
-          xcrun simctl install "$DEVICE" "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/ForeverLM.app"
-          mkdir -p "$RUNNER_TEMP/screens"
-          for appearance in light dark; do
-            xcrun simctl ui "$DEVICE" appearance "$appearance"
-            # The arguments are several words on purpose.
-            # shellcheck disable=SC2086
-            xcrun simctl launch --terminate-running-process "$DEVICE" com.foreverlm $SCREENSHOT
-            sleep 12
-            xcrun simctl io "$DEVICE" screenshot "$RUNNER_TEMP/screens/$appearance.png"
-            # Also in the log, small: a session that reads logs over the API may not
-            # reach the host that artifacts download from. Decode it with base64 -d.
-            sips -Z 1100 -s format jpeg -s formatOptions 60 "$RUNNER_TEMP/screens/$appearance.png" --out "$RUNNER_TEMP/small.jpg" >/dev/null
-            echo "::group::screenshot $appearance"
-            base64 -i "$RUNNER_TEMP/small.jpg" | fold -w 200 | sed 's/^/JPEG /'
-            echo "::endgroup::"
-          done
-
-      - uses: actions/upload-artifact@v4
-        if: steps.build.outcome == 'success' && !cancelled() && inputs.screenshot != '' && matrix.app == 'iphone'
-        with:
-          name: screens
-          path: ${{ runner.temp }}/screens
-          retention-days: 7
+          ( while sleep 60; do echo "$(date +%T) load$(sysctl -n vm.loadavg) swap: $(sysctl -n vm.swapusage)"; ps -Ao pcpu,rss,etime,command -r | grep swift-frontend | grep -v grep | cut -c1-90 | head -6; done ) > "$RUNNER_TEMP/watch.log" 2>&1 &
+          watcher=$!
+          start=$(date +%s); status=0
+          xcodebuild build -project ForeverLM.xcodeproj -scheme "ForeverLM (macOS)" -configuration Release \
+            -destination "generic/platform=macOS" -derivedDataPath "$RUNNER_TEMP/dd" -jobs "$(sysctl -n hw.ncpu)" \
+            -showBuildTimingSummary CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO \
+            ARCHS="${{ matrix.archs }}" SWIFT_COMPILATION_MODE=${{ matrix.mode }} \
+            OTHER_SWIFT_FLAGS='$(inherited) -driver-time-compilation ${{ matrix.flags }}' > "$RUNNER_TEMP/build.log" 2>&1 || status=$?
+          echo "::notice title=${{ matrix.name }}::$(( $(date +%s) - start )) seconds, status $status"
+          kill $watcher || true
+          grep -E ' error:' "$RUNNER_TEMP/build.log" | sort -u | head -20 || true
+          echo "== summary"; sed -n '/Build Timing Summary/,$p' "$RUNNER_TEMP/build.log" | head -60
+          echo "== driver"; grep -A25 'Driver Compilation Time' "$RUNNER_TEMP/build.log" | cut -c1-200 | head -60 || true
+          echo "== slow"; grep -oE "[A-Za-z0-9+_]+\.swift:[0-9]+:[0-9]+: warning: .*took [0-9]+ms.*" "$RUNNER_TEMP/build.log" | sort -u | sed -E 's/.*took ([0-9]+)ms.*/\1 &/' | sort -rn | cut -c1-200 | head -60 || true
+          echo "== watch"; cat "$RUNNER_TEMP/watch.log"
+          ls -la "$RUNNER_TEMP/dd/Build/Products/Release/ForeverLM.app/Contents/MacOS" || true
+          exit $status
