@@ -432,7 +432,7 @@ struct SpaceBrowseView: View {
     @State private var collectionToDelete: NotebookCollection?
     /// A set of concept cards whose name is being asked for.
     @State private var conceptSetNameRequest: ConceptSetNameRequest?
-    /// The web of sets shown as an outline.
+    /// The web of sets shown as a map.
     @State private var conceptWebRequest: ConceptWebRequest?
     /// The rows chosen for the selection bar (`SpaceSelection`).
     @State private var selection = SpaceSelection()
@@ -586,13 +586,16 @@ struct SpaceBrowseView: View {
         .notebookCollectionNamePrompt($collectionNameRequest)
         .conceptSetNamePrompt($conceptSetNameRequest)
         .sheet(item: $conceptWebRequest) { request in
-            ConceptWebOutline(
+            ConceptWebMap(
                 web: conceptWeb(over: inPlace),
                 request: request,
-                titles: Dictionary(inPlace.map { ($0.id.lowercased(), $0.title) }, uniquingKeysWith: { first, _ in first }),
-                open: { set in
+                cards: Dictionary(
+                    inPlace.compactMap { item in item.artifact.map { (item.id.lowercased(), $0) } },
+                    uniquingKeysWith: { first, _ in first }
+                ),
+                open: { cardID in
                     conceptWebRequest = nil
-                    conceptCardID = set.cardIDs.first
+                    conceptCardID = cardID
                 },
                 delete: { set in
                     deleteConceptSet(set)

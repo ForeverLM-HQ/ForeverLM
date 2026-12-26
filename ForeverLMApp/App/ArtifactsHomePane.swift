@@ -104,8 +104,9 @@ struct ArtifactsHomePane: View {
         // Over the sidebar the chrome line holds nothing but the window's
         // own controls, or the pane's sidebar toggle: the sidebar's top line
         // is its first row (`SpaceSidebar.onSearch`). Over the list it holds
-        // nothing either.
-        .studioChromeLineHeader {
+        // nothing either, so with no sidebar and a tab strip over the pane it
+        // was an empty band, over a card's rows most of all.
+        .studioChromeLineHeader(yieldsToTab: !showsSidebar) {
             HStack(spacing: 0) {
                 SpaceSidebarChromeLead(showsSidebar: showsSidebar)
                 Spacer(minLength: 0)

@@ -712,10 +712,10 @@ private struct ConceptCardThumbnail: View {
 }
 
 /// A card's page as the picture Concepts' grid made of it, filling the frame
-/// it is given; its number until that picture is ready.
+/// it is given; its number, in a row that has them, until that picture is ready.
 struct ConceptCardPicture: View {
     let card: ArtifactRecord
-    let number: Int
+    var number: Int?
     private let previews = ArtifactPreviewStore.shared
 
     private var previewKey: String { ArtifactPreviewStore.cacheKey(id: card.id, updatedAt: card.updatedAt) }
@@ -727,7 +727,7 @@ struct ConceptCardPicture: View {
                     Image(nsImage: image)
                         .resizable()
                         .scaledToFill()
-                } else {
+                } else if let number {
                     Text("\(number)")
                         .font(.system(size: 11, weight: .medium))
                         .monospacedDigit()
@@ -934,18 +934,18 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
         ConceptWebCardRows(
             strips: web.strips(of: card.id, trail: trail),
             maxHeight: maxHeight,
-            showWeb: outline
+            showWeb: map
         ) { cardID, strip in
             trail = strip.openers
             show(cardID)
         }
     }
 
-    /// Shows every set of the web the card is in; nil for a card in none, or in a web of one set.
-    private var outline: (() -> Void)? {
+    /// Shows the map of the web the card is in; nil for a card in none, or in a web of one set.
+    private var map: (() -> Void)? {
         guard let showWeb, let home = web.home(of: card.id), let root = web.root(of: home.id),
               web.outline(of: root.id).count > 1 else { return nil }
-        return { showWeb(ConceptWebRequest(root: root.id, current: home.id)) }
+        return { showWeb(ConceptWebRequest(root: root.id, card: card.id)) }
     }
 
     /// The line over a story or a deck: back to every card, and the web it is filed in.
@@ -966,9 +966,9 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
             .help("Back to all concept cards")
             .accessibilityIdentifier("space.concepts.viewer.all")
             Spacer(minLength: 8)
-            if let outline {
-                iconButton("list.bullet.indent", help: "All sets in this web", label: "All Sets in This Web",
-                           id: "space.concepts.viewer.outline", action: outline)
+            if let map {
+                iconButton("square.grid.3x2", help: "Map of all the cards in this web", label: "Map",
+                           id: "space.concepts.viewer.map", action: map)
             }
         }
         .padding(.horizontal, 8)
@@ -2139,7 +2139,7 @@ struct ConceptSetHeading: View {
     private func menuItems(_ actions: Actions) -> some View {
         Button("Go Through One by One", systemImage: "rectangle", action: actions.goThrough)
         if let showWeb = actions.showWeb {
-            Button("Show All Sets in This Web", systemImage: "list.bullet.indent", action: showWeb)
+            Button("Show Map of This Web", systemImage: "square.grid.3x2", action: showWeb)
         }
         Divider()
         Button("Rename", systemImage: "pencil") { beginRename() }
@@ -2202,86 +2202,72 @@ struct ConceptSetMenuItems: View {
     }
 }
 
-/// The web an outline is asked for, by the set it starts at.
+/// The web a map is asked for, by the set it starts at.
 struct ConceptWebRequest: Identifiable, Equatable {
     let root: String
-    /// The set on screen, ticked.
-    var current: String?
+    /// The card on screen, marked.
+    var card: String?
     var id: String { root }
 }
 
-/// A whole web from its top set down, one row a set, each under the card it
-/// opens from: the way around a web of hundreds of cards. A click goes through
-/// that set; its menu renames it or deletes it, the cards staying.
-struct ConceptWebOutline: View {
+/// A whole web as a map (`ConceptCardMap`): every card a small picture, each
+/// set in a box under the card it opens from. A set's menu renames it or
+/// deletes it, the cards staying.
+struct ConceptWebMap: View {
     let web: ConceptWeb
     let request: ConceptWebRequest
-    /// Every card's title, by its id in lower case.
-    let titles: [String: String]
-    let open: (ConceptSet) -> Void
+    /// Every card there is to show, by its id in lower case.
+    let cards: [String: ArtifactRecord]
+    let open: (String) -> Void
     let delete: (ConceptSet) -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var renaming: ConceptSet?
     @State private var draft = ""
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(web.set(request.root)?.name ?? "")
-                .zoomedSystemFont(size: 15, weight: .semibold)
-                .lineLimit(2)
-                .padding(16)
-            List(web.outline(of: request.root)) { row in
-                Button { open(row.set) } label: {
-                    HStack(spacing: 8) {
-                        Text(row.set.name)
-                            .zoomedSystemFont(size: 13, weight: row.level == 0 ? .semibold : .regular)
-                            .lineLimit(1)
-                        Text(detail(of: row))
-                            .zoomedSystemFont(size: 12)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                        if row.set.id == request.current {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(.tint)
-                                .accessibilityLabel("On screen")
-                        }
-                    }
-                    // Past a few levels the indent would leave no room for the names.
-                    .padding(.leading, CGFloat(min(row.level, 8)) * 18)
-                    .frame(minHeight: 28)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .contextMenu {
-                    Button("Rename\u{2026}", systemImage: "pencil") {
-                        draft = row.set.name
-                        renaming = row.set
-                    }
-                    Divider()
-                    Button("Delete Set", systemImage: "trash", role: .destructive) { delete(row.set) }
-                }
-            }
-            HStack {
-                Spacer()
+        VStack(spacing: 0) {
+            HStack(spacing: 12) {
+                Text(web.set(request.root)?.name ?? "")
+                    .zoomedSystemFont(size: 15, weight: .semibold)
+                    .lineLimit(2)
+                    .contextMenu { menu(for: request.root) }
+                Spacer(minLength: 0)
                 Button("Done") { dismiss() }
                     .keyboardShortcut(.defaultAction)
             }
-            .padding(16)
+            .padding(.horizontal, 20)
+            .padding(.vertical, 14)
+            ConceptCardMap(
+                cards: web.map(of: request.root),
+                openCard: request.card,
+                titles: cards.compactMapValues { $0.title.isEmpty ? nil : $0.title },
+                // The record's own id, whatever the case the set names it in.
+                open: { open(cards[$0.lowercased()]?.id ?? $0) },
+                picture: { id in
+                    if let card = cards[id.lowercased()] { ConceptCardPicture(card: card) }
+                },
+                rowMenu: menu
+            )
         }
-        .frame(width: 560, height: 520)
+        .frame(minWidth: 620, idealWidth: 1080, maxWidth: 1600, minHeight: 440, idealHeight: 680, maxHeight: 1100)
         .alert("Rename Set", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } }), presenting: renaming) { set in
             TextField("Name", text: $draft)
             Button("Cancel", role: .cancel) {}
             Button("Rename") { ConceptSetStore.shared.rename(set.id, to: draft) }
         }
-        .accessibilityIdentifier("space.concepts.web.outlineSheet")
+        .accessibilityIdentifier("space.concepts.web.mapSheet")
     }
 
-    private func detail(of row: ConceptWeb.Row) -> String {
-        let count = row.set.cardIDs.count == 1 ? "1 card" : "\(row.set.cardIDs.count) cards"
-        guard let from = row.from, let title = titles[from.lowercased()] else { return count }
-        return "\(count), under \u{201C}\(title)\u{201D}"
+    @ViewBuilder
+    private func menu(for setID: String) -> some View {
+        if let set = web.set(setID) {
+            Button("Rename\u{2026}", systemImage: "pencil") {
+                draft = set.name
+                renaming = set
+            }
+            Divider()
+            Button("Delete Set", systemImage: "trash", role: .destructive) { delete(set) }
+        }
     }
 }
 

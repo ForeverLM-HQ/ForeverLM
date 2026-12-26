@@ -113,6 +113,31 @@ struct ArtifactsHomePreviewTests {
         try await waitUntil { FileManager.default.fileExists(atPath: disk.cacheFileURL(for: "k1").path) }
     }
 
+    @Test("A site whose files have not arrived is asked for again, not given up on")
+    @MainActor
+    func siteStillArrivingIsAskedForAgain() async throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("artifact-previews-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let calls = Calls()
+        let store = ArtifactPreviewStore(diskCache: ThumbnailDiskCache(cacheDirectory: directory)) { request in
+            await calls.record(request)
+            return nil
+        }
+        let request = ArtifactPreviewStore.Request.page(
+            url: URL(string: "foreverlm-site://\(UUID().uuidString.lowercased())/")!, kind: .foreverlmSite
+        )
+        #expect(ArtifactPreviewStore.awaitsFiles(request))
+        #expect(!ArtifactPreviewStore.awaitsFiles(.page(url: URL(string: "https://ok.example/a")!, kind: nil)))
+        store.request(request, for: "k1")
+        // Asked for while it waits, it is not doubled; once answered, it is asked for again.
+        try await waitUntil {
+            store.request(request, for: "k1")
+            return await calls.count >= 2
+        }
+        #expect(store.image(for: "k1") == nil)
+    }
+
     @Test("A re-saved record shows its earlier picture until the new one is made")
     @MainActor
     func earlierPictureShowsWhileNewOneIsMade() async throws {

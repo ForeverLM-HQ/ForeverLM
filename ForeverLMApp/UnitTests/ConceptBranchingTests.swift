@@ -401,6 +401,23 @@ struct ConceptOrderTests {
         #expect(Set(rows.map(\.id)).count == rows.count)
     }
 
+    @Test("The map holds each card with the sets under it, a set opened from two cards drawn once")
+    func mapOfAWeb() {
+        let map = ConceptWeb(web).map(of: "top")
+        #expect(map.map(\.id) == ["a1", "a2", "a3"])
+        #expect(map[0].rows.isEmpty)
+        #expect(map[1].rows.map(\.id) == ["deep", "side"])
+        #expect(map[1].rows[0].firstCardID == "b1")
+        #expect(map[1].rows[0].cards.last?.rows.first?.cards.map(\.id) == ["d1"])
+        #expect(map[1].rows[0].cardCount == 3)
+        // Under the second card that opens it only its name stands, and it still opens.
+        let again = map[1].rows[1].cards.first?.rows.first
+        #expect(again?.id == "deepest")
+        #expect(again?.cards.isEmpty == true)
+        #expect(again?.firstCardID == "d1")
+        #expect(ConceptWeb(web).map(of: "gone").isEmpty)
+    }
+
     @Test("Over an open card are the rows down to it from the top, then a row for each set under it")
     func rowsOverAnOpenCard() {
         let web = ConceptWeb(web)

@@ -12,7 +12,7 @@ struct ConceptWebRows<Picture: View>: View {
     let maxHeight: CGFloat
     /// Every card's title, by its id in lower case.
     let titles: [String: String]
-    /// Shows the whole web as an outline; nil where there is nothing more to show.
+    /// Shows the whole web as a map (`ConceptCardMap`); nil where there is nothing more to show.
     var showWeb: (() -> Void)?
     /// Opens a card of a row.
     let open: (String, ConceptWeb.Strip) -> Void
@@ -37,7 +37,7 @@ struct ConceptWebRows<Picture: View>: View {
         if !strips.isEmpty {
             HStack(alignment: .top, spacing: 0) {
                 rows
-                if let showWeb { outlineButton(showWeb) }
+                if let showWeb { mapButton(showWeb) }
             }
             .frame(height: height)
             .frame(maxWidth: .infinity)
@@ -170,20 +170,20 @@ struct ConceptWebRows<Picture: View>: View {
             .accessibilityHidden(true)
     }
 
-    private func outlineButton(_ showWeb: @escaping () -> Void) -> some View {
+    private func mapButton(_ showWeb: @escaping () -> Void) -> some View {
         Button(action: showWeb) {
-            Image(systemName: "list.bullet.indent")
+            Image(systemName: "square.grid.3x2")
                 .font(Metrics.buttonFont)
                 .foregroundStyle(.secondary)
                 .frame(width: Metrics.button, height: Metrics.button)
                 .contentShape(Rectangle())
         }
         .conceptRowButtonStyle()
-        .help("All sets in this web")
+        .help("Map of all the cards in this web")
         .padding(.top, 4)
         .padding(.trailing, 4)
-        .accessibilityLabel("All Sets in This Web")
-        .accessibilityIdentifier("concepts.web.outline")
+        .accessibilityLabel("Map")
+        .accessibilityIdentifier("concepts.web.mapButton")
     }
 }
 

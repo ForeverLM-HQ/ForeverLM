@@ -69,7 +69,7 @@ actor MobileAnimationSiteStore {
     /// The card's page as a small picture (`MobileConceptThumbnails`), kept with the files it was
     /// made from, so a changed card, unpacked afresh, has none until a new one is made.
     nonisolated static func thumbnailFile(artifactID: String) -> URL {
-        siteDirectory(artifactID: artifactID).appendingPathComponent(".thumbnail.jpg")
+        siteDirectory(artifactID: artifactID).appendingPathComponent(".thumbnail-120.jpg")
     }
     /// The largest package fetched again only to read a card's text copy,
     /// for a card unpacked before the copy was kept.
@@ -595,14 +595,15 @@ final class MobileConceptThumbnails {
     /// The page is laid out this wide, twice a phone's width, so the picture holds the whole of
     /// a card rather than its top corner.
     private static let layout = CGSize(width: 780, height: 520)
-    /// The picture's width in points: a little over the widest it is drawn.
-    private static let pictureWidth: CGFloat = 72
+    /// The picture's width in points: enough for a card at the top of the map (`ConceptCardMap`),
+    /// and small enough to keep a few hundred.
+    private static let pictureWidth: CGFloat = 120
     private static let loadTimeout: Duration = .seconds(20)
     /// How long a loaded page has to draw its first frame.
     private static let settleDelay: Duration = .milliseconds(800)
     private static let maximumConcurrent = 3
     /// The most pictures kept in memory; the rest are read from their files again.
-    private static let maximumKept = 400
+    private static let maximumKept = 200
 
     /// Pictures by `key`.
     private(set) var images: [String: UIImage] = [:]
@@ -674,8 +675,15 @@ final class MobileConceptThumbnails {
 
     private static func photograph(_ url: URL) async -> UIImage? {
         // WebKit draws a page only in a window: this one lies behind the app's own views.
-        guard let window = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })?.windows.first else { return nil }
+        // Cards on screen as the app comes forward ask before its scene is active.
+        var active: UIWindow?
+        for _ in 0..<50 {
+            active = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+                .first { $0.activationState == .foregroundActive }?.windows.first
+            if active != nil { break }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
+        guard let window = active else { return nil }
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false

@@ -295,11 +295,15 @@ extension View {
     /// band (fullscreen) the same way, in the pane's color. Backing is a color
     /// only: dragging the titlebar still works, since `WindowDragBlocker` is
     /// what takes that away.
+    ///
+    /// `yieldsToTab` is for a row that holds nothing the tab strip does not
+    /// say: under a visible strip it is not drawn.
     func studioChromeLineHeader<Header: View>(
         opaque: Bool = false,
+        yieldsToTab: Bool = false,
         @ViewBuilder _ header: () -> Header
     ) -> some View {
-        modifier(StudioChromeLineHeader(isOpaque: opaque, header: header()))
+        modifier(StudioChromeLineHeader(isOpaque: opaque, yieldsToTab: yieldsToTab, header: header()))
     }
 
     /// A pane whose chrome line holds only its name: the name, where no tab
