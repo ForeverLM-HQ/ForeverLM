@@ -53,9 +53,9 @@ choosing the closest match. `get_mcp_status` says which Mac that is.
 | `show_source_image` | `source_id`, `query?`, `page?`, `slide?`, `at?`, `crop?` | See a picture from a source as an image: a figure from a paper, chapter or article by label or caption words, a PDF page a listing named, or a slide captured from a video or recording. `at` captures the frame on screen at any time in a video (`4:25`, or seconds), and `crop` zooms in on part of a slide or frame. No filter lists the pictures; up to four matches come back as images. Needs the Mac open and connected. |
 | `search_sources_semantic` | `query?`, `source_type?`, `added_from?`, `added_to?`, `limit?`, `threshold?`, `notebook_id?`, `exclude_notebook_id?`, `show?` | Search on-device source embeddings, optionally within one source type or by the local day a source was saved to the library (`added_from`, `added_to`, full `YYYY-MM-DD` days; a work's publication year belongs in `query`, never here). `query` may be left out when the type or the days name the sources. Without an active Mac it works once `prepare_index` has made the hosted index ([Hosted and active-Mac execution](#hosted-and-active-mac-execution)); until then the answer says so instead of silently changing the result. |
 | `search_sources_keyword` | `keywords`, `match?`, `limit?`, `snippets_per_source?`, `source_type?`, `notebook_id?`, `show?`, `source_ids?` | Find every source whose title, author, or text literally contains a word or phrase, as a case-insensitive substring, with a mention count and passages for each. This is the exhaustive sweep the ranked search is not: `uncoupler` finds a source that only says `uncouplers`. One call takes up to 30 keywords; `source_ids` limits the sweep to particular sources, such as the papers in a chat, and the answer names the keywords none of them contain. It requires an active Mac, because the full text lives there. |
-| `list_shows` | `kind?` | List every podcast show and YouTube channel in the library with its episode count. Gives the exact names `filter_sources` and a search's `show` take. Needs the Mac open and connected. |
-| `list_books` | `text?`, `book_id?`, `source_id?`, `include_chapters?`, `offset?`, `limit?` | Find books in My Library, including hidden and archived chapters. Returns book IDs, details and counts. Pass either ID or `include_chapters` to see each chapter's source ID, title, date added and status. Needs the Mac open and connected. |
-| `filter_sources` | `show?`, `author?`, `title_contains?`, `text?`, `source_type?`, `include_archived?`, `limit?` | List every source whose metadata matches: all of one show's episodes, every paper by an author, everything with a name in its title, byline or show. Case-insensitive substrings, combined with AND, never ranked or cut off by similarity. Needs the Mac open and connected. |
+| `list_shows` | `kind?` | List every podcast show and YouTube channel in the library with its episode count. Gives the exact names `filter_sources` and a search's `show` take. |
+| `list_books` | `text?`, `book_id?`, `source_id?`, `include_chapters?`, `offset?`, `limit?` | Find books in My Library, including hidden and archived chapters. Returns book IDs, details and counts. Pass either ID or `include_chapters` to see each chapter's source ID, title, date added and status. |
+| `filter_sources` | `show?`, `author?`, `title_contains?`, `text?`, `source_type?`, `include_archived?`, `limit?` | List every source whose metadata matches: all of one show's episodes, every paper by an author, everything with a name in its title, byline or show. Case-insensitive substrings, combined with AND, never ranked or cut off by similarity. |
 | `browse_library` | `text?`, `source_type?`, `notebook_id?`, `limit?` | The Library page of the ForeverLM view inside Claude, Codex and ChatGPT, called by that view and hidden from the model: visible sources newest first with each book or course listed once, hidden sources separately for Hidden Items, and a small thumbnail per row. With `notebook_id`, it returns the same rich rows for that Notebook's own sources. Needs the Mac open and connected. |
 | `get_app_context` | — | What is open in the Mac app: the notebook each window holds, frontmost first, with its title, `notebook_id` and source count, then the sources the frontmost window's notebook reads. Then the sites and concept cards open in ForeverLM (a site in its Browser, a concept card in Concepts), the one you touched last first: its id, where the page stands, the words you selected, and the part your pointer rests on with that part's source from the file, ready for `edit_site_file`. The part is outlined for a moment as the assistant reads it. An assistant calls it when you ask about what is open, or speak of "this card" or "this piece" without naming it; it is never a default scope. |
 | `get_sync_status` | — | iCloud sync health for this Mac: what sync is doing and why it waits or stopped, changes still waiting to upload, the container environment, and how much of the learner's iCloud ForeverLM's files take. `migration` reports the library's move to the new iCloud store. Use it when items are missing or stale across devices, before concluding anything is lost. |
@@ -315,9 +315,9 @@ Pages are canonical Markdown documents, rendered and editable in ForeverLM's
 Pages pane and linkable to any number of notebooks. They are the home for
 anything an assistant writes itself: a research report, a comparison, a
 synthesis. A source added with `add_source` shows its text verbatim in the
-reader, so Markdown filed that way is not rendered. Page bodies are stored by
-the app, so every Page tool needs an active Mac; without one, the call is
-refused with an explanation rather than answered.
+reader, so Markdown filed that way is not rendered. Most Page tools work with
+no Mac awake; one that needs a Mac says so
+([Hosted and active-Mac execution](#hosted-and-active-mac-execution)).
 
 | Tool | Parameters | Description |
 |---|---|---|
@@ -1084,14 +1084,16 @@ of execution mode. Many calls can run from the always-on hosted CloudKit
 projection. Without a Mac awake, an assistant can add, edit, move and delete
 sources, highlights, Ideas, notebooks (with their notes, open questions,
 suggested sources and collections), Goals, Board cards, pages with their
-comments, chats, study cards, courses, Canvases, sites and concept cards,
+comments, daily notes, chats, study cards, courses, Canvases, sites and concept cards,
 scheduled tasks, settings and what a team shares, and place sources on the
 Schedule. Those changes are saved to the learner's iCloud library and reach
 each device as it syncs. A source added this way without its text is fetched
 when ForeverLM next opens on a Mac.
 
-Four arguments belong to the hosted server, on top of those listed above:
+These arguments belong to the hosted server, on top of those listed above:
 
+- Every tool takes `always_on`. `true` has the hosted server answer although a
+  Mac is awake, to check that it works before you close the Mac.
 - `create_course` takes `modules`, each with `title`, `lesson` and optionally
   `exercises`, `objectives` and `source_ids`: a whole course the assistant
   wrote, saved in one call.
