@@ -155,6 +155,9 @@ extension MCPDataStore {
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let pictureParts = try Self.conceptPictureParts(rawPictureParts)
 
+        // A story made of cards is checked whole, and its page written.
+        let isStory = try Self.settleStory(in: &siteFiles) != nil
+
         // A lone video with no page around it gets one: the title, the
         // description and a looping player, from a fixed template.
         var playerPageWritten = false
@@ -307,6 +310,7 @@ extension MCPDataStore {
         if playerPageWritten {
             message += "A page was written around the \(Self.isConceptPicturePath(siteFiles.dropFirst().first?.path ?? "") ? "picture" : "video"). "
         }
+        if isStory { message += "It is a story made of cards: ForeverLM shows its rows, words and map. Change it with edit_card_story. " }
         message += Self.quizSummary(ofHTML: indexHTML)
         if let savedLinks {
             message += " " + Self.conceptLinkSummary(savedLinks)

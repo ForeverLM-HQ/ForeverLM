@@ -106,6 +106,9 @@ extension ReviewSessionManager {
         "get_concept_web",
         "edit_concept_web",
         "undo_concept_web",
+        // The same said of one card inside a story ("split this one in two").
+        "get_card_story",
+        "edit_card_story",
         // "Walk me through this paper" in the chat about the paper: the steps
         // the Reader's Walk Through panel follows beside the PDF, written by
         // the app or authored by the chat itself (walkthrough-design.md).

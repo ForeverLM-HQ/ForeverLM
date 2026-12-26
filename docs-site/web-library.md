@@ -61,8 +61,8 @@ your pinned notebooks, the same pins your Mac shows, and dragging one onto
 another reorders them. A chat whose reply finished while you had another chat
 open shows a dot, as does a notebook holding one, until you open it; these
 dots are this browser's own. **Plugins** lists the plugins a browser can
-reach (Google Drive, Slack, Linear, GitHub and Notion) with whether each is
-connected, and a plugin's page has its one action: **Manage** for the four read
+reach (Google Drive, Slack, GitHub and Notion) with whether each is
+connected, and a plugin's page has its one action: **Manage** for the three read
 on the web, **Open Mac App** for Google Drive, whose folders are chosen on the
 Mac. Settings has no Plugins, as on the Mac. A notebook opens as one
 page with three columns: **Sources** (tick the ones its chats read; a new chat

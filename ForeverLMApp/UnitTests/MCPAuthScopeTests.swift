@@ -114,8 +114,6 @@ struct MCPAuthScopeTests {
             "list_running_ai_work", "cancel_ai_work", "resume_ai_work", "cancel_source_audio_generation",
             "list_images", "get_image", "generate_image", "save_image", "rename_image", "delete_image",
             "list_slack_channels", "read_slack_channel", "read_slack_thread", "search_slack_messages",
-            "get_linear_issue", "search_linear_issues", "list_linear_issues",
-            "list_linear_teams", "list_linear_projects", "get_linear_project",
             "list_github_repositories", "get_github_repository", "list_github_files",
             "read_github_file", "search_github_code", "list_github_issues",
             "get_github_issue", "list_github_pull_requests", "get_github_pull_request",
@@ -218,75 +216,7 @@ struct MCPAuthScopeTests {
         #expect(plain.count == 1)
     }
 
-    /// Linear is read the same way Slack is: on the gateway, with a grant only
-    /// it holds, so the Mac carries twins or an in-app chat cannot read Linear.
-    /// Every twin is read-only and off the store gate.
-    @Test("The live Linear reads are registered, read-only, gate-exempt tools")
-    func linearReadsAreRegisteredForChat() {
-        let tools = MCPToolRegistry.shared.tools
-        let byName = Dictionary(uniqueKeysWithValues: tools.map { ($0.name, $0) })
-        let linear = ["get_linear_issue", "search_linear_issues", "list_linear_issues", "list_linear_teams", "list_linear_projects", "get_linear_project"]
-        for name in linear {
-            #expect(byName[name] != nil, "\(name) is missing from the Mac catalog")
-            #expect(MCPToolRegistry.storeGateExemptToolNames.contains(name))
-            #expect(MCPToolRegistry.isToolAllowed(name, scope: .full))
-        }
-        #expect(byName["get_linear_issue"]?.inputSchema["required"] as? [String] == ["issue"])
-        #expect(byName["search_linear_issues"]?.inputSchema["required"] as? [String] == ["term"])
-        #expect(byName["get_linear_project"]?.inputSchema["required"] as? [String] == ["project"])
-        let listProperties = byName["list_linear_issues"]?.inputSchema["properties"] as? [String: Any]
-        for key in ["team_key", "state_type", "assigned_to_me", "updated_since_days", "project", "limit"] {
-            #expect(listProperties?[key] != nil, "list_linear_issues lacks \(key)")
-        }
-        // Every read can address one connected workspace or, omitted, all of them.
-        for name in linear {
-            let properties = byName[name]?.inputSchema["properties"] as? [String: Any]
-            #expect((properties?["workspace"] as? [String: Any])?["type"] as? String == "string", "\(name) lacks workspace")
-            #expect((byName[name]?.inputSchema["required"] as? [String])?.contains("workspace") != true)
-        }
-        let stateType = listProperties?["state_type"] as? [String: Any]
-        #expect(stateType?["enum"] as? [String] == ["triage", "backlog", "unstarted", "started", "completed", "canceled", "duplicate"])
-        // The one fact the model cannot infer from a schema: nothing here writes.
-        for name in linear {
-            #expect(byName[name]?.description.lowercased().contains("read-only") == true
-                || byName[name]?.description.contains("read-only grant") == true, "\(name) does not say it is read-only")
-        }
-        #expect(byName["get_linear_issue"]?.description.contains("only way into Linear") == true)
-
-        // The connection state is read off the gateway's status payload, and a
-        // payload without the field is unknown rather than a guess.
-        #expect(MCPDataStore.linearConnection(in: ["connected": true]) == .connected(workspaces: []))
-        #expect(MCPDataStore.linearConnection(in: ["connected": false, "configured": true]) == .notConnected)
-        #expect(MCPDataStore.linearConnection(in: ["error": "x"]) == nil)
-        // The workspace and user the gateway reports travel with the state, so
-        // the plugins list can say which workspace is read and as whom. A
-        // workspace without a name falls back to its URL key.
-        #expect(MCPDataStore.linearConnection(in: [
-            "connected": true,
-            "workspaces": [["id": "org_1", "name": "Bench Lab", "url_key": "benchlab", "user": ["name": "Robin Vale"]]],
-        ]) == .connected(workspaces: [.init(id: "org_1", name: "Bench Lab", urlKey: "benchlab", user: "Robin Vale")]))
-        #expect(MCPDataStore.linearConnection(in: [
-            "connected": true,
-            "workspaces": [["id": "org_1", "name": NSNull(), "url_key": "benchlab", "user": ["name": " "]]],
-        ]) == .connected(workspaces: [.init(id: "org_1", name: nil, urlKey: "benchlab", user: nil)]))
-        // Several workspaces arrive as a list, each its own grant, in order.
-        let twoLinear = MCPDataStore.linearConnection(in: [
-            "connected": true,
-            "workspaces": [
-                ["id": "org_1", "name": "Bench Lab", "url_key": "benchlab", "user": ["name": "Robin Vale"]],
-                ["id": "org_2", "name": "Acme Lab", "url_key": "acmelab", "user": ["name": "Zara Holt"]],
-                ["name": "No id"],
-            ],
-        ])
-        #expect(twoLinear?.workspaces.map(\.id) == ["org_1", "org_2"])
-        #expect(twoLinear?.workspaces.map(\.label) == ["Bench Lab", "Acme Lab"])
-        #expect(twoLinear?.workspaces.last?.user == "Zara Holt")
-        #expect(MCPDataStore.linearConnection(in: ["connected": true])?.isConnected == true)
-        #expect(MCPDataStore.linearConnection(in: ["connected": false])?.isConnected == false)
-        #expect(MCPDataStore.linearGatewayBaseURL.absoluteString == "https://plugin.foreverlm.com")
-    }
-
-    /// GitHub is read the way Linear is: on the gateway, with an installation
+    /// GitHub is read the way Slack is: on the gateway, with an installation
     /// only it holds, so the Mac carries twins or an in-app chat cannot read a
     /// repository. Every twin is read-only and off the store gate.
     @Test("The live GitHub reads are registered, read-only, gate-exempt tools")
@@ -728,15 +658,6 @@ struct MCPAuthScopeTests {
         // A gateway that counts nothing still names the workspaces.
         #expect(PluginScopeCopy.slack([.init(name: "Acme Lab", channelCount: 4), .init(name: "Bench Lab", channelCount: nil)])
             == "Reads channels in Acme Lab and Bench Lab.")
-
-        #expect(PluginScopeCopy.linear([]) == nil)
-        #expect(PluginScopeCopy.linear([.init(id: "1", name: "Bench Lab", urlKey: nil, user: "Robin Vale")]) == "Reads the Bench Lab workspace as Robin Vale. Read-only.")
-        #expect(PluginScopeCopy.linear([.init(id: "1", name: "Bench Lab", urlKey: nil, user: nil)]) == "Reads the Bench Lab workspace. Read-only.")
-        #expect(PluginScopeCopy.linear([.init(id: "1", name: nil, urlKey: nil, user: "Robin Vale")]) == "Reads Linear as Robin Vale. Read-only.")
-        #expect(PluginScopeCopy.linear([
-            .init(id: "1", name: "Bench Lab", urlKey: nil, user: "Robin Vale"),
-            .init(id: "2", name: nil, urlKey: "acmelab", user: nil),
-        ]) == "Reads the Bench Lab and acmelab workspaces. Read-only.")
 
         #expect(PluginScopeCopy.github(login: nil, installations: []) == nil)
         #expect(PluginScopeCopy.github(login: "robinvale", installations: ["ForeverLM-HQ", "robinvale"])

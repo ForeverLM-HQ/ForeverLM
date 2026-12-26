@@ -284,6 +284,7 @@ extension ReviewSessionManager {
                 case "read_slack_channel": return "Read Slack channel"
                 case "read_slack_thread": return "Read Slack thread"
                 case "search_slack_messages": return "Searched Slack"
+                // Linear is no longer a plugin; these name the steps of chats from when it was.
                 case "get_linear_issue": return "Read Linear issue"
                 case "search_linear_issues": return "Searched Linear"
                 case "list_linear_issues": return "Listed Linear issues"
@@ -343,6 +344,8 @@ extension ReviewSessionManager {
                 case "delete_animation": return "Removed animation"
                 case "get_concept_web": return "Read the web of cards"
                 case "edit_concept_web": return "Changed the web of cards"
+                case "get_card_story": return "Read the story"
+                case "edit_card_story": return "Changed the story"
                 case "undo_concept_web": return "Undid a change to the cards"
                 case "generate_explainer_video": return "Started video"
                 case "generate_walkthrough": return "Wrote walkthrough"

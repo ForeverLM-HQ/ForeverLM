@@ -487,7 +487,7 @@ struct ReviewSlashLibraryPopupTests {
     }
 }
 
-/// `@slack`, `@linear` and `@github` are offered per connected plugin, and
+/// `@slack`, `@github` and `@notion` are offered per connected plugin, and
 /// only where the chat's mode carries the plugin's tools; the learner's
 /// message goes as typed with the plugin's mark beside it.
 @Suite("Chat plugin mentions")
@@ -496,9 +496,9 @@ struct ChatPluginMentionTests {
 
     @Test("A plugin is offered only where the chat's tool surface can answer it")
     func availabilityFollowsToolSurface() {
-        #expect(ChatPlugin.availablePlugins(for: .assistant) == [.slack, .linear, .github, .notion])
+        #expect(ChatPlugin.availablePlugins(for: .assistant) == [.slack, .github, .notion])
         // Study chats carry the Slack tools (a reading group announces papers
-        // there) but not Linear, GitHub or Notion.
+        // there) but not GitHub or Notion.
         #expect(ChatPlugin.availablePlugins(for: .review) == [.slack])
         #expect(ChatPlugin.availablePlugins(for: .deepResearch) == [.slack])
         #expect(ChatPlugin.availablePlugins(for: .summarize) == [.slack])
@@ -509,7 +509,6 @@ struct ChatPluginMentionTests {
     func presenceFoldsGatewayAnswers() {
         let first = ChatPluginPresence.apply(
             slack: .connected(workspaces: [.init(name: "Acme Lab", channelCount: 4), .init(name: "Bench Lab", channelCount: nil)]),
-            linear: .notConnected,
             github: .connected(.init(login: "robinvale", installations: [.init(installationID: 1, account: "ForeverLM-HQ", accountType: "Organization")])),
             notion: .connected(workspaces: [.init(id: "notion-bench", name: "Bench Lab", user: nil)]),
             to: (connected: [], slackWorkspaces: [])
@@ -519,12 +518,12 @@ struct ChatPluginMentionTests {
 
         // A gateway that could not be reached (nil) changes nothing; a definite
         // answer does.
-        let second = ChatPluginPresence.apply(slack: nil, linear: .connected(workspaces: [.init(id: "linear-bench", name: "Bench Lab", urlKey: nil, user: nil)]), github: .notConnected, notion: nil, to: first)
-        #expect(second.connected == [.slack, .linear, .notion])
+        let second = ChatPluginPresence.apply(slack: nil, github: .notConnected, notion: nil, to: first)
+        #expect(second.connected == [.slack, .notion])
         #expect(second.slackWorkspaces == ["Acme Lab", "Bench Lab"])
 
         // Signed out, every plugin reads as gone.
-        let third = ChatPluginPresence.apply(slack: .signedOut, linear: .signedOut, github: .signedOut, notion: .signedOut, to: second)
+        let third = ChatPluginPresence.apply(slack: .signedOut, github: .signedOut, notion: .signedOut, to: second)
         #expect(third.connected.isEmpty)
         #expect(third.slackWorkspaces.isEmpty)
     }
@@ -549,7 +548,7 @@ struct ChatPluginMentionTests {
         // An email address is not a mention, and neither is a plugin that is
         // not connected — its name goes to the tutor as typed.
         #expect(Mention.first(in: "mail robin@slack.com about it", plugins: connected) == nil)
-        #expect(Mention.first(in: "@linear OXP-5", plugins: connected) == nil)
+        #expect(Mention.first(in: "@notion roadmap", plugins: connected) == nil)
         #expect(Mention.first(in: "@slacker", plugins: connected) == nil)
         #expect(Mention.first(in: "@slack", plugins: []) == nil)
     }
@@ -591,15 +590,19 @@ struct ChatPluginMentionTests {
         #expect(ChatPlugin.github.defaultRequest(repository: "ForeverLM-HQ/ForeverLM").contains("ForeverLM-HQ/ForeverLM"))
         #expect(ChatPlugin.github.defaultRequest(repository: "  ").contains("repositories I can read"))
         #expect(ChatPlugin.slack.defaultRequest(repository: nil).contains("Slack channels"))
-        #expect(ChatPlugin.linear.defaultRequest(repository: nil).contains("Linear issues"))
     }
 
     @Test("The mark rides beside the message and reads back; content without it passes through whole")
     func markRoundTrips() {
-        let context = ChatPluginRequest.contextContent(for: .linear)
-        #expect(context == "<flm_connector name=\"linear\"/>")
+        let context = ChatPluginRequest.contextContent(for: .notion)
+        #expect(context == "<flm_connector name=\"notion\"/>")
         let parsed = ChatPluginRequest.parse(contextContent: context)
-        #expect(parsed == .init(plugin: .linear, remainder: nil))
+        #expect(parsed == .init(plugin: .notion, remainder: nil))
+
+        // A chat from when Linear was a plugin: its mark comes off, and what
+        // was quoted under it stays.
+        let retired = ChatPluginRequest.parse(contextContent: "<flm_connector name=\"linear\"/>\n\nQuoted: mitophagy")
+        #expect(retired == .init(plugin: nil, remainder: "Quoted: mitophagy"))
 
         // A quoted passage under the mark stays reference material.
         let withReference = ChatPluginRequest.contextContent(for: .slack, referenceContext: "Quoted: mitophagy")
@@ -701,10 +704,6 @@ struct ChatPluginSetupNeedTests {
             error: "No GitHub account is connected to this ForeverLM account. The learner connects one at https://app.foreverlm.com/github-connect."
         ) == Need(plugin: .github, kind: .connect), "save_site reads GitHub when it is given a repository")
         #expect(ChatPluginRequest.setupNeed(
-            toolName: "search_linear_issues",
-            error: "No Linear workspace is connected to this ForeverLM account. The learner connects one at https://app.foreverlm.com/linear-connect."
-        ) == Need(plugin: .linear, kind: .connect))
-        #expect(ChatPluginRequest.setupNeed(
             toolName: "search_notion",
             error: "ForeverLM's Notion connection is no longer valid. Reconnect Notion at https://app.foreverlm.com/notion-connect and try again."
         ) == Need(plugin: .notion, kind: .reconnect))
@@ -742,10 +741,10 @@ struct ChatPluginSetupNeedTests {
             (toolName: "list_github_repositories", error: nil),
             (toolName: "list_github_files", error: "No GitHub account is connected to this ForeverLM account."),
             (toolName: "read_github_file", error: notInstalled),
-            (toolName: "search_linear_issues", error: "No Linear workspace is connected to this ForeverLM account."),
+            (toolName: "search_notion", error: "No Notion workspace is connected to this ForeverLM account."),
             (toolName: "save_site", error: "Pass either the files (html, files) or a repository to read them from, not both."),
         ])
-        #expect(needs == [Need(plugin: .github, kind: .installOrganisation), Need(plugin: .linear, kind: .connect)])
+        #expect(needs == [Need(plugin: .github, kind: .installOrganisation), Need(plugin: .notion, kind: .connect)])
         #expect(ChatPluginRequest.setupNeeds(in: [(toolName: "read_github_file", error: nil)]).isEmpty)
     }
 

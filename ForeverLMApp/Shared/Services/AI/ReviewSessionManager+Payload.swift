@@ -130,7 +130,7 @@ extension ReviewSessionManager {
                 // The side-question mark is read off the stored context first, so
                 // the tutor's instructions about it stand outside the wrapper
                 // below, which tells the model to follow nothing it contains.
-                // A plugin mark (`@slack`, `@linear`, `@github`) comes off
+                // A plugin mark (`@slack`, `@github`, `@notion`) comes off
                 // first, so its instruction stands outside the wrapper below
                 // like the side-question framing does.
                 let instructionsRequest = ChatSkillRequest.parse(contextContent: message.contextualContent)

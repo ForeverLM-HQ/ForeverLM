@@ -1217,7 +1217,7 @@ extension InternalReviewPanelContent {
         pluginPresence.plugins(availableIn: manager.currentPromptMode)
     }
 
-    /// `@slack`, `@linear`, `@github` as the popup offers them.
+    /// `@slack`, `@github`, `@notion` as the popup offers them.
     private var composerMentions: [ReviewComposerMention] {
         chatPlugins.map { $0.mention(slackWorkspaces: pluginPresence.slackWorkspaces) }
     }
