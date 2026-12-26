@@ -270,6 +270,11 @@ final class ConceptStoryPictures {
         page.isUserInteractionEnabled = false
         // Behind the status bar the page would start lower than it is photographed.
         page.scrollView.contentInsetAdjustmentBehavior = .never
+        if #available(iOS 26.0, *) {
+            // Nor may the system fade its edges, as it does for a page one scrolls.
+            page.scrollView.topEdgeEffect.isHidden = true
+            page.scrollView.bottomEdgeEffect.isHidden = true
+        }
         page.accessibilityElementsHidden = true
         window.insertSubview(page, at: 0)
         #endif

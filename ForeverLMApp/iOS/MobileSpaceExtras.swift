@@ -137,6 +137,13 @@ private struct MobileSpaceLocalSiteScreen: View {
         }
         .navigationTitle(MobileSpacePageTitle.display(item))
         .navigationBarTitleDisplayMode(.inline)
+        // A story says its own name, on a ground of its own colour under the bar.
+        .toolbar {
+            if story != nil {
+                ToolbarItem(placement: .principal) { Color.clear.frame(width: 1, height: 1).accessibilityHidden(true) }
+            }
+        }
+        .toolbarColorScheme(story == nil ? nil : .dark, for: .navigationBar)
         .fullScreenCover(item: $circling) { purpose in
             MobileConceptCircleScreen(card: card, purpose: purpose)
                 .environment(store)
