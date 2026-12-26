@@ -23,6 +23,9 @@ struct KnowledgeMapPane: View {
     @Environment(StudioWindowState.self) private var windowState
     @Environment(\.studioCenterPaneHeaderLeadingInset) private var headerLeadingInset
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
+    /// Under a tab strip the canvas draws no chrome line of its own
+    /// (`header`): the tab names it, and its menu joins the tools.
+    @Environment(\.studioCenterTabStripVisible) private var tabStripVisible
 
     @State private var findQuery = ""
     @State private var findHighlight = 0
@@ -295,7 +298,9 @@ struct KnowledgeMapPane: View {
                 SpaceNewSpaceSheet(onCreated: showSpacePlace)
             }
             .knowledgeMapMemory() // Memory (WP-B2)
-            .studioChromeLineHeader { header }
+            // One bar over the plane, never two (product owner, 2026-12-26:
+            // "this second bar above the canvas is not necessary i think").
+            .studioChromeLineHeader(yieldsToTab: true) { header }
             .studioCenterTabCloseChrome(for: .knowledgeMap)
             // This window's canvas reads its own cards when its own signature
             // moves, and writes its own summaries, faces and caption: each
@@ -362,7 +367,9 @@ struct KnowledgeMapPane: View {
     /// The chrome line: nothing over the sidebar but the window's own
     /// controls or the pane's sidebar toggle (the sidebar's top line is its
     /// first row), then the canvas's name as its menu, as a page's top line
-    /// draws its name.
+    /// draws its name. Drawn only where no tab strip is over the pane: under
+    /// one, the tab is the name, the menu is the ⋯ beside the tools
+    /// (`toolsPill`) and the path floats over the plane (`floatingPath`).
     private var header: some View {
         HStack(spacing: 0) {
             SpaceSidebarChromeLead(showsSidebar: showsSpaceSidebar)
@@ -408,9 +415,12 @@ struct KnowledgeMapPane: View {
         if !path.isEmpty, map.lens == nil {
             HStack(spacing: 2) {
                 ForEach(Array(path.enumerated()), id: \.element.id) { index, step in
-                    Image(systemName: "chevron.right")
-                        .zoomedSystemFont(size: 9, weight: .semibold)
-                        .foregroundStyle(.tertiary)
+                    // Between steps, and after the canvas's name where that shows.
+                    if index > 0 || !tabStripVisible {
+                        Image(systemName: "chevron.right")
+                            .zoomedSystemFont(size: 9, weight: .semibold)
+                            .foregroundStyle(.tertiary)
+                    }
                     Button {
                         map.send(.focus(refs: [], regionID: step.id))
                     } label: {
@@ -435,31 +445,83 @@ struct KnowledgeMapPane: View {
         }
     }
 
+    /// What the canvas's menu holds, under its name or under the ⋯.
+    @ViewBuilder
+    private var canvasMenuItems: some View {
+        if let canvas = vm.canvas(of: map) {
+            SpaceCanvasMenuItems(canvas: canvas, onRename: { renamingCanvas = canvas })
+        } else {
+            Button("Rename…", systemImage: "pencil") {
+                renamingCanvas = KnowledgeMapCanvas(
+                    id: map.mapID,
+                    name: vm.canvasName(of: map),
+                    createdAt: Date(),
+                    updatedAt: Date()
+                )
+            }
+        }
+        Divider()
+        Button("New Canvas", systemImage: KnowledgeMap.symbolName) {
+            vm.makeAndOpenCanvas(inPageSpace: spaceSelection.pageSpaceID, in: windowState)
+        }
+        // Hold S on the plane to speak, or tap it; this is the same.
+        Button("Speak to the Canvas", systemImage: "mic") { KnowledgeMapVoice.shared.toggle() }
+            .accessibilityIdentifier("knowledgeMap.speak")
+        showMenuSection
+        regionsMenuSection
+    }
+
+    /// The canvas's menu as a ⋯ after the tools, under a tab strip. ‹ › over
+    /// the canvases this window opened are its first items there.
+    private var canvasMoreMenu: some View {
+        Menu {
+            let history = windowState.canvasHistory
+            if history.hasHistory {
+                Button("Previous Canvas", systemImage: "chevron.left") {
+                    vm.navigateCanvasHistory(.back, in: windowState)
+                }
+                .disabled(!history.canGoBack)
+                Button("Next Canvas", systemImage: "chevron.right") {
+                    vm.navigateCanvasHistory(.forward, in: windowState)
+                }
+                .disabled(!history.canGoForward)
+                Divider()
+            }
+            canvasMenuItems
+        } label: {
+            Image(systemName: "ellipsis")
+                .zoomedSystemFont(size: 14)
+                .foregroundStyle(Color.primary.opacity(0.8))
+                .frame(width: 32, height: 28)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.hoverWash(cornerRadius: 8, inset: 0, opacity: 0.10))
+        .fixedSize()
+        .help("Canvas options")
+        .accessibilityLabel("\(vm.canvasName(of: map)), canvas options")
+        .accessibilityIdentifier("knowledgeMap.canvasMenu")
+    }
+
+    /// Under a tab strip, the regions framing the view float at the plane's
+    /// top left while there are any.
+    @ViewBuilder
+    private var floatingPath: some View {
+        if tabStripVisible, !map.viewport.path.isEmpty, map.lens == nil {
+            regionPath
+                .padding(.leading, 6)
+                .padding(.trailing, 2)
+                .padding(.vertical, 5)
+                .mapFloatingChrome(cornerRadius: 12)
+        }
+    }
+
     /// The canvas's name and its menu: the Space's menu for a canvas, and New
     /// Canvas. A canvas nothing is written to yet can only be named.
     private var canvasMenu: some View {
         Menu {
-            if let canvas = vm.canvas(of: map) {
-                SpaceCanvasMenuItems(canvas: canvas, onRename: { renamingCanvas = canvas })
-            } else {
-                Button("Rename…", systemImage: "pencil") {
-                    renamingCanvas = KnowledgeMapCanvas(
-                        id: map.mapID,
-                        name: vm.canvasName(of: map),
-                        createdAt: Date(),
-                        updatedAt: Date()
-                    )
-                }
-            }
-            Divider()
-            Button("New Canvas", systemImage: KnowledgeMap.symbolName) {
-                vm.makeAndOpenCanvas(inPageSpace: spaceSelection.pageSpaceID, in: windowState)
-            }
-            // Hold S on the plane to speak, or tap it; this is the same.
-            Button("Speak to the Canvas", systemImage: "mic") { KnowledgeMapVoice.shared.toggle() }
-                .accessibilityIdentifier("knowledgeMap.speak")
-            showMenuSection
-            regionsMenuSection
+            canvasMenuItems
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: KnowledgeMap.symbolName)
@@ -631,6 +693,7 @@ struct KnowledgeMapPane: View {
                 .accessibilityLabel(tool.title)
                 .accessibilityIdentifier("knowledgeMap.tool.\(tool.id)")
             }
+            if tabStripVisible { canvasMoreMenu }
         }
         .padding(4)
         .mapFloatingChrome(cornerRadius: 12)
@@ -651,6 +714,9 @@ struct KnowledgeMapPane: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
                 Color.clear.frame(width: Self.findClusterWidth, height: 0)
+                    .overlay(alignment: .leading) {
+                        floatingPath.frame(maxWidth: Self.findClusterWidth, alignment: .leading)
+                    }
                 Spacer(minLength: 0)
                 toolsPill
                 Spacer(minLength: 0)

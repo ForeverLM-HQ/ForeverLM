@@ -463,7 +463,7 @@ On a canvas (beta, Mac), hold **S** and say what to change, then let go: "put
 these three papers together under Mitophagy", "move the PINK1 note to the
 left", "connect this to the Parkin paper", "take the reviews off", "add my
 paper on Drp1 next to it". Tap **S** instead, or choose **Speak to the
-Canvas** in the canvas's menu, to talk until you pause. The canvas changes
+Canvas** in the canvas's menu (**⋯** beside the tools), to talk until you pause. The canvas changes
 as the answer arrives, and a small bar at its foot says what it heard and
 what it did; its **×** or **Esc** stops it. Its **Undo**, or one **⌘Z**, takes
 the whole request back. "Move the Methods region down" moves the region with
