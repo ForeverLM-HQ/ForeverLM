@@ -28,6 +28,9 @@ final class LinkedDocBridge {
     /// them: by a source link, or by a web address the library answered to.
     /// `ConceptViewer` shows them with the sources the card is about.
     var linkedSourceIDs: [String] = []
+    /// The card is a story shown as one (`ConceptStoryView`): the arrow keys
+    /// go through its own cards.
+    var showsStory = false
 
     func noteLinkedSource(_ id: String) {
         if !linkedSourceIDs.contains(id) { linkedSourceIDs.append(id) }
@@ -109,6 +112,12 @@ struct LinkedDocView: View {
     @State private var branchAsk = ""
     /// How tall the pane is: the rows of cards over a concept card take a share of it.
     @State private var paneHeight: CGFloat = 0
+    /// The story this card's files hold (`story.json`), and whether they have
+    /// been looked through for one: until then neither it nor its page shows.
+    @State private var story: ConceptStorySite?
+    @State private var storyIsRead = false
+    /// The story's card on screen.
+    @State private var storyCard: String?
 
     private var url: URL? { artifact.linkedURL.flatMap(URL.init(string:)) }
     /// Change is offered on a ForeverLM site kept in the learner's own entry
@@ -211,10 +220,188 @@ struct LinkedDocView: View {
     /// (`ConceptViewer`); none where that view draws its own, for a team's
     /// card, or for any other page.
     private var webStrips: [ConceptWeb.Strip] {
-        guard artifact.isAnimation, showsConceptStrips, artifact.teamID == nil else { return [] }
+        // A story brings rows of its own.
+        guard artifact.isAnimation, showsConceptStrips, artifact.teamID == nil, story == nil else { return [] }
         let sets = ConceptSetStore.shared.sets
         guard !sets.isEmpty else { return [] }
         return ConceptWeb(sets, held: Set(vm.artifacts.lazy.filter(\.isAnimation).map(\.id))).strips(of: artifact.id)
+    }
+
+    /// The story's own card on screen instead of its page, except while the
+    /// page itself is needed: for its quiz, a walkthrough's step, and for
+    /// circling or picking a part of it.
+    private var showsStory: Bool {
+        story != nil && recallURL == nil && !bridge.isCircling && !bridge.isPickingElement
+            && vm.animationWalkFocus?.artifactID != artifact.id
+    }
+
+    private func storyView(_ story: ConceptStorySite, page: URL) -> some View {
+        ConceptStoryView(
+            site: story,
+            asked: openedPart?.part,
+            askedToken: openedPart?.token,
+            // Concepts' one-card view floats its controls over the foot.
+            footRoom: showsConceptStrips ? 0 : 44,
+            onOpenCard: { card in
+                storyCard = card.id
+                // Followed: files read again later open at the card on screen, not at the link's.
+                openedPart = nil
+                guard canChangeSite else { return }
+                let code = story.map[card.id]?.code ?? ""
+                MCPOpenSitePages.report(
+                    tabID: sitePageID, siteID: story.cardID,
+                    address: ConceptCardLink.page(page, at: card.id).absoluteString
+                ) { $0.place = "Card \(card.id) (\(code)) of the story: \(card.title)" }
+            }
+        ) { link in
+            if let source = ChatMarkdownView.sourceLink(from: link) {
+                openSource(source)
+            } else {
+                NSWorkspace.shared.open(link)
+            }
+        }
+        .id(story.revision)
+        .onAppear { bridge.showsStory = true }
+        .onDisappear {
+            bridge.showsStory = false
+            MCPOpenSitePages.remove(tabID: sitePageID)
+        }
+    }
+
+    /// Reads the story among the card's files again when they change.
+    private func readStory() async {
+        guard artifact.isAnimation, let url, let siteID = LinkedPage.localSiteID(fromURLString: artifact.linkedURL) else {
+            storyIsRead = true
+            return
+        }
+        let directory = LocalSiteSchemeHandler.siteDirectory(
+            artifactID: siteID, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        )
+        let read = await ConceptStorySite.read(
+            cardID: artifact.id, address: url, directory: directory, revision: "\(siteID)|\(bridge.reloadGeneration)"
+        )
+        guard !Task.isCancelled else { return }
+        story = read
+        storyIsRead = true
+    }
+
+    /// A source link of a page or a story: in-app navigation, not an external
+    /// deep link. What contained it stays visible, with the Reader beside it.
+    private func openSource(_ link: ChatSourceLink) {
+        Task {
+            await vm.openLinkedSourceInReader(
+                link.sourceID,
+                at: link.seconds,
+                passage: link.passage,
+                page: link.page,
+                figure: link.figure,
+                beside: artifact.section.centerTab
+            )
+        }
+    }
+
+    private func webPage(_ url: URL, kind: LinkedPageKind) -> some View {
+        LinkedDocWebView(
+            url: recallURL ?? (story == nil ? openedPart?.part : storyCard).map { ConceptCardLink.page(url, at: $0) } ?? url,
+            kind: kind,
+            openedPart: openedPart?.token,
+            reloadGeneration: bridge.reloadGeneration,
+            zoomScale: zoomScale,
+            dataStore: BrowserProfileStore.shared.dataStore(for: profile),
+            currentURL: $currentURL,
+            pageTitle: $pageTitle,
+            statusCode: $statusCode,
+            loadNotice: $loadNotice,
+            onText: { extraction in adopt(extraction) },
+            onGoogleDocExport: { text in adoptGoogleDocExport(text) },
+            onAddSelectionToChat: { selection in
+                addSelectionToChat(selection)
+            },
+            onCopySelection: { selection in
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(
+                    selection.portablePrompt(siteTitle: artifact.title),
+                    forType: .string
+                )
+                vm.showToast("Site selection copied")
+            },
+            canChange: canChangeSite,
+            onChangeSelection: { selection in
+                changeRequest = SiteChangeRequest(selection: selection)
+            },
+            isPickingElement: bridge.isPickingElement,
+            onPickEnded: { bridge.isPickingElement = false },
+            isCircling: bridge.isCircling && artifact.isAnimation,
+            circleClearGeneration: bridge.circleClearGeneration,
+            onCircle: { drawn in circle = drawn },
+            onCircleEnded: { bridge.isCircling = false },
+            onOpenSource: { openSource($0) },
+            // "Open Link in New Window" on a source card, a Cmd-click, or a
+            // card the page opens with target="_blank": the source in a
+            // Studio window of its own, so the site can stay full screen
+            // on one display while the paper reads on the other. The product owner
+            // (2026-09-10), after the menu item handed the link back to
+            // the app as a deep link: "let me open it in a side window".
+            onOpenSourceInNewWindow: { link in
+                Task {
+                    guard let article = await vm.persistedArticle(forLinkToken: link.sourceID) else {
+                        vm.showToast("Source not found in library")
+                        return
+                    }
+                    StudioOtherWindowTargets.openInNewWindow(article.id, from: windowState, vm: vm) {
+                        openWindow(id: "studio")
+                    }
+                }
+            },
+            // The windows already open, for "Open in Window 2 — …": the
+            // same targets the sidebar's context menu offers a source.
+            sourceWindowTargets: {
+                StudioOtherWindowTargets.targets(excluding: windowState, vm: vm).map { target in
+                    LinkedDocWebView.SourceWindowTarget(label: target.label) { link in
+                        Task {
+                            guard let article = await vm.persistedArticle(forLinkToken: link.sourceID) else {
+                                vm.showToast("Source not found in library")
+                                return
+                            }
+                            StudioOtherWindowTargets.open(article.id, in: target.state, from: windowState, vm: vm)
+                        }
+                    }
+                }
+            },
+            sourceCardForToken: { token in
+                guard let article = await vm.persistedArticle(forLinkToken: token) else {
+                    return nil
+                }
+                bridge.noteLinkedSource(article.id)
+                return await ChatSourceCard.resolved(
+                    article: article,
+                    collectionTitle: vm.sourceGroupTitle(for: article)
+                )
+            },
+            // The page's ordinary links, asked of the library the way a
+            // Doc's reference cards are: one that names a source the
+            // library holds opens Reader here and is drawn as the card
+            // when it stands alone; the rest stay the links they are.
+            sourceCardsForWebAddresses: { addresses in
+                let cards = await vm.sourceCards(
+                    forWebAddresses: addresses,
+                    teamID: vm.referenceLibraryTeamID(for: artifact)
+                )
+                for address in addresses {
+                    if let card = cards[address] { bridge.noteLinkedSource(card.sourceID) }
+                }
+                return cards
+            },
+            // A walkthrough step that shows this animation pins the
+            // page to the step (walkthrough-design.md, "Animations
+            // are walked through").
+            walkFocus: vm.animationWalkFocus?.artifactID == artifact.id ? vm.animationWalkFocus : nil,
+            reportsRecall: kind == .foreverlmSite,
+            onRecallGrade: { page, figure, grade in
+                vm.recordSiteRecall(artifactID: artifact.id, page: page, figureID: figure, grade: grade)
+            },
+            sitePageID: canChangeSite ? sitePageID : nil
+        )
     }
 
     private var pane: some View {
@@ -250,121 +437,13 @@ struct LinkedDocView: View {
                 notice(Self.noTextCopyNotice(for: kind), systemImage: "text.badge.xmark")
             }
             if let url, let kind {
-                LinkedDocWebView(
-                    url: recallURL ?? openedPart.map { ConceptCardLink.page(url, at: $0.part) } ?? url,
-                    kind: kind,
-                    openedPart: openedPart?.token,
-                    reloadGeneration: bridge.reloadGeneration,
-                    zoomScale: zoomScale,
-                    dataStore: BrowserProfileStore.shared.dataStore(for: profile),
-                    currentURL: $currentURL,
-                    pageTitle: $pageTitle,
-                    statusCode: $statusCode,
-                    loadNotice: $loadNotice,
-                    onText: { extraction in adopt(extraction) },
-                    onGoogleDocExport: { text in adoptGoogleDocExport(text) },
-                    onAddSelectionToChat: { selection in
-                        addSelectionToChat(selection)
-                    },
-                    onCopySelection: { selection in
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(
-                            selection.portablePrompt(siteTitle: artifact.title),
-                            forType: .string
-                        )
-                        vm.showToast("Site selection copied")
-                    },
-                    canChange: canChangeSite,
-                    onChangeSelection: { selection in
-                        changeRequest = SiteChangeRequest(selection: selection)
-                    },
-                    isPickingElement: bridge.isPickingElement,
-                    onPickEnded: { bridge.isPickingElement = false },
-                    isCircling: bridge.isCircling && artifact.isAnimation,
-                    circleClearGeneration: bridge.circleClearGeneration,
-                    onCircle: { drawn in circle = drawn },
-                    onCircleEnded: { bridge.isCircling = false },
-                    // A Site's `foreverlm://source/...` link is in-app
-                    // navigation, not an external deep link. Keep the page
-                    // that contained it visible and put Reader beside it.
-                    onOpenSource: { link in
-                        Task {
-                            await vm.openLinkedSourceInReader(
-                                link.sourceID,
-                                at: link.seconds,
-                                passage: link.passage,
-                                page: link.page,
-                                figure: link.figure,
-                                beside: artifact.section.centerTab
-                            )
-                        }
-                    },
-                    // "Open Link in New Window" on a source card, a Cmd-click, or a
-                    // card the page opens with target="_blank": the source in a
-                    // Studio window of its own, so the site can stay full screen
-                    // on one display while the paper reads on the other. The product owner
-                    // (2026-09-10), after the menu item handed the link back to
-                    // the app as a deep link: "let me open it in a side window".
-                    onOpenSourceInNewWindow: { link in
-                        Task {
-                            guard let article = await vm.persistedArticle(forLinkToken: link.sourceID) else {
-                                vm.showToast("Source not found in library")
-                                return
-                            }
-                            StudioOtherWindowTargets.openInNewWindow(article.id, from: windowState, vm: vm) {
-                                openWindow(id: "studio")
-                            }
-                        }
-                    },
-                    // The windows already open, for "Open in Window 2 — …": the
-                    // same targets the sidebar's context menu offers a source.
-                    sourceWindowTargets: {
-                        StudioOtherWindowTargets.targets(excluding: windowState, vm: vm).map { target in
-                            LinkedDocWebView.SourceWindowTarget(label: target.label) { link in
-                                Task {
-                                    guard let article = await vm.persistedArticle(forLinkToken: link.sourceID) else {
-                                        vm.showToast("Source not found in library")
-                                        return
-                                    }
-                                    StudioOtherWindowTargets.open(article.id, in: target.state, from: windowState, vm: vm)
-                                }
-                            }
-                        }
-                    },
-                    sourceCardForToken: { token in
-                        guard let article = await vm.persistedArticle(forLinkToken: token) else {
-                            return nil
-                        }
-                        bridge.noteLinkedSource(article.id)
-                        return await ChatSourceCard.resolved(
-                            article: article,
-                            collectionTitle: vm.sourceGroupTitle(for: article)
-                        )
-                    },
-                    // The page's ordinary links, asked of the library the way a
-                    // Doc's reference cards are: one that names a source the
-                    // library holds opens Reader here and is drawn as the card
-                    // when it stands alone; the rest stay the links they are.
-                    sourceCardsForWebAddresses: { addresses in
-                        let cards = await vm.sourceCards(
-                            forWebAddresses: addresses,
-                            teamID: vm.referenceLibraryTeamID(for: artifact)
-                        )
-                        for address in addresses {
-                            if let card = cards[address] { bridge.noteLinkedSource(card.sourceID) }
-                        }
-                        return cards
-                    },
-                    // A walkthrough step that shows this animation pins the
-                    // page to the step (walkthrough-design.md, "Animations
-                    // are walked through").
-                    walkFocus: vm.animationWalkFocus?.artifactID == artifact.id ? vm.animationWalkFocus : nil,
-                    reportsRecall: kind == .foreverlmSite,
-                    onRecallGrade: { page, figure, grade in
-                        vm.recordSiteRecall(artifactID: artifact.id, page: page, figureID: figure, grade: grade)
-                    },
-                    sitePageID: canChangeSite ? sitePageID : nil
-                )
+                ZStack {
+                    if let story, showsStory {
+                        storyView(story, page: url)
+                    } else if storyIsRead || !artifact.isAnimation {
+                        webPage(url, kind: kind)
+                    }
+                }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 // Circling a concept card: say what the new card should show.
                 .overlay(alignment: .bottom) {
@@ -437,7 +516,7 @@ struct LinkedDocView: View {
                 // 2026-12-20: "something still needs to make the point. but
                 // it can't be a 'wall of text'"). While a quiz covers the
                 // card's parts the words would give them away.
-                if recallURL == nil {
+                if recallURL == nil, story == nil {
                     ConceptPointLine(artifactID: artifact.id, changedAt: artifact.updatedAt)
                 }
             }
@@ -502,6 +581,7 @@ struct LinkedDocView: View {
         // A card saved or changed anywhere can add a link to this one or
         // drop it, so the links are read again whenever a card changes.
         .task(id: conceptLinksKey) { await loadConceptNeighbours() }
+        .task(id: [artifact.id, "\(bridge.reloadGeneration)"]) { await readStory() }
         // The page names the document; a doc still called by its placeholder
         // takes that name. Sign-in pages and the products' generic titles are
         // filtered out, so "Sign in - Google Accounts", "Claude Artifact" and

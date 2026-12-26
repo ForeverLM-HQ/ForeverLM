@@ -900,14 +900,17 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     var body: some View {
         GeometryReader { geometry in
             VStack(spacing: 0) {
-                webRows(maxHeight: geometry.size.height * ConceptWebRowMetrics.share)
+                // A story brings rows of its own.
+                if !bridge.showsStory {
+                    webRows(maxHeight: geometry.size.height * ConceptWebRowMetrics.share)
+                }
                 page
             }
         }
         // While loops are being drawn the keys stay with the card, so a
         // stray one does not leave it and lose them.
         .background {
-            ConceptStepKeys(isEnabled: !bridge.isCircling, trash: trash) { step($0) }
+            ConceptStepKeys(isEnabled: !bridge.isCircling, steps: !bridge.showsStory, trash: trash) { step($0) }
         }
         .onChange(of: card.id) { _, _ in
             bridge.isCircling = false
@@ -1181,6 +1184,8 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
 /// this view, as in the review sheet.
 struct ConceptStepKeys: NSViewRepresentable {
     var isEnabled = true
+    /// False where the card on screen is a story, whose own cards the arrows go through.
+    var steps = true
     /// Moves the card on screen to Trash; nil where it is not the learner's.
     var trash: (() -> Void)? = nil
     let step: (Int) -> Void
@@ -1190,6 +1195,7 @@ struct ConceptStepKeys: NSViewRepresentable {
         view.step = step
         view.trash = trash
         view.isEnabled = isEnabled
+        view.steps = steps
         return view
     }
 
@@ -1199,6 +1205,7 @@ struct ConceptStepKeys: NSViewRepresentable {
         view.step = step
         view.trash = trash
         view.isEnabled = isEnabled
+        view.steps = steps
     }
 
     static func dismantleNSView(_ view: KeyView, coordinator: ()) {
@@ -1209,6 +1216,7 @@ struct ConceptStepKeys: NSViewRepresentable {
         var step: (Int) -> Void = { _ in }
         var trash: (() -> Void)?
         var isEnabled = true
+        var steps = true
         private var monitor: Any?
 
         private static let leftArrow: UInt16 = 123
@@ -1240,8 +1248,8 @@ struct ConceptStepKeys: NSViewRepresentable {
             /// -1 and 1 step; 0 is Move to Trash.
             let direction: Int
             switch (event.keyCode, modifiers) {
-            case (Self.leftArrow, []): direction = -1
-            case (Self.rightArrow, []): direction = 1
+            case (Self.leftArrow, []) where steps: direction = -1
+            case (Self.rightArrow, []) where steps: direction = 1
             case (Self.backspace, .command) where trash != nil: direction = 0
             default: return false
             }

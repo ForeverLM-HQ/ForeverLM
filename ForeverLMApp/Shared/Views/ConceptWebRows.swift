@@ -216,7 +216,7 @@ enum ConceptWebRowMetrics {
     static let corner: CGFloat = 7
 }
 
-private extension View {
+extension View {
     /// The hover wash on the Mac; on a touch screen the picture itself answers the press.
     @ViewBuilder
     func conceptRowButtonStyle() -> some View {

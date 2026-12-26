@@ -18,6 +18,9 @@ import SwiftUI
 // - `-foreverlm-uitest-space-web <what>` adds two sets of concept cards, one with sets opening under its
 //   cards, and shows `list` (Concepts), `card` (the top set's first card), `middle` (a set under it),
 //   `deeper` (five sets down) or `outline` (the whole web).
+// - `-foreverlm-uitest-space-story <card>` adds a story made of cards (`ConceptStorySample`) and opens it at
+//   the card named, such as `chapter-1`, `voltage` or `quench`; with `-foreverlm-uitest-space-web story`
+//   it opens in One by One.
 // - `-foreverlm-uitest-space-sheet move-to-page` opens Move to Page… for the open page.
 enum MobileSpaceHarness {
     static let launchArgument = "-foreverlm-uitest-space"
@@ -25,6 +28,7 @@ enum MobileSpaceHarness {
     static let placeArgument = "-foreverlm-uitest-space-place"
     static let sheetArgument = "-foreverlm-uitest-space-sheet"
     static let webArgument = "-foreverlm-uitest-space-web"
+    static let storyArgument = "-foreverlm-uitest-space-story"
 
     static var isEnabled: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
@@ -106,6 +110,11 @@ struct MobileSpaceHarnessView: View {
             MobileConceptReviewView(review: review(of: MobileSpaceHarnessLibrary.webMiddle, in: library.store))
         case "deeper":
             MobileConceptReviewView(review: review(of: MobileSpaceHarnessLibrary.webDeepest, in: library.store))
+        case "story":
+            if let id = library.storyID {
+                MobileConceptReviewView(review: ConceptReview(cards: [ConceptReview.Card(id: id, title: ConceptStorySample.story.title),
+                                                                      ConceptReview.Card(id: library.conceptID, title: "")], mode: .look))
+            }
         case "outline":
             if let root = sets.first(where: { $0.id == MobileSpaceHarnessLibrary.webTop }) {
                 MobileConceptWebOutline(web: web, root: root, current: MobileSpaceHarnessLibrary.webDeepest,
@@ -168,6 +177,7 @@ struct MobileSpaceHarnessView: View {
         guard let name = MobileSpaceHarness.value(of: MobileSpaceHarness.pageArgument) else { return nil }
         if name == "daily" { return DailyNote.id(for: Date()) }
         if name == "concept" { return library?.conceptID }
+        if name == "story" { return library?.storyID }
         return MobileSpaceHarness.pageIDs[name] ?? name
     }
 
@@ -181,6 +191,8 @@ struct MobileSpaceHarnessView: View {
         }
         if MobileSpaceHarness.value(of: MobileSpaceHarness.pageArgument) == "concept" {
             routes.append(.page(made.conceptID))
+        } else if MobileSpaceHarness.value(of: MobileSpaceHarness.pageArgument) == "story", let story = made.storyID {
+            routes.append(.page(story))
         } else if let pageID = initialPageID {
             routes.append(.page(pageID))
         }
@@ -221,18 +233,20 @@ final class MobileSpaceHarnessLibrary {
     let labSpaceID: String
     /// A concept card drawn on the phone, for `-foreverlm-uitest-space-page concept`.
     let conceptID: String
+    let storyID: String?
     /// What the library was made on, for the whole-app preview (`MobileAppHarness`), which adds
     /// sources, notebooks and cards through the same writer and reads them from the same replica.
     let writer: MobileRecordWriter
     let satellites: MobileSatellites
     let projection: MobileProjection
 
-    private init(store: MobileSpaceStore, recents: MobileSpaceRecents, labSpaceID: String, conceptID: String,
+    private init(store: MobileSpaceStore, recents: MobileSpaceRecents, labSpaceID: String, conceptID: String, storyID: String?,
                  writer: MobileRecordWriter, satellites: MobileSatellites, projection: MobileProjection) {
         self.store = store
         self.recents = recents
         self.labSpaceID = labSpaceID
         self.conceptID = conceptID
+        self.storyID = storyID
         self.writer = writer
         self.satellites = satellites
         self.projection = projection
@@ -324,6 +338,7 @@ final class MobileSpaceHarnessLibrary {
         let reading = try await store.createPage(title: "Reading list", markdown: Samples.reading, spaceID: nil, parentID: nil,
                                                  id: "harness-reading")
         clock.now = Date().addingTimeInterval(-4 * 3600)
+        var storyID: String?
         let drawn = ConceptBranchWriting.Card(title: "Protons turn the rotor", idea: "", quizIntro: "What turns ATP synthase?",
                                               svg: Samples.conceptPicture)
         let concept = try await store.saveConceptCard(
@@ -332,6 +347,14 @@ final class MobileSpaceHarnessLibrary {
             siteFiles: [SiteFile(path: SiteFilePath.entryFile, data: Data(ConceptBranchWriting.page(for: drawn).utf8))],
             sourceIDs: []
         )
+        if let card = MobileSpaceHarness.value(of: MobileSpaceHarness.storyArgument) {
+            let story = try await store.saveConceptCard(
+                title: ConceptStorySample.story.title, markdown: "How a flow of protons becomes ATP, in three chapters.",
+                siteFiles: ConceptStorySample.files.map { SiteFile(path: $0.path, data: Data($0.text.utf8)) }, sourceIDs: []
+            )
+            storyID = story.id
+            ConceptStoryPlace(card: card, seen: ["chapter-1", "gradient"]).keep(for: story.id)
+        }
         if MobileSpaceHarness.value(of: MobileSpaceHarness.webArgument) != nil {
             try await makeWeb(in: store, startingWith: concept.id)
         }
@@ -348,7 +371,7 @@ final class MobileSpaceHarnessLibrary {
         recents.note(krebs.id)
         MobileSpaceExpansion.expand(krebs.id)
         await store.refresh()
-        return MobileSpaceHarnessLibrary(store: store, recents: recents, labSpaceID: lab, conceptID: concept.id,
+        return MobileSpaceHarnessLibrary(store: store, recents: recents, labSpaceID: lab, conceptID: concept.id, storyID: storyID,
                                          writer: writer, satellites: satellites, projection: projection)
     }
 

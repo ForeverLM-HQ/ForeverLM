@@ -187,6 +187,9 @@ extension Prefs {
         /// JSON, so the change can be taken back. The last twenty are kept on
         /// the Mac that made them.
         static let conceptSetHistory = DeviceFamily<String, String?>(prefix: "concept.setHistory.", reason: "undo for changes this Mac made to the sets")
+        /// `concept.story.<cardID>` — where this device left a story made of cards
+        /// (`ConceptStoryPlace`), as JSON: the card open last, and the cards seen.
+        static let conceptStoryPlace = DeviceFamily<String, String?>(prefix: "concept.story.", reason: "where this device left each story made of cards")
         /// `site.folder.<artifactID>` — the folder on this Mac a Site was last
         /// added or updated from (Add Site from Folder…, or `save_site` with a
         /// folder), so Update from Folder can read it again without asking. A
@@ -257,6 +260,7 @@ extension Prefs {
             conceptOrder.erased,
             conceptSet.erased,
             conceptSetHistory.erased,
+            conceptStoryPlace.erased,
             siteFolder.erased,
             movableOverlay.erased,
             screenRecordMode.erased,
