@@ -78,7 +78,7 @@ struct QuietMenuStyleTests {
                 lines.append("styled \(styled) \(way): opened \(watch.opened), highlighted \(highlighted)")
             }
         }
-        Issue.record("DIAG " + lines.joined(separator: " | "))
+        Issue.record(Comment(rawValue: "DIAG " + lines.joined(separator: " | ")))
     }
 
     /// Presses at a point of `window` (from its top left); true when a menu opened.
@@ -131,7 +131,7 @@ struct QuietMenuStyleTests {
             }
             lines.append("\(name): opens at y \(hits.joined(separator: ","))")
         }
-        Issue.record("DIAG " + lines.joined(separator: " | "))
+        Issue.record(Comment(rawValue: "DIAG " + lines.joined(separator: " | ")))
     }
 
     @Test("Diagnostic: the canvas's details panel answers its buttons")
@@ -160,6 +160,6 @@ struct QuietMenuStyleTests {
                 if map.selection.isEmpty { map.selection = ["figure:x/index.html#a"]; map.showsDetails = true; lines.append("lost") }
             }
         }
-        Issue.record("DIAG " + lines.joined(separator: " "))
+        Issue.record(Comment(rawValue: "DIAG " + lines.joined(separator: " ")))
     }
 }

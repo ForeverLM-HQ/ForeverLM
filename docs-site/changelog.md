@@ -7,6 +7,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 ## Unreleased
 
 - **A slide on the Canvas is just the slide.** The line under it, with a dot, its title and its deck, is gone. A chosen slide can be dragged by any part of it, and one more click lets you press what is on it. In a PowerPoint export a slide now fills its slide, with no second title or deck name on it.
+- **Slides, figures and pictures stay pictures however far you zoom out.** They used to turn into empty gray boxes, so a deck could not be seen whole. A region with slides in it, or mostly pictures, now keeps showing them too, and the lines that hold a sub slide under its argument stay.
 - **The Canvas shows details only when you ask.** Choosing, dragging or adding a card no longer opens the panel at the top right. Press **ⓘ** beside the tools, or **I**, to see the details of what is chosen, and again to put them away. The **⋯** in that panel opens wherever its grey square is clicked, where only the dots themselves used to answer.
 - **The Canvas's ⋯ menu is shorter and lines up.** Both exports are under **Export**, and what the canvas shows is under **Show**. In every menu of the app, a row that opens another menu now has its icon and stands level with the rows around it.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.

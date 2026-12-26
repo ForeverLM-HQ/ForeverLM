@@ -986,6 +986,7 @@
       ctx.fillStyle = state.colors.bg
       ctx.fillRect(0, 0, W, H)
       drawGrid(W, H)
+      copiesLeft = state.exporting ? Infinity : 6
       const L = level()
       const s = state.scale
       const c = state.colors
@@ -1381,7 +1382,7 @@
         box(x - out, y - out, w * state.scale + out * 2, h * state.scale + out * 2, 'card', rc.node.ref)
       }
       const r = state.selectedRegion && state.regions[state.selectedRegion]
-      if (r && !r.collapsed && !r.locked && !state.lens && !state.review && !state.exporting && foldK() < 0.5 && tileK(r) < 1 && !hidden().regions.has(r.id)) {
+      if (r && !r.collapsed && !r.locked && !state.lens && !state.review && !state.exporting && foldK(r) < 0.5 && tileK(r) < 1 && !hidden().regions.has(r.id)) {
         const sr = shownRegions().find(s => s.id === r.id) || r
         const [x, y] = toScreen(sr.x, sr.y)
         box(x, y, sr.w * state.scale, sr.h * state.scale, 'region', r.id)
@@ -1795,7 +1796,7 @@
         const tile = tileK(r)
         if (tile >= 1) continue
         // Every region folds into its face once its cards are too small to read.
-        const fold = foldK()
+        const fold = foldK(r)
         if (fold > 0) {
           const hit = drawRegionFace(r, nb, refs, gist, x, y, w, h, fold * dim * (1 - tile), mem, clamp(fold * 2 - 1, 0, 1) * dim * (1 - tile))
           if (hit) state.labelHits.push(Object.assign({ id: r.id }, hit))
@@ -1805,7 +1806,7 @@
         // hands over to the face's own words as they come in (the second
         // half of the fold), so the region is never named only faintly.
         ctx.save(); ctx.globalAlpha = (1 - clamp(fold * 2 - 1, 0, 1)) * dim
-        if (L === 0) {
+        if (L === 0 && !keepsPictures(r)) {
           const count = mem && mem.cards ? { text: memoryText(mem), pip: memoryTone(mem) } : { text: countWord(refs) }
           const hit = label(x + 14, y + 12, w - 14, h - 12, regionName(r), r.color || REGION_TINTS[0], count, gist ? gist.short : null)
           if (hit) state.labelHits.push(Object.assign({ id: r.id }, hit))
@@ -1818,7 +1819,7 @@
         for (const ref of refs) { const n = state.byRef.get(ref); const p = n && pos(n); if (p) top = Math.min(top, p[1]) }
         const band = (isFinite(top) ? top - r.y : r.h) * s - 10
         const hit = regionHeader(x + 14, y + 12, w - 28, band - 12, regionName(r), r.color || REGION_TINTS[0],
-          refs.length ? countWord(refs) : 0, gist && L <= 2 ? (gist.long || gist.short) : null, mem, r)
+          refs.length ? countWord(refs) : 0, gist && L <= 2 && foldK() === 0 ? (gist.long || gist.short) : null, mem, r)
         if (hit) {
           state.labelHits.push(Object.assign({ id: r.id }, hit))
           if (hit.chev) state.chevronHits.push(Object.assign({ id: r.id }, hit.chev))
@@ -2058,6 +2059,38 @@
       return { x: left - 4, y: ty - 4, w: width + 8, h: bottom - ty + 8, chev, lock, nameRect: { x: lx, y: ty - 1, w: nameW, h: big + 6 } }
     }
 
+    // A picture sized for the few pixels it gets: a slide is sent 1600 wide,
+    // and thirty of them scaled down in every frame are slow and come out
+    // jagged. Its small copies (320, 160 and 80 wide, each halved from the one
+    // before) are made the first time it is drawn small, a few to a frame.
+    const SMALL_WIDTHS = [320, 160, 80]
+    const smallCopies = new WeakMap()
+    let copiesLeft = 0
+    function fitted(img, width) {
+      const need = width * (state.exporting ? 1 : window.devicePixelRatio || 1)
+      if (need > SMALL_WIDTHS[0] || img.naturalWidth <= SMALL_WIDTHS[0]) return img
+      let copies = smallCopies.get(img)
+      if (!copies) {
+        if (copiesLeft <= 0) { redraw(); return img }
+        copiesLeft -= 1
+        copies = []
+        let from = img, fw = img.naturalWidth, fh = img.naturalHeight
+        for (const w of SMALL_WIDTHS) {
+          const copy = document.createElement('canvas')
+          copy.width = w; copy.height = Math.max(1, Math.round(w * img.naturalHeight / img.naturalWidth))
+          const g = copy.getContext('2d')
+          g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'
+          g.drawImage(from, 0, 0, fw, fh, 0, 0, copy.width, copy.height)
+          copies.push(copy)
+          from = copy; fw = copy.width; fh = copy.height
+        }
+        smallCopies.set(img, copies)
+      }
+      let best = copies[0]
+      for (const copy of copies) if (copy.width >= need) best = copy
+      return best
+    }
+
     // A source's picture, filling the box (cropped to it), or false when
     // there is none yet.
     function drawThumb(node, x, y, w, h, r) {
@@ -2066,7 +2099,7 @@
       const k = Math.max(w / img.naturalWidth, h / img.naturalHeight)
       const iw = img.naturalWidth * k, ih = img.naturalHeight * k
       ctx.save(); roundRect(x, y, w, h, r); ctx.clip()
-      ctx.drawImage(img, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
+      ctx.drawImage(fitted(img, iw), x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
       ctx.restore()
       return true
     }
@@ -2099,10 +2132,25 @@
       const ringed = !ghost && (state.selection.has(node.ref) || state.highlight.has(node.ref) || state.marks.has(node.ref))
       const img = state.thumbs.get(node.ref)
       const ready = !!(img && img.complete && img.naturalWidth)
+      // From afar it is still its picture, only smaller: a deck is laid out by
+      // seeing all of it at once.
       if (L === 0) {
-        ctx.fillStyle = c.card
-        roundRect(x, y, Math.max(2, w), Math.max(2, h), radius); ctx.fill()
-        if (ringed) { ctx.strokeStyle = c.select; ctx.lineWidth = 1.5; ctx.stroke() }
+        const fw = Math.max(2, w), fh = Math.max(2, h)
+        ctx.fillStyle = ready && !isPicture ? '#ffffff' : c.card
+        roundRect(x, y, fw, fh, radius); ctx.fill()
+        if (ready) {
+          const inset = isSlide ? 0 : Math.min(2, 8 * s)
+          const k = Math.min((fw - inset * 2) / img.naturalWidth, (Math.max(2, hb) - inset * 2) / img.naturalHeight)
+          const iw = img.naturalWidth * k, ih = img.naturalHeight * k
+          if (iw > 0 && ih > 0) {
+            ctx.save(); roundRect(x, y, fw, fh, radius); ctx.clip()
+            ctx.drawImage(fitted(img, iw), x + (fw - iw) / 2, y + (Math.max(2, hb) - ih) / 2, iw, ih)
+            ctx.restore()
+          }
+          ctx.strokeStyle = tc ? withAlpha(tc, 0.7) : c.hairline; ctx.lineWidth = 1
+          roundRect(x, y, fw, fh, radius); ctx.stroke()
+        }
+        if (ringed) { ctx.strokeStyle = c.select; ctx.lineWidth = 1.5; roundRect(x - 1.5, y - 1.5, fw + 3, fh + 3, radius + 1.5); ctx.stroke() }
         ctx.globalAlpha = base
         return
       }
@@ -2161,7 +2209,7 @@
         const k = Math.min(bw / img.naturalWidth, bh / img.naturalHeight)
         const iw = img.naturalWidth * k, ih = img.naturalHeight * k
         ctx.save(); roundRect(x, y, w, hb - foot, radius); ctx.clip()
-        ctx.drawImage(img, bx + (bw - iw) / 2, by + (bh - ih) / 2, iw, ih)
+        ctx.drawImage(fitted(img, iw), bx + (bw - iw) / 2, by + (bh - ih) / 2, iw, ih)
         ctx.restore()
         // A figure that plays: its live view goes over this picture
         // (`positionLive`), unless the card is dimmed or carried.
@@ -2472,6 +2520,14 @@
       if (L === 0) {
         ctx.fillStyle = '#ffffff'
         roundRect(x, y, Math.max(2, w), Math.max(2, h), radius); ctx.fill()
+        const far = pageFaceImage(node, pageOf(node))
+        if (far && w > 2) {
+          const fh = Math.min(h, w * far.naturalHeight / far.naturalWidth)
+          ctx.save(); ctx.clip()
+          ctx.drawImage(fitted(far, w), x, y, w, fh)
+          ctx.restore()
+          roundRect(x, y, w, h, radius)
+        }
         if (ringed) { ctx.strokeStyle = c.select; ctx.lineWidth = 1.5; ctx.stroke() }
         ctx.globalAlpha = base
         return
@@ -2506,7 +2562,7 @@
       const ratio = img ? img.naturalWidth / img.naturalHeight : node.aspect > 0 ? node.aspect : LETTER_ASPECT
       const dw = Math.min(w, pageH * ratio), dh = dw / ratio
       const ix = x + (w - dw) / 2
-      if (img) ctx.drawImage(img, ix, y, dw, dh)
+      if (img) ctx.drawImage(fitted(img, dw), ix, y, dw, dh)
       else {
         // The picture has not come: a blank sheet with its number.
         ctx.fillStyle = '#f1f1ef'; ctx.fillRect(ix, y, dw, dh)
@@ -2652,7 +2708,8 @@
       if (L === 0) {
         ctx.fillStyle = plain ? withAlpha(c.text, 0.16) : isIdea ? (pal ? pal.fill : c.sticky) : lifted ? c.card : c.flat
         roundRect(x, y, Math.max(2, w), Math.max(2, h), radius); ctx.fill()
-        if (tc && !isIdea) { ctx.fillStyle = withAlpha(tc, state.dark ? 0.22 : 0.14); ctx.fill() }
+        if (!isIdea && w > 2 && h > 2 && drawThumb(node, x, y, w, h, radius)) roundRect(x, y, w, h, radius)
+        else if (tc && !isIdea) { ctx.fillStyle = withAlpha(tc, state.dark ? 0.22 : 0.14); ctx.fill() }
         if (ringed) { ctx.strokeStyle = c.select; ctx.lineWidth = 1.5; ctx.stroke() }
         if (dusty) drawHatch(x, y, Math.max(2, w), Math.max(2, h), radius)
         ctx.globalAlpha = base
@@ -3289,11 +3346,14 @@
           pill(count + (count === 1 ? ' arrow' : ' arrows'), (x1 + x2) / 2, (y1 + y2) / 2, false)
         }
       }
-      if (L === 0) return
+      // From afar only the lines that hold a slide or a figure under its
+      // argument are drawn, beside the pictures they join.
+      const far = L === 0
+      const pictured = (ref) => { const n = state.byRef.get(ref); return !!n && PICTURED.has(n.kind) && !folded(n) }
       const W = viewW(), H = viewH()
       const base = ctx.globalAlpha
       for (const e of list) {
-        if (!edgeShown(e)) continue
+        if (!edgeShown(e) || (far && !(e.tree && (pictured(e.from) || pictured(e.to))))) continue
         // A branch being carried has let go of its parent.
         const held = state.drag && state.drag.moved && state.drag.branch
         if (held && e.tree && held.carry.has(e.to) && !held.carry.has(e.from)) continue
@@ -3307,7 +3367,7 @@
         ctx.globalAlpha = base * focusDim(e)
         const color = selected ? c.select : edgeColor(e)
         ctx.strokeStyle = color; ctx.fillStyle = color
-        ctx.lineWidth = e.tree ? (selected ? 2.8 : 2) : selected ? 2.2 : 1.6
+        ctx.lineWidth = far ? 1.2 : e.tree ? (selected ? 2.8 : 2) : selected ? 2.2 : 1.6
         ctx.lineCap = e.dashed ? 'butt' : 'round'; ctx.lineJoin = 'round'
         if (e.dashed) ctx.setLineDash(DASH)
         ctx.beginPath(); ctx.moveTo(pts[0][0], pts[0][1])
@@ -3337,7 +3397,7 @@
           state.edgeLabels.push({ e, x: lx, y: ly, selected, alpha: ctx.globalAlpha })
         }
       }
-      drawStems(base)
+      if (!far) drawStems(base)
       ctx.globalAlpha = base
     }
     // The arrows' words, drawn over the cards so a card never hides them.
@@ -3549,12 +3609,23 @@
     // How far a region's cards have folded into its face: 0 while they read
     // (a card 130 points wide or more), 1 once they are tiles too small to
     // say anything (100 or less), crossfading between.
-    function foldK() { return state.lens ? 0 : clamp((130 - CARD_W * state.scale) / 30, 0, 1) }
+    // A region with a slide in it, or mostly pictures, never folds (nor does one
+    // around it): small, its cards still say what they are. `r` left out is
+    // any other region.
+    function foldK(r) { return state.lens || (r && keepsPictures(r)) ? 0 : clamp((130 - CARD_W * state.scale) / 30, 0, 1) }
+    const PICTURED = new Set(['figure', 'picture', 'clip', 'page'])
+    function keepsPictures(r) {
+      const cards = refsInRegion(r).map(ref => state.byRef.get(ref)).filter(Boolean)
+      return cards.some(n => n.slide) || cards.filter(n => PICTURED.has(n.kind)).length * 2 > cards.length
+    }
     // A card in a region (or drawn unplaced in a notebook's frame) folds away
     // with it; a card on the open plane never does.
     function folded(node) {
       const lay = stackLayout()
-      return lay.frameOf.get(node.ref) || lay.innermost.get(node.ref) ? foldK() : 0
+      if (lay.frameOf.get(node.ref)) return foldK()
+      const id = lay.innermost.get(node.ref)
+      if (!id || foldK() === 0) return 0
+      return Math.max(...ancestorRegions(id).concat(state.regions[id] || []).map(r => foldK(r)))
     }
 
     // The cards a region holds: those whose stored spot (or the other
@@ -5775,7 +5846,7 @@
         const onLabel = x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + 40 / state.scale
         const inside = x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h
         // A folded region's face is its handle, as a notebook's frame's is.
-        if (onLabel || (inside && (level() === 0 || foldK() > 0.5))) {
+        if (onLabel || (inside && !keepsPictures(r) && (level() === 0 || foldK() > 0.5))) {
           if (!best || r.w * r.h < best.region.w * best.region.h) best = { region: r, handle: false }
         }
       }
