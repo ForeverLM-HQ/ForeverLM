@@ -5,7 +5,10 @@ name: Check
 # name; it signs nothing, needs no secret and publishes nothing.
 #
 #   gh api -X POST repos/ForeverLM-HQ/ForeverLM/actions/workflows/check.yml/dispatches \
-#     -f ref=<branch> -f 'inputs[app]=iphone' -f 'inputs[tests]=MobileCardReviewTests'
+#     -f ref=<branch> -f 'inputs[app]=iphone' -f 'inputs[tests]=MobileAudioPlaybackSpeedTests'
+#
+# An iPhone run knows the test types in iOSUnitTests, a Mac run those in UnitTests,
+# which also hold the tests of most files under iOS/.
 #
 # Every failing test is an annotation on the run, and is about the change: `main`
 # passes. A test that needs what a runner lacks is skipped with its reason.
