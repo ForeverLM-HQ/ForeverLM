@@ -1,4 +1,6 @@
+import AppKit
 import Foundation
+import SwiftUI
 import Testing
 @testable import ForeverLM
 
@@ -336,5 +338,114 @@ struct SpaceNotebooksTests {
         let sections = SpaceCatalog.groupedByCollection(items, ordered: [], collections: NotebookCollections(), keepsEmpty: true)
         #expect(sections.map(\.id) == ["none"])
         #expect(sections[0].items.map(\.id) == items.map(\.id))
+    }
+}
+
+/// A link to a concept card opens the card itself (product owner, 2026-12-26:
+/// "it doesn't open the correct thing right away; it just goes to concept").
+@MainActor
+@Suite("A link to a concept card")
+struct ConceptCardLinkOpeningTests {
+    private static let cardID = "dd75535a-725f-4a68-8749-ee68632208e7"
+
+    private func makeViewModel() throws -> (StudioViewModel, URL) {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ConceptCardLink_\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        return (StudioViewModel(storageService: StorageService(storeRoot: root), observeCloudKitChanges: false), root)
+    }
+
+    private func card(_ id: String) -> ArtifactRecord {
+        ArtifactRecord(
+            id: id, title: "Card \(id)", homeNotebookID: nil, linkedNotebookIDs: [],
+            linkedURL: "foreverlm-site://\(id)/", kind: .animation, createdAt: Date(), updatedAt: Date()
+        )
+    }
+
+    /// The Space's list as a window holds it: its place is the window's.
+    private struct Host: View {
+        let window: StudioWindowState
+        @State private var search = ""
+
+        var body: some View {
+            SpaceBrowseView(
+                destination: SpaceDestination(key: window.spaceDestinationKey),
+                showsPlaceMenu: false, searchText: $search, searchFocusRequest: 0,
+                onSelectPlace: { window.spaceDestinationKey = $0.key },
+                onOpen: { _ in }, onNewPage: {}, onLink: { _ in }, onNewSpace: {}
+            )
+        }
+    }
+
+    @Test("The card opens from any place of the Space, not only from Concepts",
+          arguments: [SpaceDestination.all, .notebooks, .pages, .animations])
+    func opensTheCardFromAnyPlace(place: SpaceDestination) async throws {
+        let (vm, root) = try makeViewModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        vm.artifacts = [card("another-card"), card(Self.cardID)]
+        vm.hasLoadedArtifactsOnce = true
+        let state = vm.activeWindowState
+        state.spaceDestinationKey = place.key
+
+        let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 900, height: 700),
+                              styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer {
+            window.orderOut(nil)
+            window.contentView = nil
+        }
+        window.contentView = NSHostingView(rootView: Host(window: state).environment(vm).environment(state))
+        window.orderFrontRegardless()
+        for _ in 0..<10 {
+            window.displayIfNeeded()
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(state.linkedArtifactIDsOnScreen.isEmpty, "the list is up, with no card open")
+
+        await vm.open(.doc(Self.cardID), at: "11c3")
+        #expect(state.spaceDestinationKey == SpaceDestination.animations.key)
+        for _ in 0..<80 where !state.linkedArtifactIDsOnScreen.contains(Self.cardID) {
+            window.displayIfNeeded()
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        #expect(state.linkedArtifactIDsOnScreen == [Self.cardID], "the card's own page is what Concepts shows")
+        #expect(state.conceptViewerNextCardID == nil)
+        #expect(vm.conceptPartRequest == nil, "the card's page took the place inside it")
+    }
+
+    @Test("A link to one place inside a card asks the card's page for it; a card's plain link and a page's anchor do not")
+    func asksForThePart() async throws {
+        let (vm, root) = try makeViewModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let now = Date()
+        vm.artifacts = [
+            card(Self.cardID),
+            ArtifactRecord(id: "page", title: "Page", homeNotebookID: nil, linkedNotebookIDs: [], createdAt: now, updatedAt: now),
+        ]
+        await vm.open(.doc(Self.cardID))
+        #expect(vm.conceptPartRequest == nil)
+        await vm.open(.doc("page"), at: "11c3")
+        #expect(vm.conceptPartRequest == nil)
+
+        await vm.open(.doc(Self.cardID), at: "11c3")
+        let first = try #require(vm.conceptPartRequest)
+        #expect(first.cardID == Self.cardID)
+        #expect(first.part == "11c3")
+        await vm.open(.doc(Self.cardID), at: "11c3")
+        #expect(vm.conceptPartRequest != first, "the same link again goes back to the place")
+    }
+
+    @Test("A link to a card still on its way says so, and opens the card when it arrives")
+    func waitsForACardOnItsWay() async throws {
+        let (vm, root) = try makeViewModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let opening = Task { await vm.open(.doc(Self.cardID)) }
+        for _ in 0..<80 where vm.awaitedArtifactID == nil { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(vm.awaitedArtifactID == Self.cardID)
+        #expect(vm.toastMessage?.contains("iCloud") == true)
+        #expect(vm.activeWindowState.conceptViewerNextCardID == nil)
+        vm.artifacts = [card(Self.cardID)]
+        await opening.value
+        #expect(vm.activeWindowState.conceptViewerNextCardID == Self.cardID)
+        #expect(vm.awaitedArtifactID == nil)
     }
 }

@@ -632,23 +632,39 @@ enum MobileDeepLink: Equatable, Hashable, Sendable {
     static let productScheme = "foreverlm"
 
     static func parse(_ url: URL) -> MobileDeepLink? {
-        guard let scheme = url.scheme?.lowercased(),
-              scheme == productScheme || scheme == ForeverLMRuntimeIdentity.urlScheme.lowercased(),
-              let host = url.host?.lowercased() else { return nil }
+        guard let scheme = url.scheme?.lowercased(), let host = url.host?.lowercased() else { return nil }
+        if scheme == "https" { return parseWebForm(url, host: host) }
+        guard scheme == productScheme || scheme == ForeverLMRuntimeIdentity.urlScheme.lowercased() else { return nil }
         switch host {
         case "today": return .today
         case "review": return .review
-        case "notebook", "project", "source", "doc":
+        case "notebook", "project", "source", "doc", "site":
             guard let raw = url.pathComponents.dropFirst().first,
                   let id = raw.removingPercentEncoding?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !id.isEmpty else { return nil }
             switch host {
             case "source": return .source(id)
-            case "doc": return .doc(id)
+            case "doc", "site": return .doc(id)
             default: return .notebook(id)
             }
         default:
             return nil
+        }
+    }
+
+    /// The form a page or a chat outside the app links with, and the Mac's
+    /// Copy Link writes: `https://foreverlm.com/open/<kind>/<id>`.
+    private static func parseWebForm(_ url: URL, host: String) -> MobileDeepLink? {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard ConceptCardLink.hosts.contains(host), parts.count == 3, parts[0] == "open",
+              let id = parts[2].removingPercentEncoding?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !id.isEmpty else { return nil }
+        switch parts[1].lowercased() {
+        case "source": return .source(id)
+        // A site or a concept card is a page like any other.
+        case "doc", "site": return .doc(id)
+        case "notebook", "project": return .notebook(id)
+        default: return nil
         }
     }
 }

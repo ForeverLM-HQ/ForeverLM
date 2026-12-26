@@ -982,7 +982,7 @@ struct ChatMarkdownView: NSViewRepresentable {
                 if let link = ChatMarkdownView.sourceLink(from: url) {
                     openSourceInNewWindow(link)
                 } else if let entity = StudioEntityLink.parse(url) {
-                    NotificationCenter.default.post(name: .requestOpenStudioEntityLink, object: entity)
+                    NotificationCenter.default.post(name: .requestOpenStudioEntityLink, object: entity, userInfo: ["address": url])
                 } else if let cards = ChatSavedCards.parse(url) {
                     NotificationCenter.default.post(name: .requestOpenChatSavedCards, object: cards)
                 } else {
@@ -1020,7 +1020,7 @@ struct ChatMarkdownView: NSViewRepresentable {
                     // A doc or Notebook a reply names opens in this Studio, never
                     // through LaunchServices, which would hand the scheme to
                     // whichever ForeverLM it registered last.
-                    NotificationCenter.default.post(name: .requestOpenStudioEntityLink, object: entity)
+                    NotificationCenter.default.post(name: .requestOpenStudioEntityLink, object: entity, userInfo: ["address": url])
                 } else if let cards = ChatSavedCards.parse(url) {
                     // Cards a reply names inline, likewise: To Check here.
                     NotificationCenter.default.post(name: .requestOpenChatSavedCards, object: cards)

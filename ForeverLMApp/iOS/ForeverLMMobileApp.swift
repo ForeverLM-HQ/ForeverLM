@@ -193,6 +193,7 @@ struct ForeverLMMobileApp: App {
                 // calendar note or a Doc (Back is Home), a source. The shell
                 // follows it, also when the link is what launched the app.
                 guard let link = MobileDeepLink.parse(url) else { return }
+                MobileSpaceStore.shared.notePart(of: link, from: url)
                 viewModel.pendingDeepLink = link
             }
         }

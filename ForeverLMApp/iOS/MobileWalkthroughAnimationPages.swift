@@ -17,6 +17,13 @@ actor MobileAnimationSiteStore {
 
     enum Page: Equatable {
         case local(URL)
+
+        /// The page opened at a place inside it (`ConceptCardLink.part`).
+        func opened(at part: String) -> Page {
+            switch self {
+            case .local(let url): .local(ConceptCardLink.page(url, at: part))
+            }
+        }
     }
 
     enum PageError: LocalizedError {

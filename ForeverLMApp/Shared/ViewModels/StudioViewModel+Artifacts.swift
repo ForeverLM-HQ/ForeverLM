@@ -264,16 +264,18 @@ extension StudioViewModel {
     /// Follows a link to one of the app's own things: the doc comes forward in
     /// Docs, the Notebook opens in Notebooks, the chat resumes in the chat panel,
     /// a course quiz is taken (or picked up where it stopped) in its own chat.
-    /// A target that is gone says so instead of doing nothing.
-    func open(_ link: StudioEntityLink) async {
+    /// A target that is gone says so instead of doing nothing. `part` is the
+    /// place inside a concept card the link names (`ConceptCardLink.part`).
+    func open(_ link: StudioEntityLink, at part: String? = nil) async {
+        awaitedArtifactID = nil
         switch link {
         case .doc(let id):
-            if !artifacts.contains(where: { $0.id == id }) { await loadArtifacts() }
-            guard artifacts.contains(where: { $0.id == id }) else {
-                showToast("That page is no longer in your library")
-                return
+            let window = activeWindowState
+            guard await waitForArtifact(id) else { return }
+            if let part, artifacts.contains(where: { $0.id == id && $0.isAnimation }) {
+                conceptPartRequest = ConceptPartRequest(cardID: id, part: part)
             }
-            revealArtifact(id)
+            revealArtifact(id, in: window)
         case .notebook(let id):
             guard notebook(id: id) != nil else {
                 showToast("That notebook is no longer in your library")
@@ -297,6 +299,36 @@ extension StudioViewModel {
         case .idea(let id):
             await openIdea(id)
         }
+    }
+
+    /// Whether the library holds the page, once it has had the time to arrive.
+    /// A page an assistant made with this Mac asleep is in iCloud before it is
+    /// here, and its link is often clicked first: the learner is told it is
+    /// on its way, a sync is asked for, and the link opens when it lands.
+    /// False when it did not come, which is said, or when another link was
+    /// followed meanwhile, which is not.
+    private func waitForArtifact(_ id: String, attempts: Int = 20) async -> Bool {
+        func isHere() -> Bool { artifacts.contains { $0.id == id } }
+        if isHere() { return true }
+        await loadArtifacts()
+        if isHere() { return true }
+        awaitedArtifactID = id
+        showToast("Getting that page from iCloud\u{2026}")
+        let storage = storage
+        Task { await storage.syncCloudKitNow() }
+        for _ in 0..<attempts {
+            try? await Task.sleep(for: .seconds(1.5))
+            guard awaitedArtifactID == id, !Task.isCancelled else { return false }
+            if !isHere() { await loadArtifacts() }
+            guard awaitedArtifactID == id else { return false }
+            if isHere() {
+                awaitedArtifactID = nil
+                return true
+            }
+        }
+        awaitedArtifactID = nil
+        showToast("That page isn\u{2019}t in your library. If it was just made, try the link again in a minute.")
+        return false
     }
 
     // MARK: - Reference cards

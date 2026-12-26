@@ -55,6 +55,8 @@ final class MobileSpaceStore {
     /// False until the phone's session runs.
     private(set) var isAvailable = false
     private(set) var isLoading = false
+    /// The place inside a concept card a link asked for; the card's screen takes it and clears it.
+    var conceptPart: ConceptPartRequest?
 
     @ObservationIgnored private let connect: Connect
     @ObservationIgnored private let now: @Sendable () -> Date
@@ -90,6 +92,16 @@ final class MobileSpaceStore {
 
     deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
+    }
+
+    // MARK: Following a link
+
+    /// Keeps the place inside a concept card that a followed link names (`ConceptCardLink.part`), for
+    /// the card's screen; a link that names none leaves nothing for a later screen to take.
+    func notePart(of link: MobileDeepLink, from url: URL) {
+        conceptPart = nil
+        guard case .doc(let id) = link, let part = ConceptCardLink.part(from: url) else { return }
+        conceptPart = ConceptPartRequest(cardID: id, part: part)
     }
 
     // MARK: Reading

@@ -639,7 +639,14 @@ struct MobileNotebookTests {
         #expect(try parse("foreverlm://doc/abc") == .doc("abc"), "a page's link and its Copy Link")
         #expect(try parse("foreverlm://doc/") == nil)
         #expect(try parse("foreverlm://idea/abc") == nil, "an Idea is the Mac's")
+        #expect(try parse("foreverlm://site/abc") == .doc("abc"), "a site and a concept card are pages")
         #expect(try parse("https://foreverlm.com/notebook/abc") == nil)
+        #expect(try parse("https://foreverlm.com/open/site/abc#11c3") == .doc("abc"), "the link a chat outside the app shows")
+        #expect(try parse("https://www.foreverlm.com/open/doc/abc") == .doc("abc"))
+        #expect(try parse("https://foreverlm.com/open/source/src_abc?figure=3") == .source("src_abc"))
+        #expect(try parse("https://foreverlm.com/open/notebook/n1") == .notebook("n1"))
+        #expect(try parse("https://foreverlm.com/open/site/") == nil)
+        #expect(try parse("https://example.com/open/site/abc") == nil)
         let runtime = "\(ForeverLMRuntimeIdentity.urlScheme)://notebook/p9"
         #expect(try parse(runtime) == .notebook("p9"), "the running build's own scheme too")
     }

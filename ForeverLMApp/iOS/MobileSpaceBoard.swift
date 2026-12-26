@@ -445,6 +445,7 @@ private struct MobileBoardCardSheet: View {
             case .notebook(let id): route = .notebook(id)
             case .today, .review: return .systemAction
             }
+            store.notePart(of: link, from: url)
             dismiss()
             navigation.openRoute(route)
             return .handled
