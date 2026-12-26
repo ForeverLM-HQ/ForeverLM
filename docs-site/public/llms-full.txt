@@ -654,12 +654,20 @@ or as many levels as you choose, over the whole canvas. Hold **⌘** while you
 drag to set a card down on another without joining them. A paper or a Doc let
 go on an idea is linked to it as evidence, as before.
 
-**Export as PowerPoint…** in the canvas's menu makes a deck you can edit in
+**Export ▸ PowerPoint…** in the canvas's menu makes a deck you can edit in
 PowerPoint, Keynote or Google Slides: one slide per card, with its picture and
 words. The slides run in rows from the top of the canvas, left to right, and
 each card's own cards come right after it, so moving cards changes the order.
 Cards hidden under another are in their place as hidden slides, which are
-passed over when you present.
+passed over when you present. A slide of a site fills its slide as it is.
+
+A 16:9 slide from one of your sites is a card with nothing around it. Drag it to
+move it, chosen or not; click it once more to use what is on the slide, such as
+a button.
+
+The details of a card, a region or an arrow, and your note on why it is on this
+canvas, show when you ask for them: the **ⓘ** beside the tools, **I**, or **Show
+Details** in the right-click menu. The same button puts them away.
 
 For a tidy outline in one frame, use a mind map: draw a region
 (**R**), then right-click it and choose **Layout ▸ Mind Map**. While you write
@@ -669,6 +677,14 @@ nest it there, between two to reorder, into another mind map, or onto the empty
 canvas to make it a mind map of its own. From the keys, **⌥↑** and **⌥↓**
 reorder, **⌥→** nests a card under the one above it and **⌥←** takes it out a
 level.
+
+#### Adding what is not on the canvas yet
+
+**L**, or the button after the find field, opens **Add to canvas** beside the
+canvas: what is related to it, then your **Clips** (figures and passages cut
+from your papers), **Ideas** and **Notebooks** that are not on it yet. Drag one
+onto the canvas, or click it to look first. Clips and Notebooks start folded,
+and the panel remembers which sections you fold or open.
 
 #### Speaking to a canvas
 
@@ -4402,7 +4418,7 @@ open and connected.
 | `focus_map` | `item_ids?`, `region?`, `select?` | Fly the canvas to cards or a region and ring or select them. Moves the view only. |
 | `build_canvas` | `canvas_id?`, `notes?`, `groups?`, `ungrouped?`, `arrows?`, `trees?`, `pdf_pages?`, `talks?`, `annotations?` | Lay a whole picture out in one call: note cards (each an Idea of the learner's, or a passage card quoting a source), library cards in labelled regions, arrows, mind maps (`trees`), a PDF's pages as cards (`pdf_pages`), a talk's slides as a storyboard with the papers each cites under it (`talks`), and the learner's reason under a card (`annotations`). Nothing already placed moves. |
 | `place_on_canvas` | `item_ids`, `region?`, `beside?`, `new_region?`, `color?`, `folded?`, `w?`, `h?`, `face?`, `annotations?` | Set cards down, or move ones already placed: into a region or a notebook's frame, beside a card, in a new region, or in free space in view. A paper whose PDF is on the Mac is set down as its first page. |
-| `take_off_canvas` | `item_ids` | **Take Off Canvas**: each card waits in the canvas's Library again, and its arrows go with it. Nothing is deleted. |
+| `take_off_canvas` | `item_ids` | **Take Off Canvas**: each card waits in the canvas's Add to canvas panel again, and its arrows go with it. Nothing is deleted. |
 | `arrange_on_canvas` | `item_ids`, `arrangement?`, `align?` | **Tidy Up** (a row, a column or a grid) and **Align** for cards on the canvas. |
 | `update_canvas_card` | `item_ids`, `color?`, `folded?`, `w?`, `h?`, `fit_to_content?`, `page?`, `annotation?`, `plain?`, `answered?` | Change how cards look: tint, fold, size, a source shown as a page of its PDF, the learner's words under a card, an Idea drawn as plain words, a question marked answered. |
 | `canvas_region` | `action`, `region?`, `name?`, `item_ids?`, `notebook_id?`, `color?`, `locked?`, `x?`, `y?`, `w?`, `h?`, `collapsed?`, `layout?`, `fit_to_content?`, `grow_to_hold?`, `take_cards_off?` | `action: create` draws a region around cards or in free space (with `notebook_id`, that notebook's frame); `update` renames, recolours, moves, resizes, folds up or locks it, links it to a notebook, lays it out as a mind map (`layout: tree`) or fits it to what it holds; `delete` deletes it, and its cards stay unless `take_cards_off`. |
@@ -6974,6 +6990,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.4.4 (build 383) — 2026-12-26
+
+**Highlights:**
+- **Slides on the Canvas are just the slides,** and they stay pictures however far you zoom out.
+- **The details panel opens only when you ask,** with ⓘ beside the tools.
+- **A shorter ⋯ menu,** and the panel at the side is now called Add to canvas.
+
+- **A slide on the Canvas is just the slide.** The line under it, with a dot, its title and its deck, is gone. A chosen slide can be dragged by any part of it, and one more click lets you press what is on it. In a PowerPoint export a slide now fills its slide, with no second title or deck name on it.
+- **Slides, figures and pictures stay pictures however far you zoom out.** They used to turn into empty gray boxes, so a deck could not be seen whole. A region with slides in it, or mostly pictures, now keeps showing them too, and the lines that hold a sub slide under its argument stay.
+- **The Canvas shows details only when you ask.** Choosing, dragging or adding a card no longer opens the panel at the top right. Press **ⓘ** beside the tools, or **I**, to see the details of what is chosen, and again to put them away.
+- **The Canvas's ⋯ menu is shorter and lines up.** Both exports are under **Export**, and what the canvas shows is under **Show**. In every menu of the app, a row that opens another menu now has its icon and stands level with the rows around it.
+- **The panel beside a canvas is called Add to canvas.** It was called Library, which did not say what it is for: it holds what is not on this canvas yet, to drag in. **Clips**, which lists the figures and passages you cut from every paper, now starts folded, so what is related to the canvas is not lost under it. The panel also remembers which sections you fold or open.
 
 ## 1.4.3 (build 382) — 2026-12-26
 
