@@ -70,36 +70,56 @@ struct CanvasPanelClickTests {
         Issue.record(Comment(rawValue: "DIAG " + lines.joined(separator: " | ")))
     }
 
-    @Test("The panel itself", .timeLimit(.minutes(1)))
+    @Test("The panel itself", .timeLimit(.minutes(4)))
     func panel() async throws {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent("panel-\(UUID().uuidString)")
-        let vm = StudioViewModel(storageService: StorageService(storeRoot: root), observeCloudKitChanges: false)
-        let state = StudioWindowState()
-        let map = vm.knowledgeMap(in: state)
-        let window = Self.window(KnowledgeMapPane().environment(vm).environment(state), CGSize(width: 1100, height: 700))
-        defer { window.close() }
-        try await Task.sleep(for: .seconds(2))
-        map.showsLibrary = false
-        let ref = "figure:x/index.html#a"
-        map.selection = [ref]
-        map.showsDetails = true
-        try await Task.sleep(for: .seconds(1))
-        var lines: [String] = [], meets: [String: Int] = [:]
-        for y in stride(from: 70.0, through: 150, by: 8) {
-            for x in stride(from: 806.0, through: 1080, by: 14) {
-                let before = vm.reviewChatResetRequestID
-                let result = Self.press(window, x, y)
-                try await Task.sleep(for: .milliseconds(10))
-                meets[result.meets, default: 0] += 1
-                if result.menu { lines.append("menu \(Int(x)),\(Int(y))") }
-                if vm.reviewChatResetRequestID != before { lines.append("ask \(Int(x)),\(Int(y))") }
-                if map.selection != [ref] || !map.showsDetails {
-                    lines.append("lost \(Int(x)),\(Int(y))")
-                    map.selection = [ref]; map.showsDetails = true
-                    try await Task.sleep(for: .milliseconds(300))
+        var lines: [String] = []
+        for variant in 0...6 {
+            KnowledgeMapPane.debugPanel = variant
+            let root = FileManager.default.temporaryDirectory.appendingPathComponent("panel-\(UUID().uuidString)")
+            let vm = StudioViewModel(storageService: StorageService(storeRoot: root), observeCloudKitChanges: false)
+            let state = StudioWindowState()
+            let map = vm.knowledgeMap(in: state)
+            let window = Self.window(KnowledgeMapPane().environment(vm).environment(state), CGSize(width: 1100, height: 700))
+            try await Task.sleep(for: .seconds(2))
+            map.showsLibrary = false
+            try await Task.sleep(for: .milliseconds(500))
+            let ref = "figure:x/index.html#a"
+            var found: [String] = []
+            // A control that is known to work: the tools in the top bar.
+            for y in stride(from: 24.0, through: 88, by: 16) {
+                for x in stride(from: 400.0, through: 700, by: 24) {
+                    let before = map.commands.count
+                    _ = Self.press(window, x, y)
+                    try await Task.sleep(for: .milliseconds(40))
+                    if map.commands.count != before { found.append("tool \(Int(x)),\(Int(y))") }
                 }
             }
+            map.selection = [ref]
+            map.showsDetails = true
+            try await Task.sleep(for: .seconds(1))
+            for y in stride(from: 84.0, through: 150, by: 6) {
+                for x in [830.0, 850, 905, 940, 975, 1060, 1064] {
+                    let ask = vm.reviewChatResetRequestID, toast = vm.toastMessage
+                    let result = Self.press(window, x, y)
+                    try await Task.sleep(for: .milliseconds(60))
+                    if result.menu { found.append("menu \(Int(x)),\(Int(y))") }
+                    if vm.reviewChatResetRequestID != ask || vm.toastMessage != toast { found.append("ask \(Int(x)),\(Int(y))") }
+                    if map.selection != [ref] || !map.showsDetails {
+                        found.append("lost \(Int(x)),\(Int(y)) \(result.meets.prefix(24))")
+                        map.selection = [ref]; map.showsDetails = true
+                        try await Task.sleep(for: .milliseconds(300))
+                    }
+                }
+            }
+            // A picture of what was pressed, for the log's folder.
+            if let folder = ProcessInfo.processInfo.environment["FOREVERLM_PICTURES"], let content = window.contentView,
+               let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) {
+                content.cacheDisplay(in: content.bounds, to: image)
+                try? image.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: folder).appendingPathComponent("panel-\(variant).png"))
+            }
+            lines.append("variant \(variant): " + found.joined(separator: " "))
+            window.close()
         }
-        Issue.record(Comment(rawValue: "DIAG panel: " + lines.joined(separator: " ") + " || meets \(meets)"))
+        Issue.record(Comment(rawValue: "DIAG " + lines.joined(separator: " | ")))
     }
 }

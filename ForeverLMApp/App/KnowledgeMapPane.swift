@@ -217,26 +217,37 @@ struct KnowledgeMapPane: View {
                 HStack {
                     Spacer()
                     if showsInspector {
+                        if Self.debugPanel == 3 {
+                            inspector.frame(width: 290).padding(.trailing, 14)
+                        } else if Self.debugPanel == 4 {
+                            inspector
+                                .frame(width: 290)
+                                .mapFloatingChrome(cornerRadius: 14)
+                                .padding(.trailing, 14)
+                        } else {
                         inspector
                             .frame(width: 290)
                             .mapFloatingChrome(cornerRadius: 14)
                             .padding(.trailing, 14)
                             .transition(.edgeSlide(.trailing))
+                        }
                     }
                 }
                 .frame(maxHeight: .infinity, alignment: .top)
                 .padding(.vertical, 64)
                 .animation(.easeInOut(duration: 0.18), value: showsInspector)
                 // MARK: Review (WP-B2)
+                if Self.debugPanel != 5 {
                 KnowledgeMapReviewLayer()
                 // ⌘-click: a card's faces floating beside it.
                 KnowledgeMapPopupLayer()
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             // What floats under the chrome (the add box under the tools, the find
             // field's list under the field) is placed from where the pills are.
             .overlayPreferenceValue(KnowledgeMapChromeAnchorKey.self) { anchors in
-                chromeOverlay(anchors, findListing: findListing, findHighlight: findHighlight)
+                if Self.debugPanel != 6 { chromeOverlay(anchors, findListing: findListing, findHighlight: findHighlight) }
             }
             // The Library: a sidebar on the plane's trailing edge; the plane narrows.
             if showsLibrarySidebar {
@@ -1168,6 +1179,9 @@ struct KnowledgeMapPane: View {
     /// `inspectorMaximumHeight`, then it scrolls.
     @ViewBuilder
     private var inspector: some View {
+        if Self.debugPanel == 1 {
+            VStack(alignment: .leading, spacing: 12) { selectionInspector }.padding(14)
+        } else {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 if let id = map.selectedRegionID, let region = map.layout.regions[id] {
@@ -1186,8 +1200,10 @@ struct KnowledgeMapPane: View {
                 if abs(height - inspectorHeight) > 0.5 { inspectorHeight = height }
             }
         }
-        .frame(maxHeight: min(inspectorHeight, Self.inspectorMaximumHeight))
+        .frame(maxHeight: Self.debugPanel == 2 ? 300 : min(inspectorHeight, Self.inspectorMaximumHeight))
+        }
     }
+    static var debugPanel = 0
 
     private func regionInspector(id: String, region: KnowledgeMapLayout.Region) -> some View {
         VStack(alignment: .leading, spacing: 12) {
