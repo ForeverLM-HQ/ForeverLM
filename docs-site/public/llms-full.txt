@@ -6909,7 +6909,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **The Canvas stays where you put it while an assistant works on it.** Every card, region and arrow Claude, ChatGPT or ForeverLM's own chat added or changed used to fly your view to it, so a canvas being built jumped from section to section while you zoomed or read. Your view now stays put, and the cards an edit touched are ringed for a moment. A whole layout still comes into view when it lands on an empty canvas or one that was not open, and asking to be shown something still takes you there.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
 - **Change and make concept cards on the iPhone.** Under an open card, say or type what should change and the card is redrawn in place: "make the arrow thicker", "this label should say triplet". Circle the part you mean first, from the lasso, if it is not the whole card. It is drawn on your chat model while you carry on, the rest of the card stays as it was, and **Undo** in the note that follows puts the card back. **New Concept Card** (the **+** in Concepts and on Home's Concepts tab, and in a source's **⋯** menu in the Reader) draws a card from what you say it should show, about the source you are reading or have Concepts narrowed to, and files it under Concepts.
@@ -6946,6 +6945,18 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.4.1 (build 380) — 2026-12-26
+
+**Highlights:**
+- **A web of concept cards has a map.** It shows every card as a small picture with its title, and what each one leads to. Click a card to open it.
+- **Small pictures of concept cards are no longer blank.**
+- **The Canvas stays where you put it while an assistant works on it.** The cards it changed are ringed for a moment.
+
+- **The Canvas stays where you put it while an assistant works on it.** Every card, region and arrow Claude, ChatGPT or ForeverLM's own chat added or changed used to fly your view to it, so a canvas being built jumped from section to section while you zoomed or read. Your view now stays put, and the cards an edit touched are ringed for a moment. A whole layout still comes into view when it lands on an empty canvas or one that was not open, and asking to be shown something still takes you there.
+- **A web of concept cards has a map.** The button beside the rows, and **Show Map of This Web** in a set's menu on the Mac, used to list the sets as lines of text that were cut off. They now show every card as a small picture with its title: the top row side by side, and under each card the sets it opens, each in a box of its own. Sets under the same card stand beside each other, so down always means deeper. Click a card to open it, or a set's name or box to open its first card. The card you came from is marked.
+- **Small pictures of concept cards are no longer blank on the Mac.** A card listed before its files had arrived through iCloud was photographed as a nearly white page, and that picture was kept. The Mac now waits for the files, and makes the pictures again.
+- **No empty band over Concepts.** With tabs over the pane and the sidebar hidden, a card's rows and the list start at the top.
+
 ## 1.4.0 (build 379) — 2026-12-26
 
 **Highlights:**
@@ -6975,9 +6986,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **More of the Mac app is in its menus, and Escape closes every sheet.** New Page, Find, Go To and Swap Panes have a place in the menu bar.
 - **A crash while syncing is fixed.** The app could quit by itself after iCloud asked it to slow down.
 
-- **A web of concept cards has a map.** The button beside the rows, and **Show Map of This Web** in a set's menu on the Mac, used to list the sets as lines of text that were cut off. They now show every card as a small picture with its title: the top row side by side, and under each card the sets it opens, each in a box of its own. Sets under the same card stand beside each other, so down always means deeper. Click a card to open it, or a set's name or box to open its first card. The card you came from is marked.
-- **Small pictures of concept cards are no longer blank on the Mac.** A card listed before its files had arrived through iCloud was photographed as a nearly white page, and that picture was kept. The Mac now waits for the files, and makes the pictures again.
-- **No empty band over Concepts.** With tabs over the pane and the sidebar hidden, a card's rows and the list start at the top.
 - **Concept cards can be a web: sets that open under a card.** A set can now open from a card in another set, so a row of cards tells the story and each card can lead into one or more deeper sets, with no limit on how many or how deep. On the Mac, iPhone and iPad, Concepts lists only the sets at the top, with how many cards are deeper under each, and one **Not sorted yet** group for the cards in no set. Over an open card is its row as small pictures, and under that row one more for each set the card opens. Tap any picture to open that card: the rows below become its own, the rows above stay, so you can go on down or jump back at any level. A small arrow marks a card with more under it, and when there are many rows they scroll, so the card keeps most of the screen. The map button beside the rows shows every card of the web at once. On the Mac, right-click a card and choose **Sets Under This Card** to set it up by hand.
 - **Tell your assistant what to change about a whole web of cards.** Three new MCP tools: `get_concept_web` reads a web from the top down, `edit_concept_web` makes any number of changes to it in one go, or previews them, and `undo_concept_web` takes a change back. The chat inside ForeverLM on the Mac has them too. `save_concept_set` takes `opens_from`.
 - **Running code in a chat works with a Homebrew or python.org Python.** On a Mac without uv, every script stopped with "Operation not permitted" before it started.
