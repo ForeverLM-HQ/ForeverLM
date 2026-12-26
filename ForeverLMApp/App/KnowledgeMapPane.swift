@@ -803,8 +803,8 @@ struct KnowledgeMapPane: View {
                 .foregroundStyle(map.showsLibrary ? Color.accentColor : Color.primary.opacity(0.8))
         }
         .buttonStyle(.hoverWash(cornerRadius: 8, inset: 0, opacity: 0.10))
-        .help("Library: what is not on this canvas yet (L)")
-        .accessibilityLabel("Library")
+        .help("Add to canvas: what is not on this canvas yet (L)")
+        .accessibilityLabel("Add to canvas")
         .accessibilityIdentifier("knowledgeMap.library.toggle")
         .padding(4)
         .mapFloatingChrome(cornerRadius: 12)
@@ -1659,7 +1659,7 @@ extension KnowledgeMapPane {
                 .foregroundStyle(.secondary)
                 .textSelection(.disabled)
             if evidence.isEmpty {
-                Text("Drop a source or Page on this idea, from the canvas or the Library, to link it.")
+                Text("Drop a source or Page on this idea, from the canvas or the Add to canvas panel, to link it.")
                     .zoomedSystemFont(size: 11)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1760,7 +1760,7 @@ struct KnowledgeMapShortcutsView: View {
         .init("Write a note", "Double-click the empty canvas, or N"),
         .init("Add to the canvas", "/ at the pointer; right-click ▸ Add Here…"),
         .init("Find on the canvas, or add", "⌘F"),
-        .init("Show or hide the Library", "L"),
+        .init("Show or hide the Add to canvas panel", "L"),
         .init("Change the canvas by speaking", "Hold S and speak; or tap S, speak and pause; Esc stops"),
         .init("Open a card", "Double-click it"),
         .init("Open it beside the canvas", "⌥-click it, or Return (an idea edits instead)"),

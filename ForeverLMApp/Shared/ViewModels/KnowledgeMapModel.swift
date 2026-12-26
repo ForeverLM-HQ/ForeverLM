@@ -60,6 +60,21 @@ enum KnowledgeMapRows {
         }
     }
 
+    /// The Library sidebar's folded sections as this Mac last left them.
+    static func foldedLibrarySections() -> Set<String> {
+        let stored = defaults.stringArray(forKey: Prefs.KnowledgeMap.foldedLibrarySections.name)
+        return stored.map(Set.init) ?? ["clips", "notebooks"]
+    }
+
+    static func setFoldedLibrarySections(_ sections: Set<String>) {
+        let key = Prefs.KnowledgeMap.foldedLibrarySections
+        if let override = overrideDefaults {
+            override.defaults.set(sections.sorted(), forKey: key.name)
+        } else {
+            Preferences.set(sections.sorted(), for: key)
+        }
+    }
+
     /// Reads the stored row, applies `change`, and writes the result. Reading
     /// first keeps what a remote write brought in since this Mac last read.
     @discardableResult
@@ -281,6 +296,17 @@ final class KnowledgeMapModel {
         didSet {
             guard showsLibrary != oldValue else { return }
             KnowledgeMapRows.setFlag(showsLibrary, for: Prefs.KnowledgeMap.showsLibrary)
+        }
+    }
+
+    /// The Library sidebar's sections folded up, by id: this Mac's choice,
+    /// remembered here and never synced. Until one is folded or opened, the
+    /// clips (of every paper, related to the canvas or not) and the notebooks
+    /// are folded, so what is related to the canvas is what shows.
+    var foldedLibrarySections = KnowledgeMapRows.foldedLibrarySections() {
+        didSet {
+            guard foldedLibrarySections != oldValue else { return }
+            KnowledgeMapRows.setFoldedLibrarySections(foldedLibrarySections)
         }
     }
 
