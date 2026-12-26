@@ -580,7 +580,7 @@ extension MCPDataStore {
         default:
             map.placeBlock(refs, near: map.arrivalCenter(), style: style, annotations: annotations)
         }
-        map.send(.focus(refs: refs, regionID: regionID))
+        map.send(.mark(refs: refs))
         var result: [String: Any] = ["placed": refs.map { card($0, in: map) }]
         if let regionID { result["region"] = regionEntry(regionID, in: map) }
         if !unknown.isEmpty { result["not_in_library"] = Array(unknown.prefix(50)) }
@@ -608,7 +608,6 @@ extension MCPDataStore {
                 throw MCPError.notFound("No Notebook has the id \(raw); list_notebooks gives them.")
             }
             if let frame = map.layout.regions.first(where: { $0.value.notebookID == found.id })?.key {
-                map.send(.focus(refs: [], regionID: frame))
                 return ["created": false, "region": regionEntry(frame, in: map), "note": "This notebook's frame is on the Canvas already."]
             }
             notebook = found
@@ -631,7 +630,7 @@ extension MCPDataStore {
             id = map.placeBlock(refs, near: map.arrivalCenter(), regionName: title, notebookID: notebook?.id, color: color, locked: locked)
         }
         guard let id else { throw MCPError.invalidInput("The region could not be drawn.") }
-        map.send(.focus(refs: refs, regionID: id))
+        map.send(.mark(refs: refs))
         var result: [String: Any] = ["created": true, "region": regionEntry(id, in: map)]
         if !unknown.isEmpty { result["not_in_library"] = Array(unknown.prefix(50)) }
         return result
@@ -691,7 +690,6 @@ extension MCPDataStore {
         if let layoutName, !layoutName.isEmpty { map.setRegionLayout(id, layoutName) }
         if fit { map.fitRegionToContent(id) }
         if !growing.isEmpty { map.growRegion(id, toHold: growing) }
-        map.send(.focus(refs: [], regionID: id))
         return ["region": regionEntry(id, in: map)]
     }
 
@@ -715,10 +713,7 @@ extension MCPDataStore {
         ) else {
             throw MCPError.invalidInput("The arrow could not be drawn.")
         }
-        map.send(.focus(
-            refs: [from, to].filter { KnowledgeMap.regionID(fromRef: $0) == nil },
-            regionID: [from, to].lazy.compactMap { KnowledgeMap.regionID(fromRef: $0) }.first
-        ))
+        map.send(.mark(refs: [from, to].filter { KnowledgeMap.regionID(fromRef: $0) == nil }))
         return arrowEntry(edgeID, in: map)
     }
 
@@ -828,7 +823,7 @@ extension MCPDataStore {
         let changed = map.setPlacementStyle(edits)
         // A card made larger, a page face or words under it may now reach past its region.
         if w != nil || h != nil || !page.isKeep || !annotation.isKeep { map.growRegions(toHold: placed) }
-        map.send(.focus(refs: placed, regionID: nil))
+        map.send(.mark(refs: placed))
         var result: [String: Any] = ["updated": changed, "cards": placed.map { card($0, in: map) }]
         let off = refs.filter { map.layout.placements[$0] == nil }
         if !off.isEmpty { result["not_on_canvas"] = off.map { card($0, in: map) } }
@@ -870,7 +865,7 @@ extension MCPDataStore {
         let locked = placed.filter { map.lockedRegionID(holding: $0) != nil }
         guard locked.isEmpty else { throw lockedRefusal(locked, in: map) }
         let moved = map.arrange(placed, as: arrangement, align: alignment)
-        map.send(.focus(refs: placed, regionID: nil))
+        map.send(.mark(refs: placed))
         var result: [String: Any] = ["moved": moved, "cards": placed.map { card($0, in: map) }]
         let off = refs.filter { map.layout.placements[$0] == nil }
         if !off.isEmpty { result["not_on_canvas"] = off.map { card($0, in: map) } }
