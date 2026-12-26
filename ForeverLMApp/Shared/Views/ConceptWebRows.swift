@@ -41,6 +41,8 @@ struct ConceptWebRows<Picture: View>: View {
             }
             .frame(height: height)
             .frame(maxWidth: .infinity)
+            // Rows scrolled out of it do not run on under the phone's status bar.
+            .clipped()
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Cards in this web")
             .accessibilityIdentifier("concepts.web.rows")

@@ -580,16 +580,16 @@ final class MobileConceptThumbnails {
     /// The picture's width in points: a little over the widest it is drawn.
     private static let pictureWidth: CGFloat = 72
     private static let loadTimeout: Duration = .seconds(20)
-    /// How long a loaded page has to draw its first frame, as on the Mac.
-    private static let settleDelay: Duration = .milliseconds(1200)
-    private static let maximumConcurrent = 2
+    /// How long a loaded page has to draw its first frame.
+    private static let settleDelay: Duration = .milliseconds(800)
+    private static let maximumConcurrent = 3
     /// The most pictures kept in memory; the rest are read from their files again.
     private static let maximumKept = 400
 
     /// Pictures by `key`.
     private(set) var images: [String: UIImage] = [:]
     @ObservationIgnored private var order: [String] = []
-    @ObservationIgnored private var waiting: [(key: String, cardID: String)] = []
+    @ObservationIgnored private var waiting: [(key: String, cardID: String, number: Int)] = []
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private var running = 0
 
@@ -600,12 +600,14 @@ final class MobileConceptThumbnails {
         cardID.lowercased() + ":" + (revision ?? "")
     }
 
-    /// Has the card's picture made if it is not ready or on its way.
-    func request(cardID: String, revision: String?) {
+    /// Has the card's picture made if it is not ready or on its way. The first cards of every row
+    /// come before the rest: `number` is the card's place in its row.
+    func request(cardID: String, revision: String?, number: Int) {
         let key = Self.key(cardID: cardID, revision: revision)
         guard images[key] == nil, asked.insert(key).inserted else { return }
-        waiting.append((key, cardID))
-        drain()
+        waiting.insert((key, cardID, number), at: waiting.firstIndex { $0.number > number } ?? waiting.endIndex)
+        // Once every row on screen has asked.
+        Task { drain() }
     }
 
     /// Takes a card scrolled away out of the line, so those on screen do not wait behind it.

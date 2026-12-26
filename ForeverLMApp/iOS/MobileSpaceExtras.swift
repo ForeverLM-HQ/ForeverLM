@@ -1206,8 +1206,8 @@ private struct MobileConceptThumbnail: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .onAppear { thumbnails.request(cardID: cardID, revision: revision) }
-            .onChange(of: key) { _, _ in thumbnails.request(cardID: cardID, revision: revision) }
+            .onAppear { thumbnails.request(cardID: cardID, revision: revision, number: number) }
+            .onChange(of: key) { _, _ in thumbnails.request(cardID: cardID, revision: revision, number: number) }
             .onDisappear { thumbnails.withdraw(key) }
     }
 }
