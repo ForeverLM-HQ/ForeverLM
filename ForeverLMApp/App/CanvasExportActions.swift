@@ -1,6 +1,8 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
+import ZIPFoundation
 
 // MARK: - What the canvas menu does with a canvas
 //
@@ -21,6 +23,43 @@ extension StudioViewModel {
                 guard let url = await CanvasImageExport.chooseDestination(name: canvasDisplayName(canvasID)) else { return }
                 try await PageExport.write(data, to: url)
                 showToast("Exported \(url.lastPathComponent)")
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// **Export as PowerPoint…**: the open canvas as a slide deck, a slide to
+    /// a card (`KnowledgeMapSlides`), saved where the learner chooses.
+    func exportCanvasSlides(canvasID: String) {
+        guard let model = knowledgeMapModel(showing: canvasID) else {
+            errorMessage = CanvasExportError.notOpen(name: canvasDisplayName(canvasID)).localizedDescription
+            return
+        }
+        Task {
+            do {
+                let name = canvasDisplayName(canvasID)
+                if model.content.nodes.isEmpty { await refreshKnowledgeMapContent(for: model) }
+                guard model.layout.placements.keys.contains(where: { model.nodesByRef[$0] != nil }) else {
+                    throw CanvasExportError.nothingToDraw(name: name)
+                }
+                guard let url = await CanvasImageExport.chooseDestination(
+                    fileName: KnowledgeMapSlides.fileName(for: name),
+                    type: UTType(filenameExtension: "pptx") ?? .presentation
+                ) else { return }
+                showToast("Making the slides…")
+                let slides = KnowledgeMapSlides.slides(
+                    layout: model.layout,
+                    nodes: model.nodesByRef,
+                    cardSize: { ref in (model.layout.placements[ref]?.w ?? KnowledgeMap.cardWidth, model.cardHeight(of: ref)) },
+                    pictures: await CanvasSlidePictures.pictures(in: model)
+                )
+                let data = try await Task.detached(priority: .userInitiated) {
+                    try CanvasSlidePictures.archive(KnowledgeMapSlides.package(slides, title: name))
+                }.value
+                try await PageExport.write(data, to: url)
+                let hidden = slides.filter(\.isHidden).count
+                showToast("Exported \(url.lastPathComponent): \(slides.count) slide\(slides.count == 1 ? "" : "s")" + (hidden > 0 ? ", \(hidden) hidden" : ""))
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -75,16 +114,86 @@ enum CanvasImageExport {
     /// Asks where the picture goes, Downloads first; nil when the learner
     /// cancels.
     static func chooseDestination(name: String) async -> URL? {
+        await chooseDestination(fileName: CanvasExport.fileName(for: name), type: .png)
+    }
+
+    static func chooseDestination(fileName: String, type: UTType) async -> URL? {
         let panel = NSSavePanel()
-        panel.allowedContentTypes = [.png]
+        panel.allowedContentTypes = [type]
         panel.canCreateDirectories = true
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-        panel.nameFieldStringValue = CanvasExport.fileName(for: name)
+        panel.nameFieldStringValue = fileName
         return await withCheckedContinuation { continuation in
             panel.begin { response in
                 continuation.resume(returning: response == .OK ? panel.url : nil)
             }
         }
+    }
+}
+
+/// The pictures a deck's slides hold, and the deck as one file.
+enum CanvasSlidePictures {
+    /// Each placed card's own picture, as the canvas draws it: a picture of the
+    /// Images library, a site's figure, a clip, a page of a PDF, and a paper
+    /// shown as its page.
+    @MainActor
+    static func pictures(in model: KnowledgeMapModel) async -> [String: KnowledgeMapSlide.Picture] {
+        var out: [String: KnowledgeMapSlide.Picture] = [:]
+        let refs = model.layout.placements.keys.sorted()
+        let figures = refs.compactMap { model.figureCards[$0] }
+        let photographed = figures.isEmpty ? [:] : await KnowledgeMapFigurePictures.shared.pictures(for: figures)
+        for ref in refs {
+            guard let item = KnowledgeMap.ItemRef(ref) else { continue }
+            var dataURL: String?
+            switch item.kind {
+            case .picture:
+                if let origin = model.artworkOrigins[ref], let image = await SourceArtwork.thumbnail(for: origin, maxPixelSize: 2400) {
+                    dataURL = SourceArtwork.jpegDataURL(from: image, quality: 0.9)
+                }
+            case .figure:
+                dataURL = photographed[ref].flatMap { SourceArtwork.jpegDataURL(from: $0, quality: 0.9) }
+            case .clip:
+                if let clip = model.clips[item.id], !ReaderClip.isPassage(clip) { dataURL = await model.clipPicture?(clip) }
+            case .page:
+                if let parts = item.pageParts { dataURL = await model.pagePicture?(parts.sourceID, parts.page) }
+            case .source:
+                if let page = model.layout.placements[ref]?.page, let count = model.nodesByRef[ref]?.pages, count > 0 {
+                    dataURL = await model.pagePicture?(item.id, min(max(page, 1), count))
+                }
+            case .doc, .idea, .canvas, .chat:
+                break
+            }
+            if let dataURL, let made = slidePicture(from: dataURL) { out[ref] = made }
+        }
+        return out
+    }
+
+    /// A `data:` address as a slide's picture; what PowerPoint does not read
+    /// is written again as PNG.
+    private static func slidePicture(from dataURL: String) -> KnowledgeMapSlide.Picture? {
+        guard let comma = dataURL.firstIndex(of: ","),
+              let data = Data(base64Encoded: String(dataURL[dataURL.index(after: comma)...])),
+              let bitmap = NSBitmapImageRep(data: data) else { return nil }
+        let head = dataURL[..<comma]
+        let width = Double(bitmap.pixelsWide), height = Double(bitmap.pixelsHigh)
+        for format in ["png", "jpeg", "gif"] where head.contains("image/\(format)") {
+            return .init(data: data, format: format, width: width, height: height)
+        }
+        return bitmap.representation(using: .png, properties: [:]).map { .init(data: $0, format: "png", width: width, height: height) }
+    }
+
+    nonisolated static func archive(_ parts: [(name: String, data: Data)]) throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pptx")
+        defer { try? FileManager.default.removeItem(at: url) }
+        let archive = try Archive(url: url, accessMode: .create)
+        for part in parts {
+            let data = part.data
+            try archive.addEntry(with: part.name, type: .file, uncompressedSize: Int64(data.count), compressionMethod: .deflate) { position, size in
+                let start = Int(position)
+                return data.subdata(in: start..<min(start + size, data.count))
+            }
+        }
+        return try Data(contentsOf: url)
     }
 }
 

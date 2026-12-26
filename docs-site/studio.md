@@ -471,6 +471,13 @@ or as many levels as you choose, over the whole canvas. Hold **⌘** while you
 drag to set a card down on another without joining them. A paper or a Doc let
 go on an idea is linked to it as evidence, as before.
 
+**Export as PowerPoint…** in the canvas's menu makes a deck you can edit in
+PowerPoint, Keynote or Google Slides: one slide per card, with its picture and
+words. The slides run in rows from the top of the canvas, left to right, and
+each card's own cards come right after it, so moving cards changes the order.
+Cards hidden under another are in their place as hidden slides, which are
+passed over when you present.
+
 For a tidy outline in one frame, use a mind map: draw a region
 (**R**), then right-click it and choose **Layout ▸ Mind Map**. While you write
 a card, **Tab** adds one under it and **Return** one beside it, as deep as you

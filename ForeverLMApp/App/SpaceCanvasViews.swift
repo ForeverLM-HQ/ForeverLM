@@ -48,7 +48,7 @@ struct SpaceCanvasMenuItems: View {
 }
 
 extension SpaceCanvasMenuItems {
-    /// Export as Image…, Copy as Markdown, Save Version…, Versions… and
+    /// Export as Image…, Export as PowerPoint…, Copy as Markdown, Save Version…, Versions… and
     /// Publish… (docs/knowledge-map-design.md, "Versions, export and
     /// publishing"): of the canvas open on this Mac, whose picture a Canvas
     /// pane draws and whose cards' words its model holds. ⌥⇧⌘S is Save
@@ -62,6 +62,10 @@ extension SpaceCanvasMenuItems {
                 }
             }
         }
+        Button("Export as PowerPoint…", systemImage: "play.rectangle") {
+            vm.exportCanvasSlides(canvasID: canvas.id)
+        }
+        .accessibilityIdentifier("knowledgeMap.exportSlides")
         Button("Copy as Markdown", systemImage: "doc.plaintext") {
             vm.copyKnowledgeMapMarkdown([])
         }
