@@ -116,6 +116,13 @@ schemes:
         - ForeverLMMacUnitTests
         - ForeverLMMacUITests
 
+  # A few seconds' build for an Xcode Cloud workflow that only talks to App Store
+  # Connect and the update feed: every workflow has to build something.
+  Release tools:
+    build:
+      targets:
+        PodcastTokenHelper: [run]
+
   # AppIntentsTesting links against AppIntentsTypeSupport on the host. Run this
   # suite with a compatible Xcode/macOS pair, independently of ordinary UI tests.
   ForeverLM Siri (macOS):

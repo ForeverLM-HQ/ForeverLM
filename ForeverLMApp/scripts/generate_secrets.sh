@@ -80,7 +80,7 @@ esac
 # users never paste their own credentials. A release build without it would
 # silently fall back to the bring-your-own-client path, which is exactly
 # the confusing behaviour this client replaces — so fail the build instead.
-if [ "$REQUIRE_SHIPPING_SECRETS" = true ] && { [ -z "$YOUTUBE_OAUTH_CLIENT_ID" ] || [ -z "$YOUTUBE_OAUTH_CLIENT_SECRET" ]; }; then
+if [ "$REQUIRE_SHIPPING_SECRETS" = true ] && [ -z "${FOREVERLM_SECRETS_FROM_BUNDLE:-}" ] && { [ -z "$YOUTUBE_OAUTH_CLIENT_ID" ] || [ -z "$YOUTUBE_OAUTH_CLIENT_SECRET" ]; }; then
     echo "[generate_secrets] Error: YOUTUBE_OAUTH_CLIENT_ID and YOUTUBE_OAUTH_CLIENT_SECRET are required for ${CONFIGURATION} builds." >&2
     echo "[generate_secrets] Copy them from the 'ForeverLM YouTube (Desktop)' OAuth client in the ForeverLM Google Cloud project into the repo root .env — see docs/google-cloud-plugins.md." >&2
     exit 1
@@ -124,6 +124,21 @@ if [ -z "${YOUTUBE_OAUTH_CLIENT_ID}${YOUTUBE_OAUTH_CLIENT_SECRET}${DRIVE_OAUTH_C
    && [ -f "$OUTPUT_FILE" ] && grep -qE '= "[^"]+"' "$OUTPUT_FILE"; then
     echo "[generate_secrets] Warning: no secrets available; keeping the populated $OUTPUT_FILE rather than blanking it" >&2
     exit 0
+fi
+
+# A release compiled where anyone can download the result (.github/workflows/compile.yml)
+# holds no client. The app reads them from OAuthClients.plist, which the signing step
+# adds to its resources.
+if [ -n "${FOREVERLM_SECRETS_FROM_BUNDLE:-}" ]; then
+    GENERATED_CONTENT=$(sed -E 's/static let ([A-Za-z]+) = ".*"$/static let \1 = bundled("\1")/; $d' <<< "$GENERATED_CONTENT")
+    GENERATED_CONTENT+='
+
+    private static func bundled(_ name: String) -> String {
+        guard let url = Bundle.main.url(forResource: "OAuthClients", withExtension: "plist"),
+              let clients = NSDictionary(contentsOf: url) as? [String: String] else { return "" }
+        return clients[name] ?? ""
+    }
+}'
 fi
 
 if [ -f "$OUTPUT_FILE" ] && printf "%s\n" "$GENERATED_CONTENT" | cmp -s "$OUTPUT_FILE" -; then

@@ -1,0 +1,97 @@
+name: Compile
+
+# Compiles the Mac app for a release on GitHub's Macs, which are free for a public
+# repository. It holds no key and signs nothing: the result is an unsigned
+# ForeverLM.app without the Google clients (generate_secrets.sh,
+# FOREVERLM_SECRETS_FROM_BUNDLE), which the maintainers' release workflow signs,
+# notarizes and publishes from its own repository. It runs only when started:
+#
+#   gh api -X POST repos/ForeverLM-HQ/ForeverLM/actions/workflows/compile.yml/dispatches -f ref=main
+#
+# Apple silicon and Intel compile on a machine each, side by side, since each is a
+# full compile of the app.
+
+on:
+  workflow_dispatch:
+
+run-name: "Compile ${{ github.ref_name }}"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    strategy:
+      matrix:
+        arch: [arm64, x86_64]
+    name: ${{ matrix.arch }}
+    runs-on: xcode-27
+    timeout-minutes: 120
+    defaults:
+      run:
+        working-directory: ForeverLMApp
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Match the Xcode project to project.yml
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_27*.app | grep -viE 'beta|candidate' | sort -V | tail -1)/Contents/Developer"
+          xcodebuild -version
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install --quiet xcodegen
+          bash scripts/sync_project.sh
+      - name: Compile
+        env:
+          FOREVERLM_SECRETS_FROM_BUNDLE: "1"
+        run: |
+          CONFIGURATION=Release bash scripts/generate_secrets.sh
+          xcodebuild archive -project ForeverLM.xcodeproj -scheme "ForeverLM (macOS)" -configuration Release \
+            -destination "generic/platform=macOS" -derivedDataPath "$RUNNER_TEMP/dd" -jobs "$(sysctl -n hw.ncpu)" \
+            -archivePath "$RUNNER_TEMP/ForeverLM.xcarchive" CODE_SIGNING_ALLOWED=NO ONLY_ACTIVE_ARCH=NO \
+            ARCHS=${{ matrix.arch }} SWIFT_COMPILATION_MODE=incremental DEBUG_INFORMATION_FORMAT=dwarf \
+            > "$RUNNER_TEMP/build.log" 2>&1 || {
+              grep -E '(error|fatal error):' "$RUNNER_TEMP/build.log" | sort -u | head -40 | sed "s|$GITHUB_WORKSPACE/||; s/^/::error::/"
+              tail -20 "$RUNNER_TEMP/build.log"
+              exit 1
+            }
+          tar -C "$RUNNER_TEMP/ForeverLM.xcarchive/Products/Applications" -cf "$RUNNER_TEMP/ForeverLM.app.tar" ForeverLM.app
+      - uses: actions/upload-artifact@v4
+        with:
+          name: slice-${{ matrix.arch }}
+          path: ${{ runner.temp }}/ForeverLM.app.tar
+          retention-days: 1
+
+  universal:
+    needs: compile
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: slice-*
+      - name: Join the two into one universal app
+        run: |
+          for arch in arm64 x86_64; do mkdir "$arch"; tar -xf "slice-$arch/ForeverLM.app.tar" -C "$arch"; done
+          diff <(cd arm64 && find ForeverLM.app | sort) <(cd x86_64 && find ForeverLM.app | sort)
+          find arm64/ForeverLM.app -type f -print0 | while IFS= read -r -d '' file; do
+            file -b "$file" | grep -q Mach-O || continue
+            # Sparkle and WebRTC arrive with both.
+            if ! lipo "$file" -verify_arch arm64 x86_64; then
+              lipo -create "$file" "x86_64/${file#arm64/}" -output "$RUNNER_TEMP/joined"
+              cat "$RUNNER_TEMP/joined" > "$file" # keeps its permissions
+            fi
+            lipo "$file" -verify_arch arm64 x86_64
+            echo "$(lipo -archs "$file"): ${file#arm64/}"
+          done
+          tar -C arm64 -cf ForeverLM.app.tar ForeverLM.app
+          plist=arm64/ForeverLM.app/Contents/Info.plist
+          echo "::notice::Mac $(plutil -extract CFBundleShortVersionString raw "$plist") ($(plutil -extract CFBundleVersion raw "$plist")), unsigned, from $GITHUB_SHA"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ForeverLM-mac
+          path: ForeverLM.app.tar
+          retention-days: 7
