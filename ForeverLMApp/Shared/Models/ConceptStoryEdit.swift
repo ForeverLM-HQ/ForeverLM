@@ -12,7 +12,7 @@ enum ConceptStoryEdit {
 
     static let kinds = ["change_card", "add_cards", "move_cards", "remove_cards", "add_row", "change_row", "remove_row", "change_story"]
     static let cardFields: Set<String> = ["title", "label", "detail", "heading", "words", "drawing", "image", "views", "marks", "source", "links", "added", "question"]
-    static let storyFields: Set<String> = ["title", "ground", "note", "chapters", "sources", "drawings", "codes"]
+    static let storyFields: Set<String> = ["title", "ground", "note", "intro", "chapters", "sources", "drawings", "codes"]
     /// The row every story has: the cards on top.
     static let topRow = "top"
 
@@ -124,7 +124,7 @@ enum ConceptStoryEdit {
         // MARK: Changes
 
         mutating func apply(_ change: Object) throws -> String {
-            switch change["do"] as? String {
+            switch change["action"] as? String {
             case "change_card":
                 let id = try card(change["id"])
                 try Self.set(change["set"], allowed: cardFields, in: &cards[id]!)
@@ -175,7 +175,7 @@ enum ConceptStoryEdit {
                 try Self.set(change["set"], allowed: storyFields, in: &root)
                 return "Changed the story's own fields."
             default:
-                throw Failure(message: "do is one of \(kinds.joined(separator: ", ")).")
+                throw Failure(message: "action is one of \(kinds.joined(separator: ", ")).")
             }
         }
 

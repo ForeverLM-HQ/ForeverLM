@@ -45,24 +45,25 @@ struct ConceptStoryViewTests {
         }
     }
 
-    @Test("A story's own page lists its cards, and covers those with a question for a quiz")
+    @Test("A story's own page holds every card's words, and draws its picture over them")
     func ownPage() async throws {
         try await withSample { site in
             let configuration = WKWebViewConfiguration()
             configuration.websiteDataStore = .nonPersistent()
             LocalSiteSchemeHandler.install(on: configuration)
             let page = WKWebView(frame: CGRect(x: 0, y: 0, width: 800, height: 600), configuration: configuration)
-            page.loadHTMLString("", baseURL: nil)
             let directory = LocalSiteSchemeHandler.siteDirectory(
                 artifactID: site.cardID, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true))
-            try Data(ConceptStoryStage.page(title: site.map.story.title).utf8).write(to: directory.appendingPathComponent("index.html"))
+            try Data(ConceptStoryStage.page(site.map.story).utf8).write(to: directory.appendingPathComponent("index.html"))
             page.load(URLRequest(url: site.address))
             var cards = 0
             for _ in 0..<50 where cards == 0 {
                 try await Task.sleep(for: .milliseconds(100))
-                cards = (try? await page.evaluateJavaScript("document.querySelectorAll('figure').length") as? Int) ?? 0
+                cards = (try? await page.evaluateJavaScript("document.querySelectorAll('figure > svg, figure > img').length") as? Int) ?? 0
             }
-            #expect(cards == site.map.order.count)
+            // The pictures of the first cards at least; the others are drawn when scrolled to.
+            #expect(cards > 3)
+            #expect(try await page.evaluateJavaScript("document.querySelectorAll('figure').length") as? Int == site.map.order.count)
         }
     }
 

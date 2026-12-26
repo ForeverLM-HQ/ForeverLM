@@ -118,12 +118,12 @@ struct ConceptStoryTests {
     @Test("Cards and rows are changed, added, moved and removed, and what the app does not know stays")
     func changes() throws {
         let (map, object) = try Self.applied([
-            ["do": "change_card", "id": "one-a", "set": ["title": "A new title", "heading": NSNull()]],
-            ["do": "add_cards", "after": "one-a", "cards": [["title": "What a cell is", "words": ["New."], "drawing": "gear"]]],
-            ["do": "move_cards", "ids": ["why-1"], "row": "two-story", "first": true],
-            ["do": "add_row", "under": "one-c", "row": ["name": "How we know", "cards": [["title": "What a cell is", "words": ["X."], "drawing": "gear"]]]],
-            ["do": "remove_cards", "ids": ["fig-1"]],
-            ["do": "change_story", "set": ["title": "New name"]],
+            ["action": "change_card", "id": "one-a", "set": ["title": "A new title", "heading": NSNull()]],
+            ["action": "add_cards", "after": "one-a", "cards": [["title": "What a cell is", "words": ["New."], "drawing": "gear"]]],
+            ["action": "move_cards", "ids": ["why-1"], "row": "two-story", "first": true],
+            ["action": "add_row", "under": "one-c", "row": ["name": "How we know", "cards": [["title": "What a cell is", "words": ["X."], "drawing": "gear"]]]],
+            ["action": "remove_cards", "ids": ["fig-1"]],
+            ["action": "change_story", "set": ["title": "New name"]],
         ])
         #expect(map.story.title == "New name")
         #expect(map["one-a"]?.card.title == "A new title")
@@ -140,12 +140,12 @@ struct ConceptStoryTests {
     @Test("Rows are renamed, put in another order, moved under another card and removed with their cards")
     func rows() throws {
         let (map, _) = try Self.applied([
-            ["do": "change_row", "id": "figures", "first": true, "name": "The figures"],
-            ["do": "change_row", "id": "why", "under": "two-a"],
+            ["action": "change_row", "id": "figures", "first": true, "name": "The figures"],
+            ["action": "change_row", "id": "why", "under": "two-a"],
         ])
         #expect(map.rows(under: "one-b").map(\.name) == ["The figures"])
         #expect(map["why-1"]?.code == "2.1a1")
-        #expect(try Self.applied([["do": "remove_row", "id": "one-story"]]).map.order == ["one", "two", "two-a"])
+        #expect(try Self.applied([["action": "remove_row", "id": "one-story"]]).map.order == ["one", "two", "two-a"])
     }
 
     @Test("A change that cannot be made says why, and none is made")
@@ -153,12 +153,12 @@ struct ConceptStoryTests {
         func failure(_ change: [String: Any]) -> String? {
             do { _ = try Self.applied([change]); return nil } catch { return error.localizedDescription }
         }
-        #expect(failure(["do": "move_cards", "ids": ["one-b"], "row": "why"])?.contains("under itself") == true)
-        #expect(failure(["do": "change_row", "id": "one-story", "under": "why-1"])?.contains("one of its own cards") == true)
-        #expect(failure(["do": "change_card", "id": "nope", "set": ["title": "x"]])?.contains("no card nope") == true)
-        #expect(failure(["do": "change_card", "id": "one", "set": ["rows": []]])?.contains("rows cannot be set") == true)
-        #expect(failure(["do": "add_cards", "row": "why", "cards": [["id": "one", "title": "x", "words": ["x"]]]])?.contains("already a card") == true)
-        #expect(failure(["do": "remove_cards", "ids": ["one", "two"]])?.contains("top row") == true)
-        #expect(failure(["do": "fly"])?.contains("do is one of") == true)
+        #expect(failure(["action": "move_cards", "ids": ["one-b"], "row": "why"])?.contains("under itself") == true)
+        #expect(failure(["action": "change_row", "id": "one-story", "under": "why-1"])?.contains("one of its own cards") == true)
+        #expect(failure(["action": "change_card", "id": "nope", "set": ["title": "x"]])?.contains("no card nope") == true)
+        #expect(failure(["action": "change_card", "id": "one", "set": ["rows": []]])?.contains("rows cannot be set") == true)
+        #expect(failure(["action": "add_cards", "row": "why", "cards": [["id": "one", "title": "x", "words": ["x"]]]])?.contains("already a card") == true)
+        #expect(failure(["action": "remove_cards", "ids": ["one", "two"]])?.contains("top row") == true)
+        #expect(failure(["action": "fly"])?.contains("action is one of") == true)
     }
 }

@@ -773,13 +773,10 @@ private struct ConceptStoryColumn: View {
 
 /// The colour behind a story, darker with each step down, so depth is seen without being counted.
 struct ConceptStoryGround: Equatable {
-    /// For a story that names no colour of its own.
-    static let plain = "#1b2a4a"
-
     private let red: Double, green: Double, blue: Double
 
     init(_ hex: String?) {
-        let value = Int((hex ?? Self.plain).dropFirst(), radix: 16) ?? 0
+        let value = Int((hex ?? ConceptStory.plainGround).dropFirst(), radix: 16) ?? 0
         (red, green, blue) = (Double(value >> 16 & 255), Double(value >> 8 & 255), Double(value & 255))
     }
 

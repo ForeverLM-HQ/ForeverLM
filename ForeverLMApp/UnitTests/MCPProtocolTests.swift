@@ -439,7 +439,7 @@ struct MCPToolContractTests {
     /// the read-only list must change nothing. These five were on the wrong side.
     @Test("report_connector_status is a write; the reading view, animations, canvas versions and share requests are reads")
     func readOnlyClassification() {
-        for name in ["get_article_reading_view", "list_animations", "get_concept_web", "list_canvas_versions", "list_share_requests"] {
+        for name in ["get_article_reading_view", "list_animations", "get_concept_web", "get_card_story", "list_canvas_versions", "list_share_requests"] {
             #expect(MCPToolRegistry.isReadOnlyTool(name), "\(name)")
             #expect(MCPToolRegistry.annotations(for: name)["readOnlyHint"] as? Bool == true, "\(name)")
             #expect(MCPToolRegistry.storeGateMode(for: name) == .shared, "\(name)")

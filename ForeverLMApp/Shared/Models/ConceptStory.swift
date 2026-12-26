@@ -7,12 +7,16 @@ import Foundation
 /// A card without that file is a page, shown as every other page is.
 struct ConceptStory: Codable, Equatable, Sendable {
     static let fileName = "story.json"
+    /// The colour behind a story that names none of its own.
+    static let plainGround = "#1b2a4a"
 
     var title: String
     /// The colour behind the top row, `#rrggbb`; each step deeper is darker.
     var ground: String?
     /// What the story is made from, shown on its last card.
     var note: String?
+    /// What the quiz asks first, before any of its cards.
+    var intro: String?
     /// The cards on top are chapters: Next goes into a chapter's first row, and on to the next
     /// chapter at the end of it. Without it Next walks along the row.
     var chapters: Bool?

@@ -174,20 +174,38 @@ enum ConceptStoryStage {
 
     // MARK: The story as a page
 
-    /// The script behind a story's own page: every card in order with its picture and words, and
-    /// the parts its quiz covers.
+    /// The script behind a story's own page, which draws each card's picture over its words.
     static let scriptName = "foreverlm-story-page.js"
+    /// Marks an `index.html` written from the story, which is written again when the story changes.
+    /// A page without it is the caller's own and stays.
+    static let pageMarker = "<meta name=\"generator\" content=\"ForeverLM story\">"
 
-    /// The `index.html` of a story saved without one. The quiz and circling work on a card's page,
-    /// and a version of the app from before stories shows what the page says.
-    static func page(title: String) -> String {
-        let title = title.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+    /// The `index.html` of a story saved without one: every card's title and words in order. The
+    /// quiz and circling work on it, search and chat read it, and so does the reader of a version of
+    /// the app from before stories. The hosted gateway writes the same page (`concept-story.ts`).
+    static func page(_ story: ConceptStory) -> String {
+        func safe(_ text: String) -> String {
+            text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
+                .replacingOccurrences(of: "\"", with: "&quot;")
+        }
+        var lines: [String] = []
+        func write(_ cards: [ConceptStory.Card]) {
+            for card in cards {
+                let question = card.question.map { " data-recall=\"\(safe($0))\"" } ?? ""
+                lines.append("<figure id=\"\(safe(card.id))\"\(question)><h2>\(safe(card.title))</h2>"
+                    + card.words.map { "<p>\(safe($0))</p>" }.joined() + "</figure>")
+                for row in card.rows ?? [] { write(row.cards) }
+            }
+        }
+        write(story.cards)
         return """
         <!doctype html>
         <html lang="en">
-        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>\(title)</title></head>
-        <body><h1>\(title)</h1><p id="older">This is a story made of cards. Update ForeverLM to go through it.</p>
-        <script src="\(scriptName)"></script></body>
+        <head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">\(pageMarker)<title>\(safe(story.title))</title>
+        <style>:root{color-scheme:dark}body{margin:0;padding:18px;background:\(story.ground ?? ConceptStory.plainGround);color:#fff;font:18px/1.4 ui-rounded,-apple-system,sans-serif}main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px}figure{margin:0;padding:12px;border-radius:14px;background:#0003}figure svg,figure img{display:block;width:100%;height:190px;object-fit:contain}h1{font-size:26px;margin:0 0 14px}h2{font-size:18px;margin:8px 0 4px}p{margin:0 0 6px}figure:target{outline:3px solid #fff}</style></head>
+        <body\(story.intro.map { " data-recall-intro=\"\(safe($0))\"" } ?? "")><h1>\(safe(story.title))</h1><main>
+        \(lines.joined(separator: "\n"))
+        </main><script src="\(scriptName)"></script></body>
         </html>
 
         """
@@ -195,23 +213,18 @@ enum ConceptStoryStage {
 
     static let script = #"""
     (async()=>{
-      const story=await (await fetch('story.json')).json(),quiz=new URLSearchParams(location.search).has('recall');
-      const style=document.createElement('style');
-      style.textContent=`:root{color-scheme:dark}body{margin:0;padding:18px;background:${story.ground||'#1b2a4a'};color:#fff;font:18px/1.4 ui-rounded,-apple-system,sans-serif}main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px}figure{margin:0;padding:12px;border-radius:14px;background:#0003}figure svg,figure img{display:block;width:100%;height:190px;object-fit:contain}h1{font-size:26px;margin:0 0 14px}h2{font-size:18px;margin:8px 0 4px}p{margin:0 0 6px}figure:target{outline:3px solid #fff}`;
-      document.head.append(style);document.getElementById('older')?.remove();
+      const story=await (await fetch('story.json')).json(),quiz=new URLSearchParams(location.search).has('recall'),cards={};
+      (function walk(list){for(const c of list){cards[c.id]=c;for(const r of c.rows||[])walk(r.cards)}})(story.cards);
       for(const file of story.drawings||[])await new Promise(done=>{const s=document.createElement('script');s.src=file;s.onload=s.onerror=done;document.head.append(s)});
-      const drawings=typeof DRAWINGS==='undefined'?{}:DRAWINGS,main=document.createElement('main'),cards=[];
-      (function walk(list){for(const c of list){if(!quiz||c.question)cards.push(c);for(const r of c.rows||[])walk(r.cards)}})(story.cards);
-      const picture=c=>{if(c.image){const i=new Image;i.src=c.image;i.alt=c.title;i.loading='lazy';return i}
+      const drawings=typeof DRAWINGS==='undefined'?{}:DRAWINGS;
+      const picture=c=>{if(c.image){const i=new Image;i.src=c.image;i.alt=c.title;return i}
         const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),d=drawings[c.drawing],live=typeof d==='function'?d:d?.live,v={v:d?.start??0};
         s.setAttribute('viewBox',d?.box||'0 0 400 260');s.setAttribute('role','img');s.setAttribute('aria-label',c.title);
         try{d?.init?.(v);s.innerHTML=(d?.still?.()||'')+(live?live(2.6,.05,v):'')}catch{}return s};
       // A book is hundreds of drawings: each is drawn when it is scrolled to, and a quiz's at once.
-      const near=new IntersectionObserver(seen=>{for(const e of seen)if(e.isIntersecting){near.unobserve(e.target);e.target.prepend(picture(e.target.card))}},{rootMargin:'600px'});
-      for(const c of cards){const f=document.createElement('figure'),h=document.createElement('h2');f.id=c.id;f.card=c;h.textContent=c.title;f.append(h);
-        for(const w of c.words){const p=document.createElement('p');p.textContent=w;f.append(p)}
-        if(c.question)f.setAttribute('data-recall',c.question);main.append(f);quiz?f.prepend(picture(c)):near.observe(f)}
-      document.body.append(main);if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      const near=new IntersectionObserver(seen=>{for(const e of seen)if(e.isIntersecting){near.unobserve(e.target);e.target.prepend(picture(cards[e.target.id]))}},{rootMargin:'600px'});
+      for(const f of document.querySelectorAll('figure')){if(!cards[f.id])continue;if(!quiz)near.observe(f);else if(f.hasAttribute('data-recall'))f.prepend(picture(cards[f.id]));else f.remove()}
+      if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView();
     })();
     """#
 }
