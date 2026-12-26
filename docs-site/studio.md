@@ -476,7 +476,11 @@ PowerPoint, Keynote or Google Slides: one slide per card, with its picture and
 words. The slides run in rows from the top of the canvas, left to right, and
 each card's own cards come right after it, so moving cards changes the order.
 Cards hidden under another are in their place as hidden slides, which are
-passed over when you present.
+passed over when you present. A slide of a site fills its slide as it is.
+
+A 16:9 slide from one of your sites is a card with nothing around it. Choose it
+to see the deck it is from, under the card. Drag it to move it, chosen or not;
+click it once more to use what is on the slide, such as a button.
 
 For a tidy outline in one frame, use a mind map: draw a region
 (**R**), then right-click it and choose **Layout ▸ Mind Map**. While you write

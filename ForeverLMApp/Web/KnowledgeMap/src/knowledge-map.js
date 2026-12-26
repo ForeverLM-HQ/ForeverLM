@@ -175,6 +175,8 @@
       // Figures played in place (`node.live`): where each figure card's
       // picture was drawn this frame, on screen; the live views open, by
       // ref; and each figure's width on its page (`setLiveWidths`).
+      // A chosen slide pressed again takes the pointer (`playing`).
+      playing: null, playTimer: null,
       liveSpots: new Map(), live: new Map(), liveWidths: new Map(),
       // Series stacks: the ones the learner fanned out, the layout worked out
       // for the current placements, and the fold pills drawn this frame.
@@ -1189,6 +1191,7 @@
       drawPendingIdeas(L, W, H)
       drawCarriedCopy(L, W, H)
       drawReviewRing(now)
+      drawSlideDecks()
       drawHandles()
       drawConnectHandle()
 
@@ -1243,7 +1246,9 @@
     // the card leaves the screen or shrinks. Only the chosen card's frame
     // takes the pointer (to press a figure's buttons or drag its slider);
     // the others let the plane be panned and their cards picked through
-    // them. Inside, the page reports the figure's height (`foreverlmLive`)
+    // them. A slide fills its card, so chosen it is still carried by a drag:
+    // a click on it once it is chosen (`state.playing`) hands it the pointer.
+    // Inside, the page reports the figure's height (`foreverlmLive`)
     // so the frame shows all of it.
     const LIVE_MAX = 3
     // How wide a picture must be drawn, in screen points, before it plays
@@ -1258,6 +1263,7 @@
     function positionLive() {
       const W = viewW(), H = viewH()
       const picked = state.selection.size === 1 ? [...state.selection][0] : null
+      if (state.playing !== picked) state.playing = null
       const off = !!(state.view || state.lens || state.review || state.lifting)
       const want = []
       if (!off) {
@@ -1313,7 +1319,7 @@
         v.wrap.style.width = r.w + 'px'
         v.wrap.style.height = r.h + 'px'
         v.wrap.style.borderRadius = r.r + 'px'
-        v.wrap.style.pointerEvents = ref === picked && !carrying ? 'auto' : 'none'
+        v.wrap.style.pointerEvents = ref === picked && !carrying && (!node.slide || state.playing === ref) ? 'auto' : 'none'
         v.frame.style.width = pageW + 'px'
         v.frame.style.height = pageH + 'px'
         v.frame.style.transform = 'translate(' + dx + 'px,' + dy + 'px) scale(' + k + ')'
@@ -1371,7 +1377,9 @@
       if (rc) {
         const [w, h] = sizeOf(rc.node)
         const [x, y] = toScreen(rc.p[0], rc.p[1])
-        box(x, y, w * state.scale, h * state.scale, 'card', rc.node.ref)
+        // A slide plays to its very edge: its handles stand on the ring around it.
+        const out = rc.node.slide ? 4 : 0
+        box(x - out, y - out, w * state.scale + out * 2, h * state.scale + out * 2, 'card', rc.node.ref)
       }
       const r = state.selectedRegion && state.regions[state.selectedRegion]
       if (r && !r.collapsed && !r.locked && !state.lens && !state.review && !state.exporting && foldK() < 0.5 && tileK(r) < 1 && !hidden().regions.has(r.id)) {
@@ -1406,7 +1414,7 @@
     // picture) and the room for the words about it.
     function footOf(node, width) {
       let foot = 0
-      if (node.kind === 'clip' || node.kind === 'page' || node.kind === 'figure') foot = CLIP_FOOT + (node.caption ? CAPTION_ROOM : 0)
+      if (node.kind === 'clip' || node.kind === 'page' || (node.kind === 'figure' && !node.slide)) foot = CLIP_FOOT + (node.caption ? CAPTION_ROOM : 0)
       else if (isPageFace(node)) foot = PAGE_FOOT
       return foot + (isFoldedCard(node) ? 0 : annotationHeight(annotationOf(node), width == null ? cardW(node) : width))
     }
@@ -1421,7 +1429,7 @@
       const p = state.placements[h.id]
       const [w0, h0] = [cardW(node), cardH(node)]
       const aspect = node.kind === 'clip' || node.kind === 'page' || node.kind === 'picture' || node.kind === 'figure' || isPageFace(node)
-      state.drag = { kind: 'resizeCard', ref: h.id, dir: h.dir, px, py, x: p.x, y: p.y, w: w0, h: h0, was: Object.assign({}, p), aspect, ratio: aspect ? (h0 - footOf(node)) / w0 : 0, moved: false }
+      state.drag = { kind: 'resizeCard', ref: h.id, dir: h.dir, px, py, x: p.x, y: p.y, w: w0, h: h0, was: Object.assign({}, p), aspect, ratio: node.slide ? node.h / CARD_W : aspect ? (h0 - footOf(node)) / w0 : 0, moved: false }
     }
     // The resize under way, for the pointer at world offset (dx, dy).
     function resizeCardTo(d, dx, dy) {
@@ -2066,7 +2074,8 @@
 
     // A clip: the picture cut out of the page, whole (never cropped further),
     // on white like the page it came from, with its name and the learner's
-    // note in the foot. Small, it is only its picture.
+    // note in the foot. Small, it is only its picture. A site's slide
+    // (`node.slide`) is the slide and nothing else, edge to edge.
     function drawClip(node, L, W, H, allowShadow, ghost) {
       const c = state.colors
       const s = state.scale
@@ -2079,7 +2088,7 @@
       if (x + w < 0 || y + h < 0) return
       const base = ctx.globalAlpha
       const tc = ghost ? null : cardColor(node)
-      const isPicture = node.kind === 'picture'
+      const isPicture = node.kind === 'picture', isSlide = !!node.slide
       // The room for the learner's words sits at the card's foot; the clip is the rest.
       const annPx = ghost ? 0 : annotationH(node) * s
       const hb = h - annPx
@@ -2128,8 +2137,8 @@
       // The foot shows from the middle zoom in; below that the clip is its
       // picture. A picture has no foot at all: it is its picture, its name a
       // line under it when the card is close.
-      const foot = L >= 2 && !isPicture ? (CLIP_FOOT + (node.caption ? CAPTION_ROOM : 0)) * s : 0
-      const pad = Math.max(3, 8 * s)
+      const foot = L >= 2 && !isPicture && !isSlide ? (CLIP_FOOT + (node.caption ? CAPTION_ROOM : 0)) * s : 0
+      const pad = isSlide ? 0 : Math.max(3, 8 * s)
       const bx = x + pad, by = y + pad, bw = w - pad * 2, bh = hb - foot - pad * (foot ? 1 : 2)
       if (node.quote) {
         // A passage: the words the learner marked in the paper, on the
@@ -2158,7 +2167,12 @@
         // A figure that plays: its live view goes over this picture
         // (`positionLive`), unless the card is dimmed or carried.
         if (node.live && !ghost && alpha >= 0.99 && !lift) {
-          state.liveSpots.set(node.ref, { x: bx + (bw - iw) / 2, y: by + (bh - ih) / 2, w: iw, h: ih, r: Math.max(2, 6 * s) })
+          state.liveSpots.set(node.ref, { x: bx + (bw - iw) / 2, y: by + (bh - ih) / 2, w: iw, h: ih, r: isSlide ? radius : Math.max(2, 6 * s) })
+        }
+        // The slide covers the card's edge: it is drawn again over it.
+        if (isSlide) {
+          if (tc) { ctx.strokeStyle = withAlpha(tc, 0.7); ctx.lineWidth = 1.6 } else { ctx.strokeStyle = c.hairline; ctx.lineWidth = 1 }
+          roundRect(x, y, w, h, radius); ctx.stroke()
         }
       } else if (bw > 2 && bh > 2) {
         ctx.fillStyle = withAlpha(TYPE_TINTS[node.type] || TYPE_TINTS.clip, 0.08)
@@ -2207,6 +2221,19 @@
       }
       if (annPx > 0 && L >= 2) drawAnnotation(node, x, y + hb, w, annPx, isPicture ? c.text : '#1d1d1f')
       ctx.globalAlpha = base
+    }
+
+    // The deck a chosen slide is from, just under its card: the card says
+    // nothing of it, and nothing moves for it.
+    function drawSlideDecks() {
+      if (state.exporting || state.lens || state.review || level() < 1 || (state.drag && state.drag.moved)) return
+      for (const ref of state.selection) {
+        const node = state.byRef.get(ref), p = node && node.slide && node.sub && shown(node) && pos(node)
+        if (!p || stackOf(node) || isFoldedCard(node)) continue
+        const [w, h] = sizeOf(node), [x, y] = toScreen(p[0] + w / 2, p[1] + h)
+        ctx.font = '500 11.5px ' + state.font
+        pill(wrapLines(node.sub, ctx.font, Math.max(160, w * state.scale - 18), 1)[0] || '', x, y + 24, false)
+      }
     }
 
     // ---- What Sapience showed: the small marks
@@ -6540,6 +6567,7 @@
       if (e.ctrlKey && e.button === 0) return
       // The view at the press: a drag is measured on the plane from there, so a
       // scroll or a zoom while it goes on keeps what is carried under the pointer.
+      clearTimeout(state.playTimer)
       state.pressCamera = { ox: state.ox, oy: state.oy, scale: state.scale }
       if (state.editor) closeEditor(true)
       canvas.focus()
@@ -6640,6 +6668,7 @@
         // under an Idea can fold the Idea's evidence away.
         const before = new Map(state.nodes.filter(n => basePos(n)).map(n => [n.ref, pos(n)]))
         const st = stackOf(node)
+        const again = node.slide && !e.shiftKey && !e.metaKey && state.selection.size === 1 && state.selection.has(node.ref)
         if (st) setSelection(e.shiftKey ? [...state.selection, ...st.refs] : st.refs)
         else if (e.shiftKey) toggleSelection(node.ref)
         else if (!state.selection.has(node.ref)) setSelection([node.ref])
@@ -6650,7 +6679,7 @@
         // once the pointer moves the carried cards follow it and the rest
         // make room as they would on a drop.
         state.drag = {
-          kind: 'cards', px, py, moved: false, ideaTarget: null, base: stackLayout(), preview: null, carrying: null,
+          kind: 'cards', px, py, moved: false, again: again ? node.ref : null, ideaTarget: null, base: stackLayout(), preview: null, carrying: null,
           guides: [], overRegion: null, snapOff: false,
           // A card in a locked region is not carried: the press only selects.
           locked: moving.some(n => lockedRegionOf(n.ref)),
@@ -6941,6 +6970,9 @@
           else delete state.placements[st.ref]
         }
         host.post('linkEvidence', { idea: d.ideaTarget, refs: d.starts.map(st => st.ref) })
+      } else if (d.kind === 'cards' && !d.moved && d.again) {
+        // Once it is not the first press of a double-click, which opens the site.
+        state.playTimer = setTimeout(() => { state.playing = d.again; redraw() }, 350)
       } else if (d.kind === 'cards' && !d.moved && d.cmdClick) {
         // ⌘-click: a popup card beside the card, told where it is on screen.
         const node = state.byRef.get(d.cmdClick), p = node && pos(node)
@@ -7076,6 +7108,7 @@
     })
 
     canvas.addEventListener('dblclick', (e) => {
+      clearTimeout(state.playTimer)
       const [px, py] = localPoint(e)
       if (state.tool !== 'select' || state.spaceHeld || state.review) return
       // A double-click on a ghost keeps it where it is drawn; the presses of

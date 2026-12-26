@@ -133,7 +133,8 @@ extension StudioViewModel {
                             question: figure.question,
                             // Called due only once graded: a figure never
                             // reviewed is due everywhere, which says nothing.
-                            isDue: figure.recalls && site.state.entries[figure.key] != nil && site.state.isDue(figure, at: now)
+                            isDue: figure.recalls && site.state.entries[figure.key] != nil && site.state.isDue(figure, at: now),
+                            recalls: figure.recalls
                         ))
                     }
                 }

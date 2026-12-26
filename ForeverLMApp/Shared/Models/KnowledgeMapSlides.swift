@@ -32,6 +32,9 @@ struct KnowledgeMapSlide: Equatable, Sendable {
     var source: String?
     var picture: Picture?
     var isHidden = false
+    /// The picture is a slide already, its own title in it: it fills this one,
+    /// and the title is kept off the slide, for the outline and VoiceOver.
+    var isWhole = false
 }
 
 enum KnowledgeMapSlides {
@@ -134,9 +137,11 @@ enum KnowledgeMapSlides {
                 body += (words ?? "").split(whereSeparator: \.isNewline)
                     .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
             }
+            // A slide of a site stays the slide it is; its deck's name is not added.
+            let isWhole = node.slide == true && pictures[place.ref] != nil
             return KnowledgeMapSlide(
-                ref: place.ref, title: entry.title, body: body, source: entry.detail,
-                picture: pictures[place.ref], isHidden: place.isHidden
+                ref: place.ref, title: entry.title, body: body, source: isWhole ? nil : entry.detail,
+                picture: pictures[place.ref], isHidden: place.isHidden, isWhole: isWhole
             )
         }
     }
@@ -218,6 +223,8 @@ enum KnowledgeMapSlides {
     /// In English Metric Units, 914,400 to an inch: 13.33 × 7.5 inches.
     private static let width = 12_192_000, height = 6_858_000
     private static let margin = 609_600
+    /// Just above the slide, out of view.
+    private static let offSlideBox = Box(x: margin, y: -1_219_200, w: width - margin * 2, h: 1_066_800)
     private static let titleBox = Box(x: margin, y: 381_000, w: width - margin * 2, h: 1_066_800)
     private static let sourceBox = Box(x: margin, y: 6_286_500, w: width - margin * 2, h: 342_900)
     private static let content = Box(x: margin, y: 1_600_200, w: width - margin * 2, h: 4_572_000)
@@ -258,10 +265,11 @@ enum KnowledgeMapSlides {
     }
 
     private static func xml(for slide: KnowledgeMapSlide, layout: Layout) -> String {
-        var shapes = shape(2, "Title", placeholder: "type=\"title\"", text: [slide.title])
+        var shapes = shape(2, "Title", placeholder: "type=\"title\"", box: slide.isWhole ? offSlideBox : nil, text: [slide.title])
         if !slide.body.isEmpty { shapes += shape(3, "Words", placeholder: "type=\"body\" idx=\"1\"", text: slide.body) }
         if let picture = slide.picture {
-            let room = layout == .pictureAndWords ? Box(x: content.x, y: content.y, w: 7_162_800, h: content.h) : content
+            let room = layout == .pictureAndWords ? Box(x: content.x, y: content.y, w: 7_162_800, h: content.h)
+                : slide.isWhole ? Box(x: 0, y: 0, w: width, h: height) : content
             let scale = min(Double(room.w) / max(picture.width, 1), Double(room.h) / max(picture.height, 1))
             let w = max(Int(picture.width * scale), 1), h = max(Int(picture.height * scale), 1)
             shapes += """

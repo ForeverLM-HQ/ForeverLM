@@ -41,4 +41,20 @@ struct KnowledgeMapSlidesTests {
             #expect(XMLParser(data: part.data).parse(), "\(part.name)")
         }
     }
+
+    @Test("A site's slide fills its slide, with its title off it and no deck name")
+    func wholeSlide() throws {
+        let ref = "figure:s/index.html#why"
+        var layout = KnowledgeMapLayout()
+        layout.place(ref, x: 0, y: 0, at: 1)
+        let node = KnowledgeMapNode(ref: ref, kind: "figure", type: "figure", title: "Why age?", sub: "Norn · Slides", detail: [], shore: "", slide: true)
+        let slides = KnowledgeMapSlides.slides(
+            layout: layout, nodes: [ref: node], cardSize: { _ in (240, 135) },
+            pictures: [ref: .init(data: Data([1]), format: "jpeg", width: 1600, height: 900)]
+        )
+        let xml = try #require(KnowledgeMapSlides.package(slides, title: "Norn").first { $0.name == "ppt/slides/slide1.xml" }.map { String(decoding: $0.data, as: UTF8.self) })
+        #expect(xml.contains("<a:off x=\"0\" y=\"0\"/><a:ext cx=\"12192000\" cy=\"6858000\"/>"))
+        #expect(xml.contains("Why age?") && xml.contains("y=\"-1219200\""))
+        #expect(!xml.contains("Norn · Slides"))
+    }
 }

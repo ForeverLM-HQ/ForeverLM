@@ -867,7 +867,8 @@ final class KnowledgeMapModel {
             return KnowledgeMap.pictureHeight(aspect: pictureAspects[ref].flatMap { $0 > 0 ? $0 : nil })
         }
         if ref.hasPrefix("figure:") {
-            return KnowledgeMap.clipHeight(aspect: figureAspects[ref].flatMap { $0 > 0 ? $0 : nil })
+            let aspect = figureAspects[ref].flatMap { $0 > 0 ? $0 : nil }
+            return KnowledgeMap.figureHeight(aspect: aspect, isSlide: figureCards[ref]?.isSlide(aspect: aspect) ?? false)
         }
         if let item = KnowledgeMap.ItemRef(ref), item.kind == .source,
            layout.placements[ref]?.page != nil, let face = pageFaces[item.id], face.pageCount > 0 {
