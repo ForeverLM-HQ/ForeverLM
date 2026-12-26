@@ -99,15 +99,16 @@ final class ArtifactPreviewStore {
     // MARK: Keys
 
     /// One key per record revision: a republished site or a re-saved
-    /// animation gets a fresh picture; an untouched one keeps its JPEG.
+    /// animation gets a fresh picture; an untouched one keeps its JPEG. v1
+    /// pictures may be of the notice that a site's files are not here yet.
     nonisolated static func cacheKey(id: String, updatedAt: Date) -> String {
-        "artifact-preview:v1:\(id):\(Int(updatedAt.timeIntervalSince1970))"
+        "artifact-preview:v2:\(id):\(Int(updatedAt.timeIntervalSince1970))"
     }
 
     /// Where a record's newest picture is kept whatever its revision, for
     /// the card to show while a newer one is made.
     nonisolated static func earlierKey(id: String) -> String {
-        "artifact-preview:latest:v1:\(id)"
+        "artifact-preview:latest:v2:\(id)"
     }
 
     // MARK: Pictures
@@ -210,6 +211,15 @@ final class ArtifactPreviewStore {
         queued.remove(key)
     }
 
+    /// Whether a request is for a library site whose files have not reached
+    /// this Mac. Its page would only say so, in one line at the top of white,
+    /// and that picture would be kept after the files came.
+    nonisolated static func awaitsFiles(_ request: Request) -> Bool {
+        guard case .page(let url, _) = request, url.scheme == LinkedPage.localSiteScheme else { return false }
+        let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        return LocalSiteSchemeHandler.fileURL(for: url, contentRoot: root) == nil
+    }
+
     private func drain() {
         while running < maximumConcurrent, !queue.isEmpty {
             let job = queue.removeFirst()
@@ -227,8 +237,10 @@ final class ArtifactPreviewStore {
                         self.diskCache.store(image, for: earlierKey)
                     }
                 } else {
-                    // The earlier picture, if one is showing, stays.
-                    self.failed.insert(job.key)
+                    // The earlier picture, if one is showing, stays. A site
+                    // still on its way through iCloud is asked for again
+                    // when its card next comes on screen.
+                    if !Self.awaitsFiles(job.request) { self.failed.insert(job.key) }
                 }
                 self.drain()
             }
@@ -364,6 +376,7 @@ final class ArtifactPagePhotographer {
         case .file(let path):
             return await Task.detached(priority: .utility) { NSImage(contentsOfFile: path) }.value
         case .page(let url, let kind):
+            guard !ArtifactPreviewStore.awaitsFiles(request) else { return nil }
             return await photograph(url: url, kind: kind)
         }
     }

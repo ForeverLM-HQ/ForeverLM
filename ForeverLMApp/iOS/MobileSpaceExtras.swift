@@ -546,8 +546,8 @@ struct MobileConceptReviewView: View {
     @State private var pass: Pass?
     /// A new one draws the pager afresh, so it opens at the card asked for.
     @State private var levelID = UUID()
-    /// The web of the card on screen, as an outline.
-    @State private var showsOutline = false
+    /// The web of the card on screen, as a map.
+    @State private var showsMap = false
     /// The sheet to circle on, over the card it was opened from.
     @State private var circling: Circling?
     /// Each card's own background, once its page is drawn (`MobileAnimationPageWebView.onPageColor`).
@@ -659,11 +659,11 @@ struct MobileConceptReviewView: View {
             MobileConceptCircleScreen(card: circling.card, purpose: circling.purpose)
                 .environment(spaceStore)
         }
-        .sheet(isPresented: $showsOutline) {
+        .sheet(isPresented: $showsMap) {
             if let card = shownCard, let root = web.home(of: card.id).flatMap({ web.root(of: $0.id) }) {
-                MobileConceptWebOutline(web: web, root: root, current: web.home(of: card.id)?.id, titles: cardTitles) { set in
-                    showsOutline = false
-                    if let first = set.cardIDs.first { enter(set, at: first, trail: []) }
+                MobileConceptWebMap(web: web, root: root, openCard: card.id) { cardID in
+                    showsMap = false
+                    if let set = web.home(of: cardID) { enter(set, at: cardID, trail: []) }
                 }
             }
         }
@@ -865,7 +865,7 @@ struct MobileConceptReviewView: View {
         return GeometryReader { proxy in
             VStack(spacing: 0) {
                 MobileConceptWebRows(strips: strips, maxHeight: proxy.size.height * ConceptWebRowMetrics.share,
-                                     showWeb: isWeb ? { showsOutline = true } : nil) { cardID, strip in
+                                     showWeb: isWeb ? { showsMap = true } : nil) { cardID, strip in
                     enter(strip.set, at: cardID, trail: strip.openers)
                 }
                 pager(isUnderRows: !strips.isEmpty)
@@ -1192,11 +1192,11 @@ struct MobileConceptWebRows: View {
     }
 }
 
-/// One card's page as a small picture; its number in its row until the picture is ready.
+/// One card's page as a small picture; its number, in a row that has them, until the picture is ready.
 private struct MobileConceptThumbnail: View {
     let cardID: String
     let revision: String?
-    let number: Int
+    var number: Int?
     private let thumbnails = MobileConceptThumbnails.shared
 
     var body: some View {
@@ -1207,73 +1207,48 @@ private struct MobileConceptThumbnail: View {
                     Image(uiImage: image)
                         .resizable()
                         .scaledToFill()
-                } else {
+                } else if let number {
                     Text("\(number)")
                         .font(.caption2.weight(.medium))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
                 }
             }
-            .onAppear { thumbnails.request(cardID: cardID, revision: revision, number: number) }
-            .onChange(of: key) { _, _ in thumbnails.request(cardID: cardID, revision: revision, number: number) }
+            .onAppear { thumbnails.request(cardID: cardID, revision: revision, number: number ?? 0) }
+            .onChange(of: key) { _, _ in thumbnails.request(cardID: cardID, revision: revision, number: number ?? 0) }
             .onDisappear { thumbnails.withdraw(key) }
     }
 }
 
-/// A whole web from its top set down, one row a set, each under the card it opens from: the way
-/// around a web of hundreds of cards. A tap goes through that set.
-struct MobileConceptWebOutline: View {
+/// A whole web as a map (`ConceptCardMap`): every card a small picture, each set in a box under
+/// the card it opens from.
+struct MobileConceptWebMap: View {
     let web: ConceptWeb
     let root: ConceptSet
-    /// The set on screen.
-    let current: String?
-    /// Every card's title, by its id in lower case.
-    let titles: [String: String]
-    let open: (ConceptSet) -> Void
+    /// The card on screen.
+    let openCard: String?
+    let open: (String) -> Void
+    @Environment(MobileSpaceStore.self) private var spaceStore
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
+        let pages = Dictionary(spaceStore.pages.lazy.filter(MobileSpaceListing.isConceptCard).map { ($0.id.lowercased(), $0) },
+                               uniquingKeysWith: { first, _ in first })
         NavigationStack {
-            List(web.outline(of: root.id)) { row in
-                Button { open(row.set) } label: {
-                    HStack(spacing: 8) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(row.set.name)
-                                .font(row.level == 0 ? .body.weight(.semibold) : .body)
-                                .lineLimit(2)
-                            Text(detail(of: row))
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
-                                .lineLimit(2)
-                        }
-                        Spacer(minLength: 0)
-                        if row.set.id == current {
-                            Image(systemName: "checkmark")
-                                .foregroundStyle(.tint)
-                                .accessibilityLabel("On screen")
-                        }
-                    }
-                    // Past a few levels the indent would leave no room for the names.
-                    .padding(.leading, CGFloat(min(row.level, 6)) * 16)
-                    .contentShape(Rectangle())
+            ConceptCardMap(cards: web.map(of: root.id), openCard: openCard, titles: pages.mapValues(MobileSpacePageTitle.display),
+                           open: open,
+                           picture: { id in
+                               MobileConceptThumbnail(cardID: pages[id.lowercased()]?.id ?? id, revision: pages[id.lowercased()]?.bodyRevision)
+                           },
+                           rowMenu: { _ in EmptyView() })
+                .navigationTitle(root.name)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
                 }
-                .buttonStyle(.plain)
-                .accessibilityValue(row.level == 0 ? "" : "Level \(row.level + 1)")
-            }
-            .navigationTitle(root.name)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Done") { dismiss() } }
-            }
         }
-        .presentationDetents([.medium, .large])
-        .accessibilityIdentifier("concepts.web.outlineSheet")
-    }
-
-    private func detail(of row: ConceptWeb.Row) -> String {
-        let count = row.set.cardIDs.count == 1 ? "1 card" : "\(row.set.cardIDs.count) cards"
-        guard let from = row.from, let title = titles[from.lowercased()] else { return count }
-        return "\(count), under \u{201C}\(title)\u{201D}"
+        .presentationDetents([.large])
+        .accessibilityIdentifier("concepts.web.mapSheet")
     }
 }
 

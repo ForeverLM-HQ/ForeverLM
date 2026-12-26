@@ -581,6 +581,25 @@ enum ConceptSets {
 
 // MARK: - Webs: sets that open from cards
 
+/// A card of a map, with the rows of cards that open under it.
+struct ConceptMapCard: Equatable, Identifiable, Sendable {
+    let id: String
+    var rows: [ConceptMapRow] = []
+}
+
+/// A row of cards under a card of a map.
+struct ConceptMapRow: Equatable, Identifiable, Sendable {
+    let id: String
+    let name: String
+    /// What a click on its name opens.
+    let firstCardID: String
+    /// Empty for a row already drawn under another card.
+    let cards: [ConceptMapCard]
+
+    /// How many cards it holds, with everything under them.
+    var cardCount: Int { cards.reduce(cards.count) { $0 + $1.rows.reduce(0) { $0 + $1.cardCount } } }
+}
+
 /// The sets as a web: which stand at the top, and which open from a card,
 /// under it, as deep as they go. It is worked out from the sets each time and
 /// never stored, so it can not disagree with them.
@@ -768,6 +787,26 @@ struct ConceptWeb: Sendable {
             waiting.append(contentsOf: below.reversed())
         }
         return rows
+    }
+
+    /// A set's cards as the map draws them (`ConceptCardMap`): each with the sets that open under
+    /// it, and those sets' cards with theirs. A set that opens under several cards has its cards
+    /// under the first; under the others only its name stands.
+    func map(of setID: String) -> [ConceptMapCard] {
+        guard let start = set(setID) else { return [] }
+        var shown: Set<String> = [start.id]
+        func cards(of set: ConceptSet) -> [ConceptMapCard] {
+            set.cardIDs.map { id in
+                ConceptMapCard(id: id, rows: opened(from: id).map { below in
+                    let isFirst = shown.insert(below.id).inserted
+                    return ConceptMapRow(
+                        id: below.id, name: below.name, firstCardID: below.cardIDs.first ?? id,
+                        cards: isFirst ? cards(of: below) : []
+                    )
+                })
+            }
+        }
+        return cards(of: start)
     }
 
     /// How many cards are in the sets under a set, each counted once.

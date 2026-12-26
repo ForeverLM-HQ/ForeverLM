@@ -17,7 +17,7 @@ import SwiftUI
 //   `lab`, the sample space.
 // - `-foreverlm-uitest-space-web <what>` adds two sets of concept cards, one with sets opening under its
 //   cards, and shows `list` (Concepts), `card` (the top set's first card), `middle` (a set under it),
-//   `deeper` (five sets down) or `outline` (the whole web).
+//   `deeper` (five sets down) or `map` (the whole web).
 // - `-foreverlm-uitest-space-sheet move-to-page` opens Move to Page… for the open page.
 enum MobileSpaceHarness {
     static let launchArgument = "-foreverlm-uitest-space"
@@ -106,10 +106,9 @@ struct MobileSpaceHarnessView: View {
             MobileConceptReviewView(review: review(of: MobileSpaceHarnessLibrary.webMiddle, in: library.store))
         case "deeper":
             MobileConceptReviewView(review: review(of: MobileSpaceHarnessLibrary.webDeepest, in: library.store))
-        case "outline":
+        case "map":
             if let root = sets.first(where: { $0.id == MobileSpaceHarnessLibrary.webTop }) {
-                MobileConceptWebOutline(web: web, root: root, current: MobileSpaceHarnessLibrary.webDeepest,
-                                        titles: Dictionary(uniqueKeysWithValues: library.store.pages.map { ($0.id.lowercased(), $0.title) })) { _ in }
+                MobileConceptWebMap(web: web, root: root, openCard: web.set(MobileSpaceHarnessLibrary.webMiddle)?.cardIDs.first) { _ in }
             }
         default:
             space

@@ -476,6 +476,7 @@ targets:
       # writing call and loop script (`ConceptBranchWriting`), and the phone's
       # strip, drawing and circling screen.
       - Shared/Models/ConceptLinks.swift
+      - Shared/Views/ConceptCardMap.swift
       - Shared/Views/ConceptWebRows.swift
       - Shared/Models/ConceptBranchWriting.swift
       - iOS/MobileConceptBranching.swift

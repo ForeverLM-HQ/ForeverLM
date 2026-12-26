@@ -72,4 +72,40 @@ struct ConceptWebRowsTests {
             .write(to: URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent(name))
         window.close()
     }
+
+    @Test("Pictures of the map, where a folder is named for them", arguments: [NSAppearance.Name.aqua, .darkAqua])
+    func drawsTheMap(appearance: NSAppearance.Name) async throws {
+        guard let folder = ProcessInfo.processInfo.environment["FOREVERLM_PICTURES"], !folder.isEmpty else { return }
+        let web = ConceptWeb([
+            ConceptSet(id: "t", name: "How cells make voltage", cardIDs: ["t1", "t2", "t3", "t4", "t5"], position: 1),
+            ConceptSet(id: "u", name: "How do we know channels are real, and what do they do?", cardIDs: ["u1", "u2"], position: 2, opensFrom: ["t1"]),
+            ConceptSet(id: "v", name: "Is there another explanation?", cardIDs: ["v1"], position: 3, opensFrom: ["t1"]),
+            ConceptSet(id: "w", name: "How one channel is measured", cardIDs: ["w1", "w2", "w3"], position: 4, opensFrom: ["u1"]),
+            ConceptSet(id: "x", name: "Can you write in a new pattern?", cardIDs: ["x1", "x2"], position: 5, opensFrom: ["t3"]),
+            ConceptSet(id: "y", name: "Why does the change last?", cardIDs: ["y1"], position: 6, opensFrom: ["t4", "x2"]),
+        ])
+        let titles = [
+            "t1": "Where a cell\u{2019}s resting voltage comes from", "t2": "Voltage and cell division", "t3": "A scrambled face repairs itself",
+            "t4": "How a planarian ends up with two heads", "t5": "Reading a tumour\u{2019}s voltage",
+            "u1": "One channel opening and closing", "u2": "What a channel lets through", "v1": "Voltage without channels",
+            "w1": "The patch pipette", "w2": "The current of a single channel", "w3": "What the steps in the trace mean",
+            "x1": "Writing a second head", "x2": "The new pattern stays", "y1": "A memory in the voltage",
+        ]
+        let map = ConceptCardMap(cards: web.map(of: "t"), openCard: "t2", titles: titles, open: { _ in }, picture: { id in
+            Color(hue: Double(abs(id.unicodeScalars.reduce(7) { $0 &* 31 &+ Int($1.value) }) % 100) / 100, saturation: 0.4, brightness: 0.7)
+        }, rowMenu: { _ in EmptyView() })
+        let size = CGSize(width: 1080, height: 680)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: appearance)
+        let view = NSHostingView(rootView: map.background(Color(nsColor: .windowBackgroundColor)))
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(600))
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try #require(bitmap.representation(using: .png, properties: [:]))
+            .write(to: URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("mac-map-\(appearance == .aqua ? "light" : "dark").png"))
+        window.close()
+    }
 }

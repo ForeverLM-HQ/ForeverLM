@@ -635,7 +635,7 @@ struct StudioChromeLineHeader<Header: View>: ViewModifier {
     @Environment(\.studioChromeLineReservation) private var chromeReservation
     @Environment(\.studioCenterTabStripVisible) private var tabStripVisible
     let isOpaque: Bool
-    /// The row is the pane's name alone, which a visible tab already shows.
+    /// The row is empty, or the pane's name alone, which a visible tab already shows.
     var yieldsToTab = false
     let header: Header
 
