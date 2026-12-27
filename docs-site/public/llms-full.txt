@@ -6991,6 +6991,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.4.5 (build 384) — 2026-12-27
+
+**Highlights:**
+- **Slides on the Canvas no longer have their title and deck name under them.**
+
+- **Slides on the Canvas are just the slides, now for every deck.** A slide that fills its page still had a line under it with a dot, its title and its deck. Slides already on a canvas lose it too.
+
 ## 1.4.4 (build 383) — 2026-12-26
 
 **Highlights:**
