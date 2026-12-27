@@ -161,5 +161,11 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--map-bg
 /* Figures played in place over their pictures (`positionLive`). */
 .km-live-layer { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; pointer-events: none; }
 .km-live { position: absolute; left: 0; top: 0; overflow: hidden; background: #fff; opacity: 0; transition: opacity 0.18s ease; transform-origin: 0 0; }
-.km-live.ready { opacity: 1; }
+.km-live.ready, .km-live.covered { opacity: 1; }
+.km-live.covered { transition: none; }
+.km-live.leaving { opacity: 0.999; transition: opacity 0.18s ease; }
+.km-live.leaving.left { opacity: 0; }
+/* Not quite opaque, so the page under it is painted while it is covered. */
+.km-live-cover { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0.999; transition: opacity 0.18s ease; pointer-events: none; }
+.km-live.ready .km-live-cover { opacity: 0; }
 .km-live iframe { position: absolute; left: 0; top: 0; border: 0; background: #fff; transform-origin: 0 0; }

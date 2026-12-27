@@ -77,6 +77,7 @@ extension StudioViewModel {
             // figure's shape learned from its photograph.
             "\(knowledgeMapFigureSites.map { "\($0.id)\(Int($0.updatedAt.timeIntervalSince1970))" }.joined().hashValue)",
             "\(siteRecallGeneration)",
+            "\(siteFilesGeneration)",
             "\(knowledgeMap.figureShapesRevision)",
         ].joined(separator: "|")
     }
@@ -97,10 +98,13 @@ extension StudioViewModel {
     /// id) as cards, each site's pages read off the main actor, the start
     /// page first. An animation that marks none is one card, its start page
     /// whole (`KnowledgeMap.wholePageFigureID`). The sites are read again
-    /// only when one was added, written or graded since.
+    /// only when one was added, written or graded since. A site with a figure
+    /// on `map` has each page's content read too (`contentStamp`).
     private func knowledgeMapFigureCards(for map: KnowledgeMapModel) async -> [KnowledgeMapFigureCard] {
         let sites = knowledgeMapFigureSites
-        let stamp = sites.map { "\($0.id):\(Int($0.updatedAt.timeIntervalSince1970))" }.joined(separator: ",") + "|\(siteRecallGeneration)"
+        let placedSites = Set(map.layout.placements.keys.compactMap { KnowledgeMap.ItemRef($0)?.figureParts?.artifactID })
+        let stamp = sites.map { "\($0.id):\(Int($0.updatedAt.timeIntervalSince1970))" }.joined(separator: ",")
+            + "|\(siteRecallGeneration)|\(siteFilesGeneration)|" + placedSites.sorted().joined(separator: ",")
         if let library = map.figureLibrary, library.stamp == stamp { return library.cards }
         let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
         let now = Date()
@@ -121,6 +125,8 @@ extension StudioViewModel {
                    FileManager.default.fileExists(atPath: site.folder.appendingPathComponent(SiteFilePath.entryFile).path) {
                     marked = [(SiteFilePath.entryFile, [SiteRecallFigure(page: SiteFilePath.entryFile, id: KnowledgeMap.wholePageFigureID, question: title, recalls: false)])]
                 }
+                let contents = placedSites.contains(site.record.id)
+                    ? SiteRecallFigures.contentStamps(inSite: site.folder, pages: marked.map(\.page)) : [:]
                 for (page, figures) in marked {
                     for figure in figures {
                         cards.append(KnowledgeMapFigureCard(
@@ -134,7 +140,8 @@ extension StudioViewModel {
                             // Called due only once graded: a figure never
                             // reviewed is due everywhere, which says nothing.
                             isDue: figure.recalls && site.state.entries[figure.key] != nil && site.state.isDue(figure, at: now),
-                            recalls: figure.recalls
+                            recalls: figure.recalls,
+                            contentStamp: contents[page]
                         ))
                     }
                 }

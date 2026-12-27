@@ -449,6 +449,16 @@ class StudioViewModel {
         }
     }
 
+    func startObservingSiteFileChanges() {
+        siteFilesChangeTask?.cancel()
+        siteFilesChangeTask = Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: .localSiteFilesDidChange) {
+                guard !Task.isCancelled else { return }
+                self?.siteFilesGeneration += 1
+            }
+        }
+    }
+
     /// Raw stored path strings for every source, for off-main path resolution.
     /// `StudioArticle` is not Sendable; these strings are.
     private func resolvedPathWarmupSnapshot() -> [String] {
@@ -1082,6 +1092,12 @@ class StudioViewModel {
     @ObservationIgnored var awaitedArtifactID: String?
     /// Bumped when a site figure is graded, so Memory's Review recounts.
     var siteRecallGeneration = 0
+    /// Bumped when a site's files on this Mac were replaced
+    /// (`localSiteFilesDidChange`), so a canvas showing its slides draws the
+    /// new ones: the record's date is in whole seconds there, and can arrive
+    /// before the files do.
+    var siteFilesGeneration = 0
+    @ObservationIgnored private var siteFilesChangeTask: Task<Void, Never>?
     /// The pages being written, as the Planner's log last heard of them: a
     /// save tells the log at most once a minute (`saveArtifactMarkdown`).
     @ObservationIgnored var pageWritingMinutes = DayActivityMinuteGate()
@@ -2559,6 +2575,7 @@ class StudioViewModel {
         if observeCloudKitChanges {
             startObservingCloudKitRemoteChanges()
             startObservingResolvedPathCacheClears()
+            startObservingSiteFileChanges()
             startObservingICloudStorageFull()
             startObservingDerivedSourceWork()
             startObservingManagedAICreditsRestored()

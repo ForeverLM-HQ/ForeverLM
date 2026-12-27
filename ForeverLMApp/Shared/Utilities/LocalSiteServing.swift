@@ -333,12 +333,43 @@ enum LocalSiteServing {
     /// how tall the figure is now (`{foreverlmLive: {h}}`), again whenever it
     /// grows or shrinks, so the frame shows all of it. A whole page
     /// (`figure=@page`) is shown from its top, as photographed.
+    ///
+    /// It also says when the page can be seen (`{foreverlmLive: {ready}}`):
+    /// once its pictures are decoded, not only loaded. WebKit decodes a large
+    /// picture after the page has loaded, and again for each size it is drawn
+    /// at, and leaves its place blank meanwhile, so a slide's picture blinked
+    /// as the Canvas was zoomed (product owner, 2026-12-27). Every picture is
+    /// therefore drawn with its page (`decoding = 'sync'`), also one a script
+    /// adds later.
     static let canvasLiveScript = """
     (function () {
       if (window === window.top) return;
       var id = new URLSearchParams(location.search).get('\(figureQueryName)');
       if (!id) return;
       var root = document.documentElement;
+      function withPage(scope) {
+        Array.prototype.forEach.call(scope.querySelectorAll('img'), function (img) { img.decoding = 'sync'; });
+      }
+      withPage(document);
+      new MutationObserver(function (changes) {
+        changes.forEach(function (change) {
+          Array.prototype.forEach.call(change.addedNodes, function (node) {
+            if (node.nodeType !== 1) return;
+            if (node.tagName === 'IMG') node.decoding = 'sync'; else withPage(node);
+          });
+        });
+      }).observe(root, { childList: true, subtree: true });
+      function whenLoaded() {
+        var shown = Array.prototype.filter.call(document.images, function (img) { return img.currentSrc && img.getClientRects().length; });
+        var decoded = Promise.all(shown.map(function (img) { return img.decode().catch(function () {}); }));
+        var longEnough = new Promise(function (done) { setTimeout(done, 3000); });
+        Promise.race([decoded, longEnough]).then(function () {
+          requestAnimationFrame(function () { requestAnimationFrame(function () {
+            try { window.parent.postMessage({ foreverlmLive: { ready: true } }, '*'); } catch (e) {}
+          }); });
+        });
+      }
+      if (document.readyState === 'complete') whenLoaded(); else window.addEventListener('load', whenLoaded);
       function start() {
         if (!document.body) return;
         root.style.setProperty('overflow', 'hidden', 'important');
