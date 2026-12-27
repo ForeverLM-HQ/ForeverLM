@@ -46,6 +46,26 @@ struct KnowledgeMapSlidesTests {
         #expect(places.filter(\.isHidden).map(\.ref) == ["a1", "a11", "a2"])
     }
 
+    @Test("A box set down a little lower or to the side is still its slide's; one far below, or past another slide or region, is not")
+    func looseSlideBoxes() {
+        func levels(boxY: Double, x: Double = 0, between: Bool = false) -> [Int] {
+            var layout = KnowledgeMapLayout()
+            layout.place("a", x: 0, y: 0, at: 1)
+            layout.place("a1", x: x + 50, y: boxY + 60, at: 1)
+            layout.setRegion("box", .init(name: "Deeper", x: x, y: boxY, w: 2345, h: 276, color: "#1D9E75", at: 1))
+            if between { layout.setRegion("other", .init(name: "Methods", x: 0, y: 420, w: 720, h: 80, color: "#378ADD", at: 1)) }
+            return KnowledgeMapSlides.order(
+                layout: layout, isKnown: { _ in true }, isSlide: { _ in true },
+                cardSize: { ref in ref == "a" ? (720, 405) : (295, 166) }
+            ).map(\.level)
+        }
+        #expect(levels(boxY: 498) == [1, 2])
+        #expect(levels(boxY: 600, x: 120) == [1, 2])
+        #expect(levels(boxY: 700) == [1, 1])
+        #expect(levels(boxY: 498, x: 300) == [1, 1])
+        #expect(levels(boxY: 510, between: true) == [1, 1])
+    }
+
     @Test("The file marks a hidden slide as hidden, and holds the words escaped and the picture")
     func package() throws {
         let parts = KnowledgeMapSlides.package([
