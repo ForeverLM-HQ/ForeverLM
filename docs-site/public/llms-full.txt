@@ -7023,6 +7023,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.6.9 (build 396) — 2026-12-27
+
+**Highlights:**
+- **Slides folded under a slide are a clearer stack on the Canvas:** point at the bottom of the slide and click the arrow to open or fold them.
+
+- **Slides folded under a slide show as clearer sheets on the Canvas,** with a small number when there are several. Point at the bottom of the slide and the sheets slide out with an arrow; click there to open the row or fold it again.
+
 ## 1.6.8 (build 395) — 2026-12-27
 
 **Highlights:**
