@@ -15,7 +15,7 @@ extension StudioViewModel {
     /// Saves a clip as a mark on its source, the instant it is made, as a
     /// highlight is. A clip whose id is saved already (dropped a second time)
     /// is returned as it stands. `announce` says so in a toast, with the way
-    /// to the Canvas, whose Library holds it until it is placed.
+    /// to the Canvas, whose add box offers it until it is placed.
     @discardableResult
     func saveReaderClip(_ clip: StudioClipTransfer, announce: Bool) async -> SourceHighlight? {
         if let id = clip.highlightID {
@@ -36,7 +36,7 @@ extension StudioViewModel {
         knowledgeMapClipRevision &+= 1
         if announce {
             showToast(
-                "Clip saved · it waits under Add to canvas",
+                "Clip saved · press / on a canvas to add it",
                 action: StudioToastAction(title: "Open Canvas") { [weak self] window in
                     self?.openKnowledgeMap(in: window)
                 }

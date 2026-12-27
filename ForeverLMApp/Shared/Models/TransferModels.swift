@@ -29,7 +29,7 @@ extension UTType {
     /// part of a page, with the source and page it came from
     /// (`StudioClipTransfer`).
     static let studioClip = UTType(exportedAs: "com.foreverlm.studio-clip")
-    /// Custom UTType for a card dragged out of the Canvas's Library sidebar or
+    /// Custom UTType for a card dragged out of
     /// its add box: the refs of the cards, so the plane sets down exactly
     /// those (`KnowledgeMapCardTransfer`). It rides beside the card's own drag
     /// (a source's, a Doc's, a clip's), which a chat or an Idea still takes.
@@ -219,7 +219,7 @@ struct StudioNotebookTransfer: Codable, Transferable {
     }
 }
 
-/// The cards a Canvas Library or add-box row carries to the plane
+/// The cards a canvas's add-box row carries to the plane
 /// (`UTType.knowledgeMapCard`, own process only): item refs such as
 /// `source:<id>` or `idea:<id>`. A Canvas takes the ones its cards know.
 struct KnowledgeMapCardTransfer: Codable, Equatable {

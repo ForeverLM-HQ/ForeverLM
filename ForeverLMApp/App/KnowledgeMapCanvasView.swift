@@ -684,9 +684,6 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                     worldY: KnowledgeMapModel.proposalNumber(body["wy"]),
                     windowID: windowID
                 )
-            case "libraryToggled":
-                // L: the Library sidebar, shown or hidden on this Mac.
-                if role == .pane { model.showsLibrary.toggle() }
             case "detailsToggled":
                 // I: the details of what is selected.
                 if role == .pane, model.hasSelection { model.showsDetails.toggle() }
@@ -738,7 +735,7 @@ final class KnowledgeMapWebView: WKWebView {
         /// pictures, chats from a list, addresses and words pasted
         /// (`KnowledgeMapOutsideDrop`).
         var outside = KnowledgeMapOutsideDrop()
-        /// The cards a Library or add-box row carried (`KnowledgeMapCardTransfer`):
+        /// The cards an add-box row carried (`KnowledgeMapCardTransfer`):
         /// the only thing such a drag is taken for.
         var cardRefs: [String] = []
     }
@@ -802,7 +799,7 @@ final class KnowledgeMapWebView: WKWebView {
     override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
         guard ownsCurrentDrag, let onDrop else { return super.performDragOperation(sender) }
         let pasteboard = sender.draggingPasteboard
-        // A row of the Library or the add box carries the cards themselves, and
+        // A row of the add box carries the cards themselves, and
         // its kind's own drag besides, for a chat or an Idea to take: here the
         // cards are all it is.
         let cardRefs = (pasteboard.pasteboardItems ?? []).flatMap { item in
