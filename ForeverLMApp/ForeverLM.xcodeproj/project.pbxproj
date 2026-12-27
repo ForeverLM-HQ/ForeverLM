@@ -647,7 +647,7 @@
 		4349CEF6320ABB904A20BECC /* CardWordingGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01EF298CCFFDB389234DC28 /* CardWordingGateTests.swift */; };
 		437E4422EA74480E9BB9AE4F /* MCPNotebookAndCanvasToolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1530033DF98AA75EE97AC2E5 /* MCPNotebookAndCanvasToolTests.swift */; };
 		438F8F25B05DBA22EE12B270 /* ManagedModelSmokeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49DC1F1BD0BE2F4DC6B6395E /* ManagedModelSmokeTests.swift */; };
-		43AB8401128341F7F0094099 /* KnowledgeMapLibrarySidebar.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01686DDA481E33F0D3C4F62 /* KnowledgeMapLibrarySidebar.swift */; };
+		43AB8401128341F7F0094099 /* KnowledgeMapCardRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = E01686DDA481E33F0D3C4F62 /* KnowledgeMapCardRows.swift */; };
 		43B1C8B8553703557B2A5FF9 /* MCPTools+SourceEdits.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7BE63333ECF50CEC750FF8E /* MCPTools+SourceEdits.swift */; };
 		43C13FB07CE72206F77EC148 /* StudioViewModel+ZoomLocalTranscripts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 863C8688D1D0605A7DE7B04E /* StudioViewModel+ZoomLocalTranscripts.swift */; };
 		43C7AF8CBFF7FE3965FC9883 /* MobileAudioReviewViewModel+TextToSpeech.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1DF337232DDB2B82DDF32F2E /* MobileAudioReviewViewModel+TextToSpeech.swift */; };
@@ -4511,7 +4511,7 @@
 		DF8B62DCF4287C080BECA4B6 /* ArticleSpeechService+TextToSpeech.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ArticleSpeechService+TextToSpeech.swift"; sourceTree = "<group>"; };
 		DFA6A4C34D4D8CD49E125305 /* MobileNotebookTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileNotebookTests.swift; sourceTree = "<group>"; };
 		DFC46212650A34D730A756BB /* ReferenceLibraryImportService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReferenceLibraryImportService.swift; sourceTree = "<group>"; };
-		E01686DDA481E33F0D3C4F62 /* KnowledgeMapLibrarySidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapLibrarySidebar.swift; sourceTree = "<group>"; };
+		E01686DDA481E33F0D3C4F62 /* KnowledgeMapCardRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapCardRows.swift; sourceTree = "<group>"; };
 		E01EF298CCFFDB389234DC28 /* CardWordingGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardWordingGateTests.swift; sourceTree = "<group>"; };
 		E02C9F11BF19F1D50DA8A404 /* LearningBoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LearningBoutTests.swift; sourceTree = "<group>"; };
 		E02F752A122622FEA72037EA /* MemoryCardReviewEntryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryCardReviewEntryTests.swift; sourceTree = "<group>"; };
@@ -6446,7 +6446,7 @@
 				0E8BDBA447ACFAE41830A0D8 /* KnowledgeMapChatChips.swift */,
 				E43011892EB3227E60F7C55A /* KnowledgeMapClipInspector.swift */,
 				00AA059BAFEE91E1DFA9DF56 /* KnowledgeMapInspectorControls.swift */,
-				E01686DDA481E33F0D3C4F62 /* KnowledgeMapLibrarySidebar.swift */,
+				E01686DDA481E33F0D3C4F62 /* KnowledgeMapCardRows.swift */,
 				2D1C37CE40A1DBE5E1D05E37 /* KnowledgeMapOutsideDrop+Pasteboard.swift */,
 				86FEC7ACB79F1BDE177FC3BC /* KnowledgeMapPane.swift */,
 				AC8790C46EABF60CB08E5B4F /* KnowledgeMapPopupView.swift */,
@@ -9392,7 +9392,7 @@
 				A6DA4F80478EFD75AFE183B1 /* KnowledgeMapClipInspector.swift in Sources */,
 				DE7EBF6B6B1A0C630AFEDF80 /* KnowledgeMapFaces.swift in Sources */,
 				F7934367404487CCBAD99936 /* KnowledgeMapInspectorControls.swift in Sources */,
-				43AB8401128341F7F0094099 /* KnowledgeMapLibrarySidebar.swift in Sources */,
+				43AB8401128341F7F0094099 /* KnowledgeMapCardRows.swift in Sources */,
 				6E9425EDFFCD8F099511933C /* KnowledgeMapMarkdown.swift in Sources */,
 				5C9425EDFFCD8F09951193A1 /* KnowledgeMapSlides.swift in Sources */,
 				171A51C94302A8288FBE93CB /* KnowledgeMapModel+Faces.swift in Sources */,

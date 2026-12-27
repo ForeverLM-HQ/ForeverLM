@@ -10,12 +10,10 @@ import SwiftUI
 ///
 /// The plane is `KnowledgeMapCanvasView`. Around it, kept quiet
 /// (docs/knowledge-map-design.md, "A quiet canvas"): three tools (select,
-/// region, arrow), a find field that also adds, and the Library button above;
+/// region, arrow) and a find field that also adds above;
 /// zoom below, and the view switches that are on; the lens banner while a
-/// chat's lens shows; the Library, a sidebar on the trailing edge with what is
-/// not on the canvas yet (closed until asked for, and the plane narrows for
-/// it); and, over the plane's trailing edge, what is selected — its name or
-/// cards, Ask in Chat, Ask, and a ⋯ for the rest. Everything else is a key, the
+/// chat's lens shows; and, over the plane's trailing edge, what is selected —
+/// its name or cards, Ask in Chat, Ask, and a ⋯ for the rest. Everything else is a key, the
 /// canvas's menu (Show ▸), the View menu or a right-click. An empty map says
 /// what to do first. docs/knowledge-map-design.md, "Adding to the canvas".
 struct KnowledgeMapPane: View {
@@ -52,21 +50,11 @@ struct KnowledgeMapPane: View {
 
     private var map: KnowledgeMapModel { vm.knowledgeMap(in: windowState) }
 
-    /// The narrowest the plane is drawn beside its sidebars: room for its
-    /// tools, the find field and the Library button. Below it the sidebars
-    /// step aside (the Space's first, then the Library) rather than push the
-    /// pane wider than its frame: a canvas opened beside the home in a
-    /// 1,300-point window would otherwise draw its Space sidebar under the
-    /// home and cut the Library off at the window's edge.
+    /// The narrowest the plane is drawn beside the Space's sidebar: room for
+    /// its tools and the find field. Below it the sidebar steps aside rather
+    /// than push the pane wider than its frame: a canvas opened beside the
+    /// home in a 1,300-point window would otherwise draw it under the home.
     private static let minimumPlaneWidth: CGFloat = 440
-    private static let librarySidebarWidth: CGFloat = 300
-
-    /// The Library sits beside the plane while the learner has it open, and
-    /// steps aside for a review in place, or while the pane has no room for it.
-    private var showsLibrarySidebar: Bool {
-        map.showsLibrary && map.memory.review == nil
-            && (paneWidth <= 0 || paneWidth >= Self.minimumPlaneWidth + Self.librarySidebarWidth + 1)
-    }
 
     /// Nothing placed yet on a canvas with a library to place from.
     private var isBlankCanvas: Bool {
@@ -74,17 +62,16 @@ struct KnowledgeMapPane: View {
     }
 
     /// The sidebar shows unless the learner hid it or the pane is too narrow
-    /// for it beside the canvas (and the Library, when that shows).
+    /// for it beside the canvas.
     private var showsSpaceSidebar: Bool {
         !spaceSidebarHiddenByLearner && spaceSidebarFits
     }
 
-    /// Whether the pane has room for the sidebar beside the canvas (and the
-    /// Library, when that shows).
+    /// Whether the pane has room for the sidebar beside the canvas.
     private var spaceSidebarFits: Bool {
         guard windowState.allowsSpaceSidebar(inLeadingPane: paneIsLeading) else { return false }
         guard paneWidth > 0 else { return true }
-        let beside = SpaceSidebarMetrics.width + 1 + (showsLibrarySidebar ? Self.librarySidebarWidth + 1 : 0)
+        let beside = SpaceSidebarMetrics.width + 1
         return paneWidth >= SpaceSidebarMetrics.minimumPaneWidth && paneWidth - beside >= Self.minimumPlaneWidth
     }
 
@@ -99,7 +86,7 @@ struct KnowledgeMapPane: View {
         )
     }
 
-    /// The Space sidebar, the plane with what floats over it, and the Library.
+    /// The Space sidebar, and the plane with what floats over it.
     @ViewBuilder
     private var paneLayout: some View {
         let map = map
@@ -238,17 +225,8 @@ struct KnowledgeMapPane: View {
             .overlayPreferenceValue(KnowledgeMapChromeAnchorKey.self) { anchors in
                 chromeOverlay(anchors, findListing: findListing, findHighlight: findHighlight)
             }
-            // The Library: a sidebar on the plane's trailing edge; the plane narrows.
-            if showsLibrarySidebar {
-                Divider()
-                KnowledgeMapLibrarySidebar(onClose: { map.showsLibrary = false })
-                    .frame(width: Self.librarySidebarWidth)
-                    .background(Color(nsColor: .windowBackgroundColor))
-                    .transition(.edgeSlide(.trailing))
-            }
         }
         .animation(.easeInOut(duration: 0.18), value: showsSpaceSidebar)
-        .animation(.easeInOut(duration: 0.18), value: showsLibrarySidebar)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // The width the pane is given, not what its row asks for: measured on
         // the row, a row too wide for its pane reports its own width and the
@@ -268,11 +246,6 @@ struct KnowledgeMapPane: View {
             .onChange(of: ShownKeyed(paneTabIsShown, map.mapID), initial: true) { _, keyed in
                 guard keyed.isShown else { return }
                 SpaceRecents.shared.note(.canvas, id: keyed.value)
-            }
-            // A blank canvas opens with the Library beside it, so there is
-            // something to drag on; closing it keeps it closed.
-            .onChange(of: "\(map.mapID)|\(isBlankCanvas)", initial: true) {
-                if isBlankCanvas { map.showsLibrary = true }
             }
             // What was linked from the sidebar opens in its pane once the sheet
             // has gone, as from the Space.
@@ -747,45 +720,36 @@ struct KnowledgeMapPane: View {
         .accessibilityIdentifier("knowledgeMap.details.toggle")
     }
 
-    /// The find field's width, the whole pill's, and the pill with the Library
-    /// button beside it.
+    /// The find field's width, and the whole pill's.
     private static let findFieldWidth: CGFloat = 180
     private static let findPillWidth: CGFloat = findFieldWidth + 38
-    private static let findClusterWidth: CGFloat = findPillWidth + 6 + 40
 
     /// Freeform's arrangement: the tools centred over the plane and the find
-    /// field, with the Library button, on the trailing edge. A pane too narrow
+    /// field on the trailing edge. A pane too narrow
     /// for both puts the tools beside the field rather than centred, then
     /// narrows the field.
     private var topBar: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
-                Color.clear.frame(width: Self.findClusterWidth, height: 0)
+                Color.clear.frame(width: Self.findPillWidth, height: 0)
                     .overlay(alignment: .leading) {
-                        floatingPath.frame(maxWidth: Self.findClusterWidth, alignment: .leading)
+                        floatingPath.frame(maxWidth: Self.findPillWidth, alignment: .leading)
                     }
                 Spacer(minLength: 0)
                 toolsPill
                 Spacer(minLength: 0)
-                findCluster(fieldWidth: Self.findFieldWidth)
+                findPill(fieldWidth: Self.findFieldWidth)
             }
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
                 toolsPill
-                findCluster(fieldWidth: Self.findFieldWidth)
+                findPill(fieldWidth: Self.findFieldWidth)
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 toolsPill
-                findCluster(fieldWidth: 96)
+                findPill(fieldWidth: 96)
             }
-        }
-    }
-
-    private func findCluster(fieldWidth: CGFloat) -> some View {
-        HStack(spacing: 6) {
-            findPill(fieldWidth: fieldWidth)
-            libraryToggle
         }
     }
 
@@ -815,24 +779,6 @@ struct KnowledgeMapPane: View {
         .padding(.vertical, 7)
         .mapFloatingChrome(cornerRadius: 12)
         .anchorPreference(key: KnowledgeMapChromeAnchorKey.self, value: .bounds) { KnowledgeMapChromeAnchors(find: $0) }
-    }
-
-    /// The Library's button, after the find field: lit while the sidebar is open.
-    private var libraryToggle: some View {
-        Button {
-            map.showsLibrary.toggle()
-        } label: {
-            Image(systemName: "sidebar.right")
-                .zoomedSystemFont(size: 14)
-                .frame(width: 32, height: 28)
-                .foregroundStyle(map.showsLibrary ? Color.accentColor : Color.primary.opacity(0.8))
-        }
-        .buttonStyle(.hoverWash(cornerRadius: 8, inset: 0, opacity: 0.10))
-        .help("Add to canvas: what is not on this canvas yet (L)")
-        .accessibilityLabel("Add to canvas")
-        .accessibilityIdentifier("knowledgeMap.library.toggle")
-        .padding(4)
-        .mapFloatingChrome(cornerRadius: 12)
     }
 
     // MARK: The find field's list and the add box
@@ -970,7 +916,7 @@ struct KnowledgeMapPane: View {
     /// What an empty canvas says, in a line under everything: the plane is
     /// the drop target, so nothing here takes a click or a drag.
     private var blankCanvasHint: some View {
-        Text("Drag sources, Pages, clips or files here. Double-click to write an idea, or hold S and say what to add.")
+        Text("Drag sources, Pages, clips or files here, or press / to add from your library. Double-click to write an idea, or hold S and say what to add.")
             .zoomedSystemFont(size: 13)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
@@ -1688,7 +1634,7 @@ extension KnowledgeMapPane {
                 .foregroundStyle(.secondary)
                 .textSelection(.disabled)
             if evidence.isEmpty {
-                Text("Drop a source or Page on this idea, from the canvas or the Add to canvas panel, to link it.")
+                Text("Drop a source or Page on this idea, from the canvas or your library, to link it.")
                     .zoomedSystemFont(size: 11)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -1790,7 +1736,6 @@ struct KnowledgeMapShortcutsView: View {
         .init("Write a note", "Double-click the empty canvas, or N"),
         .init("Add to the canvas", "/ at the pointer; right-click ▸ Add Here…"),
         .init("Find on the canvas, or add", "⌘F"),
-        .init("Show or hide the Add to canvas panel", "L"),
         .init("Change the canvas by speaking", "Hold S and speak; or tap S, speak and pause; Esc stops"),
         .init("Show or hide the details of what is selected", "I"),
         .init("Open a card", "Double-click it"),

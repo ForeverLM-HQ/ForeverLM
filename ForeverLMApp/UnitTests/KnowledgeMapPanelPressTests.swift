@@ -69,13 +69,10 @@ struct KnowledgeMapPanelPressTests {
         map.place([(ref: ref, x: 0, y: 0)])
         defer { map.unplace([ref]) }
         await vm.refreshKnowledgeMapContent(for: map)
-        // A blank canvas opens the side panel beside it: closed, the details
-        // panel hangs from the window's right edge.
-        map.showsLibrary = false
         map.selection = [ref]
         map.showsDetails = true
         try await Task.sleep(for: .seconds(1))
-        try #require(!map.showsLibrary && map.nodesByRef[ref] != nil)
+        try #require(map.nodesByRef[ref] != nil)
         let content = try #require(window.contentView)
         if let folder = ProcessInfo.processInfo.environment["FOREVERLM_PICTURES"],
            let image = content.bitmapImageRepForCachingDisplay(in: content.bounds) {

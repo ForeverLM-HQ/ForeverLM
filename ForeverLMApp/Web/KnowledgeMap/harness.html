@@ -325,9 +325,9 @@ const host = { post(type, body) {
   }
   if (type === 'proposalDismiss') { withoutProposal(body.id); return }
   if (type === 'reviewEscape') { map.endReview(); return }
-  // The Mac answers these with its add box, its Library sidebar and its find field;
+  // The Mac answers these with its add box and its find field;
   // here they are logged above and recorded in window.posts, and nothing else happens.
-  if (type === 'addRequested' || type === 'libraryToggled' || type === 'findRequested') return
+  if (type === 'addRequested' || type === 'findRequested') return
   if (type === 'undo' || type === 'redo') {
     const from = type === 'undo' ? undo : redo, to = type === 'undo' ? redo : undo
     const step = from.pop()

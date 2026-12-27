@@ -102,24 +102,20 @@ private struct KnowledgeMapPopupHost: View {
 }
 
 /// The floating card: the faces the Canvas has of one card, and what to do
-/// with it. The ⌘-click popup floats it over the plane; the Library sidebar
-/// shows it in a popover beside a row, which draws its own material and
-/// shadow (`drawsChrome: false`). A card not on the canvas offers **Place on
-/// the Canvas**: beside the selection, else the middle of the view.
+/// with it. The ⌘-click popup floats it over the plane. A
+/// card not on the canvas offers **Place on the Canvas**: beside the selection, else the middle of the view.
 struct KnowledgeMapPopupCard: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState
 
     let ref: String
-    let drawsChrome: Bool
     let onClose: () -> Void
 
     /// How tall what the card says is, measured; the scroll view is that tall.
     @State private var faceHeight: CGFloat = 120
 
-    init(ref: String, drawsChrome: Bool = true, onClose: @escaping () -> Void) {
+    init(ref: String, onClose: @escaping () -> Void) {
         self.ref = ref
-        self.drawsChrome = drawsChrome
         self.onClose = onClose
     }
 
@@ -127,14 +123,10 @@ struct KnowledgeMapPopupCard: View {
     private static let shape = RoundedRectangle(cornerRadius: 14, style: .continuous)
 
     var body: some View {
-        if drawsChrome {
-            card
-                .background(.regularMaterial, in: Self.shape)
-                .overlay(Self.shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
-        } else {
-            card
-        }
+        card
+            .background(.regularMaterial, in: Self.shape)
+            .overlay(Self.shape.strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+            .shadow(color: .black.opacity(0.14), radius: 14, y: 5)
     }
 
     private var card: some View {

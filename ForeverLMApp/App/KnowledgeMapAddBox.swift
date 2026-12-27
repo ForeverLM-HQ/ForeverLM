@@ -93,10 +93,10 @@ extension StudioViewModel {
 
 // MARK: The list
 
-/// The rows `KnowledgeMapAddSearch.listing` made, drawn like the Library's:
+/// The rows `KnowledgeMapAddSearch.listing` made:
 /// each card as what it is, a notebook, Show All, and New idea last. The
 /// highlighted row (↑ ↓ move it, ↵ takes it) is tinted; a click takes a row;
-/// a card or notebook drags as it does from the Library.
+/// a card or notebook drags onto the plane.
 struct KnowledgeMapAddResults: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
@@ -209,7 +209,7 @@ struct KnowledgeMapAddResults: View {
         }
     }
 
-    /// A library card and a notebook drag as the Library's rows do; a card
+    /// A library card and a notebook drag onto the plane; a card
     /// already on the canvas, Show All and New idea do not.
     private struct DraggableRow: ViewModifier {
         @Environment(StudioViewModel.self) private var vm
