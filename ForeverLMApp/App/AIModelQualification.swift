@@ -48,7 +48,8 @@ extension AIModelQualification {
             return message
         // A router's pick of a safety classifier says nothing of the model
         // under test (and is transient, so it never reaches here).
-        case .missingAPIKey, .outputTokenLimit, .serviceUnreachable, .emptyAnswer, .safetyClassifierAnswer:
+        case .missingAPIKey, .outputTokenLimit, .serviceUnreachable, .emptyAnswer, .safetyClassifierAnswer,
+             .tookTooLong:
             return nil
         }
     }
