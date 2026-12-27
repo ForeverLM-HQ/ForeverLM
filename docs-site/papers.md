@@ -101,6 +101,8 @@ When a PDF is fetched, it is saved with the paper in your library and syncs thro
 
 Papers on arxiv, bioRxiv, medrxiv, PLOS, and other open-access repositories are fetched automatically.
 
+bioRxiv and medRxiv sometimes ask whether you are human before they hand over a PDF. ForeverLM first looks for another free copy, such as the published version in PubMed Central. If there is none, the paper waits under "Papers that need attention" with **Get PDF** on its row: it opens the preprint in Browser, you answer the site's check there, and the PDF is saved to the paper. A preprint is never marked paywalled for this.
+
 ### PubMed Central (PMC)
 
 If a paper is in PMC (even if the publisher's version is paywalled), ForeverLM detects this and fetches the PMC version automatically.
@@ -124,7 +126,7 @@ Signing in matters once, in ForeverLM's reader: your browser's login does not ca
 
 Some publishers go further and hand the PDF only to a browser: nature.com, for one, answers any other client with a JavaScript check, whatever cookies it carries. When ForeverLM's own download comes back with a page instead of the file and you have opened that publisher in the reader, the app asks again through the reader's own browser session, in the background, exactly as if you had clicked Download PDF there. The same checks apply as for any downloaded file: it has to be a PDF, a supplementary file such as a Reporting Summary is never taken for the paper, and a paper that already has its PDF is left alone. This is how a paper your subscription covers comes down on its own once you have signed in to the publisher in the reader, and how **Recheck all** on paywalled papers, in the Papers tab or over MCP, recovers it later. A publisher you have never opened in the reader is not tried this way, because there is no session to use.
 
-When an AI assistant runs the bulk PDF download over MCP, papers that fail in a paywall-shaped way (access denied, login or payment required, an HTML page served instead of a PDF, or no open-access copy found anywhere) are automatically marked as paywalled so they stop being retried. Attaching a PDF clears the marker, and the assistant can also clear it with `set_source_paywall_status`.
+When an AI assistant runs the bulk PDF download over MCP, papers that fail in a paywall-shaped way (access denied, login or payment required, an HTML page served instead of a PDF, or no open-access copy found anywhere) are automatically marked as paywalled so they stop being retried. Preprints are the exception: they are free, so they keep asking for their PDF. Attaching a PDF clears the marker, and the assistant can also clear it with `set_source_paywall_status`.
 
 The same applies when an AI assistant imports a single paper by URL or DOI (`import_paper_from_url`): if the publisher blocks the PDF, the paper is still added, marked paywalled, with the title, authors, venue, year, and DOI the landing page and Crossref provide. It appears in the Papers tab with the paywall recovery options, ready for you to attach the PDF, and a later paywall recheck can pick up a free copy. Only transient failures, such as a network error or a 404, leave nothing behind.
 

@@ -642,6 +642,38 @@ struct PaperPDFURLTests {
         #expect(result == "https://www.medrxiv.org/content/10.1101/2024.02.20.567890v1.full.pdf")
     }
 
+    @Test("medRxiv's framed PDF view leads to the PDF")
+    func medrxivFramedPDF() {
+        let result = PaperService.paperPDFURL(from: "https://www.medrxiv.org/content/10.1101/2024.02.20.567890v1.full.pdf+html")
+        #expect(result == "https://www.medrxiv.org/content/10.1101/2024.02.20.567890v1.full.pdf")
+    }
+
+    @Test("Lookups ask for a preprint by its registered DOI, without the version", arguments: [
+        ("10.1101/2024.02.20.567890v1", "10.1101/2024.02.20.567890"),
+        ("10.64898/2026.04.11.717967v12", "10.64898/2026.04.11.717967"),
+        ("10.1101/123456v2", "10.1101/123456"),
+        ("10.1101/2024.02.20.567890", "10.1101/2024.02.20.567890"),
+        ("10.20944/preprints202301.0001.v1", "10.20944/preprints202301.0001.v1"),
+        ("10.1093/nar/gkv1344", "10.1093/nar/gkv1344"),
+    ])
+    func registeredDOI(doi: String, registered: String) {
+        #expect(PaperService.registeredDOI(doi) == registered)
+    }
+
+    @Test("A preprint is free to read; a journal's paper is not taken for one", arguments: [
+        ("https://www.biorxiv.org/content/10.1101/2024.01.15.123456v1.full", true),
+        ("https://www.medrxiv.org/content/10.1101/2024.02.20.567890v1.full.pdf+html", true),
+        ("https://doi.org/10.64898/2026.04.11.717967", true),
+        ("https://doi.org/10.1101/2024.01.15.123456v2", true),
+        ("https://arxiv.org/abs/2301.07041", true),
+        ("https://doi.org/10.1101/sqb.2005.70.035", false),
+        ("https://www.nature.com/articles/s41586-019-1405-y", false),
+        ("https://example.org/?from=biorxiv.org", false),
+    ])
+    func freeToRead(url: String, isFree: Bool) {
+        #expect(PaperService.isFreeToRead(url: url) == isFree)
+    }
+
     @Test("Strips query params from bioRxiv DOI")
     func biorxivDOIWithQuery() {
         let result = PaperService.paperPDFURL(from: "https://doi.org/10.1101/2024.01.15.123456?ref=pdf")
