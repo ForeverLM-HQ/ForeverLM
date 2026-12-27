@@ -174,6 +174,37 @@ struct SiteRecallTests {
         #expect(asked?.slide == nil && asked?.h == KnowledgeMap.clipHeight(aspect: 16.0 / 9))
     }
 
+    #if os(macOS)
+    @Test("A slide photographed from its page is a slide: one that fills the page, and one with room round it; another shape keeps its margin", .timeLimit(.minutes(1)))
+    @MainActor
+    func slidePhotographs() async throws {
+        let siteID = "slide-photograph-\(UUID().uuidString.lowercased())"
+        let folder = LocalSiteSchemeHandler.siteDirectory(artifactID: siteID, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        func page(_ style: String) -> String {
+            """
+            <!doctype html><style>body,figure{margin:0}figure{background:#fff;\(style)}</style>
+            <figure id="why" data-canvas="Why age?">Why age?</figure>
+            """
+        }
+        let pages = [
+            "fills.html": page("width:100%;aspect-ratio:16/9"),
+            "inset.html": page("width:640px;aspect-ratio:16/9;margin:40px"),
+            "square.html": page("width:400px;height:400px;margin:40px"),
+        ]
+        for (name, html) in pages { try Data(html.utf8).write(to: folder.appendingPathComponent(name)) }
+        let cards = pages.keys.sorted().map {
+            KnowledgeMapFigureCard(artifactID: siteID, siteID: siteID, siteTitle: "S", revision: 1, page: $0, figureID: "why", question: "Why age?", recalls: false)
+        }
+        let pictures = await KnowledgeMapFigurePictures.shared.pictures(for: cards)
+        let aspects = pictures.compactMapValues(KnowledgeMapFigurePictures.aspect(of:))
+        let slides = KnowledgeMapModel.figureNodes(cards, aspects: aspects).map { $0.slide == true }
+        #expect(slides == [true, true, false], "\(aspects)")
+        #expect(pictures[cards[2].ref]?.size == CGSize(width: 416, height: 416))
+    }
+    #endif
+
     @Test("data-canvas marks a Canvas card that recall never asks: its caption, or its id in words; recall alone reads none of them")
     func canvasMarks() {
         let html = """
