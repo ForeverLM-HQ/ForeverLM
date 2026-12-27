@@ -6050,7 +6050,7 @@
     // A tap of Space on the chosen card shows its words whole beside it: the
     // full title, who and when, its notebooks, chats and first highlight, an
     // Idea's note, or a series' items. It stays until the next tap, Esc, a
-    // press or a key. Pointing at a card never opens it (Maarten, 2026-12-27).
+    // press or a key. Pointing at a card never opens it.
     const peekEl = document.createElement('div')
     peekEl.className = 'map-peek'
     peekEl.setAttribute('aria-hidden', 'true')
