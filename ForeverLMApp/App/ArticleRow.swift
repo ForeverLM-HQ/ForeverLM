@@ -605,7 +605,7 @@ struct ArticleRow: View {
                 Button("Show Log") {
                     showPaperIngestionLog()
                 }
-                .buttonStyle(.hoverWash)
+                .buttonStyle(rowControlStyle())
                 .zoomedSystemFont(size: 10, weight: .medium)
                 .foregroundStyle(Color.accentColor)
                 .help("Reveal the paper ingestion log in Finder")
@@ -630,6 +630,12 @@ struct ArticleRow: View {
         .background(Color.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
     }
 
+    /// A button in the row is pressed for itself: without the claim the row's own
+    /// click also opens the source, over the page Get PDF has just opened.
+    private func rowControlStyle(_ wash: HoverWashButtonStyle = .hoverWash) -> RowControlButtonStyle {
+        RowControlButtonStyle(sourceIDs: [article.id], wash: wash)
+    }
+
     /// Why a paper is in "Papers that need attention": Metadata incomplete
     /// opens its details; PDF needed says so, with Mark as Paywalled beside it,
     /// carrying the AI browser's reason when it has one. A preprint is free,
@@ -645,7 +651,7 @@ struct ArticleRow: View {
                     .foregroundStyle(rowTint(.orange))
                     .lineLimit(1)
             }
-            .buttonStyle(.hoverWash(inset: -3))
+            .buttonStyle(rowControlStyle(.hoverWash(inset: -3)))
             .fixedSize()
             .help("Edit metadata")
             .accessibilityLabel("Metadata incomplete — edit details")
@@ -690,7 +696,7 @@ struct ArticleRow: View {
                 .lineLimit(1)
         }
         .fixedSize()
-        .buttonStyle(.hoverWash(inset: -3))
+        .buttonStyle(rowControlStyle(.hoverWash(inset: -3)))
         .help("Open this free preprint in Browser. If the site asks whether you are human, answer it once and the PDF is saved here.")
         .accessibilityLabel("Get PDF")
         .accessibilityHint("Opens the preprint in Browser and saves its PDF")
@@ -709,7 +715,7 @@ struct ArticleRow: View {
                 .lineLimit(1)
         }
         .fixedSize()
-        .buttonStyle(.hoverWash(inset: -3))
+        .buttonStyle(rowControlStyle(.hoverWash(inset: -3)))
         .help(reason.map { "The AI browser thinks this paper is paywalled: \($0)" }
               ?? "Move this paper to Marked paywalled; dropping its PDF there finishes it")
         .accessibilityLabel("Mark as paywalled")
@@ -737,7 +743,7 @@ struct ArticleRow: View {
                 Button("Show Log") {
                     showPaperIngestionLog()
                 }
-                .buttonStyle(.hoverWash)
+                .buttonStyle(rowControlStyle())
                 .zoomedSystemFont(size: 10, weight: .medium)
                 .foregroundStyle(Color.accentColor)
                 .help("Reveal the paper ingestion log in Finder")
