@@ -166,6 +166,8 @@
       placements: {}, regions: {}, edges: {},
       evidence: new Map(), fan: new Map(),
       scale: 0.2, ox: 0, oy: 0,
+      // The box whose slide's foot the pointer is at, and how far each has slid out.
+      footHover: null, footOut: new Map(), footAt: 0,
       // Until the first cards of the layout are here (`awaitingCards`).
       awaiting: true,
       tool: 'select', selection: new Set(), selectedRegion: null, selectedEdge: null,
@@ -993,6 +995,7 @@
       ctx.fillRect(0, 0, W, H)
       drawGrid(W, H)
       if (awaitingCards()) return
+      stepFeet(now)
       copiesLeft = state.exporting ? Infinity : 6
       const L = level()
       const s = state.scale
@@ -4386,9 +4389,10 @@
     // ---- A slide's box as it is drawn
     //
     // Folded, a box is the edges of a small stack under its slide, with how
-    // many slides are in it; a press on either opens it. Open, its slides
-    // stand in rows under their slide, joined to it by one thin line, with
-    // the count between. It has no frame, fill or color of its
+    // many slides are in it when there are more than one. Open, its slides
+    // stand in rows under their slide, joined to it by one thin line. With the
+    // pointer at the slide's foot a sheet slides out with an arrow, and a
+    // click there opens the box or folds it. It has no frame, fill or color of its
     // own, whatever color its region was given: the slides are what is looked at,
     // and every box looks the same.
     //
@@ -4404,25 +4408,33 @@
       const node = state.byRef.get(drawnBoxes().owners.get(r.id)), p = node && pos(node)
       if (!p || hiddenByFold(node.ref)) return null
       const [w, h] = sizeOf(node), [x, y] = toScreen(p[0], p[1]), s = state.scale
-      return { x, y, w: w * s, h: h * s, bottom: y + h * s, line: x + NEST_X / 2 * s, step: clamp(w * s * 0.018, 2.5, 6) }
+      return { x, y, w: w * s, h: h * s, bottom: y + h * s, line: x + NEST_X / 2 * s }
     }
     function boxCount(r) { return boxContents(drawnBoxes().owners.get(r.id), drawnBoxes()).refs.length }
     function drawBox(r) {
       const at = boxHang(r)
       if (!at) return
       const c = state.colors, s = state.scale
-      if (r.collapsed) {
+      const foot = boxFoot(r, at)
+      if (foot.sheets) {
         // The deepest first, each a little narrower and lower than the one over it.
-        for (let i = Math.min(3, boxCount(r)); i > 0; i--) {
-          const inset = at.w * 0.022 * i, y = at.bottom - 12 + at.step * i
-          const radius = Math.max(3, 10 * s)
-          ctx.fillStyle = state.dark ? ['#a9a9ae', '#7c7c81', '#58585c'][i - 1] : ['#fbfbfa', '#f3f3f1', '#ebebe8'][i - 1]
-          roundRect(at.x + inset, y, at.w - inset * 2, 12, radius); ctx.fill()
-          ctx.strokeStyle = state.dark ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.16)'
+        for (let i = foot.sheets; i > 0; i--) {
+          const inset = at.w * 0.028 * i, h = 12 + foot.out + foot.step * i
+          ctx.fillStyle = state.dark ? ['#c4c4c9', '#939398', '#68686d'][i - 1] : ['#fafaf9', '#f0f0ee', '#e5e5e2'][i - 1]
+          roundRect(at.x + inset, at.bottom - 12, at.w - inset * 2, h, Math.max(3, Math.min(8, 10 * s))); ctx.fill()
+          ctx.strokeStyle = state.dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.2)'
           ctx.lineWidth = 1; ctx.stroke()
         }
-        return
+        // Slid out, the first sheet says what a click does.
+        if (foot.k > 0.05 && foot.step + foot.out >= 9 && at.w >= 60) {
+          const cx = at.x + at.w / 2, cy = at.bottom + (foot.step + foot.out) / 2, d = r.collapsed ? 1.75 : -1.75
+          ctx.save(); ctx.globalAlpha *= foot.k
+          ctx.strokeStyle = state.dark ? '#2c2c2e' : c.sub; ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
+          ctx.beginPath(); ctx.moveTo(cx - 4, cy - d); ctx.lineTo(cx, cy + d); ctx.lineTo(cx + 4, cy - d); ctx.stroke()
+          ctx.restore()
+        }
       }
+      if (r.collapsed) return
       const [x, y] = toScreen(r.x, r.y)
       if (state.selectedRegion === r.id || (state.drag && state.drag.overRegion === r.id)) {
         ctx.fillStyle = withAlpha(c.select, 0.06); ctx.strokeStyle = withAlpha(c.select, 0.5); ctx.lineWidth = 1.5
@@ -4453,53 +4465,89 @@
         ctx.quadraticCurveTo(at.line, row.mid, at.line + turn, row.mid); ctx.lineTo(row.x - 3, row.mid); ctx.stroke()
       }
     }
-    // The count under a slide, which folds its box and opens it. The box's
-    // name is not written: the slide over it says what is in it.
+    // What stands out from under a slide with a box: folded, the edges of up to
+    // three sheets; and, while the pointer is at the slide's foot, the first
+    // sheet slid out a little further (open, only that one, to fold it again).
+    const FOOT_OUT = 12, FOOT_MS = 140
+    function boxFoot(r, at) {
+      const k = state.exporting ? 0 : state.footOut.get(r.id) || 0
+      const step = clamp(at.w * 0.02, 2.5, 6)
+      if (r.collapsed) return { k, step, out: FOOT_OUT * k, sheets: Math.min(3, boxCount(r)) }
+      const out = Math.min(FOOT_OUT, boxGap(r, at) - 4 - step) * k
+      return { k, step: k ? step : 0, out: Math.max(0, out), sheets: out > 0 ? 1 : 0 }
+    }
+    // The room between a slide and the first of the slides under it.
+    function boxGap(r, at) {
+      let top = Infinity
+      for (const ref of drawnBoxes().cards.get(r.id) || []) {
+        const node = state.byRef.get(ref), p = node && pos(node)
+        if (p) top = Math.min(top, toScreen(p[0], p[1])[1])
+      }
+      return isFinite(top) ? top - at.bottom : 28
+    }
+    // The box whose slide's foot is under a point: the last of the slide and
+    // what stands out under it.
+    function hitBoxFoot(px, py) {
+      if (state.lens || state.review || state.tool !== 'select' || state.spaceHeld) return null
+      for (const r of shownRegions()) {
+        if (!drawnBoxes().owners.has(r.id)) continue
+        const at = boxHang(r)
+        if (!at || at.w < 40 || px < at.x || px > at.x + at.w) continue
+        const under = r.collapsed ? boxFoot(r, at).step * Math.min(3, boxCount(r)) + FOOT_OUT : Math.min(FOOT_OUT + 6, boxGap(r, at) - 2)
+        if (py >= at.bottom - Math.min(22, at.h * 0.12) && py <= at.bottom + under) return r
+      }
+      return null
+    }
+    function setFootHover(id) {
+      if (state.footHover === id) return
+      state.footHover = id
+      redraw()
+    }
+    function toggleBox(id) { host.post('regionCollapsed', { id, collapsed: !state.regions[id].collapsed }) }
+    // Slides the sheets out and back.
+    function stepFeet(now) {
+      const dt = Math.min(40, now - (state.footAt || now)), still = matchMedia('(prefers-reduced-motion: reduce)').matches
+      state.footAt = now
+      if (state.footHover && !state.footOut.has(state.footHover)) state.footOut.set(state.footHover, 0)
+      let moving = false
+      for (const [id, k] of state.footOut) {
+        const to = id === state.footHover && !state.drag ? 1 : 0
+        const next = still ? to : to > k ? Math.min(1, k + Math.max(8, dt) / FOOT_MS) : Math.max(0, k - Math.max(8, dt) / FOOT_MS)
+        if (next === 0 && to === 0) state.footOut.delete(id); else state.footOut.set(id, next)
+        if (next !== to) moving = true
+      }
+      if (moving) redraw(); else state.footAt = 0
+    }
+    // How many slides are in a folded box, once its edges alone don't say it:
+    // a small number on the last sheet. The box's name is not written: the
+    // slide over it says what is in it.
     function drawBoxCount(r, dim) {
       const at = boxHang(r)
-      // Too small to read or press: the stack's edges say it alone.
-      if (!at || state.lens || at.w < 90) return
-      const c = state.colors, s = state.scale, n = boxCount(r), shut = !!r.collapsed
-      const stack = at.step * Math.min(3, n), h = 18
-      ctx.save(); ctx.globalAlpha = dim
-      ctx.font = '600 11px ' + state.font
-      const w = ctx.measureText(String(n)).width + 24
-      let x = Math.max(at.x, at.line - 9), y = at.bottom + stack + 5, k = 1
-      if (!shut) {
-        // Between the slide and its row, and never over either: smaller where
-        // that is low, and left out where it could not be read.
-        let top = Infinity
-        for (const ref of drawnBoxes().cards.get(r.id) || []) {
-          const node = state.byRef.get(ref), p = node && pos(node)
-          if (p) top = Math.min(top, toScreen(p[0], p[1])[1])
-        }
-        const gap = isFinite(top) ? top - at.bottom : 28
-        k = Math.min(1, (gap - 2) / h)
-        if (k < 0.6) { ctx.restore(); return }
-        y = at.bottom + clamp((gap - h * k) / 2, 1, 8)
-        if (r.locked) {
-          const lx = x + w * k + 8
-          drawLock(lx, y + h * k / 2, c.faint)
-          state.lockHits.push({ id: r.id, x: lx - 4, y: y - 1, w: 16, h: 20 })
-        }
-      }
-      const pill = { id: r.id, x: x - 3, y: y - 1, w: w * k + 6, h: h * k + 2 }
-      ctx.translate(x, y); ctx.scale(k, k); x = 0; y = 0
-      ctx.font = '600 11px ' + state.font
-      ctx.fillStyle = c.card; roundRect(x, y, w, h, 9); ctx.fill()
-      ctx.strokeStyle = state.selectedRegion === r.id ? c.select : withAlpha(c.faint, 0.45)
-      ctx.lineWidth = 1; ctx.stroke()
-      ctx.fillStyle = c.sub
-      const cx = x + 10, cy = y + h / 2
-      ctx.beginPath()
-      if (shut) { ctx.moveTo(cx - 2, cy - 3.5); ctx.lineTo(cx + 3, cy); ctx.lineTo(cx - 2, cy + 3.5) }
-      else { ctx.moveTo(cx - 3.5, cy - 2); ctx.lineTo(cx + 3.5, cy - 2); ctx.lineTo(cx, cy + 3) }
-      ctx.closePath(); ctx.fill()
-      ctx.fillText(String(n), x + 17, y + 3.5)
-      state.chevronHits.push(Object.assign({ box: true }, pill)); state.labelHits.push(pill)
-      if (shut) {
-        const edge = { id: r.id, x: at.x, y: at.bottom, w: at.w, h: stack + 3 }
+      if (!at || state.lens) return
+      const c = state.colors, n = boxCount(r), foot = boxFoot(r, at)
+      const deep = r.collapsed ? foot.step * foot.sheets + foot.out : 0
+      if (r.collapsed) {
+        const edge = { id: r.id, x: at.x, y: at.bottom, w: at.w, h: deep + 4 }
         state.chevronHits.push(Object.assign({ box: true }, edge)); state.labelHits.push(edge)
+      }
+      // Too small to read: the sheets say it alone.
+      if (at.w < 90) return
+      ctx.save(); ctx.globalAlpha = dim
+      if (r.locked) {
+        const lx = at.line + 8, y = at.bottom + deep + 11
+        drawLock(lx, y, c.faint)
+        state.lockHits.push({ id: r.id, x: lx - 4, y: y - 10, w: 16, h: 20 })
+      }
+      if (r.collapsed && n > 1) {
+        ctx.font = '600 10px ' + state.font
+        const w = Math.max(16, ctx.measureText(String(n)).width + 10), h = 16
+        const x = at.x + at.w - at.w * 0.028 * foot.sheets - w - 6, y = at.bottom + Math.max(1, deep - 6)
+        ctx.fillStyle = state.dark ? '#3a3a3c' : '#ffffff'; roundRect(x, y, w, h, h / 2); ctx.fill()
+        ctx.strokeStyle = state.dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.2)'; ctx.lineWidth = 1; ctx.stroke()
+        ctx.fillStyle = state.dark ? '#f2f2f7' : c.sub; ctx.textAlign = 'center'
+        ctx.fillText(String(n), x + w / 2, y + 3.5); ctx.textAlign = 'left'
+        const pill = { id: r.id, x: x - 2, y, w: w + 4, h: h + 2 }
+        state.chevronHits.push(Object.assign({ box: true }, pill)); state.labelHits.push(pill)
       }
       ctx.restore()
     }
@@ -7328,7 +7376,8 @@
       if (turn) { if (turn.dir) turnPage(turn.ref, turn.dir); return }
       const asked = tool === 'select' && !state.lens ? state.questionHits.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) : null
       if (asked) { toggleAnswered(asked.ref); return }
-      const node = hitNode(px, py)
+      const node = hitNode(px, py), foot = tool === 'select' && !e.shiftKey && !e.metaKey ? footUnder(px, py, node) : null
+      if (foot && !node) { toggleBox(foot.id); return }
       if (tool === 'connect') {
         if (node) {
           const [nx, ny] = pos(node)
@@ -7350,7 +7399,9 @@
         // under an Idea can fold the Idea's evidence away.
         const before = new Map(state.nodes.filter(n => basePos(n)).map(n => [n.ref, pos(n)]))
         const st = stackOf(node)
-        const again = node.slide && !e.shiftKey && !e.metaKey && state.selection.size === 1 && state.selection.has(node.ref)
+        // At its foot a click opens or folds what is under it; a drag carries it.
+        const wasSelected = [...state.selection]
+        const again = !foot && node.slide && !e.shiftKey && !e.metaKey && state.selection.size === 1 && state.selection.has(node.ref)
         if (st) setSelection(e.shiftKey ? [...state.selection, ...st.refs] : st.refs)
         else if (e.shiftKey) toggleSelection(node.ref)
         else if (!state.selection.has(node.ref)) setSelection([node.ref])
@@ -7361,7 +7412,7 @@
         // once the pointer moves the carried cards follow it and the rest
         // make room as they would on a drop.
         state.drag = {
-          kind: 'cards', px, py, moved: false, again: again ? node.ref : null, ideaTarget: null, base: stackLayout(), preview: null, carrying: null,
+          kind: 'cards', px, py, moved: false, again: again ? node.ref : null, foot: foot ? foot.id : null, wasSelected, ideaTarget: null, base: stackLayout(), preview: null, carrying: null,
           guides: [], overRegion: null, snapOff: false,
           // A card in a locked region is not carried: the press only selects.
           locked: moving.some(n => lockedRegionOf(n.ref)),
@@ -7551,6 +7602,11 @@
       redraw()
     }
 
+    // The foot under the pointer, unless another card lies over it.
+    function footUnder(px, py, node) {
+      const foot = hitBoxFoot(px, py)
+      return foot && (!node || node.ref === drawnBoxes().owners.get(foot.id)) ? foot : null
+    }
     function hoverAt(px, py) {
       // A review in place only looks around: no rings, no peeks.
       if (state.review) {
@@ -7581,7 +7637,13 @@
         canvas.style.cursor = HANDLE_CURSORS[grip.dir]
         return
       }
-      const node = hitNode(px, py)
+      const node = hitNode(px, py), foot = footUnder(px, py, node)
+      setFootHover(foot ? foot.id : null)
+      if (foot && !node) {
+        if (state.hover) { state.hover = null; redraw() }
+        canvas.style.cursor = 'pointer'
+        return
+      }
       if (!node && state.tool === 'select' && !state.spaceHeld && state.chevronHits.some(b => b.box && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h)) {
         if (state.hover) { state.hover = null; redraw() }
         canvas.style.cursor = 'pointer'
@@ -7659,6 +7721,9 @@
           else delete state.placements[st.ref]
         }
         host.post('linkEvidence', { idea: d.ideaTarget, refs: d.starts.map(st => st.ref) })
+      } else if (d.kind === 'cards' && !d.moved && d.foot && state.regions[d.foot]) {
+        setSelection(d.wasSelected.filter(ref => state.byRef.has(ref)))
+        toggleBox(d.foot)
       } else if (d.kind === 'cards' && !d.moved && d.again) {
         // Once it is not the first press of a double-click, which opens the site.
         state.playTimer = setTimeout(() => { state.playing = d.again; redraw() }, 350)
@@ -7795,6 +7860,7 @@
       if (state.hover) { state.hover = null; redraw() }
       if (state.ghostHover) { state.ghostHover = null; state.ghostPart = null; redraw() }
       if (canvas.title) canvas.title = ''
+      setFootHover(null)
     })
 
     canvas.addEventListener('dblclick', (e) => {
