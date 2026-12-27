@@ -340,6 +340,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         private var figureTask: Task<Void, Never>?
         /// How many pages are photographed at once, as many as cards' pages.
         private static let figurePagesAtOnce = 3
+        /// How many kept pictures are sent at once.
+        private static let figuresAtOnce = 8
 
         private func sendFigurePictures() {
             let pending = model.layout.placements.keys
@@ -354,9 +356,20 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             figureTask = Task { [weak self] in
                 // One round after another: each may load pages.
                 await previous?.value
-                var aspects = self?.sendEarlierFigures(unseen) ?? [:]
-                if !aspects.isEmpty { self?.model.noteFigureAspects(aspects) }
-                let pages = Dictionary(grouping: pending) { "\($0.artifactID)|\($0.page)" }
+                // What is on disk goes first, so a canvas opened is whole at
+                // once and not held up by a page that must be photographed.
+                var aspects: [String: Double] = [:]
+                var ready: Set<String> = []
+                for start in stride(from: 0, to: unseen.count, by: Self.figuresAtOnce) {
+                    guard let self, !Task.isCancelled else { return }
+                    let batch = Array(unseen[start..<min(start + Self.figuresAtOnce, unseen.count)])
+                    let sent = self.sendKeptFigures(batch)
+                    ready.formUnion(sent.ready)
+                    self.model.noteFigureAspects(sent.aspects)
+                    aspects.merge(sent.aspects) { _, new in new }
+                    await Task.yield()
+                }
+                let pages = Dictionary(grouping: pending.filter { !ready.contains($0.ref) }) { "\($0.artifactID)|\($0.page)" }
                     .sorted { $0.key < $1.key }.map(\.value)
                 for start in stride(from: 0, to: pages.count, by: Self.figurePagesAtOnce) {
                     let round = pages[start..<min(start + Self.figurePagesAtOnce, pages.count)].map { group in
@@ -369,12 +382,21 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             }
         }
 
-        /// Shows cards new to the page the picture their figure had before,
-        /// while the one of it now is made. Returns their shapes.
-        private func sendEarlierFigures(_ figures: [KnowledgeMapFigureCard]) -> [String: Double] {
+        /// Shows cards new to the page the picture kept of their figure, or the
+        /// one it had before while the one of it now is made. Returns their
+        /// shapes, and the ones whose picture is the one of it now.
+        private func sendKeptFigures(_ figures: [KnowledgeMapFigureCard]) -> (aspects: [String: Double], ready: Set<String>) {
             var pictures: [String: NSImage] = [:]
-            for figure in figures { pictures[figure.ref] = KnowledgeMapFigurePictures.shared.earlierPicture(for: figure) }
-            return push(pictures)
+            var ready: Set<String> = []
+            for figure in figures {
+                if let picture = KnowledgeMapFigurePictures.shared.readyPicture(for: figure) {
+                    pictures[figure.ref] = picture
+                    ready.insert(figure.ref)
+                } else {
+                    pictures[figure.ref] = KnowledgeMapFigurePictures.shared.earlierPicture(for: figure)
+                }
+            }
+            return (push(pictures), ready)
         }
 
         /// One page's figures, photographed if need be and sent. Returns

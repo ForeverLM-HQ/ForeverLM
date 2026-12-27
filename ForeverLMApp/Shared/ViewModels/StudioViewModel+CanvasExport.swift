@@ -87,7 +87,7 @@ extension StudioViewModel {
             layout: model.layout,
             nodes: model.nodesByRef,
             refs: refs,
-            cardSize: { ref in (KnowledgeMap.cardWidth, model.cardHeight(of: ref)) }
+            cardSize: { ref in (model.cardWidth(of: ref), model.cardHeight(of: ref)) }
         )
         guard refs.isEmpty, !body.isEmpty else { return body }
         return "# \(KnowledgeMapMarkdown.inline(name))\n\n" + body

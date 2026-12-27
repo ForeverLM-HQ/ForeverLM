@@ -166,6 +166,8 @@
       placements: {}, regions: {}, edges: {},
       evidence: new Map(), fan: new Map(),
       scale: 0.2, ox: 0, oy: 0,
+      // Until the first cards of the layout are here (`awaitingCards`).
+      awaiting: true,
       tool: 'select', selection: new Set(), selectedRegion: null, selectedEdge: null,
       highlight: new Set(), marks: new Set(), lens: null, lensT: 1, lensFrom: null,
       drag: null, lasso: null, hover: null, dark: false,
@@ -390,6 +392,8 @@
       if (!node) return CARD_H
       const p = !state.lens && placementOf(node)
       if (p && p.folded) return FOLD_H
+      // A slide keeps its shape at any width, whatever height it was given.
+      if (node.slide) return ownH(node) + annotationH(node)
       if (p && p.h > 0) return Math.max(MIN_CARD_H, p.h)
       return ownH(node) + annotationH(node)
     }
@@ -398,6 +402,7 @@
       const mind = mindInfo(node)
       if (mind) return treeNodeSize(node.title, mind.role).h
       if (isPageFace(node)) return pageFaceHeight(node.aspect, cardW(node))
+      if (node.slide) return node.h * cardW(node) / CARD_W
       if (node.h) return node.h
       return node.kind === 'idea' ? ideaAutoH(node) : CARD_H
     }
@@ -987,6 +992,7 @@
       ctx.fillStyle = state.colors.bg
       ctx.fillRect(0, 0, W, H)
       drawGrid(W, H)
+      if (awaitingCards()) return
       copiesLeft = state.exporting ? Infinity : 6
       const L = level()
       const s = state.scale
@@ -1509,12 +1515,15 @@
         if (south) h = d.h + dy
         if (north) h = d.h - dy
         h = Math.max(MIN_CARD_H, h)
+        // A slide keeps its shape from its edges too.
+        if ((north || south) && state.byRef.get(d.ref).slide) w = clamp(h / d.ratio, MIN_CARD_W, MAX_CARD_W)
+        if (state.byRef.get(d.ref).slide) h = w * d.ratio
       }
       if (north) y = d.y + d.h - h
       const p = state.placements[d.ref]
       if (!p) return
       const next = Object.assign({}, p, { x, y })
-      if (east || west) next.w = w
+      if (east || west || state.byRef.get(d.ref).slide) next.w = w
       if (north || south || (d.aspect && corner)) next.h = h
       state.placements[d.ref] = next
     }
@@ -2199,7 +2208,7 @@
       // seeing all of it at once.
       if (L === 0) {
         const fw = Math.max(2, w), fh = Math.max(2, h)
-        ctx.fillStyle = ready && !isPicture ? '#ffffff' : c.card
+        ctx.fillStyle = (ready || isSlide) && !isPicture ? '#ffffff' : c.card
         roundRect(x, y, fw, fh, radius); ctx.fill()
         if (ready) {
           const inset = isSlide ? 0 : Math.min(2, 8 * s)
@@ -4380,7 +4389,8 @@
     // many slides are in it; a press on either opens it. Open, its slides
     // stand in rows under their slide, joined to it by one thin line, with
     // the count between. It has no frame, fill or color of its
-    // own unless it was given one: the slides are what is looked at.
+    // own, whatever color its region was given: the slides are what is looked at,
+    // and every box looks the same.
     //
     // While slides are carried the boxes are those of the press, so a box
     // stays its slide's as the two move.
@@ -4394,14 +4404,13 @@
       const node = state.byRef.get(drawnBoxes().owners.get(r.id)), p = node && pos(node)
       if (!p || hiddenByFold(node.ref)) return null
       const [w, h] = sizeOf(node), [x, y] = toScreen(p[0], p[1]), s = state.scale
-      return { x, y, w: w * s, h: h * s, bottom: y + h * s, line: x + Math.max(6, NEST_X / 2 * s), step: clamp(w * s * 0.018, 2.5, 6) }
+      return { x, y, w: w * s, h: h * s, bottom: y + h * s, line: x + NEST_X / 2 * s, step: clamp(w * s * 0.018, 2.5, 6) }
     }
     function boxCount(r) { return boxContents(drawnBoxes().owners.get(r.id), drawnBoxes()).refs.length }
-    function boxTint(r) { return r.color && r.color.toUpperCase() !== NEST_TINT ? r.color : null }
     function drawBox(r) {
       const at = boxHang(r)
       if (!at) return
-      const c = state.colors, s = state.scale, tint = boxTint(r)
+      const c = state.colors, s = state.scale
       if (r.collapsed) {
         // The deepest first, each a little narrower and lower than the one over it.
         for (let i = Math.min(3, boxCount(r)); i > 0; i--) {
@@ -4409,7 +4418,7 @@
           const radius = Math.max(3, 10 * s)
           ctx.fillStyle = state.dark ? ['#a9a9ae', '#7c7c81', '#58585c'][i - 1] : ['#fbfbfa', '#f3f3f1', '#ebebe8'][i - 1]
           roundRect(at.x + inset, y, at.w - inset * 2, 12, radius); ctx.fill()
-          ctx.strokeStyle = tint ? withAlpha(tint, 0.6) : state.dark ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.16)'
+          ctx.strokeStyle = state.dark ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.16)'
           ctx.lineWidth = 1; ctx.stroke()
         }
         return
@@ -4426,14 +4435,20 @@
         if (!p) continue
         const [cx, cy] = toScreen(p[0], p[1]), mid = cy + sizeOf(n)[1] * s / 2
         const row = rows.find(o => Math.abs(o.mid - mid) < 2)
-        if (row) row.x = Math.min(row.x, cx); else rows.push({ x: cx, mid })
+        if (row) row.x = Math.min(row.x, cx); else rows.push({ x: cx, mid, top: cy })
       }
       if (!rows.length) return
-      ctx.strokeStyle = tint ? withAlpha(tint, 0.7) : state.dark ? 'rgba(255,255,255,0.26)' : 'rgba(0,0,0,0.20)'
+      rows.sort((a, b) => a.mid - b.mid)
+      ctx.strokeStyle = state.dark ? 'rgba(255,255,255,0.26)' : 'rgba(0,0,0,0.20)'
       ctx.lineWidth = 1.25
       for (const row of rows) {
         const turn = Math.max(0, Math.min(8, (row.x - at.line) / 2))
-        if (row.x <= at.line || row.mid <= at.bottom) continue
+        if (row.mid <= at.bottom) continue
+        if (row.x <= at.line + 2) {
+          // Slides right under the line: it goes down to the first of them.
+          if (row === rows[0]) { ctx.beginPath(); ctx.moveTo(at.line, at.bottom); ctx.lineTo(at.line, row.top - 3); ctx.stroke() }
+          continue
+        }
         ctx.beginPath(); ctx.moveTo(at.line, at.bottom); ctx.lineTo(at.line, row.mid - turn)
         ctx.quadraticCurveTo(at.line, row.mid, at.line + turn, row.mid); ctx.lineTo(row.x - 3, row.mid); ctx.stroke()
       }
@@ -4444,7 +4459,7 @@
       const at = boxHang(r)
       // Too small to read or press: the stack's edges say it alone.
       if (!at || state.lens || at.w < 90) return
-      const c = state.colors, s = state.scale, tint = boxTint(r), n = boxCount(r), shut = !!r.collapsed
+      const c = state.colors, s = state.scale, n = boxCount(r), shut = !!r.collapsed
       const stack = at.step * Math.min(3, n), h = 18
       ctx.save(); ctx.globalAlpha = dim
       ctx.font = '600 11px ' + state.font
@@ -4472,7 +4487,7 @@
       ctx.translate(x, y); ctx.scale(k, k); x = 0; y = 0
       ctx.font = '600 11px ' + state.font
       ctx.fillStyle = c.card; roundRect(x, y, w, h, 9); ctx.fill()
-      ctx.strokeStyle = state.selectedRegion === r.id ? c.select : tint ? withAlpha(tint, 0.7) : withAlpha(c.faint, 0.45)
+      ctx.strokeStyle = state.selectedRegion === r.id ? c.select : withAlpha(c.faint, 0.45)
       ctx.lineWidth = 1; ctx.stroke()
       ctx.fillStyle = c.sub
       const cx = x + 10, cy = y + h / 2
@@ -8229,8 +8244,20 @@
 
     // The first view shows everything, once both the cards and the learner's
     // layout have arrived.
+    // The canvas's layout comes before its cards while the library is still
+    // being read (the app just opened): the plane stays empty until they are
+    // here, rather than show regions with nothing in them. A canvas whose
+    // cards are all gone from the library shows its regions after AWAIT_MS.
+    const AWAIT_MS = 20000
+    function awaitingCards() {
+      if (!state.awaiting) return false
+      const refs = Object.keys(state.placements)
+      if (state.gotLayout && (!refs.length || refs.some(ref => state.byRef.has(ref)))) { state.awaiting = false; return false }
+      return true
+    }
+    setTimeout(() => { if (state.awaiting) { state.awaiting = false; firstFit(); invalidate() } }, AWAIT_MS)
     function firstFit() {
-      if (!state.firstContent || !state.gotContent || !state.gotLayout) return
+      if (!state.firstContent || !state.gotContent || !state.gotLayout || awaitingCards()) return
       state.firstContent = false
       fitTo(allBounds(), true)
     }
