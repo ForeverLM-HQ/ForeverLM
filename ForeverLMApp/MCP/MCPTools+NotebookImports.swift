@@ -224,7 +224,7 @@ extension MCPDataStore {
     ///
     /// The call answers once the paper is saved with its PDF (or as
     /// paywalled), with its id and, for a new PDF, a work_id: the Paper
-    /// Metadata model and Source Content Cleanup read it in the background, as
+    /// Metadata model reads it in the background and its text is cleaned after, as
     /// import_local_pdf_as_paper's papers are read
     /// (`readStagedPaperInBackground`). The download stays in the call, so the
     /// answer still says whether the paper came with its PDF, was paywalled,

@@ -475,6 +475,10 @@ extension AIService {
     /// slide's read. A router's classifier pick is refused for every task
     /// (`AIError.safetyClassifierAnswer`); a validator still catches every other reply
     /// its work cannot use.
+    ///
+    /// `patience` is how many seconds a model may take while a backup is left to ask: past
+    /// it the request is dropped and the backup answers. Nil, and the last model of the
+    /// chain, wait as long as the answer takes.
     func call(
         config: AITaskConfig,
         system: String,
@@ -488,6 +492,7 @@ extension AIService {
         jsonMode: Bool = false,
         webSearch: Bool = false,
         validateResponse: (@Sendable (String) throws -> Void)? = nil,
+        patience: Double? = nil,
         sourceTitle: String? = AIUsageAttribution.sourceTitle,
         subjectID: String? = AIUsageAttribution.subjectID,
         subjectType: String? = AIUsageAttribution.subjectType,
@@ -520,6 +525,7 @@ extension AIService {
                 jsonMode: jsonMode,
                 webSearch: webSearch,
                 validateResponse: validateResponse,
+                patience: patience,
                 sourceTitle: sourceTitle,
                 subjectID: subjectID,
                 subjectType: subjectType,
@@ -542,13 +548,14 @@ extension AIService {
         jsonMode: Bool,
         webSearch: Bool,
         validateResponse: (@Sendable (String) throws -> Void)?,
+        patience: Double?,
         sourceTitle: String?,
         subjectID: String?,
         subjectType: String?,
         activityID resolvedActivityID: String
     ) async throws -> String {
         // A background task's backup models answer when its own cannot.
-        return try await AIBackupModels.run(primary: config) { candidate in
+        return try await AIBackupModels.run(primary: config) { candidate, hasBackup in
             let config = KeychainService.routedTextConfig(candidate)
             if config.isBackup {
                 // Budgeting trims a request to fit a model's window. A backup
@@ -582,6 +589,7 @@ extension AIService {
                 jsonMode: jsonMode,
                 webSearch: webSearch,
                 validateResponse: validateResponse,
+                patience: hasBackup ? patience : nil,
                 sourceTitle: sourceTitle,
                 subjectID: subjectID,
                 subjectType: subjectType,
@@ -606,6 +614,7 @@ extension AIService {
         jsonMode: Bool,
         webSearch: Bool,
         validateResponse: (@Sendable (String) throws -> Void)?,
+        patience: Double?,
         sourceTitle: String?,
         subjectID: String?,
         subjectType: String?,
@@ -641,7 +650,7 @@ extension AIService {
             imageJPEGData: imageJPEGData
         )
         if let existing = oneShotRequestsInFlight[requestKey] {
-            return try await waitForOneShot(requestKey, existing)
+            return try await waitForOneShot(requestKey, existing, model: route.model, patience: patience)
         }
 
         let canReuseResponse = allowsResponseCache && taskLabel?.isEmpty == false
@@ -714,17 +723,38 @@ extension AIService {
             let result = await requestTask.result
             self.finishOneShot(requestKey, requestID: request.id, with: result)
         }
-        return try await waitForOneShot(requestKey, request)
+        return try await waitForOneShot(requestKey, request, model: route.model, patience: patience)
     }
 
     /// Waits for a shared one-shot request as `task.value` would, except that
     /// cancelling this caller ends its wait at once with `CancellationError`,
     /// whatever the other callers do. The lookup that found `request` and the
     /// registration below run in one stretch on the actor, so the request
-    /// cannot finish unseen in between.
-    private func waitForOneShot(_ key: String, _ request: OneShotRequestInFlight) async throws -> String {
+    /// cannot finish unseen in between. With `patience`, this caller's wait
+    /// ends with `AIError.tookTooLong` after that many seconds.
+    private func waitForOneShot(
+        _ key: String,
+        _ request: OneShotRequestInFlight,
+        model: String,
+        patience: Double?
+    ) async throws -> String {
         let requestID = request.id
         let waiterID = UUID()
+        let timer: Task<Void, Error>?
+        if let patience {
+            timer = Task {
+                try await Task.sleep(for: .seconds(patience))
+                self.leaveOneShot(
+                    key,
+                    requestID: requestID,
+                    waiterID: waiterID,
+                    error: AIError.tookTooLong(model: model, seconds: patience)
+                )
+            }
+        } else {
+            timer = nil
+        }
+        defer { timer?.cancel() }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 guard !Task.isCancelled else {
@@ -738,11 +768,17 @@ extension AIService {
         }
     }
 
-    /// A caller was cancelled: resume it, and when no one is left waiting,
-    /// stop the network call and let the next identical request start its own.
-    private func leaveOneShot(_ key: String, requestID: UUID, waiterID: UUID) {
+    /// A caller was cancelled or ran out of patience: resume it, and when no
+    /// one is left waiting, stop the network call and let the next identical
+    /// request start its own.
+    private func leaveOneShot(
+        _ key: String,
+        requestID: UUID,
+        waiterID: UUID,
+        error: Error = CancellationError()
+    ) {
         guard var request = oneShotRequestsInFlight[key], request.id == requestID else { return }
-        request.waiters.removeValue(forKey: waiterID)?.resume(throwing: CancellationError())
+        request.waiters.removeValue(forKey: waiterID)?.resume(throwing: error)
         if request.waiters.isEmpty {
             oneShotRequestsInFlight[key] = nil
             request.task.cancel()

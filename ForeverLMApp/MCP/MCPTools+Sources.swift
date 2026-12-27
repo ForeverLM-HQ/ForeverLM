@@ -563,6 +563,7 @@ extension MCPDataStore {
         guard !KnowledgeStore.isBlockedFromOpening(resolvedSourceID, excluded: excludedSourceIDs) else {
             return ("Source is off screen while screen record mode is on; turn screen record mode off to load it.", nil)
         }
+        let awaitsCleanup = try knowledgeStore().sourceIDsAwaitingCanonicalCleanup().contains(resolvedSourceID)
         let response: String = try withDB { db in
             let rows = try query(db, """
                 SELECT sp.title, sp.source_type, sp.author, sp.word_count, sp.url, sp.local_file_path,
@@ -631,7 +632,10 @@ extension MCPDataStore {
             // the page a passage sits on (`?page=N`) while `content_sha256`
             // still describes the text on disk.
             let shownContent = content.map(PDFPageMarkers.labeled)
-            return "# \(title)\nType: \(type) | Words: \(wordDisplay)\(isWebURL ? " | URL: \(url)" : "")\(revisionLine)\n\n\(shownContent ?? "(No content available)")"
+            let noContent = awaitsCleanup
+                ? "(Source Content Cleanup is still preparing this source's text in the background. Read it again in a few minutes.)"
+                : "(No content available)"
+            return "# \(title)\nType: \(type) | Words: \(wordDisplay)\(isWebURL ? " | URL: \(url)" : "")\(revisionLine)\n\n\(shownContent ?? noContent)"
         }
         return (response, resolvedSourceID)
     }

@@ -469,6 +469,7 @@ extension MCPDataStore {
             throw error
         }
         try store.saveSource(article)
+        Self.startQueuedPaperCleanup(of: article)
         let marks = importDocumentMarks(sourceID: sourceID, pdfPath: destination.path)
         let idText = namesID ? "id: \(sourceID), " : ""
         return "Attached PDF to '\(article.title)' (\(idText)path: \(article.localFilePath ?? destination.path), \(article.wordCount ?? 0) words; \(metadataStatus))\(marks)"
@@ -833,6 +834,7 @@ extension MCPDataStore {
             throw error
         }
         try store.saveSource(article)
+        Self.startQueuedPaperCleanup(of: article)
         return "\(article.wordCount ?? 0) words; \(metadataStatus)"
     }
 

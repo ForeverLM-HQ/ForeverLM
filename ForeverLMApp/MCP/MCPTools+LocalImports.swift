@@ -200,9 +200,10 @@ extension MCPDataStore {
         }
     }
 
-    /// The half of a paper's import that the models do: Paper Metadata
-    /// and Source Content Cleanup on the staged paper, then its save. It holds
-    /// the store only for its reads and writes, never across a model call.
+    /// The half of a paper's import that waits for a model: Paper Metadata on
+    /// the staged paper, then its save, which queues its text for Source Content
+    /// Cleanup (`queuePaperCleanup`). It holds the store only for its reads and
+    /// writes, never across a model call.
     /// Whatever stops it, the paper keeps its PDF: a failure is saved on the
     /// paper (Papers that need attention shows it, extract_paper_metadata
     /// retries it), and a stopped read leaves it pending for the app's own
@@ -267,14 +268,34 @@ extension MCPDataStore {
             try store.saveSource(article)
         }
         await notebookFileStorage.refreshTeamCopiesAwaitingText(of: [article])
+        Self.startQueuedPaperCleanup(of: article)
+    }
+
+    /// Leaves a paper whose metadata is read to the app's durable cleanup
+    /// queue, as the app's own import does: cleanup is a pass over the whole
+    /// document that takes minutes on a free model, and nothing about the
+    /// paper's title, authors, venue or year waits for it. The caller's save
+    /// puts it in the queue; `startQueuedPaperCleanup` then starts the queue.
+    static func queuePaperCleanup(on article: inout StudioArticle, raw: String) {
+        article.stagePaperContentCleanup(raw: raw)
+        article.state = .queued
+        article.errorMessage = nil
+    }
+
+    /// Call after saving a paper: starts the cleanup queue when it left the
+    /// paper's text there.
+    static func startQueuedPaperCleanup(of article: StudioArticle) {
+        guard article.sourceType == .paper, article.state == .queued,
+              article.hasPaperIngestionAttestation else { return }
+        NotificationCenter.default.post(name: .derivedSourceWorkNeeded, object: nil)
     }
 
     // MARK: - A local paper in the background
 
     /// At most this many local papers are read by the models at once. An
     /// assistant importing a folder sends its PDFs together; each answers as
-    /// soon as it is staged, and the rest wait their turn here rather than
-    /// asking the learner's models for a dozen cleanups at once.
+    /// soon as it is staged, and the rest wait their turn here. A place is held
+    /// for the metadata call alone, never for the text's cleanup.
     nonisolated static let localPaperReadingLine = MCPWaitingLine(width: 3)
 
     /// `import_local_pdf_as_paper` and `import_local_file`'s paper route:
@@ -321,9 +342,9 @@ extension MCPDataStore {
         let article = staged.article
         let pdf = staged.downloadedFrom == nil ? "" : "PDF: \(article.localFilePath ?? staged.destination.path), "
         return """
-        \(staged.answerLead) '\(article.title)' (id: \(article.id), \(pdf)\(article.wordCount ?? 0) words): it is in the library with its PDF. The Paper Metadata model and Source Content Cleanup read it in the background, usually within a minute or two.\(staged.marks)
+        \(staged.answerLead) '\(article.title)' (id: \(article.id), \(pdf)\(article.wordCount ?? 0) words): it is in the library with its PDF. The Paper Metadata model reads its title, authors, venue and year in the background, usually within a minute, and Source Content Cleanup then prepares its text, which can take several minutes more.\(staged.marks)
         work_id: \(workID) (list_running_ai_work shows it while it runs; cancel_ai_work stops it, and the paper keeps its PDF for extract_paper_metadata to finish)
-        When it is done, the paper carries its title, authors, venue and year, and get_source_content returns its cleaned text. A failure is saved on the paper and shows under Papers that need attention.
+        When that work is done, the paper carries its title, authors, venue and year. get_source_content returns its text once the cleanup is through. A failure is saved on the paper and shows under Papers that need attention.
         """
     }
 
@@ -349,7 +370,7 @@ extension MCPDataStore {
             let callID = MCPRunningWork.currentCallID
             if let callID { MCPRunningWork.shared.setDetail(callID, "Waiting for the papers ahead of it") }
             await Self.localPaperReadingLine.enter()
-            if let callID { MCPRunningWork.shared.setDetail(callID, "Reading its metadata and cleaning its text") }
+            if let callID { MCPRunningWork.shared.setDetail(callID, "Reading its title, authors, venue and year") }
             if !Task.isCancelled {
                 do {
                     _ = try await finishStagedLocalPaper(staged, reader: reader)
@@ -568,9 +589,16 @@ extension MCPDataStore {
         throw MCPError.invalidInput("No downloadable PDF URL found for \(urlString)")
     }
 
+    /// Reads a paper's metadata, then leaves its text to the cleanup queue; the
+    /// caller saves the paper and calls `startQueuedPaperCleanup`.
+    ///
+    /// - Parameter waitsForCleanup: clean the text inside this call instead,
+    ///   for a paper that has readable text now and would lose it until the
+    ///   queue came to it (`refetch_source_content`).
     func extractRequiredPaperMetadataWithAI(
         article: inout StudioArticle,
-        firstPageText: String
+        firstPageText: String,
+        waitsForCleanup: Bool = false
     ) async throws -> String {
         let paperText = firstPageText.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !paperText.isEmpty else {
@@ -588,6 +616,13 @@ extension MCPDataStore {
             throw MCPError.invalidInput(message)
         }
         let articleID = article.id
+        // Asked for beside the model call, not after it: a catalog can take
+        // several seconds.
+        let candidateDOI = article.doi ?? Self.extractDOIFromText(paperText)
+        let registeredTitleLookup = candidateDOI.map { doi in
+            Task { await PaperService.registeredTitleIfKnown(forDOI: doi) }
+        }
+        defer { registeredTitleLookup?.cancel() }
         let maximumAttempts = 3
         var result: AIService.PaperMetadataResult?
         var lastError: Error?
@@ -601,6 +636,8 @@ extension MCPDataStore {
                     title: article.title,
                     firstPageText: paperText,
                     maxTokens: metadataMaxTokens,
+                    // The last try waits: a slow answer beats a failed paper.
+                    patience: attempt < maximumAttempts ? AIService.paperMetadataPatience : nil,
                     config: config
                 )
                 break
@@ -643,8 +680,7 @@ extension MCPDataStore {
         // The title the model read off the PDF can have lost a glyph its font
         // could not map; the DOI's registered title restores it when the two
         // are otherwise the same title (`RegisteredPaperTitle`).
-        let lookupDOI = result.doi ?? article.doi
-        let registeredTitle = await PaperService.registeredTitleIfKnown(forDOI: lookupDOI)
+        let registeredTitle = await PaperService.registeredTitle(from: registeredTitleLookup)
         let updatedFields = Self.applyExtractedPaperMetadata(
             result,
             to: &article,
@@ -678,6 +714,17 @@ extension MCPDataStore {
                 try knowledgeStore().loadPaperContentPreparation(articleID)?.raw
             }
             let rawText = storedRaw ?? article.content ?? firstPageText
+            if !waitsForCleanup {
+                guard article.attestPaperMetadataExtractionAfterLLM() else {
+                    throw MCPError.invalidInput("Paper metadata attestation failed.")
+                }
+                Self.queuePaperCleanup(on: &article, raw: rawText)
+                return Self.paperMetadataStatus(
+                    article,
+                    updatedFields: updatedFields,
+                    cleanupStatus: "Source Content Cleanup prepares its text in the background, and get_source_content returns it then"
+                )
+            }
             do {
                 let prepared = try await PaperContentPreparationService().prepare(
                     source: AIUsageSource(source: article),
@@ -719,6 +766,14 @@ extension MCPDataStore {
         guard article.completePaperMetadataExtractionAfterLLM() else {
             throw MCPError.invalidInput("Paper metadata attestation failed after content cleanup.")
         }
+        return Self.paperMetadataStatus(article, updatedFields: updatedFields, cleanupStatus: cleanupStatus)
+    }
+
+    private static func paperMetadataStatus(
+        _ article: StudioArticle,
+        updatedFields: [String],
+        cleanupStatus: String
+    ) -> String {
         let fieldSummary = updatedFields.isEmpty ? "confirmed existing metadata" : "updated \(updatedFields.joined(separator: ", "))"
         let blanks = article.missingRequiredPaperMetadataFields
         let blankSummary = blanks.isEmpty ? "" : "; the document prints no \(blanks.joined(separator: ", "))"

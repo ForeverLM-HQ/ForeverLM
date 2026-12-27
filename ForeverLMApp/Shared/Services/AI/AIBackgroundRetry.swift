@@ -317,17 +317,20 @@ enum AIBackupModels {
     /// Runs `operation` on `primary`, then on each backup while the failure
     /// is one another model could get past. For a single call; queue work
     /// that paces and retries goes through `AIBackgroundRetry.run`.
+    /// `operation` is told whether a backup is left after the model it is
+    /// handed, so it gives up on a slow one only while another can answer.
     static func run<T: Sendable>(
         primary: AITaskConfig,
-        _ operation: (AITaskConfig) async throws -> T
+        backups: [AITaskConfig]? = nil,
+        _ operation: (_ candidate: AITaskConfig, _ hasBackup: Bool) async throws -> T
     ) async throws -> T {
-        let chain = Self.chain(for: primary)
-        guard chain.count > 1 else { return try await operation(primary) }
+        let chain = Self.chain(for: primary, backups: backups)
+        guard chain.count > 1 else { return try await operation(primary, false) }
         return try await $chainIsRunning.withValue(true) {
             var errors: [Error] = []
             for (index, candidate) in chain.enumerated() {
                 do {
-                    let value = try await operation(candidate)
+                    let value = try await operation(candidate, index + 1 < chain.count)
                     if index > 0 {
                         backgroundRetryLogger.notice(
                             "Backup \(candidate.model, privacy: .public) answered for \(primary.model, privacy: .public)"

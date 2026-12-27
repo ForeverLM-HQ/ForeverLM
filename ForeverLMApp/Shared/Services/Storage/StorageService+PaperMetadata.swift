@@ -267,6 +267,12 @@ extension StorageService {
         return try knowledgeStore().canonicalContentCleanupQueueCount()
     }
 
+    /// Empty on any store error.
+    func sourceIDsAwaitingCanonicalCleanup() -> Set<String> {
+        guard let store = try? knowledgeStore() else { return [] }
+        return (try? store.sourceIDsAwaitingCanonicalCleanup()) ?? []
+    }
+
     func nextCanonicalContentCleanupRetryDate() throws -> Date? {
         try ensureStoreExists()
         return try knowledgeStore().nextCanonicalContentCleanupRetryDate()
@@ -332,6 +338,7 @@ extension StorageService {
         try knowledgeStore().applyCanonicalContentCleanup(candidate: candidate, prepared: prepared)
         removeFromSearchIndexes(candidate.sourceID)
         scheduleCloudKitSync(.coalesced)
+        refreshTeamCopiesAwaitingCleanedText(candidate)
     }
 
     /// The Dev build's substitute for `applyCanonicalContentCleanup`: the raw
@@ -344,6 +351,16 @@ extension StorageService {
         try knowledgeStore().publishCanonicalContentWithoutCleanup(candidate: candidate)
         removeFromSearchIndexes(candidate.sourceID)
         scheduleCloudKitSync(.coalesced)
+        refreshTeamCopiesAwaitingCleanedText(candidate)
+    }
+
+    /// A new source filed in a team Notebook before its text was cleaned gives
+    /// the team's copy that text now. The cleanup writes the text itself, not
+    /// through `saveSource`, which does this for every other path.
+    private func refreshTeamCopiesAwaitingCleanedText(_ candidate: CanonicalContentCleanupCandidate) {
+        guard candidate.isPendingIngestion,
+              let article = try? knowledgeStore().loadSourceForSync(candidate.sourceID) else { return }
+        refreshTeamCopiesAwaitingText(of: [article])
     }
 
     func podcastTranscriptCleanupCandidates(

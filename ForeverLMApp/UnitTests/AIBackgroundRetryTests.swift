@@ -220,6 +220,41 @@ struct AIBackgroundRetryTests {
         #expect(await slept.values.isEmpty)
     }
 
+    @Test("A model that takes too long hands over to its backup, and only while one is left")
+    func slowModelHandsOver() async throws {
+        let config = AITaskConfig(provider: .openRouter, apiKey: "", model: "acme/slow:free")
+        let slow = AIError.tookTooLong(model: config.model, seconds: 15)
+        #expect(AITransientErrorClassifier.isTransient(slow))
+        let asked = ModelLog()
+        let answer = try await AIBackupModels.run(
+            primary: config,
+            backups: [backup("acme/quick")]
+        ) { candidate, hasBackup in
+            await asked.append("\(candidate.model) \(hasBackup)")
+            if hasBackup { throw slow }
+            return candidate.model
+        }
+        #expect(answer == "acme/quick")
+        #expect(await asked.values == ["acme/slow:free true", "acme/quick false"])
+
+        let alone = try await AIBackupModels.run(primary: config, backups: []) { _, hasBackup in hasBackup }
+        #expect(!alone)
+    }
+
+    @Test("A registered title that does not come in time is left behind")
+    func slowRegisteredTitleIsLeftBehind() async {
+        let started = ContinuousClock.now
+        let slow = Task<String?, Never> {
+            do { try await Task.sleep(for: .seconds(30)) } catch { return nil }
+            return "too late"
+        }
+        #expect(await PaperService.registeredTitle(from: slow, waitingAtMost: 0.1) == nil)
+        #expect(ContinuousClock.now - started < .seconds(10))
+        let quick = Task<String?, Never> { "Droplets in the cell" }
+        #expect(await PaperService.registeredTitle(from: quick) == "Droplets in the cell")
+        #expect(await PaperService.registeredTitle(from: nil) == nil)
+    }
+
     @Test("The chain stops at a failure every model shares, and at cancellation")
     func chainStopsOnSharedFailures() async {
         let config = AITaskConfig(provider: .openRouter, apiKey: "", model: "deepseek/deepseek-v4-flash")

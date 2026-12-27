@@ -32,6 +32,7 @@ extension MCPDataStore {
             throw error
         }
         try store.saveSource(article)
+        Self.startQueuedPaperCleanup(of: article)
         return "Paper metadata for '\(article.title)': \(status)."
     }
 
@@ -447,7 +448,8 @@ extension MCPDataStore {
             do {
                 _ = try await extractRequiredPaperMetadataWithAI(
                     article: &article,
-                    firstPageText: String(content.prefix(12_000))
+                    firstPageText: String(content.prefix(12_000)),
+                    waitsForCleanup: true
                 )
             } catch {
                 try? store.saveSource(article)
