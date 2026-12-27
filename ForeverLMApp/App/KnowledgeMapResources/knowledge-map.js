@@ -5718,7 +5718,6 @@
     }
     function beginReview(r) {
       if (!r || r.ref == null) return
-      hidePeek()
       if (state.drag && state.drag.kind === 'ghost') state.drag = null
       if (!state.review) {
         const cam = state.camTarget || { scale: state.scale, ox: state.ox, oy: state.oy }
@@ -6048,41 +6047,22 @@
 
     // ---- Peek
     //
-    // Resting the pointer on a card whose words the zoom cuts short shows them
-    // whole beside it: the full title, who and when, its notebooks, chats and
-    // first highlight, an Idea's note, or a series' items. It goes as soon as
-    // the pointer moves off, presses, scrolls or types; once one has shown, the
-    // next card's comes at once, as tooltips do.
+    // A tap of Space on the chosen card shows its words whole beside it: the
+    // full title, who and when, its notebooks, chats and first highlight, an
+    // Idea's note, or a series' items. It stays until the next tap, Esc, a
+    // press or a key. Pointing at a card never opens it (Maarten, 2026-12-27).
     const peekEl = document.createElement('div')
     peekEl.className = 'map-peek'
     peekEl.setAttribute('aria-hidden', 'true')
     document.body.appendChild(peekEl)
-    let peekTimer = 0
-    let peekWarmUntil = 0
-    function schedulePeek(node) {
-      clearTimeout(peekTimer)
-      if (state.stickyPeek) return
-      hidePeek()
-      if (!node || state.drag) return
-      peekTimer = setTimeout(() => showPeek(node), performance.now() < peekWarmUntil ? 40 : 450)
-    }
-    // A peek asked for with a tap of Space stays until the next tap, Esc, a
-    // press or a key: only `hidePeek(true)` puts it away.
-    function hidePeek(force) {
-      clearTimeout(peekTimer)
-      if (state.stickyPeek && !force) return
+    function hidePeek() {
       state.stickyPeek = null
       if (!peekEl.classList.contains('shown')) return
       peekEl.classList.remove('shown')
       peekEl.setAttribute('aria-hidden', 'true')
-      peekWarmUntil = performance.now() + 700
     }
-    function showPeek(node, sticky) {
-      if (!sticky && (state.drag || state.hover !== node.ref)) return
+    function showPeek(node) {
       const st = stackOf(node)
-      // Close in, the card says all of it already (unless it was asked for).
-      // (A mind map's node has only its words close in: its note, behind the ≡, is for the peek.)
-      if (!sticky && level() >= 3 && !st && !(mindInfo(node) && ideaNote(node))) return
       const p = pos(node)
       if (!p) return
       peekEl.textContent = ''
@@ -6113,7 +6093,7 @@
       }
       peekEl.classList.add('shown')
       peekEl.setAttribute('aria-hidden', 'false')
-      state.stickyPeek = sticky ? node.ref : null
+      state.stickyPeek = node.ref
       placePeek(node)
     }
     // Beside the card, on whichever side has room, inside the view.
@@ -6136,7 +6116,7 @@
       const ref = state.stickyPeek
       if (!ref) return
       const node = state.byRef.get(ref)
-      if (!node || !pos(node)) { hidePeek(true); return }
+      if (!node || !pos(node)) { hidePeek(); return }
       placePeek(node)
     }
 
@@ -6397,7 +6377,6 @@
       if (!node || node.kind !== 'idea' || !p || state.lens || state.review) return false
       // Editing a folded card unfolds it.
       if (p.folded) { delete p.folded; host.post('placementChanged', { items: [{ ref, folded: null }] }); invalidate() }
-      hidePeek()
       if (!(state.selection.size === 1 && state.selection.has(ref))) setSelection([ref])
       const at = pos(node) || [p.x, p.y]
       const [w, h] = sizeOf(node)
@@ -6489,7 +6468,6 @@
       if (!node || !p || node.kind === 'idea' || !pos(node) || state.lens || state.review) return false
       // Editing a folded card unfolds it.
       if (p.folded) { delete p.folded; host.post('placementChanged', { items: [{ ref, folded: null }] }); invalidate() }
-      hidePeek()
       if (!(state.selection.size === 1 && state.selection.has(ref))) setSelection([ref])
       openAnnotationEditor(node, p.annotation || '')
       return true
@@ -6553,7 +6531,7 @@
     // events when its own page zoom is off (the Mac host also forwards the
     // trackpad's magnify itself, to `pinch`).
     let gestureScale = 0
-    canvas.addEventListener('gesturestart', (e) => { e.preventDefault(); gestureScale = 1; hidePeek() })
+    canvas.addEventListener('gesturestart', (e) => { e.preventDefault(); gestureScale = 1 })
     canvas.addEventListener('gesturechange', (e) => {
       e.preventDefault()
       if (!gestureScale) return
@@ -6565,7 +6543,6 @@
 
     function onWheel(e) {
       e.preventDefault()
-      hidePeek()
       const [px, py] = localPoint(e)
       const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? viewH() : 1
       if (e.ctrlKey || e.metaKey) {
@@ -6595,7 +6572,6 @@
       dropStrandedPan()
       if (state.editor) closeEditor(true)
       if (state.review) return
-      hidePeek()
       const [px, py] = localPoint(e)
       const [wx, wy] = toWorld(px, py)
       const at = { x: round(px), y: round(py), wx: round(wx), wy: round(wy) }
@@ -6629,7 +6605,7 @@
       if (state.editor) closeEditor(true)
       canvas.focus()
       clearPreview()
-      hidePeek(true)
+      hidePeek()
       const [px, py] = localPoint(e)
       canvas.setPointerCapture(e.pointerId)
       stopCamera()
@@ -6822,7 +6798,7 @@
         return
       }
       if (d.kind === 'ghost') {
-        if (!d.moved && Math.abs(px - d.px) + Math.abs(py - d.py) > 3) { d.moved = true; hidePeek() }
+        if (!d.moved && Math.abs(px - d.px) + Math.abs(py - d.py) > 3) { d.moved = true }
         if (d.moved) { d.x = d.x0 + dx; d.y = d.y0 + dy }
         redraw()
         return
@@ -6832,7 +6808,6 @@
           d.moved = true
           beginBranchDrag(d)
           d.carrying = new Set(d.starts.map(st => st.ref))
-          hidePeek()
         }
         // Papers and Docs let go on an Idea are its evidence; any other card
         // (a figure, a page, a note) goes under the card it is let go on. ⌘
@@ -6940,29 +6915,25 @@
       if (canvas.title !== tip) canvas.title = tip
       if (ghost) {
         if (state.hover) { state.hover = null; redraw() }
-        hidePeek()
         canvas.style.cursor = 'pointer'
         return
       }
       const handle = state.tool === 'select' && !state.spaceHeld ? hitFoldHandle(px, py) || hitConnectHandle(px, py) : null
       if (handle) {
-        hidePeek()
         canvas.style.cursor = handle.plus ? 'pointer' : 'crosshair'
         return
       }
       const grip = state.tool === 'select' && !state.spaceHeld ? hitHandle(px, py) : null
       if (grip) {
         if (state.hover) { state.hover = null; redraw() }
-        hidePeek()
         canvas.style.cursor = HANDLE_CURSORS[grip.dir]
         return
       }
       const node = hitNode(px, py)
       const onName = !node && state.labelHits.some(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h)
-      // The card under the pointer answers it with a faint ring, and a peek
-      // when it rests there.
+      // The card under the pointer answers it with a faint ring.
       const hover = node ? node.ref : null
-      if (hover !== state.hover) { state.hover = hover; redraw(); schedulePeek(node) }
+      if (hover !== state.hover) { state.hover = hover; redraw() }
       canvas.style.cursor = cursorFor(node, onName)
     }
     function cursorFor(node, onName) {
@@ -7158,7 +7129,6 @@
 
     canvas.addEventListener('pointerleave', () => {
       state.pointer = null
-      hidePeek()
       if (state.hover) { state.hover = null; redraw() }
       if (state.ghostHover) { state.ghostHover = null; state.ghostPart = null; redraw() }
       if (canvas.title) canvas.title = ''
@@ -7207,7 +7177,7 @@
       const W = viewW(), H = viewH()
       const cmd = e.metaKey || e.ctrlKey
       const stickyWas = !!state.stickyPeek
-      hidePeek(true)
+      hidePeek()
       if (e.key === ' ') {
         if (!state.spaceHeld) {
           state.spaceHeld = true
@@ -7331,11 +7301,10 @@
       if (!tap || tap.moved || tap.stickyWas || performance.now() - tap.t > 250 || state.review || state.editor) return
       if (state.selection.size !== 1) return
       const node = state.byRef.get([...state.selection][0])
-      if (node && pos(node)) showPeek(node, true)
+      if (node && pos(node)) showPeek(node)
     })
     window.addEventListener('blur', () => {
       state.spaceHeld = false
-      hidePeek()
       // S held as the window lost the keyboard: its keyup never comes.
       if (state.voiceHeld) { state.voiceHeld = false; host.post('voiceKey', { down: false }) }
     })
@@ -7676,7 +7645,6 @@
       // A trackpad pinch, as the Mac hands it over: a factor about a point.
       pinch(factor, px, py) {
         if (!(factor > 0)) return
-        hidePeek()
         zoomAt(factor, px, py)
       },
       // A two-finger double tap: close in on the card or region under the
