@@ -493,6 +493,7 @@ struct NotebookTaskRow: View {
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.disabled)
                         .accessibilityLabel("Location: \(place)")
                 }
 

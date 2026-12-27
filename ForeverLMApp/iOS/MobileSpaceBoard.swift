@@ -79,6 +79,9 @@ struct MobileSpaceBoard: View {
         .task {
             refreshes = MobileReloadCoalescer { await reload() }
             await reload()
+            #if DEBUG
+            if let shown = MobileSpaceHarness.boardLens { lens = shown }
+            #endif
         }
         .onDisappear {
             refreshes?.cancel()
