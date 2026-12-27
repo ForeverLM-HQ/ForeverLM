@@ -245,7 +245,7 @@ final class ReaderClipTool: NSObject {
 
     // MARK: Saving, copying, dragging
 
-    /// Saves the clip without placing it: it waits in the Canvas's Library.
+    /// Saves the clip without placing it: a canvas's add box and find field offer it.
     func save() {
         guard var clip, let vm else { return }
         if savedHighlightID == nil {
@@ -623,7 +623,7 @@ struct ReaderClipPill: View {
                 .frame(maxWidth: 280, alignment: .leading)
             Divider().frame(height: 14)
             Button("Save Clip", action: save)
-                .help("Keep this clip; it waits under Add to canvas (Return)")
+                .help("Keep this clip; press / on a canvas to add it (Return)")
             Button(action: copy) { Image(systemName: "doc.on.doc") }
                 .help("Copy the picture (⌘C)")
                 .accessibilityLabel("Copy Picture")

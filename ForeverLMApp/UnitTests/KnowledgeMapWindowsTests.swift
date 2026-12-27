@@ -69,36 +69,35 @@ struct KnowledgeMapWindowsTests {
         }
     }
 
-    @Test("Minimap, the Library, Focus, the tool, a selection and a popup in one window change nothing in the other")
+    @Test("Minimap, Focus, the tool, a selection and a popup in one window change nothing in the other")
     func viewIsPerWindow() async throws {
         try await withTwoWindows { vm, left, right in
             let first = vm.createCanvas(named: "First"), second = vm.createCanvas(named: "Second")
             vm.openCanvas(first.id, in: left)
             vm.openCanvas(second.id, in: right)
             let leftModel = vm.knowledgeMap(in: left), rightModel = vm.knowledgeMap(in: right)
-            let before = (leftModel.showsMinimap, leftModel.showsLibrary)
+            let before = leftModel.showsMinimap
             cards(leftModel, ["a"])
             cards(rightModel, ["a"])
 
-            rightModel.showsMinimap = !before.0
-            rightModel.showsLibrary = !before.1
+            rightModel.showsMinimap = !before
             rightModel.focusMode = true
             rightModel.tool = "region"
             rightModel.place([(ref: "source:a", x: 0, y: 0)])
             rightModel.selection = ["source:a"]
             vm.inWindow(right) { vm.showKnowledgeMapPopup("source:a", near: CGRect(x: 1, y: 2, width: 3, height: 4)) }
 
-            #expect(leftModel.showsMinimap == before.0 && leftModel.showsLibrary == before.1)
+            #expect(leftModel.showsMinimap == before)
             #expect(!leftModel.focusMode && leftModel.tool == "select")
             #expect(leftModel.selection.isEmpty && leftModel.popup == nil)
             #expect(leftModel.layout.placements.isEmpty, "another canvas")
             #expect(rightModel.popup?.windowID == right.id, "drawn in the window it was asked for in")
 
-            // The window keeps its switches when it turns to another canvas.
+            // The window keeps its switch when it turns to another canvas.
             vm.showCanvas(first.id, in: right)
             let turned = vm.knowledgeMap(in: right)
             #expect(turned !== rightModel && turned.mapID == first.id)
-            #expect(turned.showsMinimap == !before.0 && turned.showsLibrary == !before.1)
+            #expect(turned.showsMinimap == !before)
             #expect(turned.selection.isEmpty && !turned.focusMode, "a selection and Focus end with the canvas's model")
             #expect(vm.knowledgeMap(in: left) === leftModel)
         }

@@ -513,11 +513,11 @@ level.
 
 #### Adding what is not on the canvas yet
 
-**L**, or the button after the find field, opens **Add to canvas** beside the
-canvas: what is related to it, then your **Clips** (figures and passages cut
-from your papers), **Ideas** and **Notebooks** that are not on it yet. Drag one
-onto the canvas, or click it to look first. Clips and Notebooks start folded,
-and the panel remembers which sections you fold or open.
+Press **/** on the canvas, or right-click ▸ **Add Here…**, for a box that lists
+what is related to the canvas and your newest ideas. Type to search all your
+sources, ideas, notebooks and clips (a figure or passage you cut out is found
+by its paper's title too), then press **Return** to add one, or drag it to its
+place. The find field at the top (**⌘F**) finds the same.
 
 #### Speaking to a canvas
 

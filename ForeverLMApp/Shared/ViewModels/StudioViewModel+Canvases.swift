@@ -138,8 +138,8 @@ extension StudioViewModel {
     /// Makes `canvasID` the canvas `window` shows (the window in scope when
     /// nil), and the one a new window opens on. Another canvas gets a model
     /// of its own, so the last one's lens, selection, undo steps and a review
-    /// in place stay with it and end there; the window's Minimap and Library
-    /// switches stay as the learner left them in it. No other window changes.
+    /// in place stay with it and end there; the window's Minimap switch
+    /// stays as the learner left it. No other window changes.
     func showCanvas(_ canvasID: String, in window: StudioWindowState? = nil) {
         let window = window ?? activeWindowState
         KnowledgeMapOpenCanvas.remember(canvasID)
@@ -148,8 +148,6 @@ extension StudioViewModel {
         inWindow(window) { endKnowledgeMapReview() }
         let model = KnowledgeMapModel(mapID: canvasID)
         model.showsMinimap = shown.showsMinimap
-        model.showsLibrary = shown.showsLibrary
-        model.foldedLibrarySections = shown.foldedLibrarySections
         setKnowledgeMap(model, in: window)
     }
 

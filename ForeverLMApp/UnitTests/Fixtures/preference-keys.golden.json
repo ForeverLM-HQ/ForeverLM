@@ -743,18 +743,6 @@
       "synced": false
     },
     {
-      "name": "knowledgeMap.library.folded.v1",
-      "reason": "view state of this Mac's canvas",
-      "scope": "device",
-      "synced": false
-    },
-    {
-      "name": "knowledgeMap.library.v1",
-      "reason": "view state of this Mac's canvas",
-      "scope": "device",
-      "synced": false
-    },
-    {
       "name": "knowledgeMap.memoryLayer.v1",
       "reason": "whether this Mac's canvas shows the Memory layer; a view choice",
       "scope": "device",

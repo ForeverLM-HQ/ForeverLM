@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Adding to the canvas: what to offer
 //
 // docs/knowledge-map-design.md, "Adding to the canvas (2026-10-10)". The add
-// box, the find field's dropdown and the Library sidebar all answer the same
+// box and the find field's dropdown answer the same
 // two questions about the cards the library holds: *what does this canvas point
 // at* (`related`) and *what does this query find* (`matches`). They are
 // answered here, from the cards and links the renderer draws from
@@ -124,7 +124,8 @@ enum KnowledgeMapAddSearch {
     struct Index {
         /// Each card's title, lower-cased, in `content.nodes` order.
         fileprivate(set) var titles: [String] = []
-        /// What a query's words are looked for in: the title, and an Idea's note.
+        /// What a query's words are looked for in: the title, an Idea's note
+        /// and the paper a clip was cut from ("Figure 5" alone says little).
         fileprivate(set) var haystacks: [String] = []
 
         init(content: KnowledgeMapContent) {
@@ -133,7 +134,8 @@ enum KnowledgeMapAddSearch {
             for node in content.nodes {
                 let title = node.title.lowercased()
                 titles.append(title)
-                haystacks.append(node.kind == "idea" && node.sub != noteLessIdeaLine ? title + " " + node.sub.lowercased() : title)
+                let more = (node.kind == "idea" && node.sub != noteLessIdeaLine) || node.kind == "clip"
+                haystacks.append(more ? title + " " + node.sub.lowercased() : title)
             }
         }
 
@@ -155,7 +157,7 @@ enum KnowledgeMapAddSearch {
     }
 
     /// The cards whose title holds every word of `query`, lower-cased (an
-    /// Idea's note counts as well). A title that starts with the query ranks
+    /// Idea's note and a clip's paper count as well). A title that starts with the query ranks
     /// first, then one with a word starting with the query's first word, then
     /// the rest, each in the cards' order. `onPlane` is what the plane draws:
     /// the placed cards and the evidence under them. A notebook is found by

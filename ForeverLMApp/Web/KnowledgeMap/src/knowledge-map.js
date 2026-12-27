@@ -3,7 +3,7 @@
 // are what sit on it; an Idea's sources hang under it as evidence, and a
 // source is drawn only where the learner placed it, as an Idea's evidence, or
 // in a lens a chat shows. Nothing waits on the plane unplaced: the pane's
-// Library sidebar and its add box (Find or add) hold what is not on the map yet.
+// add box and find field (Find or add) offer what is not on the map yet.
 //
 // A classic script with no dependencies, so the Mac loads it over file:// in a
 // WKWebView, where module imports are blocked. It draws and takes
@@ -6456,8 +6456,8 @@
     function newRegionID() { return 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6) }
 
     // Places `refs` as one block and, when `name` is given, draws a region
-    // around them named after it: a notebook dropped from the Library sidebar
-    // or the add box, or placed from either.
+    // around them named after it: a notebook dropped or placed from the add
+    // box.
     function setDown(refs, x, y, name, notebookID) {
       const { spots, region } = gridFrom(refs, x, y)
       for (const spot of spots) state.placements[spot.ref] = spotAt(spot.ref, spot.x, spot.y)
@@ -7863,12 +7863,10 @@
       else if (e.key === '0') fitTo(allBounds())
       else if ((e.key === 'f' || e.key === 'F') && state.selection.size) fitTo(paddedBounds(worldBounds([...state.selection])))
       // / asks the host for its add box, at the pointer when it is over the
-      // plane; L shows or hides the host's Library sidebar. A held key does
-      // not repeat them. Words being written on the plane keep their keys (an
+      // plane. A held key does not repeat it. Words being written on the plane keep their keys (an
       // editor stops them reaching this listener); the `editor` test is for
       // the case where one does get here.
       else if (e.key === '/' && !e.altKey && !e.repeat && !state.editor) host.post('addRequested', pointerSpot())
-      else if ((e.key === 'l' || e.key === 'L') && !e.altKey && !cmd && !e.repeat && !state.editor) host.post('libraryToggled', {})
       // I shows or hides the host's details of what is selected.
       else if ((e.key === 'i' || e.key === 'I') && !e.altKey && !cmd && !e.repeat && !state.editor) host.post('detailsToggled', {})
       // S: held, the host listens until it comes up; tapped, until the
@@ -8308,8 +8306,8 @@
         // Sources or Docs dropped on a placed Idea become its evidence.
         dropCards(px, py, known, regionName, notebookID, true)
       },
-      // What the Library sidebar, the add box and a find result place when the
-      // learner gave no point (Place on the Canvas, Place All, a pick from the
+      // What the add box and a find result place when the
+      // learner gave no point (Place on the Canvas, a pick from the
       // list). With cards selected, the block goes to their right, level with
       // their top and two gaps off, and moves down until it lands on no card;
       // the camera follows it (`revealBlock`). With none selected it goes in

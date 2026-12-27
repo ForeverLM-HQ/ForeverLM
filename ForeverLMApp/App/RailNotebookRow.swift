@@ -268,7 +268,7 @@ struct RailNotebookRow: View {
     }
 }
 
-/// A notebook's drag: the rail's rows, and the Canvas Library's notebooks.
+/// A notebook's drag: the rail's rows, and the canvas add box's notebooks.
 func notebookDragProvider(for transfer: StudioNotebookTransfer, title: String) -> NSItemProvider {
     let provider = NSItemProvider()
     if let data = try? JSONEncoder().encode(transfer) {

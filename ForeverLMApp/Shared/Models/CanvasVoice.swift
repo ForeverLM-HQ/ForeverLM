@@ -28,7 +28,7 @@ import Foundation
 // with no app state, so it can be tested on its own.
 
 enum CanvasVoice {
-    /// A card on the plane, or waiting in the canvas's Library, as the model
+    /// A card on the plane, or not placed on it yet, as the model
     /// is told of it.
     struct Card: Codable, Equatable, Sendable {
         var ref: String
@@ -74,7 +74,7 @@ enum CanvasVoice {
         var cards: [Card]
         var regions: [Region]
         var arrows: [Arrow]
-        /// Cards waiting in the canvas's Library (its unplaced Ideas), which a
+        /// Cards not on the canvas yet (the unplaced Ideas), which a
         /// request may name to set down.
         var waiting: [Card]
         /// What an Ask came back with and still shows, to keep or set aside,
@@ -218,7 +218,7 @@ enum CanvasVoice {
         }
         if !waiting.isEmpty {
             lines.append("")
-            lines.append("WAITING UNDER ADD TO CANVAS (not placed):")
+            lines.append("NOT ON THE CANVAS YET (not placed):")
             for card in waiting {
                 guard let alias = aliasOfRef[card.ref] else { continue }
                 lines.append("\(alias) \(kind(card.type)) \(quoted(card.title))")

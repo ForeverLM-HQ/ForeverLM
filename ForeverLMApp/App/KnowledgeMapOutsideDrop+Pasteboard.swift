@@ -86,7 +86,7 @@ extension KnowledgeMapOutsideDrop {
 
 extension StudioViewModel {
     /// The cards a drop or a paste on a Canvas's web view sets down: the
-    /// cards a Library or add-box row carried (the ones this canvas knows),
+    /// cards an add-box row carried (the ones this canvas knows),
     /// the app's own (sources, Docs, a notebook with its frame, clips saved as
     /// they land) and what came from outside (`knowledgeMapOutsideRefs`: only what
     /// was imported). Nil when there is nothing to set down, after a toast
@@ -97,7 +97,7 @@ extension StudioViewModel {
         for drop: KnowledgeMapWebView.Drop,
         on map: KnowledgeMapModel
     ) async -> (refs: [String], regionName: String?, notebookID: String?)? {
-        // A Library or add-box row names its cards: set down as they are, with
+        // An add-box row names its cards: set down as they are, with
         // no frame, and nothing else the drag carried.
         if !drop.cardRefs.isEmpty {
             let known = drop.cardRefs.filter { map.nodesByRef[$0] != nil }

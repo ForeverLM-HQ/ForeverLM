@@ -46,7 +46,7 @@ enum KnowledgeMapRows {
         }
     }
 
-    /// A display switch this Mac keeps (the minimap, the Library sidebar): off
+    /// A display switch this Mac keeps (the minimap): off
     /// until turned on.
     static func flag(_ key: DeviceKey<Bool?>) -> Bool {
         defaults.bool(forKey: key.name)
@@ -57,20 +57,6 @@ enum KnowledgeMapRows {
             override.defaults.set(value, forKey: key.name)
         } else {
             Preferences.set(value, for: key)
-        }
-    }
-
-    /// The Library sidebar's folded sections as this Mac last left them.
-    static func foldedLibrarySections() -> Set<String> {
-        let stored = defaults.stringArray(forKey: Prefs.KnowledgeMap.foldedLibrarySections.name)
-        return stored.map(Set.init) ?? ["clips", "notebooks"]
-    }
-
-    static func setFoldedLibrarySections(_ sections: Set<String>) {
-        if let override = overrideDefaults {
-            override.defaults.set(sections.sorted(), forKey: Prefs.KnowledgeMap.foldedLibrarySections.name)
-        } else {
-            Preferences.set(sections.sorted(), for: Prefs.KnowledgeMap.foldedLibrarySections)
         }
     }
 
@@ -290,27 +276,6 @@ final class KnowledgeMapModel {
         let index = KnowledgeMapAddSearch.Index(content: content)
         cachedAddSearchIndex = (contentRevision, index)
         return index
-    }
-
-    /// Whether the Library sidebar shows beside the plane: this Mac's choice,
-    /// remembered here and never synced, closed until it is opened. It steps
-    /// aside during a review in place without changing the choice.
-    var showsLibrary = KnowledgeMapRows.flag(Prefs.KnowledgeMap.showsLibrary) {
-        didSet {
-            guard showsLibrary != oldValue else { return }
-            KnowledgeMapRows.setFlag(showsLibrary, for: Prefs.KnowledgeMap.showsLibrary)
-        }
-    }
-
-    /// The Library sidebar's sections folded up, by id: this Mac's choice,
-    /// remembered here and never synced. Until one is folded or opened, the
-    /// clips (of every paper, related to the canvas or not) and the notebooks
-    /// are folded, so what is related to the canvas is what shows.
-    var foldedLibrarySections = KnowledgeMapRows.foldedLibrarySections() {
-        didSet {
-            guard foldedLibrarySections != oldValue else { return }
-            KnowledgeMapRows.setFoldedLibrarySections(foldedLibrarySections)
-        }
     }
 
     /// Where the add box is asked for, in the window it was asked in
@@ -1456,7 +1421,7 @@ final class KnowledgeMapModel {
     }
 
     /// The open Ideas not on the map yet, newest first: the add box's Recent
-    /// ideas and the Library's Ideas.
+    /// ideas, and what the canvas's voice may name.
     var unplacedIdeaRefs: [String] {
         content.nodes.filter { $0.kind == "idea" && layout.placements[$0.ref] == nil }.map(\.ref)
     }
