@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Conferences and Professors lists on the Board.** **Conferences** keeps what is coming up, the next one first, with where it is. **Professors** keeps who you want to talk to and where they work, with room for links to their companies and patents and how to license their technology. Both are on the Mac, iPhone and iPad, and an assistant can add to them. On the iPhone, the Board's scopes are now a menu. See [Board](/board#conferences-coming-up).
 - **Drop a slide on another slide to nest it on the Canvas.** A box opens under the slide with the dropped one in it, or the slide joins the box that is there, at the place you choose. Slides in a box nest the same way, to any depth, a slide carries its box when you move it, and PowerPoint export puts a box's slides right after their slide.
 - **Group cards under a name from the right-click menu.** Select them, choose **Group and Name…** (or press ⌘G) and type the heading. The frame no longer runs over the card beside it.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.

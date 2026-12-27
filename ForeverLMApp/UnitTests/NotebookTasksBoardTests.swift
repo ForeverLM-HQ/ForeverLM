@@ -428,4 +428,47 @@ struct NotebookTasksBoardTests {
         let finished = NotebookTaskBoard.placing(first[1], in: .status(.done))
         #expect(NotebookTaskBoard.wantToReadCards(for: [paper], among: [finished], notebookID: "proj").count == 1)
     }
+
+    // MARK: Conferences and Professors
+
+    private static func conference(_ name: String, day: Int?) -> NotebookTaskRecord {
+        var card = task(name, dueAt: day.flatMap { Calendar.current.date(byAdding: .day, value: $0, to: noon) })
+        card.listID = NotebookTaskBoard.conferencesListID
+        return card
+    }
+
+    @Test("Conferences come next first, undated after, and a past one is last and never overdue")
+    func conferencesOrder() {
+        let list = NotebookTaskList(id: NotebookTaskBoard.conferencesListID, notebookID: "proj", title: "Conferences", orderKey: "a")
+        let tasks = [
+            Self.conference("long past", day: -40), Self.conference("undated", day: nil),
+            Self.conference("later", day: 30), Self.conference("past", day: -2), Self.conference("today", day: 0),
+        ]
+        let sections = NotebookTaskBoard.sections(tasks, lists: [list], lens: .conferences, now: Self.noon)
+        #expect(sections.first?.tasks.map(\.title) == ["today", "later", "undated", "past", "long past"])
+        #expect(!NotebookTaskBoard.isOverdue(tasks[0], now: Self.noon))
+        #expect(NotebookTaskBoard.lensed(tasks, .today, now: Self.noon).map(\.title) == ["today"])
+    }
+
+    @Test("A professor is a person to reach out to, on a list of their own")
+    func professorsArePeople() {
+        var card = Self.task("Zara Holt")
+        card.listID = NotebookTaskBoard.professorsListID
+        #expect(NotebookTaskBoard.isPerson(card))
+        #expect(!NotebookTaskBoard.isReachOut(card))
+        #expect(NotebookTaskBoard.lensed([card, Self.person("Ada")], .professors, now: Self.noon).map(\.title) == ["Zara Holt"])
+        #expect(!NotebookTaskBoard.isPerson(NotebookTaskBoard.placing(card, in: .status(.done))))
+    }
+
+    @Test("The place is the notes' Location line, and goes back where it was read from")
+    func placeRoundTrips() {
+        let notes = "Location: Example University, Springfield\nWhy: metabolism\nPatents: [one](https://example.org)"
+        let split = NotebookTaskBoard.splitPlace(notes)
+        #expect(split.place == "Example University, Springfield")
+        #expect(split.rest == "Why: metabolism\nPatents: [one](https://example.org)")
+        #expect(NotebookTaskBoard.joinPlace(split.place, split.rest) == notes)
+        #expect(NotebookTaskBoard.splitPlace("No place here").place.isEmpty)
+        #expect(NotebookTaskBoard.joinPlace(" ", "Only notes") == "Only notes")
+        #expect(NotebookTaskBoard.joinPlace("Springfield", "") == "Location: Springfield")
+    }
 }

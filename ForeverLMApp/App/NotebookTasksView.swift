@@ -61,8 +61,7 @@ struct NotebookTasksBoardView: View {
         GeometryReader { proxy in
             // Three columns and New list fill the width; a fourth column
             // scrolls the row sideways.
-            // Reach Out and Want to Read draw their one list alone, as a
-            // wider column.
+            // A standing list's scope draws that list alone, as a wider column.
             let showsOneList = lens.standingList != nil
             let newListRoom = isReadOnly || showsOneList ? 0 : Self.newListWidth + Self.columnGap
             let gaps = Self.columnGap * 2
@@ -172,6 +171,8 @@ private struct NotebookTaskColumn: View {
         switch section.list.flatMap({ NotebookTaskBoard.StandingList(rawValue: $0.id) }) {
         case .reachOut: return "Add a person"
         case .wantToRead: return "Add a book, paper or article"
+        case .conferences: return "Add a conference"
+        case .professors: return "Add a professor"
         case nil: return "Add a card"
         }
     }
@@ -213,8 +214,8 @@ private struct NotebookTaskColumn: View {
         .onDrop(of: [.boardCard], delegate: SpaceBoardDropDelegate(
             orderedIDs: section.tasks.map(\.id),
             frames: frames,
-            // Reach Out orders its people by date, so a drop has no place to keep.
-            isEnabled: !isReadOnly && lens != .reachOut,
+            // A list ordered by date has no place to keep for a drop.
+            isEnabled: !isReadOnly && lens.standingList?.isOrderedByDate != true,
             target: $dropTarget,
             move: { taskID, beforeID in
                 dropTarget = nil
@@ -341,6 +342,7 @@ private struct NotebookTaskColumn: View {
             members: members,
             isTeamNotebook: isTeamNotebook,
             isReadOnly: isReadOnly,
+            showsAllNotes: lens.standingList?.hasPlaces == true,
             save: { changed in Task { await vm.saveNotebookTask(changed) } },
             delete: { Task { await vm.deleteNotebookTask(task.id, notebookID: goal.id) } }
         )
@@ -410,6 +412,9 @@ struct NotebookTaskRow: View {
     let members: [TeamMemberRecord]
     let isTeamNotebook: Bool
     let isReadOnly: Bool
+    /// The notes whole instead of their first lines: a professor's card is read
+    /// for its companies, patents and licensing.
+    let showsAllNotes: Bool
     let save: (NotebookTaskRecord) -> Void
     let delete: () -> Void
 
@@ -425,6 +430,7 @@ struct NotebookTaskRow: View {
         members: [TeamMemberRecord],
         isTeamNotebook: Bool,
         isReadOnly: Bool,
+        showsAllNotes: Bool = false,
         save: @escaping (NotebookTaskRecord) -> Void,
         delete: @escaping () -> Void
     ) {
@@ -434,13 +440,19 @@ struct NotebookTaskRow: View {
         self.members = members
         self.isTeamNotebook = isTeamNotebook
         self.isReadOnly = isReadOnly
+        self.showsAllNotes = showsAllNotes
         self.save = save
         self.delete = delete
     }
 
     private var isDone: Bool { task.status == .done }
-    /// A person on the Board's Reach Out list: its due date is when to reach out next.
-    private var isPerson: Bool { NotebookTaskBoard.isReachOut(task) }
+    /// A person on Reach Out or Professors: its due date is when to reach out next.
+    private var isPerson: Bool { NotebookTaskBoard.isPerson(task) }
+    private var isConference: Bool { task.listID == NotebookTaskBoard.conferencesListID }
+    /// Where a conference or a professor is, and the notes without that line.
+    private var placed: (place: String, rest: String) {
+        NotebookTaskBoard.hasPlace(task) ? NotebookTaskBoard.splitPlace(task.notes) : ("", task.notes)
+    }
     private var column: NotebookTaskBoard.Column { NotebookTaskBoard.column(of: task, listIDs: Set(lists.map(\.id))) }
     private var isOverdue: Bool { NotebookTaskBoard.isOverdue(task, now: Date()) }
     /// The chats, Pages and sources the card points at, in the card's order.
@@ -463,7 +475,8 @@ struct NotebookTaskRow: View {
         // No status circle: the column a card sits in already says its
         // status (product owner, 2026-11-28: "no need on the board for these
         // circles"). A card moves by dragging or from its menu.
-        HStack(alignment: .top, spacing: 10) {
+        let (place, notes) = placed
+        return HStack(alignment: .top, spacing: 10) {
             VStack(alignment: .leading, spacing: 4) {
                 // The title reads as text; a click on the card opens it to
                 // edit (`BoardCardDetailView`), as a Trello card opens.
@@ -473,6 +486,15 @@ struct NotebookTaskRow: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                     .foregroundStyle(isDone ? Color.secondary : Color.primary)
+
+                if !place.isEmpty {
+                    Label(place, systemImage: "mappin.and.ellipse")
+                        .zoomedSystemFont(size: 11)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel("Location: \(place)")
+                }
 
                 // Only what is set shows here; an empty due date, assignee,
                 // link or note is added from the card's context menu, so a
@@ -491,13 +513,13 @@ struct NotebookTaskRow: View {
                     .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 }
 
-                if !task.notes.isEmpty {
+                if !notes.isEmpty {
                     // A preview; the card's detail edits the notes.
-                    Self.notesText(task.notes)
+                    Self.notesText(notes)
                         .zoomedSystemFont(size: 11)
                         .foregroundStyle(.secondary)
                         .tint(Color.primary.opacity(0.75))
-                        .lineLimit(4)
+                        .lineLimit(showsAllNotes ? nil : 4)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 2)
@@ -569,7 +591,7 @@ struct NotebookTaskRow: View {
             }
             if !isReadOnly {
                 Divider()
-                Menu("Due Date", systemImage: "calendar") { dueChoices }
+                Menu(isConference ? "Start Date" : "Due Date", systemImage: "calendar") { dueChoices }
                 if isTeamNotebook {
                     Menu("Assign", systemImage: "person.crop.circle.badge.plus") { assigneeChoices }
                 }
@@ -656,7 +678,7 @@ struct NotebookTaskRow: View {
         .fixedSize()
         .hoverHighlight(cornerRadius: 6, inset: 0)
         .disabled(isReadOnly)
-        .help(isPerson ? (isOverdue ? "Time to reach out" : "Reach out by") : (task.dueAt == nil ? "Set a due date" : (isOverdue ? "Overdue" : "Due date")))
+        .help(isConference ? "Starts" : isPerson ? (isOverdue ? "Time to reach out" : "Reach out by") : (task.dueAt == nil ? "Set a due date" : (isOverdue ? "Overdue" : "Due date")))
     }
 
     /// The date picker hangs off the card, so "Pick a Date…" from the context

@@ -1879,6 +1879,20 @@ Move a title to **Done** when you have read it. **To read** on Home is a differe
 
 An assistant over MCP can add a title too: `create_notebook_task` with `list_id` `bl_want_to_read`, and a `source_id` when it is in your library.
 
+## Conferences coming up
+
+**Conferences** is your list of conferences, the next one first. Choosing it the first time adds a **Conferences** list to the Board. Type a name in **Add a conference** (or click **New Conference**), then open the card to fill in its **Location**. Its date is the day it starts: right-click the card and choose **Start Date**. A conference that has started moves to the end of the list, and is never marked overdue. Move it to **Done** once you have been.
+
+An assistant over MCP can add one too: `create_notebook_task` with `list_id` `bl_conferences`, the first day as `due_date`, and a first line `Location: City, Country` in the notes.
+
+## Professors to talk to
+
+**Professors** is your list of professors to talk to, each with where they work. Type a name in **Add a professor** (or click **New Professor**), then open the card to fill in the **Location** and the notes: the companies they founded or advise, their patents, and how you could license or buy their technology. Links in the notes open from the card, and this list shows a card's notes whole. Search finds a city, so you can see who is where before a trip.
+
+A due date is the day to be in touch by, and **Reached Out** works as it does on Reach Out: it logs today in the notes and sets when to follow up.
+
+An assistant over MCP can add one too: `create_notebook_task` with `list_id` `bl_professors` and a first line `Location: University, City` in the notes.
+
 ## On iPhone and iPad
 
 Open **Space → Board**. Tap a column name on a narrow screen or use the side-by-side columns when there is room. Tap **+** to add a card, tap a card to see its notes and links, and use **Edit** to change its text or due date. Touch and hold a card to move it, reorder it, or delete it. The Board's **⋯** menu adds a list.
@@ -6969,6 +6983,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Conferences and Professors lists on the Board.** **Conferences** keeps what is coming up, the next one first, with where it is. **Professors** keeps who you want to talk to and where they work, with room for links to their companies and patents and how to license their technology. Both are on the Mac, iPhone and iPad, and an assistant can add to them. On the iPhone, the Board's scopes are now a menu. See [Board](/board#conferences-coming-up).
 - **Drop a slide on another slide to nest it on the Canvas.** A box opens under the slide with the dropped one in it, or the slide joins the box that is there, at the place you choose. Slides in a box nest the same way, to any depth, a slide carries its box when you move it, and PowerPoint export puts a box's slides right after their slide.
 - **Group cards under a name from the right-click menu.** Select them, choose **Group and Name…** (or press ⌘G) and type the heading. The frame no longer runs over the card beside it.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.

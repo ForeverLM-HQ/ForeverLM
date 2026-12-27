@@ -26,7 +26,9 @@ struct MobileSpaceBoard: View {
                     Picker("Show", selection: $lens) {
                         ForEach(NotebookTaskBoard.Lens.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
-                    .pickerStyle(.segmented)
+                    // More scopes than a segmented control has room for on a phone.
+                    .pickerStyle(.menu)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     // A standing list is made the first time its scope is chosen.
                     .onChange(of: lens) { _, chosen in
                         guard let standing = chosen.standingList,
@@ -185,6 +187,7 @@ struct MobileSpaceBoard: View {
 
     private func cardRow(_ card: NotebookTaskRecord, section: NotebookTaskBoard.Section) -> some View {
         let next = NotebookTaskBoard.next(for: card, inList: section.list != nil)
+        let placed = NotebookTaskBoard.hasPlace(card) ? NotebookTaskBoard.splitPlace(card.notes) : (place: "", rest: card.notes)
         return HStack(alignment: .top) {
             Button {
                 move(card, into: .status(next))
@@ -200,8 +203,14 @@ struct MobileSpaceBoard: View {
                 VStack(alignment: .leading, spacing: 4) {
                     MobileSpaceInlineText(markdown: card.title, options: referenceOptions)
                         .font(.body.weight(.medium))
-                    if !card.notes.isEmpty {
-                        MobileSpaceInlineText(markdown: card.notes, options: referenceOptions)
+                    if !placed.place.isEmpty {
+                        Label(placed.place, systemImage: "mappin.and.ellipse")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Location: \(placed.place)")
+                    }
+                    if !placed.rest.isEmpty {
+                        MobileSpaceInlineText(markdown: placed.rest, options: referenceOptions)
                             .font(.subheadline)
                             .foregroundStyle(.secondary)
                             .lineLimit(3)
@@ -256,6 +265,8 @@ struct MobileSpaceBoard: View {
         case .all, .today: return "New Card"
         case .reachOut: return "New Person"
         case .wantToRead: return "New Title"
+        case .conferences: return "New Conference"
+        case .professors: return "New Professor"
         }
     }
 
@@ -336,6 +347,8 @@ private struct MobileBoardCardSheet: View {
     @Environment(\.spaceNavigation) private var navigation
     @Environment(\.dismiss) private var dismiss
     @State private var draft: NotebookTaskRecord
+    /// Where a conference or a professor is; the notes field leaves it out.
+    @State private var place: String
     @State private var isEditing: Bool
     @State private var options: [MobileBoardLinkOption] = []
     @State private var picksLinks = false
@@ -350,9 +363,16 @@ private struct MobileBoardCardSheet: View {
         self.entry = entry
         self.board = board
         self.write = write
-        _draft = State(initialValue: entry.card)
+        var card = entry.card
+        let placed = NotebookTaskBoard.hasPlace(card) ? NotebookTaskBoard.splitPlace(card.notes) : (place: "", rest: card.notes)
+        card.notes = placed.rest
+        _draft = State(initialValue: card)
+        _place = State(initialValue: placed.place)
         _isEditing = State(initialValue: entry.original == nil)
     }
+
+    private var isConference: Bool { draft.listID == NotebookTaskBoard.conferencesListID }
+    private var dateTitle: String { isConference ? "Start date" : "Due date" }
 
     private var targets: [NotebookTaskLink.Target] {
         NotebookTaskBoard.linkedTargets(of: entry.card, links: board.links).filter { !removed.contains($0) } + added.sorted { $0.ref < $1.ref }
@@ -363,18 +383,20 @@ private struct MobileBoardCardSheet: View {
             Form {
                 if isEditing {
                     TextField("Title", text: $draft.title, axis: .vertical)
+                    if NotebookTaskBoard.hasPlace(draft) { TextField("Location", text: $place) }
                     TextField("Notes", text: $draft.notes, axis: .vertical)
                         .lineLimit(3...12)
-                    Toggle("Due date", isOn: Binding(get: { draft.dueAt != nil }, set: { draft.dueAt = $0 ? NotebookTaskBoard.dueDate(for: .today, now: Date()) : nil }))
+                    Toggle(dateTitle, isOn: Binding(get: { draft.dueAt != nil }, set: { draft.dueAt = $0 ? NotebookTaskBoard.dueDate(for: .today, now: Date()) : nil }))
                     if let dueAt = draft.dueAt {
-                        DatePicker("Due", selection: Binding(get: { draft.dueAt ?? dueAt }, set: { draft.dueAt = $0 }))
+                        DatePicker(isConference ? "Starts" : "Due", selection: Binding(get: { draft.dueAt ?? dueAt }, set: { draft.dueAt = $0 }))
                     }
                 } else {
                     Section {
                         MobileSpaceInlineText(markdown: draft.title, options: options).font(.headline)
+                        if !place.isEmpty { Label(place, systemImage: "mappin.and.ellipse") }
                         if !draft.notes.isEmpty { MobileSpaceInlineText(markdown: draft.notes, options: options) }
                         if let due = draft.dueAt {
-                            LabeledContent("Due date", value: due.formatted(date: .abbreviated, time: .shortened))
+                            LabeledContent(dateTitle, value: due.formatted(date: .abbreviated, time: .shortened))
                         }
                     }
                 }
@@ -459,7 +481,9 @@ private struct MobileBoardCardSheet: View {
     }
 
     private func save() {
-        let card = draft
+        var card = draft
+        if NotebookTaskBoard.hasPlace(card) { card.notes = NotebookTaskBoard.joinPlace(place, card.notes) }
+        let saved = card
         let original = entry.original
         let added = added
         let removed = removed
@@ -468,9 +492,9 @@ private struct MobileBoardCardSheet: View {
             defer { saving = false }
             do {
                 try await write { writer in
-                    try writer.saveBoardCard(card, editing: original)
-                    for target in added { try writer.setBoardLink(target, cardID: card.id, linked: true) }
-                    for target in removed { try writer.setBoardLink(target, cardID: card.id, linked: false) }
+                    try writer.saveBoardCard(saved, editing: original)
+                    for target in added { try writer.setBoardLink(target, cardID: saved.id, linked: true) }
+                    for target in removed { try writer.setBoardLink(target, cardID: saved.id, linked: false) }
                 }
                 dismiss()
             } catch {

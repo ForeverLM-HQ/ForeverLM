@@ -29,6 +29,8 @@ struct SpaceBoardPage: View {
         case "today": return .today
         case "reachOut": return .reachOut
         case "wantToRead": return .wantToRead
+        case "conferences": return .conferences
+        case "professors": return .professors
         default: return .all
         }
     }
@@ -39,6 +41,8 @@ struct SpaceBoardPage: View {
         case .today: lensRaw = "today"
         case .reachOut: lensRaw = "reachOut"
         case .wantToRead: lensRaw = "wantToRead"
+        case .conferences: lensRaw = "conferences"
+        case .professors: lensRaw = "professors"
         }
     }
 
@@ -60,7 +64,7 @@ struct SpaceBoardPage: View {
 
     private func count(for option: NotebookTaskBoard.Lens) -> Int? {
         switch option {
-        case .all, .wantToRead: return nil
+        case .all, .wantToRead, .conferences, .professors: return nil
         case .today: return todayCount
         case .reachOut: return reachOutCount
         }
@@ -72,6 +76,8 @@ struct SpaceBoardPage: View {
         case .all, .today: return "New Card"
         case .reachOut: return "New Person"
         case .wantToRead: return "New Title"
+        case .conferences: return "New Conference"
+        case .professors: return "New Professor"
         }
     }
 
@@ -92,7 +98,8 @@ struct SpaceBoardPage: View {
                         .accessibilityIdentifier("space.board.newCard")
                     }
                 }
-                HStack(spacing: 8) {
+                // Wraps in a narrow pane, where the scopes no longer fit one line.
+                FlowLayout(spacing: 8) {
                     ForEach(NotebookTaskBoard.Lens.allCases, id: \.self) { option in
                         SpaceScopePill(
                             title: option.title,
@@ -100,8 +107,8 @@ struct SpaceBoardPage: View {
                             count: count(for: option)
                         ) { choose(option) }
                     }
-                    Spacer(minLength: 8)
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.horizontal, SpacePlaceMetrics.horizontalPadding)
             .padding(.top, SpacePlaceMetrics.topPadding)
