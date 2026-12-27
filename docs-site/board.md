@@ -67,6 +67,20 @@ Move a title to **Done** when you have read it. **To read** on Home is a differe
 
 An assistant over MCP can add a title too: `create_notebook_task` with `list_id` `bl_want_to_read`, and a `source_id` when it is in your library.
 
+## Conferences coming up
+
+**Conferences** is your list of conferences, the next one first. Choosing it the first time adds a **Conferences** list to the Board. Type a name in **Add a conference** (or click **New Conference**), then open the card to fill in its **Location**. Its date is the day it starts: right-click the card and choose **Start Date**. A conference that has started moves to the end of the list, and is never marked overdue. Move it to **Done** once you have been.
+
+An assistant over MCP can add one too: `create_notebook_task` with `list_id` `bl_conferences`, the first day as `due_date`, and a first line `Location: City, Country` in the notes.
+
+## Professors to talk to
+
+**Professors** is your list of professors to talk to, each with where they work. Type a name in **Add a professor** (or click **New Professor**), then open the card to fill in the **Location** and the notes: the companies they founded or advise, their patents, and how you could license or buy their technology. Links in the notes open from the card, and this list shows a card's notes whole. Search finds a city, so you can see who is where before a trip.
+
+A due date is the day to be in touch by, and **Reached Out** works as it does on Reach Out: it logs today in the notes and sets when to follow up.
+
+An assistant over MCP can add one too: `create_notebook_task` with `list_id` `bl_professors` and a first line `Location: University, City` in the notes.
+
 ## On iPhone and iPad
 
 Open **Space → Board**. Tap a column name on a narrow screen or use the side-by-side columns when there is room. Tap **+** to add a card, tap a card to see its notes and links, and use **Edit** to change its text or due date. Touch and hold a card to move it, reorder it, or delete it. The Board's **⋯** menu adds a list.

@@ -15,6 +15,8 @@ import SwiftUI
 //   `channels`, `reading`, `daily`, `site`, `google`, `team`, `trash`, or `concept`, a concept card.
 // - `-foreverlm-uitest-space-place <key>` opens a place: `all`, `pages`, `sites`, `drive`, `trash`, or
 //   `lab`, the sample space.
+// - `-foreverlm-uitest-space-board <list id>` shows the Board (with `-foreverlm-uitest-space-place board`)
+//   under one of its standing lists, such as `bl_conferences` or `bl_professors`.
 // - `-foreverlm-uitest-space-web <what>` adds two sets of concept cards, one with sets opening under its
 //   cards, and shows `list` (Concepts), `card` (the top set's first card), `middle` (a set under it),
 //   `deeper` (five sets down) or `map` (the whole web).
@@ -29,6 +31,13 @@ enum MobileSpaceHarness {
     static let sheetArgument = "-foreverlm-uitest-space-sheet"
     static let webArgument = "-foreverlm-uitest-space-web"
     static let storyArgument = "-foreverlm-uitest-space-story"
+    static let boardArgument = "-foreverlm-uitest-space-board"
+
+    /// The scope the launch line opens the Board under.
+    static var boardLens: NotebookTaskBoard.Lens? {
+        guard isEnabled, let list = value(of: boardArgument) else { return nil }
+        return NotebookTaskBoard.Lens.allCases.first { $0.standingList?.rawValue == list }
+    }
 
     static var isEnabled: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
@@ -307,6 +316,14 @@ final class MobileSpaceHarnessLibrary {
                     status: .doing), editing: nil)
                 try writer.saveBoardCard(NotebookTaskRecord(notebookID: NotebookTaskBoard.notebookID, title: "Find a reference",
                     status: .done), editing: nil)
+                try writer.changeBoardList(.ensure(.conferences))
+                try writer.changeBoardList(.ensure(.professors))
+                try writer.saveBoardCard(NotebookTaskRecord(notebookID: NotebookTaskBoard.notebookID, title: "Example Metabolism Meeting",
+                    notes: "Location: Springfield, Exampleland\nThree days on energy in cells. [Program](https://example.org/meeting)",
+                    dueAt: Date().addingTimeInterval(60 * 86_400), listID: NotebookTaskBoard.conferencesListID), editing: nil)
+                try writer.saveBoardCard(NotebookTaskRecord(notebookID: NotebookTaskBoard.notebookID, title: "Zara Holt",
+                    notes: "Location: Example University, Springfield\nCompanies: [Acme Lab](https://example.org), scientific cofounder\nPatents: [Imaging of cell metabolism](https://example.org/patent)\nLicensing: ask the university's technology transfer office.",
+                    listID: NotebookTaskBoard.professorsListID), editing: nil)
             }
         }
 

@@ -53,6 +53,18 @@ struct BoardNotebookTests {
         #expect(lists.map(\.title) == ["Reach Out", "Want to Read"])
     }
 
+    @Test("Conferences and Professors are made once each, with their fixed ids")
+    func placeListsAreMadeOnce() throws {
+        let store = try KnowledgeStore(inMemory: true)
+        let board = try store.ensureBoardNotebook().notebook
+        #expect(try store.ensureStandingList(.conferences).created)
+        #expect(try store.ensureStandingList(.professors).created)
+        #expect(try !store.ensureStandingList(.professors).created)
+        let lists = try store.loadNotebookTaskLists(notebookID: board.id)
+        #expect(lists.map(\.id) == ["bl_conferences", "bl_professors"])
+        #expect(lists.map(\.title) == ["Conferences", "Professors"])
+    }
+
     @Test("A card dropped into another column keeps its column and its place after a save and a reload")
     func droppedCardPersists() throws {
         let store = try KnowledgeStore(inMemory: true)

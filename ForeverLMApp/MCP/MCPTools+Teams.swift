@@ -847,7 +847,7 @@ extension MCPDataStore {
         return task
     }
 
-    /// A standing list of the Board (Reach Out, Want to Read) is made the first
+    /// A standing list of the Board (Reach Out, Want to Read, Conferences, Professors) is made the first
     /// time a client puts a card on it, as choosing its scope on the Board makes it.
     private func ensureStandingListIfNamed(_ listID: String?, notebookID: String) async throws {
         guard let standing = listID.flatMap(NotebookTaskBoard.StandingList.init(rawValue:)),

@@ -43,6 +43,14 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.6.0 (build 387) — 2026-12-27
+
+**Highlights:**
+- **Conferences on the Board:** what is coming up, the next one first, with where it is.
+- **Professors on the Board:** who you want to talk to, where they work, and links to their companies and patents.
+
+- **Conferences and Professors lists on the Board.** **Conferences** keeps what is coming up, the next one first, with where it is. **Professors** keeps who you want to talk to and where they work, with room for links to their companies and patents and how to license their technology. Both are on the Mac, iPhone and iPad, and an assistant can add to them. On the iPhone, the Board's scopes are now a menu. See [Board](/board#conferences-coming-up).
+
 ## 1.5.0 (build 386) — 2026-12-27
 
 **Highlights:**
