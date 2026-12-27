@@ -4324,7 +4324,10 @@
     function slideH(ref, w) { const n = state.byRef.get(ref); return Math.round(w * (n.h > 0 ? n.h / CARD_W : 9 / 16)) }
     // Every box: {owners: box id to its slide, under: slide to its box id,
     // cards: box id to its cards in reading order, home: card to the smallest
-    // region that holds it, parent: region to the region around it}.
+    // region that holds it, parent: region to the region around it}. A box
+    // stands within half its slide's height of it, near its left edge, with
+    // nothing between: an assistant or a hand sets one down less exactly than
+    // a drop does.
     function slideBoxes() {
       const owners = new Map(), under = new Map(), cards = new Map(), home = new Map(), held = new Map()
       const all = Object.values(state.regions).sort((a, b) => b.w * b.h - a.w * a.h)
@@ -4347,7 +4350,10 @@
           if (home.get(ref) !== within || under.has(ref)) continue
           const b = rectOf(ref), gap = r.y - (b.y + b.h)
           if (widest > b.w - 1 && !owners.has(within)) continue
-          if (gap < -4 || gap > 90 || Math.abs(r.x - b.x) > 40) continue
+          if (gap < -4 || gap > Math.max(90, b.h / 2) || Math.abs(r.x - b.x) > Math.max(40, b.w / 4)) continue
+          const between = (q) => q.y >= b.y + b.h - 4 && q.y < r.y && q.x < r.x + r.w && q.x + q.w > r.x
+          if (slides.some(o => o !== ref && home.get(o) === within && between(rectOf(o)))) continue
+          if (all.some(o => o !== r && (regionTree().parent.get(o.id) || null) === within && between(o))) continue
           if (gap < least) { least = gap; best = ref }
         }
         if (!best) continue

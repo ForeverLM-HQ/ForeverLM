@@ -128,7 +128,8 @@ enum KnowledgeMapSlides {
 
     /// Each slide's box, by the slide: the region standing right under it with
     /// smaller slides in it, or slides of any size when the slide is in a box
-    /// itself. The canvas page reads it the same way (`slideBoxes` in
+    /// itself. It stands within half the slide's height of it, near its left
+    /// edge, with nothing between. The canvas page reads it the same way (`slideBoxes` in
     /// knowledge-map.js); a region around slides of the usual size is a group.
     private static func slideBoxes(
         layout: KnowledgeMapLayout,
@@ -147,7 +148,19 @@ enum KnowledgeMapSlides {
             let owner = refs.compactMap { ref -> (ref: String, gap: Double)? in
                 guard homes[ref] == .some(above[id]), boxes[ref] == nil, let spot = layout.placements[ref] else { return nil }
                 let size = cardSize(ref), gap = region.y - (spot.y + size.h)
-                guard (-4...90).contains(gap), abs(region.x - spot.x) <= 40, isDeeper || widest <= size.w - 1 else { return nil }
+                guard (-4...max(90, size.h / 2)).contains(gap), abs(region.x - spot.x) <= max(40, size.w / 4),
+                      isDeeper || widest <= size.w - 1 else { return nil }
+                func isBetween(x: Double, y: Double, w: Double) -> Bool {
+                    y >= spot.y + size.h - 4 && y < region.y && x < region.x + region.w && x + w > region.x
+                }
+                let slideBetween = refs.contains { other in
+                    guard other != ref, homes[other] == .some(above[id]), let at = layout.placements[other] else { return false }
+                    return isBetween(x: at.x, y: at.y, w: cardSize(other).w)
+                }
+                let regionBetween = layout.regions.contains { other, at in
+                    other != id && above[other] == above[id] && isBetween(x: at.x, y: at.y, w: at.w)
+                }
+                guard !slideBetween, !regionBetween else { return nil }
                 return (ref, gap)
             }.min { ($0.gap, $0.ref) < ($1.gap, $1.ref) }
             guard let owner else { continue }
