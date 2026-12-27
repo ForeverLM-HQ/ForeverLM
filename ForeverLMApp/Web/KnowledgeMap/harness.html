@@ -350,7 +350,9 @@ const host = { post(type, body) {
     for (const id of body.removed) delete layout.edges[id]
     for (const { id, from, to } of body.edges) layout.edges[id] = Object.assign({ label: '' }, layout.edges[id], { from, to, tree: true })
     for (const { id, ...r } of body.regions) layout.regions[id] = Object.assign({}, layout.regions[id] || {}, r)
-    for (const it of body.items) layout.placements[it.ref] = Object.assign({}, layout.placements[it.ref], { x: it.x, y: it.y })
+    for (const id of body.opened || []) delete layout.regions[id].collapsed
+    for (const id of body.removedRegions || []) delete layout.regions[id]
+    for (const { ref, ...it } of body.items) layout.placements[ref] = Object.assign({}, layout.placements[ref], it)
   }
   else if (type === 'unplace') for (const ref of body.refs) delete layout.placements[ref]
   else if (type === 'regionCreated' || type === 'regionChanged') { const { id, ...r } = body.region; layout.regions[id] = Object.assign({}, layout.regions[id] || {}, r) }

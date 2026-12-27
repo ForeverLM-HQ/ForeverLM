@@ -376,6 +376,9 @@ struct KnowledgeMapBranchMove: Equatable, Sendable {
         var ref: String
         var x: Double
         var y: Double
+        /// A new size, for a slide that went into or out of a box under another.
+        var w: Double?
+        var h: Double?
     }
 
     struct Frame: Equatable, Sendable {
@@ -395,6 +398,10 @@ struct KnowledgeMapBranchMove: Equatable, Sendable {
     var removed: [String] = []
     var spots: [Spot] = []
     var frames: [Frame] = []
+    /// Folded regions that open: a slide was let go in them.
+    var opened: [String] = []
+    /// Regions that go, their last slide taken out.
+    var removedRegions: [String] = []
 
     /// Writes the move into `layout`. Returns false, with `layout` as it was,
     /// when a branch would end at a card that is not placed, give a card two
@@ -422,7 +429,15 @@ struct KnowledgeMapBranchMove: Equatable, Sendable {
                 above = row.treeParent(of: card)
             }
         }
-        for spot in spots where row.placements[spot.ref] != nil { row.place(spot.ref, x: spot.x, y: spot.y, at: at) }
+        for spot in spots {
+            guard var placement = row.placements[spot.ref] else { continue }
+            placement.x = spot.x
+            placement.y = spot.y
+            if let w = spot.w { placement.w = w }
+            if let h = spot.h { placement.h = h }
+            placement.at = at
+            row.setPlacement(spot.ref, placement)
+        }
         for frame in frames {
             var region = row.regions[frame.id] ?? .init(
                 name: frame.name, x: 0, y: 0, w: 0, h: 0,
@@ -436,6 +451,13 @@ struct KnowledgeMapBranchMove: Equatable, Sendable {
             region.at = at
             row.setRegion(frame.id, region)
         }
+        for id in opened {
+            guard var region = row.regions[id] else { continue }
+            region.collapsed = nil
+            region.at = at
+            row.setRegion(id, region)
+        }
+        for id in removedRegions { row.removeRegion(id, at: at) }
         layout = row
         return true
     }
@@ -452,7 +474,7 @@ extension KnowledgeMapBranchMove {
         removed = message["removed"] as? [String] ?? []
         for item in message["items"] as? [[String: Any]] ?? [] {
             guard let ref = item["ref"] as? String, let x = number(item, "x"), let y = number(item, "y") else { return nil }
-            spots.append(.init(ref: ref, x: x, y: y))
+            spots.append(.init(ref: ref, x: x, y: y, w: number(item, "w"), h: number(item, "h")))
         }
         for item in message["regions"] as? [[String: Any]] ?? [] {
             guard let id = item["id"] as? String, let x = number(item, "x"), let y = number(item, "y"),
@@ -462,7 +484,9 @@ extension KnowledgeMapBranchMove {
                 name: item["name"] as? String ?? "", color: item["color"] as? String, layout: item["layout"] as? String
             ))
         }
-        guard !(branches.isEmpty && removed.isEmpty && spots.isEmpty && frames.isEmpty) else { return nil }
+        opened = message["opened"] as? [String] ?? []
+        removedRegions = message["removedRegions"] as? [String] ?? []
+        guard !(branches.isEmpty && removed.isEmpty && spots.isEmpty && frames.isEmpty && opened.isEmpty && removedRegions.isEmpty) else { return nil }
     }
 }
 

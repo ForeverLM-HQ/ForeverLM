@@ -345,6 +345,25 @@ struct KnowledgeMapBranchMoveTests {
         #expect(read == closed)
     }
 
+    @Test("A slide let go in a folded box opens it and takes its new size; the box it left empty goes")
+    func slideIntoABox() throws {
+        var layout = KnowledgeMapLayout()
+        layout.place("figure:s/a", x: 900, y: 60, at: 1)
+        layout.setRegion("full", .init(name: "Deeper: Why age?", x: 0, y: 465, w: 720, h: 276, color: "#1D9E75", at: 1, collapsed: true))
+        layout.setRegion("left", .init(name: "Deeper", x: 850, y: 0, w: 400, h: 276, color: "#1D9E75", at: 1))
+        let move = try #require(KnowledgeMapBranchMove(message: [
+            "edges": [[String: Any]](), "removed": [String](),
+            "items": [["ref": "figure:s/a", "x": 50, "y": 525, "w": 295, "h": 166]],
+            "regions": [["id": "new", "x": 0, "y": 900, "w": 720, "h": 276, "name": "Deeper: How?", "color": "#1D9E75"]],
+            "opened": ["full"], "removedRegions": ["left"],
+        ]))
+        #expect(move.apply(to: &layout, at: 2))
+        #expect(layout.placements["figure:s/a"]?.w == 295 && layout.placements["figure:s/a"]?.h == 166)
+        #expect(layout.regions["full"]?.isCollapsed == false)
+        #expect(layout.regions["left"] == nil)
+        #expect(layout.regions["new"]?.name == "Deeper: How?" && layout.regions["new"]?.isTree == false)
+    }
+
     @Test("A branch let go outside becomes a mind map of its own, and one Undo takes it all back")
     func branchOutAndUndo() {
         let suite = UserDefaults(suiteName: "KnowledgeMapBranchMoveTests.\(UUID().uuidString)")!
