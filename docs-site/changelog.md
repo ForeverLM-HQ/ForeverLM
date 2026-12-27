@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A slide just added to the Canvas is only the slide from the start.** Until its picture was made it stood there as a pale card with its title and its site's name under it.
 
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
