@@ -1847,7 +1847,7 @@
       // stay readable, a little quieter.
       const dim = state.review ? 0.6 : 1
       for (const r of shownRegions()) {
-        if (drawnBoxes().owners.has(r.id)) { drawBoxName(r, dim); continue }
+        if (drawnBoxes().owners.has(r.id)) { drawBoxCount(r, dim); continue }
         const [x, y] = toScreen(r.x, r.y)
         const w = r.w * s, h = r.h * s
         if (x > W || y > H || x + w < 0 || y + h < 0) continue
@@ -4378,7 +4378,7 @@
     // Folded, a box is the edges of a small stack under its slide, with how
     // many slides are in it; a press on either opens it. Open, its slides
     // stand in rows under their slide, joined to it by one thin line, with
-    // the box's name small beside the count. It has no frame, fill or color of its
+    // the count between. It has no frame, fill or color of its
     // own unless it was given one: the slides are what is looked at.
     //
     // While slides are carried the boxes are those of the press, so a box
@@ -4437,15 +4437,9 @@
         ctx.quadraticCurveTo(at.line, row.mid, at.line + turn, row.mid); ctx.lineTo(row.x - 3, row.mid); ctx.stroke()
       }
     }
-    // A box's name, written small: without the "Deeper:" it is made with, and
-    // not at all while it only says its slide's own title.
-    function boxName(r) {
-      const name = String(r.name || '').trim(), owner = state.byRef.get(drawnBoxes().owners.get(r.id))
-      const bare = name.replace(/^Deeper(:\s*|$)/, '')
-      if (!bare || (bare !== name && owner && bare === String(owner.title || '').trim())) return ''
-      return bare === name ? name : bare.charAt(0).toUpperCase() + bare.slice(1)
-    }
-    function drawBoxName(r, dim) {
+    // The count under a slide, which folds its box and opens it. The box's
+    // name is not written: the slide over it says what is in it.
+    function drawBoxCount(r, dim) {
       const at = boxHang(r)
       // Too small to read or press: the stack's edges say it alone.
       if (!at || state.lens || at.w < 90) return
@@ -4467,20 +4461,10 @@
         k = Math.min(1, (gap - 2) / h)
         if (k < 0.6) { ctx.restore(); return }
         y = at.bottom + clamp((gap - h * k) / 2, 1, 8)
-        const size = Math.max(10, Math.round(12 * k)), font = '500 ' + size + 'px ' + state.font, nx = x + w * k + 7
-        const room = at.x + Math.max(at.w, r.w * s) - nx - (r.locked ? 20 : 4)
-        if (gap >= size + 3 && room > 50) {
-          const name = boxName(r)
-          ctx.font = font; ctx.fillStyle = tint || c.sub
-          // Zoomed far out a name is whole or not there, rather than cut off.
-          const fits = ctx.measureText(name).width <= room
-          const line = name && (fits || at.w > 200) ? wrapLines(name, font, room, 1)[0] || '' : '', tw = ctx.measureText(line).width
-          ctx.fillText(line, nx, y + (h * k - size) / 2)
-          if (r.locked) {
-            drawLock(nx + tw + 6, y + h * k / 2, c.faint)
-            state.lockHits.push({ id: r.id, x: nx + tw + 2, y: y - 1, w: 16, h: 20 })
-          }
-          if (line) state.labelHits.push({ id: r.id, x: nx - 3, y, w: tw + 6, h: h * k, nameRect: { x: nx, y: y + (h * k - 16) / 2, w: tw, h: 16 } })
+        if (r.locked) {
+          const lx = x + w * k + 8
+          drawLock(lx, y + h * k / 2, c.faint)
+          state.lockHits.push({ id: r.id, x: lx - 4, y: y - 1, w: 16, h: 20 })
         }
       }
       const pill = { id: r.id, x: x - 3, y: y - 1, w: w * k + 6, h: h * k + 2 }
@@ -6482,7 +6466,7 @@
       let best = null
       for (const r of shownRegions()) {
         // A region shrunk away into its parent's face takes no press, and a
-        // slide's box has no frame to press: its name and its count are above.
+        // slide's box has no frame to press: its count is above.
         if (tileK(r) >= 1 || drawnBoxes().owners.has(r.id)) continue
         // The strip that takes the region is 40 points on screen at every zoom,
         // as its name is drawn: zoomed in it would otherwise swallow the plane.
@@ -7261,7 +7245,7 @@
       // A right-click never pans, Hand tool or Space held: its menu takes the
       // release, so the pan would follow the pointer with no button down.
       if (e.button !== 2 && (e.button === 1 || state.spaceHeld || state.tool === 'hand' || (state.review && e.button === 0))) {
-        state.drag = { kind: 'pan', px, py, ox: state.ox, oy: state.oy }
+        state.drag = { kind: 'pan', px, py, ox: state.ox, oy: state.oy, clears: e.button === 0 && !state.review }
         canvas.style.cursor = 'grabbing'
         return
       }
@@ -7342,6 +7326,7 @@
             state.drag = { kind: 'connect', from: 'region:' + r.id, fx: r.x + r.w / 2, fy: r.y + r.h / 2, px, py }
           } else state.drag = { kind: 'pan', px, py, ox: state.ox, oy: state.oy }
         }
+        state.drag.clears = true
         return
       }
       if (node && !state.lens) {
@@ -7395,7 +7380,7 @@
         return
       }
       // The empty plane: a selection rectangle.
-      if (!e.shiftKey) { state.ghostSelected = null; setSelection([]); selectRegion(null); selectEdge(null) }
+      if (!e.shiftKey) clearSelected()
       state.drag = { kind: 'marquee', sx: px, sy: py, px, py, start: toWorld(px, py), keep: new Set(state.selection), moved: false }
     })
 
@@ -7603,6 +7588,10 @@
 
     canvas.addEventListener('pointerup', (e) => {
       const [px, py] = localPoint(e)
+      // A click with any tool but Select lets go of what is selected, as a
+      // click on the empty plane does with it: only a drag is the tool's.
+      const press = state.lasso ? { px: state.lasso[0][0], py: state.lasso[0][1] } : state.drag && state.drag.kind === 'newRegion' ? { px: state.drag.sx, py: state.drag.sy } : state.drag && state.drag.clears ? state.drag : null
+      if (press && Math.abs(px - press.px) + Math.abs(py - press.py) <= 4) clearSelected()
       if (state.lasso) {
         const poly = state.lasso.map(p => toWorld(p[0], p[1]))
         state.lasso = null
@@ -7885,7 +7874,7 @@
         if (state.voiceShowing) { e.preventDefault(); host.post('voiceEscape', {}); return }
         if (state.ghostSelected) { state.ghostSelected = null; redraw() }
         else if (state.tool !== 'select') setTool('select')
-        else { setSelection([]); selectRegion(null); selectEdge(null) }
+        else clearSelected()
       } else if (e.key === 'Backspace' || e.key === 'Delete') {
         if (state.ghostSelected) dismissGhost(state.ghostSelected)
         else if (state.selectedEdge) host.post('edgeDeleted', { id: state.selectedEdge })
@@ -8154,10 +8143,12 @@
 
     function setSelection(refs) {
       state.selection = new Set(refs)
-      if (state.selection.size) state.ghostSelected = null
+      if (state.selection.size) { state.ghostSelected = null; state.selectedRegion = null; state.selectedEdge = null }
       host.post('selection', { refs: [...state.selection] })
       invalidate()
     }
+    // Nothing is selected: no card, region, arrow or proposal.
+    function clearSelected() { state.ghostSelected = null; setSelection([]); selectRegion(null); selectEdge(null) }
     function toggleSelection(ref) {
       const next = new Set(state.selection)
       if (next.has(ref)) next.delete(ref); else next.add(ref)
