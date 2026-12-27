@@ -6991,6 +6991,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.4.6 (build 385) — 2026-12-27
+
+**Highlights:**
+- **No popup when you point at a card on the Canvas.** Tap Space on a selected card to see its title and notes.
+
+- **Pointing at a card on the Canvas no longer opens a popup beside it.** Its title and notes still open when you ask: select the card and tap **Space**.
+
 ## 1.4.5 (build 384) — 2026-12-27
 
 **Highlights:**
