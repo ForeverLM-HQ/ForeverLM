@@ -596,6 +596,15 @@ final class KnowledgeMapFigurePictures {
         "site-figure:latest:\(figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.page)#\(figure.figureID)"
     }
 
+    /// The photograph of `figure` as its page is now, when it was made before.
+    func readyPicture(for figure: KnowledgeMapFigureCard) -> NSImage? {
+        let key = Self.cacheKey(figure)
+        if let image = images[key] { return image }
+        guard let image = ThumbnailDiskCache.shared.cachedImage(for: key) else { return nil }
+        images[key] = image
+        return image
+    }
+
     /// The photograph of `figure`'s page as it was before, when the one of it
     /// now is still to be made; nil when that one is ready or there is none.
     func earlierPicture(for figure: KnowledgeMapFigureCard) -> NSImage? {

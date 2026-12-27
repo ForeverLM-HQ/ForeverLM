@@ -827,7 +827,8 @@ final class KnowledgeMapModel {
         if let placement = layout.placements[ref] {
             if placement.isFolded { return KnowledgeMap.foldedCardHeight }
             // A height written before the floor was the renderer's is drawn at it.
-            if let height = placement.h { return max(KnowledgeMap.smallestCardHeight, height) }
+            // A slide keeps its shape at any width, whatever height it was given.
+            if let height = placement.h, !isSlideCard(ref) { return max(KnowledgeMap.smallestCardHeight, height) }
         }
         return naturalCardHeight(of: ref)
     }
@@ -851,6 +852,11 @@ final class KnowledgeMapModel {
         return kindCardHeight(of: ref, width: width) + KnowledgeMap.annotationHeight(layout.placements[ref]?.annotation, width: width)
     }
 
+    /// Whether `ref` is a site's slide (`KnowledgeMapFigureCard.isSlide`).
+    func isSlideCard(_ ref: String) -> Bool {
+        figureCards[ref]?.isSlide(aspect: figureAspects[ref].flatMap { $0 > 0 ? $0 : nil }) ?? false
+    }
+
     /// What kind of card `ref` is makes it: the height of its picture, its page
     /// or its page face, else the one size.
     func kindCardHeight(of ref: String, width: Double) -> Double {
@@ -862,7 +868,8 @@ final class KnowledgeMapModel {
         }
         if ref.hasPrefix("figure:") {
             let aspect = figureAspects[ref].flatMap { $0 > 0 ? $0 : nil }
-            return KnowledgeMap.figureHeight(aspect: aspect, isSlide: figureCards[ref]?.isSlide(aspect: aspect) ?? false)
+            let isSlide = isSlideCard(ref)
+            return KnowledgeMap.figureHeight(aspect: aspect, isSlide: isSlide) * (isSlide ? width / KnowledgeMap.cardWidth : 1)
         }
         if let item = KnowledgeMap.ItemRef(ref), item.kind == .source,
            layout.placements[ref]?.page != nil, let face = pageFaces[item.id], face.pageCount > 0 {

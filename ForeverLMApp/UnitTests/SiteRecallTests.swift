@@ -216,6 +216,26 @@ struct SiteRecallTests {
         #expect(KnowledgeMapModel.figureNodes([figure], aspects: [figure.ref: 16.0 / 9]).first?.slide == nil)
     }
 
+    @Test("A slide on a canvas keeps its shape at any width, whatever height it was given")
+    @MainActor
+    func slideHeights() throws {
+        let figure = KnowledgeMapFigureCard(
+            artifactID: "A1", siteID: "s1", siteTitle: "S", revision: 1,
+            page: "index.html", figureID: "why", question: "Why age?", recalls: false
+        )
+        let suite = try #require(UserDefaults(suiteName: "SiteRecallTests.\(UUID().uuidString)"))
+        KnowledgeMapRows.$overrideDefaults.withValue(.init(defaults: suite)) {
+            let map = KnowledgeMapModel(mapID: KnowledgeMap.firstCanvasID)
+            map.figureCards[figure.ref] = figure
+            map.place([(ref: figure.ref, x: 0, y: 0)])
+            #expect(map.cardHeight(of: figure.ref) == 135)
+            _ = map.setCardSize(figure.ref, w: 720, h: nil)
+            #expect(map.cardHeight(of: figure.ref) == 405)
+            _ = map.setCardSize(figure.ref, w: nil, h: 200)
+            #expect(map.cardHeight(of: figure.ref) == 405)
+        }
+    }
+
     #if os(macOS)
     @Test("A slide photographed from its page is a slide: one that fills the page, and one with room round it; another shape keeps its margin", .timeLimit(.minutes(1)))
     @MainActor

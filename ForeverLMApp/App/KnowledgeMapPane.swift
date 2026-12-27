@@ -56,9 +56,10 @@ struct KnowledgeMapPane: View {
     /// home in a 1,300-point window would otherwise draw it under the home.
     private static let minimumPlaneWidth: CGFloat = 440
 
-    /// Nothing placed yet on a canvas with a library to place from.
+    /// Nothing placed yet on a canvas with a library to place from. One whose
+    /// cards are still being read is not blank.
     private var isBlankCanvas: Bool {
-        map.placedCount == 0 && map.lens == nil && !map.content.nodes.isEmpty
+        map.layout.placements.isEmpty && map.lens == nil && !map.content.nodes.isEmpty
     }
 
     /// The sidebar shows unless the learner hid it or the pane is too narrow
