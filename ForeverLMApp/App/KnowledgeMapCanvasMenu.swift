@@ -14,7 +14,7 @@ import Foundation
 //           Show Page / Show as Card, Next Page, Previous Page, Annotate… /
 //           Edit Annotation…, Show as Words / Show as Note, Mark Answered /
 //           Mark Open (each only where it applies to every card selected, as
-//           `KnowledgeMapCardActions` says), Colour ▸, Fold, Fit to Content,
+//           `KnowledgeMapCardActions` says), Group and Name…, Colour ▸, Fold, Fit to Content,
 //           Tidy Up ▸, Align ▸, Copy as Markdown, Copy Link, Move to Canvas ▸,
 //           Take Off Canvas, Delete (an Idea)
 //   region: Rename, Colour ▸, Fold Up, Fit to Content, Lock, Layout ▸, Turn
@@ -143,6 +143,8 @@ struct KnowledgeMapCanvasMenu {
         for entry in faceItems { menu.addItem(entry) }
         if !faceItems.isEmpty { menu.addItem(.separator()) }
 
+        // A named frame around them, its name typed on the canvas next (⌘G).
+        menu.addItem(item("Group and Name…", enabled: !placed.isEmpty) { canvas.call("groupSelection") })
         menu.addItem(submenu("Colour", colourItems(current: Set(placements.map(\.color)), enabled: !placed.isEmpty) { hex in
             model.setCardColor(placed, hex)
         }))

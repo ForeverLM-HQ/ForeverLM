@@ -471,11 +471,25 @@ or as many levels as you choose, over the whole canvas. Hold **⌘** while you
 drag to set a card down on another without joining them. A paper or a Doc let
 go on an idea is linked to it as evidence, as before.
 
+A 16:9 slide from one of your sites nests in a box. Drag it onto another slide
+and a box opens under that slide with the dropped one in it, small. If the slide
+has a box already, the new one joins the slides in it: let go on the slide to add
+it last, or in the box to put it where the bar shows. Hold it over a slide whose
+box is folded and the box opens. Slides in a box nest the same way, as deep as
+you like. A slide carries its box when you drag it, what stands below moves down
+to make room, and a slide dragged out onto the canvas is full size again. The
+triangle beside the box's name folds it.
+
+To group slides, or any cards, under a heading, drag across the empty canvas to
+select them, press **⌘G** (or right-click ▸ **Group and Name…**), type the name
+and press **Return**. A group's slides keep their size and stay in view, and
+dragging the group's name moves them together.
+
 **Export ▸ PowerPoint…** in the canvas's menu makes a deck you can edit in
 PowerPoint, Keynote or Google Slides: one slide per card, with its picture and
 words. The slides run in rows from the top of the canvas, left to right, and
 each card's own cards come right after it, so moving cards changes the order.
-Cards hidden under another are in their place as hidden slides, which are
+Slides in a slide's box come right after it. Cards hidden under another, or in a folded box, are in their place as hidden slides, which are
 passed over when you present. A slide of a site fills its slide as it is.
 
 A 16:9 slide from one of your sites is a card with nothing around it. Drag it to

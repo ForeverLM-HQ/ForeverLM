@@ -20,10 +20,30 @@ struct KnowledgeMapSlidesTests {
 
     @Test("A card's own cards follow it, rows read left to right, and what is hidden is in its place as a hidden slide")
     func order() {
-        let places = KnowledgeMapSlides.order(layout: Self.deck(), isKnown: { _ in true }, cardSize: { _ in (240, 120) })
+        let places = KnowledgeMapSlides.order(layout: Self.deck(), isKnown: { _ in true }, isSlide: { _ in false }, cardSize: { _ in (240, 120) })
         #expect(places.map(\.ref) == ["a", "a1", "a11", "a2", "b", "c"].map { "idea:" + $0 })
         #expect(places.map(\.level) == [1, 2, 3, 2, 1, 1])
         #expect(places.filter(\.isHidden).map(\.ref) == ["idea:a11"])
+    }
+
+    @Test("The slides in the box under a slide come right after it, a level down, hidden while the box is folded; a group's do not")
+    func slideBoxes() {
+        var layout = KnowledgeMapLayout()
+        var widths: [String: Double] = [:]
+        for (ref, x, y, w) in [("a", 0.0, 0.0, 720.0), ("b", 750, 0, 720), ("a1", 50, 525, 295), ("a2", 375, 525, 295), ("a11", 100, 811, 295), ("c", 0, 1500, 720)] {
+            layout.place(ref, x: x, y: y, at: 1)
+            widths[ref] = w
+        }
+        layout.setRegion("box", .init(name: "Deeper", x: 0, y: 465, w: 720, h: 640, color: "#1D9E75", at: 1, collapsed: true))
+        layout.setRegion("inner", .init(name: "Deeper still", x: 50, y: 751, w: 395, h: 276, color: "#1D9E75", at: 1))
+        layout.setRegion("group", .init(name: "Methods", x: -20, y: 1440, w: 760, h: 500, color: "#378ADD", at: 1))
+        let places = KnowledgeMapSlides.order(
+            layout: layout, isKnown: { _ in true }, isSlide: { _ in true },
+            cardSize: { ref in (widths[ref] ?? 0, (widths[ref] ?? 0) * 9 / 16) }
+        )
+        #expect(places.map(\.ref) == ["a", "a1", "a11", "a2", "b", "c"])
+        #expect(places.map(\.level) == [1, 2, 3, 2, 1, 1])
+        #expect(places.filter(\.isHidden).map(\.ref) == ["a1", "a11", "a2"])
     }
 
     @Test("The file marks a hidden slide as hidden, and holds the words escaped and the picture")
