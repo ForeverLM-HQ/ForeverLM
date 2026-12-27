@@ -754,6 +754,29 @@ struct MCPLocalPaperImportTests {
         #expect(saved.hasPaperIngestionAttestation)
     }
 
+    @Test("A paper is finished once its metadata is read, with its text left to the cleanup queue")
+    func readPaperLeavesItsTextToTheCleanupQueue() async throws {
+        let (store, dir) = try makeStore()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let staged = try await stage(store, pages: [Self.paperText], in: dir)
+        let id = staged.article.id
+        #expect(try store.knowledgeStore().sourceIDsAwaitingCanonicalCleanup().isEmpty)
+
+        _ = try await store.finishStagedLocalPaper(staged) { article, _ in
+            article.author = "Zara Holt"
+            _ = article.attestPaperMetadataExtractionAfterLLM()
+            MCPDataStore.queuePaperCleanup(on: &article, raw: Self.paperText)
+            return "read by the test"
+        }
+        let saved = try #require(try store.knowledgeStore().loadSourceForSync(id))
+        #expect(saved.author == "Zara Holt")
+        #expect(saved.hasFinishedPaperIngestion)
+        #expect(!saved.requiresPaperMetadataAI)
+        #expect(try store.knowledgeStore().sourceIDsAwaitingCanonicalCleanup() == [id])
+        #expect(try store.knowledgeStore().canonicalContentCleanupCandidates(limit: 5).map(\.sourceID) == [id])
+        #expect(try store.getSourceContent(id).contains("still preparing this source's text"))
+    }
+
     @Test("The waiting line lets its width through and hands each place on in turn")
     func waitingLineHandsPlacesOn() async throws {
         let line = MCPWaitingLine(width: 2)

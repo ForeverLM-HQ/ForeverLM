@@ -100,6 +100,10 @@ enum AIError: LocalizedError {
     /// per request, and the next request usually lands on a model that can do
     /// the work. Carries the classifier's id.
     case safetyClassifierAnswer(model: String)
+    /// The model had not answered within the time its caller gives it before a
+    /// backup is asked instead (`AIService.call`'s `patience`). Transient: free
+    /// models are slow when they are busy.
+    case tookTooLong(model: String, seconds: Double)
 
     var errorDescription: String? {
         switch self {
@@ -112,6 +116,8 @@ enum AIError: LocalizedError {
         case .emptyAnswer(let model): return "\(model) sent back an empty answer."
         case .safetyClassifierAnswer(let model):
             return "OpenRouter's router handed this to \(model), a safety classifier that cannot do this work, so its answer was refused."
+        case .tookTooLong(let model, let seconds):
+            return "\(model) had not answered after \(Int(seconds)) seconds."
         }
     }
 }
@@ -223,6 +229,7 @@ enum AITransientErrorClassifier {
         if case AIError.serviceUnreachable = error { return true }
         if case AIError.emptyAnswer = error { return true }
         if case AIError.safetyClassifierAnswer = error { return true }
+        if case AIError.tookTooLong = error { return true }
 
         // Typed HTTP failures classify by status code — the reliable signal.
         if case AIError.httpError(let status, _, _) = error {

@@ -1622,6 +1622,10 @@ extension AIService {
         return steps.first { $0 > ceiling }
     }
 
+    /// How long a model may take over the five lines while a backup is left to
+    /// ask. Without it one free model held a paper in Processing for minutes.
+    static let paperMetadataPatience: Double = 15
+
     /// Extract paper metadata from the first page of a PDF using an LLM.
     /// This is the source of truth when a PDF is available.
     func extractPaperMetadata(
@@ -1631,6 +1635,7 @@ extension AIService {
         firstPageText: String,
         characterLimit: Int = 6000,
         maxTokens: Int = AIService.paperMetadataMaxTokens,
+        patience: Double? = AIService.paperMetadataPatience,
         config: AITaskConfig
     ) async throws -> PaperMetadataResult {
         let system = AITask.paperMetadata.effectivePrompt ?? Prompts.paperMetadata
@@ -1654,10 +1659,14 @@ extension AIService {
             maxTokens: maxTokens,
             temperature: 0.0,
             allowsReasoningInflation: false,
+            // The five fields are copied off the page. Free reasoning models
+            // spent thousands of tokens thinking about them.
+            disablesReasoning: true,
             // A reply that is not five field lines, or whose title or authors
             // carry a word the model was not given, is not kept: the backups
             // answer, and Retry asks a model again instead of replaying it.
             validateResponse: { _ = try AIService.paperMetadata(fromReply: $0, given: given) },
+            patience: patience,
             sourceTitle: source.title,
             subjectID: source.id,
             subjectType: source.type,

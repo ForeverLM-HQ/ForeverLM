@@ -161,6 +161,20 @@ extension KnowledgeStore {
         return count
     }
 
+    /// The new sources whose text waits for its cleanup, or is being cleaned.
+    func sourceIDsAwaitingCanonicalCleanup() throws -> Set<String> {
+        var ids = Set<String>()
+        try query("""
+            SELECT q.source_id FROM canonical_content_cleanup_queue q
+            JOIN sources s ON s.id = q.source_id
+            WHERE s.state = 'queued'
+              AND q.attempt_count < \(CanonicalContentCleanupRetry.maximumAttempts)
+        """) { stmt in
+            if let id = string(stmt, 0) { ids.insert(id) }
+        }
+        return ids
+    }
+
     /// When the earliest row waiting out a failed attempt's retry delay is
     /// due. Nil when no row waits (a row due already counts as waiting until
     /// a drain picks it).

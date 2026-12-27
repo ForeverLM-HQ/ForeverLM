@@ -179,6 +179,8 @@ extension StudioViewModel {
                     title: currentArticle.title,
                     firstPageText: firstPageText,
                     maxTokens: metadataMaxTokens,
+                    // The last try waits: a slow answer beats a failed paper.
+                    patience: attempt < maximumAttempts ? AIService.paperMetadataPatience : nil,
                     config: config
                 )
                 break
@@ -269,21 +271,7 @@ extension StudioViewModel {
         // model found is not looked up: the repair never holds the row back.
         // It is given two seconds past the model's answer and then left behind,
         // so a slow catalog cannot hold the row.
-        let registeredTitle: String?
-        if let registeredTitleLookup {
-            registeredTitle = await withTaskGroup(of: String?.self) { group in
-                group.addTask { await registeredTitleLookup.value }
-                group.addTask {
-                    try? await Task.sleep(for: .seconds(2))
-                    return nil
-                }
-                let first = await group.next() ?? nil
-                group.cancelAll()
-                return first
-            }
-        } else {
-            registeredTitle = nil
-        }
+        let registeredTitle = await PaperService.registeredTitle(from: registeredTitleLookup)
 
         guard let idx = articles.firstIndex(where: { $0.id == id }) else { return false }
         var article = articles[idx]

@@ -598,6 +598,21 @@ extension StudioViewModel {
             && (needsSavedPDFTextRecovery || needsPDFResolution)
     }
 
+    /// Papers with their PDF whose text already waits in the cleanup queue. They
+    /// have no readable text yet, which is also how a paper that lost its text
+    /// looks; recovering them would clean the same text a second time, one
+    /// paper after another, with each row back in Processing meanwhile.
+    nonisolated static func savedPDFPaperIDsAwaitingCleanup(
+        in snapshot: [StudioArticle],
+        storage: StorageService
+    ) async -> Set<String> {
+        let waiting = await storage.sourceIDsAwaitingCanonicalCleanup()
+        guard !waiting.isEmpty else { return [] }
+        return Set(snapshot.filter {
+            $0.sourceType == .paper && waiting.contains($0.id) && $0.resolvedPDFPath != nil
+        }.map(\.id))
+    }
+
     /// Sweep for papers that still need a PDF and enqueue a silent background fetch
     /// for each. Safe to call from any path that loads or replaces `articles`, no
     /// matter how the paper was added (URL bar, browser reading list, suggested
@@ -614,7 +629,10 @@ extension StudioViewModel {
             // A paper another device finished ingesting has its PDF on that device and as a satellite on its
             // way here; searching for it again, with the AI browser, is the work being done twice.
             let finishedElsewhere = await storage.sourceIDsIngestedOnAnotherDevice()
-            let unavailableIDs = Self.unavailableRecordedPaperPDFIDs(in: snapshot).union(finishedElsewhere)
+            let cleaning = await Self.savedPDFPaperIDsAwaitingCleanup(in: snapshot, storage: storage)
+            let unavailableIDs = Self.unavailableRecordedPaperPDFIDs(in: snapshot)
+                .union(finishedElsewhere)
+                .union(cleaning)
             let candidates = snapshot
                 .filter {
                     Self.paperNeedsAutoFetch(
@@ -677,7 +695,10 @@ extension StudioViewModel {
         Task.detached(priority: .utility) { [weak self] in
             let dedupKeysWithPDF = Self.paperDedupKeysForPapersWithPDF(in: snapshot)
             let finishedElsewhere = await storage.sourceIDsIngestedOnAnotherDevice()
-            let unavailableIDs = Self.unavailableRecordedPaperPDFIDs(in: snapshot).union(finishedElsewhere)
+            let cleaning = await Self.savedPDFPaperIDsAwaitingCleanup(in: snapshot, storage: storage)
+            let unavailableIDs = Self.unavailableRecordedPaperPDFIDs(in: snapshot)
+                .union(finishedElsewhere)
+                .union(cleaning)
             await self?.enqueueAutoPaperFetch(
                 [articleId],
                 dedupKeysWithPDF: dedupKeysWithPDF,
@@ -897,19 +918,36 @@ extension StudioViewModel {
         return queue.remove(at: index)
     }
 
-    /// Extract metadata for queued papers one at a time so we never run several AI
-    /// calls concurrently. The loop only coordinates on the main actor; the AI
+    /// Papers whose metadata the background queue reads at once: one short
+    /// model call each, so a few together stay well inside a free model's
+    /// requests per minute.
+    static let autoMetadataExtractionWidth = 3
+
+    /// Extract metadata for queued papers, a few at a time, so one slow answer
+    /// does not hold up the rest. The loop only coordinates on the main actor; the AI
     /// request and PDF parsing happen off-main inside `extractPaperMetadataWithAI`.
     private func drainAutoMetadataExtractionQueue() {
         guard !isDrainingAutoExtractMetadataQueue else { return }
         isDrainingAutoExtractMetadataQueue = true
         Task {
+            // Asked again after the group: a paper queued while its last
+            // worker was finishing must not be left behind.
             while !autoExtractMetadataQueue.isEmpty {
-                let articleId = takeNextAutoPaperID(from: &autoExtractMetadataQueue)
-                _ = await extractPaperMetadataWithAI(id: articleId, showToasts: false)
-                queuedPaperMetadataExtractionIds.remove(articleId)
+                await withTaskGroup(of: Void.self) { group in
+                    for _ in 0..<Self.autoMetadataExtractionWidth {
+                        group.addTask { await self.extractQueuedPaperMetadata() }
+                    }
+                }
             }
             isDrainingAutoExtractMetadataQueue = false
+        }
+    }
+
+    private func extractQueuedPaperMetadata() async {
+        while !autoExtractMetadataQueue.isEmpty {
+            let articleId = takeNextAutoPaperID(from: &autoExtractMetadataQueue)
+            _ = await extractPaperMetadataWithAI(id: articleId, showToasts: false)
+            queuedPaperMetadataExtractionIds.remove(articleId)
         }
     }
 

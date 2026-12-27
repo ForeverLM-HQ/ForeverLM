@@ -1753,6 +1753,21 @@ enum PaperService {
         return title
     }
 
+    /// What `lookup` finds within `seconds` from now. A slower one is cancelled,
+    /// so a catalog that does not answer never holds a paper back.
+    static func registeredTitle(
+        from lookup: Task<String?, Never>?,
+        waitingAtMost seconds: Double = 2
+    ) async -> String? {
+        guard let lookup else { return nil }
+        let limit = Task {
+            try await Task.sleep(for: .seconds(seconds))
+            lookup.cancel()
+        }
+        defer { limit.cancel() }
+        return await lookup.value
+    }
+
     private static func registeredTitle(
         at address: String,
         agency: String,
