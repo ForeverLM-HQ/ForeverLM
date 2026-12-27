@@ -4390,31 +4390,37 @@
       ctx.save(); ctx.globalAlpha = dim
       ctx.font = '600 11px ' + state.font
       const w = ctx.measureText(String(n)).width + 24
-      let x = at.line - 9, y = at.bottom + stack + 5
+      let x = at.line - 9, y = at.bottom + stack + 5, k = 1
       if (!shut) {
-        // Between the slide and its row; beside the row where that is too low.
-        let left = Infinity, top = Infinity
+        // Between the slide and its row, and never over either: smaller where
+        // that is low, and left out where it could not be read.
+        let top = Infinity
         for (const ref of drawnBoxes().cards.get(r.id) || []) {
           const node = state.byRef.get(ref), p = node && pos(node)
-          if (p) { const [px, py] = toScreen(p[0], p[1]); left = Math.min(left, px); top = Math.min(top, py) }
+          if (p) top = Math.min(top, toScreen(p[0], p[1])[1])
         }
         const gap = isFinite(top) ? top - at.bottom : 28
-        y = at.bottom + clamp((gap - h) / 2, 1, 8)
-        if (gap < h + 2) x = Math.min(x, left - w - 4)
-        const font = '500 12px ' + state.font, room = at.x + Math.max(at.w, r.w * s) - x - w - 28
-        const name = gap >= h + 2 && room > 50 ? boxName(r) : ''
-        if (gap >= h + 2 && room > 50) {
+        k = Math.min(1, (gap - 2) / h)
+        if (k < 0.6) { ctx.restore(); return }
+        y = at.bottom + clamp((gap - h * k) / 2, 1, 8)
+        const size = Math.max(10, Math.round(12 * k)), font = '500 ' + size + 'px ' + state.font, nx = x + w * k + 7
+        const room = at.x + Math.max(at.w, r.w * s) - nx - (r.locked ? 20 : 4)
+        if (gap >= size + 3 && room > 50) {
+          const name = boxName(r)
           ctx.font = font; ctx.fillStyle = tint || c.sub
-          const line = name ? wrapLines(name, font, room, 1)[0] || '' : '', tw = ctx.measureText(line).width
-          const nx = x + w + 7
-          ctx.fillText(line, nx, y + 3)
+          // Zoomed far out a name is whole or not there, rather than cut off.
+          const fits = ctx.measureText(name).width <= room
+          const line = name && (fits || at.w > 200) ? wrapLines(name, font, room, 1)[0] || '' : '', tw = ctx.measureText(line).width
+          ctx.fillText(line, nx, y + (h * k - size) / 2)
           if (r.locked) {
-            drawLock(nx + tw + 6, y + h / 2, c.faint)
+            drawLock(nx + tw + 6, y + h * k / 2, c.faint)
             state.lockHits.push({ id: r.id, x: nx + tw + 2, y: y - 1, w: 16, h: 20 })
           }
-          if (line) state.labelHits.push({ id: r.id, x: nx - 3, y, w: tw + 6, h, nameRect: { x: nx, y: y + 1, w: tw, h: 16 } })
+          if (line) state.labelHits.push({ id: r.id, x: nx - 3, y, w: tw + 6, h: h * k, nameRect: { x: nx, y: y + (h * k - 16) / 2, w: tw, h: 16 } })
         }
       }
+      const pill = { id: r.id, x: x - 3, y: y - 1, w: w * k + 6, h: h * k + 2 }
+      ctx.translate(x, y); ctx.scale(k, k); x = 0; y = 0
       ctx.font = '600 11px ' + state.font
       ctx.fillStyle = c.card; roundRect(x, y, w, h, 9); ctx.fill()
       ctx.strokeStyle = state.selectedRegion === r.id ? c.select : tint ? withAlpha(tint, 0.7) : withAlpha(c.faint, 0.45)
@@ -4426,7 +4432,6 @@
       else { ctx.moveTo(cx - 3.5, cy - 2); ctx.lineTo(cx + 3.5, cy - 2); ctx.lineTo(cx, cy + 3) }
       ctx.closePath(); ctx.fill()
       ctx.fillText(String(n), x + 17, y + 3.5)
-      const pill = { id: r.id, x: x - 3, y: y - 2, w: w + 6, h: h + 5 }
       state.chevronHits.push(Object.assign({ box: true }, pill)); state.labelHits.push(pill)
       if (shut) {
         const edge = { id: r.id, x: at.x, y: at.bottom, w: at.w, h: stack + 3 }
