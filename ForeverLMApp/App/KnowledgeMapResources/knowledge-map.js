@@ -750,6 +750,7 @@
       state.regionMemo = null
       state.regionTree = null
       state.hiddenCache = null
+      state.boxCache = null
       state.treeCache = null
       state.focusCache = null
       state.mindCache = null
@@ -1008,6 +1009,8 @@
       if (!state.lens) {
         ctx.globalAlpha = state.review ? 0.5 : 1
         for (const r of shownRegions()) {
+          // A slide's box is drawn at its slide, which may be in view without it.
+          if (drawnBoxes().owners.has(r.id)) { ctx.globalAlpha = state.review ? 0.5 : 1; drawBox(r); continue }
           const [x, y] = toScreen(r.x, r.y)
           const w = r.w * s, h = r.h * s
           if (x > W || y > H || x + w < 0 || y + h < 0) continue
@@ -1786,6 +1789,7 @@
       // stay readable, a little quieter.
       const dim = state.review ? 0.6 : 1
       for (const r of shownRegions()) {
+        if (drawnBoxes().owners.has(r.id)) { drawBoxName(r, dim); continue }
         const [x, y] = toScreen(r.x, r.y)
         const w = r.w * s, h = r.h * s
         if (x > W || y > H || x + w < 0 || y + h < 0) continue
@@ -3943,7 +3947,7 @@
     const BRANCH_BAND = 0.28
     const ROOM_GAP = 30
     function isMindRegion(r) { return !!r && r.layout === 'tree' && !notebookOf(r) }
-    function dropCaches() { state.stackCache = null; state.hiddenCache = null; state.treeCache = null; state.mindCache = null; state.regionTree = null; state.regionRefs = null }
+    function dropCaches() { state.stackCache = null; state.hiddenCache = null; state.boxCache = null; state.treeCache = null; state.mindCache = null; state.regionTree = null; state.regionRefs = null }
     function branchEdgeTo(ref) { return Object.values(state.edges).find(e => e.tree && e.to === ref && !String(e.from).startsWith('region:')) || null }
 
     // What a drag of cards carries once it moves: under each card of a mind
@@ -4304,6 +4308,131 @@
         for (const c of row) { out.push(c.ref); list.splice(list.indexOf(c), 1) }
       }
       return out
+    }
+    // ---- A slide's box as it is drawn
+    //
+    // Folded, a box is the edges of a small stack under its slide, with how
+    // many slides are in it; a press on either opens it. Open, its slides
+    // stand in rows under their slide, joined to it by one thin line, with
+    // the box's name small beside the count. It has no frame, fill or color of its
+    // own unless it was given one: the slides are what is looked at.
+    //
+    // While slides are carried the boxes are those of the press, so a box
+    // stays its slide's as the two move.
+    function drawnBoxes() {
+      const d = state.drag
+      if (d && d.nest) return d.nest.boxes
+      return state.boxCache || (state.boxCache = slideBoxes())
+    }
+    // Where box `r` hangs from, on screen: its slide's rect and the line down.
+    function boxHang(r) {
+      const node = state.byRef.get(drawnBoxes().owners.get(r.id)), p = node && pos(node)
+      if (!p || hiddenByFold(node.ref)) return null
+      const [w, h] = sizeOf(node), [x, y] = toScreen(p[0], p[1]), s = state.scale
+      return { x, y, w: w * s, h: h * s, bottom: y + h * s, line: x + Math.max(6, NEST_X / 2 * s), step: clamp(w * s * 0.018, 2.5, 6) }
+    }
+    function boxCount(r) { return boxContents(drawnBoxes().owners.get(r.id), drawnBoxes()).refs.length }
+    function boxTint(r) { return r.color && r.color.toUpperCase() !== NEST_TINT ? r.color : null }
+    function drawBox(r) {
+      const at = boxHang(r)
+      if (!at) return
+      const c = state.colors, s = state.scale, tint = boxTint(r)
+      if (r.collapsed) {
+        // The deepest first, each a little narrower and lower than the one over it.
+        for (let i = Math.min(3, boxCount(r)); i > 0; i--) {
+          const inset = at.w * 0.022 * i, y = at.bottom - 12 + at.step * i
+          const radius = Math.max(3, 10 * s)
+          ctx.fillStyle = state.dark ? ['#a9a9ae', '#7c7c81', '#58585c'][i - 1] : ['#fbfbfa', '#f3f3f1', '#ebebe8'][i - 1]
+          roundRect(at.x + inset, y, at.w - inset * 2, 12, radius); ctx.fill()
+          ctx.strokeStyle = tint ? withAlpha(tint, 0.6) : state.dark ? 'rgba(0,0,0,0.45)' : 'rgba(0,0,0,0.16)'
+          ctx.lineWidth = 1; ctx.stroke()
+        }
+        return
+      }
+      const [x, y] = toScreen(r.x, r.y)
+      if (state.selectedRegion === r.id || (state.drag && state.drag.overRegion === r.id)) {
+        ctx.fillStyle = withAlpha(c.select, 0.06); ctx.strokeStyle = withAlpha(c.select, 0.5); ctx.lineWidth = 1.5
+        roundRect(x, y, r.w * s, r.h * s, Math.max(8, 28 * s)); ctx.fill(); ctx.stroke()
+      }
+      // One line down from the slide, turning in to the first slide of each row.
+      const rows = []
+      for (const ref of drawnBoxes().cards.get(r.id) || []) {
+        const n = state.byRef.get(ref), p = n && !isCarried(n) && pos(n)
+        if (!p) continue
+        const [cx, cy] = toScreen(p[0], p[1]), mid = cy + sizeOf(n)[1] * s / 2
+        const row = rows.find(o => Math.abs(o.mid - mid) < 2)
+        if (row) row.x = Math.min(row.x, cx); else rows.push({ x: cx, mid })
+      }
+      if (!rows.length) return
+      ctx.strokeStyle = tint ? withAlpha(tint, 0.7) : state.dark ? 'rgba(255,255,255,0.26)' : 'rgba(0,0,0,0.20)'
+      ctx.lineWidth = 1.25
+      for (const row of rows) {
+        const turn = Math.max(0, Math.min(8, (row.x - at.line) / 2))
+        if (row.x <= at.line || row.mid <= at.bottom) continue
+        ctx.beginPath(); ctx.moveTo(at.line, at.bottom); ctx.lineTo(at.line, row.mid - turn)
+        ctx.quadraticCurveTo(at.line, row.mid, at.line + turn, row.mid); ctx.lineTo(row.x - 3, row.mid); ctx.stroke()
+      }
+    }
+    // A box's name, written small: without the "Deeper:" it is made with, and
+    // not at all while it only says its slide's own title.
+    function boxName(r) {
+      const name = String(r.name || '').trim(), owner = state.byRef.get(drawnBoxes().owners.get(r.id))
+      const bare = name.replace(/^Deeper(:\s*|$)/, '')
+      if (!bare || (bare !== name && owner && bare === String(owner.title || '').trim())) return ''
+      return bare === name ? name : bare.charAt(0).toUpperCase() + bare.slice(1)
+    }
+    function drawBoxName(r, dim) {
+      const at = boxHang(r)
+      // Too small to read or press: the stack's edges say it alone.
+      if (!at || state.lens || at.w < 90) return
+      const c = state.colors, s = state.scale, tint = boxTint(r), n = boxCount(r), shut = !!r.collapsed
+      const stack = at.step * Math.min(3, n), h = 18
+      ctx.save(); ctx.globalAlpha = dim
+      ctx.font = '600 11px ' + state.font
+      const w = ctx.measureText(String(n)).width + 24
+      let x = at.line - 9, y = at.bottom + stack + 5
+      if (!shut) {
+        // Between the slide and its row; beside the row where that is too low.
+        let left = Infinity, top = Infinity
+        for (const ref of drawnBoxes().cards.get(r.id) || []) {
+          const node = state.byRef.get(ref), p = node && pos(node)
+          if (p) { const [px, py] = toScreen(p[0], p[1]); left = Math.min(left, px); top = Math.min(top, py) }
+        }
+        const gap = isFinite(top) ? top - at.bottom : 28
+        y = at.bottom + clamp((gap - h) / 2, 1, 8)
+        if (gap < h + 2) x = Math.min(x, left - w - 4)
+        const font = '500 12px ' + state.font, room = at.x + Math.max(at.w, r.w * s) - x - w - 28
+        const name = gap >= h + 2 && room > 50 ? boxName(r) : ''
+        if (gap >= h + 2 && room > 50) {
+          ctx.font = font; ctx.fillStyle = tint || c.sub
+          const line = name ? wrapLines(name, font, room, 1)[0] || '' : '', tw = ctx.measureText(line).width
+          const nx = x + w + 7
+          ctx.fillText(line, nx, y + 3)
+          if (r.locked) {
+            drawLock(nx + tw + 6, y + h / 2, c.faint)
+            state.lockHits.push({ id: r.id, x: nx + tw + 2, y: y - 1, w: 16, h: 20 })
+          }
+          if (line) state.labelHits.push({ id: r.id, x: nx - 3, y, w: tw + 6, h, nameRect: { x: nx, y: y + 1, w: tw, h: 16 } })
+        }
+      }
+      ctx.font = '600 11px ' + state.font
+      ctx.fillStyle = c.card; roundRect(x, y, w, h, 9); ctx.fill()
+      ctx.strokeStyle = state.selectedRegion === r.id ? c.select : tint ? withAlpha(tint, 0.7) : withAlpha(c.faint, 0.45)
+      ctx.lineWidth = 1; ctx.stroke()
+      ctx.fillStyle = c.sub
+      const cx = x + 10, cy = y + h / 2
+      ctx.beginPath()
+      if (shut) { ctx.moveTo(cx - 2, cy - 3.5); ctx.lineTo(cx + 3, cy); ctx.lineTo(cx - 2, cy + 3.5) }
+      else { ctx.moveTo(cx - 3.5, cy - 2); ctx.lineTo(cx + 3.5, cy - 2); ctx.lineTo(cx, cy + 3) }
+      ctx.closePath(); ctx.fill()
+      ctx.fillText(String(n), x + 17, y + 3.5)
+      const pill = { id: r.id, x: x - 3, y: y - 2, w: w + 6, h: h + 5 }
+      state.chevronHits.push(Object.assign({ box: true }, pill)); state.labelHits.push(pill)
+      if (shut) {
+        const edge = { id: r.id, x: at.x, y: at.bottom, w: at.w, h: stack + 3 }
+        state.chevronHits.push(Object.assign({ box: true }, edge)); state.labelHits.push(edge)
+      }
+      ctx.restore()
     }
     // The boxes under `ref`, to any depth, and the regions and cards in them.
     function boxContents(ref, boxes) {
@@ -6283,8 +6412,9 @@
       }
       let best = null
       for (const r of shownRegions()) {
-        // A region shrunk away into its parent's face takes no press.
-        if (tileK(r) >= 1) continue
+        // A region shrunk away into its parent's face takes no press, and a
+        // slide's box has no frame to press: its name and its count are above.
+        if (tileK(r) >= 1 || drawnBoxes().owners.has(r.id)) continue
         // The strip that takes the region is 40 points on screen at every zoom,
         // as its name is drawn: zoomed in it would otherwise swallow the plane.
         const onLabel = x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + 40 / state.scale
@@ -6632,14 +6762,18 @@
     function renameRegionOnPlane(id) {
       const r = state.regions[id]
       if (!r || notebookOf(r) || state.lens || state.review) return
+      const box = drawnBoxes().owners.has(id)
       const place = () => {
         const hit = state.labelHits.find(b => b.id === id)
+        // A slide's box without a name in view is named beside its count.
+        if (hit && box && !hit.nameRect) return { x: hit.x + hit.w + 6, y: hit.y + 3, w: 0, h: 16 }
         return hit ? (hit.nameRect || { x: hit.x + 4, y: hit.y + 4, w: hit.w - 8, h: 20 }) : null
       }
       if (!place()) return
       openLineEditor({
         kind: 'region', id, text: r.name || '', placeholder: 'Untitled region', place,
-        font: '600 14px ' + state.font, color: r.color || REGION_TINTS[0],
+        font: (box ? '500 12px ' : '600 14px ') + state.font, color: box ? state.colors.text : r.color || REGION_TINTS[0],
+        minW: box ? 240 : 0,
         commit: (text) => {
           const cur = state.regions[id]
           if (!cur || text === (cur.name || '')) return
@@ -7378,6 +7512,11 @@
         return
       }
       const node = hitNode(px, py)
+      if (!node && state.tool === 'select' && !state.spaceHeld && state.chevronHits.some(b => b.box && px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h)) {
+        if (state.hover) { state.hover = null; redraw() }
+        canvas.style.cursor = 'pointer'
+        return
+      }
       const onName = !node && state.labelHits.some(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h)
       // The card under the pointer answers it with a faint ring.
       const hover = node ? node.ref : null
@@ -8106,6 +8245,7 @@
         if (state.selectedEdge && !state.edges[state.selectedEdge]) state.selectedEdge = null
         // A card folded away is not selected any more.
         state.hiddenCache = null
+        state.boxCache = null
         // A new Idea the host has placed takes the place of its ghost.
         if (state.pendingIdeas.length) {
           let born = 0
