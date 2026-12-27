@@ -696,11 +696,11 @@ level.
 
 #### Adding what is not on the canvas yet
 
-**L**, or the button after the find field, opens **Add to canvas** beside the
-canvas: what is related to it, then your **Clips** (figures and passages cut
-from your papers), **Ideas** and **Notebooks** that are not on it yet. Drag one
-onto the canvas, or click it to look first. Clips and Notebooks start folded,
-and the panel remembers which sections you fold or open.
+Press **/** on the canvas, or right-click ▸ **Add Here…**, for a box that lists
+what is related to the canvas and your newest ideas. Type to search all your
+sources, ideas, notebooks and clips (a figure or passage you cut out is found
+by its paper's title too), then press **Return** to add one, or drag it to its
+place. The find field at the top (**⌘F**) finds the same.
 
 #### Speaking to a canvas
 
@@ -4450,7 +4450,7 @@ open and connected.
 | `focus_map` | `item_ids?`, `region?`, `select?` | Fly the canvas to cards or a region and ring or select them. Moves the view only. |
 | `build_canvas` | `canvas_id?`, `notes?`, `groups?`, `ungrouped?`, `arrows?`, `trees?`, `pdf_pages?`, `talks?`, `annotations?` | Lay a whole picture out in one call: note cards (each an Idea of the learner's, or a passage card quoting a source), library cards in labelled regions, arrows, mind maps (`trees`), a PDF's pages as cards (`pdf_pages`), a talk's slides as a storyboard with the papers each cites under it (`talks`), and the learner's reason under a card (`annotations`). Nothing already placed moves. |
 | `place_on_canvas` | `item_ids`, `region?`, `beside?`, `new_region?`, `color?`, `folded?`, `w?`, `h?`, `face?`, `annotations?` | Set cards down, or move ones already placed: into a region or a notebook's frame, beside a card, in a new region, or in free space in view. A paper whose PDF is on the Mac is set down as its first page. |
-| `take_off_canvas` | `item_ids` | **Take Off Canvas**: each card waits in the canvas's Add to canvas panel again, and its arrows go with it. Nothing is deleted. |
+| `take_off_canvas` | `item_ids` | **Take Off Canvas**: each card can be added again from the find field or with **/**, and its arrows go with it. Nothing is deleted. |
 | `arrange_on_canvas` | `item_ids`, `arrangement?`, `align?` | **Tidy Up** (a row, a column or a grid) and **Align** for cards on the canvas. |
 | `update_canvas_card` | `item_ids`, `color?`, `folded?`, `w?`, `h?`, `fit_to_content?`, `page?`, `annotation?`, `plain?`, `answered?` | Change how cards look: tint, fold, size, a source shown as a page of its PDF, the learner's words under a card, an Idea drawn as plain words, a question marked answered. |
 | `canvas_region` | `action`, `region?`, `name?`, `item_ids?`, `notebook_id?`, `color?`, `locked?`, `x?`, `y?`, `w?`, `h?`, `collapsed?`, `layout?`, `fit_to_content?`, `grow_to_hold?`, `take_cards_off?` | `action: create` draws a region around cards or in free space (with `notebook_id`, that notebook's frame); `update` renames, recolours, moves, resizes, folds up or locks it, links it to a notebook, lays it out as a mind map (`layout: tree`) or fits it to what it holds; `delete` deletes it, and its cards stay unless `take_cards_off`. |
@@ -7022,6 +7022,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.6.3 (build 390) — 2026-12-27
+
+**Highlights:**
+- **Slides on the Canvas show their newest picture** at every zoom, and no longer blink while you zoom.
+- **The Add to canvas panel is gone:** press **/** or type in the find field to add something.
+
+- **Pictures in a slide no longer blink while you zoom the Canvas.** A large picture could be missing for a moment as the slide went from its picture to the live page. The live page now takes over only once all of it is drawn, and never in the middle of a zoom.
+- **A slide on the Canvas looks the same at every zoom after you change it.** Zoomed out, a slide could keep showing the picture it had before its site was saved, while zoomed in it showed the new one. Now only the slides that changed are drawn again, a few seconds after the save, and a slide playing on the canvas changes to the new page too.
+- **The Add to canvas panel is gone from the canvas,** with its button and the **L** key, so the canvas has that room. To add something, press **/** or type in the find field: both search your sources, ideas, notebooks and clips, and a clip is now found by its paper's title too.
 
 ## 1.6.2 (build 389) — 2026-12-27
 
