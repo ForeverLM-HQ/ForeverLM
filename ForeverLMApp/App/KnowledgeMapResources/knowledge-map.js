@@ -2284,7 +2284,8 @@
           if (tc) { ctx.strokeStyle = withAlpha(tc, 0.7); ctx.lineWidth = 1.6 } else { ctx.strokeStyle = c.hairline; ctx.lineWidth = 1 }
           roundRect(x, y, w, h, radius); ctx.stroke()
         }
-      } else if (bw > 2 && bh > 2) {
+      } else if (bw > 2 && bh > 2 && !isSlide) {
+        // A slide waits for its picture as an empty white slide.
         ctx.fillStyle = withAlpha(TYPE_TINTS[node.type] || TYPE_TINTS.clip, 0.08)
         roundRect(bx, by, bw, bh, Math.max(2, 6 * s)); ctx.fill()
       }

@@ -207,13 +207,14 @@ enum KnowledgeMap {
     /// A slide of a site: 16:9, as slides are. Its card is the slide alone,
     /// so it is as tall as the slide and has no foot.
     static func isSlideShape(_ aspect: Double?) -> Bool {
-        aspect.map { abs($0 - 16.0 / 9) < 0.02 } ?? false
+        aspect.map { abs($0 - slideAspect) < 0.02 } ?? false
     }
+    static let slideAspect = 16.0 / 9
 
     /// A site's figure as a card: a slide is its picture alone, any other
     /// figure a clip's shape.
     static func figureHeight(aspect: Double?, isSlide: Bool) -> Double {
-        isSlide ? pictureHeight(aspect: aspect) : clipHeight(aspect: aspect)
+        isSlide ? pictureHeight(aspect: aspect ?? slideAspect) : clipHeight(aspect: aspect)
     }
 
     static func clipHeight(aspect: Double?, captioned: Bool = false) -> Double {
@@ -1267,11 +1268,16 @@ struct KnowledgeMapFigureCard: Equatable, Sendable {
     /// Names the picture the figure has now: it changes when the page does.
     var version: String { contentStamp ?? String(revision) }
 
-    /// Whether it is a slide, photographed at `aspect`: one 16:9 element that
-    /// asks nothing. A recall figure keeps its foot, which holds its question,
-    /// and so does an animation's whole page, which holds its name.
+    /// Whether it is a slide, photographed at `aspect` (nil before it is):
+    /// one 16:9 element, however its page marks it, so whoever made it, its
+    /// card is the slide alone. One marked `data-canvas` is taken for a slide
+    /// until its photograph shows another shape: a slide just added never
+    /// stands with a title under it first. An animation's whole page keeps its
+    /// foot, which holds its name.
     func isSlide(aspect: Double?) -> Bool {
-        !recalls && !isWholePage && KnowledgeMap.isSlideShape(aspect)
+        guard !isWholePage else { return false }
+        guard aspect != nil else { return !recalls }
+        return KnowledgeMap.isSlideShape(aspect)
     }
 
     var ref: String { KnowledgeMap.figureRef(artifactID: artifactID, page: page, figureID: figureID) }
