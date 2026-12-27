@@ -228,6 +228,15 @@ enum Prompts {
 
     // MARK: - MCP Server Instructions
 
+    /// What a slide looks like, for every assistant that makes one: in
+    /// `mcpServerInstructions` and in save_site's description, which is what an
+    /// assistant without the ForeverLM skills reads (product owner, 2026-12-27:
+    /// a slide's second part sat behind a small "Show example" link, and its
+    /// sources in a dialog over the whole slide). DESIGN.md holds the reasons.
+    static let slideRule = """
+    A slide is one 16:9 element with a unique id and data-canvas="<its title>", on a page of a site; the Canvas shows that element and nothing else. Before making or changing one, read a slide already in the deck and the shared style and script files it loads, and reuse them, so every slide looks and works the same. Give it a plain title that says what it shows, never a catchy one, and one sentence or one short paragraph to take in at a time; what goes deeper is a slide nested under it. When a slide has more than one part, show that on the slide: every part named in a row of tabs, always visible, in the same place on every slide, with the open one marked. Never hide a part behind a lone link such as Show example. Sources sit behind one small Sources button in the bottom right corner, which opens a small window in that corner and closes again on a click outside it or Escape; list each source there as its library link, not along the foot of the slide. Nothing opens or appears on hover. Never add a title, subtitle, dot or caption under a slide on the Canvas, or a title on the row of slides under it.
+    """
+
     /// Sent to external AI clients (Claude.ai, ChatGPT) on MCP `initialize`.
     /// This is the only prompt that guides external model behavior over MCP.
     static let mcpServerInstructions = """
@@ -257,6 +266,7 @@ enum Prompts {
     web page instead of the learner's own copy. Import a study the library lacks first (import_paper_from_url), \
     then link it.
     - A site in the library has an address on this Mac, http://127.0.0.1:<port>/<site_id>/ (save_site's local_url,     and what the site's Copy Link copies), which shows it live from the library in any browser there, the in-app     browser of Codex or ChatGPT included; open_url (https://foreverlm.com/open/site/<site_id>) opens it in ForeverLM.     A concept card's page at that address carries ForeverLM's own caption at its foot (the card's words, its     sources, the cards beside it), which is not part of the card; add ?bare=1 to see the page as stored when     you check your own drawing. Give the learner both after a save. A pasted link of either kind names that site to read_site_file,     replace_site_text and save_site.
+    - Slides: \(slideRule)
     - Every assistant-started ForeverLM operation that can spend money has a $3 default ceiling. Never pass a larger \
     approved_spend_usd unless the learner has seen the estimate or published maximum for this operation and explicitly \
     approved that total. If a run stops at its ceiling, keep its completed work and ask before continuing.
