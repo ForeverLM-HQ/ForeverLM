@@ -171,7 +171,7 @@
       drag: null, lasso: null, hover: null, dark: false,
       summaries: { clusters: {}, regions: {} },
       // Each source's picture (a cover, a PDF's first page, artwork), by ref, as the Mac sends them.
-      thumbs: new Map(),
+      thumbs: new Map(), thumbsAsked: new Map(),
       // Figures played in place (`node.live`): where each figure card's
       // picture was drawn this frame, on screen; the live views open, by
       // ref; and each figure's width on its page (`setLiveWidths`).
@@ -1284,6 +1284,7 @@
       for (const [ref, v] of state.live) {
         if (keep.has(ref)) continue
         v.wrap.remove()
+        if (v.before) v.before.remove()
         state.live.delete(ref)
       }
       if (!want.length) return
@@ -1298,7 +1299,14 @@
       for (const [ref, r] of want) {
         const node = state.byRef.get(ref)
         let v = state.live.get(ref)
-        if (v && v.url !== node.live) { v.wrap.remove(); state.live.delete(ref); v = null }
+        // Its page was saved: the frame it has stays until the new one has
+        // loaded over it.
+        let before = null
+        if (v && v.url !== node.live) {
+          if (v.loaded || !v.before) { before = v.wrap; if (v.before) v.before.remove() } else { before = v.before; v.wrap.remove() }
+          before.style.pointerEvents = 'none'
+          state.live.delete(ref); v = null
+        }
         if (!v) {
           const wrap = document.createElement('div')
           wrap.className = 'km-live'
@@ -1306,8 +1314,12 @@
           frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock')
           frame.setAttribute('scrolling', 'no')
           frame.setAttribute('aria-label', node.title || 'Figure')
-          v = { wrap, frame, url: node.live, h: 0, whole: /[?&]figure=@page\b/.test(node.live) }
-          frame.addEventListener('load', () => { v.loaded = true; wrap.classList.add('ready') })
+          v = { wrap, frame, before, url: node.live, h: 0, whole: /[?&]figure=@page\b/.test(node.live) }
+          frame.addEventListener('load', () => {
+            v.loaded = true; wrap.classList.add('ready')
+            const old = v.before
+            if (old) setTimeout(() => { old.remove(); if (v.before === old) v.before = null }, 250)
+          })
           frame.src = node.live
           wrap.appendChild(frame)
           liveLayer.appendChild(wrap)
@@ -1323,6 +1335,7 @@
         v.wrap.style.width = r.w + 'px'
         v.wrap.style.height = r.h + 'px'
         v.wrap.style.borderRadius = r.r + 'px'
+        if (v.before) { v.before.style.transform = v.wrap.style.transform; v.before.style.width = v.wrap.style.width; v.before.style.height = v.wrap.style.height }
         v.wrap.style.pointerEvents = ref === picked && !carrying && (!node.slide || state.playing === ref) ? 'auto' : 'none'
         v.frame.style.width = pageW + 'px'
         v.frame.style.height = pageH + 'px'
@@ -4390,7 +4403,7 @@
       ctx.save(); ctx.globalAlpha = dim
       ctx.font = '600 11px ' + state.font
       const w = ctx.measureText(String(n)).width + 24
-      let x = at.line - 9, y = at.bottom + stack + 5, k = 1
+      let x = Math.max(at.x, at.line - 9), y = at.bottom + stack + 5, k = 1
       if (!shut) {
         // Between the slide and its row, and never over either: smaller where
         // that is low, and left out where it could not be read.
@@ -8534,11 +8547,14 @@
       // Pictures as the Mac renders them: {ref: data URL}, merged in batches.
       setThumbnails(thumbs) {
         for (const [ref, src] of Object.entries(thumbs || {})) {
-          if (!src) { state.thumbs.delete(ref); continue }
-          const img = new Image()
-          img.onload = () => redraw()
+          if (!src) { state.thumbs.delete(ref); state.thumbsAsked.delete(ref); continue }
+          // A card keeps the picture it has until the new one can be drawn.
+          const img = new Image(), had = state.thumbs.get(ref)
+          state.thumbsAsked.set(ref, img)
+          const show = () => { if (state.thumbsAsked.get(ref) === img) { state.thumbs.set(ref, img); invalidate() } }
+          if (!had || !had.naturalWidth) state.thumbs.set(ref, img)
+          img.onload = show
           img.src = src
-          state.thumbs.set(ref, img)
         }
         invalidate()
       },

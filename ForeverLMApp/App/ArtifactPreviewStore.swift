@@ -568,7 +568,7 @@ extension ArtifactPagePhotographer {
 }
 
 /// The photographs of site figures the Canvas draws as cards
-/// (`KnowledgeMapFigureCard`): each made once per revision of its site and
+/// (`KnowledgeMapFigureCard`): each made once per version of its page and
 /// kept in `ThumbnailDiskCache`, so a canvas reopened draws its figures from
 /// JPEGs without loading a page. A page's figures are photographed together
 /// from one load of the page, and a page asked for twice while it is being
@@ -579,7 +579,7 @@ final class KnowledgeMapFigurePictures {
 
     private var images: [String: NSImage] = [:]
     /// Figures looked for on their page and not found there, by cache key:
-    /// not photographed again until their site changes.
+    /// not photographed again until their page changes.
     private var missing: Set<String> = []
     private var pagesUnderWay: [String: Task<Void, Never>] = [:]
 
@@ -587,12 +587,36 @@ final class KnowledgeMapFigurePictures {
 
     nonisolated static func cacheKey(_ figure: KnowledgeMapFigureCard) -> String {
         // v2: a slide without the margin its first photographs had.
-        "site-figure:\(figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.revision):\(figure.page)#\(figure.figureID)"
+        "site-figure:\(figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.version):\(figure.page)#\(figure.figureID)"
+    }
+
+    /// Where a figure's newest photograph is kept whatever its version, for
+    /// its card to show while a newer one is made.
+    private nonisolated static func latestKey(_ figure: KnowledgeMapFigureCard) -> String {
+        "site-figure:latest:\(figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.page)#\(figure.figureID)"
+    }
+
+    /// The photograph of `figure`'s page as it was before, when the one of it
+    /// now is still to be made; nil when that one is ready or there is none.
+    func earlierPicture(for figure: KnowledgeMapFigureCard) -> NSImage? {
+        let key = Self.cacheKey(figure)
+        guard images[key] == nil, ThumbnailDiskCache.shared.cachedImage(for: key) == nil else { return nil }
+        // Photographs were kept by their site's revision at first.
+        var byRevision = figure
+        byRevision.contentStamp = nil
+        return ThumbnailDiskCache.shared.cachedImage(for: Self.latestKey(figure))
+            ?? ThumbnailDiskCache.shared.cachedImage(for: Self.cacheKey(byRevision))
+    }
+
+    /// Whether `figure` was looked for on its page and is not there.
+    func isMissing(_ figure: KnowledgeMapFigureCard) -> Bool {
+        missing.contains(Self.cacheKey(figure))
     }
 
     /// The photograph of each figure of `figures` there is one of, by ref:
     /// from memory, else the disk, else photographed from its page now. A
-    /// figure its page does not hold is left out.
+    /// figure its page does not hold is left out, and so is one whose page
+    /// was saved again while it was photographed.
     func pictures(for figures: [KnowledgeMapFigureCard]) async -> [String: NSImage] {
         var result: [String: NSImage] = [:]
         var wanted: [KnowledgeMapFigureCard] = []
@@ -606,7 +630,7 @@ final class KnowledgeMapFigurePictures {
             }
         }
         // One load per page: its figures together.
-        let byPage = Dictionary(grouping: wanted) { "\($0.siteID)|\($0.revision)|\($0.page)" }
+        let byPage = Dictionary(grouping: wanted) { "\($0.siteID)|\($0.version)|\($0.page)" }
         for (pageKey, group) in byPage.sorted(by: { $0.key < $1.key }) {
             if let underWay = pagesUnderWay[pageKey] {
                 await underWay.value
@@ -627,11 +651,22 @@ final class KnowledgeMapFigurePictures {
         guard let first = group.first,
               let url = URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)") else { return }
         let shot = await ArtifactPagePhotographer.shared.figures(url: url, elementIDs: group.map(\.figureID))
+        // Saved again meanwhile: the photograph may be of either page.
+        if let stamp = first.contentStamp {
+            let folder = LocalSiteSchemeHandler.siteDirectory(
+                artifactID: first.siteID,
+                contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+            )
+            let page = first.page
+            let now = await Task.detached(priority: .utility) { SiteRecallFigures.contentStamps(inSite: folder, pages: [page])[page] }.value
+            guard now == stamp else { return }
+        }
         for figure in group {
             let key = Self.cacheKey(figure)
             if let image = shot[figure.figureID] {
                 images[key] = image
                 ThumbnailDiskCache.shared.store(image, for: key)
+                ThumbnailDiskCache.shared.store(image, for: Self.latestKey(figure))
             } else {
                 missing.insert(key)
             }

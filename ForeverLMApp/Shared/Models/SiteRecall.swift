@@ -360,6 +360,58 @@ extension SiteRecallFigures {
         }
         return result
     }
+
+    /// For each of `pages`, a digest of the files it is drawn from: the page,
+    /// every style sheet, script and data file of the site, and each picture
+    /// or other file the page or one of those names. A file nothing names
+    /// (its address may be put together by a script) counts for every page,
+    /// and other pages count only for one that frames them. So a slide whose
+    /// picture was replaced has a new digest, and the deck's other slides
+    /// keep theirs. Reads the files; call it off the main actor.
+    static func contentStamps(inSite siteDirectory: URL, pages: [String]) -> [String: String] {
+        guard let walker = FileManager.default.enumerator(atPath: siteDirectory.path) else { return [:] }
+        var files: [(path: String, data: Data)] = []
+        while let relative = walker.nextObject() as? String {
+            if relative.hasPrefix(".") || relative == "foreverlm" || relative.hasPrefix("foreverlm/") {
+                walker.skipDescendants()
+                continue
+            }
+            guard walker.fileAttributes?[.type] as? FileAttributeType == .typeRegular,
+                  let data = try? Data(contentsOf: siteDirectory.appendingPathComponent(relative), options: .mappedIfSafe) else { continue }
+            files.append((relative, data))
+        }
+        files.sort { $0.path < $1.path }
+        func fileExtension(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
+        func text(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
+        let codeExtensions: Set<String> = ["css", "js", "mjs", "json", "svg", "csv", "tsv", "txt", "xml"]
+        let html = files.filter { ["html", "htm"].contains(fileExtension($0.path)) }
+        let code = files.filter { codeExtensions.contains(fileExtension($0.path)) }
+        let htmlTexts = Dictionary(html.map { ($0.path, text($0.data)) }, uniquingKeysWith: { first, _ in first })
+        let codeText = code.map { text($0.data) }.joined(separator: "\n")
+        func names(_ text: String, _ path: String) -> Bool {
+            let name = (path as NSString).lastPathComponent
+            if text.contains(name) { return true }
+            guard let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed), encoded != name else { return false }
+            return text.contains(encoded)
+        }
+        let digests = Dictionary(files.map { ($0.path, $0.data.sha256Hex) }, uniquingKeysWith: { first, _ in first })
+        let codePaths = Set(code.map(\.path))
+        let others = files.map(\.path).filter { !codePaths.contains($0) && htmlTexts[$0] == nil }
+        let everywhere = codePaths.union(others.filter { path in
+            names(codeText, path) || !htmlTexts.values.contains { names($0, path) }
+        })
+        var stamps: [String: String] = [:]
+        for page in Set(pages) {
+            guard let pageText = htmlTexts[page] else { continue }
+            var used = everywhere.union(others.filter { names(pageText, $0) })
+            used.insert(page)
+            if ["<iframe", "<object", "<embed"].contains(where: { pageText.contains($0) }) {
+                used.formUnion(htmlTexts.keys.filter { names(pageText, $0) })
+            }
+            stamps[page] = String(used.sorted().map { "\($0):\(digests[$0] ?? "")" }.joined(separator: "\n").sha256Hex.prefix(16))
+        }
+        return stamps
+    }
 }
 
 // MARK: - Recording a grade

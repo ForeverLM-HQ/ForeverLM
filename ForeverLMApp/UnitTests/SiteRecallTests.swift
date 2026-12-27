@@ -1,6 +1,9 @@
 // Reviewing a site as itself: figure schedules, the figures a page marks,
 // and the pages Memory's Review lists (docs/animations-design.md).
 
+#if os(macOS)
+import AppKit
+#endif
 import Testing
 import Foundation
 @testable import ForeverLM
@@ -142,6 +145,37 @@ struct SiteRecallTests {
         #expect(read.first?.figures.map(\.id) == ["z", "y"])
     }
 
+    @Test("A page's content stamp changes with the page, a picture it names or a shared script, and not with another page's")
+    func contentStamps() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("site-stamps-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("img"), withIntermediateDirectories: true)
+        func write(_ text: String, _ path: String) throws { try Data(text.utf8).write(to: folder.appendingPathComponent(path)) }
+        try write("<a href=\"who.html\">Who</a>", "index.html")
+        try write("<img src=\"img/the%20man.webp\">", "who.html")
+        try write("<img src=\"img/cell.jpg\">", "cell.html")
+        try write("man", "img/the man.webp")
+        try write("cell", "img/cell.jpg")
+        try write("loose", "img/frame-1.png")
+        try write("/* */", "style.css")
+        let pages = ["index.html", "who.html", "cell.html"]
+        var last = SiteRecallFigures.contentStamps(inSite: folder, pages: pages)
+        #expect(Set(last.keys) == Set(pages))
+        #expect(SiteRecallFigures.contentStamps(inSite: folder, pages: pages) == last)
+        func changed(by text: String, _ path: String) throws -> [String] {
+            try write(text, path)
+            let now = SiteRecallFigures.contentStamps(inSite: folder, pages: pages)
+            defer { last = now }
+            return pages.filter { now[$0] != last[$0] }
+        }
+        #expect(try changed(by: "another man", "img/the man.webp") == ["who.html"])
+        #expect(try changed(by: "<p>New</p><img src=\"img/cell.jpg\">", "cell.html") == ["cell.html"])
+        #expect(try changed(by: "body{}", "style.css") == pages)
+        // Nothing names it: a script may put its address together.
+        #expect(try changed(by: "looser", "img/frame-1.png") == pages)
+        #expect(SiteRecallFigures.contentStamps(inSite: folder, pages: ["gone.html"]).isEmpty)
+    }
+
     @Test("Figure cards are as tall as a clip of their picture, named by their question, with their site under it")
     func figureNodes() {
         let figure = KnowledgeMapFigureCard(
@@ -203,6 +237,45 @@ struct SiteRecallTests {
         #expect(slides == [true, true, false], "\(aspects)")
         #expect(pictures[cards[2].ref]?.size == CGSize(width: 416, height: 416))
     }
+
+    @Test("A slide whose picture was replaced is photographed again, and shows the picture it had until then; a photograph of a page saved meanwhile is not kept", .timeLimit(.minutes(1)))
+    @MainActor
+    func slidePhotographedAgain() async throws {
+        let siteID = "slide-again-\(UUID().uuidString.lowercased())"
+        let folder = LocalSiteSchemeHandler.siteDirectory(artifactID: siteID, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true))
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
+        try Data("""
+        <!doctype html><style>body,figure{margin:0}figure{width:100%;aspect-ratio:16/9}img{width:100%;height:100%;display:block}</style>
+        <figure id="who" data-canvas="Who?"><img src="who.svg"></figure>
+        """.utf8).write(to: folder.appendingPathComponent("who.html"))
+        func paint(_ color: String) throws -> KnowledgeMapFigureCard {
+            try Data("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 16 9\"><rect width=\"16\" height=\"9\" fill=\"\(color)\"/></svg>".utf8)
+                .write(to: folder.appendingPathComponent("who.svg"))
+            return KnowledgeMapFigureCard(
+                artifactID: siteID, siteID: siteID, siteTitle: "S", revision: 1, page: "who.html", figureID: "who", question: "Who?", recalls: false,
+                contentStamp: SiteRecallFigures.contentStamps(inSite: folder, pages: ["who.html"])["who.html"]
+            )
+        }
+        func isRed(_ image: NSImage?) -> Bool? {
+            guard let cgImage = image?.cgImage(forProposedRect: nil, context: nil, hints: nil),
+                  let color = NSBitmapImageRep(cgImage: cgImage).colorAt(x: cgImage.width / 2, y: cgImage.height / 2)?.usingColorSpace(.sRGB) else { return nil }
+            return color.redComponent > color.blueComponent
+        }
+        let store = KnowledgeMapFigurePictures.shared
+        let red = try paint("#ff0000")
+        #expect(isRed(await store.pictures(for: [red])[red.ref]) == true)
+        let blue = try paint("#0000ff")
+        #expect(blue.liveAddress != red.liveAddress)
+        #expect(isRed(store.earlierPicture(for: blue)) == true)
+        // Asked for as the red page was, after a save made it blue again.
+        var outdated = red
+        outdated.contentStamp = "outdated"
+        #expect(await store.pictures(for: [outdated]).isEmpty)
+        #expect(!store.isMissing(outdated))
+        #expect(isRed(await store.pictures(for: [blue])[blue.ref]) == false)
+        #expect(store.earlierPicture(for: blue) == nil)
+    }
     #endif
 
     @Test("data-canvas marks a Canvas card that recall never asks: its caption, or its id in words; recall alone reads none of them")
@@ -223,11 +296,11 @@ struct SiteRecallTests {
     @Test("A figure plays in place from the site server with only it shown; an animation's whole page asks for no element")
     func liveAddress() {
         let figure = KnowledgeMapFigureCard(artifactID: "A1", siteID: "s1", siteTitle: "S", revision: 1, page: "deep dive/index.html", figureID: "spin", question: "q")
-        #expect(figure.liveAddress == "foreverlm-site://s1/deep%20dive/index.html?figure=spin")
+        #expect(figure.liveAddress == "foreverlm-site://s1/deep%20dive/index.html?figure=spin&v=1")
         #expect(KnowledgeMapModel.figureNodes([figure], aspects: [:]).first?.live == figure.liveAddress)
         let whole = KnowledgeMapFigureCard(artifactID: "A2", siteID: "s2", siteTitle: "Krebs", revision: 1, page: "index.html", figureID: KnowledgeMap.wholePageFigureID, question: "Krebs")
         #expect(whole.isWholePage)
-        #expect(whole.liveAddress == "foreverlm-site://s2/index.html?figure=@page")
+        #expect(whole.liveAddress == "foreverlm-site://s2/index.html?figure=@page&v=1")
         #expect(KnowledgeMap.ItemRef(whole.ref)?.figureParts?.figureID == "@page")
         #expect(!LocalSiteServing.isFigureID(KnowledgeMap.wholePageFigureID))
         #expect(LocalSiteServing.canvasLiveScript.contains("foreverlmLive"))

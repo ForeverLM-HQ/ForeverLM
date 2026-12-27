@@ -332,43 +332,83 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         /// Each placed figure of a site, photographed from its page
         /// (`KnowledgeMapFigurePictures`, which keeps the photographs on disk),
         /// sent whole, and its shape told to the model so the card is drawn
-        /// as tall as its figure. Sent again when its site is republished
-        /// (the cache key carries the site's revision).
-        private var sentFigures: Set<String> = []
+        /// as tall as its figure. Sent again when its page changes (the cache
+        /// key carries the page's version), as soon as that page is
+        /// photographed; until then the card keeps the picture it had. By
+        /// ref, the key last sent: a change taken back is sent again too.
+        private var sentFigures: [String: String] = [:]
         private var figureTask: Task<Void, Never>?
+        /// How many pages are photographed at once, as many as cards' pages.
+        private static let figurePagesAtOnce = 3
 
         private func sendFigurePictures() {
             let pending = model.layout.placements.keys
                 .filter { $0.hasPrefix("figure:") }
                 .compactMap { model.figureCards[$0] }
-                .filter { !sentFigures.contains(KnowledgeMapFigurePictures.cacheKey($0)) }
+                .filter { sentFigures[$0.ref] != KnowledgeMapFigurePictures.cacheKey($0) }
                 .sorted { ($0.artifactID, $0.page, $0.figureID) < ($1.artifactID, $1.page, $1.figureID) }
             guard !pending.isEmpty else { return }
-            sentFigures.formUnion(pending.map(KnowledgeMapFigurePictures.cacheKey))
+            let unseen = pending.filter { sentFigures[$0.ref] == nil }
+            for figure in pending { sentFigures[figure.ref] = KnowledgeMapFigurePictures.cacheKey(figure) }
             let previous = figureTask
             figureTask = Task { [weak self] in
-                // One after another: each may load a page.
+                // One round after another: each may load pages.
                 await previous?.value
-                let pictures = await KnowledgeMapFigurePictures.shared.pictures(for: pending)
-                guard let self, !Task.isCancelled else { return }
-                var batch: [String: String] = [:]
-                var aspects: [String: Double] = [:]
-                var widths: [String: Double] = [:]
-                for figure in pending {
-                    guard let image = pictures[figure.ref] else {
-                        aspects[figure.ref] = 0
-                        continue
+                var aspects = self?.sendEarlierFigures(unseen) ?? [:]
+                if !aspects.isEmpty { self?.model.noteFigureAspects(aspects) }
+                let pages = Dictionary(grouping: pending) { "\($0.artifactID)|\($0.page)" }
+                    .sorted { $0.key < $1.key }.map(\.value)
+                for start in stride(from: 0, to: pages.count, by: Self.figurePagesAtOnce) {
+                    let round = pages[start..<min(start + Self.figurePagesAtOnce, pages.count)].map { group in
+                        Task { @MainActor [weak self] in await self?.sendFigures(group) ?? [:] }
                     }
-                    aspects[figure.ref] = KnowledgeMapFigurePictures.aspect(of: image) ?? 0
-                    // The width its page laid it out at: its live view lays
-                    // the page out as wide, so it reflows as photographed.
-                    widths[figure.ref] = Double(image.size.width)
-                    if let dataURL = SourceArtwork.jpegDataURL(from: image, quality: 0.9) { batch[figure.ref] = dataURL }
+                    for page in round { aspects.merge(await page.value) { _, new in new } }
                 }
-                if !widths.isEmpty { self.call("setLiveWidths", self.json(widths)) }
-                if !batch.isEmpty { self.pushThumbnails(batch) }
+                guard let self, !Task.isCancelled else { return }
                 self.model.noteFigureAspects(aspects)
             }
+        }
+
+        /// Shows cards new to the page the picture their figure had before,
+        /// while the one of it now is made. Returns their shapes.
+        private func sendEarlierFigures(_ figures: [KnowledgeMapFigureCard]) -> [String: Double] {
+            var pictures: [String: NSImage] = [:]
+            for figure in figures { pictures[figure.ref] = KnowledgeMapFigurePictures.shared.earlierPicture(for: figure) }
+            return push(pictures)
+        }
+
+        /// One page's figures, photographed if need be and sent. Returns
+        /// their shapes: 0 for one its page does not hold.
+        private func sendFigures(_ group: [KnowledgeMapFigureCard]) async -> [String: Double] {
+            // A later save has asked for a newer picture of the others.
+            func isCurrent(_ figure: KnowledgeMapFigureCard) -> Bool {
+                sentFigures[figure.ref] == KnowledgeMapFigurePictures.cacheKey(figure)
+            }
+            let wanted = group.filter { isCurrent($0) }
+            guard !wanted.isEmpty else { return [:] }
+            let pictures = await KnowledgeMapFigurePictures.shared.pictures(for: wanted)
+            let current = wanted.filter { isCurrent($0) }
+            var aspects = push(pictures.filter { ref, _ in current.contains { $0.ref == ref } })
+            for figure in current where pictures[figure.ref] == nil {
+                if KnowledgeMapFigurePictures.shared.isMissing(figure) {
+                    aspects[figure.ref] = 0
+                } else {
+                    // Its page was saved while it was photographed: asked for
+                    // again when the new page's cards arrive.
+                    sentFigures[figure.ref] = ""
+                }
+            }
+            return aspects
+        }
+
+        private func push(_ pictures: [String: NSImage]) -> [String: Double] {
+            guard !pictures.isEmpty else { return [:] }
+            // The width its page laid it out at: its live view lays the page
+            // out as wide, so it reflows as photographed.
+            call("setLiveWidths", json(pictures.mapValues { Double($0.size.width) }))
+            let batch = pictures.compactMapValues { SourceArtwork.jpegDataURL(from: $0, quality: 0.9) }
+            if !batch.isEmpty { pushThumbnails(batch) }
+            return pictures.mapValues { KnowledgeMapFigurePictures.aspect(of: $0) ?? 0 }
         }
 
         /// Each clip's picture, drawn from its page region once and kept by

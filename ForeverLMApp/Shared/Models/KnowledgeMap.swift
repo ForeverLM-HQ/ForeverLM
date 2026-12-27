@@ -1245,8 +1245,7 @@ struct KnowledgeMapFigureCard: Equatable, Sendable {
     /// (`LinkedPage.localSiteID`): what its addresses name.
     var siteID: String
     var siteTitle: String
-    /// When the site was last written, in whole seconds: a republished site
-    /// is photographed again.
+    /// When the site was last written, in whole seconds.
     var revision: Int
     /// The page it is on, as a path inside the site, and its element id.
     var page: String
@@ -1259,6 +1258,14 @@ struct KnowledgeMapFigureCard: Equatable, Sendable {
     var isDue: Bool = false
     /// False for a figure marked `data-canvas` alone (`SiteRecallFigure.recalls`).
     var recalls: Bool = true
+    /// What its page is drawn from, as a digest
+    /// (`SiteRecallFigures.contentStamps`): only a page whose own files
+    /// changed is photographed and played again. Nil for a figure on no open
+    /// canvas, which goes by its site's revision.
+    var contentStamp: String? = nil
+
+    /// Names the picture the figure has now: it changes when the page does.
+    var version: String { contentStamp ?? String(revision) }
 
     /// Whether it is a slide, photographed at `aspect`: one 16:9 element that
     /// asks nothing. A recall figure keeps its foot, which holds its question,
@@ -1273,10 +1280,11 @@ struct KnowledgeMapFigureCard: Equatable, Sendable {
     /// page from this Mac's site server with only this element shown
     /// (`?figure=<id>`, `LocalSiteServing.figureFocusScript`), or, for an
     /// animation that marks no figures, the whole page (`?figure=@page`,
-    /// which that script leaves whole).
+    /// which that script leaves whole). It carries the version, so a frame
+    /// open while the site is saved opens again on the new page.
     var liveAddress: String {
         let page = page.split(separator: "/").map { String($0).addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? String($0) }.joined(separator: "/")
-        return "\(LocalSiteServing.scheme)://\(siteID)/\(page)?\(LocalSiteServing.figureQueryName)=\(figureID)"
+        return "\(LocalSiteServing.scheme)://\(siteID)/\(page)?\(LocalSiteServing.figureQueryName)=\(figureID)&v=\(version)"
     }
     var siteRef: String { KnowledgeMap.ItemRef(kind: .doc, id: artifactID).description }
 }
