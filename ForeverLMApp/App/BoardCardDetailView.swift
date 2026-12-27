@@ -20,6 +20,8 @@ struct BoardCardDetailView: View {
     let isReadOnly: Bool
 
     @State private var title: String
+    /// Where a conference or a professor is; the notes field leaves it out.
+    @State private var place: String
     @State private var notes: String
     @State private var editingNotes = false
     @State private var showsLinkPicker = false
@@ -38,7 +40,9 @@ struct BoardCardDetailView: View {
         self.lists = lists
         self.isReadOnly = isReadOnly
         _title = State(initialValue: task.title)
-        _notes = State(initialValue: task.notes)
+        let placed = NotebookTaskBoard.hasPlace(task) ? NotebookTaskBoard.splitPlace(task.notes) : ("", task.notes)
+        _place = State(initialValue: placed.0)
+        _notes = State(initialValue: placed.1)
     }
 
     /// The card as last loaded; nil once it is deleted.
@@ -59,6 +63,7 @@ struct BoardCardDetailView: View {
                             .lineLimit(1...5)
                             .onSubmit { commitTitle(task) }
                             .disabled(isReadOnly)
+                        if NotebookTaskBoard.hasPlace(task) || !place.isEmpty { placeSection(task) }
                         notesSection(task)
                         linksSection(task)
                         timeSection(task)
@@ -103,7 +108,7 @@ struct BoardCardDetailView: View {
 
             dueControl(task)
 
-            if NotebookTaskBoard.isReachOut(task), !isReadOnly {
+            if NotebookTaskBoard.isPerson(task), !isReadOnly {
                 reachedOutControl(task)
             }
 
@@ -179,8 +184,8 @@ struct BoardCardDetailView: View {
         } label: {
             Label(
                 task.dueAt.map {
-                    (NotebookTaskBoard.isReachOut(task) ? "Reach out by " : "Due ") + $0.formatted(date: .abbreviated, time: .omitted)
-                } ?? "Due Date",
+                    NotebookTaskBoard.dateLabel(of: task) + " " + $0.formatted(date: .abbreviated, time: .omitted)
+                } ?? (task.listID == NotebookTaskBoard.conferencesListID ? "Start Date" : "Due Date"),
                 systemImage: "calendar"
             )
             .zoomedSystemFont(size: 12)
@@ -198,9 +203,9 @@ struct BoardCardDetailView: View {
             ForEach(NotebookTaskBoard.FollowUp.allCases, id: \.self) { followUp in
                 Button(followUp.title) {
                     var current = task
-                    current.notes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+                    current.notes = NotebookTaskBoard.joinPlace(place, notes)
                     let changed = NotebookTaskBoard.reachedOut(current, followUp: followUp, now: Date())
-                    notes = changed.notes
+                    notes = place.isEmpty ? changed.notes : NotebookTaskBoard.splitPlace(changed.notes).rest
                     save(changed)
                 }
             }
@@ -212,6 +217,21 @@ struct BoardCardDetailView: View {
         .menuStyle(.borderlessButton)
         .fixedSize()
         .help("Log today's contact and set when to reach out next")
+    }
+
+    // MARK: Location
+
+    private func placeSection(_ task: NotebookTaskRecord) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            sectionLabel("Location")
+            TextField("City, or university and city", text: $place)
+                .textFieldStyle(.plain)
+                .zoomedSystemFont(size: 13)
+                .onSubmit { commitAll(task) }
+                .padding(10)
+                .background(Color.primary.opacity(0.035), in: RoundedRectangle(cornerRadius: 8))
+                .disabled(isReadOnly)
+        }
     }
 
     // MARK: Notes
@@ -494,7 +514,7 @@ struct BoardCardDetailView: View {
     private func commitAll(_ task: NotebookTaskRecord) {
         var changed = task
         let trimmedTitle = title.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
-        let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedNotes = NotebookTaskBoard.joinPlace(place, notes)
         if !trimmedTitle.isEmpty { changed.title = trimmedTitle }
         changed.notes = trimmedNotes
         guard changed.title != task.title || changed.notes != task.notes else { return }

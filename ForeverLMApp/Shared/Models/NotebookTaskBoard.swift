@@ -126,10 +126,7 @@ struct NotebookTaskRecord: Identifiable, Codable, Equatable, Sendable {
         self.chatID = chatID
     }
 
-    var isOverdue: Bool {
-        guard status != .done, let dueAt else { return false }
-        return dueAt < Date()
-    }
+    var isOverdue: Bool { NotebookTaskBoard.isOverdue(self, now: Date()) }
 }
 
 
@@ -213,9 +210,10 @@ enum NotebookTaskBoard {
 
     /// Overdue means a due date in the past on a task that is not done.
     /// `NotebookTaskRecord.isOverdue` reads the clock; this takes it as an
-    /// argument so a test can stand at a chosen moment.
+    /// argument so a test can stand at a chosen moment. A conference's date is
+    /// when it starts, so one that has passed is over, not overdue.
     static func isOverdue(_ task: NotebookTaskRecord, now: Date) -> Bool {
-        guard task.status != .done, let dueAt = task.dueAt else { return false }
+        guard task.status != .done, task.listID != conferencesListID, let dueAt = task.dueAt else { return false }
         return dueAt < now
     }
 
@@ -341,6 +339,11 @@ enum NotebookTaskBoard {
         /// What the learner wants to read: the Want to Read list alone, in the
         /// order they keep it.
         case wantToRead
+        /// The conferences coming up: the Conferences list alone, the next first.
+        case conferences
+        /// The professors to talk to: the Professors list alone, ordered as
+        /// Reach Out is.
+        case professors
 
         /// The one list this lens shows, when it shows one alone.
         var standingList: StandingList? {
@@ -348,6 +351,8 @@ enum NotebookTaskBoard {
             case .all, .today: return nil
             case .reachOut: return .reachOut
             case .wantToRead: return .wantToRead
+            case .conferences: return .conferences
+            case .professors: return .professors
             }
         }
 
@@ -357,6 +362,8 @@ enum NotebookTaskBoard {
             case .today: return "Today"
             case .reachOut: return StandingList.reachOut.title
             case .wantToRead: return StandingList.wantToRead.title
+            case .conferences: return StandingList.conferences.title
+            case .professors: return StandingList.professors.title
             }
         }
     }
@@ -374,6 +381,8 @@ enum NotebookTaskBoard {
         case .all: return tasks
         case .reachOut: return tasks.filter(isReachOut)
         case .wantToRead: return tasks.filter(isWantToRead)
+        case .conferences: return tasks.filter { $0.listID == conferencesListID && $0.status != .done }
+        case .professors: return tasks.filter { $0.listID == professorsListID && $0.status != .done }
         case .today: break
         }
         let startOfDay = calendar.startOfDay(for: now)
@@ -387,20 +396,36 @@ enum NotebookTaskBoard {
                 return true
             case .todo:
                 guard let dueAt = task.dueAt else { return false }
+                // A conference is today's on the day it starts, not ever after.
+                if task.listID == conferencesListID, dueAt < startOfDay { return false }
                 return dueAt < startOfTomorrow
             }
         }
     }
 
-    /// The columns a lens draws: every column, or under Reach Out and Want to
-    /// Read that one list alone. Reach Out is ordered by who is due first
-    /// (`reachOutOrder`); Want to Read keeps the learner's own order.
-    static func sections(_ tasks: [NotebookTaskRecord], lists: [NotebookTaskList], lens: Lens) -> [Section] {
+    /// The columns a lens draws: every column, or under a standing list's lens
+    /// that one list alone. Reach Out and Professors are ordered by who is due
+    /// first (`reachOutOrder`) and Conferences by which comes next
+    /// (`conferenceOrder`); Want to Read keeps the learner's own order.
+    static func sections(
+        _ tasks: [NotebookTaskRecord],
+        lists: [NotebookTaskList],
+        lens: Lens,
+        now: Date = Date()
+    ) -> [Section] {
         let all = sections(tasks, lists: lists)
         guard let standing = lens.standingList else { return all }
         return all
             .filter { $0.column == .list(standing.rawValue) }
-            .map { Section(column: $0.column, list: $0.list, tasks: standing == .reachOut ? reachOutOrder($0.tasks) : $0.tasks) }
+            .map { section in
+                let ordered: [NotebookTaskRecord]
+                switch standing {
+                case .reachOut, .professors: ordered = reachOutOrder(section.tasks)
+                case .conferences: ordered = conferenceOrder(section.tasks, now: now)
+                case .wantToRead: ordered = section.tasks
+                }
+                return Section(column: section.column, list: section.list, tasks: ordered)
+            }
     }
 
     /// The cards whose title or notes hold every word of the search.
@@ -560,14 +585,25 @@ extension NotebookTaskBoard {
     enum StandingList: String, CaseIterable, Sendable {
         case reachOut = "bl_reach_out"
         case wantToRead = "bl_want_to_read"
+        case conferences = "bl_conferences"
+        case professors = "bl_professors"
 
         /// The name it is made with; the learner can rename the list.
         var title: String {
             switch self {
             case .reachOut: return "Reach Out"
             case .wantToRead: return "Want to Read"
+            case .conferences: return "Conferences"
+            case .professors: return "Professors"
             }
         }
+
+        /// Whether its lens orders the cards by date, so that a card dropped
+        /// between two others has no place to keep.
+        var isOrderedByDate: Bool { self != .wantToRead }
+
+        /// Whether its cards say where they are (`NotebookTaskBoard.place`).
+        var hasPlaces: Bool { self == .conferences || self == .professors }
     }
 }
 
@@ -627,6 +663,62 @@ extension NotebookTaskBoard {
     }
 }
 
+// MARK: - Conferences and Professors
+
+/// The Board's lists of conferences coming up and of professors to talk to,
+/// each with where it is (product owner, 2026-12-27: "conferences coming up
+/// and ... professors I should talk to (with their locations)"). A conference's
+/// due date is the day it starts. A professor is a person as on Reach Out, and
+/// the notes link their companies and patents and say how their technology
+/// could be licensed. The place is a `Location:` line in the notes, so it needs
+/// no field of its own in the store or in sync, and search finds it.
+extension NotebookTaskBoard {
+    static let conferencesListID = StandingList.conferences.rawValue
+    static let professorsListID = StandingList.professors.rawValue
+
+    private static let placeLabel = "Location:"
+
+    /// Whether the card is on a list whose cards say where they are.
+    static func hasPlace(_ task: NotebookTaskRecord) -> Bool {
+        task.listID.flatMap(StandingList.init(rawValue:))?.hasPlaces ?? false
+    }
+
+    /// A card's notes as its place and the rest. Only the first `Location:`
+    /// line is the place.
+    static func splitPlace(_ notes: String) -> (place: String, rest: String) {
+        var lines = notes.components(separatedBy: "\n")
+        guard let index = lines.firstIndex(where: {
+            $0.trimmingCharacters(in: .whitespaces).lowercased().hasPrefix(placeLabel.lowercased())
+        }) else { return ("", notes) }
+        let line = lines.remove(at: index).trimmingCharacters(in: .whitespaces)
+        return (
+            String(line.dropFirst(placeLabel.count)).trimmingCharacters(in: .whitespaces),
+            lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        )
+    }
+
+    /// The notes that hold a place and the rest: the inverse of `splitPlace`.
+    static func joinPlace(_ place: String, _ rest: String) -> String {
+        let place = place.components(separatedBy: .newlines).joined(separator: " ").trimmingCharacters(in: .whitespaces)
+        let rest = rest.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !place.isEmpty else { return rest }
+        return rest.isEmpty ? "\(placeLabel) \(place)" : "\(placeLabel) \(place)\n\(rest)"
+    }
+
+    /// The next conference first, then those with no date yet, then those that
+    /// have started before today, the latest first.
+    static func conferenceOrder(
+        _ tasks: [NotebookTaskRecord],
+        now: Date,
+        calendar: Calendar = .current
+    ) -> [NotebookTaskRecord] {
+        let today = calendar.startOfDay(for: now)
+        let ordered = reachOutOrder(tasks)
+        let isPast = { (task: NotebookTaskRecord) in task.dueAt.map { $0 < today } ?? false }
+        return ordered.filter { !isPast($0) } + ordered.filter(isPast).reversed()
+    }
+}
+
 // MARK: - Reach Out
 
 /// The Board's list of people to get in touch with (product owner,
@@ -641,6 +733,18 @@ extension NotebookTaskBoard {
     /// A person still on the Reach Out list (Done takes them off it).
     static func isReachOut(_ task: NotebookTaskRecord) -> Bool {
         task.listID == reachOutListID && task.status != .done
+    }
+
+    /// A person to get in touch with, on Reach Out or Professors: the due date
+    /// is when to reach out next, and the card offers **Reached Out**.
+    static func isPerson(_ task: NotebookTaskRecord) -> Bool {
+        isReachOut(task) || (task.listID == professorsListID && task.status != .done)
+    }
+
+    /// What a card's date is, in the words of the list it is on.
+    static func dateLabel(of task: NotebookTaskRecord) -> String {
+        if task.listID == conferencesListID { return "Starts" }
+        return isPerson(task) ? "Reach out by" : "Due"
     }
 
     /// Who to reach out to first: dated people soonest first (overdue at the
