@@ -1243,8 +1243,14 @@
     // A figure card of a site (`node.live`, its page from the Mac's site
     // server with only that element shown, `?figure=<id>`) plays in place:
     // a frame of the page sits exactly over the card's picture and moves and
-    // scales with the plane. The picture stays drawn under it, so the frame
-    // fades in over the same image once its page has loaded. A frame opens
+    // scales with the plane. It opens under a cover of the card's picture,
+    // which leaves once the page says that all of it can be seen
+    // (`foreverlmLive.ready`: its pictures decoded, not only loaded). The
+    // page has to be on screen for that, covered: a browser leaves out the
+    // large pictures of a page it does not show yet, and they would come in
+    // a moment after it.
+    // While the plane is zoomed, frames neither open nor close: what is seen
+    // is settled once the zoom rests. A frame opens
     // for the card chosen alone, and for the largest figures drawn big on
     // screen, at most LIVE_MAX at once; it closes (and the figure stops) as
     // the card leaves the screen or shrinks. Only the chosen card's frame
@@ -1262,7 +1268,36 @@
     const LIVE_MIN_W = 280, LIVE_KEEP_W = 220, LIVE_PICK_W = 120
     // A page's width when the Mac photographed it (`ArtifactPagePhotographer.viewportSize`).
     const LIVE_PAGE_W = 1120
-    let liveLayer = null
+    // How long a zoom must rest, and how long a loaded page that never says
+    // it is ready is waited for, in ms.
+    // Once it says so it is given LIVE_PAINT to be painted under its cover.
+    const LIVE_REST = 220, LIVE_PATIENCE = 4000, LIVE_PAINT = 250
+    let liveLayer = null, liveScale = 0, liveRest = 0
+
+    // Shows a frame, and then takes away the one it takes over from.
+    function showLive(v) {
+      if (v.loaded) return
+      v.loaded = true
+      setTimeout(() => {
+        v.wrap.classList.add('ready')
+        const old = v.before, cover = v.cover
+        if (old) old.classList.add('left')
+        setTimeout(() => {
+          if (cover) cover.remove()
+          if (old) { old.remove(); if (v.before === old) v.before = null }
+        }, 250)
+      }, v.cover || v.before ? LIVE_PAINT : 0)
+    }
+    // The card's picture as an element, drawn already; null while it has none.
+    function liveCover(ref) {
+      const img = state.thumbs.get(ref)
+      if (!img || !img.complete || !img.naturalWidth) return null
+      const cover = document.createElement('canvas')
+      cover.className = 'km-live-cover'
+      cover.width = img.naturalWidth; cover.height = img.naturalHeight
+      cover.getContext('2d').drawImage(img, 0, 0)
+      return cover
+    }
 
     function positionLive() {
       const W = viewW(), H = viewH()
@@ -1270,7 +1305,12 @@
       if (state.playing !== picked) state.playing = null
       const off = !!(state.view || state.lens || state.review || state.lifting)
       const want = []
-      if (!off) {
+      const zoomed = liveScale !== 0 && liveScale !== state.scale
+      liveScale = state.scale
+      if (zoomed) { clearTimeout(liveRest); liveRest = setTimeout(() => { liveRest = 0; redraw() }, LIVE_REST) }
+      if (!off && liveRest) {
+        for (const ref of state.live.keys()) if (state.liveSpots.has(ref)) want.push([ref, state.liveSpots.get(ref)])
+      } else if (!off) {
         for (const [ref, r] of state.liveSpots) {
           if (r.x >= W || r.y >= H || r.x + r.w <= 0 || r.y + r.h <= 0) continue
           const big = Math.max(r.w, r.h)
@@ -1305,6 +1345,7 @@
         if (v && v.url !== node.live) {
           if (v.loaded || !v.before) { before = v.wrap; if (v.before) v.before.remove() } else { before = v.before; v.wrap.remove() }
           before.style.pointerEvents = 'none'
+          before.classList.add('leaving')
           state.live.delete(ref); v = null
         }
         if (!v) {
@@ -1315,14 +1356,15 @@
           frame.setAttribute('scrolling', 'no')
           frame.setAttribute('aria-label', node.title || 'Figure')
           v = { wrap, frame, before, url: node.live, h: 0, whole: /[?&]figure=@page\b/.test(node.live) }
-          frame.addEventListener('load', () => {
-            v.loaded = true; wrap.classList.add('ready')
-            const old = v.before
-            if (old) setTimeout(() => { old.remove(); if (v.before === old) v.before = null }, 250)
-          })
+          const opened = v
+          frame.addEventListener('load', () => setTimeout(() => showLive(opened), LIVE_PATIENCE))
           frame.src = node.live
           wrap.appendChild(frame)
-          liveLayer.appendChild(wrap)
+          // The frame it takes over from is its cover, when there is one.
+          if (!before) v.cover = liveCover(ref)
+          if (v.cover) wrap.appendChild(v.cover)
+          if (before || v.cover) wrap.classList.add('covered')
+          liveLayer.insertBefore(wrap, before)
           state.live.set(ref, v)
         }
         // The page is laid out as wide as the Mac photographed it, so the
@@ -1343,12 +1385,15 @@
       }
     }
 
-    // A live page tells its frame how tall its figure is.
+    // A live page tells its frame how tall its figure is, and when all of it
+    // can be seen.
     window.addEventListener('message', event => {
       const d = event.data && event.data.foreverlmLive
-      if (!d || typeof d.h !== 'number') return
+      if (!d) return
       for (const v of state.live.values()) {
         if (v.frame.contentWindow !== event.source) continue
+        if (d.ready === true) showLive(v)
+        if (typeof d.h !== 'number') continue
         const h = Math.max(20, Math.min(4000, Math.ceil(d.h)))
         if (h !== v.h) { v.h = h; redraw() }
       }
