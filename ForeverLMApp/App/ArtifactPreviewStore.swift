@@ -604,7 +604,9 @@ final class KnowledgeMapFigurePictures {
         // Photographs were kept by their site's revision at first.
         var byRevision = figure
         byRevision.contentStamp = nil
-        return ThumbnailDiskCache.shared.cachedImage(for: Self.latestKey(figure))
+        // From memory first: the disk is written a moment after a photograph.
+        return images[Self.latestKey(figure)]
+            ?? ThumbnailDiskCache.shared.cachedImage(for: Self.latestKey(figure))
             ?? ThumbnailDiskCache.shared.cachedImage(for: Self.cacheKey(byRevision))
     }
 
@@ -666,6 +668,7 @@ final class KnowledgeMapFigurePictures {
             if let image = shot[figure.figureID] {
                 images[key] = image
                 ThumbnailDiskCache.shared.store(image, for: key)
+                images[Self.latestKey(figure)] = image
                 ThumbnailDiskCache.shared.store(image, for: Self.latestKey(figure))
             } else {
                 missing.insert(key)
