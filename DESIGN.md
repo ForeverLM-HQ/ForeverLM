@@ -17,7 +17,7 @@ Rules for what the learner sees, on every client (Mac, iPhone, web). The general
 
 These hold for every slide on a Canvas, whoever makes it. Assistants outside the app get them from `Prompts.slideRule`, through the MCP server instructions and `save_site`'s description; change both together.
 
-- **A slide with several parts shows that on the slide.** Every part is named in a row of numbered tabs centred at the foot, always visible, in the same place on every slide, with the open one marked. Why: a second part behind a small "Show example" link was not noticed as one.
+- **A slide with several parts shows that on the slide.** Every part is named in a row of tabs, always visible, in the same place on every slide, with the open one marked. Why: a second part behind a small "Show example" link was not noticed as one.
 - **Sources open in a small window in the bottom right corner.** One small button there opens it; a click outside it or Escape closes it. The slide's foot carries no citations. Why: sources are there when asked for, and the slide stays the slide.
 - **Only the slide is drawn.** No title, subtitle, dot or caption under it on the Canvas, and no title on the row of slides under it. Why: the slide already says it.
 - **Nothing appears on hover,** except the small movement of the stack at the bottom edge of a slide that has slides under it. Why: a popup nobody asked for gets in the way.
