@@ -1158,7 +1158,8 @@
           ctx.translate(cx, cy); ctx.scale(1.03, 1.03); ctx.translate(-cx, -cy)
         }
         // Over a mind map the cards it would join show through it.
-        if (lifted && state.drag.branch && state.drag.branch.target) ctx.globalAlpha *= 0.7
+        // a full-size slide over a box covers all of it, so it is fainter there.
+        if (lifted && state.drag.branch && state.drag.branch.target) ctx.globalAlpha *= state.drag.branch.target.bar ? 0.35 : 0.7
         state.lifting = lifted
         const st = stackOf(node)
         if (st) {
@@ -3977,6 +3978,7 @@
       const at = new Map(d.starts.map(st => [st.ref, st.p]))
       const roots = picked.filter(ref => !under.has(ref) && !below.has(ref)).sort((a, b) => at.get(a)[1] - at.get(b)[1] || at.get(a)[0] - at.get(b)[0])
       d.branch = { roots, carry, tied, deep: under.size > 0, mind, tints, target: null, blocked: false, alone: false }
+      beginNestDrag(d)
     }
 
     // The cards of a mind map as `base` draws them, less the ones carried:
@@ -4240,6 +4242,448 @@
       }
       for (const ref of [root, ...kidsOf.keys()]) if (isShut(ref)) tuck(ref)
       return spots
+    }
+
+    // ---- Slides under a slide
+    //
+    // A slide let go on another goes one level deeper: a box (a region) opens
+    // under the slide it was let go on, as wide as it, with the dropped slide
+    // small in it; a slide that has its box already takes the new one in among
+    // the rest. A box is a region standing right under a slide with smaller
+    // slides in it, so nothing but where it stands says whose it is (a region
+    // around slides of the usual size is a group, and nests nothing), and a
+    // slide in a box can have a box of its own, to any depth. A slide carries its box. What
+    // stood under a box that grows moves down a whole row at a time, so the
+    // rows stay rows. One message, `branchMoved`, so Undo takes it back whole.
+    const NEST_GAP = 60, NEST_X = 50, NEST_TOP = 60, NEST_FOOT = 50
+    const NEST_SHARE = 295 / 720, NEST_TINT = '#1D9E75', NEST_ROOM = 80, SPRING_MS = 600
+    function isSlide(ref) { const n = state.byRef.get(ref); return !!(n && n.slide) }
+    function rectOf(ref) { const p = state.placements[ref], n = state.byRef.get(ref); return { x: p.x, y: p.y, w: cardW(n), h: cardH(n) } }
+    function slideH(ref, w) { const n = state.byRef.get(ref); return Math.round(w * (n.h > 0 ? n.h / CARD_W : 9 / 16)) }
+    // Every box: {owners: box id to its slide, under: slide to its box id,
+    // cards: box id to its cards in reading order, home: card to the smallest
+    // region that holds it, parent: region to the region around it}.
+    function slideBoxes() {
+      const owners = new Map(), under = new Map(), cards = new Map(), home = new Map(), held = new Map()
+      const all = Object.values(state.regions).sort((a, b) => b.w * b.h - a.w * a.h)
+      for (const ref in state.placements) {
+        if (!state.byRef.has(ref)) continue
+        let best = null
+        for (const r of all) if (centerIn(state.placements[ref], r, ref) && (!best || r.w * r.h < best.w * best.h)) best = r
+        home.set(ref, best ? best.id : null)
+        if (best) { if (!held.has(best.id)) held.set(best.id, []); held.get(best.id).push(ref) }
+      }
+      const slides = [...home.keys()].filter(isSlide)
+      for (const r of all) {
+        if (r.layout || notebookOf(r)) continue
+        const mine = held.get(r.id) || []
+        const widest = Math.max(0, ...mine.filter(isSlide).map(ref => rectOf(ref).w))
+        if (!widest) continue
+        const within = regionTree().parent.get(r.id) || null
+        let best = null, least = Infinity
+        for (const ref of slides) {
+          if (home.get(ref) !== within || under.has(ref)) continue
+          const b = rectOf(ref), gap = r.y - (b.y + b.h)
+          if (widest > b.w - 1 && !owners.has(within)) continue
+          if (gap < -4 || gap > 90 || Math.abs(r.x - b.x) > 40) continue
+          if (gap < least) { least = gap; best = ref }
+        }
+        if (!best) continue
+        owners.set(r.id, best); under.set(best, r.id); cards.set(r.id, inRows(mine))
+      }
+      return { owners, under, cards, home, parent: new Map(regionTree().parent) }
+    }
+    // Cards in reading order: a card starts a new row when it is below the
+    // middle of the row's first.
+    function inRows(refs) {
+      const list = refs.map(ref => Object.assign({ ref }, rectOf(ref))).sort((a, b) => a.y - b.y || a.x - b.x)
+      const out = []
+      while (list.length) {
+        const line = list[0].y + list[0].h / 2
+        const row = list.filter(c => c.y < line).sort((a, b) => a.x - b.x)
+        for (const c of row) { out.push(c.ref); list.splice(list.indexOf(c), 1) }
+      }
+      return out
+    }
+    // The boxes under `ref`, to any depth, and the regions and cards in them.
+    function boxContents(ref, boxes) {
+      const regions = [], refs = []
+      const id = boxes.under.get(ref)
+      if (!id) return { regions, refs }
+      const ids = [id, ...descendantRegions(id).map(r => r.id)]
+      for (const at of ids) regions.push(at)
+      for (const [card, at] of boxes.home) if (ids.includes(at)) refs.push(card)
+      return { regions, refs }
+    }
+
+    // A drag of slides, once it moves: their boxes come along. Null when what
+    // is carried is not only slides standing free, which nests as before.
+    function beginNestDrag(d) {
+      const b = d.branch
+      if (state.lens || b.tied || !b.roots.length) return
+      if (!b.roots.every(ref => isSlide(ref) && state.placements[ref] && inTheOpen(ref, d.base) && !openKids(ref).length)) return
+      const boxes = slideBoxes(), regions = new Map()
+      const inner = new Set()
+      for (const ref of b.roots) {
+        const all = boxContents(ref, boxes)
+        for (const id of all.regions) { const r = state.regions[id]; regions.set(id, { id, x: r.x, y: r.y }) }
+        for (const k of all.refs) inner.add(k)
+      }
+      for (const ref of inner) {
+        if (b.carry.has(ref)) continue
+        const was = state.placements[ref]
+        b.carry.add(ref)
+        d.starts.push({ ref, p: [was.x, was.y], placed: true, was: Object.assign({}, was) })
+      }
+      const roots = b.roots.filter(ref => !inner.has(ref))
+      b.roots = inRows(roots)
+      d.nest = { boxes, regions: [...regions.values()], before: new Map(Object.values(state.regions).map(r => [r.id, Object.assign({}, r)])), sprung: new Set(), timer: 0, over: null }
+    }
+    // The slide or the place in a box the carried slides would go to, for the
+    // pointer at (wx, wy): the slide under it, else the slide most of the
+    // carried one lies on.
+    function nestTargetAt(d, wx, wy) {
+      const b = d.branch, { boxes } = d.nest
+      if (b.alone) return null
+      const takes = (ref) => {
+        if (b.carry.has(ref) || !isSlide(ref) || !inTheOpen(ref, d.base) || lockedRegionOf(ref) || openKids(ref).length) return false
+        const box = state.regions[boxes.under.get(ref)]
+        return !(box && box.locked)
+      }
+      const onto = (ref) => ({ nest: true, onto: true, parent: ref, regionID: boxes.under.get(ref) || null, index: Infinity })
+      const node = hitNode(...toScreen(wx, wy), b.carry)
+      if (node && state.placements[node.ref]) {
+        const at = boxes.home.get(node.ref)
+        if (boxes.owners.has(at) && !state.regions[at].locked) {
+          const p = rectOf(node.ref), k = (wx - p.x) / p.w
+          if (k < BRANCH_BAND || k > 1 - BRANCH_BAND || !takes(node.ref)) {
+            const rest = boxes.cards.get(at).filter(ref => !b.carry.has(ref))
+            return nestSlot(at, rest, rest.indexOf(node.ref) + (k > 0.5 ? 1 : 0), boxes)
+          }
+        }
+        return takes(node.ref) ? onto(node.ref) : null
+      }
+      const lead = b.roots[0], mine = rectOf(lead)
+      const boxAt = (x, y) => {
+        let best = null
+        for (const id of boxes.owners.keys()) {
+          const r = state.regions[id]
+          if (!r || d.nest.regions.some(c => c.id === id) || hidden().regions.has(id)) continue
+          const h = r.collapsed ? Math.min(r.h, FOLDED_H) : r.h
+          if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + h && (!best || r.w * r.h < best.w * best.h)) best = r
+        }
+        return best
+      }
+      const mx = mine.x + mine.w / 2, my = mine.y + mine.h / 2
+      const byPointer = boxAt(wx, wy), box = byPointer || boxAt(mx, my)
+      if (box) {
+        const owner = boxes.owners.get(box.id)
+        if (box.locked) return null
+        if (box.collapsed) return takes(owner) ? onto(owner) : null
+        const [x, y] = byPointer ? [wx, wy] : [mx, my]
+        const rest = boxes.cards.get(box.id).filter(ref => !b.carry.has(ref))
+        let index = 0
+        rest.forEach((ref, i) => { const c = rectOf(ref); if (y > c.y + c.h + GAP / 2 || (y > c.y - GAP / 2 && x > c.x + c.w / 2)) index = i + 1 })
+        return nestSlot(box.id, rest, index, boxes)
+      }
+      let best = null, most = 0.5
+      for (const ref of boxes.home.keys()) {
+        if (!isSlide(ref) || hiddenByFold(ref) || !takes(ref)) continue
+        const o = rectOf(ref)
+        const w = Math.min(o.x + o.w, mine.x + mine.w) - Math.max(o.x, mine.x), h = Math.min(o.y + o.h, mine.y + mine.h) - Math.max(o.y, mine.y)
+        const share = w > 0 && h > 0 ? w * h / Math.min(o.w * o.h, mine.w * mine.h) : 0
+        if (share >= most) { most = share; best = ref }
+      }
+      return best ? onto(best) : null
+    }
+    // A place among the cards of an open box, and the bar that shows it.
+    function nestSlot(id, rest, index, boxes) {
+      const r = state.regions[id]
+      const prev = rest[index - 1] && rectOf(rest[index - 1]), next = rest[index] && rectOf(rest[index])
+      const row = prev && next && next.y < prev.y + prev.h
+      const bar = row ? { x: (prev.x + prev.w + next.x) / 2, y: next.y, h: next.h }
+        : next && !prev ? { x: next.x - GAP / 2, y: next.y, h: next.h }
+          : prev ? { x: prev.x + prev.w + GAP / 2, y: prev.y, h: prev.h }
+            : { x: r.x + NEST_X, y: r.y + NEST_TOP, h: Math.max(40, r.h - NEST_TOP - NEST_FOOT) }
+      return { nest: true, parent: boxes.owners.get(id), regionID: id, index, bar }
+    }
+    // Held over a slide whose box is folded up, the box opens, so the slide can
+    // be let go at its place among the others.
+    function springBox(d) {
+      const n = d.nest, t = d.branch.target
+      const r = t && t.nest && t.onto && state.regions[t.regionID]
+      const id = r && r.collapsed ? r.id : null
+      if (id === n.over) return
+      clearTimeout(n.timer)
+      n.over = id
+      if (!id) return
+      n.timer = setTimeout(() => {
+        if (state.drag !== d || n.over !== id || !state.regions[id]) return
+        delete state.regions[id].collapsed
+        n.sprung.add(id)
+        n.over = null
+        invalidate()
+      }, SPRING_MS)
+    }
+    function drawNestTarget(t) {
+      const c = state.colors, s = state.scale
+      ctx.save()
+      ctx.strokeStyle = c.select; ctx.lineCap = 'round'
+      if (t.onto) {
+        const o = rectOf(t.parent), [x, y] = toScreen(o.x, o.y)
+        ctx.lineWidth = 2.5
+        roundRect(x - 4, y - 4, o.w * s + 8, o.h * s + 8, Math.max(6, 10 * s)); ctx.stroke()
+        // Where its box will open, when it has none yet.
+        if (!t.regionID) {
+          const [bx, by] = toScreen(o.x, o.y + o.h + NEST_GAP)
+          const h = NEST_TOP + slideH(t.parent, nestWidth(t.parent, [])) + NEST_FOOT
+          ctx.globalAlpha = 0.6; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5])
+          roundRect(bx, by, o.w * s, h * s, Math.max(8, 28 * s)); ctx.stroke()
+        }
+      } else {
+        const [x, y] = toScreen(t.bar.x, t.bar.y)
+        ctx.lineWidth = 4
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y + t.bar.h * s); ctx.stroke()
+      }
+      ctx.restore()
+    }
+    // How wide a slide is under `owner`: as its siblings are, else a share of
+    // the slide above; from the second level down they keep one size.
+    function nestWidth(owner, siblings) {
+      const like = siblings.find(isSlide)
+      if (like) return rectOf(like).w
+      const w = rectOf(owner).w
+      return w > 360 ? Math.max(MIN_CARD_W, round(w * NEST_SHARE)) : w
+    }
+
+    // Ends a drag of slides: `target` as `nestTargetAt` gave it, or null for
+    // the open canvas. True when it was handled here.
+    function endNestDrag(d, wx, wy) {
+      const n = d.nest, b = d.branch, { boxes } = n
+      const t = b.target && b.target.nest ? b.target : null
+      clearTimeout(n.timer)
+      // A box that opened under the pointer folds up again unless it was used.
+      for (const id of n.sprung) if ((!t || t.regionID !== id) && state.regions[id]) state.regions[id].collapsed = true
+      if (b.target && !t) { putNestBack(d); return false }
+      const from = new Map(b.roots.map(ref => [ref, boxes.owners.has(boxes.home.get(ref)) ? boxes.home.get(ref) : null]))
+      const left = new Set([...from.values()].filter(Boolean))
+      if (!t && !left.size && !n.regions.length) return false
+      const before = Object.assign({}, state.placements)
+      for (const st of d.starts) before[st.ref] = st.was
+      const cards = new Map([...boxes.cards].map(([id, refs]) => [id, refs.slice()]))
+      const dirty = new Set()
+      const opened = [], gone = [], removed = []
+      if (t) {
+        let id = t.regionID
+        const all = id ? cards.get(id) : [], rest = all.filter(ref => !b.carry.has(ref))
+        const i = clamp(t.index, 0, rest.length), order = rest.slice(0, i).concat(b.roots, rest.slice(i))
+        if (order.length === all.length && order.every((ref, k) => ref === all[k])) { putNestBack(d); invalidate(); return true }
+        if (!id) {
+          const o = rectOf(t.parent), title = String((state.byRef.get(t.parent) || {}).title || '').trim()
+          id = newRegionID()
+          state.regions[id] = { id, name: title ? 'Deeper: ' + title : 'Deeper', color: NEST_TINT, x: round(o.x), y: round(o.y + o.h + NEST_GAP), w: o.w, h: MIN_REGION_H }
+          boxes.owners.set(id, t.parent); boxes.under.set(t.parent, id); boxes.parent.set(id, boxes.home.get(t.parent))
+        } else if (state.regions[id].collapsed || n.sprung.has(id)) { delete state.regions[id].collapsed; opened.push(id) }
+        const w = nestWidth(t.parent, rest)
+        for (const id of left) { cards.set(id, cards.get(id).filter(ref => !b.carry.has(ref))); dirty.add(id) }
+        cards.set(id, order); dirty.add(id)
+        for (const ref of b.roots) {
+          boxes.home.set(ref, id)
+          if (boxes.under.has(ref)) boxes.parent.set(boxes.under.get(ref), id)
+          resizeSlide(ref, w, dirty, boxes)
+          const e = branchEdgeTo(ref)
+          if (e) { delete state.edges[e.id]; removed.push(e.id) }
+        }
+      } else {
+        for (const id of left) { cards.set(id, cards.get(id).filter(ref => !b.carry.has(ref))); dirty.add(id) }
+        // Out of its box onto the bare canvas, a slide is as large as the slide
+        // at the top of where it was.
+        for (const ref of b.roots) {
+          const box = from.get(ref)
+          if (!box || regionAt(state.placements[ref], ref)) continue
+          let top = boxes.owners.get(box)
+          for (let up = boxes.home.get(top); boxes.owners.has(up); up = boxes.home.get(top)) top = boxes.owners.get(up)
+          const w = rectOf(top).w, p = rectOf(ref), k = w / p.w
+          if (k > 1) {
+            resizeSlide(ref, w, dirty, boxes)
+            state.placements[ref] = spotAt(ref, round(wx - (wx - p.x) * k), round(wy - (wy - p.y) * k))
+          }
+        }
+        for (const ref of b.roots) { const at = regionAt(state.placements[ref], ref); boxes.home.set(ref, at); if (boxes.under.has(ref)) boxes.parent.set(boxes.under.get(ref), at) }
+      }
+      // A box with nothing left in it goes.
+      for (const id of left) if (!cards.get(id).length && !childRegions(id).some(r => !n.regions.some(c => c.id === r.id))) {
+        gone.push(id); dirty.delete(id); cards.delete(id)
+        const owner = boxes.owners.get(id)
+        boxes.owners.delete(id); boxes.under.delete(owner)
+        const within = boxes.home.get(owner)
+        if (boxes.owners.has(within)) dirty.add(within)
+        delete state.regions[id]
+      }
+      // The boxes around a box that changed change with it.
+      for (const id of [...dirty]) for (let up = boxes.home.get(boxes.owners.get(id)); boxes.owners.has(up); up = boxes.home.get(boxes.owners.get(up))) dirty.add(up)
+      layOutBoxes(dirty, boxes, cards)
+      for (const id of dirty) if (!boxes.owners.has(boxes.parent.get(id)) && !b.carry.has(boxes.owners.get(id))) roomUnder(id, n.before.get(id), boxes, cards)
+      // A group a slide is let go in grows to hold it and its box.
+      if (!t) for (const ref of b.roots) {
+        const at = boxes.home.get(ref), box = state.regions[boxes.under.get(ref)]
+        if (at) growToHold(at, [rectOf(ref), box].filter(Boolean), boxes)
+      }
+
+      const items = [], regions = []
+      for (const [ref, p] of Object.entries(state.placements)) {
+        const q = before[ref]
+        if (q && q.x === p.x && q.y === p.y && q.w === p.w && q.h === p.h) continue
+        const item = { ref, x: round(p.x), y: round(p.y) }
+        if (!q || q.w !== p.w || q.h !== p.h) { item.w = p.w; item.h = p.h }
+        items.push(item)
+      }
+      for (const r of Object.values(state.regions)) {
+        const q = n.before.get(r.id)
+        if (!q || q.x !== r.x || q.y !== r.y || q.w !== r.w || q.h !== r.h) regions.push(cleanRegion(r))
+      }
+      dropCaches()
+      host.post('branchMoved', { edges: [], removed, items, regions, opened, removedRegions: gone })
+      invalidate()
+      return true
+    }
+    function putNestBack(d) {
+      for (const st of d.starts) state.placements[st.ref] = st.was
+      for (const [id, r] of d.nest.before) state.regions[id] = Object.assign({}, r)
+      dropCaches()
+    }
+    function resizeSlide(ref, w, dirty, boxes) {
+      if (Math.abs(rectOf(ref).w - w) < 0.5) return
+      state.placements[ref] = Object.assign({}, state.placements[ref], { w, h: slideH(ref, w) })
+      if (boxes.under.has(ref)) dirty.add(boxes.under.get(ref))
+    }
+    // Lays out the boxes in `dirty`, the innermost first: cards in rows, left
+    // to right, each with its own box under it. A box that did not change
+    // moves with its slide as it is.
+    function layOutBoxes(dirty, boxes, cards) {
+      const depth = (id) => { let k = 0; for (let up = boxes.home.get(boxes.owners.get(id)); boxes.owners.has(up); up = boxes.home.get(boxes.owners.get(up))) k++; return k }
+      const shift = (ref, x, y) => {
+        const p = state.placements[ref], dx = x - p.x, dy = y - p.y
+        if (!dx && !dy) return
+        state.placements[ref] = spotAt(ref, round(x), round(y))
+        if (boxes.under.has(ref)) shiftBox(boxes.under.get(ref), dx, dy, boxes, cards)
+      }
+      for (const id of [...dirty].sort((a, b) => depth(b) - depth(a))) {
+        const r = state.regions[id], owner = rectOf(boxes.owners.get(id)), refs = cards.get(id) || []
+        const under = r.y - (owner.y + owner.h)
+        // Its slide was moved or resized by itself: the box goes back under it.
+        if (under < -4 || under > 90 || Math.abs(r.x - owner.x) > 40) shiftBox(id, owner.x - r.x, owner.y + owner.h + NEST_GAP - r.y, boxes, cards)
+        const widest = Math.max(0, ...refs.map(ref => rectOf(ref).w))
+        const room = Math.max(owner.w, r.w, widest * 2 + GAP + NEST_X * 2) - NEST_X
+        const placed = []
+        let x = NEST_X, y = NEST_TOP, row = 0, right = 0, bottom = NEST_TOP
+        for (const ref of refs) {
+          const c = rectOf(ref), box = state.regions[boxes.under.get(ref)]
+          const parts = (px, py) => {
+            const out = [{ x: px, y: py, w: c.w, h: c.h }]
+            if (box) out.push({ x: px + box.x - c.x, y: py + box.y - c.y, w: box.w, h: box.h })
+            return out
+          }
+          const step = c.w + GAP
+          for (let turn = 0; turn < 2000; turn++) {
+            const mine = parts(x, y)
+            if (x > NEST_X && mine.some(q => q.x + q.w > room + 0.5)) { x = NEST_X; y += (row || c.h) + GAP; row = 0; continue }
+            if (!mine.some(q => placed.some(o => overlaps(q, o, 16)))) break
+            x += step
+          }
+          for (const q of parts(x, y)) { placed.push(q); right = Math.max(right, q.x + q.w); bottom = Math.max(bottom, q.y + q.h) }
+          row = Math.max(row, c.h)
+          shift(ref, r.x + x, r.y + y)
+          x += step
+        }
+        r.w = round(Math.max(owner.w, right + NEST_X)); r.h = round(Math.max(MIN_REGION_H, bottom + NEST_FOOT))
+      }
+    }
+    function shiftBox(id, dx, dy, boxes, cards) {
+      const r = state.regions[id]
+      r.x = round(r.x + dx); r.y = round(r.y + dy)
+      for (const ref of cards.get(id) || []) {
+        const p = state.placements[ref]
+        state.placements[ref] = spotAt(ref, round(p.x + dx), round(p.y + dy))
+        if (boxes.under.has(ref)) shiftBox(boxes.under.get(ref), dx, dy, boxes, cards)
+      }
+    }
+    // Everything that stands on one level (inside region `level`, or on the
+    // plane): a card with its box, or a region with all that is in it.
+    function levelThings(level, boxes, cards) {
+      const out = []
+      for (const [ref, at] of boxes.home) {
+        if (at !== level) continue
+        const box = state.regions[boxes.under.get(ref)]
+        out.push({
+          key: ref, main: rectOf(ref), rects: [rectOf(ref), ...(box ? [Object.assign({}, box)] : [])], locked: false,
+          move(dx, dy) { const p = state.placements[ref]; state.placements[ref] = spotAt(ref, round(p.x + dx), round(p.y + dy)); if (box) shiftBox(box.id, dx, dy, boxes, cards) },
+        })
+      }
+      for (const r of Object.values(state.regions)) {
+        if (boxes.owners.has(r.id) || (boxes.parent.get(r.id) || null) !== level) continue
+        out.push({
+          key: 'region:' + r.id, main: Object.assign({}, r), rects: [Object.assign({}, r)], locked: !!r.locked,
+          move(dx, dy) {
+            const ids = new Set([r.id])
+            for (let more = true; more;) { more = false; for (const [id, up] of boxes.parent) if (ids.has(up) && !ids.has(id)) { ids.add(id); more = true } }
+            for (const id of ids) { const o = state.regions[id]; if (o) { o.x = round(o.x + dx); o.y = round(o.y + dy) } }
+            for (const [ref, at] of boxes.home) if (ids.has(at)) { const p = state.placements[ref]; state.placements[ref] = spotAt(ref, round(p.x + dx), round(p.y + dy)) }
+          },
+        })
+      }
+      return out
+    }
+    // Makes room for box `id`, which was `old` (nothing for a new one): what is
+    // below moves down with everything level with it or lower, and a box that
+    // would run into the one beside it moves the columns on its right.
+    function roomUnder(id, old, boxes, cards) {
+      const level = boxes.parent.get(id) || null
+      clearAround(boxes.owners.get(id), () => state.regions[id], old, level, boxes, cards)
+      for (let at = level; at && state.regions[at]; at = boxes.parent.get(at) || null) {
+        const was = Object.assign({}, state.regions[at])
+        growToHold(at, levelThings(at, boxes, cards).flatMap(o => o.rects), boxes, true)
+        clearAround('region:' + at, () => state.regions[at], was, boxes.parent.get(at) || null, boxes, cards)
+      }
+    }
+    function clearAround(key, grown, old, level, boxes, cards) {
+      const lap = (o, r) => o.rects.some(q => overlaps(r, q, 16))
+      // What it ran over before is where the learner wants it.
+      const known = new Set(old ? levelThings(level, boxes, cards).filter(o => lap(o, old)).map(o => o.key) : [])
+      for (let turn = 0; turn < 60; turn++) {
+        const all = levelThings(level, boxes, cards), me = all.find(o => o.key === key)
+        if (!me) return
+        const r = grown(), foot = old && key.startsWith('region:') ? old.y + old.h : me.main.y + me.main.h
+        const hits = all.filter(o => o !== me && !o.locked && !known.has(o.key) && lap(o, r)).sort((a, b) => a.main.y - b.main.y || a.main.x - b.main.x)
+        if (!hits.length) return
+        const low = hits.find(o => o.main.y >= foot - 1)
+        if (low) {
+          const by = r.y + r.h + NEST_ROOM - low.main.y
+          for (const o of all) if (o !== me && !o.locked && o.main.y >= low.main.y - 1) o.move(0, by)
+          continue
+        }
+        const o = hits[0], right = o.main.x > me.main.x ? o : me
+        const hit = o.rects.find(q => overlaps(r, q, 16))
+        const by = right === me ? hit.x + hit.w + GAP - r.x : r.x + r.w + GAP - Math.min(...o.rects.map(q => q.x))
+        for (const c of all) if (!c.locked && c.main.x >= right.main.x - 1) c.move(by, 0)
+      }
+    }
+    // Grows region `id`, and the ones around it unless `alone`, to hold `rects`.
+    function growToHold(id, rects, boxes, alone) {
+      for (let at = id, inside = rects; at && state.regions[at]; at = boxes.parent.get(at)) {
+        const r = state.regions[at]
+        if (r.locked) return
+        let x = r.x, y = r.y, right = r.x + r.w, bottom = r.y + r.h
+        for (const q of inside) {
+          if (q.x < x) x = q.x - 24
+          if (q.y < y) y = q.y - 24
+          if (q.x + q.w > right) right = q.x + q.w + 24
+          if (q.y + q.h > bottom) bottom = q.y + q.h + 24
+        }
+        r.x = round(x); r.y = round(y); r.w = round(right - x); r.h = round(bottom - y)
+        if (alone) return
+        inside = [r]
+      }
     }
 
     // The layout while a branch is carried over a mind map: as it was at the
@@ -4557,6 +5001,7 @@
     function drawBranchTarget() {
       const d = state.drag, t = d && d.moved && d.branch && d.branch.target
       if (!t || state.exporting) return
+      if (t.nest) { drawNestTarget(t); return }
       const c = state.colors, s = state.scale
       const from = t.parent ? endRect(t.parent) : null
       const [x, y] = toScreen(t.line.x, t.line.y)
@@ -6820,9 +7265,12 @@
           const lead = d.starts[0]
           const placeAt = (ddx, ddy) => {
             for (const st of d.starts) state.placements[st.ref] = spotAt(st.ref, st.p[0] + ddx, st.p[1] + ddy)
+            // A slide's box goes with it.
+            for (const c of d.nest ? d.nest.regions : []) { const r = state.regions[c.id]; if (r) { r.x = c.x + ddx; r.y = c.y + ddy } }
             // Over a mind map the map holds still, and a branch out of it
             // leaves the rest of its map closed up behind it.
-            d.branch.target = d.ideaTarget ? null : branchTargetAt(d, wx, wy)
+            d.branch.target = d.ideaTarget ? null : (d.nest && nestTargetAt(d, wx, wy)) || branchTargetAt(d, wx, wy)
+            if (d.nest) springBox(d)
             if (d.branch.target || d.branch.blocked) { d.preview = layoutWithout(d.base, d.branch.carry); return }
             if (d.branch.deep) {
               const left = carriedPlacements(d)
@@ -7009,6 +7457,8 @@
           const [x, y] = toScreen(p[0], p[1])
           host.post('popup', { ref: d.cmdClick, rect: { x: round(x), y: round(y), w: round(w * state.scale), h: round(h * state.scale) } })
         }
+      } else if (d.kind === 'cards' && d.moved && d.nest && endNestDrag(d, ...toWorld(...linkedPoint(px, py)))) {
+        // Under a slide, or a slide with its box: written there.
       } else if (d.kind === 'cards' && d.moved && d.branch && (d.branch.target || d.branch.deep || (d.branch.tied && d.branch.blocked))) {
         // Into a mind map, or a branch out of one. A move that changes nothing
         // (its own place, a locked map) puts the cards back.
@@ -7373,9 +7823,24 @@
     // ⌘G: a region drawn around the selected cards, its name asked for next.
     function regionAroundSelection() {
       if (state.lens) return
-      const b = worldBounds([...state.selection].filter(ref => { const n = state.byRef.get(ref); return n && !isFanned(n) }))
+      const refs = [...state.selection].filter(ref => { const n = state.byRef.get(ref); return n && !isFanned(n) })
+      let b = worldBounds(refs)
       if (!b) return
-      makeRegion({ x: round(b.x - 50), y: round(b.y - 60), w: round(b.w + 100), h: round(b.h + 110) })
+      // A slide's box is in the group with it.
+      const boxes = slideBoxes(), mine = new Set(refs), ids = new Set()
+      for (const ref of refs) { const all = boxContents(ref, boxes); for (const k of all.refs) mine.add(k); for (const id of all.regions) { ids.add(id); b = union(b, state.regions[id]) } }
+      // Room for its name above and air around it, less where a neighbour is
+      // close: a group does not run over the card beside it.
+      const pad = { left: 50, right: 50, top: 60, bottom: 50 }
+      const near = [...Object.keys(state.placements).filter(ref => !mine.has(ref) && state.byRef.has(ref) && !hiddenByFold(ref)).map(rectOf),
+        ...Object.values(state.regions).filter(r => !ids.has(r.id) && !overlaps(r, b, 0))]
+      for (const o of near) {
+        const level = o.y < b.y + b.h && o.y + o.h > b.y, over = o.x < b.x + b.w && o.x + o.w > b.x
+        const close = (gap, side, least) => { if (gap >= 0) pad[side] = Math.min(pad[side], Math.max(least, gap / 2)) }
+        if (level) { close(b.x - o.x - o.w, 'left', 8); close(o.x - b.x - b.w, 'right', 8) }
+        if (over) { close(b.y - o.y - o.h, 'top', 36); close(o.y - b.y - b.h, 'bottom', 8) }
+      }
+      makeRegion({ x: round(b.x - pad.left), y: round(b.y - pad.top), w: round(b.w + pad.left + pad.right), h: round(b.h + pad.top + pad.bottom) })
     }
     function makeRegion(rect) {
       const id = newRegionID()
@@ -7397,6 +7862,19 @@
       const moved = state.nudge || new Map()
       const going = new Set(state.selection)
       for (const ref of state.selection) if (inTheOpen(ref)) for (const k of treeDescendants(ref)) if (inTheOpen(k)) going.add(k)
+      // A slide's box goes with it.
+      const boxed = state.nudgeBoxes || new Set()
+      if ([...going].some(isSlide)) {
+        const boxes = slideBoxes()
+        for (const ref of [...going]) {
+          if (!boxes.under.has(ref) || lockedRegionOf(ref)) continue
+          const all = boxContents(ref, boxes)
+          for (const k of all.refs) going.add(k)
+          for (const id of all.regions) boxed.add(id)
+        }
+      }
+      for (const id of boxed) { const r = state.regions[id]; if (r) { r.x += ddx; r.y += ddy } }
+      state.nudgeBoxes = boxed
       for (const ref of going) {
         const p = state.placements[ref]
         if (!p || flow.has(ref) || lockedRegionOf(ref)) continue
@@ -7409,8 +7887,10 @@
       clearTimeout(state.nudgeTimer)
       state.nudgeTimer = setTimeout(() => {
         const items = [...state.nudge].map(([ref, p]) => ({ ref, x: round(p.x), y: round(p.y) }))
-        state.nudge = null
-        host.post('placed', { items })
+        const regions = [...state.nudgeBoxes].filter(id => state.regions[id]).map(id => cleanRegion(state.regions[id]))
+        state.nudge = null; state.nudgeBoxes = null
+        if (regions.length) host.post('branchMoved', { edges: [], removed: [], items, regions })
+        else host.post('placed', { items })
       }, 350)
     }
 
@@ -7640,6 +8120,8 @@
         tryPendingEdit()
       },
       setTool,
+      // The menus' Group and Name…, as ⌘G.
+      groupSelection() { regionAroundSelection() },
       zoom(factor) { zoomBy(factor, viewW() / 2, viewH() / 2) },
       showLevels,
       // A trackpad pinch, as the Mac hands it over: a factor about a point.

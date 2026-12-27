@@ -52,10 +52,12 @@ enum KnowledgeMapSlides {
     /// top of the canvas, left to right within a row, and after each card the
     /// cards under it, top to bottom. A region's cards stay together, at the
     /// region's place. A card is hidden when one above it is closed or folded,
-    /// or its region is folded up.
+    /// or its region is folded up. A slide's box (the region right under it with
+    /// the slides that go deeper) comes right after the slide, a level down.
     static func order(
         layout: KnowledgeMapLayout,
         isKnown: (String) -> Bool,
+        isSlide: (String) -> Bool,
         cardSize: (String) -> (w: Double, h: Double)
     ) -> [Place] {
         let refs = layout.placements.keys.filter(isKnown).sorted()
@@ -94,7 +96,9 @@ enum KnowledgeMapSlides {
         // other, and regions.
         var inside: [String?: [String]] = [:]
         for ref in refs where parent[ref] == nil { inside[home(of: ref), default: []].append(ref) }
-        for id in layout.regions.keys.sorted() { inside[above[id], default: []].append(KnowledgeMap.regionRef(id)) }
+        let boxes = slideBoxes(layout: layout, refs: refs.filter(isSlide), home: home(of:), above: above, cardSize: cardSize)
+        let boxed = Set(boxes.values)
+        for id in layout.regions.keys.sorted() where !boxed.contains(id) { inside[above[id], default: []].append(KnowledgeMap.regionRef(id)) }
         func position(_ key: String) -> (x: Double, y: Double) {
             if let id = KnowledgeMap.regionID(fromRef: key) { return layout.regions[id].map { ($0.x, $0.y) } ?? (0, 0) }
             return layout.placements[key].map { ($0.x, $0.y) } ?? (0, 0)
@@ -108,17 +112,49 @@ enum KnowledgeMapSlides {
             let spot = layout.placements[ref]
             let shut = hidden || spot?.isClosed == true || spot?.isFolded == true
             for child in children[ref] ?? [] { write(child, level: level + 1, hidden: shut) }
+            if let box = boxes[ref] { write(region: box, level: level + 1) }
         }
-        func write(region: String?) {
+        func write(region: String?, level: Int = 1) {
             let keys = KnowledgeMapMarkdown.readingOrder(inside[region] ?? [], position: position, rowHeight: KnowledgeMap.cardHeight / 2)
             for key in keys {
-                if let id = KnowledgeMap.regionID(fromRef: key) { write(region: id) } else { write(key, level: 1, hidden: isFoldedUp(region)) }
+                if let id = KnowledgeMap.regionID(fromRef: key) { write(region: id, level: level) } else { write(key, level: level, hidden: isFoldedUp(region)) }
             }
         }
         write(region: nil)
         // A loop of branches has no first card.
         for ref in refs where !written.contains(ref) { write(ref, level: 1, hidden: isFoldedUp(home(of: ref))) }
         return out
+    }
+
+    /// Each slide's box, by the slide: the region standing right under it with
+    /// smaller slides in it, or slides of any size when the slide is in a box
+    /// itself. The canvas page reads it the same way (`slideBoxes` in
+    /// knowledge-map.js); a region around slides of the usual size is a group.
+    private static func slideBoxes(
+        layout: KnowledgeMapLayout,
+        refs: [String],
+        home: (String) -> String?,
+        above: [String: String],
+        cardSize: (String) -> (w: Double, h: Double)
+    ) -> [String: String] {
+        let homes = Dictionary(uniqueKeysWithValues: refs.map { ($0, home($0)) })
+        var boxes: [String: String] = [:]
+        var owned: Set<String> = []
+        let regions = layout.regions.sorted { ($1.value.w * $1.value.h, $0.key) < ($0.value.w * $0.value.h, $1.key) }
+        for (id, region) in regions where region.layout == nil && region.notebookID == nil {
+            guard let widest = refs.filter({ homes[$0] == .some(.some(id)) }).map({ cardSize($0).w }).max() else { continue }
+            let isDeeper = above[id].map(owned.contains) ?? false
+            let owner = refs.compactMap { ref -> (ref: String, gap: Double)? in
+                guard homes[ref] == .some(above[id]), boxes[ref] == nil, let spot = layout.placements[ref] else { return nil }
+                let size = cardSize(ref), gap = region.y - (spot.y + size.h)
+                guard (-4...90).contains(gap), abs(region.x - spot.x) <= 40, isDeeper || widest <= size.w - 1 else { return nil }
+                return (ref, gap)
+            }.min { ($0.gap, $0.ref) < ($1.gap, $1.ref) }
+            guard let owner else { continue }
+            boxes[owner.ref] = id
+            owned.insert(id)
+        }
+        return boxes
     }
 
     /// The deck: `order`, with each card's words as Copy as Markdown reads
@@ -129,7 +165,7 @@ enum KnowledgeMapSlides {
         cardSize: (String) -> (w: Double, h: Double),
         pictures: [String: KnowledgeMapSlide.Picture] = [:]
     ) -> [KnowledgeMapSlide] {
-        order(layout: layout, isKnown: { nodes[$0] != nil }, cardSize: cardSize).compactMap { place in
+        order(layout: layout, isKnown: { nodes[$0] != nil }, isSlide: { nodes[$0]?.slide == true }, cardSize: cardSize).compactMap { place in
             guard let node = nodes[place.ref] else { return nil }
             let entry = KnowledgeMapMarkdown.entry(for: node, link: nil, placement: layout.placements[place.ref])
             var body = entry.quote.map { ["“\($0)”"] } ?? []

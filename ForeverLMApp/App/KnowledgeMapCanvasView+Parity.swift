@@ -20,11 +20,12 @@ import Observation
 //   leaves the field, `null` clears it.
 // - `edgeChanged {id, route?, dashed?, heads?, color?, label?, stance?}`: an
 //   arrow's style, label and stance (`supports`, `contradicts`).
-// - `branchMoved {edges: [{id, from, to}], removed: [id], items: [{ref, x, y}],
-//   regions: [{id, x, y, w, h, name, color, layout?}]}`: a card of a mind map,
+// - `branchMoved {edges: [{id, from, to}], removed: [id], items: [{ref, x, y, w?, h?}],
+//   regions: [{id, x, y, w, h, name, color, layout?}], opened?: [id], removedRegions?: [id]}`: a card of a mind map,
 //   or one in the open with cards under it, moved with everything under it: the branches that lead elsewhere now, the
 //   ones gone, and every spot and frame that changed (a frame the canvas does
-//   not have is a new mind map).
+//   not have is a new mind map, or the box under a slide another was let go
+//   on; `opened` are folded boxes a slide went into, `removedRegions` emptied ones).
 // - `chatContextRequested {refs}`: Add to Chat on cards.
 // - `regionRenamed {id, name}` and `regionLocked {id, locked}`.
 // - `ideaEdited {ref, title, note}` and `ideaRequested {x, y, title?, note?,
