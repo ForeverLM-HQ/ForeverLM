@@ -511,10 +511,7 @@ extension ArtifactPagePhotographer {
                 guard let again = await measureFigure(id, in: webView) else { continue }
                 box = again
             }
-            let bounds = webView.bounds
-            let rect = box
-                .insetBy(dx: -Self.figureMargin, dy: -Self.figureMargin)
-                .intersection(bounds)
+            let rect = Self.photographed(box, in: webView.bounds)
             guard rect.width > 8, rect.height > 8 else { continue }
             let snapshot = WKSnapshotConfiguration()
             snapshot.rect = rect
@@ -524,6 +521,16 @@ extension ArtifactPagePhotographer {
             }
         }
         return images
+    }
+
+    /// What is photographed of an element at `box`: it and a small margin, as
+    /// far as the view reaches. A slide is photographed edge to edge: its card
+    /// is the slide alone, and one that fills its page has room for a margin
+    /// only below, which made its picture no slide's shape.
+    static func photographed(_ box: CGRect, in bounds: CGRect) -> CGRect {
+        let isSlide = box.height > 0 && KnowledgeMap.isSlideShape(Double(box.width / box.height))
+        let margin = isSlide ? 0 : figureMargin
+        return box.insetBy(dx: -margin, dy: -margin).intersection(bounds)
     }
 
     /// Scrolls the element to the top of the view (its margin still in
@@ -579,7 +586,8 @@ final class KnowledgeMapFigurePictures {
     private init() {}
 
     nonisolated static func cacheKey(_ figure: KnowledgeMapFigureCard) -> String {
-        "site-figure:v1:\(figure.artifactID):\(figure.revision):\(figure.page)#\(figure.figureID)"
+        // v2: a slide without the margin its first photographs had.
+        "site-figure:\(figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.revision):\(figure.page)#\(figure.figureID)"
     }
 
     /// The photograph of each figure of `figures` there is one of, by ref:
