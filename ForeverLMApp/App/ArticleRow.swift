@@ -631,8 +631,9 @@ struct ArticleRow: View {
     }
 
     /// Why a paper is in "Papers that need attention": Metadata incomplete
-    /// opens its details; PDF needed says so, with Mark as Paywalled beside it
-    /// on every such row, carrying the AI browser's reason when it has one.
+    /// opens its details; PDF needed says so, with Mark as Paywalled beside it,
+    /// carrying the AI browser's reason when it has one. A preprint is free,
+    /// so its row offers Get PDF instead.
     @ViewBuilder
     private func paperAttentionBadge(_ reason: PaperAttentionReason) -> some View {
         if reason == .metadataIncomplete {
@@ -649,7 +650,11 @@ struct ArticleRow: View {
             .help("Edit metadata")
             .accessibilityLabel("Metadata incomplete — edit details")
         } else {
-            markPaywalledButton(reason: suggestedPaywallReason)
+            if let page = freePreprintPage {
+                getPDFButton(page)
+            } else {
+                markPaywalledButton(reason: suggestedPaywallReason)
+            }
             Label(reason.rawValue, systemImage: "exclamationmark.circle")
                 .font(.caption2)
                 .foregroundStyle(rowTint(.orange))
@@ -661,6 +666,34 @@ struct ArticleRow: View {
                 .textSelection(.disabled)
                 .accessibilityLabel(reason.rawValue)
         }
+    }
+
+    /// The preprint's page, when the paper is one: its PDF is free, and what
+    /// stands before it is the server's bot check.
+    private var freePreprintPage: URL? {
+        PaperService.isFreeToRead(url: article.url) ? URL(string: article.url) : nil
+    }
+
+    /// Opens the preprint in Browser, where the learner passes the server's
+    /// check and the page hands over its PDF
+    /// (`BrowserTabController.fetchPaperPDFFromPage`), and lets the app's own
+    /// download try again beside it, as the Reader's Open in Browser does.
+    private func getPDFButton(_ page: URL) -> some View {
+        Button {
+            vm.openInBrowser(page, in: windowState)
+            let sourceID = article.id
+            Task { await vm.savePaperPDFOpenedInBrowser(sourceID) }
+        } label: {
+            Label("Get PDF", systemImage: "arrow.down.doc")
+                .font(.caption2.weight(.semibold))
+                .foregroundStyle(rowTint(.accentColor))
+                .lineLimit(1)
+        }
+        .fixedSize()
+        .buttonStyle(.hoverWash(inset: -3))
+        .help("Open this free preprint in Browser. If the site asks whether you are human, answer it once and the PDF is saved here.")
+        .accessibilityLabel("Get PDF")
+        .accessibilityHint("Opens the preprint in Browser and saves its PDF")
     }
 
     /// One click moves the paper to "Marked paywalled", where a dropped PDF

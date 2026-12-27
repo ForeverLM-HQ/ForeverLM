@@ -505,6 +505,31 @@ extension MCPDataStoreTests {
         #expect(MCPDataStore.paperPaywallEvidence(for: MCPError.invalidInput("Downloaded file is not a readable PDF")) == nil)
     }
 
+    @Test("A preprint whose server answers with a bot check is saved without a paywall mark")
+    func blockedPreprintImportIsNotPaywalled() async throws {
+        let (store, tmpPath) = try TestStores.mcp()
+        defer { cleanup(tmpPath) }
+
+        let sourceURL = "https://www.biorxiv.org/content/10.1101/2024.01.15.123456v1.full"
+        let result = try #require(try store.savePaywalledPaperImport(
+            sourceURL: sourceURL,
+            normalizedURL: URLNormalizer.normalize(sourceURL),
+            titleOverride: "Heart energy reserve in mice",
+            pageMetadata: nil,
+            scholarlyMetadata: nil,
+            doi: "10.1101/2024.01.15.123456",
+            evidence: "www.biorxiv.org refused the PDF (HTTP 403): Just a moment...",
+            connectorLabel: nil
+        ))
+        #expect(!result.contains("marked it paywalled"))
+        #expect(result.contains("Get PDF"))
+
+        let saved = try #require(try store.knowledgeStore().loadSourceForSync(try sourceID(in: store, url: sourceURL)))
+        #expect(!saved.hasPaywallMarker)
+        #expect(!saved.isPaywalled)
+        #expect(saved.paperAttentionReason(hasUsablePDF: false) == .pdfNeeded)
+    }
+
     @Test("A paywalled URL import keeps the paper as a paywalled row with its bibliography")
     func paywalledURLImportSavesPaywalledPaper() async throws {
         let (store, tmpPath) = try TestStores.mcp()

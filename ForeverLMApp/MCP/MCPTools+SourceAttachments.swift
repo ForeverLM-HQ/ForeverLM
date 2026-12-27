@@ -509,13 +509,19 @@ extension MCPDataStore {
         ([evidence] + rejected.map(\.evidence)).joined(separator: "; ")
     }
 
+    /// What finishes a preprint whose server answered with a bot check.
+    static let freePreprintAdvice =
+        "The preprint is free, so it is not marked paywalled: Get PDF on its row in ForeverLM opens it in Browser, "
+        + "and the PDF is saved once the site's check is passed."
+
     /// Bulk-resolve PDFs for every paper that still needs one — the MCP equivalent of
     /// the Studio "Try Papers Needing Attention" button. Selects papers with no local
     /// PDF, an http(s) landing URL, and no paywall marker, then runs the same
     /// resolve → open-access fallback → download → extract → persist pipeline used by
     /// import_paper_from_url. Papers whose failure is paywall-shaped (access denied,
     /// login/payment required, HTML served instead of a PDF, or no open-access copy
-    /// anywhere) are automatically marked paywalled so they leave the retry pool;
+    /// anywhere) are automatically marked paywalled so they leave the retry pool,
+    /// except preprints, which are free (`PaperService.isFreeToRead`);
     /// transient failures are left untouched and reported with source IDs. No failure
     /// is ever masked with a fabricated PDF.
     ///
@@ -575,7 +581,9 @@ extension MCPDataStore {
                 }
                 downloaded.append("✓ \(Self.sourceLink(title: article.title, id: article.id)) — \(detail)")
             } catch {
-                if let evidence = Self.paperPaywallEvidence(for: error) {
+                if PaperService.isFreeToRead(url: article.url) {
+                    failed.append("✗ \(Self.sourceLink(title: article.title, id: article.id)): \(error.localizedDescription). \(Self.freePreprintAdvice)")
+                } else if let evidence = Self.paperPaywallEvidence(for: error) {
                     do {
                         _ = try await withStoreGate(.exclusive) {
                             try setSourcePaywallStatus(sourceID: article.id, isPaywalled: true)

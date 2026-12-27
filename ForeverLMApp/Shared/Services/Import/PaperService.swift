@@ -122,8 +122,9 @@ enum PaperService {
             if let hashIdx = base.firstIndex(of: "#") { base = String(base[..<hashIdx]) }
             // Strip trailing slashes
             while base.hasSuffix("/") { base = String(base.dropLast()) }
-            // Strip known suffixes (.full.pdf already handled above, .full, .abstract)
-            for suffix in [".full", ".abstract"] {
+            // Strip known suffixes (.full.pdf already handled above). The site's
+            // framed PDF view is `.full.pdf+html`, an HTML page.
+            for suffix in [".full.pdf+html", ".full-text", ".full", ".abstract"] {
                 if base.lowercased().hasSuffix(suffix) {
                     base = String(base.dropLast(suffix.count))
                     break
@@ -878,6 +879,21 @@ enum PaperService {
         }
 
         return nil
+    }
+
+    /// The DOI a bioRxiv or medRxiv preprint is registered under. Their page
+    /// and PDF addresses add the version (`10.1101/2024.11.04.615786v3`), and
+    /// that form is no DOI: Crossref, bioRxiv's own API, Europe PMC, Unpaywall
+    /// and OpenAlex all answer it with nothing, so a preprint saved from its
+    /// page got no authors and none of its open copies. Every lookup asks with
+    /// this one. Other servers register their versions (preprints.org's
+    /// `….v1`), so every other DOI is returned as it is.
+    static func registeredDOI(_ doi: String) -> String {
+        guard let match = doi.range(
+            of: #"^10\.(?:1101|64898)/(?:\d{4}\.\d{2}\.\d{2}\.)?\d{5,}(?=v\d+$)"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) else { return doi }
+        return String(doi[match])
     }
 
     private static func usesNewBiorxivDOIPrefix(_ suffix: String) -> Bool {
@@ -1671,6 +1687,7 @@ enum PaperService {
 
     /// Fetch paper metadata (authors, journal, year) from Crossref for a given DOI.
     static func fetchCrossrefMetadata(doi: String) async -> CrossrefMetadata? {
+        let doi = registeredDOI(doi)
         guard let url = URL(string: "https://api.crossref.org/works/\(doi)") else { return nil }
         let json: [String: Any]?
         do {
@@ -1874,6 +1891,7 @@ enum PaperService {
 
     /// Fetch paper metadata from the bioRxiv/medRxiv API using a DOI.
     static func fetchBiorxivMetadata(doi: String) async -> CrossrefMetadata? {
+        let doi = registeredDOI(doi)
         let encoded = doi.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? doi
         for server in ["biorxiv", "medrxiv"] {
             guard let url = URL(string: "https://api.biorxiv.org/details/\(server)/\(encoded)") else { continue }
@@ -1946,6 +1964,23 @@ enum PaperService {
         return false
     }
 
+    /// Whether the paper's own page is on a preprint server, where every PDF is
+    /// free. A refusal there is a bot check or an outage, never a paywall, so
+    /// such a paper is not marked paywalled: the mark would stop the retries
+    /// and send the learner looking for access they already have.
+    static func isFreeToRead(url: String) -> Bool {
+        guard let host = URLComponents(string: url)?.host?.lowercased() else { return false }
+        if preprintHosts.contains(where: { host == $0 || host.hasSuffix("." + $0) }) { return true }
+        if host == "doi.org" || host == "dx.doi.org" {
+            // 10.1101 is shared with Cold Spring Harbor's journals, which do
+            // have paywalls; a preprint's suffix is a number or a dated number.
+            guard let doi = extractDOI(from: url), isPreprintDOI(doi) else { return false }
+            return !doi.hasPrefix("10.1101/")
+                || doi.range(of: #"^10\.1101/(?:\d{4}\.\d{2}\.\d{2}\.)?\d{5,}(?:v\d+)?$"#, options: .regularExpression) != nil
+        }
+        return false
+    }
+
     /// Result of checking whether a preprint has been published.
     struct PublishedVersionResult: Sendable {
         let publishedDOI: String
@@ -1956,6 +1991,7 @@ enum PaperService {
 
     /// Check if a bioRxiv/medRxiv preprint has been published using their authoritative `/pubs/` API.
     static func checkBiorxivPublished(doi: String) async -> PublishedVersionResult? {
+        let doi = registeredDOI(doi)
         let encoded = doi.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? doi
         for server in ["biorxiv", "medrxiv"] {
             guard let url = URL(string: "https://api.biorxiv.org/pubs/\(server)/\(encoded)") else { continue }
@@ -1976,6 +2012,7 @@ enum PaperService {
 
     /// Check if a preprint has a published version via the Crossref `relation.is-preprint-of` field.
     static func checkCrossrefRelation(doi: String) async -> PublishedVersionResult? {
+        let doi = registeredDOI(doi)
         guard let url = URL(string: "https://api.crossref.org/works/\(doi)?select=relation") else { return nil }
         var request = URLRequest(url: url)
         request.timeoutInterval = 15
@@ -2205,6 +2242,7 @@ enum PaperService {
 
     /// Query EuropePMC for a DOI and return PMC lookup result.
     static func lookupPMC(doi: String) async -> PMCLookupResult? {
+        let doi = registeredDOI(doi)
         guard let url = makeQueryURL("https://www.ebi.ac.uk/europepmc/webservices/rest/search", queryItems: [
             URLQueryItem(name: "query", value: europePMCDOIQuery(doi)),
             URLQueryItem(name: "format", value: "json"),
@@ -2390,6 +2428,7 @@ enum PaperService {
     /// order. A candidate is only a lead: callers must download it, validate the
     /// PDF bytes, and continue to the next URL after any transport/content failure.
     static func lookupUnpaywallPDFURLs(doi: String) async -> [String] {
+        let doi = registeredDOI(doi)
         let encoded = doi.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? doi
         let apiURL = "https://api.unpaywall.org/v2/\(encoded)?email=support@foreverlm.com"
         guard let url = URL(string: apiURL) else { return [] }
@@ -2436,6 +2475,7 @@ enum PaperService {
     /// Every open-access copy OpenAlex lists for a DOI, as candidates to try.
     /// Empty when OpenAlex has none or cannot be reached.
     static func lookupOpenAlexOpenAccessURLs(doi: String) async -> [String] {
+        let doi = registeredDOI(doi)
         let encodedDOI = doi.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? doi
         guard let url = URL(string: "https://api.openalex.org/works/https://doi.org/\(encodedDOI)?select=best_oa_location,locations&mailto=support@foreverlm.com") else {
             return []
@@ -2752,6 +2792,7 @@ enum PaperService {
 
     /// Check Crossref for a `has-preprint` relation on a published DOI.
     private static func checkCrossrefHasPreprint(doi: String) async -> PreprintResult? {
+        let doi = registeredDOI(doi)
         // The single-work route takes no `select`: with one it answers 400
         // ("This route does not support select"), so a request with one never finds a
         // preprint.
@@ -2778,6 +2819,7 @@ enum PaperService {
 
     /// Search OpenAlex for a preprint version of a paper (by DOI or title).
     private static func searchOpenAlexForPreprint(title: String, doi: String?) async -> PreprintResult? {
+        let doi = doi.map(registeredDOI)
         // Try DOI lookup first (exact match)
         if let doi {
             let encodedDOI = doi.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? doi

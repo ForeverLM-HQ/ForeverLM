@@ -1066,6 +1066,7 @@ extension StudioViewModel {
             return .cancelled
         } catch SourceDiscovery.PaperAIBrowserDownloadService.BrowserAgentError.paywalled(let evidence) {
             logger.info("AI browser detected paywall evidence for \(articleId): \(evidence)")
+            if PaperService.isFreeToRead(url: article.url) { return .failed(SourceError.accessDenied) }
             // A recheck starts with an existing marker. Leave that durable state
             // untouched instead of writing/syncing it again or showing a redundant
             // "marked paywalled" toast for every paper in the batch.
@@ -1075,6 +1076,7 @@ extension StudioViewModel {
             return .paywalled
         } catch SourceDiscovery.PaperAIBrowserDownloadService.BrowserAgentError.likelyPaywalled(let reason) {
             logger.info("AI browser suspects a paywall for \(articleId): \(reason)")
+            if PaperService.isFreeToRead(url: article.url) { return .failed(SourceError.accessDenied) }
             await recordPaywallSuspicion(articleId: articleId, reason: reason)
             return .suspectedPaywall(reason)
         } catch SourceDiscovery.PaperAIBrowserDownloadService.BrowserAgentError.notAPaper(let reason) {
