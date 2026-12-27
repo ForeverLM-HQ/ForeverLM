@@ -6,8 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A click lets go of what is selected on the Canvas with every tool.** With the arrow or the hand chosen in the toolbar, a selected box, slide or arrow stayed selected wherever you clicked.
-- **No title over the slides under a slide.** Only the arrow with their number stands there, on the Canvas.
 
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
@@ -44,6 +42,15 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.6.6 (build 393) — 2026-12-27
+
+**Highlights:**
+- **A click on the Canvas clears the selection with every tool,** the arrow and the hand too.
+- **No title over the slides under a slide,** only the arrow with their number.
+
+- **A click lets go of what is selected on the Canvas with every tool.** With the arrow or the hand chosen in the toolbar, a selected box, slide or arrow stayed selected wherever you clicked.
+- **No title over the slides under a slide.** Only the arrow with their number stands there, on the Canvas.
 
 ## 1.6.5 (build 392) — 2026-12-27
 
