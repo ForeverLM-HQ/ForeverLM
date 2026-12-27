@@ -2974,6 +2974,8 @@ When a PDF is fetched, it is saved with the paper in your library and syncs thro
 
 Papers on arxiv, bioRxiv, medrxiv, PLOS, and other open-access repositories are fetched automatically.
 
+bioRxiv and medRxiv sometimes ask whether you are human before they hand over a PDF. ForeverLM first looks for another free copy, such as the published version in PubMed Central. If there is none, the paper waits under "Papers that need attention" with **Get PDF** on its row: it opens the preprint in Browser, you answer the site's check there, and the PDF is saved to the paper. A preprint is never marked paywalled for this.
+
 ### PubMed Central (PMC)
 
 If a paper is in PMC (even if the publisher's version is paywalled), ForeverLM detects this and fetches the PMC version automatically.
@@ -2997,7 +2999,7 @@ Signing in matters once, in ForeverLM's reader: your browser's login does not ca
 
 Some publishers go further and hand the PDF only to a browser: nature.com, for one, answers any other client with a JavaScript check, whatever cookies it carries. When ForeverLM's own download comes back with a page instead of the file and you have opened that publisher in the reader, the app asks again through the reader's own browser session, in the background, exactly as if you had clicked Download PDF there. The same checks apply as for any downloaded file: it has to be a PDF, a supplementary file such as a Reporting Summary is never taken for the paper, and a paper that already has its PDF is left alone. This is how a paper your subscription covers comes down on its own once you have signed in to the publisher in the reader, and how **Recheck all** on paywalled papers, in the Papers tab or over MCP, recovers it later. A publisher you have never opened in the reader is not tried this way, because there is no session to use.
 
-When an AI assistant runs the bulk PDF download over MCP, papers that fail in a paywall-shaped way (access denied, login or payment required, an HTML page served instead of a PDF, or no open-access copy found anywhere) are automatically marked as paywalled so they stop being retried. Attaching a PDF clears the marker, and the assistant can also clear it with `set_source_paywall_status`.
+When an AI assistant runs the bulk PDF download over MCP, papers that fail in a paywall-shaped way (access denied, login or payment required, an HTML page served instead of a PDF, or no open-access copy found anywhere) are automatically marked as paywalled so they stop being retried. Preprints are the exception: they are free, so they keep asking for their PDF. Attaching a PDF clears the marker, and the assistant can also clear it with `set_source_paywall_status`.
 
 The same applies when an AI assistant imports a single paper by URL or DOI (`import_paper_from_url`): if the publisher blocks the PDF, the paper is still added, marked paywalled, with the title, authors, venue, year, and DOI the landing page and Crossref provide. It appears in the Papers tab with the paywall recovery options, ready for you to attach the PDF, and a later paywall recheck can pick up a free copy. Only transient failures, such as a network error or a 404, leave nothing behind.
 
@@ -6969,8 +6971,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Drop a slide on another slide to nest it on the Canvas.** A box opens under the slide with the dropped one in it, or the slide joins the box that is there, at the place you choose. Slides in a box nest the same way, to any depth, a slide carries its box when you move it, and PowerPoint export puts a box's slides right after their slide.
-- **Group cards under a name from the right-click menu.** Select them, choose **Group and Name…** (or press ⌘G) and type the heading. The frame no longer runs over the card beside it.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
 - **Change and make concept cards on the iPhone.** Under an open card, say or type what should change and the card is redrawn in place: "make the arrow thicker", "this label should say triplet". Circle the part you mean first, from the lasso, if it is not the whole card. It is drawn on your chat model while you carry on, the rest of the card stays as it was, and **Undo** in the note that follows puts the card back. **New Concept Card** (the **+** in Concepts and on Home's Concepts tab, and in a source's **⋯** menu in the Reader) draws a card from what you say it should show, about the source you are reading or have Concepts narrowed to, and files it under Concepts.
@@ -7006,6 +7006,17 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.5.0 (build 386) — 2026-12-27
+
+**Highlights:**
+- **bioRxiv and medRxiv papers find their free copies,** and are no longer called paywalled.
+- **Drop a slide on another slide to nest it on the Canvas,** to any depth.
+- **Group cards under a name from the right-click menu,** or with ⌘G.
+
+- **bioRxiv and medRxiv papers find their free copies, and are no longer called paywalled.** A preprint saved from its page was looked up with its version ("v1") in the DOI, which no index knows, so it got no authors and its open copy in PubMed Central was missed. It is now looked up by its real DOI. A preprint saved from medRxiv's page with the PDF in it ("Full Text + PDF") also finds its PDF. When bioRxiv or medRxiv asks whether you are human, the paper's row under Papers that need attention offers **Get PDF** in place of Mark as Paywalled: answer the check once in Browser and the PDF is saved.
+- **Drop a slide on another slide to nest it on the Canvas.** A box opens under the slide with the dropped one in it, or the slide joins the box that is there, at the place you choose. Slides in a box nest the same way, to any depth, a slide carries its box when you move it, and PowerPoint export puts a box's slides right after their slide.
+- **Group cards under a name from the right-click menu.** Select them, choose **Group and Name…** (or press ⌘G) and type the heading. The frame no longer runs over the card beside it.
 
 ## 1.4.6 (build 385) — 2026-12-27
 

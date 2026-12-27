@@ -972,7 +972,8 @@ extension MCPDataStore {
     /// Save a paper whose PDF the publisher blocks as the paywalled row Studio
     /// would have kept: the paper itself, with whatever bibliography the landing
     /// page and the scholarly APIs gave, marked paywalled with the same state
-    /// `set_source_paywall_status` writes. No PDF and no text are stored, so the
+    /// `set_source_paywall_status` writes. A preprint is free, so its row is kept
+    /// unmarked and asks for its PDF. No PDF and no text are stored, so the
     /// row is exactly what `attach_pdf_to_paper`, a PDF dropped into the Papers
     /// folder, and `recheck_paywalled_papers` all know how to finish.
     ///
@@ -1026,10 +1027,13 @@ extension MCPDataStore {
         article.connectorLabel = connectorLabel
         article.domain = URL(string: sourceURL)?.host ?? "Paper"
         article.doi = doi.map(Self.normalizeDOI)
-        // Mirrors setSourcePaywallStatus(isPaywalled: true) for a paper.
-        article.state = .error
-        article.statusFlag = .paywall
-        article.isPaywalled = true
+        let isFree = PaperService.isFreeToRead(url: sourceURL)
+        if !isFree {
+            // Mirrors setSourcePaywallStatus(isPaywalled: true) for a paper.
+            article.state = .error
+            article.statusFlag = .paywall
+            article.isPaywalled = true
+        }
         try store.saveSource(article)
 
         let metadataSummary = [
@@ -1038,6 +1042,10 @@ extension MCPDataStore {
             article.publishedYear.map { "year: \($0)" },
             article.doi.map { "doi: \($0)" },
         ].compactMap { $0 }.joined(separator: ", ")
+        if isFree {
+            return "Added paper '\(article.title)' (id: \(article.id)), but its PDF did not download: \(evidence). "
+                + "Its bibliography is saved (\(metadataSummary)). \(Self.freePreprintAdvice)"
+        }
         return "Added paper '\(article.title)' (id: \(article.id)) and marked it paywalled: \(evidence). "
             + "Its bibliography is saved (\(metadataSummary)) but no PDF or full text yet. "
             + "To finish it: call attach_pdf_to_paper with a local PDF path (or a PDF URL you can reach), "

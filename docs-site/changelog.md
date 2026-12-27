@@ -7,8 +7,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 ## Unreleased
 
 - **Papers leave Processing much sooner.** A paper Claude adds is done as soon as its title, authors, venue and year are read; before, it said "Looking up paper metadata…" until its whole text had been cleaned too, and only three papers went at a time. The cleanup now runs in the background, as it already did for papers you add yourself. Reading those details is quicker as well: when the background model has not answered after 15 seconds, its backup model is asked, and papers waiting for their details are read three at a time instead of one by one. A paper whose text is already waiting for cleanup no longer goes back to "Waiting to extract metadata…".
-- **Drop a slide on another slide to nest it on the Canvas.** A box opens under the slide with the dropped one in it, or the slide joins the box that is there, at the place you choose. Slides in a box nest the same way, to any depth, a slide carries its box when you move it, and PowerPoint export puts a box's slides right after their slide.
-- **Group cards under a name from the right-click menu.** Select them, choose **Group and Name…** (or press ⌘G) and type the heading. The frame no longer runs over the card beside it.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
 - **Change and make concept cards on the iPhone.** Under an open card, say or type what should change and the card is redrawn in place: "make the arrow thicker", "this label should say triplet". Circle the part you mean first, from the lasso, if it is not the whole card. It is drawn on your chat model while you carry on, the rest of the card stays as it was, and **Undo** in the note that follows puts the card back. **New Concept Card** (the **+** in Concepts and on Home's Concepts tab, and in a source's **⋯** menu in the Reader) draws a card from what you say it should show, about the source you are reading or have Concepts narrowed to, and files it under Concepts.
@@ -44,6 +42,17 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.5.0 (build 386) — 2026-12-27
+
+**Highlights:**
+- **bioRxiv and medRxiv papers find their free copies,** and are no longer called paywalled.
+- **Drop a slide on another slide to nest it on the Canvas,** to any depth.
+- **Group cards under a name from the right-click menu,** or with ⌘G.
+
+- **bioRxiv and medRxiv papers find their free copies, and are no longer called paywalled.** A preprint saved from its page was looked up with its version ("v1") in the DOI, which no index knows, so it got no authors and its open copy in PubMed Central was missed. It is now looked up by its real DOI. A preprint saved from medRxiv's page with the PDF in it ("Full Text + PDF") also finds its PDF. When bioRxiv or medRxiv asks whether you are human, the paper's row under Papers that need attention offers **Get PDF** in place of Mark as Paywalled: answer the check once in Browser and the PDF is saved.
+- **Drop a slide on another slide to nest it on the Canvas.** A box opens under the slide with the dropped one in it, or the slide joins the box that is there, at the place you choose. Slides in a box nest the same way, to any depth, a slide carries its box when you move it, and PowerPoint export puts a box's slides right after their slide.
+- **Group cards under a name from the right-click menu.** Select them, choose **Group and Name…** (or press ⌘G) and type the heading. The frame no longer runs over the card beside it.
 
 ## 1.4.6 (build 385) — 2026-12-27
 
