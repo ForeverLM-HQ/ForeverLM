@@ -30,6 +30,15 @@ extension Prefs {
         static let zoomLocalRecordingIgnoredFolders = DeviceKey<[String]?>("studio.zoomLocalRecordingIgnoredFolders", reason: "folders on this Mac's disk")
         /// Folder path to the automatic conversions made, pruned of folders that are gone.
         static let zoomLocalRecordingAutoConversions = DeviceKey<[String: Any]?>("studio.zoomLocalRecordingAutoConversions", coding: .dictionary, reason: "which of this Mac's recordings it has already converted")
+        /// Whether a Zoom recording moves to the Trash once its whole transcript
+        /// is in the library. Off until the learner asks: the files are theirs.
+        static let zoomLocalRecordingCleanUp = DeviceKey<Bool>("studio.zoomLocalRecordingCleanUp", default: false, reason: "what happens to files on this Mac's disk")
+        /// Names of the recording folders already moved to the Trash. One the
+        /// learner puts back is theirs to keep, and is not moved again.
+        static let zoomLocalRecordingCleanedUp = DeviceKey<[String]?>("studio.zoomLocalRecordingCleanedUp", reason: "folders on this Mac's disk")
+        /// Recording folder name to the words in a transcript ForeverLM made of
+        /// it that was checked, part by part, against the speech in it.
+        static let zoomLocalRecordingCompleteTranscripts = DeviceKey<[String: Any]?>("studio.zoomLocalRecordingCompleteTranscripts", coding: .dictionary, reason: "folders on this Mac's disk")
         static let retiredZoomLocalRecordingConversionRequests = DeviceKey<Any?>.unread("studio.zoomLocalRecordingConversionRequests", reason: "the retired per-launch request counter, cleared on the next pass")
 
         static let all: [AnyPreferenceKey] = [
@@ -40,6 +49,9 @@ extension Prefs {
             zoomLocalTranscriptFolder.erased,
             zoomLocalRecordingIgnoredFolders.erased,
             zoomLocalRecordingAutoConversions.erased,
+            zoomLocalRecordingCleanUp.erased,
+            zoomLocalRecordingCleanedUp.erased,
+            zoomLocalRecordingCompleteTranscripts.erased,
             retiredZoomLocalRecordingConversionRequests.erased,
         ]
     }

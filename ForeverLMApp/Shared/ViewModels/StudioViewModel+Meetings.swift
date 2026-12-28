@@ -921,7 +921,8 @@ extension StudioViewModel {
         if await meetingHasTranscript(article) { return false }
 
         let mediaURL = try await meetingRecordingURL(for: sourceID)
-        let transcript = try await MeetingTranscriptionService.shared.transcribe(localMediaURL: mediaURL)
+        let transcribed = try await MeetingTranscriptionService.shared.transcribeCheckingCoverage(localMediaURL: mediaURL)
+        let transcript = transcribed.text
         // The source may have received fresher notes while transcription ran.
         // Merge into that current value, never the stale snapshot above.
         if let current = articles.first(where: { $0.id == sourceID }) { article = current }
@@ -963,6 +964,7 @@ extension StudioViewModel {
             sortIndex: MeetingArtifactKind.transcript.sortRank
         )
         try await storage.saveMeetingArtifact(transcriptArtifact)
+        Self.noteZoomLocalRecordingTranscribed(transcribed, mediaPath: mediaURL.path)
         let storedArtifacts = (await loggedRead("meeting artifacts") { try await storage.loadMeetingArtifacts(sourceID: sourceID) }) ?? []
         let existingArtifacts = meetingArtifactsBySourceId[sourceID] ?? storedArtifacts
         var merged = existingArtifacts.filter { $0.id != transcriptArtifact.id }
