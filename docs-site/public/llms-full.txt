@@ -1539,7 +1539,9 @@ changes.
 A canvas can be shared on its own, with no team. Open its **⋯** menu, choose
 **Share…**, and invite people by email or copy a link; you decide whether they
 may edit or only look. They get the canvas in their own library, under
-Canvases, and need ForeverLM for Mac and an Apple Account.
+Canvases, and it opens as soon as they accept. They need an Apple Account and
+ForeverLM for Mac 1.7.8 or later: an older version accepts the invitation but
+shows nothing until it is updated, and then the canvas is there.
 
 - **Everyone edits the same canvas at once.** You see each other's pointers and
   cards move as they happen, and the initials of whoever has it open are at the
@@ -7043,6 +7045,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **An invitation opens what it is for.** Accepting an invitation to a canvas now opens the canvas. An invitation followed while ForeverLM was closed is no longer lost.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
 - **Change and make concept cards on the iPhone.** Under an open card, say or type what should change and the card is redrawn in place: "make the arrow thicker", "this label should say triplet". Circle the part you mean first, from the lasso, if it is not the whole card. It is drawn on your chat model while you carry on, the rest of the card stays as it was, and **Undo** in the note that follows puts the card back. **New Concept Card** (the **+** in Concepts and on Home's Concepts tab, and in a source's **⋯** menu in the Reader) draws a card from what you say it should show, about the source you are reading or have Concepts narrowed to, and files it under Concepts.

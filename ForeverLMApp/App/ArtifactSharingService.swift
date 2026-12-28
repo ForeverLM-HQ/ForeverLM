@@ -285,20 +285,29 @@ final class ForeverLMApplicationDelegate: NSObject, NSApplicationDelegate {
         // A space of the library container goes to the coordinator's ShareService (§9.7). An invitation
         // to any other container (a team or Doc shared from the old Apple team's container) is not one
         // this build can open.
-        guard let coordinator = SyncCoordinator.current,
-              metadata.containerIdentifier == coordinator.container.containerIdentifier,
-              let url = metadata.share.url else {
-            Logger(subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM", category: "ArtifactSharing")
-                .error("An invitation for another iCloud container was not opened: \(metadata.containerIdentifier, privacy: .public)")
-            return
-        }
         Task {
+            // A link opened with the app closed launches it and arrives before sync has started.
+            for _ in 0..<120 where SyncCoordinator.current == nil { try? await Task.sleep(for: .milliseconds(500)) }
+            guard let coordinator = SyncCoordinator.current,
+                  metadata.containerIdentifier == coordinator.container.containerIdentifier,
+                  let url = metadata.share.url else {
+                Logger(subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM", category: "ArtifactSharing")
+                    .error("An invitation was not opened, for another iCloud container or with sync not running: \(metadata.containerIdentifier, privacy: .public)")
+                return
+            }
             do {
                 let spaces = SpaceService(coordinator: coordinator)
-                try await coordinator.acceptShare(CloudShareInvitation(url: url, systemMetadata: metadata)) { _ in
+                let zone = try await coordinator.acceptShare(CloudShareInvitation(url: url, systemMetadata: metadata)) { _ in
                     try await spaces.adoptJoinedTeams()
                 }
                 try await spaces.mirrorTeams()
+                // A canvas opens once it is here, as the person who followed its link expects.
+                if let space = try await spaces.list().first(where: { $0.zone.zoneKey == zone.zoneKey }), space.kind == SharedCanvases.spaceKind {
+                    let canvasID = space.isOwned ? space.primaryID : SharedCanvases.memberCanvasID(spaceID: space.spaceID)
+                    await MainActor.run {
+                        NotificationCenter.default.post(name: SharedCanvases.didAcceptInvitation, object: canvasID)
+                    }
+                }
             } catch {
                 await MainActor.run { AppModal.show(NSAlert(error: error)) }
             }

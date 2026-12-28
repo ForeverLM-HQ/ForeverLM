@@ -55,7 +55,9 @@ changes.
 A canvas can be shared on its own, with no team. Open its **⋯** menu, choose
 **Share…**, and invite people by email or copy a link; you decide whether they
 may edit or only look. They get the canvas in their own library, under
-Canvases, and need ForeverLM for Mac and an Apple Account.
+Canvases, and it opens as soon as they accept. They need an Apple Account and
+ForeverLM for Mac 1.7.8 or later: an older version accepts the invitation but
+shows nothing until it is updated, and then the canvas is there.
 
 - **Everyone edits the same canvas at once.** You see each other's pointers and
   cards move as they happen, and the initials of whoever has it open are at the

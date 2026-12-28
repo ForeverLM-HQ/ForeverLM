@@ -117,6 +117,8 @@ struct SharedCanvasPerson: Decodable, Identifiable, Equatable, Sendable {
 /// Cards and pictures have no rows: they are read from the replica and written as patches.
 enum SharedCanvases {
     static let spaceKind = "canvas"
+    /// An invitation to a canvas was accepted here; the object is the canvas's id in this library.
+    static let didAcceptInvitation = Notification.Name("foreverlm.sharedCanvas.didAcceptInvitation")
     static let layoutWireKey = "canvas.layout"
     static let cardPrefix = "canvas.card."
     static let picturePrefix = "canvas.picture."
