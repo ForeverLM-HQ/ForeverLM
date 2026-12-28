@@ -77,6 +77,63 @@ struct ProfBriefingTests {
         #expect(!Prof.hasInteractiveBriefing(for: briefing.day, inAssistantMessages: [Prof.heading(for: briefing.day)]))
     }
 
+    @Test("An open briefing always lists the newest sources, first and once, and nothing else in it changes")
+    func newestStaysCurrent() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let day: TimeInterval = 86_400
+        var briefing = Prof.Briefing(day: now)
+        briefing.added = [.init(id: "old", title: "Old paper", note: "added yesterday")]
+        briefing.drafted = [.init(id: "old", title: "Old paper", note: "2 cards")]
+        briefing.cardsToday = 4
+        let posted = Prof.message(briefing)
+        let items = ProfNewest.newest((0..<12).map {
+            .init(id: "s\($0)", title: "Paper \($0)", dateAdded: now.addingTimeInterval(-Double($0) * day))
+        })
+        #expect(items.map(\.id) == (0..<8).map { "s\($0)" })
+
+        let updated = try #require(ProfNewest.refreshing(posted, with: items, now: now))
+        let parts = updated.components(separatedBy: "\n\n")
+        #expect(parts[0] == posted.components(separatedBy: "\n\n")[0])
+        #expect(parts[1].hasPrefix(ProfNewest.heading + "\n- [Paper 0](foreverlm://source/s0) — added today · [Explain]"))
+        #expect(parts[2...].elementsEqual(posted.components(separatedBy: "\n\n")[2...]))
+        #expect(ProfNewest.refreshing(updated, with: items, now: now) == updated)
+        #expect(Prof.hasInteractiveBriefing(for: now, inAssistantMessages: [updated]))
+
+        // This morning's page, posted by the build before this one.
+        let earlier = posted.replacingOccurrences(of: ProfNewest.heading, with: "### New in your library this week")
+        #expect(ProfNewest.refreshing(earlier, with: items, now: now) == updated)
+        // A library that has not loaded empties nothing; a reply is no briefing.
+        #expect(ProfNewest.refreshing(posted, with: [], now: now) == posted)
+        #expect(ProfNewest.refreshing("What did you learn?", with: items, now: now) == nil)
+    }
+
+    @Test("A book is one arrival, dated by its newest chapter and opening at its first")
+    func newestBook() {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let book = ProfNewest.book(title: "Cells", chapters: [
+            .init(id: "two", order: 2, dateAdded: at), .init(id: "one", order: 1, dateAdded: at.addingTimeInterval(-60))
+        ])
+        #expect(book == .init(id: "one", title: "Cells", dateAdded: at))
+        #expect(ProfNewest.book(title: "Empty", chapters: []) == nil)
+    }
+
+    @Test("Only today's open page follows the library")
+    @MainActor
+    func openPageFollowsLibrary() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ProfBriefingTests-" + UUID().uuidString)
+        let now = Date()
+        let items = [ProfNewest.Item(id: "new", title: "New paper", dateAdded: now)]
+        for (offset, follows) in [(0.0, true), (-86_400.0, false)] {
+            let day = now.addingTimeInterval(offset)
+            let manager = ReviewSessionManager(storage: StorageService(storeRoot: root))
+            var briefing = Prof.Briefing(day: day)
+            briefing.cardsToday = 1
+            await manager.startProf(briefing: briefing)
+            manager.showNewestInProf(items, now: now)
+            #expect(manager.chatMessages.contains { $0.content.contains("foreverlm://source/new") } == follows)
+        }
+    }
+
     @Test("Source actions round-trip punctuation without changing the saved ID")
     func actionIdentity() throws {
         for id in ["paper-a", "a/b?c#d%", "cell space", "細胞"] {
