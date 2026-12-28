@@ -349,19 +349,19 @@ struct KnowledgeMapBranchMoveTests {
     func slideIntoABox() throws {
         var layout = KnowledgeMapLayout()
         layout.place("figure:s/a", x: 900, y: 60, at: 1)
-        layout.setRegion("full", .init(name: "Deeper: Why age?", x: 0, y: 465, w: 720, h: 276, color: "#1D9E75", at: 1, collapsed: true))
-        layout.setRegion("left", .init(name: "Deeper", x: 850, y: 0, w: 400, h: 276, color: "#1D9E75", at: 1))
+        layout.setRegion("full", .init(name: "", x: 0, y: 465, w: 720, h: 276, color: "#888780", at: 1, collapsed: true))
+        layout.setRegion("left", .init(name: "", x: 850, y: 0, w: 400, h: 276, color: "#888780", at: 1))
         let move = try #require(KnowledgeMapBranchMove(message: [
             "edges": [[String: Any]](), "removed": [String](),
             "items": [["ref": "figure:s/a", "x": 50, "y": 525, "w": 295, "h": 166]],
-            "regions": [["id": "new", "x": 0, "y": 900, "w": 720, "h": 276, "name": "Deeper: How?", "color": "#1D9E75"]],
+            "regions": [["id": "new", "x": 0, "y": 900, "w": 720, "h": 276, "name": "", "color": "#888780", "slide": "figure:s/how"]],
             "opened": ["full"], "removedRegions": ["left"],
         ]))
         #expect(move.apply(to: &layout, at: 2))
         #expect(layout.placements["figure:s/a"]?.w == 295 && layout.placements["figure:s/a"]?.h == 166)
         #expect(layout.regions["full"]?.isCollapsed == false)
         #expect(layout.regions["left"] == nil)
-        #expect(layout.regions["new"]?.name == "Deeper: How?" && layout.regions["new"]?.isTree == false)
+        #expect(layout.regions["new"]?.slide == "figure:s/how" && layout.regions["new"]?.isTree == false)
     }
 
     @Test("A branch let go outside becomes a mind map of its own, and one Undo takes it all back")
@@ -1998,6 +1998,34 @@ struct KnowledgeMapMCPParityTests {
             #expect(refusal { try Store.changeCanvasArrow(["edge_id": "nope", "label": "x"], map: map, deleting: false) } != nil)
             let gone = try Store.changeCanvasArrow(["from": "idea:x", "to": "region:r"], map: map, deleting: true)
             #expect(gone["deleted"] as? String == edgeID && map.layout.edges[edgeID] == nil)
+        }
+    }
+
+    @Test("Slides go under a slide with no name or color of their own, and an old titled box is cleaned by the next write")
+    func slidesUnderASlide() async throws {
+        try await withMap { map in
+            let figures = ["a", "b", "c"].map {
+                KnowledgeMapFigureCard(artifactID: "S", siteID: "s", siteTitle: "S", revision: 1, page: "\($0).html", figureID: "why", question: $0, recalls: false)
+            }
+            let refs = figures.map(\.ref)
+            map.rebuildContent(articles: [], ideas: [], notebooks: [], chats: [], artifacts: [], firstHighlights: [:], figures: figures)
+            map.updateLayout { row, at in
+                row = KnowledgeMapLayout()
+                row.setPlacement(refs[0], .init(x: 0, y: 0, at: at, w: 720))
+                row.setPlacement(refs[2], .init(x: 50, y: 525, at: at, w: 295))
+                row.setRegion("old", .init(name: "Deeper: a", x: 0, y: 465, w: 720, h: 276, color: "#D4537E", at: at))
+            }
+            #expect(map.layout.regions["old"]?.slide == refs[0] && map.layout.regions["old"]?.name == "")
+            let none: Store.NotebookLookup = { _ in nil }
+            #expect(refusal { try Store.createCanvasRegion(["under": refs[0], "item_ids": [refs[1]], "name": "More"], map: map, notebook: none) }?.contains("no name or color") == true)
+            #expect(refusal { try Store.updateCanvasRegion(["region": "old", "color": "#D4537E"], map: map, notebook: none) }?.contains("no name, color") == true)
+            #expect(refusal { try Store.createCanvasRegion(["under": refs[2], "item_ids": [refs[0]]], map: map, notebook: none) }?.contains("cannot go under it") == true)
+            let made = try Store.createCanvasRegion(["under": refs[0], "item_ids": [refs[1]]], map: map, notebook: none)
+            let region = made["region"] as? [String: Any]
+            #expect(region?["under"] as? String == refs[0] && region?["name"] == nil && region?["color"] == nil)
+            #expect(map.layout.regions.count == 1 && map.layout.placements[refs[1]]?.w == 295)
+            map.undo()
+            #expect(map.layout.placements[refs[1]] == nil && map.layout.regions["old"]?.slide == refs[0])
         }
     }
 

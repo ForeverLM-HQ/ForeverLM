@@ -279,8 +279,7 @@ extension MCPDataStore {
     @MainActor
     static func endEntry(_ ref: String, in map: KnowledgeMapModel) -> [String: Any] {
         guard let id = KnowledgeMap.regionID(fromRef: ref) else { return card(ref, in: map) }
-        let name = map.layout.regions[id]?.name ?? ""
-        return ["item_id": ref, "kind": "region", "region_id": id, "title": name.isEmpty ? "Untitled region" : name]
+        return ["item_id": ref, "kind": "region", "region_id": id, "title": map.layout.regionTitle(id, title: map.title(of:))]
     }
 
     /// An arrow with its ends and its look; a part it has by default is left out.
@@ -451,8 +450,7 @@ extension MCPDataStore {
     @MainActor
     static func endName(_ ref: String, in map: KnowledgeMapModel) -> String {
         guard let id = KnowledgeMap.regionID(fromRef: ref) else { return "“\(map.title(of: ref))”" }
-        let name = map.layout.regions[id]?.name ?? ""
-        return "the region \(name.isEmpty ? id : name)"
+        return "the region \(map.layout.regionTitle(id, title: map.title(of:)))"
     }
 
 
@@ -461,10 +459,16 @@ extension MCPDataStore {
         guard let region = map.layout.regions[id] else { return ["region_id": id, "deleted": true] }
         var entry: [String: Any] = [
             "region_id": id,
-            "name": map.notebook(ofRegion: id)?.title ?? (region.name.isEmpty ? "Untitled region" : region.name),
+            "name": map.notebook(ofRegion: id)?.title ?? map.layout.regionTitle(id, title: map.title(of:)),
             "rect": ["x": region.x, "y": region.y, "w": region.w, "h": region.h],
             "color": region.color,
         ]
+        // The smaller slides under a slide have no name or color of their own.
+        if let slide = region.slide {
+            entry["name"] = nil
+            entry["color"] = nil
+            entry["under"] = slide
+        }
         if region.isCollapsed { entry["collapsed"] = true }
         if region.isLocked { entry["locked"] = true }
         if region.isTree { entry["layout"] = KnowledgeMapLayout.treeLayout }
@@ -602,6 +606,9 @@ extension MCPDataStore {
 
     @MainActor
     static func createCanvasRegion(_ arguments: [String: Any], map: KnowledgeMapModel, notebook lookup: NotebookLookup) throws -> [String: Any] {
+        if let raw = (arguments["under"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
+            return try putCanvasSlides(arguments, map: map)
+        }
         var notebook: (id: String, title: String)?
         if let raw = (arguments["notebook_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty {
             guard let found = lookup(raw) else {
@@ -636,6 +643,40 @@ extension MCPDataStore {
         return result
     }
 
+    /// canvas_region's create with `under`: slides set down small under a slide.
+    @MainActor
+    static func putCanvasSlides(_ arguments: [String: Any], map: KnowledgeMapModel) throws -> [String: Any] {
+        let slide = try cardRef(arguments["under"], named: "under", in: map)
+        guard map.isSlideCard(slide), map.layout.placements[slide] != nil else {
+            throw MCPError.invalidInput("under is a slide on the Canvas; \(map.title(of: slide)) is not one. Place it first (place_on_canvas), or draw a named region for other cards.")
+        }
+        guard ["name", "color", "notebook_id"].allSatisfy({ ((arguments[$0] as? String) ?? "").isEmpty }) else {
+            throw MCPError.invalidInput("The slides under a slide have no name or color of their own: leave out name, color and notebook_id.")
+        }
+        let (refs, unknown) = cardRefs(arguments["item_ids"] as? [String] ?? [], in: map)
+        guard !refs.isEmpty else { throw MCPError.invalidInput("item_ids names the slides to put under \(map.title(of: slide)).") }
+        guard refs.allSatisfy({ $0 != slide && map.isSlideCard($0) }) else {
+            throw MCPError.invalidInput("Only other slides go under a slide. For notes and papers, draw a named region.")
+        }
+        // A slide does not go under one that is under it.
+        var above: String? = slide
+        var seen: Set<String> = []
+        while let ref = above, seen.insert(ref).inserted {
+            guard !refs.contains(ref) else { throw MCPError.invalidInput("\(map.title(of: ref)) is over \(map.title(of: slide)) already, so it cannot go under it.") }
+            above = map.regionID(containing: ref).flatMap { map.layout.regions[$0]?.slide }
+        }
+        let held = (refs + [slide]).filter { map.layout.placements[$0] != nil && map.lockedRegionID(holding: $0) != nil }
+        guard held.isEmpty else { throw lockedRefusal(held, in: map) }
+        guard map.layout.regions.values.first(where: { $0.slide == slide })?.isLocked != true else {
+            throw MCPError.invalidInput("The slides under \(map.title(of: slide)) are locked; unlock their region first (canvas_region (action update) with locked false).")
+        }
+        guard let id = map.putSlides(refs, under: slide) else { throw MCPError.invalidInput("The slides could not be set down.") }
+        map.send(.mark(refs: refs))
+        var result: [String: Any] = ["created": true, "region": regionEntry(id, in: map), "placed": refs.map { card($0, in: map) }]
+        if !unknown.isEmpty { result["not_in_library"] = Array(unknown.prefix(50)) }
+        return result
+    }
+
     @MainActor
     static func updateCanvasRegion(_ arguments: [String: Any], map: KnowledgeMapModel, notebook lookup: NotebookLookup) throws -> [String: Any] {
         let id = try regionID(arguments["region"], in: map)
@@ -647,6 +688,9 @@ extension MCPDataStore {
         let color = try regionColor(arguments["color"])
         let number = { (key: String) in canvasNumber(arguments[key]) }
         guard let region = map.layout.regions[id] else { throw MCPError.notFound("No region on the canvas is \(id).") }
+        if let slide = region.slide, ["name", "color", "layout", "notebook_id"].contains(where: { arguments[$0] != nil }) {
+            throw MCPError.invalidInput("These are the slides under \(map.title(of: slide)): they have no name, color, layout or notebook of their own.")
+        }
         let origin: KnowledgeMapArranging.Spot? = number("x") == nil && number("y") == nil
             ? nil : .init(x: number("x") ?? region.x, y: number("y") ?? region.y)
         let size: (w: Double, h: Double)? = number("w") == nil && number("h") == nil

@@ -478,7 +478,8 @@ it last, or in the box to put it where the bar shows. Hold it over a slide whose
 box is folded and the box opens. Slides in a box nest the same way, as deep as
 you like. A slide carries its box when you drag it, what stands below moves down
 to make room, and a slide dragged out onto the canvas is full size again. One
-thin line joins the small slides to their slide. Press **V** for Select and click
+thin line joins the small slides to their slide; they have no title or color of
+their own, whoever put them there. Press **V** for Select and click
 the bottom edge of the parent slide to fold the small slides away. Click the
 same edge or the stack under it to open them again.
 

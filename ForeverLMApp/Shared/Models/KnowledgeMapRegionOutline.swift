@@ -17,7 +17,8 @@ extension KnowledgeMapLayout {
 
     /// Every region in reading order, a region before the ones inside it:
     /// left to right inside rows one card tall, top to bottom, each level on
-    /// its own, so the same plane always lists the same way.
+    /// its own, so the same plane always lists the same way. The rows under a
+    /// slide are not listed: they have no name, and their slide is on the plane.
     func regionOutline() -> [RegionOutlineRow] {
         func ordered(_ ids: [String]) -> [String] {
             func key(_ id: String) -> (Int, Double, String) {
@@ -30,8 +31,9 @@ extension KnowledgeMapLayout {
         var seen: Set<String> = []
         func visit(_ id: String, depth: Int) {
             guard seen.insert(id).inserted else { return }
-            rows.append(RegionOutlineRow(id: id, depth: depth))
-            for child in ordered(nestedRegionIDs(in: id)) { visit(child, depth: depth + 1) }
+            let isListed = regions[id]?.slide == nil
+            if isListed { rows.append(RegionOutlineRow(id: id, depth: depth)) }
+            for child in ordered(nestedRegionIDs(in: id)) { visit(child, depth: isListed ? depth + 1 : depth) }
         }
         for id in ordered(regions.keys.filter { parentRegionID(of: $0) == nil }) { visit(id, depth: 0) }
         return rows

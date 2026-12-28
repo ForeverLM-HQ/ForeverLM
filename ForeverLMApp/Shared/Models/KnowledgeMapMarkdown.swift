@@ -308,14 +308,13 @@ enum KnowledgeMapMarkdown {
         looseEntries.forEach { noteOrder($0.ref) }
 
         func visit(_ id: String, depth: Int) {
-            guard shown.contains(id), let region = layout.regions[id] else { return }
+            guard shown.contains(id), layout.regions[id] != nil else { return }
             noteOrder("region:\(id)")
             let written = entries(cardsByRegion[id] ?? [])
             written.forEach { noteOrder($0.ref) }
-            let name = region.name.trimmingCharacters(in: .whitespacesAndNewlines)
             sections.append(.init(
                 level: min(2 + depth, 6),
-                name: name.isEmpty ? "Untitled region" : singleLine(name),
+                name: singleLine(layout.regionTitle(id) { nodes[$0]?.title ?? "a slide" }),
                 entries: written.map(\.entry)
             ))
             let children = layout.regions.keys.filter { parents[$0] == id }
@@ -332,9 +331,8 @@ enum KnowledgeMapMarkdown {
         func title(of end: String) -> String? {
             if end.hasPrefix("region:") {
                 let id = String(end.dropFirst("region:".count))
-                guard shown.contains(id), let region = layout.regions[id] else { return nil }
-                let name = region.name.trimmingCharacters(in: .whitespacesAndNewlines)
-                return name.isEmpty ? "Untitled region" : singleLine(name)
+                guard shown.contains(id), layout.regions[id] != nil else { return nil }
+                return singleLine(layout.regionTitle(id) { nodes[$0]?.title ?? "a slide" })
             }
             guard let node = nodes[end], included.contains(end) else { return nil }
             return singleLine(node.title)
