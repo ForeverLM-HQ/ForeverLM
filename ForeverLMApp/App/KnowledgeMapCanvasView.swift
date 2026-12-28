@@ -345,84 +345,84 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         /// Each placed figure of a site, photographed from its page
         /// (`KnowledgeMapFigurePictures`, which keeps the photographs on disk),
         /// sent whole, and its shape told to the model so the card is drawn
-        /// as tall as its figure. Sent again when its page changes (the cache
-        /// key carries the page's version), as soon as that page is
-        /// photographed; until then the card keeps the picture it had. By
-        /// ref, the key last sent: a change taken back is sent again too.
+        /// as tall as its figure. The live page can open immediately. Only
+        /// its own version's photograph may follow it. Track the last key
+        /// requested per ref so undo also requests a fresh picture.
         private var sentFigures: [String: String] = [:]
-        private var figureTask: Task<Void, Never>?
+        private var pagesToPhotograph: [[KnowledgeMapFigureCard]] = []
+        private var photographing = false
         /// How many pages are photographed at once, as many as cards' pages.
         private static let figurePagesAtOnce = 3
         /// How many kept pictures are sent at once.
         private static let figuresAtOnce = 8
 
         private func sendFigurePictures() {
-            let pending = model.layout.placements.keys
-                .filter { $0.hasPrefix("figure:") }
-                .compactMap { model.figureCards[$0] }
-                .filter { sentFigures[$0.ref] != KnowledgeMapFigurePictures.cacheKey($0) }
+            let placed = model.layout.placements.keys.compactMap { model.figureCards[$0] }
+            let refs = Set(placed.map(\.ref))
+            sentFigures = sentFigures.filter { refs.contains($0.key) }
+            let pending = placed.filter { !isCurrentFigure($0) }
                 .sorted { ($0.artifactID, $0.page, $0.figureID) < ($1.artifactID, $1.page, $1.figureID) }
             guard !pending.isEmpty else { return }
-            let unseen = pending.filter { sentFigures[$0.ref] == nil }
             for figure in pending { sentFigures[figure.ref] = KnowledgeMapFigurePictures.cacheKey(figure) }
-            let previous = figureTask
-            figureTask = Task { [weak self] in
-                // One round after another: each may load pages.
-                await previous?.value
-                // What is on disk goes first, so a canvas opened is whole at
-                // once and not held up by a page that must be photographed.
-                var aspects: [String: Double] = [:]
-                var ready: Set<String> = []
-                for start in stride(from: 0, to: unseen.count, by: Self.figuresAtOnce) {
+            Task { [weak self] in
+                // A save can overtake any yield, including the first disk
+                // lookup. Both cached and freshly taken pictures must match.
+                var wanted: [KnowledgeMapFigureCard] = []
+                for start in stride(from: 0, to: pending.count, by: Self.figuresAtOnce) {
                     guard let self, !Task.isCancelled else { return }
-                    let batch = Array(unseen[start..<min(start + Self.figuresAtOnce, unseen.count)])
-                    let sent = self.sendKeptFigures(batch)
-                    ready.formUnion(sent.ready)
-                    self.model.noteFigureAspects(sent.aspects)
-                    aspects.merge(sent.aspects) { _, new in new }
+                    var pictures: [String: NSImage] = [:]
+                    let batch = pending[start..<min(start + Self.figuresAtOnce, pending.count)]
+                    for figure in batch where self.isCurrentFigure(figure) {
+                        if let picture = KnowledgeMapFigurePictures.shared.readyPicture(for: figure) {
+                            pictures[figure.ref] = picture
+                        } else {
+                            wanted.append(figure)
+                        }
+                    }
+                    self.model.noteFigureAspects(self.push(pictures))
                     await Task.yield()
                 }
-                let pages = Dictionary(grouping: pending.filter { !ready.contains($0.ref) }) { "\($0.artifactID)|\($0.page)" }
-                    .sorted { $0.key < $1.key }.map(\.value)
-                for start in stride(from: 0, to: pages.count, by: Self.figurePagesAtOnce) {
-                    let round = pages[start..<min(start + Self.figurePagesAtOnce, pages.count)].map { group in
-                        Task { @MainActor [weak self] in await self?.sendFigures(group) ?? [:] }
+                self?.queuePhotographs(wanted)
+            }
+        }
+
+        // Put a new edit ahead of the remaining pages of a large deck.
+        // The current round can finish, but stale results cannot be sent.
+        private func queuePhotographs(_ figures: [KnowledgeMapFigureCard]) {
+            let current = figures.filter { isCurrentFigure($0) }
+            guard !current.isEmpty else { return }
+            let pages = Dictionary(grouping: current) { "\($0.artifactID)|\($0.page)" }
+            pagesToPhotograph.append(contentsOf: pages.sorted { $0.key > $1.key }.map(\.value))
+            guard !photographing else { return }
+            photographing = true
+            Task { [weak self] in
+                while let self {
+                    let count = min(Self.figurePagesAtOnce, self.pagesToPhotograph.count)
+                    guard count > 0 else {
+                        self.photographing = false
+                        return
                     }
-                    for page in round { aspects.merge(await page.value) { _, new in new } }
+                    let round = self.pagesToPhotograph.suffix(count).map { group in
+                        Task { @MainActor in await self.sendFigures(group) }
+                    }
+                    self.pagesToPhotograph.removeLast(count)
+                    for page in round { await page.value }
                 }
-                guard let self, !Task.isCancelled else { return }
-                self.model.noteFigureAspects(aspects)
             }
         }
 
-        /// Shows cards new to the page the picture kept of their figure, or the
-        /// one it had before while the one of it now is made. Returns their
-        /// shapes, and the ones whose picture is the one of it now.
-        private func sendKeptFigures(_ figures: [KnowledgeMapFigureCard]) -> (aspects: [String: Double], ready: Set<String>) {
-            var pictures: [String: NSImage] = [:]
-            var ready: Set<String> = []
-            for figure in figures {
-                if let picture = KnowledgeMapFigurePictures.shared.readyPicture(for: figure) {
-                    pictures[figure.ref] = picture
-                    ready.insert(figure.ref)
-                } else {
-                    pictures[figure.ref] = KnowledgeMapFigurePictures.shared.earlierPicture(for: figure)
-                }
-            }
-            return (push(pictures), ready)
+        private func isCurrentFigure(_ figure: KnowledgeMapFigureCard) -> Bool {
+            sentFigures[figure.ref] == KnowledgeMapFigurePictures.cacheKey(figure)
+                && model.figureCards[figure.ref]?.liveAddress == figure.liveAddress
         }
 
-        /// One page's figures, photographed if need be and sent. Returns
-        /// their shapes: 0 for one its page does not hold.
-        private func sendFigures(_ group: [KnowledgeMapFigureCard]) async -> [String: Double] {
-            // A later save has asked for a newer picture of the others.
-            func isCurrent(_ figure: KnowledgeMapFigureCard) -> Bool {
-                sentFigures[figure.ref] == KnowledgeMapFigurePictures.cacheKey(figure)
-            }
-            let wanted = group.filter { isCurrent($0) }
-            guard !wanted.isEmpty else { return [:] }
+        /// One page's figures, photographed if need be. Publish the sizes
+        /// in the same turn as the images, before another save can intervene.
+        private func sendFigures(_ group: [KnowledgeMapFigureCard]) async {
+            let wanted = group.filter { isCurrentFigure($0) }
+            guard !wanted.isEmpty else { return }
             let pictures = await KnowledgeMapFigurePictures.shared.pictures(for: wanted)
-            let current = wanted.filter { isCurrent($0) }
+            let current = wanted.filter { isCurrentFigure($0) }
             var aspects = push(pictures.filter { ref, _ in current.contains { $0.ref == ref } })
             for figure in current where pictures[figure.ref] == nil {
                 if KnowledgeMapFigurePictures.shared.isMissing(figure) {
@@ -433,7 +433,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                     sentFigures[figure.ref] = ""
                 }
             }
-            return aspects
+            model.noteFigureAspects(aspects)
         }
 
         private func push(_ pictures: [String: NSImage]) -> [String: Double] {
@@ -442,7 +442,12 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             // out as wide, so it reflows as photographed.
             call("setLiveWidths", json(pictures.mapValues { Double($0.size.width) }))
             let batch = pictures.compactMapValues { SourceArtwork.jpegDataURL(from: $0, quality: 0.9) }
-            if !batch.isEmpty { pushThumbnails(batch) }
+            if !batch.isEmpty {
+                let versions = batch.keys.reduce(into: [String: String]()) { result, ref in
+                    result[ref] = model.figureCards[ref]?.liveAddress
+                }
+                call("setThumbnails", json(batch), json(versions))
+            }
             return pictures.mapValues { KnowledgeMapFigurePictures.aspect(of: $0) ?? 0 }
         }
 
@@ -587,6 +592,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             switch type {
             case "ready":
                 isReady = true
+                sentFigures.removeAll()
                 pushedContent = -1
                 pushedLayout = -1
                 pushedLens = -1

@@ -463,7 +463,9 @@ extension MCPDataStoreTests {
         let names = Set(MCPToolRegistry.shared.tools.map(\.name))
         #expect(names.isSuperset(of: ["edit_site_file", "list_site_versions", "restore_site_version"]))
         #expect(MCPToolRegistry.storeGateMode(for: "list_site_versions") == .shared)
-        #expect(MCPToolRegistry.storeGateMode(for: "edit_site_file") == .shared)
+        for tool in ["save_site", "replace_site_text", "edit_site_file", "edit_card_story", "restore_site_version"] {
+            #expect(MCPToolRegistry.storeGateMode(for: tool) == .exclusive)
+        }
     }
 
     @Test("a story made of cards is checked when saved, read card by card, and changed all together or not at all")
