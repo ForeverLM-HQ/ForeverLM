@@ -7023,6 +7023,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.6.10 (build 397) — 2026-12-28
+
+**Highlights:**
+- **A canvas is whole the moment ForeverLM opens:** its cards and slides show at once as they last were, with no empty boxes.
+
+- **A canvas is whole the moment ForeverLM opens.** Its cards and slides show at once as they last were, while the library is read behind them. A canvas opened at a restart used to wait until something else had read your pages and sites, and could show empty boxes until then.
+
 ## 1.6.9 (build 396) — 2026-12-27
 
 **Highlights:**
