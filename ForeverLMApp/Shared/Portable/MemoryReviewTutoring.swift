@@ -1492,3 +1492,76 @@ enum ProfBriefingAction: Equatable, Sendable {
             .replacingOccurrences(of: "\n", with: " ")
     }
 }
+
+/// "Newest in your library", the first section of Prof's briefing: always the
+/// sources that came in last (product owner, 2026-12-28: "can prof just always
+/// show the most recently ingested things"). The briefing is posted once a day,
+/// so the Mac and the phone each rewrite this section of today's page from
+/// their own library when it opens and whenever a source arrives.
+enum ProfNewest {
+    struct Item: Equatable, Sendable {
+        let id: String
+        let title: String
+        let dateAdded: Date
+    }
+
+    struct Chapter {
+        let id: String
+        let order: Int?
+        let dateAdded: Date
+    }
+
+    static let count = 8
+    static let heading = "### Newest in your library"
+    /// The section as briefings posted before 2026-12-28 head it.
+    private static let earlierHeading = "### New in your library this week"
+    private static let briefingMarker = "](foreverlm://prof-briefing/"
+
+    static func newest(_ items: [Item]) -> [Item] {
+        Array(items.sorted { ($0.dateAdded, $1.id) > ($1.dateAdded, $0.id) }.prefix(count))
+    }
+
+    /// A book is one arrival, however many chapters it has: dated by its
+    /// newest chapter, opening at its first.
+    static func book(title: String, chapters: [Chapter]) -> Item? {
+        guard let first = chapters.min(by: { ($0.order ?? .max, $0.id) < ($1.order ?? .max, $1.id) }),
+              let added = chapters.map(\.dateAdded).max() else { return nil }
+        return Item(id: first.id, title: title, dateAdded: added)
+    }
+
+    /// One source's row in a briefing: its title, why it is listed, Explain.
+    static func row(id: String, title: String, note: String) -> String {
+        "- [\(ProfBriefingAction.linkText(title))](foreverlm://source/\(ProfBriefingAction.encodedID(id))) — \(note) · "
+            + ProfBriefingAction.explain(id).markdown(label: "Explain")
+    }
+
+    static func isBriefing(_ message: String) -> Bool {
+        message.hasPrefix("[**") && message.contains(briefingMarker)
+    }
+
+    /// The briefing with this section made current and put first; nil when
+    /// `message` is not a briefing. With no source to list it stays as it is:
+    /// the library may not have loaded yet.
+    static func refreshing(_ message: String, with items: [Item], now: Date, calendar: Calendar = .current) -> String? {
+        guard isBriefing(message) else { return nil }
+        guard !items.isEmpty else { return message }
+        var parts = message.components(separatedBy: "\n\n")
+        parts.removeAll { $0.hasPrefix(heading + "\n") || $0.hasPrefix(earlierHeading + "\n") }
+        let rows = items.map { row(id: $0.id, title: $0.title, note: addedNote($0.dateAdded, now: now, calendar: calendar)) }
+        parts.insert(heading + "\n" + rows.joined(separator: "\n"), at: min(1, parts.count))
+        return parts.joined(separator: "\n\n")
+    }
+
+    /// When a source came in: a weekday within the week, the date before that.
+    static func addedNote(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0
+        if days <= 0 { return "added today" }
+        if days == 1 { return "added yesterday" }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = days < 7 ? "EEEE" : "d MMMM"
+        return "added on \(formatter.string(from: date))"
+    }
+}

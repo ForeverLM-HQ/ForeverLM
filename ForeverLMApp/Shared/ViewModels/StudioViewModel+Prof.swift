@@ -36,7 +36,7 @@ enum Prof {
     static func sessionID(for day: Date) -> String {
         ProfThread.sessionID(for: day)
     }
-    /// How far back "new in your library" looks.
+    /// How far back the night looks for sources to draft cards from.
     static let addedWindowDays = 7
     /// How far back a chat left open is worth a reminder, and how many of
     /// the newest chats are read for it.
@@ -78,7 +78,8 @@ enum Prof {
         var openChats: [Line] = []
         /// Open Board cards due, overdue, or handed back from an agent's chat.
         var board: [Line] = []
-        /// Sources added to the library in the last `addedWindowDays`.
+        /// The newest sources in the library, newest first, however long
+        /// ago they came in (`ProfNewest`).
         var added: [Line] = []
         /// Sources Prof drafted cards from in the night, the note saying how
         /// many and for which Goal. Only the night's run knows them.
@@ -130,13 +131,13 @@ enum Prof {
             parts.append("Nothing to point at today: nothing new in the library, no chat left waiting on you, nothing due on the Board, no cards waiting. Ask me about anything in your library, or to quiz you on something you read a while ago.")
             return parts.joined(separator: "\n\n")
         }
+        // First, and whole: a source listed below as well is still one of the
+        // newest. The open page keeps this section current (`ProfNewest`).
+        if !briefing.added.isEmpty {
+            parts.append(ProfNewest.heading + "\n" + bullets(briefing.added))
+        }
         if !briefing.drafted.isEmpty {
             parts.append("### While you slept\n" + bullets(briefing.drafted))
-        }
-        let draftedIDs = Set(briefing.drafted.map(\.id))
-        let added = briefing.added.filter { !draftedIDs.contains($0.id) }
-        if !added.isEmpty {
-            parts.append("### New in your library this week\n" + bullets(added))
         }
         if !briefing.explainers.isEmpty {
             // Each opens the explainer, where its thumbs are.
@@ -189,7 +190,7 @@ enum Prof {
         if !briefing.explain.isEmpty { text += "\nWorth explaining from memory:\n" + lines(briefing.explain, "source") }
         if !briefing.openChats.isEmpty { text += "\nChats the learner left open (read one with get_review_session_transcript before you talk about it):\n" + lines(briefing.openChats, "chat") }
         if !briefing.board.isEmpty { text += "\nOn the Board (list_notebook_tasks for the rest):\n" + lines(briefing.board, "Board card") }
-        if !briefing.added.isEmpty { text += "\nNew in the library this week:\n" + lines(briefing.added, "source") }
+        if !briefing.added.isEmpty { text += "\nNewest in the library, newest first:\n" + lines(briefing.added, "source") }
         if !briefing.explainers.isEmpty { text += "\nConcept cards (one idea as one picture) made for what came in since yesterday (the learner rates them with thumbs; rate_explainer records what they say about one):\n" + lines(briefing.explainers, "animation") }
         if !briefing.drafted.isEmpty { text += "\nYou drafted cards from these overnight; they wait in To Check (list_cards status to_check):\n" + lines(briefing.drafted, "source") }
         if !briefing.goals.isEmpty { text += "\nThe learner's open Goals:\n" + lines(briefing.goals, "goal") }
@@ -255,10 +256,10 @@ enum Prof {
     /// ordinary Markdown and can open the exact paper from the same message.
     private static func bullets(_ items: [Briefing.Line], kind: String? = "source") -> String {
         items.map { item in
+            if kind == "source" { return ProfNewest.row(id: item.id, title: item.title, note: item.note) }
             let title = ProfBriefingAction.linkText(item.title)
             let linked = kind.map { "[\(title)](foreverlm://\($0)/\(ProfBriefingAction.encodedID(item.id)))" } ?? title
-            let explain = kind == "source" ? " · " + ProfBriefingAction.explain(item.id).markdown(label: "Explain") : ""
-            return "- \(linked) — \(item.note)\(explain)"
+            return "- \(linked) — \(item.note)"
         }.joined(separator: "\n")
     }
 
@@ -560,19 +561,6 @@ extension Prof {
             return "ends \(formatter.string(from: end))"
         }
     }
-
-    /// When a source came in, as the briefing says it.
-    static func addedNote(_ date: Date, now: Date, calendar: Calendar = .current) -> String {
-        if calendar.isDate(date, inSameDayAs: now) { return "added today" }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(date, inSameDayAs: yesterday) { return "added yesterday" }
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "EEEE"
-        return "added on \(formatter.string(from: date))"
-    }
 }
 
 extension StudioViewModel {
@@ -591,13 +579,9 @@ extension StudioViewModel {
                 note: Prof.note(for: pick.reason)
             )
         }
-        let listed = Set(picks.flatMap(\.sourceIDs))
-        let since = Calendar.current.date(byAdding: .day, value: -Prof.addedWindowDays, to: now) ?? now
-        briefing.added = articles
-            .filter { $0.dateAdded >= since && !listed.contains($0.id) && !isSourceHidden($0) && $0.archivedAt == nil }
-            .sorted { $0.dateAdded > $1.dateAdded }
-            .prefix(Prof.linesPerSection)
-            .map { Prof.Briefing.Line(id: $0.id, title: displayTitle(for: $0), note: Prof.addedNote($0.dateAdded, now: now)) }
+        briefing.added = profNewestSources().map {
+            Prof.Briefing.Line(id: $0.id, title: $0.title, note: ProfNewest.addedNote($0.dateAdded, now: now))
+        }
         briefing.explainers = profExplainerLines(now: now)
         briefing.openChats = await profOpenChats(now: now)
         briefing.board = await profBoardLines(now: now)
@@ -608,6 +592,24 @@ extension StudioViewModel {
         briefing.cardsToday = memoryCardCounts.today
         briefing.toCheck = memoryCardCounts.toCheck
         return briefing
+    }
+
+    /// The newest sources as Library's Recent lists them, and each book once,
+    /// under its own title, opening at its first chapter.
+    func profNewestSources() -> [ProfNewest.Item] {
+        let sources = recentlyAddedSources(matching: "")
+            .prefix(ProfNewest.count)
+            .map { ProfNewest.Item(id: $0.id, title: displayTitle(for: $0), dateAdded: $0.dateAdded) }
+        let chapters = articles.filter {
+            $0.sourceType == .book && $0.parentGroup != nil && $0.status == .active
+                && !isSourceHidden($0) && isVisibleInRecordingMode($0)
+        }
+        let books = Dictionary(grouping: chapters) { $0.parentGroup ?? "" }.compactMap { group, chapters in
+            ProfNewest.book(title: bookTitles[group] ?? "Book", chapters: chapters.map {
+                .init(id: $0.id, order: $0.courseSortIndex, dateAdded: $0.dateAdded)
+            })
+        }
+        return ProfNewest.newest(sources + books)
     }
 
     /// The sources the daily explainers are for: what came into the library
@@ -882,6 +884,21 @@ extension ReviewSessionManager {
         guard !Prof.hasInteractiveBriefing(for: briefing.day, inAssistantMessages: posted),
               !isSearching, !isGenerating else { return }
         await openWithScriptedMessage(Prof.message(briefing))
+    }
+}
+
+extension ReviewSessionManager {
+    /// Keeps the newest sources in today's briefing current while its page is
+    /// open: the briefing was posted in the morning, and the library grows all
+    /// day. Only what is shown changes; the stored page stays as posted, and an
+    /// earlier day's page keeps what was new then.
+    func showNewestInProf(_ items: [ProfNewest.Item], now: Date = Date()) {
+        guard sessionID == Prof.sessionID(for: now) else { return }
+        for index in chatMessages.indices where chatMessages[index].role == .assistant {
+            guard let updated = ProfNewest.refreshing(chatMessages[index].content, with: items, now: now) else { continue }
+            if updated != chatMessages[index].content { chatMessages[index].content = updated }
+            return
+        }
     }
 }
 

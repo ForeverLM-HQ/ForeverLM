@@ -821,13 +821,42 @@ final class MobileProfChat: ObservableObject {
         }
         self.page = target
         if let transcript = await vm.chatTranscript(sessionID: target) {
-            messages = transcript.messages
+            messages = await Self.showingNewest(vm.profNewestSources(), in: transcript.messages, page: target)
             state = .ready
         } else {
             messages = []
             state = .missing
         }
         (earlier, later) = await neighbours(of: target, using: vm)
+    }
+
+    /// Puts the library's newest sources in the briefing on screen when a
+    /// source arrives while it is open.
+    func showNewest(_ items: [ProfNewest.Item]) async {
+        guard state == .ready else { return }
+        let shown = page
+        let updated = await Self.showingNewest(items, in: messages, page: shown)
+        guard page == shown,
+              let briefing = updated.first(where: { $0.role == .assistant && ProfNewest.isBriefing($0.content) }),
+              let index = messages.firstIndex(where: { $0.id == briefing.id }),
+              messages[index].content != briefing.content else { return }
+        messages[index] = briefing
+    }
+
+    /// `messages` with today's briefing listing `items` (`ProfNewest`); an
+    /// earlier day's page keeps what was new then.
+    private static func showingNewest(
+        _ items: [ProfNewest.Item], in messages: [MobileChatMessage], page: String
+    ) async -> [MobileChatMessage] {
+        let now = Date()
+        guard page == ProfThread.sessionID(for: now),
+              let index = messages.firstIndex(where: { $0.role == .assistant && ProfNewest.isBriefing($0.content) }),
+              let content = ProfNewest.refreshing(messages[index].content, with: items, now: now),
+              content != messages[index].content else { return messages }
+        var updated = messages
+        updated[index].content = content
+        updated[index].rendered = await render(content)
+        return updated
     }
 
     /// The nearest days before and after `page` that have a page, looked
@@ -1006,6 +1035,10 @@ struct MobileProfScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar { dayToolbar }
         .task { await chat.load(using: vm) }
+        .onReceive(vm.$allSources.dropFirst()) { sources in
+            let newest = vm.profNewestSources(in: sources)
+            Task { await chat.showNewest(newest) }
+        }
         .onDisappear { chat.cancel() }
         .environment(\.openURL, OpenURLAction { url in
             if let action = ProfBriefingAction(url: url) {
@@ -1072,7 +1105,12 @@ struct MobileProfScreen: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onAppear { scrollToEnd(proxy) }
-            .onChange(of: chat.messages.last?.content) { scrollToEnd(proxy) }
+            .onChange(of: chat.messages.last?.content) { _, content in
+                // A source arriving rewrites the briefing; that must not move
+                // the page under someone reading it.
+                if let content, ProfNewest.isBriefing(content) { return }
+                scrollToEnd(proxy)
+            }
             .onChange(of: chat.messages.count) { scrollToEnd(proxy) }
         }
     }

@@ -295,6 +295,22 @@ extension MobileAudioReviewViewModel {
         return ChatSourceIDCitations.linking(text, titleByID: sourcesByID.mapValues(\.title))
     }
 
+    /// What Prof's briefing lists as newest: the sources the Library's
+    /// Recently Added lists, and each book once, under its own title.
+    func profNewestSources(in sources: [MobileCloudSource]? = nil) -> [ProfNewest.Item] {
+        let listed = MobileSourceListing.listed(sources ?? allSources)
+        let loose = listed
+            .filter { $0.parentGroup == nil && $0.sourceType != "course" }
+            .map { ProfNewest.Item(id: $0.id, title: $0.title, dateAdded: $0.dateAdded) }
+        let chapters = listed.filter { $0.sourceType == "book" && $0.parentGroup != nil }
+        let books = Dictionary(grouping: chapters) { $0.parentGroup ?? "" }.compactMap { group, chapters in
+            ProfNewest.book(title: collections.booksByID[group]?.title ?? "Book", chapters: chapters.map {
+                .init(id: $0.id, order: $0.courseSortIndex, dateAdded: $0.dateAdded)
+            })
+        }
+        return ProfNewest.newest(loose + books)
+    }
+
     /// One saved chat as the read-only transcript shows it, the tutor's
     /// Markdown parsed once, off the main actor.
     func chatTranscript(sessionID: String) async -> MobileVoiceChatTranscript? {

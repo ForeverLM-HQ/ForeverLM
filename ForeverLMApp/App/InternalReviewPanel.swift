@@ -896,6 +896,7 @@ struct InternalReviewPanelContent: View {
         .onChange(of: manager.chatMessageCount) { _, _ in
             refreshDefaultDraft()
         }
+        .modifier(ProfNewestRefresh(vm: vm, manager: manager))
         // A chat becomes a stored record the moment its first message creates
         // the session row — well before the answer lands. Load the links right
         // then so the rail lists the chat while it is still generating, rather
@@ -978,4 +979,30 @@ struct InternalReviewPanelContent: View {
 
     /// Hit target of the header's own trailing control.
     let chatHeaderControlSize: CGFloat = 28
+}
+
+/// Keeps "Newest in your library" current on Prof's page of today, as sources
+/// arrive and when the page lands. A modifier of its own, so a library change
+/// is observed here and does not re-evaluate the whole panel.
+private struct ProfNewestRefresh: ViewModifier {
+    let vm: StudioViewModel
+    let manager: ReviewSessionManager
+
+    private struct Key: Equatable {
+        let sessionID: String?
+        let messageCount: Int
+        let libraryRevision: Int
+    }
+
+    func body(content: Content) -> some View {
+        let isProf = Prof.isSessionID(manager.currentSessionID)
+        content.task(id: Key(
+            sessionID: manager.currentSessionID,
+            messageCount: isProf ? manager.chatMessageCount : 0,
+            libraryRevision: isProf ? vm.articlesStore.presentationRevision : 0
+        )) {
+            guard isProf else { return }
+            manager.showNewestInProf(vm.profNewestSources())
+        }
+    }
 }
