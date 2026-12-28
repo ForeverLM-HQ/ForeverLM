@@ -12,15 +12,34 @@ final class ArtifactSharingService: NSObject, @preconcurrency NSCloudSharingServ
     private var activeService: NSSharingService?
 
     func presentShare(artifactID: String, title: String) {
+        present { try await Self.prepareShare(artifactID: artifactID, title: title) }
+    }
+
+    /// **Share…** on a canvas: Apple's sharing sheet over the canvas's own space, which is made and
+    /// shared first (`StorageService.shareCanvas`). For a canvas someone shared with this account, who
+    /// it is shared with.
+    func presentCanvasShare(canvasID: String, title: String, shared: SharedCanvasState?, storage: StorageService) {
+        present {
+            guard let coordinator = SyncCoordinator.current else { throw SpaceServiceError.syncNotRunning }
+            let space: SpaceSummary
+            if let shared, !shared.isOwner {
+                guard let held = try await SpaceService(coordinator: coordinator).list().first(where: { $0.spaceID == shared.spaceID }) else {
+                    throw ShareServiceError.notShared
+                }
+                space = held
+            } else {
+                space = try await storage.shareCanvas(canvasID, title: title, coordinator: coordinator)
+            }
+            return (try await SpaceShareSheet.share(of: space.zone, in: coordinator.container), coordinator.container)
+        }
+    }
+
+    private func present(_ prepare: @escaping @Sendable () async throws -> (share: CKShare, container: CKContainer)) {
         let provider = NSItemProvider()
-        provider.registerCloudKitShare {
-            [artifactID, title] completion in
+        provider.registerCloudKitShare { completion in
             Task {
                 do {
-                    let prepared = try await Self.prepareShare(
-                        artifactID: artifactID,
-                        title: title
-                    )
+                    let prepared = try await prepare()
                     completion(prepared.share, prepared.container, nil)
                 } catch {
                     completion(nil, nil, error)

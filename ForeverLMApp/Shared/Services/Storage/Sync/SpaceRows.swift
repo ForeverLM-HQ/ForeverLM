@@ -154,7 +154,25 @@ enum SpaceRows {
     /// Before each send: a space notebook's pool items written by a path that keeps no identities (a
     /// seed-source add, an import's filing) get their Entry's, and their sources theirs, so no Entry of
     /// a space is ever named by a local id. Bounded by the space notebooks' pools.
+    ///
+    /// A team Doc made or copied here the same way takes its team's identities (`adopt`), so its record
+    /// goes into the team's space, never into the learner's own library.
     static func recordMissingIdentities(connection: SQLiteConnection) throws {
+        var teams: [String] = []
+        try connection.query("""
+            SELECT DISTINCT a.team_id FROM global_artifacts a
+            WHERE a.team_id IS NOT NULL AND NOT EXISTS (
+                SELECT 1 FROM ck_identity e WHERE e.record_type = 'Artifact' AND e.local_id = a.id
+            )
+        """, []) { row in
+            if let id = row.text(0) { teams.append(id) }
+        }
+        if !teams.isEmpty {
+            let zones = try teamZoneKeys(connection)
+            for team in teams.sorted() {
+                if let zoneKey = zones[team] { try adopt(teamID: team, zoneKey: zoneKey, connection: connection) }
+            }
+        }
         var notebooks: [String] = []
         try connection.query("""
             SELECT DISTINCT i.goal_id FROM learning_goal_items i JOIN learning_goals g ON g.id = i.goal_id

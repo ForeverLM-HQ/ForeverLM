@@ -34,6 +34,7 @@ extension StudioViewModel {
     /// as its page opens at that page.
     func openKnowledgeMapItemBeside(_ ref: String, in windowState: StudioWindowState) async {
         dismissKnowledgeMapPopup()
+        if openForeignKnowledgeMapItem(ref, on: knowledgeMap(in: windowState)) { return }
         if let id = Self.knowledgeMapID(of: ref, prefix: "canvas:") {
             // Another canvas is the canvas open; there is no "beside" for one.
             openCanvas(id, in: windowState)

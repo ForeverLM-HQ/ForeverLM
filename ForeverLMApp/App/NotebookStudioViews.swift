@@ -862,7 +862,7 @@ private struct NotebookCanvasRow: View {
             Button("Open") { vm.inWindow(windowState) { vm.openCanvas(canvas.id, in: windowState) } }
             Button("Take Out of Notebook") { vm.setCanvasNotebook(canvas.id, to: nil) }
             Divider()
-            Button("Move to Trash", role: .destructive) { vm.moveCanvasesToTrash([canvas.id]) }
+            Button(vm.trashTitle(forCanvas: canvas.id), role: .destructive) { vm.trashCanvas(canvas.id) }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 3)

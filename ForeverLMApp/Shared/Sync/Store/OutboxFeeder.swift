@@ -513,7 +513,8 @@ final class OutboxFeeder {
         guard case .elementRows(let table)? = projection.feeds[field] else { return true }
         guard let declaration = projection.table(named: table), declaration.holdsElements else { return false }
         return units.contains { unit in
-            guard unit.key.table == table, unit.isRemoval, declaration.elementKey(unit.values) == element else { return false }
+            guard unit.key.table == table, unit.isRemoval, let removed = declaration.elementKey(unit.values),
+                  removed == element || (try? projection.wireElement(removed, table: table, connection: connection)) == element else { return false }
             return declaration.parents.filter { $0.role == .item }.allSatisfy { parent in
                 (try? parentExists(parent, value: unit.values[parent.column])) ?? true
             }

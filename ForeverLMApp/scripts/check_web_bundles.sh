@@ -155,7 +155,7 @@ else
     "${ROOT}/ForeverLMApp/App/KnowledgeMapResources" "${TMP}/ForeverLMApp/App/KnowledgeMapResources"
   # The sources themselves must match the copies, not only the build's output.
   for pair in "knowledge-map.js:src/knowledge-map.js" "knowledge-map.css:src/knowledge-map.css" \
-              "mac-host.js:src/mac-host.js" "knowledge-map.html:knowledge-map.html"; do
+              "mac-host.js:src/mac-host.js" "live-canvas.js:src/live-canvas.js" "knowledge-map.html:knowledge-map.html"; do
     committed="${pair%%:*}"; sourcePath="${pair#*:}"
     if cmp -s "${ROOT}/ForeverLMApp/App/KnowledgeMapResources/${committed}" \
               "${ROOT}/ForeverLMApp/Web/KnowledgeMap/${sourcePath}"; then

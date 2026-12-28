@@ -51,7 +51,7 @@ export const ZONES = deepFreeze({
   "Space": {"database":"private|shared","fetch":"lightWalk","pattern":"Space-<uuid>"}
 });
 export const ENUMS = deepFreeze({
-  "ZoneKind": ["personal","team","family","notebook","doc"],
+  "ZoneKind": ["personal","team","family","notebook","doc","canvas"],
   "SeedState": ["pending","seeding","complete"],
   "DevicePlatform": ["mac","ios","ipados","web","mcp"],
   "DeviceRole": ["automationRunner","maintenance","seeder"],
@@ -201,7 +201,7 @@ export const TYPES = deepFreeze({
       "familyPlanCode": {"json":"string","kind":"scalar","policy":"L","required":false,"spills":true},
       "sealedMemberKeys": {"json":"base64","kind":"map","policy":"L","required":false},
       "assignmentsNotebookID": {"json":"id","kind":"scalar","policy":"S","required":false,"ref":["Notebook"]},
-      "primaryID": {"json":"id","kind":"scalar","policy":"S","required":{"field":"kind","in":["notebook","doc"]},"ref":["Notebook","Artifact"]},
+      "primaryID": {"json":"id","kind":"scalar","policy":"S","required":{"field":"kind","in":["notebook","doc","canvas"]},"ref":["Notebook","Artifact"]},
       "editedAt": {"json":"ms","kind":"scalar","policy":"X","required":true}
     },
     "reserved": []

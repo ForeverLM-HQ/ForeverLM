@@ -121,6 +121,10 @@ extension StudioViewModel {
             showToast("That canvas is no longer in your Space")
             return
         }
+        guard sharedCanvases[canvasID]?.canEdit != false else {
+            showToast("That canvas is shared with you to look at only")
+            return
+        }
         let name = canvasNameForToast(canvasID)
         let wanted = knowledgeMapRefsInLibrary(refs)
         guard !wanted.isEmpty else {
@@ -241,6 +245,12 @@ extension StudioViewModel {
             return 0
         }
         let map = knowledgeMap
+        guard sharedCanvases[canvasID]?.canEdit != false, !map.isReadOnly else {
+            showToast("That canvas is shared with you to look at only")
+            return 0
+        }
+        // Another member's card is theirs: no other canvas of this library could draw it.
+        let refs = refs.filter { !map.isForeign($0) }
         let source = map.layout
         let moved = KnowledgeMapOutside.moving(refs, from: source, height: map.cardHeight(of:))
         guard !moved.isEmpty else { return 0 }

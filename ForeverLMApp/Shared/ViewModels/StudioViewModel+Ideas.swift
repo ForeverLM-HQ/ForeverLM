@@ -52,6 +52,8 @@ extension StudioViewModel {
 
     /// Reword an Idea or write its note; nil leaves a field alone.
     func updateIdea(ideaID: String, title: String? = nil, notes: String? = nil) async {
+        // On a shared canvas it may be another member's Idea, which this library does not hold.
+        if !ideas.contains(where: { $0.id == ideaID }), updateSharedIdea(ideaID, title: title, notes: notes) { return }
         do {
             try await storage.updateIdea(ideaID, title: title, notes: notes)
             await loadIdeas()

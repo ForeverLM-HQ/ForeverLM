@@ -11,6 +11,7 @@ const files = [
   ['knowledge-map.html', 'knowledge-map.html'],
   ['src/knowledge-map.js', 'knowledge-map.js'],
   ['src/knowledge-map.css', 'knowledge-map.css'],
+  ['src/live-canvas.js', 'live-canvas.js'],
   ['src/mac-host.js', 'mac-host.js'],
 ]
 

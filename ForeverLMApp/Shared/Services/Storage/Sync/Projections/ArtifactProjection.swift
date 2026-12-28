@@ -79,9 +79,84 @@ enum ArtifactBody {
 /// A Doc shared through a Doc space lives in that space with its Comments and reads as part of My
 /// Library: on the owner's Macs and on each member's it is an ordinary `global_artifacts` row under the
 /// Doc's own id, with `team_id` null, so the record and the row say the same thing whoever edits. Its
-/// body goes into and comes from the space's own zone (`DocBodyTransfer`). The Docs of a team or family
-/// space have no rows here: their projection is not built.
+/// body goes into and comes from the space's own zone (`DocBodyTransfer`).
+///
+/// The Docs of a team or family space are the team's: each is a row with the space's local team id in
+/// `team_id` on every member's Mac (`home`), its body the space zone's too, and the notebooks and
+/// sources its record names are the space's own rows here (`SpaceRows`).
 enum DocSpaces {
+    /// Whose library the Docs of a space read as on this Mac.
+    enum Home: Equatable {
+        /// The one Doc a Doc space was made for, in the learner's own library.
+        case library
+        /// A team's or a family's, by the local team id their rows carry.
+        case team(String)
+    }
+
+    /// Where the Doc `artifactID` (its wire id) of the space `zoneKey` reads; nil for one with no row
+    /// here (a stray Doc in a Doc space, a kind of space whose Docs this Mac does not project).
+    static func home(zoneKey: String, artifactID: String, connection: SQLiteConnection) throws -> Home? {
+        if try holds(zoneKey: zoneKey, artifactID: artifactID, connection: connection) { return .library }
+        return try teamID(zoneKey: zoneKey, connection: connection).map(Home.team)
+    }
+
+    /// The local team id the Docs of `zoneKey` carry, when it is a team's or a family's space.
+    static func teamID(zoneKey: String, connection: SQLiteConnection) throws -> String? {
+        guard case .space(let spaceID)? = ProjectionZones.zone(ofKey: zoneKey),
+              let root = try ReplicaStore(connection: connection).record(zoneKey: zoneKey, recordName: SyncSchema.rootRecordName),
+              let kind = (try? SyncEnvelope(storedPayload: root.payload))?.fields["kind"]?.stringValue,
+              kind == "team" || kind == "family"
+        else { return nil }
+        return try SpaceRows.localTeamID(spaceID: spaceID, connection: connection)
+    }
+
+    /// The local row of the Doc `wireID` of `zoneKey`: the id its identity names, else the wire id.
+    static func localID(zoneKey: String, wireID: String, connection: SQLiteConnection) throws -> String {
+        try SpaceRows.localID(zoneKey: zoneKey, type: .artifact, wireID: wireID, connection: connection) ?? wireID
+    }
+
+    /// The team's or family's space the Doc row `localID` lives in, as its identity names it; nil for
+    /// a Doc with no identity yet (`SpaceRows.recordMissingIdentities` gives it one before a send).
+    static func teamZoneKey(ofLocal localID: String, connection: SQLiteConnection) throws -> String? {
+        var keys: [String] = []
+        try connection.query(
+            "SELECT zone_key FROM ck_identity WHERE record_type = ? AND local_id = ? ORDER BY zone_key",
+            [.text(SyncRecordType.artifact.rawValue), .text(localID)]
+        ) { row in
+            if let key = row.text(0) { keys.append(key) }
+        }
+        return try keys.first { try teamID(zoneKey: $0, connection: connection) != nil }
+    }
+
+    /// Once per library: the Docs and Comments of team spaces that arrived before this Mac kept rows
+    /// for them wait in the replica alone, so they are listed to be projected with the next round.
+    static func queueHeldTeamDocs(connection: SQLiteConnection) throws {
+        let replica = ReplicaStore(connection: connection)
+        guard try replica.engineState(heldTeamDocsScope) == nil else { return }
+        var zoneKeys: [String] = []
+        try connection.query("SELECT zone_key FROM ck_zones ORDER BY zone_key", []) { row in
+            if let key = row.text(0) { zoneKeys.append(key) }
+        }
+        for zoneKey in try zoneKeys.filter({ try teamID(zoneKey: $0, connection: connection) != nil }) {
+            for (type, table) in [(SyncRecordType.artifact, "global_artifacts"), (.comment, "artifact_comments")] {
+                try connection.execute("""
+                    INSERT INTO ck_unprojected (zone_key, record_name, waiting_on_type, waiting_on_id, ready)
+                    SELECT r.zone_key, r.record_name, r.record_type, r.wire_id, 1 FROM ck_records r
+                    WHERE r.zone_key = ? AND r.record_type = ? AND NOT EXISTS (
+                        SELECT 1 FROM \(table) held WHERE held.id = COALESCE((
+                            SELECT i.local_id FROM ck_identity i
+                            WHERE i.zone_key = r.zone_key AND i.record_type = r.record_type AND i.wire_id = r.wire_id
+                        ), r.wire_id)
+                    )
+                    ON CONFLICT(zone_key, record_name, waiting_on_type, waiting_on_id) DO UPDATE SET ready = 1
+                """, [.text(zoneKey), .text(type.rawValue)])
+            }
+        }
+        try replica.setEngineState(heldTeamDocsScope, Data([1]))
+    }
+
+    private static let heldTeamDocsScope = "teamDocs.projected"
+
     /// Whether `zoneKey` is the Doc space made for the Doc `artifactID`: a space whose root says `doc`
     /// and names it.
     static func holds(zoneKey: String, artifactID: String, connection: SQLiteConnection) throws -> Bool {
@@ -171,8 +246,9 @@ struct ArtifactRows: Equatable, Sendable {
 /// publisher moves on idle once the bytes are acknowledged (D44, `DocBodyPublisher`), and an inbound
 /// pointer queues the fetch that brings the bytes and merges them (`DocBodyMaterializer`). A source's
 /// draft deck is never encoded or projected (generation 2 retires decks for Card drafts, §10). A Doc in
-/// the Doc space made for it is projected like the learner's own (`DocSpaces`); the Docs of a team or
-/// family space stay in the replica.
+/// the Doc space made for it is projected like the learner's own (`DocSpaces`); a Doc of a team or
+/// family space lands on a row of the team's. A team's Doc names its notebooks and sources by wire id on
+/// the wire and by the space's own local rows here.
 struct ArtifactProjection: RecordProjection {
     var recordType: SyncRecordType { .artifact }
 
@@ -277,11 +353,44 @@ struct ArtifactProjection: RecordProjection {
             try connection.query("SELECT source_id FROM global_artifact_source_links WHERE artifact_id = ? ORDER BY source_id", [.text(localID)]) { row in
                 if let id = row.text(0) { rows.sourceIDs.append(id) }
             }
+            if try isTeamRow(localID, connection: connection) { try nameByWire(&rows, connection: connection) }
         }
         try connection.query("SELECT file_key, file_ref FROM artifact_files WHERE artifact_id = ?", [.text(localID)]) { row in
             if let key = row.text(0), let ref = row.text(1) { rows.files[key] = ref }
         }
         return rows
+    }
+
+    private static func isTeamRow(_ localID: String, connection: SQLiteConnection) throws -> Bool {
+        try connection.scalarInteger("SELECT EXISTS(SELECT 1 FROM global_artifacts WHERE id = ? AND team_id IS NOT NULL)", [.text(localID)]) == 1
+    }
+
+    /// A team Doc's notebooks and sources by the ids every member shares. A source this Mac has no row
+    /// of has no wire id to be named by, so the record says nothing about it; a notebook's id is its own.
+    private static func nameByWire(_ rows: inout ArtifactRows, connection: SQLiteConnection) throws {
+        func notebook(_ id: String) throws -> String {
+            try connection.scalarText("SELECT wire_key FROM learning_goals WHERE id = ?", [.text(id)]) ?? id
+        }
+        rows.linkedNotebookIDs = try rows.linkedNotebookIDs.map(notebook)
+        rows.sourceIDs = try rows.sourceIDs.compactMap { id in
+            try connection.scalarText("SELECT wire_key FROM sources WHERE id = ?", [.text(id)])
+        }
+        guard case .artifact(var columns, let hasSite, let markdown) = rows.shape,
+              let home = columns["home_notebook_id"]?.textValue, !home.isEmpty else { return }
+        columns["home_notebook_id"] = .text(try notebook(home))
+        rows.shape = .artifact(columns: columns, hasSite: hasSite, markdown: markdown)
+    }
+
+    /// A team Doc's removed notebook or source, as the record names it.
+    func wireElement(_ element: String, table: String, connection: SQLiteConnection) throws -> String? {
+        switch table {
+        case "global_artifact_source_links":
+            return try connection.scalarText("SELECT wire_key FROM sources WHERE id = ? AND team_id IS NOT NULL", [.text(element)])
+        case "global_artifact_notebook_links":
+            return try connection.scalarText("SELECT wire_key FROM learning_goals WHERE id = ? AND team_id IS NOT NULL", [.text(element)])
+        default:
+            return nil
+        }
     }
 
     static func encodeRows(_ rows: ArtifactRows) -> [String: SyncJSON] {
@@ -337,12 +446,20 @@ struct ArtifactProjection: RecordProjection {
     }
 
     func apply(_ envelope: SyncEnvelope, to record: ProjectionRecordRef, connection: SQLiteConnection) throws -> ProjectionApplyOutcome {
-        // Of a space's Docs, only the one a Doc space was made for has a row here (§9.1 `doc`, D5).
-        if record.zone.isSpace, try !DocSpaces.holds(zoneKey: record.zoneKey, artifactID: record.wireID, connection: connection) {
-            return .projected
+        // Of a space's Docs, the one a Doc space was made for has a row of the learner's own (§9.1 `doc`,
+        // D5), and a team's or family's have rows of the team's.
+        var teamID: String?
+        if record.zone.isSpace {
+            switch try DocSpaces.home(zoneKey: record.zoneKey, artifactID: record.wireID, connection: connection) {
+            case nil: return .projected
+            case .library?: break
+            case .team(let id)?: teamID = id
+            }
         }
         let fields = envelope.fields
-        let id = record.localID
+        var id = record.localID
+        // A team notebook's notes have no body of their own to bring in here (`DocBodyPublisher`).
+        if teamID != nil, NotesDoc.notebookID(of: record.wireID) != nil { return .projected }
         if let notebookID = NotesDoc.notebookID(of: id) {
             return try applyNotes(fields, artifactID: id, notebookID: notebookID, record: record, connection: connection)
         }
@@ -357,12 +474,19 @@ struct ArtifactProjection: RecordProjection {
             return try NotebookFileArtifact.apply(fields, wireID: record.wireID, zoneKey: record.zoneKey, connection: connection)
         }
         if wireKind == "picture" { return .projected }
+        if teamID != nil, let placed = try SpaceRows.placement(of: record, table: "global_artifacts", connection: connection) {
+            id = placed.localID
+        }
+        func localNotebook(_ wireID: String) throws -> String {
+            guard teamID != nil else { return wireID }
+            return try SpaceRows.localID(zoneKey: record.zoneKey, type: .notebook, wireID: wireID, connection: connection) ?? wireID
+        }
 
         func seconds(_ field: String) -> Double? { fields[field]?.int64Value.map { SyncTime.cocoaSeconds(milliseconds: $0) } }
         let held = try Self.heldColumns(id: id, connection: connection)
         var values: [String: SQLiteValue] = [:]
         if let title = fields["title"]?.stringValue { values["title"] = .text(title) }
-        if let home = fields["notebookID"] { values["home_notebook_id"] = .text(home.stringValue.flatMap { $0.isEmpty ? nil : $0 }) }
+        if let home = fields["notebookID"] { values["home_notebook_id"] = .text(try home.stringValue.flatMap { $0.isEmpty ? nil : $0 }.map(localNotebook)) }
         if let draft = fields["isDraft"] { values["is_draft"] = .integer(draft.boolValue == true ? 1 : 0) }
         if let linked = fields["linkedURL"] { values["linked_url"] = .text(linked.stringValue.flatMap { $0.isEmpty ? nil : $0 }) }
         if let wireKind { values["kind"] = .text(ArtifactWireKind.local(wireKind)) }
@@ -390,6 +514,7 @@ struct ArtifactProjection: RecordProjection {
             values["created_at"] = .real(createdAt)
             values["updated_at"] = .real(edited ?? createdAt)
             values["wire_id"] = .text(record.wireID)
+            if let teamID { values["team_id"] = .text(teamID) }
             let names = ["id"] + values.keys.sorted()
             try connection.execute(
                 "INSERT INTO global_artifacts (\(names.joined(separator: ", "))) VALUES (\(names.map { _ in "?" }.joined(separator: ", ")))",
@@ -406,8 +531,14 @@ struct ArtifactProjection: RecordProjection {
             try connection.execute("UPDATE global_artifacts SET updated_at = MAX(updated_at, ?) WHERE id = ?", [.real(edited), .text(id)])
         }
         let linkedAt = edited ?? Date().timeIntervalSinceReferenceDate
-        try Self.applySet(fields["linkedNotebookIDs"], table: "global_artifact_notebook_links", column: "notebook_id", artifactID: id, at: linkedAt, connection: connection)
-        try Self.applySet(fields["sourceIDs"], table: "global_artifact_source_links", column: "source_id", artifactID: id, at: linkedAt, connection: connection)
+        try Self.applySet(fields["linkedNotebookIDs"], table: "global_artifact_notebook_links", column: "notebook_id", artifactID: id, at: linkedAt, connection: connection,
+                          local: localNotebook)
+        try Self.applySet(fields["sourceIDs"], table: "global_artifact_source_links", column: "source_id", artifactID: id, at: linkedAt, connection: connection) { wireID in
+            guard teamID != nil, case .space(let spaceID) = record.zone else { return wireID }
+            // A source still on its way will take `SpaceLocalID`'s id (`SourceProjection`).
+            return try SpaceRows.localID(zoneKey: record.zoneKey, type: .source, wireID: wireID, connection: connection)
+                ?? SpaceLocalID.localID(spaceID: spaceID, type: .source, wireID: wireID)
+        }
         try Self.applyFiles(fields["files"], artifactID: id, connection: connection)
         if bodyChanged { try DocBodyJobs.queueFetch(artifactID: id, zoneKey: record.zoneKey, connection: connection) }
         return .projected
@@ -444,9 +575,11 @@ struct ArtifactProjection: RecordProjection {
         return held
     }
 
-    private static func applySet(_ value: SyncJSON?, table: String, column: String, artifactID: String, at time: Double, connection: SQLiteConnection) throws {
+    private static func applySet(_ value: SyncJSON?, table: String, column: String, artifactID: String, at time: Double, connection: SQLiteConnection,
+                                 local: (String) throws -> String = { $0 }) throws {
         guard let elements = value?.objectValue else { return }
-        for (element, member) in elements.sorted(by: { $0.key < $1.key }) {
+        for (wireElement, member) in elements.sorted(by: { $0.key < $1.key }) {
+            let element = try local(wireElement)
             if member.boolValue == true {
                 try connection.execute("""
                     INSERT INTO \(table) (artifact_id, \(column), linked_at) VALUES (?, ?, ?)
@@ -480,8 +613,14 @@ struct ArtifactProjection: RecordProjection {
         // where it went: its row stays while the replica holds the other copy (the move list says the
         // same, but may reach a second Mac after the deletion does).
         if record.zone.isSpace {
-            guard try DocSpaces.holds(zoneKey: record.zoneKey, artifactID: record.wireID, connection: connection),
-                  try !DocSpaces.libraryHolds(.artifact, record.wireID, connection: connection) else { return }
+            switch try DocSpaces.home(zoneKey: record.zoneKey, artifactID: record.wireID, connection: connection) {
+            case nil: return
+            case .library?:
+                if try DocSpaces.libraryHolds(.artifact, record.wireID, connection: connection) { return }
+            case .team(let teamID)?:
+                // Only the team's own row: the id may be another Doc's here.
+                guard try connection.scalarText("SELECT team_id FROM global_artifacts WHERE id = ?", [.text(record.localID)]) == teamID else { return }
+            }
         } else if try DocSpaces.zoneKey(holding: record.wireID, besideLibrary: true, connection: connection) != nil {
             return
         }

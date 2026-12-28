@@ -324,6 +324,8 @@ actor SpaceSync {
                     }
                 }
             }
+            // A shared canvas: the owner's stays theirs, a member's goes with the space.
+            try state.replica.apply { _ in try SharedCanvases.forget(zoneKey: zone.zoneKey, connection: connection) }
             #endif
             try connection.executeScript("BEGIN IMMEDIATE")
             do {

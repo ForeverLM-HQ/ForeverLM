@@ -126,6 +126,7 @@ extension StudioViewModel {
             let loaded = try await storage.loadTeams()
             if loaded != teams { teams = loaded }
             await refreshSharedDocs()
+            await refreshSharedCanvases()
             await refreshShareRequests()
             // Assignments follow the teams (docs/family-design.md): who can be
             // assigned to, and what is assigned here.

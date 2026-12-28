@@ -252,6 +252,9 @@ protocol RecordProjection: Sendable {
     /// The server took a save of the record (§6.6 step 6): what the projection keeps besides the
     /// replica, such as a body's merge base. Runs inside the acknowledgement's transaction.
     func acknowledged(_ change: OutboxChange, serverRecord: ReplicaRecord, connection: SQLiteConnection) throws
+    /// The name the record gives a removed element row's local `element` of `table`, when a space's
+    /// copy goes by a local id of its own; nil when it is the element itself.
+    func wireElement(_ element: String, table: String, connection: SQLiteConnection) throws -> String?
 }
 
 extension RecordProjection {
@@ -260,6 +263,7 @@ extension RecordProjection {
     var priority: OutboxPriority { .structure }
     var debounce: TimeInterval { 2 }
     func acknowledged(_ change: OutboxChange, serverRecord: ReplicaRecord, connection: SQLiteConnection) throws {}
+    func wireElement(_ element: String, table: String, connection: SQLiteConnection) throws -> String? { nil }
 
     /// The record's fields from its current local rows; nil when its row is gone.
     func encode(_ record: ProjectionRecordRef, connection: SQLiteConnection) throws -> [String: SyncJSON]? {

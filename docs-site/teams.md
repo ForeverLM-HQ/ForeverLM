@@ -50,6 +50,37 @@ these sources** and choose **Share**. You are asked once for your account, on
 your Macs, your iPhone and the web; you would be asked again only if the wording
 changes.
 
+## Share a canvas
+
+A canvas can be shared on its own, with no team. Open its **⋯** menu, choose
+**Share…**, and invite people by email or copy a link; you decide whether they
+may edit or only look. They get the canvas in their own library, under
+Canvases, and need ForeverLM for Mac and an Apple Account.
+
+- **Everyone edits the same canvas at once.** You see each other's pointers and
+  cards move as they happen, and the initials of whoever has it open are at the
+  top of the canvas. What each of you moves, adds, draws or removes is kept,
+  also when you both work at the same moment. When somebody is offline, iCloud
+  brings their changes later.
+- **The cards show, without the library behind them.** A card carries what it
+  says on the canvas and its picture, so a paper, slide or Idea shows for
+  everyone. The PDF, the page or the site behind it stays in the library of the
+  person who added it. Opening such a card opens its web address when it has
+  one.
+- **Anyone who can edit may reword an Idea**, and it changes in the library of
+  the person who wrote it. Taking a card off the canvas takes it off for
+  everyone and deletes nothing from anyone's library.
+- **What stays yours.** The space and the notebook you file the canvas in,
+  whether you pinned it, and whether it is in your Trash. **Undo** takes back
+  only your own edits.
+- **Stopping.** **Stop Sharing** in the same menu takes the canvas out of
+  everyone else's library and leaves yours as it is. Someone it was shared with
+  has **Remove from My Library**, which changes nothing for the others.
+
+What you do live passes through a relay sealed with a key only the canvas's
+members have, so ForeverLM cannot read it. A notebook's frame shows other people
+the cards you placed on it, not the ones still waiting at its edge.
+
 ## What a team is
 
 A team lives in the iCloud account of the person who created it, as one shared
@@ -270,10 +301,10 @@ returns to My Library.
   iPhone, a shared notebook's **Manage Sharing…** opens Apple's sharing sheet.
   A notebook's **Share** on the web or the iPhone asks your Mac to share the
   notebook, so it happens once ForeverLM runs on your Mac.
-- **The Mac does not show everything in a team yet.** The team's notebooks and
-  their sources reach every member's Mac, but Pages, chats, courses (a shared
-  course included) and tasks kept in the team are not shown on another
-  member's Mac yet.
+- **The Mac does not show everything in a team yet.** The team's notebooks, their
+  sources and the team's Pages reach every member's Mac, but chats, courses (a
+  shared course included), tasks and a notebook's Notes kept in the team are not
+  shown on another member's Mac yet.
 - **Chats are shared as transcripts.** There is no live multi-person chat;
   collaboration on prose is a Page.
 - **Nothing moves back out.** There is no unshare yet: a notebook you moved into

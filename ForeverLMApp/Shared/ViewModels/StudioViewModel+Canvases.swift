@@ -164,6 +164,12 @@ extension StudioViewModel {
         // A paper placed for the first time shows its page, on a canvas made a
         // moment ago as on any other.
         model.pageFaceDefault = { [weak self] sourceID in self?.knowledgeMapSourceShowsPage(sourceID) == true }
+        if sharedCanvases[model.mapID] != nil {
+            Task { [weak self, weak model] in
+                guard let self, let model else { return }
+                await self.attachSharing(to: model)
+            }
+        }
         model.onLayoutWritten = { [weak self, weak model] id, layout in
             guard let self else { return }
             self.canvases = self.canvases.setting(layout, for: id)
@@ -232,6 +238,8 @@ extension StudioViewModel {
     /// Renames a canvas. A name with nothing in it, the same name, or a
     /// canvas gone since changes nothing.
     func renameCanvas(_ canvasID: String, to name: String, now: Date = Date()) {
+        // The name of a canvas shared to look at only is not this account's to change.
+        guard sharedCanvases[canvasID]?.canEdit != false else { return }
         refreshCanvasesFromRows()
         // The open canvas may have no row yet (the first canvas, before
         // anything is placed): naming it writes one.
@@ -268,7 +276,15 @@ extension StudioViewModel {
     /// a page in Trash is.
     func deleteCanvasesForever(_ canvasIDs: [String]) {
         refreshCanvasesFromRows()
-        let deleting = canvasIDs.filter { canvases.canvas($0)?.isTrashed == true }
+        let trashed = canvasIDs.filter { canvases.canvas($0)?.isTrashed == true }
+        for id in trashed where sharedCanvases[id] != nil {
+            Task { await deleteSharedCanvasForever(id) }
+        }
+        forgetCanvases(trashed.filter { sharedCanvases[$0] == nil })
+    }
+
+    /// The canvases' rows go from this library, with their place in a space and their pin.
+    func forgetCanvases(_ deleting: [String]) {
         guard !deleting.isEmpty else { return }
         // A window may be open on one of them (its Trash banner is showing).
         // Left open, its next edit would write its row back, empty and

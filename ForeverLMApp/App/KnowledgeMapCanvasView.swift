@@ -42,6 +42,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
     var memorySync = 0
     /// The window this canvas is in: a review in place runs in its own window's canvas only.
     var windowID: UUID?
+    /// `KnowledgeMapModel.sharedRevision`: a shared canvas's room, cards and pictures.
+    var sharedRevision = 0
     /// The app around the canvas: what opening a card beside the Canvas, a
     /// written Idea and a menu's items reach for beyond the model.
     @Environment(StudioViewModel.self) private var viewModel
@@ -130,6 +132,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         if coordinator.role == .pane, let window = coordinator.actions?.windowState.id {
             coordinator.model.showingWindowIDs.remove(window)
         }
+        coordinator.leaveLive()
         webView.configuration.userContentController.removeScriptMessageHandler(forName: messageHandlerName)
         coordinator.removeRendererHooks()
         coordinator.webView = nil
@@ -177,6 +180,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         // MARK: Memory (WP-B2)
         var memoryPushes = KnowledgeMapMemoryPushes()
         var memoryWindowID: UUID?
+        // MARK: Shared, live (KnowledgeMapCanvasView+Live.swift)
+        var live = KnowledgeMapLiveState()
 
         init(
             model: KnowledgeMapModel,
@@ -251,6 +256,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             }
             // MARK: Memory (WP-B2)
             syncMemory()
+            syncLive()
             // The queue is the pane's: the window extended to follows the
             // pane's camera and selection instead.
             guard role == .pane else { return }
@@ -357,7 +363,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         private static let figuresAtOnce = 8
 
         private func sendFigurePictures() {
-            let placed = model.layout.placements.keys.compactMap { model.figureCards[$0] }
+            // Another member's figure comes with its picture: its site is not on this Mac.
+            let placed = model.layout.placements.keys.filter { !model.isForeign($0) }.compactMap { model.figureCards[$0] }
             let refs = Set(placed.map(\.ref))
             sentFigures = sentFigures.filter { refs.contains($0.key) }
             let pending = placed.filter { !isCurrentFigure($0) }
@@ -447,6 +454,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                     result[ref] = model.figureCards[ref]?.liveAddress
                 }
                 call("setThumbnails", json(batch), json(versions))
+                givePictures(batch)
             }
             return pictures.mapValues { KnowledgeMapFigurePictures.aspect(of: $0) ?? 0 }
         }
@@ -463,7 +471,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
 
         private func sendPagePictures() {
             var pending: [(ref: String, sourceID: String, page: Int)] = []
-            for node in model.content.nodes where node.kind == "page" && !sentThumbnails.contains(node.ref) {
+            for node in model.content.nodes where node.kind == "page" && !sentThumbnails.contains(node.ref) && !model.isForeign(node.ref) {
                 guard let parts = KnowledgeMap.ItemRef(node.ref)?.pageParts else { continue }
                 pending.append((node.ref, parts.sourceID, parts.page))
             }
@@ -471,7 +479,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             // A page face shows the page its placement names, within the PDF.
             var faces: [(ref: String, sourceID: String, page: Int)] = []
             for (ref, placement) in model.layout.placements {
-                guard let page = placement.page, let node = model.nodesByRef[ref], node.kind == "source",
+                guard !model.isForeign(ref), let page = placement.page, let node = model.nodesByRef[ref], node.kind == "source",
                       let pageCount = node.pages, pageCount > 0, let item = KnowledgeMap.ItemRef(ref) else { continue }
                 let shown = KnowledgeMap.pageRef(sourceID: item.id, page: min(max(page, 1), pageCount))
                 if !sentThumbnails.contains(shown), !pending.contains(where: { $0.ref == shown }) {
@@ -522,6 +530,21 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         private func pushThumbnails(_ batch: [String: String]) {
             sentThumbnails.formUnion(batch.keys)
             call("setThumbnails", json(batch))
+            givePictures(batch)
+        }
+
+        func wasSent(_ ref: String) -> Bool {
+            sentThumbnails.contains(ref) || sentPictures[ref] != nil || sentFigures[ref] != nil
+        }
+
+        /// Draws the pictures of `refs` for the page once more.
+        func sendAgain(_ refs: Set<String>) {
+            sentThumbnails.subtract(refs)
+            for ref in refs {
+                sentPictures[ref] = nil
+                sentFigures[ref] = nil
+            }
+            sendThumbnails()
         }
 
         /// Asks the renderer to do one thing now.
@@ -601,6 +624,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 pushedFaces = -1
                 memoryPushes = KnowledgeMapMemoryPushes() // Memory (WP-B2)
                 displayPush = nil
+                live = KnowledgeMapLiveState()
                 model.rendererError = nil
                 // Linked first, so the window extended to never fits to the
                 // whole map on its own.
@@ -752,6 +776,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             case "reviewAnchor", "reviewEscape":
                 handleReviewMessage(type, body)
             default:
+                if handleLiveMessage(type, body) { return }
                 // Sizing, arrow styles, writing in place, menus, keys and clicks.
                 handleParityMessage(type, body)
             }
