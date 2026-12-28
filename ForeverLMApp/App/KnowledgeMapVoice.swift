@@ -868,7 +868,7 @@ final class KnowledgeMapVoice {
                     size: (region.w, region.h), near: .init(x: wanted.x + region.w / 2, y: wanted.y + region.h / 2), occupied: others
                 )
                 _ = try await MCPDataStore.editCanvas("canvas_region", arguments: ["action": "update", "region": id, "x": spot.x, "y": spot.y])
-                return "Moved “\(Self.short(region.name.isEmpty ? "Untitled region" : region.name))”"
+                return "Moved “\(Self.short(map.layout.regionTitle(id, title: map.title(of:))))”"
             }
             let placed = Self.movable(arguments["item_ids"] as? [String] ?? [], map: map)
             guard !placed.isEmpty else { throw MCPError.invalidInput("Those cards are not on the canvas, or are in a locked or folded region.") }
@@ -888,7 +888,7 @@ final class KnowledgeMapVoice {
             _ = try await MCPDataStore.editCanvas("canvas_region", arguments: [
                 "action": "update", "region": id, "x": (region.x + dx).rounded(), "y": (region.y + dy).rounded(),
             ])
-            return "Moved “\(Self.short(region.name.isEmpty ? "Untitled region" : region.name))”"
+            return "Moved “\(Self.short(map.layout.regionTitle(id, title: map.title(of:))))”"
         }
         let placed = (arguments["item_ids"] as? [String] ?? []).filter { map.layout.placements[$0] != nil }
         guard !placed.isEmpty else { throw MCPError.invalidInput("Those cards are not on the canvas.") }
@@ -1104,7 +1104,7 @@ final class KnowledgeMapVoice {
         let regions = layout.regions.map { id, region in
             CanvasVoice.Region(
                 id: id,
-                name: map.notebook(ofRegion: id)?.title ?? region.name,
+                name: map.notebook(ofRegion: id)?.title ?? (region.slide == nil ? region.name : map.layout.regionTitle(id, title: map.title(of:))),
                 x: region.x, y: region.y, w: region.w, h: region.h,
                 cardCount: counts[id] ?? 0
             )

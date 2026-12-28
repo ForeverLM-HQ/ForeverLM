@@ -224,7 +224,7 @@ extension MCPDataStore {
                 guard let mark = marks["region:" + id] else { return nil }
                 var entry = entry(mark)
                 entry["region_id"] = id
-                entry["name"] = map.notebook(ofRegion: id)?.title ?? (region.name.isEmpty ? "Untitled region" : region.name)
+                entry["name"] = map.notebook(ofRegion: id)?.title ?? layout.regionTitle(id, title: map.title(of:))
                 return entry
             }
         let arrows: [[String: Any]] = layout.edges

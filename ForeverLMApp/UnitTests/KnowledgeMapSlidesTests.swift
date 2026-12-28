@@ -34,8 +34,8 @@ struct KnowledgeMapSlidesTests {
             layout.place(ref, x: x, y: y, at: 1)
             widths[ref] = w
         }
-        layout.setRegion("box", .init(name: "Deeper", x: 0, y: 465, w: 720, h: 640, color: "#1D9E75", at: 1, collapsed: true))
-        layout.setRegion("inner", .init(name: "Deeper still", x: 50, y: 751, w: 395, h: 276, color: "#1D9E75", at: 1))
+        layout.setRegion("box", .init(name: "Box", x: 0, y: 465, w: 720, h: 640, color: "#1D9E75", at: 1, collapsed: true))
+        layout.setRegion("inner", .init(name: "Inner", x: 50, y: 751, w: 395, h: 276, color: "#1D9E75", at: 1))
         layout.setRegion("group", .init(name: "Methods", x: -20, y: 1440, w: 760, h: 500, color: "#378ADD", at: 1))
         let places = KnowledgeMapSlides.order(
             layout: layout, isKnown: { _ in true }, isSlide: { _ in true },
@@ -52,7 +52,7 @@ struct KnowledgeMapSlidesTests {
             var layout = KnowledgeMapLayout()
             layout.place("a", x: 0, y: 0, at: 1)
             layout.place("a1", x: x + 50, y: boxY + 60, at: 1)
-            layout.setRegion("box", .init(name: "Deeper", x: x, y: boxY, w: 2345, h: 276, color: "#1D9E75", at: 1))
+            layout.setRegion("box", .init(name: "Box", x: x, y: boxY, w: 2345, h: 276, color: "#1D9E75", at: 1))
             if between { layout.setRegion("other", .init(name: "Methods", x: 0, y: 420, w: 720, h: 80, color: "#378ADD", at: 1)) }
             return KnowledgeMapSlides.order(
                 layout: layout, isKnown: { _ in true }, isSlide: { _ in true },
@@ -64,6 +64,85 @@ struct KnowledgeMapSlidesTests {
         #expect(levels(boxY: 700) == [1, 1])
         #expect(levels(boxY: 498, x: 300) == [1, 1])
         #expect(levels(boxY: 510, between: true) == [1, 1])
+    }
+
+    /// A slide 720 wide or, under another, 295; every card here is a slide.
+    private static func size(in layout: KnowledgeMapLayout) -> (String) -> (w: Double, h: Double) {
+        { ref in
+            let w = layout.placements[ref]?.w ?? 720
+            return (w, w * 9 / 16)
+        }
+    }
+
+    private static func place(_ spots: [(String, Double, Double, Double)]) -> KnowledgeMapLayout {
+        var layout = KnowledgeMapLayout()
+        for (ref, x, y, w) in spots { layout.setPlacement(ref, .init(x: x, y: y, at: 1, w: w)) }
+        return layout
+    }
+
+    /// The canvas the title showed on: the folded box of a slide on the left is
+    /// so wide that it ends 5 points under the slide beside it.
+    @Test("A box with the old title and color loses both and is its slide's, also beside the end of a wide folded box; no card moves")
+    func oldBoxes() {
+        var layout = Self.place([("left", 1730, 646, 720), ("k1", 1780, 1171, 295), ("why", 4070, 670, 720), ("w1", 4120, 1240, 295), ("far", 9000, 0, 720), ("f1", 9100, 1660, 295)])
+        layout.setRegion("k", .init(name: "Deeper: left", x: 1730, y: 1111, w: 2345, h: 276, color: "#1D9E75", at: 1, collapsed: true))
+        layout.setRegion("w", .init(name: "Deeper: right", x: 4070, y: 1145, w: 1300, h: 2792, color: "#D4537E", at: 1))
+        layout.setRegion("f", .init(name: "Deeper", x: 9050, y: 1600, w: 720, h: 276, color: "#1D9E75", at: 1))
+        layout.setRegion("mine", .init(name: "Methods", x: -900, y: 0, w: 400, h: 300, color: "#378ADD", at: 1))
+        let cards = layout.placements
+        let size = Self.size(in: layout)
+        let cleaned = layout.tidySlideBoxes(isSlide: { _ in true }, cardSize: size, at: 2)
+        #expect(cleaned)
+        #expect(["k", "w", "f"].map { layout.regions[$0]?.slide } == ["left", "why", "far"])
+        #expect(["k", "w", "f"].allSatisfy { layout.regions[$0]?.name == "" && layout.regions[$0]?.color == KnowledgeMapLayout.slideBoxColor })
+        #expect(layout.regions["k"]?.isCollapsed == true)
+        #expect(layout.regions["mine"]?.name == "Methods" && layout.regions["mine"]?.slide == nil)
+        #expect(layout.placements == cards)
+        // Nothing left to do, so nothing is written again.
+        let again = layout.tidySlideBoxes(isSlide: { _ in true }, cardSize: size, at: 3)
+        #expect(!again)
+        // A name or a color written on it does not stay.
+        layout.regions["w"]?.name = "Supporting slides"
+        layout.regions["w"]?.color = "#D4537E"
+        layout.tidySlideBoxes(isSlide: { _ in true }, cardSize: size, at: 4)
+        #expect(layout.regions["w"]?.name == "" && layout.regions["w"]?.color == KnowledgeMapLayout.slideBoxColor)
+        // An older build on another Mac drops the slide it does not know.
+        layout.regions["w"]?.slide = nil
+        layout.tidySlideBoxes(isSlide: { _ in true }, cardSize: size, at: 5)
+        #expect(layout.regions["w"]?.slide == "why")
+        // The slide off the canvas, its box goes and the slides in it stay.
+        layout.unplace("why", at: 6)
+        #expect(layout.regions["w"] == nil && layout.placements["w1"] != nil)
+    }
+
+    @Test("A box is its slide's wherever the two stand")
+    func boxFarFromItsSlide() {
+        var layout = Self.place([("a", 0, 0, 720), ("b", 800, 0, 720), ("a1", 850, 525, 295)])
+        layout.setRegion("box", .init(name: "", x: 800, y: 465, w: 720, h: 276, color: "#888780", at: 1, slide: "a"))
+        let places = KnowledgeMapSlides.order(layout: layout, isKnown: { _ in true }, isSlide: { _ in true }, cardSize: Self.size(in: layout))
+        #expect(places.map(\.ref) == ["a", "a1", "b"])
+        #expect(places.map(\.level) == [1, 2, 1])
+        #expect(layout.regionTitle("box") { $0.uppercased() } == "Under “A”")
+    }
+
+    @Test("Slides put under a slide are small, in rows after the ones there, and what stood below moves down in its row")
+    func putSlidesUnder() throws {
+        var layout = Self.place([("a", 0, 0, 720), ("b", 750, 0, 720), ("c", 0, 500, 720), ("d", 750, 500, 720)])
+        for ref in ["a1", "a2", "a3"] { layout.setPlacement(ref, .init(x: 5000, y: 0, at: 1, w: 720)) }
+        var size = Self.size(in: layout)
+        let first = layout.putSlides(["a1"], under: "a", cardSize: size, newID: { "new" }, at: 2)
+        size = Self.size(in: layout)
+        let second = layout.putSlides(["a2", "a3"], under: "a", cardSize: size, newID: { "other" }, at: 3)
+        #expect(first == "new" && second == "new")
+        size = Self.size(in: layout)
+        let places = KnowledgeMapSlides.order(layout: layout, isKnown: { _ in true }, isSlide: { _ in true }, cardSize: size)
+        #expect(places.map(\.ref) == ["a", "a1", "a2", "a3", "b", "c", "d"])
+        #expect(["a1", "a2", "a3"].allSatisfy { layout.placements[$0]?.w == 295 })
+        let box = try #require(layout.regions["new"])
+        #expect(box.slide == "a" && box.name.isEmpty)
+        #expect(layout.placements["c"].map { $0.y >= box.y + box.h } == true)
+        #expect(layout.placements["c"]?.y == layout.placements["d"]?.y)
+        #expect(layout.placements["b"]?.y == 0)
     }
 
     @Test("The file marks a hidden slide as hidden, and holds the words escaped and the picture")

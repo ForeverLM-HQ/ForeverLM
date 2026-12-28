@@ -20,7 +20,7 @@ These hold for every slide on a Canvas, whoever makes it. Assistants outside the
 
 - **A slide with several parts shows that on the slide.** Every part is named in a row of tabs, always visible, in the same place on every slide, with the open one marked. Why: a second part behind a small "Show example" link was not noticed as one.
 - **Sources open in a small window in the bottom right corner.** One small button there opens it; a click outside it or Escape closes it. The slide's foot carries no citations. Why: sources are there when asked for, and the slide stays the slide.
-- **Only the slide is drawn.** No title, subtitle, dot or caption under it on the Canvas, and no title on the row of slides under it. Why: the slide already says it.
+- **Only the slide is drawn.** No title, subtitle, dot or caption under it on the Canvas, and no title, frame or color around the slides under it, at any moment of an edit. Why: the slide already says it.
 - **Nothing appears on hover,** except the small movement of the stack at the bottom edge of a slide that has slides under it. Why: a popup nobody asked for gets in the way.
 - **Plain titles, one thing at a time.** A title says what the slide shows, never a catchy phrase, over one sentence or short paragraph; more depth is a slide nested under it.
 - **One look a deck.** A new slide reuses the deck's shared style and script files. Why: an assistant copies what it finds, so one odd slide becomes ten.

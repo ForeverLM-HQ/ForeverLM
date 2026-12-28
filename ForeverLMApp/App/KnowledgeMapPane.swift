@@ -598,8 +598,7 @@ struct KnowledgeMapPane: View {
     /// A notebook's frame is named by its notebook; a region nobody named is
     /// "Untitled region".
     private func regionMenuName(_ id: String) -> String {
-        let written = map.layout.regions[id]?.name.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return map.notebook(ofRegion: id)?.title ?? (written.isEmpty ? "Untitled region" : written)
+        map.notebook(ofRegion: id)?.title ?? map.layout.regionTitle(id, title: map.title(of:))
     }
 
     /// Over a canvas the learner put in Trash: it stays readable and usable,

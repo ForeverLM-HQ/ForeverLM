@@ -392,6 +392,8 @@ struct KnowledgeMapBranchMove: Equatable, Sendable {
         var name: String = ""
         var color: String?
         var layout: String?
+        /// The slide a new box is under.
+        var slide: String?
     }
 
     var branches: [Branch] = []
@@ -442,7 +444,8 @@ struct KnowledgeMapBranchMove: Equatable, Sendable {
             var region = row.regions[frame.id] ?? .init(
                 name: frame.name, x: 0, y: 0, w: 0, h: 0,
                 color: frame.color ?? "#7F77DD", at: at,
-                layout: frame.layout == KnowledgeMapLayout.treeLayout ? KnowledgeMapLayout.treeLayout : nil
+                layout: frame.layout == KnowledgeMapLayout.treeLayout ? KnowledgeMapLayout.treeLayout : nil,
+                slide: frame.slide
             )
             region.x = frame.x
             region.y = frame.y
@@ -481,7 +484,8 @@ extension KnowledgeMapBranchMove {
                   let w = number(item, "w"), let h = number(item, "h"), w > 0, h > 0 else { return nil }
             frames.append(.init(
                 id: id, x: x, y: y, w: w, h: h,
-                name: item["name"] as? String ?? "", color: item["color"] as? String, layout: item["layout"] as? String
+                name: item["name"] as? String ?? "", color: item["color"] as? String, layout: item["layout"] as? String,
+                slide: item["slide"] as? String
             ))
         }
         opened = message["opened"] as? [String] ?? []
@@ -554,7 +558,7 @@ enum KnowledgeMapLint {
                 guard frame.holds(x: card.midX, y: card.midY), !frame.holds(card) else { continue }
                 issues.append(.init(
                     kind: .cardOutsideRegion, refs: [ref], regionID: id,
-                    message: "“\(title(ref))” sits half outside the region “\(region.name.isEmpty ? "Untitled region" : region.name)”."
+                    message: "“\(title(ref))” sits half outside the region “\(layout.regionTitle(id, title: title))”."
                 ))
             }
         }
@@ -612,7 +616,7 @@ enum KnowledgeMapLint {
             guard !holdsCard, !holdsRegion else { continue }
             issues.append(.init(
                 kind: .emptyRegion, regionID: id,
-                message: "The region “\(region.name.isEmpty ? "Untitled region" : region.name)” holds no cards."
+                message: "The region “\(layout.regionTitle(id, title: title))” holds no cards."
             ))
         }
         return issues
@@ -738,8 +742,7 @@ enum KnowledgeMapLint {
 
     private static func endName(_ ref: String, layout: KnowledgeMapLayout, title: (String) -> String) -> String {
         if let id = KnowledgeMap.regionID(fromRef: ref) {
-            let name = layout.regions[id]?.name ?? ""
-            return name.isEmpty ? "Untitled region" : name
+            return layout.regionTitle(id, title: title)
         }
         return title(ref)
     }

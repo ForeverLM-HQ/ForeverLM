@@ -431,6 +431,11 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         /// How its cards are laid out: `"tree"` is a mind map, laid out by the
         /// renderer from the tree edges among its cards; nil is free.
         var layout: String? = nil
+        /// The slide these rows of smaller slides are under, by its card's ref
+        /// (`KnowledgeMapSlides`): the region is then only what holds them
+        /// together. It has no name and no color, and is never drawn as a
+        /// region, wherever it stands. Nil for every other region.
+        var slide: String? = nil
 
         var isCollapsed: Bool { collapsed == true }
         var isLocked: Bool { locked == true }
@@ -568,6 +573,8 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
     mutating func unplace(_ ref: String, at: Double) {
         guard placements.removeValue(forKey: ref) != nil else { return }
         removed["p:" + ref] = at
+        // Rows go with their slide; the slides in them stay where they are.
+        for (id, region) in regions where region.slide == ref { removeRegion(id, at: at) }
         // An arrow is drawn between two placed cards; one whose end left the
         // map goes with it.
         for (id, edge) in edges where edge.from == ref || edge.to == ref {
@@ -599,6 +606,15 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
     }
 
     // MARK: Arrows to regions and mind-map branches
+
+    /// What a region is called in words: its name, or for the rows under a
+    /// slide, which have none, the slide (`title` gives a card's).
+    func regionTitle(_ id: String, title: (String) -> String) -> String {
+        guard let region = regions[id] else { return "Untitled region" }
+        if let slide = region.slide { return "Under “\(title(slide))”" }
+        let name = region.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Untitled region" : name
+    }
 
     /// The arrows that end at region `id` (`region:<id>`), by edge id.
     func edgesTouching(region id: String) -> [String] {

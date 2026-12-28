@@ -1019,7 +1019,7 @@
         ctx.globalAlpha = state.review ? 0.5 : 1
         for (const r of shownRegions()) {
           // A slide's box is drawn at its slide, which may be in view without it.
-          if (drawnBoxes().owners.has(r.id)) { ctx.globalAlpha = state.review ? 0.5 : 1; drawBox(r); continue }
+          if (isBox(r)) { ctx.globalAlpha = state.review ? 0.5 : 1; drawBox(r); continue }
           const [x, y] = toScreen(r.x, r.y)
           const w = r.w * s, h = r.h * s
           if (x > W || y > H || x + w < 0 || y + h < 0) continue
@@ -1844,7 +1844,7 @@
       // stay readable, a little quieter.
       const dim = state.review ? 0.6 : 1
       for (const r of shownRegions()) {
-        if (drawnBoxes().owners.has(r.id)) { drawBoxCount(r, dim); continue }
+        if (isBox(r)) { drawBoxCount(r, dim); continue }
         const [x, y] = toScreen(r.x, r.y)
         const w = r.w * s, h = r.h * s
         if (x > W || y > H || x + w < 0 || y + h < 0) continue
@@ -4326,26 +4326,27 @@
 
     // ---- Slides under a slide
     //
-    // A slide let go on another goes one level deeper: a box (a region) opens
-    // under the slide it was let go on, as wide as it, with the dropped slide
-    // small in it; a slide that has its box already takes the new one in among
-    // the rest. A box is a region standing right under a slide with smaller
-    // slides in it, so nothing but where it stands says whose it is (a region
-    // around slides of the usual size is a group, and nests nothing), and a
-    // slide in a box can have a box of its own, to any depth. A slide carries its box. What
+    // A slide let go on another goes under it: a box (a region) opens under
+    // the slide it was let go on, as wide as it, with the dropped slide small
+    // in it; a slide that has its box already takes the new one in among the
+    // rest. A box says whose it is (`slide`), has no name or color, and is
+    // never drawn as a region, wherever it stands. A region that says nothing
+    // is read as a box when it stands right under a slide with smaller slides
+    // in it (a region around slides of the usual size is a group, and nests
+    // nothing). A slide in a box can have a box of its own, to any depth. A slide carries its box. What
     // stood under a box that grows moves down a whole row at a time, so the
     // rows stay rows. One message, `branchMoved`, so Undo takes it back whole.
     const NEST_GAP = 60, NEST_X = 50, NEST_TOP = 60, NEST_FOOT = 50
-    const NEST_SHARE = 295 / 720, NEST_TINT = '#1D9E75', NEST_ROOM = 80, SPRING_MS = 600
+    const NEST_SHARE = 295 / 720, NEST_TINT = '#888780', NEST_ROOM = 80, SPRING_MS = 600
     function isSlide(ref) { const n = state.byRef.get(ref); return !!(n && n.slide) }
     function rectOf(ref) { const p = state.placements[ref], n = state.byRef.get(ref); return { x: p.x, y: p.y, w: cardW(n), h: cardH(n) } }
     function slideH(ref, w) { const n = state.byRef.get(ref); return Math.round(w * (n.h > 0 ? n.h / CARD_W : 9 / 16)) }
     // Every box: {owners: box id to its slide, under: slide to its box id,
     // cards: box id to its cards in reading order, home: card to the smallest
     // region that holds it, parent: region to the region around it}. A box
-    // stands within half its slide's height of it, near its left edge, with
-    // nothing between: an assistant or a hand sets one down less exactly than
-    // a drop does.
+    // that names no slide stands within half its slide's height of it, near its
+    // left edge, with nothing between: an assistant or a hand sets one down less
+    // exactly than a drop does.
     function slideBoxes() {
       const owners = new Map(), under = new Map(), cards = new Map(), home = new Map(), held = new Map()
       const all = Object.values(state.regions).sort((a, b) => b.w * b.h - a.w * a.h)
@@ -4357,8 +4358,17 @@
         if (best) { if (!held.has(best.id)) held.set(best.id, []); held.get(best.id).push(ref) }
       }
       const slides = [...home.keys()].filter(isSlide)
+      const known = new Set(slides)
+      for (const r of Object.values(state.regions).sort((a, b) => a.id < b.id ? -1 : 1)) {
+        if (!r.slide || !known.has(r.slide) || under.has(r.slide)) continue
+        // A slide set down among its own small slides would be under itself.
+        let at = home.get(r.slide)
+        for (const seen = new Set(); at && at !== r.id && !seen.has(at);) { seen.add(at); const s = (state.regions[at] || {}).slide; at = s ? home.get(s) : null }
+        if (at === r.id) continue
+        owners.set(r.id, r.slide); under.set(r.slide, r.id); cards.set(r.id, inRows(held.get(r.id) || []))
+      }
       for (const r of all) {
-        if (r.layout || notebookOf(r)) continue
+        if (r.slide || r.layout || notebookOf(r)) continue
         const mine = held.get(r.id) || []
         const widest = Math.max(0, ...mine.filter(isSlide).map(ref => rectOf(ref).w))
         if (!widest) continue
@@ -4369,9 +4379,12 @@
           const b = rectOf(ref), gap = r.y - (b.y + b.h)
           if (widest > b.w - 1 && !owners.has(within)) continue
           if (gap < -4 || gap > Math.max(90, b.h / 2) || Math.abs(r.x - b.x) > Math.max(40, b.w / 4)) continue
-          const between = (q) => q.y >= b.y + b.h - 4 && q.y < r.y && q.x < r.x + r.w && q.x + q.w > r.x
+          // Between is under the slide's middle: the end of a wide row beside
+          // it is not, nor is a box, which has its own slide.
+          const mid = b.x + b.w / 2
+          const between = (q) => q.y >= b.y + b.h - 4 && q.y < r.y && q.x < mid && q.x + q.w > mid
           if (slides.some(o => o !== ref && home.get(o) === within && between(rectOf(o)))) continue
-          if (all.some(o => o !== r && (regionTree().parent.get(o.id) || null) === within && between(o))) continue
+          if (all.some(o => o !== r && !o.slide && !owners.has(o.id) && (regionTree().parent.get(o.id) || null) === within && between(o))) continue
           if (gap < least) { least = gap; best = ref }
         }
         if (!best) continue
@@ -4408,6 +4421,7 @@
       if (d && d.nest) return d.nest.boxes
       return state.boxCache || (state.boxCache = slideBoxes())
     }
+    function isBox(r) { return !!r.slide || drawnBoxes().owners.has(r.id) }
     // Where box `r` hangs from, on screen: its slide's rect and the line down.
     function boxHang(r) {
       const node = state.byRef.get(drawnBoxes().owners.get(r.id)), p = node && pos(node)
@@ -4524,8 +4538,8 @@
       if (moving) redraw(); else state.footAt = 0
     }
     // How many slides are in a folded box, once its edges alone don't say it:
-    // a small number on the last sheet. The box's name is not written: the
-    // slide over it says what is in it.
+    // a small number on the last sheet. It has no name: the slide over it says
+    // what is in it.
     function drawBoxCount(r, dim) {
       const at = boxHang(r)
       if (!at || state.lens) return
@@ -4730,9 +4744,9 @@
         const i = clamp(t.index, 0, rest.length), order = rest.slice(0, i).concat(b.roots, rest.slice(i))
         if (order.length === all.length && order.every((ref, k) => ref === all[k])) { putNestBack(d); invalidate(); return true }
         if (!id) {
-          const o = rectOf(t.parent), title = String((state.byRef.get(t.parent) || {}).title || '').trim()
+          const o = rectOf(t.parent)
           id = newRegionID()
-          state.regions[id] = { id, name: title ? 'Deeper: ' + title : 'Deeper', color: NEST_TINT, x: round(o.x), y: round(o.y + o.h + NEST_GAP), w: o.w, h: MIN_REGION_H }
+          state.regions[id] = { id, name: '', color: NEST_TINT, slide: t.parent, x: round(o.x), y: round(o.y + o.h + NEST_GAP), w: o.w, h: MIN_REGION_H }
           boxes.owners.set(id, t.parent); boxes.under.set(t.parent, id); boxes.parent.set(id, boxes.home.get(t.parent))
         } else if (state.regions[id].collapsed || n.sprung.has(id)) { delete state.regions[id].collapsed; opened.push(id) }
         const w = nestWidth(t.parent, rest)
@@ -6536,7 +6550,7 @@
       for (const r of shownRegions()) {
         // A region shrunk away into its parent's face takes no press, and a
         // slide's box has no frame to press: its count is above.
-        if (tileK(r) >= 1 || drawnBoxes().owners.has(r.id)) continue
+        if (tileK(r) >= 1 || isBox(r)) continue
         // The strip that takes the region is 40 points on screen at every zoom,
         // as its name is drawn: zoomed in it would otherwise swallow the plane.
         const onLabel = x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + 40 / state.scale
@@ -8225,6 +8239,7 @@
       if (r.collapsed) out.collapsed = true
       if (r.locked) out.locked = true
       if (r.layout) out.layout = r.layout
+      if (r.slide) out.slide = r.slide
       return out
     }
 

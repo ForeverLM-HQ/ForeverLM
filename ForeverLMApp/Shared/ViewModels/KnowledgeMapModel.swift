@@ -510,6 +510,7 @@ final class KnowledgeMapModel {
         guard stored != layout else { return }
         layout = stored
         layoutRevision &+= 1
+        tidySlideBoxes()
     }
 
     /// Writes a change to the learner's row. A change the learner made is
@@ -529,10 +530,50 @@ final class KnowledgeMapModel {
             before = row
             change(&row, stamp)
             if undoable, !sealed, pagesForPapers { showPapersAsPages(in: &row, placedSince: before) }
+            tidySlideBoxes(in: &row, at: stamp)
         }
         layoutRevision &+= 1
         if undoable { remember(KnowledgeMapEdit(before: before, after: layout, at: now, sealed: sealed)) }
         onLayoutWritten?(mapID, layout)
+    }
+
+    // MARK: Slides under a slide
+
+    /// Every write leaves the boxes under slides without a name or a color of
+    /// their own (`KnowledgeMapLayout.tidySlideBoxes`), whoever wrote it.
+    private func tidySlideBoxes(in row: inout KnowledgeMapLayout, at: Double) {
+        guard !figureCards.isEmpty else { return }
+        let placements = row.placements
+        row.tidySlideBoxes(isSlide: isSlideCard, cardSize: { self.cardSize(of: $0, in: placements) }, at: at)
+    }
+
+    /// The same for a canvas just opened or synced, written only when it holds
+    /// one to clean. The app's own write, never an Undo step.
+    private func tidySlideBoxes() {
+        var tidied = layout
+        tidySlideBoxes(in: &tidied, at: 0)
+        guard tidied != layout else { return }
+        updateLayout(undoable: false) { _, _ in }
+    }
+
+    /// A card's size as `placements` has it; a slide keeps its shape.
+    private func cardSize(of ref: String, in placements: [String: KnowledgeMapLayout.Placement]) -> (w: Double, h: Double) {
+        let width = placements[ref]?.w ?? cardWidth(of: ref)
+        return (width, isSlideCard(ref) ? kindCardHeight(of: ref, width: width) : cardHeight(of: ref))
+    }
+
+    /// Puts slides under a slide on the canvas, small, as dropping them on it
+    /// does; the slides under it already stay. Returns the region that holds
+    /// them.
+    func putSlides(_ refs: [String], under slide: String) -> String? {
+        var id: String?
+        updateLayout { row, at in
+            let placements = row.placements
+            id = row.putSlides(
+                refs, under: slide, cardSize: { self.cardSize(of: $0, in: placements) }, newID: Self.newRegionID, at: at
+            )
+        }
+        return id
     }
 
     // MARK: Undo
@@ -673,6 +714,7 @@ final class KnowledgeMapModel {
             var region = KnowledgeMapLayout.Region(name: name, x: x, y: y, w: w, h: h, color: color, at: at, notebookID: notebookID, collapsed: existing?.collapsed)
             region.locked = existing?.locked
             region.layout = existing?.layout
+            region.slide = existing?.slide
             layout.setRegion(id, region)
         }
     }
@@ -1572,6 +1614,7 @@ final class KnowledgeMapModel {
             notebooks.map { ($0.id, Self.notebookContext($0, firstHighlights: firstHighlights)) },
             uniquingKeysWith: { first, _ in first }
         )
+        tidySlideBoxes()
         guard built != content else { return }
         content = built
         nodesByRef = Dictionary(built.nodes.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
@@ -1949,7 +1992,8 @@ final class KnowledgeMapModel {
         for ref in layout.placements.keys where nodesByRef[ref] != nil {
             if let region = regionID(containing: ref) { byRegion[region, default: []].append(ref) }
         }
-        for (id, region) in layout.regions {
+        // The rows under a slide show no summary: the slide says what they are.
+        for (id, region) in layout.regions where region.slide == nil {
             var refs = byRegion[id] ?? []
             var name = region.name.isEmpty ? "Untitled region" : region.name
             var context = ""
