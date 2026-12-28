@@ -368,8 +368,12 @@ struct KnowledgeMapLinkAnswerTests {
         for _ in 0..<100 where vm.selectedArticle?.id != "slide-link" { try await Task.sleep(for: .milliseconds(100)) }
         #expect(vm.selectedArticle?.id == "slide-link")
         let before = try #require(try await webView.evaluateJavaScript("beats") as? Int)
-        try await Task.sleep(for: .milliseconds(500))
-        let after = try #require(try await webView.evaluateJavaScript("beats") as? Int)
+        // WebKit slows the timers of a page off screen to about one a second.
+        var after = before
+        for _ in 0..<50 where after <= before {
+            try await Task.sleep(for: .milliseconds(100))
+            after = try #require(try await webView.evaluateJavaScript("beats") as? Int)
+        }
         #expect(after > before, "the slide is still in its frame")
     }
 }
