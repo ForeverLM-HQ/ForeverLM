@@ -14,8 +14,7 @@ struct SlideDeckBrowserTests {
     }
 
     private static func video(content: String) -> StudioArticle {
-        var video = StudioArticle(url: "https://www.youtube.com/watch?v=abcdefghijk", title: "A talk", domain: "youtube.com")
-        video.sourceType = .video
+        var video = StudioArticle(url: "https://www.youtube.com/watch?v=abcdefghijk", title: "A talk", sourceType: .video)
         video.content = content
         video.state = .ready
         return video
