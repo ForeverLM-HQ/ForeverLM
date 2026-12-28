@@ -1274,6 +1274,9 @@ enum ConceptCardLink {
     /// The file of a site of lecture pages that is its course's picture, 16:9.
     static let courseCoverFile = "cover.png"
 
+    /// The file of such a site that is one lecture's picture in the course's list, 16:9.
+    static func lecturePictureFile(_ part: String) -> String { "pictures/\(part).png" }
+
     /// The page a course material stands for: a lecture that is a page rather
     /// than a video or a text is kept in a site (or a card story) in the
     /// library, several to a site, and filed in the course under the page's own

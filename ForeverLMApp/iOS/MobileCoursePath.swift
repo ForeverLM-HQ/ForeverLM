@@ -63,6 +63,14 @@ struct MobileCourseUnit: Identifiable, Equatable, Sendable {
     let title: String
     let rows: [MobileCoursePathRow]
     var id: String { lecture.id }
+
+    /// The lecture's page, when it is called what the lecture is called: its row then
+    /// carries the title, and no heading repeats it (the Mac's `CourseUnit.headingEntry`).
+    var headingRow: MobileCoursePathRow? {
+        guard let first = rows.first, first.lecturePage != nil,
+              first.title.compare(title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame else { return nil }
+        return first
+    }
 }
 
 /// The page's blocks in order: a unit per lecture, with checkpoints and the

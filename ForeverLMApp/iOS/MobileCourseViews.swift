@@ -56,6 +56,8 @@ struct MobileCoursePageScreen: View {
     @State private var continueSource: MobileCloudSource?
     /// The lecture page opened from the path.
     @State private var openedPage: ConceptPartRequest?
+    /// The sites of lecture pages whose files are on the device, for the rows' pictures.
+    @State private var unpackedSites: Set<String> = []
     /// The course's quizzes, read from their Quiz records and `questions` satellites when
     /// the page opens (docs/cloudkit-schema-design.md §3.5.11); the catalog's course carries none.
     @State private var satelliteQuizzes: [CourseQuiz]?
@@ -86,6 +88,7 @@ struct MobileCoursePageScreen: View {
         // Again when the course arrives or its lessons change: a page opened before the catalog held the course
         // has no quizzes to list until the load runs against the course.
         .task(id: satelliteQuizzesKey) { await loadSatelliteQuizzes() }
+        .task(id: lecturePageSites) { await unpackLecturePageSites() }
         .alert("This Lesson Is Locked", isPresented: Binding(
             get: { lockedMessage != nil },
             set: { if !$0 { lockedMessage = nil } }
@@ -123,6 +126,20 @@ struct MobileCoursePageScreen: View {
         MobileCourseQuizzes.loadKey(courseID: courseID, course: vm.collections.coursesByID[courseID])
     }
 
+    /// The sites this course's lecture pages are in.
+    private var lecturePageSites: [String] {
+        let sources = MobileSourceListing.listed(vm.allSources).filter { $0.parentGroup == courseID }
+        return Set(sources.compactMap { ConceptCardLink.lecturePage(at: $0.url)?.cardID }).sorted()
+    }
+
+    /// Puts those sites' files on the device, for the rows' pictures and so a page opens at once.
+    private func unpackLecturePageSites() async {
+        for site in lecturePageSites
+        where (try? await MobileAnimationSiteStore.shared.page(forArtifactID: site, isAnimation: false)) != nil {
+            unpackedSites.insert(site)
+        }
+    }
+
     private func loadSatelliteQuizzes() async {
         guard let satellites = await MobileSatellites.current(),
               let lessons = vm.collections.coursesByID[courseID]?.lectures.map(\.id) else { return }
@@ -146,7 +163,10 @@ struct MobileCoursePageScreen: View {
                 case .unit(let unit):
                     Section {
                         ForEach(unit.rows) { row in
-                            rowView(row, path: path, gate: gate, progress: progress)
+                            rowView(
+                                row, path: path, gate: gate, progress: progress,
+                                headsLecture: row.id == unit.headingRow?.id ? unit.lecture.number : nil
+                            )
                         }
                         if unit.rows.isEmpty {
                             Text("Nothing filed under this lecture yet.")
@@ -154,7 +174,7 @@ struct MobileCoursePageScreen: View {
                                 .foregroundStyle(.secondary)
                         }
                     } header: {
-                        unitHeader(unit, gate: gate)
+                        if unit.headingRow == nil { unitHeader(unit, gate: gate) }
                     }
                 case .milestone(let row):
                     Section {
@@ -273,9 +293,10 @@ struct MobileCoursePageScreen: View {
         path: MobileCoursePath,
         gate: CourseGate,
         progress: MobileCourseProgress,
-        isMilestone: Bool = false
+        isMilestone: Bool = false,
+        headsLecture: Int? = nil
     ) -> some View {
-        rowControl(row, path: path, gate: gate, progress: progress, isMilestone: isMilestone)
+        rowControl(row, path: path, gate: gate, progress: progress, isMilestone: isMilestone, headsLecture: headsLecture)
             .listRowBackground(row.id == gate.nextEntryID ? Color.accentColor.opacity(0.10) : nil)
     }
 
@@ -285,12 +306,13 @@ struct MobileCoursePageScreen: View {
         path: MobileCoursePath,
         gate: CourseGate,
         progress: MobileCourseProgress,
-        isMilestone: Bool
+        isMilestone: Bool,
+        headsLecture: Int?
     ) -> some View {
         let state = gate.state(of: row)
         let label = MobileCoursePathRowLabel(
             title: row.title,
-            detail: detail(for: row, progress: progress),
+            detail: headsLecture.map { "Lecture \($0)" } ?? detail(for: row, progress: progress),
             leading: leading(for: row, progress: progress),
             quizScore: progress.score(for: row),
             state: state,
@@ -351,6 +373,7 @@ struct MobileCoursePageScreen: View {
     }
 
     private func leading(for row: MobileCoursePathRow, progress: MobileCourseProgress) -> MobileCoursePathRowLabel.Leading {
+        if let page = row.lecturePage { return .page(page, isUnpacked: unpackedSites.contains(page.cardID)) }
         switch row.kind {
         case .video(let source), .material(let source, _):
             return .source(source)
@@ -428,6 +451,8 @@ struct MobileCoursePageScreen: View {
 struct MobileCoursePathRowLabel: View {
     enum Leading {
         case source(MobileCloudSource)
+        /// A lecture page's picture, once the site it is in is on the device.
+        case page(ConceptPartRequest, isUnpacked: Bool)
         case quiz(symbol: String)
     }
 
@@ -476,11 +501,29 @@ struct MobileCoursePathRowLabel: View {
         .accessibilityElement(children: .combine)
     }
 
+    private var pageSymbol: some View {
+        Image(systemName: "book.pages")
+            .font(.body.weight(.semibold))
+            .foregroundStyle(.secondary)
+    }
+
     @ViewBuilder
     private var leadingView: some View {
         switch leading {
         case .source(let source):
             MobileSourceRowThumbnail(source: source)
+        case .page(let page, let isUnpacked):
+            ZStack {
+                Color.secondary.opacity(0.12)
+                if isUnpacked {
+                    LocalFilePicture(file: MobileAnimationSiteStore.siteDirectory(artifactID: page.cardID)
+                        .appendingPathComponent(ConceptCardLink.lecturePictureFile(page.part))) { pageSymbol }
+                } else {
+                    pageSymbol
+                }
+            }
+            .frame(width: 80, height: 45)
+            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
         case .quiz(let symbol):
             Image(systemName: symbol)
                 .font(.body.weight(.semibold))

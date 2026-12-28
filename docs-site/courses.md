@@ -9,7 +9,7 @@ A course in ForeverLM is a path through related sources: lecture videos, papers,
 
 ## Courses without videos
 
-A course does not need videos. Its lectures can be papers, chapters and notes, or **pages**: a lecture with pictures, animations and text that you scroll through. Click such a lecture and its page opens beside the course on the Mac, and full screen on the iPhone and iPad. Opening it checks it off, and the course's progress counts it like a watched video. The course's picture is the one that comes with the pages.
+A course does not need videos. Its lectures can be papers, chapters and notes, or **pages**: a lecture with pictures, animations and text that you scroll through. Click such a lecture and its page opens beside the course on the Mac, and full screen on the iPhone and iPad. Opening it checks it off, and the course's progress counts it like a watched video. The course's picture and each lecture's picture come with the pages.
 
 In a course of lecture pages nothing is locked: its quizzes follow their lectures, and you can take them in any order or leave them. To make one, ask your AI assistant. It saves the pages as a site in your library and fills the course from it (`update_course` with `lecture_pages`).
 

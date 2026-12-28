@@ -115,7 +115,7 @@ struct MCPCourseToolsTests {
             {"title": "Atoms", "learning_points": ["Heat is motion."], "questions": [{"question": "What is heat?",
             "answer": "Motion of atoms.", "points": [1], "quote": "Heat is nothing but the jiggling of the atoms"}]}
             """
-        let saved = try #require(try JSONSerialization.jsonObject(with: Data(try await store.saveSite(
+        let reply = try await store.saveSite(
             site: nil, title: "Pages", html: "<h1>Pages</h1>",
             files: [
                 ["path": "course.json", "content": """
@@ -126,7 +126,8 @@ struct MCPCourseToolsTests {
                 ["path": "cover.png", "content_base64": "iVBORw0KGgo="],
             ],
             repository: nil, repositoryPath: nil, ref: nil, homeNotebookID: nil, notebookIDs: []
-        ).utf8)) as? [String: Any])
+        )
+        let saved = try #require(try JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [String: Any])
         let site = try #require(saved["site_id"] as? String)
 
         let first = try await store.fillCourse(courseID: "feynman", fromPagesOf: site)
@@ -134,7 +135,8 @@ struct MCPCourseToolsTests {
         let lecture = try #require(try knowledgeStore.loadCourseLectures().first { $0.courseName == "feynman" })
         #expect(lecture.title == "Atoms in Motion")
         let item = try #require(try knowledgeStore.loadCourseLectureItems().first { $0.lectureId == lecture.id })
-        let source = try #require(try knowledgeStore.loadSourceForSync(try #require(item.sourceId)))
+        let sourceID = try #require(item.sourceId)
+        let source = try #require(try knowledgeStore.loadSourceForSync(sourceID))
         #expect(ConceptCardLink.lecturePage(at: source.url)?.part == "I-1")
         #expect(try knowledgeStore.loadCourseQuizzes(courseID: "feynman").first?.questions.first?.sourceID == source.id)
         #expect(try store.getCourse(courseIdentifier: "feynman").contains("gate: none"))

@@ -68,6 +68,16 @@ struct CourseUnit: Identifiable {
     let title: String
     let entries: [CoursePathEntry]
     var id: String { lecture.id }
+
+    /// The lecture's page, which stands for the whole lecture when it is called
+    /// what the lecture is called: the card then shows the title once, on the
+    /// row that opens the page (product owner, 2026-12-28: "bit redundant, the
+    /// titles").
+    var headingEntry: CoursePathEntry? {
+        guard let first = entries.first, first.lecturePage != nil, case .material(let row) = first.kind,
+              row.article.title.compare(title, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame else { return nil }
+        return first
+    }
 }
 
 /// The course page's blocks in order: a unit per lecture, with the checkpoint

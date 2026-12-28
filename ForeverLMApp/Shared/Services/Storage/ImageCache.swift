@@ -109,3 +109,38 @@ struct CachedAsyncImage<Content: View>: View {
         }
     }
 }
+
+/// A picture kept as a file in the library, such as a lecture page's: read
+/// off the main actor, and read again when the view comes back, so a replaced
+/// file is never shown from a cache.
+struct LocalFilePicture<Placeholder: View>: View {
+    let file: URL
+    @ViewBuilder let placeholder: Placeholder
+
+    @State private var picture: Image?
+
+    var body: some View {
+        ZStack {
+            if let picture {
+                picture
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+            } else {
+                placeholder
+            }
+        }
+        .task(id: file) {
+            let file = file
+            let data = await Task.detached(priority: .userInitiated) { try? Data(contentsOf: file) }.value
+            guard let loaded = data.flatMap(PlatformImage.init(data:)) else {
+                picture = nil
+                return
+            }
+            #if os(macOS)
+            picture = Image(nsImage: loaded)
+            #else
+            picture = Image(uiImage: loaded)
+            #endif
+        }
+    }
+}
