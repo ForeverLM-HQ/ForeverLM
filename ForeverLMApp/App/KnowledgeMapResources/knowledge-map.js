@@ -200,6 +200,7 @@
       // While the Map is extended to another display: the edge facing the
       // other window and the gap to it, the camera last told to the host,
       // and the other window's drag in progress.
+      peers: [], peerMoves: new Map(), peerRegions: new Map(), peerTimer: 0,
       link: null, follows: false, lastCam: null, preview: null, previewRegion: null, previewTimer: 0,
       // Motion: the slides in progress and where each card and frame was drawn
       // last frame, the cards fading in, and whether the plane has been drawn
@@ -289,6 +290,8 @@
     function basePos(node) {
       const v = state.preview && state.preview.get(node.ref)
       if (v) return [v.x, v.y]
+      const theirs = peerSpot(node.ref)
+      if (theirs) return [theirs.x, theirs.y]
       const carried = state.drag && state.drag.carrying
       const sp = !(carried && carried.has(node.ref)) && stackLayout().pos.get(node.ref)
       if (sp) return sp
@@ -296,6 +299,16 @@
       if (p) return [p.x, p.y]
       const f = state.fan.get(node.ref)
       return f ? [f.x, f.y] : null
+    }
+    // Where another member of a shared canvas is carrying the card right now
+    // (`setPeers`). The one this hand carries follows this hand.
+    function peerSpot(ref) {
+      if (!state.peerMoves.size || state.exporting || (state.drag && state.drag.carrying && state.drag.carrying.has(ref))) return null
+      return state.peerMoves.get(ref) || null
+    }
+    function peerRegion(id) {
+      if (!state.peerRegions.size || state.exporting || (state.drag && state.drag.id === id)) return null
+      return state.peerRegions.get(id) || null
     }
     // Where a node is drawn this frame: where the layout puts it, or on its
     // way there (see Motion).
@@ -582,7 +595,7 @@
       const list = Object.values(state.regions).filter(r => !hidden().regions.has(r.id)).sort((a, b) => b.w * b.h - a.w * a.h)
       const pr = state.previewRegion
       if (pr) return list.map(r => r.id === pr.id ? Object.assign({}, r, pr) : r)
-      return list.map(r => { const h = shownH(r), w = shownW(r); return h === r.h && w === r.w ? r : Object.assign({}, r, { h, w }) })
+      return list.map(r => { const theirs = peerRegion(r.id); if (theirs) return Object.assign({}, r, theirs); const h = shownH(r), w = shownW(r); return h === r.h && w === r.w ? r : Object.assign({}, r, { h, w }) })
     }
     function targetH(r) {
       if (r.collapsed) return Math.min(r.h, FOLDED_H)
@@ -1238,6 +1251,7 @@
         if (to) drawConnectTarget(to)
       }
       if (state.exporting) return
+      drawPeers(now)
       positionLive()
       drawMinimap()
       positionEditor()
@@ -1764,16 +1778,122 @@
       return [px, py]
     }
 
+    // What a drag carries and where it has it: null for one that moves nothing.
+    function carriedNow(d) {
+      const spots = (starts) => starts.map(st => state.placements[st.ref] && { ref: st.ref, x: round(state.placements[st.ref].x), y: round(state.placements[st.ref].y) }).filter(Boolean)
+      if (!d || !d.moved) return null
+      const items = d.kind === 'cards' ? spots(d.starts) : d.kind === 'moveRegion' ? spots(d.cards) : []
+      if (d.kind !== 'cards' && d.kind !== 'moveRegion' && d.kind !== 'resizeRegion') return null
+      const region = d.kind !== 'cards' && state.regions[d.id] ? cleanRegion(state.regions[d.id]) : null
+      return { items, region }
+    }
     // The drag in progress, for the other window to draw as it goes.
     function postDragPreview(d) {
-      if (!state.link) return
-      let items = []
-      if (d.kind === 'cards' && d.moved) items = d.starts.map(st => state.placements[st.ref] && { ref: st.ref, x: state.placements[st.ref].x, y: state.placements[st.ref].y })
-      else if (d.kind === 'moveRegion') items = d.cards.map(st => state.placements[st.ref] && { ref: st.ref, x: state.placements[st.ref].x, y: state.placements[st.ref].y })
-      else if (d.kind !== 'resizeRegion') return
-      const region = (d.kind === 'moveRegion' || d.kind === 'resizeRegion') && state.regions[d.id] ? cleanRegion(state.regions[d.id]) : null
+      const carried = state.link && carriedNow(d)
+      if (!carried) return
       d.previewed = true
-      host.post('dragPreview', { items: items.filter(Boolean), region })
+      host.post('dragPreview', carried)
+    }
+
+    // ---- The other members of a shared canvas
+    //
+    // Each one's pointer with their name, a line in their colour around what
+    // they have selected, and the cards they carry where they have them
+    // (`setPeers`; the room itself is live-canvas.js). A drop's own write
+    // comes a moment after the drag ends, so what they let go of stays where
+    // they left it until the layout has it.
+    const PEER_MS = 90, PEER_HELD_MS = 1200
+    function setPeers(list) {
+      const now = performance.now()
+      const had = new Map(state.peers.map(p => [p.id, p]))
+      const moves = new Map(), regions = new Map()
+      state.peers = (list || []).map(p => {
+        const before = had.get(p.id)
+        const at = p.cursor && Number.isFinite(p.cursor.x) && Number.isFinite(p.cursor.y) ? [p.cursor.x, p.cursor.y] : null
+        const peer = { id: p.id, name: String(p.name || ''), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : state.colors.select, selection: Array.isArray(p.selection) ? p.selection : [], region: p.region || null, to: at, from: null, t0: now, held: null, heldAt: 0 }
+        if (at) peer.from = before && before.to ? peerPoint(before, now) : at
+        const moving = p.moving && Array.isArray(p.moving.items) ? p.moving : null
+        if (moving) peer.held = moving
+        else if (before && before.held) { peer.held = before.held; peer.heldAt = before.heldAt || now }
+        if (peer.heldAt && now - peer.heldAt > PEER_HELD_MS) peer.held = null
+        if (!peer.held) return peer
+        for (const it of peer.held.items) if (state.placements[it.ref] && Number.isFinite(it.x) && Number.isFinite(it.y)) moves.set(it.ref, { x: it.x, y: it.y })
+        for (const box of peer.held.regions || []) if (state.regions[box.id] && [box.x, box.y, box.w, box.h].every(Number.isFinite)) regions.set(box.id, { x: box.x, y: box.y, w: box.w, h: box.h })
+        return peer
+      })
+      const moved = moves.size || regions.size || state.peerMoves.size || state.peerRegions.size
+      state.peerMoves = moves
+      state.peerRegions = regions
+      clearTimeout(state.peerTimer)
+      if (state.peers.some(p => p.heldAt && p.held)) state.peerTimer = setTimeout(dropPeersHeld, PEER_HELD_MS)
+      if (moved) invalidate(); else redraw()
+    }
+    // What the others let go of goes where the layout has it.
+    function dropPeersHeld() {
+      let gone = false
+      for (const p of state.peers) {
+        if (!p.held || !p.heldAt) continue
+        for (const it of p.held.items) state.peerMoves.delete(it.ref)
+        for (const box of p.held.regions || []) state.peerRegions.delete(box.id)
+        p.held = null; p.heldAt = 0
+        gone = true
+      }
+      if (gone) invalidate()
+    }
+    function peerPoint(p, now) {
+      const k = Math.min(1, (now - p.t0) / PEER_MS)
+      return p.from ? mix(p.from, p.to, k) : p.to
+    }
+    function drawPeers(now) {
+      if (!state.peers.length || state.lens || state.review) return
+      let going = false
+      for (const p of state.peers) {
+        ctx.strokeStyle = p.color; ctx.lineWidth = 2
+        for (const ref of p.selection) {
+          const node = state.byRef.get(ref), at = node && shown(node) && !hiddenInStack(node) && folded(node) < 0.5 && pos(node)
+          if (!at) continue
+          const [x, y] = toScreen(at[0], at[1]), [w, h] = sizeOf(node)
+          roundRect(x - 3, y - 3, w * state.scale + 6, h * state.scale + 6, Math.max(5, 9 * state.scale)); ctx.stroke()
+        }
+        const box = p.region && shownRegion(p.region)
+        if (box) { const [x, y] = toScreen(box.x, box.y); roundRect(x, y, box.w * state.scale, box.h * state.scale, Math.max(8, 28 * state.scale)); ctx.stroke() }
+      }
+      for (const p of state.peers) {
+        if (!p.to) continue
+        if (now - p.t0 < PEER_MS) going = true
+        const [x, y] = toScreen(...peerPoint(p, now))
+        if (x < -20 || y < -20 || x > viewW() + 4 || y > viewH() + 4) continue
+        ctx.save()
+        ctx.translate(x, y)
+        ctx.lineJoin = 'round'
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 15); ctx.lineTo(4.2, 11.2); ctx.lineTo(10.6, 11.2); ctx.closePath()
+        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke()
+        ctx.fillStyle = p.color; ctx.fill()
+        if (p.name) {
+          ctx.font = '500 11.5px ' + state.font
+          const name = wrapLines(p.name, ctx.font, 150, 1)[0] || ''
+          roundRect(9, 15, ctx.measureText(name).width + 14, 20, 10); ctx.fill()
+          ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'top'
+          ctx.fillText(name, 16, 19.5)
+        }
+        ctx.restore()
+      }
+      if (going) redraw()
+    }
+    // What the others see of this member: where the pointer is on the plane,
+    // what is selected, and what is being carried.
+    function presenceNow() {
+      const d = state.drag, p = state.pointer
+      const carried = carriedNow(d)
+      let moving = null
+      if (carried) {
+        const boxes = [...(carried.region ? [d.id] : []), ...(d.regions || []).map(c => c.id), ...(d.nest ? d.nest.regions || [] : []).map(c => c.id)]
+        const regions = boxes.map(id => state.regions[id]).filter(Boolean).map(b => ({ id: b.id, x: round(b.x), y: round(b.y), w: round(b.w), h: round(b.h) }))
+        moving = { items: carried.items.slice(0, 400), regions }
+      }
+      const quiet = state.lens || state.review
+      const at = p && !quiet ? toWorld(p[0], p[1]) : null
+      return { cursor: at ? { x: round(at[0]), y: round(at[1]) } : null, selection: quiet ? [] : [...state.selection].slice(0, 200), region: quiet ? null : state.selectedRegion || null, moving }
     }
 
     function clearPreview() {
@@ -3122,6 +3242,8 @@
       if (!r) return null
       const pr = state.previewRegion
       if (pr && pr.id === id) return Object.assign({}, r, pr)
+      const theirs = peerRegion(id)
+      if (theirs) return Object.assign({}, r, theirs)
       return { x: r.x, y: r.y, w: shownW(r), h: shownH(r) }
     }
     // An arrow's end as a world rect, or null when it is not drawn (a card a
@@ -3719,7 +3841,7 @@
     function refsInRegion(r) {
       const stored = state.regions[r.id]
       const h = stored ? Math.max(r.h, stored.h) : r.h
-      const steady = !state.preview && !state.drag && state.moves.size === 0
+      const steady = !state.preview && !state.peerMoves.size && !state.drag && state.moves.size === 0
       const key = r.id + '|' + r.x + '|' + r.y + '|' + r.w + '|' + h + '|' + (state.lens ? 1 : 0)
       if (steady && state.regionRefs) {
         const held = state.regionRefs.get(key)
@@ -3740,7 +3862,7 @@
         const node = state.byRef.get(ref)
         if (!node) continue
         const q = state.placements[ref]
-        const p = (prev && prev.get(ref)) || q
+        const p = (prev && prev.get(ref)) || peerSpot(ref) || q
         const cx = p.x + (q.w > 0 && !state.lens ? clamp(q.w, MIN_CARD_W, MAX_CARD_W) : CARD_W) / 2
         const cy = p.y + (q.h > 0 || q.folded ? cardH(node) : CARD_H) / 2
         if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + h) out.push(ref)
@@ -8406,6 +8528,7 @@
         clearTimeout(state.previewTimer)
         state.preview = null
         state.previewRegion = null
+        dropPeersHeld()
         const had = state.placements
         state.placements = {}
         for (const [ref, p] of Object.entries(layout.placements || {})) {
@@ -8687,6 +8810,9 @@
         state.previewRegion = preview.region || null
         invalidate()
       },
+      // The other members of a shared canvas, and what they see of this one.
+      setPeers,
+      presence: presenceNow,
       // What the other window's page selected, and its tool, set here
       // without telling the host again.
       mirror(m) {
