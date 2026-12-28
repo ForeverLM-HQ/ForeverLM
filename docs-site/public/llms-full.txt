@@ -2795,6 +2795,12 @@ For books you can add, see [Books](/books#adding-a-book).
 
 A course in ForeverLM is a path through related sources: lecture videos, papers, book chapters and your own lecture PDFs, with a quiz after each lecture. The sources stay in your library under their own types, so a lecture video is also listed under **YouTube** and a paper under **Papers**; the course lays them out in order.
 
+## Courses without videos
+
+A course does not need videos. Its lectures can be papers, chapters and notes, or **pages**: a lecture with pictures, animations and text that you scroll through. Click such a lecture and its page opens beside the course on the Mac, and full screen on the iPhone and iPad. Opening it checks it off, and the course's progress counts it like a watched video. The course's picture and each lecture's picture come with the pages.
+
+In a course of lecture pages nothing is locked: its quizzes follow their lectures, and you can take them in any order or leave them. To make one, ask your AI assistant. It saves the pages as a site in your library and fills the course from it (`update_course` with `lecture_pages`).
+
 ## Courses and their notebooks
 
 A course is its own thing, not part of a notebook. Every course is in the Space, in its **All** list beside your notebooks and pages and under **Courses** in its sidebar, as a card: its cover, where it comes from, and how far you are. Click a card to open the course's page, laid out the way Khan Academy lays out a unit:
@@ -4330,7 +4336,7 @@ connected.
 | `list_courses` | `notebook_id?` | Every course with its `course_id`, title, lecture and source counts, and the notebooks that follow it; with `notebook_id`, only the courses that notebook follows. Call it before making a course or adding to one. |
 | `get_course` | `course_id` | One course: its details, the notebooks that follow it, its lectures and their item ids, and the sources on its path. |
 | `create_course` | `title`, `course_code?`, `institution?`, `instructors?`, `notebook_id?` | Make an empty course; a title already in use is refused. `notebook_id` makes that notebook follow it. |
-| `update_course` | `course_id`, `title?`, `course_code?`, `institution?`, `instructors?`, `playlist_url?`, `notebook_id?`, `unlink_notebook_id?` | Change a course's details, or make a notebook follow it or stop following it. An empty string clears a field. |
+| `update_course` | `course_id`, `title?`, `course_code?`, `institution?`, `instructors?`, `playlist_url?`, `notebook_id?`, `unlink_notebook_id?`, `lecture_pages?` | Change a course's details, or make a notebook follow it or stop following it. An empty string clears a field. `lecture_pages` fills the course from a saved site whose pages are its lectures. |
 | `delete_course` | `course_id` | Delete a course: its lectures and their links go, and its sources stay in the library, ungrouped. Not undoable; confirm first. |
 | `import_youtube_playlist` | `url`, `course_id?`, `notebook_id?` | Import a YouTube playlist as a course, as pasting its link does: each video on its own numbered lecture, in playlist order, with its transcript. Importing it again adds only the missing videos. This is the one way to make a playlist a course: `add_source` refuses a playlist. |
 | `import_teachable_course` | `url`, `course_id?`, `notebook_id?`, `approved_spend_usd?` | Import a Teachable course from any of its lecture links: every lecture with a video becomes a video source on its own lecture, its transcript made from its audio in the background, a few minutes a lecture. Needs the learner signed in to the school in ForeverLM's own browser. |
@@ -7022,6 +7028,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.0 (build 400) — 2026-12-28
+
+**Highlights:**
+- **Courses work without videos:** a lecture can be a page with pictures, animations and text, with a picture of its own in the course.
+
+- **Courses work without videos.** A lecture can be a page with pictures, animations and text. It opens beside the course on the Mac and full screen on the iPhone and iPad, checks off when you open it, and counts in the course's progress. The course shows the picture that comes with its pages, and its quizzes lock nothing. Each lecture shows its title once, with a picture of its own.
 
 ## 1.6.12 (build 399) — 2026-12-28
 
