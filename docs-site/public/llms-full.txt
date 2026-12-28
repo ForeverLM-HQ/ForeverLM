@@ -684,7 +684,7 @@ passed over when you present. A slide of a site fills its slide as it is.
 
 A 16:9 slide from one of your sites is a card with nothing around it. Drag it to
 move it, chosen or not; click it once more to use what is on the slide, such as
-a button.
+a button. **Sources**, in a slide's bottom right corner, opens on the first click.
 
 The details of a card, a region or an arrow, and your note on why it is on this
 canvas, show when you ask for them: the **ⓘ** beside the tools, **I**, or **Show
@@ -7014,6 +7014,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 - **Browse a talk's slides.** Open a YouTube talk and click **52 slides** above its transcript (or **⋯ › Video › Browse Slides**): one slide large, what was said over it below, and every slide in a strip at the bottom. The arrow keys and Space go from slide to slide, and **Play from 12:03** plays the talk from the slide you are on. Right-click a slide beside the transcript for **Browse Slides from Here**. Meeting recordings whose slides you captured have **Browse Slides** too.
 - **A YouTube talk's slides are there by themselves.** ForeverLM takes them in the background after the transcript arrives, or when you open a video that has none yet. It first reads a few frames on your Mac, so an interview or a film is left alone, and it uses no AI. **⋯ › Video › Show Slides** still takes the frames of a video it passed over.
+- **Sources on a canvas slide opens on the first click.** The button in a slide's bottom right corner used to need three: one to choose the slide, one to wake it, one to press. A click anywhere else on a slide still only chooses it, and dragging works as before.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
 - **Change and make concept cards on the iPhone.** Under an open card, say or type what should change and the card is redrawn in place: "make the arrow thicker", "this label should say triplet". Circle the part you mean first, from the lasso, if it is not the whole card. It is drawn on your chat model while you carry on, the rest of the card stays as it was, and **Undo** in the note that follows puts the card back. **New Concept Card** (the **+** in Concepts and on Home's Concepts tab, and in a source's **⋯** menu in the Reader) draws a card from what you say it should show, about the source you are reading or have Concepts narrowed to, and files it under Concepts.

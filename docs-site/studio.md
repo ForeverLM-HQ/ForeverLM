@@ -501,7 +501,7 @@ passed over when you present. A slide of a site fills its slide as it is.
 
 A 16:9 slide from one of your sites is a card with nothing around it. Drag it to
 move it, chosen or not; click it once more to use what is on the slide, such as
-a button.
+a button. **Sources**, in a slide's bottom right corner, opens on the first click.
 
 The details of a card, a region or an arrow, and your note on why it is on this
 canvas, show when you ask for them: the **ⓘ** beside the tools, **I**, or **Show

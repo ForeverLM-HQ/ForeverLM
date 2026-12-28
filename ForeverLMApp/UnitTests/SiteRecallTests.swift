@@ -401,5 +401,6 @@ struct SiteRecallTests {
         #expect(KnowledgeMap.ItemRef(whole.ref)?.figureParts?.figureID == "@page")
         #expect(!LocalSiteServing.isFigureID(KnowledgeMap.wholePageFigureID))
         #expect(LocalSiteServing.canvasLiveScript.contains("foreverlmLive"))
+        #expect(LocalSiteServing.canvasLiveScript.contains("foreverlmPress"), "A slide's Sources answers the Canvas's first click")
     }
 }
