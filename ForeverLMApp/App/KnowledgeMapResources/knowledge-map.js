@@ -181,6 +181,8 @@
       // ref; and each figure's width on its page (`setLiveWidths`).
       // A chosen slide pressed again takes the pointer (`playing`).
       playing: null, playTimer: null,
+      // A click on a slide's Sources, until its page answers (`pressSlide`).
+      press: null, pressed: null, pressedAt: 0,
       liveSpots: new Map(), live: new Map(), liveWidths: new Map(),
       // Series stacks: the ones the learner fanned out, the layout worked out
       // for the current placements, and the fold pills drawn this frame.
@@ -1281,6 +1283,7 @@
     // the others let the plane be panned and their cards picked through
     // them. A slide fills its card, so chosen it is still carried by a drag:
     // a click on it once it is chosen (`state.playing`) hands it the pointer.
+    // Its Sources button answers the first click too (`pressSlide`).
     // Inside, the page reports the figure's height (`foreverlmLive`)
     // so the frame shows all of it.
     const LIVE_MAX = 3
@@ -1301,6 +1304,7 @@
     function showLive(v) {
       if (v.loaded) return
       v.loaded = true
+      askPress()
       setTimeout(() => {
         v.wrap.classList.add('ready')
         if (v.cover) setTimeout(() => v.cover.remove(), 250)
@@ -1382,6 +1386,7 @@
         const pageH = v.whole || !v.h ? pageW * r.h / r.w : v.h
         const k = Math.min(r.w / pageW, r.h / pageH)
         const dx = (r.w - pageW * k) / 2, dy = (r.h - pageH * k) / 2
+        v.lay = { w: r.w, h: r.h, dx, dy, k }
         v.wrap.style.transform = 'translate(' + r.x + 'px,' + r.y + 'px)'
         v.wrap.style.width = r.w + 'px'
         v.wrap.style.height = r.h + 'px'
@@ -1393,6 +1398,61 @@
       }
     }
 
+    // A slide's Sources button opens on the first click, chosen or not
+    // (product owner, 2026-12-28: the button seemed to link nothing). It
+    // stands in the slide's bottom right corner (`Prompts.slideRule`), so
+    // only a click there is passed on, and the page answers whether a button
+    // named Sources, or one that opens a window, was under it (`LocalSiteServing.canvasLiveScript`).
+    // Everything else on a slide still waits until it is chosen: the click
+    // that chooses it changes nothing on it. `otherwise` is what the click
+    // does when there is no such button, as folding what is under the slide.
+    const PRESS_PATIENCE = 1500
+    function onSourcesCorner(ref, px, py) {
+      const node = state.byRef.get(ref), r = state.liveSpots.get(ref)
+      return !!(node && node.slide && node.live && r && r.w >= LIVE_MIN_W && px >= r.x + r.w * 0.8 && px <= r.x + r.w && py >= r.y + r.h * 0.88 && py <= r.y + r.h)
+    }
+    function pressSlide(ref, px, py, otherwise) {
+      // The second click of two is the first one's: it neither closes what
+      // that opened nor counts as a miss.
+      if (justPressed() && ref === (state.press ? state.press.ref : state.pressed)) { if (!state.press) wakeSlide(ref); return }
+      dropPress()
+      const r = state.liveSpots.get(ref)
+      const press = { ref, fx: (px - r.x) / r.w, fy: (py - r.y) / r.h, otherwise, asked: null, timer: 0 }
+      press.timer = setTimeout(() => endPress(press, false), PRESS_PATIENCE)
+      state.press = press
+      redraw()
+      askPress()
+    }
+    // Asked once its page is there to answer; the slide may have to open first.
+    function askPress() {
+      const press = state.press, v = press && state.live.get(press.ref)
+      if (!v || !v.loaded || press.asked || !v.lay) return
+      const { w, h, dx, dy, k } = v.lay
+      press.asked = v.frame.contentWindow
+      press.asked.postMessage({ foreverlmPress: { x: (press.fx * w - dx) / k, y: (press.fy * h - dy) / k } }, '*')
+    }
+    function justPressed() { return !!state.press || performance.now() - state.pressedAt < 600 }
+    // Once it is not the first press of a double-click, which opens the site.
+    function wakeSlide(ref) {
+      clearTimeout(state.playTimer)
+      state.playTimer = setTimeout(() => { state.playing = ref; redraw() }, 350)
+    }
+    function dropPress() {
+      if (state.press) clearTimeout(state.press.timer)
+      state.press = null
+    }
+    function endPress(press, pressed) {
+      if (state.press !== press) return
+      dropPress()
+      const alone = state.selection.size === 1 && state.selection.has(press.ref)
+      if (pressed) {
+        // What it opened takes the pointer, for its links and its ×.
+        state.pressed = press.ref
+        state.pressedAt = performance.now()
+        if (alone) wakeSlide(press.ref)
+      } else if (press.otherwise && alone) press.otherwise()
+    }
+
     // A live page tells its frame how tall its figure is, and when all of it
     // can be seen.
     window.addEventListener('message', event => {
@@ -1401,6 +1461,7 @@
       for (const v of state.live.values()) {
         if (v.frame.contentWindow !== event.source) continue
         if (d.ready === true) showLive(v)
+        if (typeof d.pressed === 'boolean' && state.press && state.press.asked === event.source) endPress(state.press, d.pressed)
         if (typeof d.h !== 'number') continue
         const h = Math.max(20, Math.min(4000, Math.ceil(d.h)))
         if (h !== v.h) { v.h = h; redraw() }
@@ -7438,6 +7499,7 @@
       // The view at the press: a drag is measured on the plane from there, so a
       // scroll or a zoom while it goes on keeps what is carried under the pointer.
       clearTimeout(state.playTimer)
+      if (state.press && !onSourcesCorner(state.press.ref, ...localPoint(e))) dropPress()
       state.pressCamera = { ox: state.ox, oy: state.oy, scale: state.scale }
       if (state.editor) closeEditor(true)
       canvas.focus()
@@ -7552,8 +7614,10 @@
         // The plane holds still under the press (the layout at the press);
         // once the pointer moves the carried cards follow it and the rest
         // make room as they would on a drop.
+        // A plain click on a slide's Sources, chosen before or not.
+        const sources = tool === 'select' && !st && !e.shiftKey && !e.metaKey && state.selection.size === 1 && onSourcesCorner(node.ref, px, py)
         state.drag = {
-          kind: 'cards', px, py, moved: false, again: again ? node.ref : null, foot: foot ? foot.id : null, wasSelected, ideaTarget: null, base: stackLayout(), preview: null, carrying: null,
+          kind: 'cards', px, py, moved: false, sources: sources ? node.ref : null, again: again ? node.ref : null, foot: foot ? foot.id : null, wasSelected, ideaTarget: null, base: stackLayout(), preview: null, carrying: null,
           guides: [], overRegion: null, snapOff: false,
           // A card in a locked region is not carried: the press only selects.
           locked: moving.some(n => lockedRegionOf(n.ref)),
@@ -7862,12 +7926,15 @@
           else delete state.placements[st.ref]
         }
         host.post('linkEvidence', { idea: d.ideaTarget, refs: d.starts.map(st => st.ref) })
-      } else if (d.kind === 'cards' && !d.moved && d.foot && state.regions[d.foot]) {
-        setSelection(d.wasSelected.filter(ref => state.byRef.has(ref)))
-        toggleBox(d.foot)
-      } else if (d.kind === 'cards' && !d.moved && d.again) {
-        // Once it is not the first press of a double-click, which opens the site.
-        state.playTimer = setTimeout(() => { state.playing = d.again; redraw() }, 350)
+      } else if (d.kind === 'cards' && !d.moved && (d.sources || (d.foot && state.regions[d.foot]) || d.again)) {
+        const fold = d.foot && (() => {
+          if (!state.regions[d.foot]) return
+          setSelection(d.wasSelected.filter(ref => state.byRef.has(ref)))
+          toggleBox(d.foot)
+        })
+        const play = d.again && (() => wakeSlide(d.again))
+        if (d.sources) pressSlide(d.sources, px, py, fold || play)
+        else (fold || play)()
       } else if (d.kind === 'cards' && !d.moved && d.cmdClick) {
         // ⌘-click: a popup card beside the card, told where it is on screen.
         const node = state.byRef.get(d.cmdClick), p = node && pos(node)
@@ -8005,6 +8072,8 @@
     })
 
     canvas.addEventListener('dblclick', (e) => {
+      // The second click of two on a slide's Sources is not a double-click on the slide.
+      if (justPressed()) return
       clearTimeout(state.playTimer)
       const [px, py] = localPoint(e)
       if (state.tool !== 'select' || state.spaceHeld || state.review) return
