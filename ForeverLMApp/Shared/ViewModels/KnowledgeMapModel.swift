@@ -177,7 +177,7 @@ final class KnowledgeMapModel {
         // without saying so, so the inspector would stay up empty.
         didSet { forgetSelectionOfWhatIsGone() }
     }
-    private(set) var content = KnowledgeMapContent(nodes: [], links: [])
+    private(set) var content = KnowledgeMapContent(nodes: [], links: [], partial: true)
     /// Bumped whenever `layout` changes, so the canvas pushes it once.
     private(set) var layoutRevision = 0
     private(set) var contentRevision = 0
@@ -1441,6 +1441,66 @@ final class KnowledgeMapModel {
     /// The renderer's region tints, offered in the region inspector.
     static let regionColors = ["#7F77DD", "#1D9E75", "#D85A30", "#D4537E", "#BA7517", "#378ADD", "#639922", "#888780"]
 
+    /// The cards the page can draw now: the placed ones, those a lens brings
+    /// in, the paper a placed clip or page is from, and a placed Idea's evidence.
+    var drawnRefs: Set<String> {
+        let placed = Set(layout.placements.keys)
+        var refs = placed
+        if let lens { refs.formUnion(lens.positions.keys) }
+        refs.formUnion(placed.compactMap { nodesByRef[$0]?.src })
+        for link in content.links where link.kind == "idea" && placed.contains(link.a) { refs.insert(link.b) }
+        return refs
+    }
+
+    // MARK: Cards kept for the next launch
+
+    /// Reads of the library for this canvas begun, and the newest one built:
+    /// a slow read that ends after a later one never takes its cards away.
+    @ObservationIgnored private var contentReadsBegun = 0
+    @ObservationIgnored private var newestContentRead = 0
+
+    func beginContentRead() -> Int {
+        contentReadsBegun += 1
+        return contentReadsBegun
+    }
+
+    /// Whether the read `turn` may still build the cards.
+    func finishContentRead(_ turn: Int) -> Bool {
+        guard turn > newestContentRead else { return false }
+        newestContentRead = turn
+        return true
+    }
+
+    /// The cards shown until the library is read; nil once it is.
+    @ObservationIgnored private(set) var keptCards: KnowledgeMapKeptCards?
+    /// What was last written for the next launch, and the write under way.
+    @ObservationIgnored var cardsLastKept: KnowledgeMapKeptCards?
+    @ObservationIgnored var keepingCards: Task<Void, Never>?
+
+    /// Shows the cards this canvas had when the app was last open, until the
+    /// library's own are here. Nothing once a card has been read.
+    func showKeptCards(_ kept: KnowledgeMapKeptCards) {
+        guard content.nodes.isEmpty else { return }
+        keptCards = kept
+        figureCards = Dictionary(kept.figures.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
+        figureAspects.merge(kept.aspects) { known, _ in known }
+        let nodes = kept.filling([], placed: Set(layout.placements.keys))
+        content = KnowledgeMapContent(nodes: nodes, links: [], partial: true)
+        nodesByRef = Dictionary(nodes.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
+        contentRevision &+= 1
+    }
+
+    /// The placed cards as they are now, to keep; nil until the library is read.
+    var cardsToKeep: KnowledgeMapKeptCards? {
+        guard keptCards == nil, content.partial != true, contentRevision > 0 else { return nil }
+        let refs = layout.placements.keys.sorted()
+        return KnowledgeMapKeptCards(
+            nodes: refs.compactMap { nodesByRef[$0] },
+            figures: refs.compactMap { figureCards[$0] },
+            aspects: figureAspects.filter { layout.placements[$0.key] != nil }
+        )
+    }
+
     // MARK: Content
 
     /// Rebuilds the cards from the library on this Mac: every active source,
@@ -1462,17 +1522,20 @@ final class KnowledgeMapModel {
         captions: [String: String] = [:],
         canvases: [KnowledgeMapCanvas] = [],
         pictures: [KnowledgeMapPictureCard] = [],
-        figures: [KnowledgeMapFigureCard] = []
+        figures: [KnowledgeMapFigureCard] = [],
+        libraryIsRead: Bool = true
     ) {
         clipCaptions = captions
+        if libraryIsRead { keptCards = nil }
         figureCards = Dictionary(figures.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
+        for figure in keptCards?.figures ?? [] where figureCards[figure.ref] == nil { figureCards[figure.ref] = figure }
         // A canvas holds no shortcut to itself.
         let otherCanvases = canvases.filter { $0.id != mapID }
         pictureAspects = Dictionary(
             pictures.map { ($0.ref, $0.aspect ?? 0) },
             uniquingKeysWith: { first, _ in first }
         )
-        let built = Self.content(
+        var built = Self.content(
             articles: articles,
             ideas: ideas,
             notebooks: notebooks,
@@ -1492,6 +1555,11 @@ final class KnowledgeMapModel {
             pageFaces: pageFaces,
             facesWhenPlaced: facesWhenPlaced(articles)
         )
+        if !libraryIsRead {
+            // What the library has not given yet stays as it was kept.
+            built.partial = true
+            if let keptCards { built.nodes = keptCards.filling(built.nodes, placed: Set(layout.placements.keys)) }
+        }
         self.clips = Dictionary(clips.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         notebookContexts = Dictionary(
             notebooks.map { ($0.id, Self.notebookContext($0, firstHighlights: firstHighlights)) },

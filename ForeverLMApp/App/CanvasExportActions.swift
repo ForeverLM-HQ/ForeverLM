@@ -39,7 +39,7 @@ extension StudioViewModel {
         Task {
             do {
                 let name = canvasDisplayName(canvasID)
-                if model.content.nodes.isEmpty { await refreshKnowledgeMapContent(for: model) }
+                if model.content.nodes.isEmpty || model.content.partial == true { await refreshKnowledgeMapContent(for: model) }
                 guard model.layout.placements.keys.contains(where: { model.nodesByRef[$0] != nil }) else {
                     throw CanvasExportError.nothingToDraw(name: name)
                 }

@@ -294,6 +294,7 @@ struct KnowledgeMapPane: View {
                 await vm.withWindow(windowState) { await vm.refreshKnowledgeMapViewCaption() }
             }
             .onChange(of: map.layoutRevision) {
+                vm.keepKnowledgeMapCards(of: map)
                 vm.task(in: windowState) { await vm.refreshKnowledgeMapSummaries() }
                 vm.task(in: windowState) { await vm.refreshKnowledgeMapFaces() } // Faces (WP-B1)
             }

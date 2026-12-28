@@ -236,6 +236,54 @@ struct SiteRecallTests {
         }
     }
 
+    @Test("A canvas opens with the cards it had last, keeps them while the library is read, and lets go of one that is gone")
+    @MainActor
+    func keptCards() throws {
+        func slide(_ id: String) -> KnowledgeMapFigureCard {
+            KnowledgeMapFigureCard(
+                artifactID: "A1", siteID: "s1", siteTitle: "S", revision: 1,
+                page: "index.html", figureID: id, question: "Why age?", recalls: false, contentStamp: "c1"
+            )
+        }
+        let here = slide("why"), gone = slide("old")
+        func build(_ map: KnowledgeMapModel, _ figures: [KnowledgeMapFigureCard], read: Bool) {
+            map.rebuildContent(articles: [], ideas: [], notebooks: [], chats: [], artifacts: [], firstHighlights: [:], figures: figures, libraryIsRead: read)
+        }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("KeptCards-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let file = KnowledgeMapKeptCards.fileURL(mapID: "cnv-1/2", in: folder)
+        #expect(file.lastPathComponent == "cnv-1_2.json")
+        let suite = try #require(UserDefaults(suiteName: "SiteRecallTests.\(UUID().uuidString)"))
+        try KnowledgeMapRows.$overrideDefaults.withValue(.init(defaults: suite)) {
+            let before = KnowledgeMapModel(mapID: KnowledgeMap.firstCanvasID)
+            #expect(before.content.partial == true && before.cardsToKeep == nil)
+            before.place([(ref: here.ref, x: 0, y: 0), (ref: gone.ref, x: 300, y: 0)])
+            before.noteFigureAspects([here.ref: 16.0 / 9])
+            build(before, [here, gone, slide("elsewhere")], read: true)
+            let kept = try #require(before.cardsToKeep)
+            #expect(Set(kept.nodes.map(\.ref)) == [here.ref, gone.ref] && kept.figures.count == 2)
+            try kept.write(to: file)
+            #expect(KnowledgeMapKeptCards.read(from: file) == kept)
+
+            // The next launch: whole at once, and while nothing is read yet.
+            let after = KnowledgeMapModel(mapID: KnowledgeMap.firstCanvasID)
+            after.showKeptCards(kept)
+            #expect(after.nodesByRef[here.ref]?.slide == true && after.figureAspects[here.ref] == 16.0 / 9)
+            #expect(after.content.partial == true && after.cardsToKeep == nil)
+            build(after, [], read: false)
+            #expect(after.placedCount == 2 && after.figureCards[gone.ref] == gone && after.content.partial == true)
+            build(after, [here], read: true)
+            #expect(after.placedCount == 1 && after.figureCards[gone.ref] == nil && after.content.partial == nil)
+            // Pictures are sent for the cards on the canvas, not for the library.
+            build(after, [here, slide("elsewhere")], read: true)
+            #expect(after.nodesByRef[slide("elsewhere").ref] != nil && !after.drawnRefs.contains(slide("elsewhere").ref))
+        }
+        // A read that ends after a later one builds nothing.
+        let map = KnowledgeMapModel(mapID: KnowledgeMap.firstCanvasID)
+        let early = map.beginContentRead(), late = map.beginContentRead()
+        #expect(map.finishContentRead(late) && !map.finishContentRead(early))
+    }
+
     #if os(macOS)
     @Test("A slide photographed from its page is a slide: one that fills the page, and one with room round it; another shape keeps its margin", .timeLimit(.minutes(1)))
     @MainActor
