@@ -1027,6 +1027,21 @@ extension MCPDataStore {
                 }
             ),
             AppSettingEntry(
+                id: "sources.zoom_clean_up_recordings",
+                pane: "Sources › Zoom Transcripts",
+                title: "Move transcribed recordings to the Trash",
+                detail: "Whether a Zoom recording on this Mac moves to the Trash about an hour after its transcript is saved in ForeverLM. Off by default. A recording stays when its transcript is missing or may be incomplete, when Zoom has not converted it, or when it was transcribed before ForeverLM checked for this. The transcript, and Zoom's own caption file, are kept.",
+                reach: .thisMac,
+                kind: .boolean,
+                preferenceKeys: [Prefs.Meetings.zoomLocalRecordingCleanUp.name],
+                read: { Preferences.value(Prefs.Meetings.zoomLocalRecordingCleanUp) },
+                write: {
+                    let on = try AppSettingEntry.bool($0, "sources.zoom_clean_up_recordings")
+                    Preferences.set(on, for: Prefs.Meetings.zoomLocalRecordingCleanUp)
+                    if on { AppModelBridge.studio?.zoomLocalRecordingCleanUpDidTurnOn() }
+                }
+            ),
+            AppSettingEntry(
                 id: "google_drive.transcribe_when_google_did_not",
                 pane: "Plugins › Google Drive",
                 title: "Transcribe recordings Google didn't",

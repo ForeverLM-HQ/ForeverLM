@@ -1583,7 +1583,10 @@ extension StudioViewModel {
     }
 
     func applyMeetingArtifacts(_ artifacts: [MeetingArtifact]) {
-        meetingArtifactsBySourceId = Dictionary(grouping: artifacts, by: \.sourceId)
+        // A recording cleaned up after its transcript was saved leaves its row
+        // with no file and no address: there is nothing to list, play or draw.
+        let present = artifacts.filter { $0.kind != .recording || $0.localFilePath != nil || $0.url != nil }
+        meetingArtifactsBySourceId = Dictionary(grouping: present, by: \.sourceId)
             .mapValues { $0.sorted { $0.sortIndex < $1.sortIndex } }
     }
 

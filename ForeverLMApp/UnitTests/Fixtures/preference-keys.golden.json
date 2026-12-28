@@ -2109,6 +2109,24 @@
       "synced": false
     },
     {
+      "name": "studio.zoomLocalRecordingCleanUp",
+      "reason": "what happens to files on this Mac's disk",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "studio.zoomLocalRecordingCleanedUp",
+      "reason": "folders on this Mac's disk",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "studio.zoomLocalRecordingCompleteTranscripts",
+      "reason": "folders on this Mac's disk",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "studio.zoomLocalRecordingConversionRequests",
       "reason": "the retired per-launch request counter, cleared on the next pass",
       "scope": "device",

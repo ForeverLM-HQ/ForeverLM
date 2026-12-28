@@ -810,3 +810,162 @@ struct RecordingSpeechLevelTests {
         ) == nil)
     }
 }
+
+/// A recording moves to the Trash only once its whole transcript is in the
+/// library. These pin what counts as whole, and what is left alone.
+@Suite("Cleaning up transcribed Zoom recordings", .serialized)
+struct ZoomRecordingCleanUpTests {
+
+    @Test("a transcript covers its speech at the pace people talk, not far under it and not far over")
+    func wordsCoverSpeech() {
+        #expect(MeetingTranscriptionService.words(1_000, coverSpeechOf: 400))
+        #expect(!MeetingTranscriptionService.words(100, coverSpeechOf: 400), "most of it is missing")
+        #expect(!MeetingTranscriptionService.words(0, coverSpeechOf: 60))
+        #expect(!MeetingTranscriptionService.words(5_000, coverSpeechOf: 400), "a model repeating itself")
+        #expect(MeetingTranscriptionService.words(0, coverSpeechOf: 3), "a cough is not a missing sentence")
+    }
+
+    @Test("a recording is measured to its end when asked, not only as far as the first speech")
+    func measuresToTheEnd() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("to-end-\(UUID().uuidString).m4a")
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.writeTone(seconds: 20, to: url)
+        let level = try #require(await RecordingSpeechLevel.measure(mediaURL: url, toEnd: true))
+        #expect(level.speechSeconds > 18)
+    }
+
+    @Test("captions cover a recording when no stretch of it is long without a line")
+    func captionsCover() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "America/Los_Angeles")!
+        func covers(_ lines: [String], hour: Int = 8, minutes: Double) -> Bool {
+            let start = calendar.date(from: DateComponents(year: 2026, month: 9, day: 19, hour: hour, minute: 55))!
+            return StudioViewModel.zoomCaptions(
+                lines.map { "[\($0)] Zara Holt: Yes." }.joined(separator: "\n"),
+                coverRecordingStartedAt: start, duration: minutes * 60, calendar: calendar
+            )
+        }
+        #expect(covers(["08:56:00", "09:00:00", "09:04:00"], minutes: 10))
+        #expect(!covers(["08:56:00", "09:00:00"], minutes: 30), "captions stopped early")
+        #expect(!covers(["08:56:00", "09:12:00"], minutes: 18), "captions were off in the middle")
+        #expect(!covers(["09:06:00"], minutes: 12), "captions came on late")
+        #expect(!covers([], minutes: 1))
+        #expect(covers(["23:58:00", "00:02:00"], hour: 23, minutes: 9), "a call over midnight")
+    }
+
+    @Test("only a recording converted whole, in one part, has contents that can go")
+    func contents() {
+        func conf(_ items: String) -> Data { Data(#"{"items":[\#(items)]}"#.utf8) }
+        let whole = #"{"process":100,"audio":"audio1.m4a","video":"video1.mp4"}"#
+        let files = ["audio1.m4a", "video1.mp4", "recording.conf", "playback.m3u"]
+        #expect(StudioViewModel.zoomLocalRecordingContents(fileNames: files + [".DS_Store"], recordingConf: conf(whole))
+            == .init(recordingFiles: ["audio1.m4a", "playback.m3u", "video1.mp4", "recording.conf"], otherFiles: []))
+        #expect(StudioViewModel.zoomLocalRecordingContents(fileNames: files + ["chat.txt"], recordingConf: conf(whole))?
+            .otherFiles == ["chat.txt"])
+        #expect(StudioViewModel.zoomLocalRecordingContents(
+            fileNames: files + ["double_click_to_convert_02.zoom"], recordingConf: conf(whole)) == nil)
+        #expect(StudioViewModel.zoomLocalRecordingContents(
+            fileNames: files, recordingConf: conf(whole + "," + whole)) == nil)
+        #expect(StudioViewModel.zoomLocalRecordingContents(
+            fileNames: files, recordingConf: conf(#"{"process":40,"audio":"audio1.m4a"}"#)) == nil)
+    }
+
+    @Test("a pass moves only the recordings whose whole transcript is saved, once, and never what lies beside them")
+    func aPassMovesOnlyWhatIsSaved() async throws {
+        let fileManager = FileManager.default
+        let base = fileManager.temporaryDirectory.appendingPathComponent("zoom-clean-\(UUID().uuidString)")
+        let zoom = base.appendingPathComponent("Zoom")
+        let trash = base.appendingPathComponent("Trash")
+        try fileManager.createDirectory(at: zoom, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: trash, withIntermediateDirectories: true)
+        let completeBefore = Preferences.value(Prefs.Meetings.zoomLocalRecordingCompleteTranscripts)
+        let cleanedBefore = Preferences.value(Prefs.Meetings.zoomLocalRecordingCleanedUp)
+        defer {
+            try? fileManager.removeItem(at: base)
+            Preferences.set(completeBefore, for: Prefs.Meetings.zoomLocalRecordingCompleteTranscripts)
+            Preferences.set(cleanedBefore, for: Prefs.Meetings.zoomLocalRecordingCleanedUp)
+        }
+        let storage = StorageService(storeRoot: base.appendingPathComponent("store"))
+        let group = "Robin <> Zara"
+        try await storage.saveMeetingGroup(name: group, metadata: MeetingMetadata(title: group))
+
+        // A recording on disk and, when it has a transcript, its session.
+        func record(_ name: String, transcript: String?, complete: Bool, extra: String? = nil) async throws -> String {
+            let folder = zoom.appendingPathComponent(name)
+            try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("sound".utf8).write(to: folder.appendingPathComponent("audio1.m4a"))
+            try Data(#"{"items":[{"process":100,"audio":"audio1.m4a"}]}"#.utf8)
+                .write(to: folder.appendingPathComponent("recording.conf"))
+            if let extra { try Data("hello".utf8).write(to: folder.appendingPathComponent(extra)) }
+            let media = folder.appendingPathComponent("audio1.m4a").path
+            var article = StudioArticle(
+                url: "meeting://test/\(UUID().uuidString)", title: name,
+                sourceType: .meeting, discoveryOrigin: .zoom, parentGroup: group
+            )
+            article.content = transcript.map { "# \(name)\n\n## Transcript\n\n\($0)" } ?? "# \(name)"
+            article.state = .ready
+            try await storage.saveSource(article)
+            for kind in [MeetingArtifactKind.recording, .transcript] where kind == .recording || transcript != nil {
+                try await storage.saveMeetingArtifact(MeetingArtifact(
+                    id: "\(article.id):\(kind.rawValue)", sourceId: article.id, groupId: group, kind: kind,
+                    title: name, localFilePath: kind == .recording ? media : nil
+                ))
+            }
+            await StudioViewModel.noteZoomLocalRecordingTranscribed(
+                .init(text: "one two three four", coversRecording: complete), mediaPath: media
+            )
+            return article.id
+        }
+        let saved = "2026-09-14 08.30.13 Robin __ Zara"
+        let doubtful = "2026-09-15 08.30.13 Robin __ Zara"
+        let cutShort = "2026-09-16 08.30.13 Robin __ Zara"
+        let missing = "2026-09-17 08.30.13 Robin __ Zara"
+        let withChat = "2026-09-18 08.30.13 Robin __ Zara"
+        let awaited = "2026-09-19 08.30.13 Robin __ Zara"
+        let reconnect = "2026-09-19 09.11.02 Robin __ Zara"
+        let savedID = try await record(saved, transcript: "one two three four", complete: true)
+        _ = try await record(doubtful, transcript: "one two three four", complete: false)
+        _ = try await record(cutShort, transcript: "one two", complete: true)
+        _ = try await record(missing, transcript: nil, complete: true)
+        _ = try await record(withChat, transcript: "one two three four", complete: true, extra: "chat.txt")
+        _ = try await record(awaited, transcript: "one two three four", complete: true)
+        _ = try await record(reconnect, transcript: nil, complete: false)
+
+        func pass(after seconds: TimeInterval) async -> [String] {
+            await StudioViewModel.cleanUpZoomLocalRecordings(
+                roots: [zoom.path], storage: storage, withoutSpeech: [], now: Date().addingTimeInterval(seconds),
+                moveToTrash: { url in
+                    try FileManager.default.moveItem(
+                        at: url, to: trash.appendingPathComponent("\(UUID().uuidString) \(url.lastPathComponent)")
+                    )
+                }
+            )
+        }
+        #expect(await pass(after: 60).isEmpty, "a recording just written waits")
+        #expect(await pass(after: 2 * 3600).sorted() == [saved, withChat])
+        #expect(try fileManager.contentsOfDirectory(atPath: zoom.path).sorted()
+            == [doubtful, cutShort, missing, withChat, awaited, reconnect].sorted())
+        #expect(try fileManager.contentsOfDirectory(atPath: zoom.appendingPathComponent(withChat).path) == ["chat.txt"])
+
+        let row = try #require(try await storage.loadMeetingArtifacts(sourceID: savedID).first { $0.kind == .recording })
+        #expect(row.localFilePath == nil)
+        #expect(await storage.loadSourceContent(savedID)?.contains("one two three four") == true)
+
+        // Put back from the Trash, it is the learner's to keep.
+        let trashed = try #require(try fileManager.contentsOfDirectory(atPath: trash.path).first { $0.hasSuffix(saved) })
+        try fileManager.moveItem(at: trash.appendingPathComponent(trashed), to: zoom.appendingPathComponent(saved))
+        #expect(await pass(after: 2 * 3600).isEmpty)
+    }
+
+    private static func writeTone(seconds: Double, to url: URL) throws {
+        let file = try AVAudioFile(forWriting: url, settings: [
+            AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 48_000, AVNumberOfChannelsKey: 1,
+        ])
+        let frames = AVAudioFrameCount(seconds * 48_000)
+        let buffer = try #require(AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: frames))
+        buffer.frameLength = frames
+        let samples = try #require(buffer.floatChannelData?[0])
+        for index in 0..<Int(frames) { samples[index] = Float(0.1 * sin(2 * .pi * 440 * Double(index) / 48_000)) }
+        try file.write(from: buffer)
+    }
+}

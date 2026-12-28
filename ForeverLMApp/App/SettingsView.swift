@@ -938,6 +938,7 @@ private struct ICloudStorageUsageRow: View {
 private struct SourcesSettingsDetailView: View {
     @Environment(StudioViewModel.self) private var vm
     @State private var zoomFolder = StudioViewModel.zoomLocalTranscriptCustomFolder
+    @PreferenceStorage(Prefs.Meetings.zoomLocalRecordingCleanUp) private var cleansUpZoomRecordings
     @State private var zoomFolderContents: (transcripts: Int, recordings: Int, unconverted: Int)?
     @State private var enabledReadingListBrowsers = ReadingListBrowser.enabled
     @State private var readingListImportWindow = SourceDiscovery.ReadingListImportWindow.chosen ?? .everything
@@ -1092,6 +1093,20 @@ private struct SourcesSettingsDetailView: View {
                     Text(zoomFolderStatus)
                         .font(.caption)
                         .foregroundStyle(zoomFolderIsEmpty ? .warningText : .secondary)
+
+                    Divider()
+                    SettingsRow(
+                        "Move transcribed recordings to the Trash",
+                        detail: "About an hour after the transcript is saved. A recording whose transcript may be incomplete stays."
+                    ) {
+                        Toggle("Move transcribed recordings to the Trash", isOn: $cleansUpZoomRecordings)
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .accessibilityIdentifier("settings.zoom.cleanUpRecordings")
+                    }
+                    .onChange(of: cleansUpZoomRecordings) { _, on in
+                        if on { vm.zoomLocalRecordingCleanUpDidTurnOn() }
+                    }
 
                     // Every recording only Zoom can convert, the ignored ones
                     // too, so an Ignore made on the Meetings tab can be undone.
