@@ -2034,14 +2034,17 @@ extension MCPDataStore {
         }
 
         let transcript: String
+        var fromFile: (transcript: MeetingTranscriptionService.Transcript, path: String)?
         if let driveURL = cleanedOptional(recording.url) {
             transcript = try await MeetingTranscriptionService.shared.transcribe(driveFileURLOrID: driveURL)
         } else if let localPath = cleanedOptional(recording.localFilePath) {
             let resolved = StorageService.locateSourceFile(localPath)
                 ?? StorageService.absoluteSourcePath(localPath)
-            transcript = try await MeetingTranscriptionService.shared.transcribe(
+            let transcribed = try await MeetingTranscriptionService.shared.transcribeCheckingCoverage(
                 localMediaURL: URL(fileURLWithPath: resolved)
             )
+            transcript = transcribed.text
+            fromFile = (transcribed, resolved)
         } else {
             throw MCPError.invalidInput("This session's recording has no readable Drive URL or local path.")
         }
@@ -2051,9 +2054,13 @@ extension MCPDataStore {
             .appendingPathComponent("transcript-\(sourceID).txt")
         try transcript.write(to: tempURL, atomically: true, encoding: .utf8)
         defer { try? FileManager.default.removeItem(at: tempURL) }
-        return try await withStoreGate(.exclusive) {
+        let attached = try await withStoreGate(.exclusive) {
             try attachMeetingArtifact(sourceID: sourceID, filePath: tempURL.path, kindString: "transcript")
         }
+        if let fromFile {
+            await StudioViewModel.noteZoomLocalRecordingTranscribed(fromFile.transcript, mediaPath: fromFile.path)
+        }
+        return attached
     }
 
     /// Attach a local text file to a meeting session source as an additional

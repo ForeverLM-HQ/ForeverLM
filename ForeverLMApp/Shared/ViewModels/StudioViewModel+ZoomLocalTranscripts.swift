@@ -800,6 +800,9 @@ extension StudioViewModel {
         var forceNextPass = force
         while true {
             await performZoomLocalTranscriptSyncIfChanged(force: forceNextPass)
+            // After the filing, and on every pass: the hour a recording waits
+            // elapses with nothing on disk changing.
+            await cleanUpZoomLocalRecordings()
             let nextPass = await MainActor.run { () -> (shouldContinue: Bool, force: Bool) in
                 if self.zoomLocalTranscriptAutoSyncNeedsAnotherPass {
                     let shouldForce = self.zoomLocalTranscriptAutoSyncNeedsForcedPass
@@ -987,6 +990,286 @@ extension StudioViewModel {
             self.meetingMetadata = metadata
             self.syncCloudKitInBackground()
         }
+    }
+
+    // MARK: - Cleaning up transcribed recordings
+
+    /// How long after Zoom's last write a recording stays although its
+    /// transcript is saved. A call Zoom cut is picked up again within minutes,
+    /// and the reconnect finds its series through this recording's length; the
+    /// session's picture is taken from it too.
+    nonisolated static let zoomLocalRecordingCleanUpWait: TimeInterval = 60 * 60
+
+    /// The longest stretch of a recording captions may leave without a line
+    /// and still be called its whole transcript. A longer one can be silence,
+    /// or captions that were switched off, and nothing tells which.
+    nonisolated static let zoomLocalCaptionLongestGap: TimeInterval = 5 * 60
+
+    @MainActor
+    func zoomLocalRecordingCleanUpDidTurnOn() {
+        Task.detached(priority: .utility) { [weak self] in
+            await self?.syncZoomLocalTranscriptsIfChanged()
+        }
+    }
+
+    /// Remember that ForeverLM's transcript of a recording was checked against
+    /// the speech in it, once the transcript is saved. Recorded whether or not
+    /// cleaning up is on, so turning it on later covers these too. A recording
+    /// that is not in a Zoom folder is nobody's to clean up.
+    @MainActor
+    static func noteZoomLocalRecordingTranscribed(
+        _ transcript: MeetingTranscriptionService.Transcript,
+        mediaPath: String
+    ) {
+        let folderName = ((mediaPath as NSString).deletingLastPathComponent as NSString).lastPathComponent
+        guard parseZoomLocalRecordingFolderName(folderName) != nil else { return }
+        var complete = Preferences.value(Prefs.Meetings.zoomLocalRecordingCompleteTranscripts) ?? [:]
+        if transcript.coversRecording {
+            complete[folderName] = transcript.text.split(whereSeparator: \.isWhitespace).count
+        } else {
+            complete.removeValue(forKey: folderName)
+        }
+        Preferences.set(complete, for: Prefs.Meetings.zoomLocalRecordingCompleteTranscripts)
+    }
+
+    /// What a recording folder holds, for deciding whether it can go.
+    struct ZoomLocalRecordingContents: Equatable, Sendable {
+        /// The files Zoom made of the recording: the media `recording.conf`
+        /// names, the playlist beside it, and last that file itself, so a move
+        /// cut short leaves a folder that still says what it is.
+        let recordingFiles: [String]
+        /// Anything else, such as a saved chat, which is never moved.
+        let otherFiles: [String]
+    }
+
+    /// The contents of a folder whose one recording Zoom has converted whole;
+    /// nil when it has not. A recording in several parts is nil too, since only
+    /// the first part is transcribed, and so is one with raw files left.
+    nonisolated static func zoomLocalRecordingContents(
+        fileNames: [String],
+        recordingConf: Data
+    ) -> ZoomLocalRecordingContents? {
+        guard let object = try? JSONSerialization.jsonObject(with: recordingConf) as? [String: Any],
+              let items = object["items"] as? [[String: Any]], items.count == 1 else { return nil }
+        let media = Set(zoomConvertedMediaNames(inRecordingConf: recordingConf))
+        guard !media.isEmpty, !fileNames.contains(where: { $0.lowercased().hasSuffix(".zoom") }) else { return nil }
+        let names = fileNames.filter { $0 != ".DS_Store" }.sorted()
+        func isRecording(_ name: String) -> Bool {
+            media.contains(name) || name == "recording.conf" || name.lowercased().hasSuffix(".m3u")
+        }
+        return ZoomLocalRecordingContents(
+            recordingFiles: names.filter { isRecording($0) && $0 != "recording.conf" } + ["recording.conf"],
+            otherFiles: names.filter { !isRecording($0) }
+        )
+    }
+
+    /// Whether a caption transcript, as `formatZoomCaptionTranscript` folds it,
+    /// runs through the whole recording: no stretch without a line longer than
+    /// `zoomLocalCaptionLongestGap`, the start and the end included. The cues
+    /// carry the clock, so they are read against the time the recording began.
+    nonisolated static func zoomCaptions(
+        _ transcript: String,
+        coverRecordingStartedAt startedAt: Date,
+        duration: TimeInterval,
+        calendar: Calendar = .current
+    ) -> Bool {
+        let start = calendar.dateComponents([.hour, .minute, .second], from: startedAt)
+        let startSeconds = (start.hour ?? 0) * 3600 + (start.minute ?? 0) * 60 + (start.second ?? 0)
+        var moments: [TimeInterval] = []
+        for line in transcript.split(whereSeparator: \.isNewline) {
+            guard line.first == "[", let end = line.firstIndex(of: "]") else { continue }
+            let parts = line[line.index(after: line.startIndex)..<end].split(separator: ":").compactMap { Int($0) }
+            guard parts.count == 3 else { continue }
+            var offset = parts[0] * 3600 + parts[1] * 60 + parts[2] - startSeconds
+            // A call over midnight carries on from 00:00.
+            if offset < -12 * 3600 { offset += 24 * 3600 }
+            moments.append(TimeInterval(offset))
+        }
+        guard !moments.isEmpty else { return false }
+        var reached: TimeInterval = 0
+        for moment in moments.sorted() + [duration] where moment > reached {
+            guard moment - reached <= zoomLocalCaptionLongestGap else { return false }
+            reached = moment
+        }
+        return true
+    }
+
+    /// The session holding this recording's whole transcript, read back from
+    /// the library; nil when any of it cannot be vouched for.
+    nonisolated static func zoomLocalSavedTranscriptSourceID(
+        of folder: ZoomLocalRecordingFolder,
+        captions: [ZoomLocalTranscriptFile],
+        artifacts: [MeetingArtifact],
+        completeTranscripts: [String: Int],
+        storage: StorageService
+    ) async throws -> String? {
+        func savedTranscript(_ sourceID: String) async throws -> String? {
+            guard let source = try await storage.loadSourceWithoutContent(sourceID),
+                  source.status == .active, source.state == .ready else { return nil }
+            return MeetingContent.text(for: .transcript, in: await storage.loadSourceContent(sourceID))
+        }
+
+        let folderName = (folder.path as NSString).lastPathComponent
+        if let words = completeTranscripts[folderName] {
+            guard words > 0,
+                  let filed = zoomLocalFiledRecording(folderName: folderName, artifacts: artifacts),
+                  filed.hasTranscriptArtifact,
+                  let saved = try await savedTranscript(filed.sourceID),
+                  saved.split(whereSeparator: \.isWhitespace).count >= words else { return nil }
+            return filed.sourceID
+        }
+
+        guard let caption = captions.first(where: { zoomLocalRecordingIsCaptioned(folder, captions: [$0]) }),
+              let mediaPath = folder.mediaPath,
+              let row = artifacts.first(where: {
+                  $0.kind == .transcript && $0.localFilePath.map { ($0 as NSString).lastPathComponent }
+                      == (caption.path as NSString).lastPathComponent
+              }),
+              let raw = try? String(contentsOfFile: caption.path, encoding: .utf8),
+              let transcript = formatZoomCaptionTranscript(raw),
+              let saved = try await savedTranscript(row.sourceId) else { return nil }
+        let savedLines = Set(saved.split(whereSeparator: \.isNewline).map(String.init))
+        guard transcript.split(whereSeparator: \.isNewline).allSatisfy({ savedLines.contains(String($0)) }),
+              let duration = await zoomLocalRecordingDuration(mediaPath: mediaPath),
+              zoomCaptions(transcript, coverRecordingStartedAt: folder.startedAt, duration: duration) else { return nil }
+        return row.sourceId
+    }
+
+    /// Whether a later call that may continue this one still has to be filed.
+    /// It finds its series through this recording, so this one waits for it.
+    nonisolated static func zoomLocalRecordingIsAwaited(
+        _ folder: ZoomLocalRecordingFolder,
+        by folders: [ZoomLocalRecordingFolder],
+        captions: [ZoomLocalTranscriptFile],
+        artifacts: [MeetingArtifact],
+        settled: Set<String>
+    ) -> Bool {
+        folders.contains { other in
+            zoomLocalRecordingMayContinue(other, folder)
+                && !settled.contains(other.path)
+                && !zoomLocalRecordingIsCaptioned(other, captions: captions)
+                && zoomLocalFiledRecording(
+                    folderName: (other.path as NSString).lastPathComponent, artifacts: artifacts
+                )?.hasTranscriptArtifact != true
+        }
+    }
+
+    /// Move each recording whose whole transcript is in the library to the
+    /// Trash, when the learner has asked for that. The Trash and not a delete:
+    /// the checks are good, and a recording cannot be made again. The caption
+    /// file stays, being what says the meeting was captioned.
+    ///
+    /// The product owner (2026-12-28): "make sure those recordings are then
+    /// auto cleaned up after the transcript has been saved".
+    nonisolated func cleanUpZoomLocalRecordings() async {
+        guard Preferences.value(Prefs.Meetings.zoomLocalRecordingCleanUp) else { return }
+        let state = await MainActor.run { () -> (storage: StorageService, silent: Set<String>)? in
+            guard !self.isLoadingQueue else { return nil }
+            return (storage: self.storage, silent: self.zoomLocalRecordingsWithoutSpeech)
+        }
+        guard let state else { return }
+        let roots = Self.zoomLocalTranscriptRoots(homeDir: BookmarkAccessManager.realHomeDirectory)
+        let cleaned = await Self.cleanUpZoomLocalRecordings(
+            roots: roots,
+            storage: state.storage,
+            withoutSpeech: state.silent,
+            moveToTrash: { try FileManager.default.trashItem(at: $0, resultingItemURL: nil) }
+        )
+        guard !cleaned.isEmpty else { return }
+        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM", category: "ZoomTranscriptWatcher")
+        do {
+            let artifacts = try await state.storage.loadMeetingArtifacts()
+            await MainActor.run { self.applyMeetingArtifacts(artifacts) }
+        } catch {
+            log.error("Reading meeting files after cleaning up failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// One pass over the folders. Returns the names of those it cleaned up.
+    nonisolated static func cleanUpZoomLocalRecordings(
+        roots: [String],
+        storage: StorageService,
+        withoutSpeech: Set<String>,
+        now: Date = Date(),
+        moveToTrash: @Sendable (URL) throws -> Void
+    ) async -> [String] {
+        let log = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM", category: "ZoomTranscriptWatcher")
+        let folders = zoomLocalRecordingFolders(roots: roots)
+        let ignored = zoomLocalRecordingIgnoredFoldersFromDefaults()
+        let cleanedBefore = Preferences.value(Prefs.Meetings.zoomLocalRecordingCleanedUp) ?? []
+        let stillBefore = now.addingTimeInterval(-zoomLocalRecordingCleanUpWait)
+        let candidates = folders.filter {
+            $0.mediaPath != nil && $0.modifiedAt <= stillBefore && !ignored.contains($0.path)
+                && !cleanedBefore.contains(($0.path as NSString).lastPathComponent)
+        }
+        guard !candidates.isEmpty else { return [] }
+
+        let captions = zoomLocalTranscriptFiles(roots: roots)
+        let complete = (Preferences.value(Prefs.Meetings.zoomLocalRecordingCompleteTranscripts) ?? [:])
+            .compactMapValues { ($0 as? NSNumber)?.intValue }
+        var artifacts: [MeetingArtifact]
+        do {
+            artifacts = try await storage.loadMeetingArtifacts()
+        } catch {
+            log.error("Cleaning up Zoom recordings could not read the library: \(error.localizedDescription, privacy: .public)")
+            return []
+        }
+        // Decided for every folder before any is moved: a call and its
+        // reconnect that are both done go together.
+        let settled = ignored.union(withoutSpeech)
+        let ready = candidates.filter {
+            !zoomLocalRecordingIsAwaited($0, by: folders, captions: captions, artifacts: artifacts, settled: settled)
+        }
+
+        var cleaned: [String] = []
+        for folder in ready {
+            let folderURL = URL(fileURLWithPath: folder.path, isDirectory: true)
+            let folderName = folderURL.lastPathComponent
+            do {
+                guard let conf = FileManager.default.contents(
+                    atPath: folderURL.appendingPathComponent("recording.conf").path
+                ), let contents = zoomLocalRecordingContents(
+                    fileNames: try FileManager.default.contentsOfDirectory(atPath: folder.path),
+                    recordingConf: conf
+                ), try await zoomLocalSavedTranscriptSourceID(
+                    of: folder, captions: captions, artifacts: artifacts,
+                    completeTranscripts: complete, storage: storage
+                ) != nil else { continue }
+
+                if contents.otherFiles.isEmpty {
+                    try moveToTrash(folderURL)
+                } else {
+                    for name in contents.recordingFiles {
+                        try moveToTrash(folderURL.appendingPathComponent(name))
+                    }
+                }
+                // A folder the learner puts back is not taken a second time.
+                let names = (Preferences.value(Prefs.Meetings.zoomLocalRecordingCleanedUp) ?? []) + [folderName]
+                Preferences.set(Array(names.suffix(500)), for: Prefs.Meetings.zoomLocalRecordingCleanedUp)
+                cleaned.append(folderName)
+                log.info("Zoom recording \(folder.path, privacy: .public) moved to the Trash; its transcript is saved")
+
+                // The row stays, as the session's record that it was recorded,
+                // and names no file.
+                for index in artifacts.indices where artifacts[index].kind == .recording {
+                    guard let path = artifacts[index].localFilePath,
+                          ((path as NSString).deletingLastPathComponent as NSString).lastPathComponent == folderName
+                    else { continue }
+                    artifacts[index].localFilePath = nil
+                    try await storage.saveMeetingArtifact(artifacts[index])
+                }
+            } catch {
+                log.error("Cleaning up Zoom recording \(folder.path, privacy: .public) failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        if !cleaned.isEmpty {
+            await MainActor.run {
+                var left = Preferences.value(Prefs.Meetings.zoomLocalRecordingCompleteTranscripts) ?? [:]
+                for name in cleaned { left.removeValue(forKey: name) }
+                Preferences.set(left, for: Prefs.Meetings.zoomLocalRecordingCompleteTranscripts)
+            }
+        }
+        return cleaned
     }
 
     // MARK: - Recordings without captions
@@ -1234,9 +1517,10 @@ extension StudioViewModel {
                 }
                 await MainActor.run { self.zoomLocalRecordingTranscriptAttempts[folder.path] = attempts + 1 }
                 do {
-                    let transcript = try await MeetingTranscriptionService.shared.transcribe(
+                    let transcribed = try await MeetingTranscriptionService.shared.transcribeCheckingCoverage(
                         localMediaURL: URL(fileURLWithPath: mediaPath)
                     )
+                    let transcript = transcribed.text
                     article.content = MeetingContent.inserting(
                         section: .transcript, text: transcript, into: article.content, title: article.title
                     )
@@ -1257,6 +1541,7 @@ extension StudioViewModel {
                         sortIndex: MeetingArtifactKind.transcript.sortRank
                     ))
                     MeetingActionItemExtractor.shared.noteTranscriptReady(sourceID: article.id)
+                    await Self.noteZoomLocalRecordingTranscribed(transcribed, mediaPath: mediaPath)
                     await MainActor.run {
                         self.zoomLocalRecordingTranscriptAttempts.removeValue(forKey: folder.path)
                         self.zoomLocalRecordingRetryPending.remove(folder.path)

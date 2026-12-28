@@ -75,7 +75,7 @@ actor MeetingTranscriptionService {
         }
         let audioURL = try await extractAudio(from: media, into: workDir)
         logger.info("Transcribing recording \(fileID, privacy: .public)")
-        return try await transcribeAudio(audioURL, into: workDir, task: Self.meetingTask)
+        return try await transcribeAudio(audioURL, into: workDir, task: Self.meetingTask).text
     }
 
     /// Transcribe a media file already on disk (any AVFoundation-readable
@@ -83,6 +83,22 @@ actor MeetingTranscriptionService {
     /// `task` names the work in the usage ledger (`course_video_transcription`
     /// for a course lecture's audio).
     func transcribe(localMediaURL: URL, task: String = MeetingTranscriptionService.meetingTask) async throws -> String {
+        try await transcribeCheckingCoverage(localMediaURL: localMediaURL, task: task).text
+    }
+
+    /// A transcript, and whether every part of the recording that holds speech
+    /// came back with as many words as that much speech has.
+    struct Transcript: Sendable {
+        let text: String
+        let coversRecording: Bool
+    }
+
+    /// `transcribe(localMediaURL:)`, for a caller that will let the recording
+    /// go once its words are saved and so has to know none are missing.
+    func transcribeCheckingCoverage(
+        localMediaURL: URL,
+        task: String = MeetingTranscriptionService.meetingTask
+    ) async throws -> Transcript {
         await acquireTranscriptionTurn()
         defer { releaseTranscriptionTurn() }
 
@@ -122,7 +138,7 @@ actor MeetingTranscriptionService {
         try FileManager.default.moveItem(at: temporaryURL, to: mediaURL)
         let audioURL = try await extractAudio(from: mediaURL, into: workDir)
         logger.info("Transcribing downloaded episode audio")
-        return try await transcribeAudio(audioURL, into: workDir, task: "podcast_transcription")
+        return try await transcribeAudio(audioURL, into: workDir, task: "podcast_transcription").text
     }
 
     /// Actor methods are reentrant at every download/provider await. An explicit
@@ -151,14 +167,16 @@ actor MeetingTranscriptionService {
     /// billed and stored as the recording's words. A recording none of whose
     /// chunks has speech fails with `noSpeech` before anything is sent. A
     /// chunk that cannot be measured is sent as before.
-    private func transcribeAudio(_ audioURL: URL, into dir: URL, task: String) async throws -> String {
+    private func transcribeAudio(_ audioURL: URL, into dir: URL, task: String) async throws -> Transcript {
         let chunks = try await transcriptionChunks(from: audioURL, into: dir)
         let activityID = UUID().uuidString
         var transcriptParts: [String] = []
         transcriptParts.reserveCapacity(chunks.count)
         var spokenChunks = 0
+        var coversRecording = true
         for (index, chunk) in chunks.enumerated() {
-            if let level = await RecordingSpeechLevel.measure(mediaURL: chunk), !level.hasSpeech {
+            let level = await RecordingSpeechLevel.measure(mediaURL: chunk, toEnd: true)
+            if let level, !level.hasSpeech {
                 logger.info("Audio chunk \(index + 1)/\(chunks.count) has no speech (\(RecordingSpeechLevel.summary(level), privacy: .public)); not sent")
                 continue
             }
@@ -188,12 +206,27 @@ actor MeetingTranscriptionService {
             )
             let text = result.text.trimmingCharacters(in: .whitespacesAndNewlines)
             if !text.isEmpty { transcriptParts.append(text) }
+            let words = text.split(whereSeparator: \.isWhitespace).count
+            if let level, Self.words(words, coverSpeechOf: level.speechSeconds) { continue }
+            coversRecording = false
+            logger.info("Audio chunk \(index + 1)/\(chunks.count): \(words) words do not account for its speech")
         }
         guard spokenChunks > 0 else { throw TranscriptionError.noSpeech }
         let text = transcriptParts.joined(separator: "\n\n")
             .trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { throw TranscriptionError.emptyTranscript }
-        return text
+        return Transcript(text: text, coversRecording: coversRecording)
+    }
+
+    /// Whether a transcript this long can be all of that much speech. People
+    /// talk at two to four words a second, and the seconds counted are only the
+    /// ones at speech level. Under one word a second something was left out;
+    /// over six, the model repeated itself. A language written without spaces
+    /// counts few words and fails, which errs towards keeping the recording.
+    /// A few seconds of sound (a cough, a hello) say nothing either way.
+    nonisolated static func words(_ words: Int, coverSpeechOf seconds: Double) -> Bool {
+        if Double(words) > seconds * 6 + 20 { return false }
+        return seconds < 10 || Double(words) >= seconds
     }
 
     // MARK: - Drive identity
@@ -388,7 +421,8 @@ enum RecordingSpeechLevel {
     /// has no audio track or cannot be decoded: an unreadable file is not a
     /// silent one, and whoever asked goes on to fail on it in their own words.
     /// Decoding blocks, so this must never be called on the main actor.
-    static func measure(mediaURL: URL) async -> Measurement? {
+    /// `toEnd` reads all of it, for how much speech there is in the whole file.
+    static func measure(mediaURL: URL, toEnd: Bool = false) async -> Measurement? {
         let asset = AVURLAsset(url: mediaURL)
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
               let reader = try? AVAssetReader(asset: asset) else { return nil }
@@ -421,7 +455,7 @@ enum RecordingSpeechLevel {
                 return nil
             }
             meter.add(samples)
-            if meter.heardSpeech || Task.isCancelled {
+            if (meter.heardSpeech && !toEnd) || Task.isCancelled {
                 reader.cancelReading()
                 break
             }
