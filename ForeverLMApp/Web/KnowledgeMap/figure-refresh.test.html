@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- Open in WebKit. A red slide is replaced twice before the camera zooms out. -->
+<meta charset="utf-8">
+<link rel="stylesheet" href="src/knowledge-map.css">
+<canvas id="map"></canvas>
+<script src="src/knowledge-map.js"></script>
+<script>
+const map = ForeverLMKnowledgeMap.create(document.querySelector('#map'), { post() {} })
+const ref = 'figure:example/page.html#plot'
+function url(v) {
+  return 'data:text/html,' + encodeURIComponent('<body style="background:' + v + '"><script>parent.postMessage({foreverlmLive:{ready:true}}, "*")<\/script>')
+}
+function revision(v) {
+  map.setContent({ nodes: [{ ref, title: v, live: url(v), kind: 'figure', type: 'figure', slide: true, h: 135 }] })
+}
+function preview(v) {
+  const c = document.createElement('canvas'), ctx = c.getContext('2d')
+  c.width = 320; c.height = 180
+  ctx.fillStyle = v; ctx.fillRect(0, 0, c.width, c.height)
+  map.setThumbnails({ [ref]: c.toDataURL() }, { [ref]: url(v) })
+}
+async function pixel() {
+  const img = new Image()
+  img.src = map.exportImage(1, [ref])
+  await img.decode()
+  const ctx = document.createElement('canvas').getContext('2d')
+  ctx.drawImage(img, 1 - img.width / 2, 1 - img.height / 2)
+  return Array.from(ctx.getImageData(1, 1, 1, 1).data).slice(0,3).join(',')
+}
+const rest = ms => new Promise(resolve => setTimeout(resolve, ms))
+function check(ok, reason) { if (!ok) throw Error(reason) }
+async function run() {
+  revision('red')
+  map.setLayout({ placements: { [ref]: { x: 0, y: 0, w: 480 } } })
+  map.setCamera({ scale: 1, ox: 50, oy: 50 })
+  preview('red')
+  await rest(550)
+  check(await pixel() === '255,0,0', 'The first picture did not load')
+  revision('green')
+  preview('green') // Decode may still be pending at the next save.
+  revision('blue')
+  await rest(400)
+  check(map.liveFigures().some(f => f.loaded && f.url === url('blue')), 'New page waited for a photograph')
+  map.setCamera({ scale: 0.3, ox: 50, oy: 50 })
+  await rest(350)
+  check(map.liveFigures().some(f => f.loaded && f.url === url('blue')), 'Zoom hid the page before its preview arrived')
+  preview('red') // A delayed batch from the first revision.
+  await rest(80)
+  check(!['255,0,0', '0,128,0'].includes(await pixel()), 'Zooming out brought back an earlier revision')
+  preview('blue')
+  await rest(80)
+  revision('blue') // An unrelated save.
+  preview('green')
+  await rest(80)
+  check(await pixel() === '0,0,255', 'A delayed picture replaced the current one')
+}
+run().then(() => { document.title = 'PASS' }, e => { document.title = 'FAIL ' + e.message })
+</script>
