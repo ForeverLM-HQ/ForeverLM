@@ -114,6 +114,8 @@ For papers behind paywalls:
 1. **Download the PDF** from your institutional access.
 2. **Drop it on the paper's row** in Papers, or choose **Attach PDF File…** from the row's right-click menu.
 
+Once the full version is in, the paper counts as newly added: it moves to the top of Papers, Recent and Prof's **Newest in your library**.
+
 On the Mac, **Open in Browser** from an offline paper also looks for its PDF in the background. ForeverLM checks that the file matches the saved paper before attaching it. If the automatic attempt can't get the file, download it from the publisher in Browser.
 
 ### Read online, but no PDF (Nature and others)

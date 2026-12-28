@@ -101,16 +101,20 @@ extension KnowledgeStore {
     /// whose value changes is sent with a new stamp and wins on every device, so
     /// a copy taken before another device's change must not write the old value
     /// back. Answers whether the row held a value the copy did not change and
-    /// lacked. A copy never read from the store, and generation 1, write whole.
+    /// lacked, or was dated anew (`fullVersionArrives`). A copy never read from the store, and generation 1,
+    /// write whole.
     @discardableResult
     func persistSourceRows(
         _ copy: StudioArticle,
         publishedDOI: String? = nil
     ) throws -> Bool {
-        let (article, keptStored) = try writtenOverStoredRow(copy)
+        let (written, keptStored) = try writtenOverStoredRow(copy)
+        var article = written
         let incomingReadableContent = article.content?
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .isEmpty == false
+        let arrivesInFull = try fullVersionArrives(with: article, incomingReadableContent: incomingReadableContent)
+        if arrivesInFull { article.dateAdded = Date() }
         let (persistedState, persistedErrorMessage) = try Self.persistedStateAndError(
             for: article,
             incomingReadableContent: incomingReadableContent,
@@ -155,7 +159,37 @@ extension KnowledgeStore {
         try deriveSourceCollections(onlySource: article.id)
         try derivePlaylistCollections(onlySource: article.id)
         noteStoreChanged()
-        return keptStored
+        // The caller's copy lacks the new date, so it is read again too.
+        return keptStored || arrivesInFull
+    }
+
+    /// Whether this save brings the full version of a source that was stored
+    /// as paywalled. That counts as a new arrival, so it is dated now and goes
+    /// to the top of every list sorted by when things came in, on every device
+    /// (product owner, 2026-12-28: "if a paper had been ingested but paywalled
+    /// in the past; and we now get the full version; that should count as a
+    /// 'new ingestion'"). Decided here because the PDF or the text can come
+    /// from an attachment, a recheck, the browser, a merge or an assistant.
+    ///
+    /// Taking the marker off by hand brings nothing and moves nothing; nor does
+    /// a new copy of a source that was not paywalled. A date the caller set
+    /// itself stands.
+    private func fullVersionArrives(with article: StudioArticle, incomingReadableContent: Bool) throws -> Bool {
+        guard incomingReadableContent || article.localFilePath?.isEmpty == false,
+              let stored = try loadSourceWithoutContent(article.id),
+              stored.hasPaywallMarker,
+              stored.dateAdded == article.dateAdded else { return false }
+        if article.hasPaywallMarker {
+            // A paper's text can be recovered while its PDF stays behind the wall.
+            guard article.sourceType == .paper, incomingReadableContent else { return false }
+            return try !hasReadableSourceContent(article.id)
+        }
+        if stored.localFilePath?.isEmpty != false, article.localFilePath?.isEmpty == false { return true }
+        guard incomingReadableContent, let content = article.content else { return false }
+        return try scalarInteger(
+            "SELECT EXISTS (SELECT 1 FROM source_content WHERE source_id = ? AND content IS ?)",
+            [.text(article.id), .text(content)]
+        ) != 1
     }
 
     /// The state and error message a save stores. A podcast whose transcript is already stored stays ready;

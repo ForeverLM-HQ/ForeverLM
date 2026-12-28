@@ -14,6 +14,72 @@ private func makeArticle(url: String, title: String? = nil) -> StudioArticle {
 }
 
 extension SourcePersistenceTests {
+    /// A paper added long ago and marked paywalled, as the store holds it.
+    private func storePaywalledPaper(_ store: KnowledgeStore, addedAt: Date, text: String? = nil) throws -> StudioArticle {
+        var paper = makeArticle(url: "https://example.com/\(UUID().uuidString)", title: "Behind the wall")
+        paper.sourceType = .paper
+        paper.dateAdded = addedAt
+        paper.content = text
+        paper.state = .error
+        paper.statusFlag = .paywall
+        paper.isPaywalled = true
+        try store.saveSource(paper)
+        return try #require(try store.loadSourceForSync(paper.id))
+    }
+
+    @Test("A paywalled paper is a new arrival once its full version is saved, whether that is a PDF or its text")
+    func fullVersionOfPaywalledPaperIsNew() throws {
+        let store = try TestStores.inMemory()
+        let long = Date(timeIntervalSinceReferenceDate: 700_000_000)
+        let before = Date()
+
+        var attached = try storePaywalledPaper(store, addedAt: long, text: "Only the abstract.")
+        attached.localFilePath = "Papers/full.pdf"
+        attached.isPaywalled = false
+        attached.prepareForPaperMetadataExtraction()
+        try store.saveSource(attached)
+        let arrived = try #require(try store.loadSourceForSync(attached.id))
+        #expect(arrived.dateAdded >= before)
+
+        // Its metadata, its clean-up and a later copy of the PDF move nothing.
+        var replaced = arrived
+        replaced.localFilePath = "Papers/better-scan.pdf"
+        replaced.content = "A second reading of the same paper."
+        try store.saveSource(replaced)
+        #expect(try store.loadSourceForSync(attached.id)?.dateAdded == arrived.dateAdded)
+
+        var recovered = try storePaywalledPaper(store, addedAt: long)
+        recovered.content = "The whole paper."
+        recovered.prepareForPaperMetadataExtraction()
+        try store.saveSource(recovered)
+        #expect(try #require(try store.loadSourceForSync(recovered.id)).dateAdded >= before)
+    }
+
+    @Test("Without its full version a paywalled paper keeps its date, and so does a paper that was never paywalled")
+    func paywallMarkerAloneMovesNothing() throws {
+        let store = try TestStores.inMemory()
+        let long = Date(timeIntervalSinceReferenceDate: 700_000_000)
+
+        var unmarked = try storePaywalledPaper(store, addedAt: long, text: "Only the abstract.")
+        unmarked.isPaywalled = false
+        unmarked.prepareForPaperMetadataExtraction()
+        try store.saveSource(unmarked)
+        #expect(try store.loadSourceForSync(unmarked.id)?.dateAdded == long)
+
+        var renamed = try storePaywalledPaper(store, addedAt: long)
+        renamed.title = "Still behind the wall"
+        try store.saveSource(renamed)
+        #expect(try store.loadSourceForSync(renamed.id)?.dateAdded == long)
+
+        var open = makeArticle(url: "https://example.com/open-paper", title: "Open paper")
+        open.sourceType = .paper
+        open.dateAdded = long
+        try store.saveSource(open)
+        open.localFilePath = "Papers/open.pdf"
+        try store.saveSource(open)
+        #expect(try store.loadSourceForSync(open.id)?.dateAdded == long)
+    }
+
     @Test("updateSourceType migrates article to paper and queues source sync")
     func updateSourceTypeMigratesArticleToPaperAndQueuesSourceSync() throws {
         let store = try TestStores.inMemory()
