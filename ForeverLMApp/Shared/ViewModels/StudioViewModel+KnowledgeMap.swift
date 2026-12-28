@@ -103,6 +103,7 @@ extension StudioViewModel {
     /// only when one was added, written or graded since. A site with a figure
     /// on `map` has each page's content read too (`contentStamp`).
     private func knowledgeMapFigureCards(for map: KnowledgeMapModel) async -> [KnowledgeMapFigureCard] {
+        let generation = siteFilesGeneration
         let sites = knowledgeMapFigureSites
         let placedSites = Set(map.layout.placements.keys.compactMap { KnowledgeMap.ItemRef($0)?.figureParts?.artifactID })
         let stamp = sites.map { "\($0.id):\(Int($0.updatedAt.timeIntervalSince1970))" }.joined(separator: ",")
@@ -166,7 +167,9 @@ extension StudioViewModel {
             }
             return cards
         }.value
-        map.figureLibrary = (stamp: stamp, cards: cards)
+        if generation == siteFilesGeneration {
+            map.figureLibrary = (stamp: stamp, cards: cards)
+        }
         return cards
     }
 
@@ -453,8 +456,11 @@ extension StudioViewModel {
         }
         // The figures the library's sites mark: photographed from their pages
         // by the Canvas itself (`KnowledgeMapFigurePictures`), not from here.
+        // A save starts another read. Never publish a snapshot assembled
+        // across two revisions, even if the newer read has yet to finish.
+        let generation = siteFilesGeneration
         let figures = await knowledgeMapFigureCards(for: knowledgeMap)
-        guard knowledgeMap.finishContentRead(turn) else { return }
+        guard generation == siteFilesGeneration, knowledgeMap.finishContentRead(turn) else { return }
         knowledgeMap.artworkOrigins = origins
         if knowledgeMap.clipPicture == nil {
             knowledgeMap.clipPicture = { [weak self] clip in await self?.knowledgeMapClipPicture(clip) }
