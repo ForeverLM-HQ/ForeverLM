@@ -6,7 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Prof always shows what you added last.** **Newest in your library** is now the first part of today's briefing: the last eight things you added, newest first, whenever they came in. It updates while Prof is open, on the Mac and the iPhone. It used to be written once in the night, show three at most, and leave out anything listed further down.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
 - **Change and make concept cards on the iPhone.** Under an open card, say or type what should change and the card is redrawn in place: "make the arrow thicker", "this label should say triplet". Circle the part you mean first, from the lasso, if it is not the whole card. It is drawn on your chat model while you carry on, the rest of the card stays as it was, and **Undo** in the note that follows puts the card back. **New Concept Card** (the **+** in Concepts and on Home's Concepts tab, and in a source's **⋯** menu in the Reader) draws a card from what you say it should show, about the source you are reading or have Concepts narrowed to, and files it under Concepts.
@@ -42,6 +41,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.1 (build 401) — 2026-12-28
+
+**Highlights:**
+- **Prof always shows what you added last:** the newest eight things in your library, newest first, lead today's briefing on the Mac and the iPhone.
+
+- **Prof always shows what you added last.** **Newest in your library** is now the first part of today's briefing: the last eight things you added, newest first, whenever they came in. It updates while Prof is open, on the Mac and the iPhone. It used to be written once in the night, show three at most, and leave out anything listed further down.
 
 ## 1.7.0 (build 400) — 2026-12-28
 
