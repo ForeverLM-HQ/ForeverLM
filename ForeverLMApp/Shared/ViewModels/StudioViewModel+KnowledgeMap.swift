@@ -79,6 +79,8 @@ extension StudioViewModel {
             "\(siteRecallGeneration)",
             "\(siteFilesGeneration)",
             "\(knowledgeMap.figureShapesRevision)",
+            // The launch's read of the library done: every card is known.
+            "\(knowledgeMapLibraryIsRead)",
         ].joined(separator: "|")
     }
 
@@ -319,6 +321,50 @@ extension StudioViewModel {
         return width / height
     }
 
+    // MARK: Cards kept for the next launch
+
+    /// Whether the launch's read of the library is over, so a placed card
+    /// with nothing behind it is gone and not still to come.
+    var knowledgeMapLibraryIsRead: Bool {
+        hasLoadedArtifactsOnce && (hasCompletedInitialQueueLoad || libraryLoadErrorMessage != nil)
+    }
+
+    /// The canvases' kept cards on this Mac; nil where they are not kept: in a
+    /// team's library and in screen record mode, which list only part of the
+    /// library, and in a test.
+    private var knowledgeMapKeptCardsFolder: URL? {
+        guard activeTeamID == nil, !ScreenRecordMode.isEffective, screenRecordScope == nil, !ForeverLMRuntimeIdentity.isTestHost else { return nil }
+        return ForeverLMRuntimeIdentity.applicationSupportRootURL
+            .appendingPathComponent("Caches", isDirectory: true)
+            .appendingPathComponent("CanvasCards", isDirectory: true)
+    }
+
+    /// Shows a canvas just opened with the cards it had last, until the
+    /// library is read. A small file, read at once: the canvas's first frame
+    /// is the whole canvas.
+    func showKeptKnowledgeMapCards(on map: KnowledgeMapModel) {
+        guard let folder = knowledgeMapKeptCardsFolder,
+              let kept = KnowledgeMapKeptCards.read(from: KnowledgeMapKeptCards.fileURL(mapID: map.mapID, in: folder)) else { return }
+        map.showKeptCards(kept)
+    }
+
+    /// Keeps a canvas's cards as they are now, off the main actor, when they
+    /// changed since they were last kept.
+    func keepKnowledgeMapCards(of map: KnowledgeMapModel) {
+        guard let folder = knowledgeMapKeptCardsFolder, let cards = map.cardsToKeep, cards != map.cardsLastKept else { return }
+        map.cardsLastKept = cards
+        let file = KnowledgeMapKeptCards.fileURL(mapID: map.mapID, in: folder)
+        let previous = map.keepingCards
+        map.keepingCards = Task.detached(priority: .utility) { [logger] in
+            await previous?.value
+            do {
+                try cards.write(to: file)
+            } catch {
+                logger.error("Keeping a canvas's cards failed: \(error.localizedDescription)")
+            }
+        }
+    }
+
     /// Rebuilds a Canvas's cards from the library on this Mac, with each
     /// source's first highlight read in one query: `model`'s, else those of
     /// the window in scope (the key window's). The model is taken once, so a
@@ -328,6 +374,12 @@ extension StudioViewModel {
     /// how a library change reaches every window.
     func refreshKnowledgeMapContent(for model: KnowledgeMapModel? = nil) async {
         let knowledgeMap = model ?? self.knowledgeMap
+        // The Docs and sites are read by the first pane that needs them. A
+        // launch that opens on a canvas has no other, and its slides came only
+        // once something else read them, a sync most often.
+        if !hasLoadedArtifactsOnce { await loadArtifacts() }
+        let turn = knowledgeMap.beginContentRead()
+        let libraryIsRead = knowledgeMapLibraryIsRead
         let sources = articles.filter { $0.status == .active && !$0.isHidden }
         var firstHighlights: [String: String] = [:]
         var clips: [SourceHighlight] = []
@@ -385,6 +437,7 @@ extension StudioViewModel {
         // The figures the library's sites mark: photographed from their pages
         // by the Canvas itself (`KnowledgeMapFigurePictures`), not from here.
         let figures = await knowledgeMapFigureCards(for: knowledgeMap)
+        guard knowledgeMap.finishContentRead(turn) else { return }
         knowledgeMap.artworkOrigins = origins
         if knowledgeMap.clipPicture == nil {
             knowledgeMap.clipPicture = { [weak self] clip in await self?.knowledgeMapClipPicture(clip) }
@@ -409,8 +462,10 @@ extension StudioViewModel {
             captions: captions,
             canvases: knowledgeMapShortcutCanvases(for: knowledgeMap),
             pictures: pictures,
-            figures: figures
+            figures: figures,
+            libraryIsRead: libraryIsRead
         )
+        keepKnowledgeMapCards(of: knowledgeMap)
         knowledgeMap.linkNotebookRegions()
         knowledgeMap.takeUntickedOffFrames(notebookChatExclusions)
     }

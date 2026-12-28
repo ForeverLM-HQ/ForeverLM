@@ -8312,16 +8312,18 @@
     // layout have arrived.
     // The canvas's layout comes before its cards while the library is still
     // being read (the app just opened): the plane stays empty until they are
-    // here, rather than show regions with nothing in them. A canvas whose
-    // cards are all gone from the library shows its regions after AWAIT_MS.
-    const AWAIT_MS = 20000
+    // here, rather than show regions with nothing in them, however long the
+    // library takes: the host says when it is read (`content.partial`). Before
+    // that nearly every card has to be here, as the host's kept cards are.
     function awaitingCards() {
       if (!state.awaiting) return false
+      if (!state.gotLayout || !state.gotContent) return true
       const refs = Object.keys(state.placements)
-      if (state.gotLayout && (!refs.length || refs.some(ref => state.byRef.has(ref)))) { state.awaiting = false; return false }
-      return true
+      const missing = refs.filter(ref => !state.byRef.has(ref)).length
+      if (state.partial && missing > refs.length / 10) return true
+      state.awaiting = false
+      return false
     }
-    setTimeout(() => { if (state.awaiting) { state.awaiting = false; firstFit(); invalidate() } }, AWAIT_MS)
     function firstFit() {
       if (!state.firstContent || !state.gotContent || !state.gotLayout || awaitingCards()) return
       state.firstContent = false
@@ -8353,6 +8355,7 @@
           if (!state.evidence.has(l.a)) state.evidence.set(l.a, [])
           state.evidence.get(l.a).push(l.b)
         }
+        state.partial = !!content.partial
         state.gotContent = true
         firstFit()
         invalidate(); scheduleViewReport()

@@ -49,6 +49,7 @@ extension StudioViewModel {
                 canvases: canvases
             ))
             wireCanvasModel(model, in: window)
+            showKeptKnowledgeMapCards(on: model)
             return model
         }
     }
@@ -148,6 +149,7 @@ extension StudioViewModel {
         inWindow(window) { endKnowledgeMapReview() }
         let model = KnowledgeMapModel(mapID: canvasID)
         model.showsMinimap = shown.showsMinimap
+        showKeptKnowledgeMapCards(on: model)
         setKnowledgeMap(model, in: window)
     }
 

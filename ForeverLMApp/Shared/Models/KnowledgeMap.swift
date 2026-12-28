@@ -1157,7 +1157,7 @@ extension KnowledgeMapLens: Encodable {
 // MARK: - What the renderer draws
 
 /// One card as the renderer receives it: its faces at each zoom level.
-struct KnowledgeMapNode: Encodable, Equatable, Sendable {
+struct KnowledgeMapNode: Codable, Equatable, Sendable {
     /// `source:<id>`, `doc:<id>`, `idea:<id>`, `clip:<id>`, `page:<id>:<n>`,
     /// `canvas:<id>`, `chat:<id>`, `picture:<id>` or `figure:<id>/<page>#<id>`.
     var ref: String
@@ -1239,7 +1239,7 @@ struct KnowledgeMapPictureCard: Equatable, Sendable {
 /// site as its byline. The site's sentences stay on the site; on the plane
 /// the figure is the unit, so figures from different sites can sit side by
 /// side and be joined by arrows.
-struct KnowledgeMapFigureCard: Equatable, Sendable {
+struct KnowledgeMapFigureCard: Codable, Equatable, Sendable {
     /// The site's record (`ArtifactRecord.id`): what `doc:<id>` names.
     var artifactID: String
     /// The folder the site's files are served from
@@ -1354,6 +1354,44 @@ struct KnowledgeMapContent: Encodable, Equatable, Sendable {
     var nodes: [KnowledgeMapNode]
     var links: [KnowledgeMapLink]
     var notebooks: [KnowledgeMapNotebook] = []
+    /// True while the library is still being read (the app just opened): the
+    /// page then shows nothing rather than regions without their cards.
+    var partial: Bool? = nil
+}
+
+/// The cards placed on one canvas as they last were, kept on this Mac so the
+/// canvas is whole the moment the app opens, before the library is read
+/// (product owner, 2026-12-28: "why does it take so long to load … upon
+/// foreverlm app restart"). Only a stand-in: the library's own cards replace
+/// them once read.
+struct KnowledgeMapKeptCards: Codable, Equatable, Sendable {
+    var nodes: [KnowledgeMapNode]
+    var figures: [KnowledgeMapFigureCard]
+    /// The figures' shapes (`KnowledgeMapModel.figureAspects`).
+    var aspects: [String: Double]
+
+    static func fileURL(mapID: String, in folder: URL) -> URL {
+        let name = mapID.map { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") ? String($0) : "_" }.joined()
+        return folder.appendingPathComponent(name + ".json")
+    }
+
+    /// The cards kept at `fileURL`; nil when there are none or an older
+    /// build's cannot be read.
+    static func read(from fileURL: URL) -> KnowledgeMapKeptCards? {
+        guard let data = try? Data(contentsOf: fileURL) else { return nil }
+        return try? JSONDecoder().decode(KnowledgeMapKeptCards.self, from: data)
+    }
+
+    func write(to fileURL: URL) throws {
+        try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try JSONEncoder().encode(self).write(to: fileURL, options: .atomic)
+    }
+
+    /// `nodes` with the kept cards `placed` on the canvas that it lacks.
+    func filling(_ nodes: [KnowledgeMapNode], placed: Set<String>) -> [KnowledgeMapNode] {
+        let here = Set(nodes.map(\.ref))
+        return nodes + self.nodes.filter { placed.contains($0.ref) && !here.contains($0.ref) }
+    }
 }
 
 // MARK: - Extending to another display

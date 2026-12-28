@@ -209,11 +209,13 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 sendPagePictures()
                 sendPlacedPictures()
                 sendFigurePictures()
+                sendArtwork()
             }
             if pushedLens != model.lensRevision {
                 pushedLens = model.lensRevision
                 if let lens = model.lens {
                     call("applyLens", json(lens))
+                    sendArtwork()
                 } else {
                     call("clearLens")
                 }
@@ -255,9 +257,12 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             }
         }
 
-        /// The pictures the page has not been given yet, the placed cards'
-        /// first, rendered off the main actor through the Library's cache and
+        /// The pictures the page has not been given yet, of the cards it can
+        /// draw, rendered off the main actor through the Library's cache and
         /// sent in batches as data URLs (a web view can only be given bytes).
+        /// Not the whole library's: thousands of pictures of cards on no
+        /// canvas kept the app busy through each launch. One set down later is
+        /// sent when the layout changes.
         private var sentThumbnails: Set<String> = []
         private var thumbnailTask: Task<Void, Never>?
 
@@ -265,10 +270,14 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             sendClipPictures()
             sendPlacedPictures()
             sendFigurePictures()
-            let placed = Set(model.layout.placements.keys)
+            sendArtwork()
+        }
+
+        private func sendArtwork() {
+            let drawn = model.drawnRefs
             let pending = model.artworkOrigins
-                .filter { !sentThumbnails.contains($0.key) && sentPictures[$0.key] == nil }
-                .sorted { (placed.contains($0.key) ? 0 : 1, $0.key) < (placed.contains($1.key) ? 0 : 1, $1.key) }
+                .filter { drawn.contains($0.key) && !sentThumbnails.contains($0.key) && sentPictures[$0.key] == nil }
+                .sorted { $0.key < $1.key }
             guard !pending.isEmpty else { return }
             thumbnailTask?.cancel()
             thumbnailTask = Task { [weak self] in
