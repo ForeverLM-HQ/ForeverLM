@@ -436,7 +436,7 @@ private struct CoursePageHeader: View {
         // state of its own is not waited on (`CourseGate.untrackedEntryIDs`).
         let counted = entries.filter(gate.tracksCompletion)
         let next = gate.nextEntryID.flatMap { id in entries.first { $0.id == id } }
-        let lectures = entries.filter { if case .video = $0.kind { return true }; return false }
+        let lectures = entries.filter { if case .video = $0.kind { return true }; return $0.lecturePage != nil }
         let quizzes = entries.filter { $0.quiz != nil }
         let lecturesDone = lectures.filter { gate.state(of: $0) == .finished }.count
         let quizzesCompleted = quizzes.filter { gate.state(of: $0) == .finished }.count
@@ -572,37 +572,49 @@ private struct CourseUnitCard: View {
         let counted = unit.entries.filter(gate.tracksCompletion)
         let finished = counted.filter { gate.state(of: $0) == .finished }.count
         let locked = !unit.entries.isEmpty && unit.entries.allSatisfy { gate.state(of: $0).lockingQuizID != nil }
+        let heading = unit.headingEntry
         VStack(alignment: .leading, spacing: StudioDesign.Spacing.xSmall) {
-            HStack(alignment: .firstTextBaseline, spacing: StudioDesign.Spacing.small) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("LECTURE \(unit.lecture.number)")
-                        .zoomedSystemFont(size: 10, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                        .tracking(0.6)
-                    Text(unit.title)
-                        .zoomedSystemFont(size: 15, weight: .semibold)
-                        .foregroundStyle(locked ? .secondary : .primary)
-                        .fixedSize(horizontal: false, vertical: true)
+            if let heading {
+                CoursePathRow(
+                    courseID: courseID,
+                    entry: heading,
+                    state: gate.state(of: heading),
+                    tracksCompletion: gate.tracksCompletion(of: heading),
+                    isNext: heading.id == gate.nextEntryID,
+                    heads: unit
+                )
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: StudioDesign.Spacing.small) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("LECTURE \(unit.lecture.number)")
+                            .zoomedSystemFont(size: 10, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                            .tracking(0.6)
+                        Text(unit.title)
+                            .zoomedSystemFont(size: 15, weight: .semibold)
+                            .foregroundStyle(locked ? .secondary : .primary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Spacer(minLength: StudioDesign.Spacing.medium)
+                    if locked {
+                        Image(systemName: "lock.fill")
+                            .zoomedSystemFont(size: 12)
+                            .foregroundStyle(.tertiary)
+                            .help(lockHelp)
+                    } else if !counted.isEmpty {
+                        Text("\(finished) of \(counted.count)")
+                            .zoomedSystemFont(size: 11)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                            .opacity(isHovering ? 1 : 0)
+                    }
                 }
-                Spacer(minLength: StudioDesign.Spacing.medium)
-                if locked {
-                    Image(systemName: "lock.fill")
-                        .zoomedSystemFont(size: 12)
-                        .foregroundStyle(.tertiary)
-                        .help(lockHelp)
-                } else if !counted.isEmpty {
-                    Text("\(finished) of \(counted.count)")
-                        .zoomedSystemFont(size: 11)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .opacity(isHovering ? 1 : 0)
-                }
+                .padding(.horizontal, StudioDesign.Spacing.small)
+                .padding(.bottom, StudioDesign.Spacing.xSmall)
+                .contentShape(Rectangle())
+                .contextMenu { CourseLectureMenuItems(courseID: courseID, unit: unit) }
             }
-            .padding(.horizontal, StudioDesign.Spacing.small)
-            .padding(.bottom, StudioDesign.Spacing.xSmall)
-            .contentShape(Rectangle())
-            .contextMenu { lectureMenu }
-            ForEach(unit.entries) { entry in
+            ForEach(unit.entries.filter { $0.id != heading?.id }) { entry in
                 CoursePathRow(
                     courseID: courseID,
                     entry: entry,
@@ -652,9 +664,16 @@ private struct CourseUnitCard: View {
         guard let quizID = unit.entries.first.flatMap({ gate.state(of: $0).lockingQuizID }) else { return "" }
         return "Opens once you complete \(vm.courseQuizDisplayTitle(quizID))"
     }
+}
 
-    @ViewBuilder
-    private var lectureMenu: some View {
+/// What a lecture's own menu offers: on its heading, or on the row that is it.
+private struct CourseLectureMenuItems: View {
+    @Environment(StudioViewModel.self) private var vm
+    @Environment(CourseActionsModel.self) private var actions
+    let courseID: String
+    let unit: CourseUnit
+
+    var body: some View {
         let practiceID = CourseQuizPlanning.practiceID(courseID: courseID, lectureID: unit.lecture.id)
         let hasVideo = vm.lectureHasVideo(unit.lecture.id)
         if hasVideo {
@@ -701,7 +720,11 @@ enum CoursePathOpening {
     static func open(_ entry: CoursePathEntry, courseID: String, vm: StudioViewModel, windowState: StudioWindowState) {
         switch entry.kind {
         case .video(let row, _), .material(let row):
-            Task { await vm.openCourseSource(row.article.id, in: windowState) }
+            if let page = entry.lecturePage {
+                Task { await vm.openLecturePage(page, sourceID: row.article.id, in: windowState) }
+            } else {
+                Task { await vm.openCourseSource(row.article.id, in: windowState) }
+            }
         case .reading(let reading):
             Task { await vm.openCourseReading(reading, in: windowState) }
         case .quiz(let target, _):
@@ -750,6 +773,9 @@ struct CoursePathRow: View {
     var isNext = false
     var titleOverride: String? = nil
     var isMilestone = false
+    /// The lecture this row stands for (`CourseUnit.headingEntry`): the row is
+    /// then its card's heading, with the number and a larger picture.
+    var heads: CourseUnit? = nil
 
     private var isLocked: Bool { state.lockingQuizID != nil }
 
@@ -775,12 +801,18 @@ struct CoursePathRow: View {
                 HStack(alignment: .center, spacing: StudioDesign.Spacing.medium) {
                     leading
                     VStack(alignment: .leading, spacing: 2) {
+                        if let heads {
+                            Text("LECTURE \(heads.lecture.number)")
+                                .zoomedSystemFont(size: 10, weight: .semibold)
+                                .foregroundStyle(.secondary)
+                                .tracking(0.6)
+                        }
                         Text(title)
-                            .zoomedSystemFont(size: 13, weight: isMilestone ? .semibold : .medium)
+                            .zoomedSystemFont(size: heads != nil ? 15 : 13, weight: isMilestone || heads != nil ? .semibold : .medium)
                             .foregroundStyle(.primary)
                             .lineLimit(2)
                             .multilineTextAlignment(.leading)
-                        if let detail {
+                        if let detail, heads == nil {
                             Text(detail)
                                 .zoomedSystemFont(size: 11)
                                 .foregroundStyle(.secondary)
@@ -808,6 +840,7 @@ struct CoursePathRow: View {
 
     private var title: String {
         if let titleOverride { return titleOverride }
+        if let heads { return heads.title }
         switch entry.kind {
         case .video(_, let displayTitle): return displayTitle
         case .material(let row): return vm.courseMaterialDisplayTitle(row.article.title, courseID: courseID)
@@ -821,6 +854,7 @@ struct CoursePathRow: View {
         case .video(let row, _):
             return videoProgress(row.article)?.displayLabel ?? vm.videoChannelName(for: row.article)
         case .material(let row):
+            if entry.lecturePage != nil { return "Lecture" }
             var parts = [row.article.sourceType == .paper ? "Reading" : row.item.role.label]
             if row.article.sourceType == .paper {
                 parts.append(contentsOf: row.article.paperMetadataDisplayParts.prefix(1))
@@ -873,8 +907,23 @@ struct CoursePathRow: View {
         case .video(let row, _):
             CourseVideoThumbnail(article: row.article, progress: videoProgress(row.article))
         case .material(let row):
-            SourceThumbnail(source: row.article, size: 36)
-                .frame(width: 64, height: 36)
+            if let page = entry.lecturePage {
+                let size = heads != nil ? CGSize(width: 112, height: 63) : CGSize(width: 64, height: 36)
+                LocalFilePicture(file: LocalSiteSchemeHandler.siteDirectory(
+                    artifactID: page.cardID,
+                    contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+                ).appendingPathComponent(ConceptCardLink.lecturePictureFile(page.part))) {
+                    Image(systemName: "book.pages")
+                        .zoomedSystemFont(size: 15, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(width: size.width, height: size.height)
+                .background(.quaternary)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+            } else {
+                SourceThumbnail(source: row.article, size: 36)
+                    .frame(width: 64, height: 36)
+            }
         case .reading:
             let finished = state == .finished
             Image(systemName: finished ? "book.fill" : "book")
@@ -1010,6 +1059,10 @@ struct CoursePathRow: View {
             Divider()
             removeItem(row.item.id)
         case .material(let row):
+            if let heads {
+                CourseLectureMenuItems(courseID: courseID, unit: heads)
+                Divider()
+            }
             sourceItems(row.article)
             // An assigned reading on a lecture with a video can be turned back
             // into one of the video's cited papers, off the path.
@@ -1046,7 +1099,8 @@ struct CoursePathRow: View {
         Button {
             Task { await vm.openCourseSource(article.id, in: windowState) }
         } label: {
-            Label("Open", systemImage: "doc.text")
+            // A lecture page's click opens the page; its text is what this opens.
+            Label(entry.lecturePage != nil ? "Open as Text" : "Open", systemImage: "doc.text")
         }
         .disabled(isLocked)
         if !isLocked {
@@ -1719,7 +1773,8 @@ struct NewCourseSheet: View {
 // MARK: - Pieces
 
 /// A course's cover: its first lecture video's thumbnail, the cover YouTube
-/// uses for the playlist, or a graduation cap on an indigo wash.
+/// uses for the playlist, the picture of the site its lecture pages are in
+/// (`loadCourseArtworkURLs`), or a graduation cap on an indigo wash.
 struct CourseCoverImage: View {
     let artworkURL: String?
 

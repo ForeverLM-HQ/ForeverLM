@@ -7,6 +7,12 @@ title: Courses
 
 A course in ForeverLM is a path through related sources: lecture videos, papers, book chapters and your own lecture PDFs, with a quiz after each lecture. The sources stay in your library under their own types, so a lecture video is also listed under **YouTube** and a paper under **Papers**; the course lays them out in order.
 
+## Courses without videos
+
+A course does not need videos. Its lectures can be papers, chapters and notes, or **pages**: a lecture with pictures, animations and text that you scroll through. Click such a lecture and its page opens beside the course on the Mac, and full screen on the iPhone and iPad. Opening it checks it off, and the course's progress counts it like a watched video. The course's picture and each lecture's picture come with the pages.
+
+In a course of lecture pages nothing is locked: its quizzes follow their lectures, and you can take them in any order or leave them. To make one, ask your AI assistant. It saves the pages as a site in your library and fills the course from it (`update_course` with `lecture_pages`).
+
 ## Courses and their notebooks
 
 A course is its own thing, not part of a notebook. Every course is in the Space, in its **All** list beside your notebooks and pages and under **Courses** in its sidebar, as a card: its cover, where it comes from, and how far you are. Click a card to open the course's page, laid out the way Khan Academy lays out a unit:

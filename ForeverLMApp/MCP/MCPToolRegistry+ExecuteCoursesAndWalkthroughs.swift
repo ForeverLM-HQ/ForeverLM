@@ -73,6 +73,9 @@ extension MCPToolRegistry {
         case "delete_walkthrough":
             return try await store.deleteWalkthrough(arguments: arguments)
         case "update_course":
+            if let site = (arguments["lecture_pages"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !site.isEmpty {
+                return try await store.fillCourse(courseID: arguments["course_id"] as? String ?? "", fromPagesOf: site)
+            }
             return try store.updateCourse(
                 courseID: arguments["course_id"] as? String ?? "",
                 title: arguments["title"] as? String,

@@ -33,6 +33,20 @@ struct MobileCoursePathTests {
         )
     }
 
+    @Test("a lecture page called what its lecture is called carries the heading")
+    func lecturePageHeadsItsLecture() {
+        let page = MobileCoursePathRow(
+            id: "material-1",
+            kind: .material(source("p", type: "course", url: "https://foreverlm.com/open/site/ae70fc44-ffe8-401d-8f1f-fe4dc7e51e26?card=I-1"), role: "notes"),
+            title: "Atoms in Motion"
+        )
+        let notes = MobileCoursePathRow(id: "material-2", kind: .material(source("n", type: "course"), role: "notes"), title: "Atoms in Motion")
+        let lecture = MobileCourseLecture(id: "l1", number: 1, title: "Atoms in Motion")
+        #expect(MobileCourseUnit(lecture: lecture, title: "Atoms in motion", rows: [page]).headingRow?.id == page.id)
+        #expect(MobileCourseUnit(lecture: lecture, title: "Heat", rows: [page]).headingRow == nil)
+        #expect(MobileCourseUnit(lecture: lecture, title: "Atoms in Motion", rows: [notes]).headingRow == nil)
+    }
+
     private func question(_ id: String, sourceID: String = "vid-1", quote: String? = nil) -> CourseQuizQuestion {
         CourseQuizQuestion(
             id: id,

@@ -819,6 +819,7 @@
 		552ED83C80047FCAA773E1EB /* HighlightColorMeaning.swift in Sources */ = {isa = PBXBuildFile; fileRef = B74576BBEEE88F530A9953F7 /* HighlightColorMeaning.swift */; };
 		5531870C6EDCA0DCC0ADD8F2 /* MCPDaySettingsToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3A36A3553ADF7259A664510 /* MCPDaySettingsToolsTests.swift */; };
 		55383CE4CE62B7EFBE156EBB /* KnowledgeStore+ReadingSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = DC2FA511AEAEEA5F55CEDBED /* KnowledgeStore+ReadingSchema.swift */; };
+		2E6AC87AFDA5B7EF53C0E3FE /* MCPTools+CoursePages.swift in Sources */ = {isa = PBXBuildFile; fileRef = D8F347CB0F3C302959AD7114 /* MCPTools+CoursePages.swift */; };
 		55461525B473C3CB6BC3F438 /* MCPTools+CourseQuizzes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F177C8C206A576777D38A2C /* MCPTools+CourseQuizzes.swift */; };
 		554E6ECC9E83F0CA99C714FF /* ExplainerVideoTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A934FDE09B9EC899CBB55392 /* ExplainerVideoTests.swift */; };
 		55602E067275EA8A9E92B24C /* KnowledgeStore+ReadingStates.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F6E95597EC0D926109315CC /* KnowledgeStore+ReadingStates.swift */; };
@@ -2959,6 +2960,7 @@
 		2EC52D3CA2D308F01BC90664 /* ImageCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ImageCache.swift; sourceTree = "<group>"; };
 		2EDC526153CFFE01038DCBAD /* ReaderHighlightPDFSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderHighlightPDFSupport.swift; sourceTree = "<group>"; };
 		2F0C264B906C8C9C8CC4A3C3 /* KnowledgeMapOutside+Refs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeMapOutside+Refs.swift"; sourceTree = "<group>"; };
+		D8F347CB0F3C302959AD7114 /* MCPTools+CoursePages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+CoursePages.swift"; sourceTree = "<group>"; };
 		2F177C8C206A576777D38A2C /* MCPTools+CourseQuizzes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+CourseQuizzes.swift"; sourceTree = "<group>"; };
 		2F2ADCCA0571901C1B05AC82 /* PlanDate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanDate.swift; sourceTree = "<group>"; };
 		2F3C896D82F34C8D33D772C6 /* MobileSourceRemovalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileSourceRemovalTests.swift; sourceTree = "<group>"; };
@@ -7117,6 +7119,7 @@
 				9CFEE715D29968CBE6D86016 /* MCPTools+Companion.swift */,
 				AC3579DEC1C8F774D7E0B053 /* MCPTools+ConceptStories.swift */,
 				0C5414AADAE2F182F7A5623B /* MCPTools+CourseGeneration.swift */,
+				D8F347CB0F3C302959AD7114 /* MCPTools+CoursePages.swift */,
 				2F177C8C206A576777D38A2C /* MCPTools+CourseQuizzes.swift */,
 				911D395AD4B7DFB5C07D40D7 /* MCPTools+Courses.swift */,
 				049D0316C4F20238A6EB2B33 /* MCPTools+Directions.swift */,
@@ -9598,6 +9601,7 @@
 				B56727FCEE1A6EF89E3131F3 /* MCPTools+Companion.swift in Sources */,
 				0C0ADB67745F7F3E04E5441C /* MCPTools+CourseGeneration.swift in Sources */,
 				269534C7CF0BE6E9C1812348 /* MCPTools+ConceptStories.swift in Sources */,
+				2E6AC87AFDA5B7EF53C0E3FE /* MCPTools+CoursePages.swift in Sources */,
 				55461525B473C3CB6BC3F438 /* MCPTools+CourseQuizzes.swift in Sources */,
 				697E75B57AA50CF055CB9885 /* MCPTools+Courses.swift in Sources */,
 				4C8D7A14D3321D0561E1412F /* MCPTools+Directions.swift in Sources */,

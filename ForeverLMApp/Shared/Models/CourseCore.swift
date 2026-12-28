@@ -1092,11 +1092,15 @@ struct CourseGate {
 
     /// Walks the path in order. `isFinished` says whether a row is done — for
     /// a quiz, whether it has been completed — and `hasDoneState` whether it can
-    /// be done at all.
+    /// be done at all. `holdsBack` is false for a course of lecture pages
+    /// (`ConceptCardLink.lecturePage`): it is there to wander through, so its
+    /// quizzes come after their lectures and lock nothing (product owner,
+    /// 2026-12-28).
     init<Step: CourseGateStep>(
         entries: [Step],
         isFinished: (Step) -> Bool,
-        hasDoneState: (Step) -> Bool = { _ in true }
+        hasDoneState: (Step) -> Bool = { _ in true },
+        holdsBack: Bool = true
     ) {
         var states: [String: CourseStepState] = [:]
         var blockingQuizID: String?
@@ -1113,7 +1117,7 @@ struct CourseGate {
             } else {
                 states[entry.id] = .open
                 if nextEntryID == nil, tracked { nextEntryID = entry.id }
-                if let quizID = entry.gatingQuizID { blockingQuizID = quizID }
+                if holdsBack, let quizID = entry.gatingQuizID { blockingQuizID = quizID }
             }
         }
         self.states = states
