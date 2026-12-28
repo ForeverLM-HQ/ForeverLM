@@ -73,6 +73,41 @@ struct SlideDeckBrowserTests {
         while capture.current != nil { await Task.yield() }
     }
 
+    @Test("A talk opened while its stored transcript loads gets its slides", .timeLimit(.minutes(1)))
+    func storedTranscriptGetsSlides() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("slides-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = StorageService(storeRoot: root)
+        let video = Self.video(content: "[0:00] Hello.")
+        try await service.saveSource(video)
+        let vm = StudioViewModel(storageService: service, observeCloudKitChanges: false)
+        vm.articles = [video]
+        var read: [String] = []
+        vm.automaticSlideCapture.readSlides = { video in
+            read.append(video.id)
+            return [SlideFrameExtraction.SlideFrame(index: 1, timeSeconds: 5, windows: [SlideTimeWindow(start: 0, end: 10)], localImagePath: "slide.jpg")]
+        }
+
+        // The reader asks while the transcript is being fetched: nothing starts yet.
+        vm.youtubeTranscriptFetchInFlight.insert(video.id)
+        vm.captureSlidesAutomatically(for: video.id, opened: true)
+        #expect(vm.automaticSlideCapture.awaitingTranscript == [video.id: true])
+        await Task.yield()
+        #expect(read.isEmpty)
+
+        // The fetch finds the text already stored, and its end brings the video back.
+        vm.youtubeTranscriptFetchInFlight.remove(video.id)
+        await vm.fetchYouTubeTranscript(for: video.id)
+        while vm.articles[0].content?.contains(SlideFrameExtraction.slideSectionHeader) != true {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        while vm.automaticSlideCapture.current != nil { await Task.yield() }
+        #expect(read == [video.id])
+        #expect(vm.automaticSlideCapture.awaitingTranscript.isEmpty)
+        let stored = try #require(await service.loadSourceContent(video.id))
+        #expect(stored.contains(SlideFrameExtraction.slideSectionHeader))
+    }
+
     @Test("Slides join the text as it stands when they are done, once")
     func slidesJoinTheCurrentText() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("slides-\(UUID().uuidString)")

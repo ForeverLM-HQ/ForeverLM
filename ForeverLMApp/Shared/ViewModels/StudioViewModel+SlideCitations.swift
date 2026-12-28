@@ -28,9 +28,28 @@ extension StudioViewModel {
               YouTubeTranscriptService.isYouTubeURL(article.url),
               !Self.videosWithoutSlides.contains(sourceID) else { return }
         if let content = article.content, SlideFrameExtraction.containsSlideSection(content) { return }
+        guard !waitsForTranscript(sourceID, opened: opened) else { return }
         automaticSlideCapture.add(sourceID, first: opened) { [weak self] id in
             await self?.captureSlidesIfTalk(id)
         }
+    }
+
+    /// Whether the video's transcript is still being fetched, which would replace
+    /// slides saved now. The video is then looked at when the fetch ends, however
+    /// it ends: a transcript that was already stored ends it at once.
+    private func waitsForTranscript(_ sourceID: String, opened: Bool) -> Bool {
+        guard youtubeTranscriptFetchInFlight.contains(sourceID) else { return false }
+        automaticSlideCapture.awaitingTranscript[sourceID] = opened
+            || automaticSlideCapture.awaitingTranscript[sourceID, default: false]
+        slideCitationLogger.info("Slides of \(sourceID, privacy: .public) wait for its transcript")
+        return true
+    }
+
+    /// Called when a video's transcript fetch is over, whether it brought new text,
+    /// found the text already stored, or failed.
+    func transcriptFetchEnded(for sourceID: String) {
+        guard let opened = automaticSlideCapture.awaitingTranscript.removeValue(forKey: sourceID) else { return }
+        captureSlidesAutomatically(for: sourceID, opened: opened)
     }
 
     static var videosWithoutSlides: [String] {
@@ -38,22 +57,22 @@ extension StudioViewModel {
     }
 
     private func captureSlidesIfTalk(_ sourceID: String) async {
-        // A transcript still being written would replace the slides; its own end
-        // queues this video again.
-        guard !youtubeTranscriptFetchInFlight.contains(sourceID),
-              let article = articles.first(where: { $0.id == sourceID }),
-              let content = await storage.loadSourceContent(sourceID)?
-                  .trimmingCharacters(in: .whitespacesAndNewlines), !content.isEmpty,
-              !SlideFrameExtraction.containsSlideSection(content) else { return }
+        // A fetch can have begun while the video waited its turn.
+        guard !waitsForTranscript(sourceID, opened: false),
+              let article = articles.first(where: { $0.id == sourceID }) else { return }
+        guard let content = await storage.loadSourceContent(sourceID)?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !content.isEmpty else {
+            slideCitationLogger.info("Slides of \(sourceID, privacy: .public) not taken: it has no transcript")
+            return
+        }
+        guard !SlideFrameExtraction.containsSlideSection(content) else { return }
+        slideCitationLogger.info("Looking for slides in \(sourceID, privacy: .public)")
         do {
-            let frames = try await YouTubeSlideExtractionService.shared.extractSlides(
-                from: article.url,
-                sourceID: sourceID,
-                videoTitle: article.title,
-                onlyIfTalkHasSlides: true
-            )
+            let frames = try await automaticSlideCapture.readSlides(article)
             await saveSlides(SlideFrameExtraction.formatSlideMarkdown(frames), for: sourceID, over: content)
+            slideCitationLogger.info("Took \(frames.count) slide(s) of \(sourceID, privacy: .public)")
         } catch SlideExtractionError.videoShowsNoSlides {
+            slideCitationLogger.info("\(sourceID, privacy: .public) shows no slides")
             let known = Self.videosWithoutSlides.filter { $0 != sourceID } + [sourceID]
             Preferences.set(Array(known.suffix(Self.rememberedVideosWithoutSlides)), for: Prefs.Readers.videosWithoutSlides)
         } catch {
