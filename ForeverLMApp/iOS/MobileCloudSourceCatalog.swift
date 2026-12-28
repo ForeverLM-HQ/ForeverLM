@@ -336,7 +336,8 @@ actor MobileCloudSourceCatalog {
         guard let zoneKey = replicaSnapshot?.chatZones[sessionID], let projection = await replicaProjection() else { return nil }
         do {
             let title = try await projection.envelope(.chat, id: sessionID, zoneKey: zoneKey)?.fields["title"]?.stringValue
-            return title?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank
+            guard let title = title?.trimmingCharacters(in: .whitespacesAndNewlines), !title.isEmpty else { return nil }
+            return title
         } catch {
             Self.syncLogger.error("Reading a chat's title failed: \(error.localizedDescription, privacy: .public)")
             return nil
