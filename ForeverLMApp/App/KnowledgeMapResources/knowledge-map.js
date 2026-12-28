@@ -1361,7 +1361,8 @@
           const wrap = document.createElement('div')
           wrap.className = 'km-live'
           const frame = document.createElement('iframe')
-          frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock')
+          // Popups, so that a link made for a new window reaches the Mac, which opens it.
+          frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock allow-popups')
           frame.setAttribute('scrolling', 'no')
           frame.setAttribute('aria-label', node.title || 'Figure')
           v = { wrap, frame, before, url: node.live, h: 0, whole: /[?&]figure=@page\b/.test(node.live) }

@@ -71,6 +71,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         // Canvas page itself included.
         LocalSiteSchemeHandler.install(on: configuration)
         configuration.mediaTypesRequiringUserActionForPlayback = .audio
+        // A slide's link asks for a window on a click, never by itself.
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         for source in [LocalSiteServing.figureFocusScript, LocalSiteServing.canvasLiveScript] {
             configuration.userContentController.addUserScript(
                 WKUserScript(source: source, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
@@ -92,6 +94,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             name: Self.messageHandlerName
         )
         context.coordinator.webView = webView
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
         context.coordinator.actions = KnowledgeMapCanvasActions(vm: viewModel, windowState: windowState)
         handle?.coordinator = context.coordinator
         guard let page = Bundle.main.url(

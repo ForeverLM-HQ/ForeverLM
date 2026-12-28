@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import WebKit
 
 // MARK: - The Canvas's side of the Heptabase parity build
 //
@@ -317,6 +318,94 @@ extension KnowledgeMapFieldChange {
         case .keep: return nil
         case .clear: return cleared
         case .set(let value): return value
+        }
+    }
+}
+
+// MARK: - Links of a slide
+
+/// What a slide or a figure playing on the Canvas does with a link: the page
+/// stays as it is and the link opens beside the Canvas. A source followed in
+/// the slide's own frame left the slide white (product owner, 2026-12-28).
+@MainActor
+enum KnowledgeMapLinkAnswer: Equatable {
+    /// The page itself, and what it embeds.
+    case load
+    /// The learner clicked a link that leads elsewhere.
+    case open
+    /// A page leaving for ForeverLM's own address by itself, which has nothing
+    /// to show in a frame.
+    case refuse
+
+    static func answer(for url: URL, isClick: Bool) -> Self {
+        let scheme = url.scheme?.lowercased() ?? ""
+        if [LocalSiteServing.scheme, "file", "about", "data", "blob"].contains(scheme) { return .load }
+        if isClick { return .open }
+        return ChatMarkdownView.sourceLink(from: url) != nil || StudioEntityLink.parse(url) != nil ? .refuse : .load
+    }
+}
+
+extension KnowledgeMapCanvasView.Coordinator: WKNavigationDelegate, WKUIDelegate {
+    func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        guard let url = navigationAction.request.url else { return .allow }
+        switch KnowledgeMapLinkAnswer.answer(for: url, isClick: navigationAction.navigationType == .linkActivated) {
+        case .load: return .allow
+        case .refuse: return .cancel
+        case .open:
+            openLink(url)
+            return .cancel
+        }
+    }
+
+    /// A window a page asks for: one of its own files, or an address its
+    /// script opens on a click.
+    func webView(
+        _ webView: WKWebView,
+        createWebViewWith configuration: WKWebViewConfiguration,
+        for navigationAction: WKNavigationAction,
+        windowFeatures: WKWindowFeatures
+    ) -> WKWebView? {
+        if let url = navigationAction.request.url, url.scheme?.lowercased() != "about" { openLink(url) }
+        return nil
+    }
+
+    /// Opens a slide's link beside the Canvas: a source of the library in the
+    /// Reader, however the link names it, a page of ForeverLM's own as itself,
+    /// and any other address where Settings says links open.
+    private func openLink(_ url: URL) {
+        guard let actions else { return }
+        let vm = actions.vm, windowState = actions.windowState
+        vm.task(in: windowState) {
+            var source = ChatMarkdownView.sourceLink(from: url)
+            if source == nil {
+                if let entity = StudioEntityLink.parse(url) {
+                    await vm.open(entity, at: ConceptCardLink.part(from: url))
+                    return
+                }
+                if WebLinkOpening.isWebLink(url), let card = await vm.sourceCards(forWebAddresses: [url.absoluteString]).values.first {
+                    source = ChatSourceLink(
+                        sourceID: card.sourceID,
+                        passage: SourceWebAddressAnchor.passage(in: url),
+                        figure: SourceWebAddressAnchor.figure(in: url)
+                    )
+                }
+            }
+            if let source {
+                await vm.openLinkedSourceInReader(
+                    source.sourceID, at: source.seconds, passage: source.passage,
+                    page: source.page, figure: source.figure, beside: .knowledgeMap
+                )
+                return
+            }
+            switch YouTubeContainment.decision(for: url) {
+            case .video(let watchURL): WebPagePolicy.openYouTubeVideo(watchURL)
+            case .refused: WebPagePolicy.refuseYouTubePage()
+            case .notYouTube:
+                let address = LocalSiteWebAddress.webURL(forLibraryURL: url) ?? url
+                guard WebLinkOpening.opensInApp(address) else { return WebLinkOpening.open(address) }
+                vm.revealCenterTab(.browser, beside: .knowledgeMap, in: windowState)
+                vm.browserOpenRequest = BrowserOpenRequest(url: address, windowID: windowState.id)
+            }
         }
     }
 }
