@@ -3009,6 +3009,8 @@ For papers behind paywalls:
 1. **Download the PDF** from your institutional access.
 2. **Drop it on the paper's row** in Papers, or choose **Attach PDF File…** from the row's right-click menu.
 
+Once the full version is in, the paper counts as newly added: it moves to the top of Papers, Recent and Prof's **Newest in your library**.
+
 On the Mac, **Open in Browser** from an offline paper also looks for its PDF in the background. ForeverLM checks that the file matches the saved paper before attaching it. If the automatic attempt can't get the file, download it from the publisher in Browser.
 
 ### Read online, but no PDF (Nature and others)
@@ -7028,6 +7030,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.2 (build 402) — 2026-12-28
+
+**Highlights:**
+- **A paywalled paper counts as new when its full version arrives:** it moves to the top of Papers, Recent and Prof's **Newest in your library**.
+
+- **A paywalled paper counts as new when its full version arrives.** Once a paper you had only behind a paywall gets its PDF or full text, whether you attach it, a recheck finds it or an assistant adds it, it moves to the top of Papers, Recent and Prof's **Newest in your library**, on every device. Taking the paywalled mark off by hand does not move it.
 
 ## 1.7.1 (build 401) — 2026-12-28
 
