@@ -301,10 +301,10 @@ returns to My Library.
   iPhone, a shared notebook's **Manage Sharing…** opens Apple's sharing sheet.
   A notebook's **Share** on the web or the iPhone asks your Mac to share the
   notebook, so it happens once ForeverLM runs on your Mac.
-- **The Mac does not show everything in a team yet.** The team's notebooks and
-  their sources reach every member's Mac, but Pages, chats, courses (a shared
-  course included) and tasks kept in the team are not shown on another
-  member's Mac yet.
+- **The Mac does not show everything in a team yet.** The team's notebooks, their
+  sources and the team's Pages reach every member's Mac, but chats, courses (a
+  shared course included), tasks and a notebook's Notes kept in the team are not
+  shown on another member's Mac yet.
 - **Chats are shared as transcripts.** There is no live multi-person chat;
   collaboration on prose is a Page.
 - **Nothing moves back out.** There is no unshare yet: a notebook you moved into

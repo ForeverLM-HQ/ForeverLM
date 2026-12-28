@@ -64,7 +64,7 @@ struct DocSpaceTests {
                                     "createdAt": at, "editedAt": at], zoneKey: zoneKey, device: "alicemac")
     }
 
-    @Test("A Doc someone shared is a row of the member's own library under the Doc's id, with its Comments; a team's Doc is not")
+    @Test("A Doc someone shared is a row of the member's own library under the Doc's id, with its Comments; a team's Doc is the team's")
     func sharedDocLandsInTheMembersLibrary() async throws {
         let bob = try await S.Mac(EngineTestDriver.server(), name: "doc-member", deviceID: "macbbbbb", user: "bob")
         let store = bob.store
@@ -77,12 +77,14 @@ struct DocSpaceTests {
         #expect(try DocSpaces.zoneKey(holding: "doc-1", connection: store) == zoneKey)
         #expect(try DocSpaces.canWrite(zoneKey: zoneKey, connection: store))
 
-        // Only the Doc the space was made for: another Doc in it, and a team space's Docs, stay in the replica.
+        // Only the Doc the space was made for: another Doc in it stays in the replica, and a team
+        // space's Docs are rows of the team's, never of the member's own library.
         let team = try S.holdSpace(store, spaceID: "t1", kind: "team", owner: "alice")
         try F.apply(store, [try Self.sharedDoc(zoneKey, id: "doc-stray"), try Self.sharedDoc(team, id: "doc-team"),
                             try Self.sharedComment(team, id: "cmt-team", on: "doc-team")])
-        #expect(try store.scalarInteger("SELECT COUNT(*) FROM global_artifacts WHERE id IN ('doc-stray', 'doc-team')") == 0)
-        #expect(try store.scalarInteger("SELECT COUNT(*) FROM artifact_comments WHERE id = 'cmt-team'") == 0)
+        #expect(try store.scalarInteger("SELECT COUNT(*) FROM global_artifacts WHERE id = 'doc-stray'") == 0)
+        #expect(try store.scalarText("SELECT team_id FROM global_artifacts WHERE id = 'doc-team'") == "t1")
+        #expect(try store.scalarText("SELECT artifact_id FROM artifact_comments WHERE id = 'cmt-team'") == "doc-team")
     }
 
     @Test("A member's edit of a shared Doc goes into its space and leaves the owner's notebook alone; a read-only member publishes no body")

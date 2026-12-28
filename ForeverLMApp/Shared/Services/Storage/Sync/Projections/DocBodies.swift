@@ -273,7 +273,8 @@ final class DocBodyPublisher: @unchecked Sendable {
         let artifactID: String
         let owner: String
         let body: Body
-        /// The Doc space the body goes into, for a Doc that lives in one (`DocSpaces.bodyZoneKey`).
+        /// The space the body goes into, for a Doc that lives in one: its Doc space
+        /// (`DocSpaces.bodyZoneKey`) or its team's (`DocSpaces.teamZoneKey`).
         var spaceZoneKey: String? = nil
     }
 
@@ -320,12 +321,12 @@ final class DocBodyPublisher: @unchecked Sendable {
 
     func candidates(in store: KnowledgeStore, now: Date, forcing: Set<String>) throws -> [Candidate] {
         var candidates: [Candidate] = []
-        var docs: [(id: String, owner: String, bodyRef: String?)] = []
+        var docs: [(id: String, owner: String, bodyRef: String?, isTeams: Bool)] = []
         try store.query("""
-            SELECT id, wire_key, body_ref, kind FROM global_artifacts WHERE team_id IS NULL ORDER BY id
+            SELECT id, wire_key, body_ref, kind, team_id FROM global_artifacts ORDER BY id
         """, []) { row in
             guard let id = row.text(0), !ArtifactBody.isCardDeck(id: id, kind: row.text(3)) else { return }
-            docs.append((id, row.text(1) ?? id, row.text(2)))
+            docs.append((id, row.text(1) ?? id, row.text(2), row.text(4) != nil))
         }
         for doc in docs {
             guard let state = store.artifactFolderState(doc.id) else { continue }
@@ -342,7 +343,14 @@ final class DocBodyPublisher: @unchecked Sendable {
             lock.withLock { revisions[doc.id] = (state.fingerprint, package.revision) }
             guard package.revision != pointer?.hash else { continue }
             // A Doc in its Doc space sends its body there; one shared with this account read-only sends none.
-            let spaceZoneKey = try DocSpaces.bodyZoneKey(of: doc.owner, connection: store)
+            // A team's Doc sends its body into the team's space, and waits while this Mac holds none.
+            let spaceZoneKey: String?
+            if doc.isTeams {
+                guard let zoneKey = try DocSpaces.teamZoneKey(ofLocal: doc.id, connection: store) else { continue }
+                spaceZoneKey = zoneKey
+            } else {
+                spaceZoneKey = try DocSpaces.bodyZoneKey(of: doc.owner, connection: store)
+            }
             if let spaceZoneKey, try !DocSpaces.canWrite(zoneKey: spaceZoneKey, connection: store) { continue }
             candidates.append(Candidate(artifactID: doc.id, owner: doc.owner,
                                         body: .doc(package: package.data, markdown: markdown, revision: package.revision, keeping: pointer),
@@ -440,8 +448,12 @@ extension ArtifactProjection {
         guard change.stamps.keys.contains(where: { $0.field == "body" }),
               let store = connection as? KnowledgeStore,
               let server = try? SyncEnvelope(storedPayload: serverRecord.payload) else { return }
-        // Of a space's Docs, only the one a Doc space was made for keeps its body here (`DocSpaces`).
-        if change.zone.isSpace, try !DocSpaces.holds(zoneKey: change.zoneKey, artifactID: change.wireID, connection: connection) { return }
+        // Of a space's Docs, those with a row here keep their bodies here (`DocSpaces.home`).
+        var artifactID = change.wireID
+        if change.zone.isSpace {
+            guard try DocSpaces.home(zoneKey: change.zoneKey, artifactID: change.wireID, connection: connection) != nil else { return }
+            artifactID = try DocSpaces.localID(zoneKey: change.zoneKey, wireID: change.wireID, connection: connection)
+        }
         let file = server.fields["body"].flatMap(FileRef.init(json:))
         let stamp: String = if case .value(let stamp)? = server.stamps["body"] { stamp.rawValue } else { "" }
         if let notebookID = NotesDoc.notebookID(of: change.wireID) {
@@ -459,9 +471,9 @@ extension ArtifactProjection {
             }
             return
         }
-        guard let file, let sent = try store.loadArtifactSidecar(change.wireID, name: KnowledgeStore.sentBodyName(hash: file.hash)) else { return }
-        try store.saveArtifactBaseMarkdown(sent, artifactID: change.wireID)
-        if let url = store.artifactSidecarURL(change.wireID, name: KnowledgeStore.sentBodyName(hash: file.hash)) {
+        guard let file, let sent = try store.loadArtifactSidecar(artifactID, name: KnowledgeStore.sentBodyName(hash: file.hash)) else { return }
+        try store.saveArtifactBaseMarkdown(sent, artifactID: artifactID)
+        if let url = store.artifactSidecarURL(artifactID, name: KnowledgeStore.sentBodyName(hash: file.hash)) {
             try? FileManager.default.removeItem(at: url)
         }
     }

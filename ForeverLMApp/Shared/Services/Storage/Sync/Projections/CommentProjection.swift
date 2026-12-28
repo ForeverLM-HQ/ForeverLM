@@ -9,7 +9,7 @@ import Foundation
 /// Comments of a Doc in its Doc space are projected like the learner's own (`DocSpaces`).
 struct CommentProjection: RecordProjection {
     struct Rows: Equatable, Sendable {
-        let columns: [String: SQLiteValue]
+        var columns: [String: SQLiteValue]
     }
 
     var recordType: SyncRecordType { .comment }
@@ -48,6 +48,12 @@ struct CommentProjection: RecordProjection {
             for (index, column) in Self.columns.enumerated() { read[column] = OutboxFeeder.value(row, Int32(index)) }
             rows = Rows(columns: read)
         }
+        // A team Doc's comments name it by the id every member shares, never by its row here.
+        if let artifactID = rows?.columns["artifact_id"]?.textValue, let wireID = try connection.scalarText(
+            "SELECT wire_key FROM global_artifacts WHERE id = ? AND team_id IS NOT NULL", [.text(artifactID)]
+        ) {
+            rows?.columns["artifact_id"] = .text(wireID)
+        }
         return rows
     }
 
@@ -83,14 +89,17 @@ struct CommentProjection: RecordProjection {
 
     func apply(_ envelope: SyncEnvelope, to record: ProjectionRecordRef, connection: SQLiteConnection) throws -> ProjectionApplyOutcome {
         let fields = envelope.fields
-        guard let artifactID = fields["artifactID"]?.stringValue else { return .projected }
-        // Of a space's Comments, only those of the Doc a Doc space was made for have rows here (`DocSpaces`).
-        if record.zone.isSpace, try !DocSpaces.holds(zoneKey: record.zoneKey, artifactID: artifactID, connection: connection) {
-            return .projected
+        guard let wireArtifactID = fields["artifactID"]?.stringValue else { return .projected }
+        var artifactID = wireArtifactID
+        // Of a space's Comments, those of the Doc a Doc space was made for and those of a team's Docs
+        // have rows here (`DocSpaces.home`).
+        if record.zone.isSpace {
+            guard try DocSpaces.home(zoneKey: record.zoneKey, artifactID: wireArtifactID, connection: connection) != nil else { return .projected }
+            artifactID = try DocSpaces.localID(zoneKey: record.zoneKey, wireID: wireArtifactID, connection: connection)
         }
         var waiting: [WaitingParent] = []
         if try connection.scalarInteger("SELECT EXISTS(SELECT 1 FROM global_artifacts WHERE id = ?)", [.text(artifactID)]) != 1 {
-            waiting.append(WaitingParent(type: .artifact, wireID: artifactID))
+            waiting.append(WaitingParent(type: .artifact, wireID: wireArtifactID))
         }
         let reply = fields["replyTo"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }
         if let reply, try connection.scalarInteger("SELECT EXISTS(SELECT 1 FROM artifact_comments WHERE id = ?)", [.text(reply)]) != 1 {
@@ -130,8 +139,11 @@ struct CommentProjection: RecordProjection {
         // (`ArtifactProjection.applyDeletion`).
         let artifactID = try connection.scalarText("SELECT artifact_id FROM artifact_comments WHERE id = ?", [.text(record.localID)]) ?? ""
         if record.zone.isSpace {
-            guard try DocSpaces.holds(zoneKey: record.zoneKey, artifactID: artifactID, connection: connection),
-                  try !DocSpaces.libraryHolds(.comment, record.wireID, connection: connection) else { return }
+            // A team Doc's comment lives nowhere but in its space.
+            if try DocSpaces.teamID(zoneKey: record.zoneKey, connection: connection) == nil {
+                guard try DocSpaces.holds(zoneKey: record.zoneKey, artifactID: artifactID, connection: connection),
+                      try !DocSpaces.libraryHolds(.comment, record.wireID, connection: connection) else { return }
+            }
         } else if try DocSpaces.zoneKey(holdingComment: record.wireID, of: artifactID, connection: connection) != nil {
             return
         }

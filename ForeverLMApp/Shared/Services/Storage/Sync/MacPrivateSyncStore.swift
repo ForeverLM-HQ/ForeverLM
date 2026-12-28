@@ -108,6 +108,7 @@ final class MacPrivateSyncStore: PrivateSyncLocalStore, @unchecked Sendable {
         /// Also moves on what still names a merged notebook's stub (`keepNotebookStubs`, §5.2), outside
         /// the apply so what it writes goes out, and tells the learner of a fold that lost.
         func drainReady() throws {
+            try DocSpaces.queueHeldTeamDocs(connection: store)
             try store.drainReadyProjections(registry)
             try store.inDerivationTransaction { try SpaceRows.recordMissingIdentities(connection: $0) }
             let notices = try store.keepNotebookStubs()
