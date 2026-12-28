@@ -419,7 +419,8 @@ struct YouTubeVideoReaderView: View {
             // Bring older transcripts to the video's real chapters; this is a
             // no-op when the video has no official chapters.
             await vm.refreshOfficialYouTubeChaptersIfNeeded(for: article.id)
-            guard !Task.isCancelled else { return }
+            // Also when this task was cancelled meanwhile, which the transcript
+            // loading in does: the video was opened, and none is queued twice.
             vm.captureSlidesAutomatically(for: article.id, opened: true)
         }
         .onChange(of: article.id) { oldID, _ in

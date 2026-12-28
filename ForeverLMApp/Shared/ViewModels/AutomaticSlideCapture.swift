@@ -10,6 +10,19 @@ import Foundation
 final class AutomaticSlideCapture {
     /// The video being read right now, for the reader's status line.
     private(set) var current: String?
+    /// Videos asked for while their transcript was still being fetched, and whether
+    /// the learner had opened them. The end of that fetch brings them back
+    /// (`StudioViewModel.transcriptFetchEnded(for:)`).
+    @ObservationIgnored var awaitingTranscript: [String: Bool] = [:]
+    /// Reads a talk's slides, or throws `videoShowsNoSlides`. A test puts its own here.
+    @ObservationIgnored var readSlides: @MainActor (StudioArticle) async throws -> [SlideFrameExtraction.SlideFrame] = { video in
+        try await YouTubeSlideExtractionService.shared.extractSlides(
+            from: video.url,
+            sourceID: video.id,
+            videoTitle: video.title,
+            onlyIfTalkHasSlides: true
+        )
+    }
     @ObservationIgnored private var waiting: [String] = []
     @ObservationIgnored private var worker: Task<Void, Never>?
 

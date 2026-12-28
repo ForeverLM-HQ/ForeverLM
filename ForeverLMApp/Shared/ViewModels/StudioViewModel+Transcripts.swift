@@ -57,7 +57,10 @@ extension StudioViewModel {
     ) async {
         guard !youtubeTranscriptFetchInFlight.contains(articleId) else { return }
         youtubeTranscriptFetchInFlight.insert(articleId)
-        defer { youtubeTranscriptFetchInFlight.remove(articleId) }
+        defer {
+            youtubeTranscriptFetchInFlight.remove(articleId)
+            transcriptFetchEnded(for: articleId)
+        }
 
         guard let idx = articles.firstIndex(where: { $0.id == articleId }) else { return }
         let urlString = articles[idx].url
@@ -188,6 +191,7 @@ extension StudioViewModel {
             // background. A video nobody is reading (hidden, or a Liked video whose
             // formatting the learner has not agreed to) waits until it is opened.
             if allowsFormatting {
+                // In flight until this returns, so its end starts the capture.
                 captureSlidesAutomatically(for: articleId)
             }
         } catch {
