@@ -455,7 +455,7 @@ private final class SiteContentStampCache: @unchecked Sendable {
     static let shared = SiteContentStampCache()
 
     /// Held while a site is read, so pages asking together share one read.
-    private let lock = NSLock()
+    private let lock = AppLock()
     private var sites: [String: (state: [String], stamps: [String: String])] = [:]
 
     func stamps(ofSite siteDirectory: URL) -> [String: String] {
