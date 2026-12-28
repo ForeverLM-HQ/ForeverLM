@@ -348,4 +348,36 @@ struct SlideFrameExtractionTests {
         ])
         #expect(missing == [SlideFrameExtraction.StoredFrame(relativePath: absent, seconds: 42)])
     }
+
+    // MARK: Is it a slide deck
+
+    @Test("A slide's text counts as one; a name, a logo and a subtitle do not")
+    func tellsASlideFromASpeaker() {
+        // Read off talks in the library.
+        #expect(SlideFrameExtraction.looksLikeSlide(textLines: [
+            "Synthetic bioelectrical circuits and oscillators", "Serpentine tracks", "Ring oscillators",
+            "0.49 sec", "Zara Holt", "Holt et al., 2016", "5% ΔF/F", "1 s",
+        ]))
+        #expect(!SlideFrameExtraction.looksLikeSlide(textLines: ["MIC", "THE ACME", "PODCAST"]))
+        #expect(!SlideFrameExtraction.looksLikeSlide(textLines: [
+            "and that is the coolest science I have ever", "been associated with", "THE ACME PODCAST",
+        ]))
+        #expect(!SlideFrameExtraction.looksLikeSlide(textLines: ["1", "2", "3", "4", "5", "a label on a very plain drawing here"]))
+        #expect(!SlideFrameExtraction.looksLikeSlide(textLines: []))
+    }
+
+    @Test("A talk that cuts to its speaker is still a deck; an interview is not")
+    func tellsADeckFromAnInterview() {
+        let slide = ["Pet life extension?", "GLP-1 drugs?", "Presbyopia treatment?", "Skin rejuvenation?"]
+        let speaker = ["THE ACME", "PODCAST"]
+        #expect(SlideFrameExtraction.looksLikeDeck(frames: [slide, speaker, speaker]))
+        #expect(!SlideFrameExtraction.looksLikeDeck(frames: [slide, speaker, speaker, speaker]))
+        #expect(!SlideFrameExtraction.looksLikeDeck(frames: []))
+    }
+
+    @Test("The frames looked at first are spread over the whole video")
+    func samplesEvenly() {
+        #expect(SlideFrameExtraction.evenSample(Array(0..<90), count: 9) == [5, 15, 25, 35, 45, 55, 65, 75, 85])
+        #expect(SlideFrameExtraction.evenSample([1, 2, 3], count: 9) == [1, 2, 3])
+    }
 }
