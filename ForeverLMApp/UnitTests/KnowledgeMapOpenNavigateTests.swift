@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import WebKit
 @testable import ForeverLM
 
 // Open and navigate (docs/knowledge-map-design.md, "Circling and the inspector"):
@@ -308,5 +309,67 @@ struct KnowledgeMapOpenViewModelTests {
             #expect(named.name == "Mitophagy")
             #expect(vm.makeCanvasFromSources(sourceIDs: ["nope"]) == nil, "nothing the library holds, no canvas")
         }
+    }
+}
+
+@MainActor
+@Suite("A slide's links on the Canvas")
+struct KnowledgeMapLinkAnswerTests {
+    private func answer(_ address: String, isClick: Bool) throws -> KnowledgeMapLinkAnswer {
+        KnowledgeMapLinkAnswer.answer(for: try #require(URL(string: address)), isClick: isClick)
+    }
+
+    @Test("A clicked link opens outside the slide, whether it names a source by id, by web address or not at all")
+    func clicks() throws {
+        #expect(try answer("foreverlm://source/src_1", isClick: true) == .open)
+        #expect(try answer("https://foreverlm.com/open/source/src_1?figure=1c", isClick: true) == .open)
+        #expect(try answer("https://doi.org/10.1038/nature09787", isClick: true) == .open)
+    }
+
+    @Test("The slide's own page and what it embeds load; ForeverLM's own address never takes the slide's place")
+    func loads() throws {
+        #expect(try answer("foreverlm-site://abc/slide.html?figure=one", isClick: false) == .load)
+        #expect(try answer("foreverlm-site://abc/other.html#part", isClick: true) == .load)
+        #expect(try answer("https://example.com/embedded", isClick: false) == .load)
+        #expect(try answer("about:blank", isClick: false) == .load)
+        #expect(try answer("https://foreverlm.com/open/source/src_1", isClick: false) == .refuse)
+    }
+
+    /// A slide in the frame the Canvas gives it, whose link is clicked: with a
+    /// target of its own and without, the source is what the Reader shows and
+    /// the frame still holds the slide.
+    @Test("A source clicked in a slide's frame opens in the Reader and the slide stays", .timeLimit(.minutes(1)), arguments: ["", "target=\"_blank\""])
+    func clickInFrame(target: String) async throws {
+        let page = try #require(Bundle.main.url(forResource: "knowledge-map", withExtension: "js", subdirectory: "KnowledgeMapResources"))
+        let script = try String(contentsOf: page, encoding: .utf8)
+        let sandbox = try #require(script.firstMatch(of: /setAttribute\('sandbox', '([^']+)'\)/)).1
+
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("slide-link-\(UUID().uuidString)")
+        let vm = StudioViewModel(storageService: StorageService(storeRoot: root), observeCloudKitChanges: false)
+        let state = StudioWindowState()
+        vm.articles = [StudioArticle(url: "https://example.com/a", title: "A source", sourceType: .article, id: "slide-link")]
+        let coordinator = KnowledgeMapCanvasView.Coordinator(
+            model: vm.knowledgeMap(in: state), role: .pane, onOpen: { _ in }, onNoteRequested: { _, _ in }, onLinkEvidence: { _, _ in }
+        )
+        coordinator.actions = KnowledgeMapCanvasActions(vm: vm, windowState: state)
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
+        // The test's click is a script's, which WebKit lets open a window only so.
+        webView.configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
+        webView.navigationDelegate = coordinator
+        webView.uiDelegate = coordinator
+        webView.loadHTMLString(
+            """
+            <script>var beats = 0; addEventListener('message', function () { beats += 1 })</script>
+            <iframe sandbox="\(sandbox)" srcdoc='<a \(target) href="foreverlm://source/slide-link">Source</a>
+            <script>setInterval(function () { parent.postMessage(1, "*") }, 50); setTimeout(function () { document.querySelector("a").click() }, 300)</script>'></iframe>
+            """,
+            baseURL: nil
+        )
+        for _ in 0..<100 where vm.selectedArticle?.id != "slide-link" { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(vm.selectedArticle?.id == "slide-link")
+        let before = try #require(try await webView.evaluateJavaScript("beats") as? Int)
+        try await Task.sleep(for: .milliseconds(500))
+        let after = try #require(try await webView.evaluateJavaScript("beats") as? Int)
+        #expect(after > before, "the slide is still in its frame")
     }
 }
