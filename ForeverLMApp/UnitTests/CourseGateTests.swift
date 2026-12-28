@@ -121,6 +121,40 @@ struct CourseGateTests {
         return (videos, quizzes)
     }
 
+    @Test("A course of lecture pages keeps its quizzes and locks nothing")
+    func lecturePagesLockNothing() throws {
+        let vm = makeViewModel()
+        _ = makeCourse(in: vm)
+        let site = "ae70fc44-ffe8-401d-8f1f-fe4dc7e51e26"
+        let page = StudioArticle(
+            url: "https://foreverlm.com/open/site/\(site)?card=I-1",
+            title: "Atoms in Motion", sourceType: .course, id: "page-1"
+        )
+        vm.articles += [page]
+        vm.courseLectureItemsByLectureId["l1"] = [
+            CourseLectureItem(id: "item-page", lectureId: "l1", sourceId: page.id, role: .notes, sortIndex: 0),
+        ]
+        let path = vm.coursePath(for: courseID)
+        let gate = vm.courseGate(for: path)
+        let entry = try #require(path.entries.first)
+        #expect(entry.lecturePage?.cardID == site)
+        #expect(entry.lecturePage?.part == "I-1")
+        #expect(gate.tracksCompletion(of: entry), "a page is checked off when opened")
+        #expect(gate.nextEntryID == entry.id)
+        #expect(gate.blockingQuizID == nil)
+        #expect(path.entries.allSatisfy { gate.state(of: $0).lockingQuizID == nil })
+        #expect(vm.courseProgress(for: courseID).total == 3, "the page counts beside the videos")
+    }
+
+    @Test("Only an address that names a place in a library site is a lecture page")
+    func lecturePageAddresses() {
+        #expect(ConceptCardLink.lecturePage(at: "https://foreverlm.com/open/site/abc?card=ch7")?.part == "ch7")
+        #expect(ConceptCardLink.lecturePage(at: "https://foreverlm.com/open/site/abc#ch7")?.part == "ch7")
+        #expect(ConceptCardLink.lecturePage(at: "https://foreverlm.com/open/site/abc") == nil)
+        #expect(ConceptCardLink.lecturePage(at: "https://example.com/open/site/abc?card=ch7") == nil)
+        #expect(ConceptCardLink.lecturePage(at: nil) == nil)
+    }
+
     private func states(_ vm: StudioViewModel) -> [String: CourseStepState] {
         vm.courseGate(for: vm.coursePath(for: courseID)).states
     }

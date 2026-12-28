@@ -43,6 +43,12 @@ struct MobileCoursePathRow: Identifiable, Equatable, Sendable, CourseGateStep {
         }
     }
 
+    /// The page the row opens, for a lecture that is a page (`ConceptCardLink.lecturePage`).
+    var lecturePage: ConceptPartRequest? {
+        guard case .material(let source, _) = kind else { return nil }
+        return ConceptCardLink.lecturePage(at: source.url)
+    }
+
     /// The synced row that holds this quiz's latest sitting.
     var scoreKeys: [String] {
         guard let quiz else { return [] }
@@ -255,7 +261,7 @@ struct MobileCourseProgress: Equatable, Sendable {
         case .video, .quiz:
             return true
         case .material(let source, let role):
-            if source.sourceType == "video" { return true }
+            if source.sourceType == "video" || row.lecturePage != nil { return true }
             if role == "reading", source.sourceType == "book" { return true }
             return ForeverLMCore.supportsReadTracking(
                 sourceType: source.sourceType,
@@ -267,7 +273,12 @@ struct MobileCourseProgress: Equatable, Sendable {
     }
 
     func gate(for path: MobileCoursePath) -> CourseGate {
-        CourseGate(entries: path.rows, isFinished: isFinished, hasDoneState: Self.hasDoneState)
+        CourseGate(
+            entries: path.rows,
+            isFinished: isFinished,
+            hasDoneState: Self.hasDoneState,
+            holdsBack: !path.rows.contains { $0.lecturePage != nil }
+        )
     }
 
     /// The quiz row's second line: what kind of quiz a named one is, what it

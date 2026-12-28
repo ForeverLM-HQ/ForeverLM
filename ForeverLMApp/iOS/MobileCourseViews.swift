@@ -54,6 +54,8 @@ struct MobileCoursePageScreen: View {
     @State private var lockedMessage: String?
     @State private var quizToTake: MobileCoursePathRow?
     @State private var continueSource: MobileCloudSource?
+    /// The lecture page opened from the path.
+    @State private var openedPage: ConceptPartRequest?
     /// The course's quizzes, read from their Quiz records and `questions` satellites when
     /// the page opens (docs/cloudkit-schema-design.md §3.5.11); the catalog's course carries none.
     @State private var satelliteQuizzes: [CourseQuiz]?
@@ -103,6 +105,14 @@ struct MobileCoursePageScreen: View {
         )) {
             if let continueSource {
                 MobileSourceReaderView(source: continueSource)
+            }
+        }
+        .navigationDestination(isPresented: Binding(
+            get: { openedPage != nil },
+            set: { if !$0 { openedPage = nil } }
+        )) {
+            if let openedPage {
+                MobileSpaceItemScreen(pageID: openedPage.cardID)
             }
         }
     }
@@ -188,7 +198,7 @@ struct MobileCoursePageScreen: View {
         let rows = path.rows
         let counted = rows.filter { gate.tracksCompletion(of: $0) }
         let finished = counted.filter { gate.state(of: $0) == .finished }
-        let lectures = rows.filter { if case .video = $0.kind { return true }; return false }
+        let lectures = rows.filter { if case .video = $0.kind { return true }; return $0.lecturePage != nil }
         let quizzes = path.quizRows
         let next = gate.nextEntryID.flatMap { id in rows.first { $0.id == id } }
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
@@ -298,6 +308,14 @@ struct MobileCoursePageScreen: View {
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("course.row.locked")
+        } else if let source = row.source, let page = row.lecturePage {
+            Button {
+                open(page, source: source)
+            } label: {
+                label
+            }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier("course.row.page")
         } else if let source = row.source {
             NavigationLink {
                 MobileSourceReaderView(source: source)
@@ -321,6 +339,7 @@ struct MobileCoursePageScreen: View {
         case .video(let source):
             return VideoWatchProgress(encoded: source.readingPositionLocator)?.displayLabel ?? source.subtitle
         case .material(let source, let role):
+            if row.lecturePage != nil { return "Lecture" }
             if source.sourceType == "paper" {
                 return ["Reading", source.citationSubtitle].compactMap { $0 }.joined(separator: " · ")
             }
@@ -370,9 +389,20 @@ struct MobileCoursePageScreen: View {
         }
     }
 
+    /// A lecture that is a page opens at its place in the site, and is checked
+    /// off, as on the Mac (`openLecturePage`).
+    private func open(_ page: ConceptPartRequest, source: MobileCloudSource) {
+        MobileSpaceStore.shared.conceptPart = page
+        openedPage = page
+        guard source.readAt == nil else { return }
+        Task { await vm.recordLecturePageOpened(sourceID: source.id) }
+    }
+
     private func open(_ row: MobileCoursePathRow) {
         if row.quiz != nil {
             quizToTake = row
+        } else if let source = row.source, let page = row.lecturePage {
+            open(page, source: source)
         } else if let source = row.source {
             continueSource = source
         }

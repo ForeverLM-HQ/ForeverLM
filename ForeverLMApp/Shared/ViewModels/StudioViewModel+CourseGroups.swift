@@ -242,7 +242,8 @@ extension StudioViewModel {
                     fallbackLocator: article.readingPositionLocator
                 )?.isEssentiallyWatched == true
                 items.append(CourseProgress.Item(
-                    isLectureVideo: item.role == .video && article.sourceType != .paper,
+                    isLectureVideo: (item.role == .video && article.sourceType != .paper)
+                        || ConceptCardLink.lecturePage(at: article.url) != nil,
                     isFinished: watched || article.isRead || sourceReviewedAt[article.id] != nil,
                     isStarted: readingProgressStore.hasProgress(for: article.id)
                         || article.hasSavedReadingPosition

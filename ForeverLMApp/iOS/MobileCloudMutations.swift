@@ -165,6 +165,13 @@ actor MobileCloudMutationService {
         } ?? Self.unsavedPlacement(source: source, at: completedAt, completedAt: completedAt)
     }
 
+    /// A course's lecture page was opened, which is what checks its row off: a read mark alone,
+    /// with no Schedule placement and no completed reading, as on the Mac (`openLecturePage`).
+    func recordLecturePageOpened(sourceID: String, at date: Date) async throws {
+        let writer = try await requiredWriter()
+        try await writer.transaction { try $0.markRead(sourceID, at: date, consumed: false) }
+    }
+
     // MARK: - Source capture and deletion
 
     /// A link the learner captured, as a Source (or a Job a Mac runs when the

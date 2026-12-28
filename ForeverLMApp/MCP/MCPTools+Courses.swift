@@ -308,7 +308,12 @@ extension MCPDataStore {
         // The course's gate (docs/courses-design.md): the first written quiz on
         // the path without a finished sitting holds back what comes after it.
         let pathQuizzes = lectures.flatMap { placements.afterLecture[$0.id] ?? [] } + placements.atEnd
-        let blockingQuiz = pathQuizzes.first { !$0.questions.isEmpty && score(of: $0) == nil }
+        // A course of lecture pages holds nothing back (`CourseGate`).
+        let sourceURLs = Dictionary(groupedSources.map { ($0.id, $0.url) }, uniquingKeysWith: { first, _ in first })
+        let hasLecturePages = items.contains { item in
+            ConceptCardLink.lecturePage(at: item.sourceId.flatMap { sourceURLs[$0] }) != nil
+        }
+        let blockingQuiz = hasLecturePages ? nil : pathQuizzes.first { !$0.questions.isEmpty && score(of: $0) == nil }
         func quizLine(_ quiz: CourseQuiz) -> String {
             let numbers = quiz.lectureIDs.compactMap { lectureNumbers[$0] }.sorted()
             var details = [
@@ -393,6 +398,8 @@ extension MCPDataStore {
         lines.append("quizzes: \(quizzes.count) (practice \(kinds[.practice] ?? 0), checkpoint \(kinds[.checkpoint] ?? 0), test \(kinds[.test] ?? 0))\(quizzes.isEmpty ? "; call generate_course_quizzes to write them" : "")")
         if let blockingQuiz {
             lines.append("gate: \(blockingQuiz.title) (quiz_id: \(blockingQuiz.id)) is the next quiz to complete; in the app, what comes after it stays locked until the sitting is finished (the score remains visible, and what the learner already finished stays open)")
+        } else if hasLecturePages {
+            lines.append("gate: none; this course's lectures are pages to go through in any order, and its quizzes lock nothing")
         } else if !pathQuizzes.isEmpty {
             lines.append("gate: every quiz is completed; nothing is locked")
         }

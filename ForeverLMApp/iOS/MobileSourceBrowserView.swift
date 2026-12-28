@@ -1762,13 +1762,16 @@ struct MobilePaywalledSourcesScreen: View {
 private struct MobileSourceGroupRow: View {
     let sourceType: String
     let group: MobileSourceGroup
+    /// The picture of a course without videos: the one kept in the site its lecture pages are in.
+    @State private var siteCoverURL: URL?
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             if sourceType == "book" {
                 MobileBookCoverThumbnail(recordName: group.coverRecordName)
             } else if sourceType == "course" {
-                MobileCourseCoverThumbnail(artworkURL: courseArtworkURL)
+                MobileCourseCoverThumbnail(artworkURL: courseArtworkURL ?? siteCoverURL)
+                    .task { await loadSiteCover() }
             } else if sourceType == "meeting" {
                 Image("MeetingsIcon")
                     .resizable()
@@ -1812,6 +1815,14 @@ private struct MobileSourceGroupRow: View {
             if let url = source.thumbnailURL { return url }
         }
         return nil
+    }
+
+    private func loadSiteCover() async {
+        guard courseArtworkURL == nil, siteCoverURL == nil,
+              let page = group.sources.lazy.compactMap({ ConceptCardLink.lecturePage(at: $0.url) }).first,
+              (try? await MobileAnimationSiteStore.shared.page(forArtifactID: page.cardID, isAnimation: false)) != nil else { return }
+        let cover = MobileAnimationSiteStore.siteDirectory(artifactID: page.cardID).appendingPathComponent(ConceptCardLink.courseCoverFile)
+        if FileManager.default.fileExists(atPath: cover.path) { siteCoverURL = cover }
     }
 
     private var subtitleText: String {

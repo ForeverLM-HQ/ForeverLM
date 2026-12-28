@@ -105,6 +105,46 @@ struct MCPCourseToolsTests {
         #expect(course.contains("role: exercise"))
     }
 
+    @Test("update_course fills a course from a site of lecture pages, and again changes only what differs")
+    func fillCourseFromLecturePages() async throws {
+        let (store, path) = try TestStores.mcp()
+        defer { cleanup(path) }
+        let knowledgeStore = try store.knowledgeStore()
+        try knowledgeStore.saveCourseGroup(name: "feynman", metadata: CourseMetadata(title: "Lectures on Physics"))
+        let quiz = """
+            {"title": "Atoms", "learning_points": ["Heat is motion."], "questions": [{"question": "What is heat?",
+            "answer": "Motion of atoms.", "points": [1], "quote": "Heat is nothing but the jiggling of the atoms"}]}
+            """
+        let saved = try #require(try JSONSerialization.jsonObject(with: Data(try await store.saveSite(
+            site: nil, title: "Pages", html: "<h1>Pages</h1>",
+            files: [
+                ["path": "course.json", "content": """
+                    {"lectures": [{"number": 1, "title": "Atoms in Motion", "page": "I-1", "text": "text/I-1.md", "quiz": "quiz/I-1.json"}]}
+                    """],
+                ["path": "text/I-1.md", "content": "Heat is nothing but the jiggling of the atoms in a body."],
+                ["path": "quiz/I-1.json", "content": quiz],
+                ["path": "cover.png", "content_base64": "iVBORw0KGgo="],
+            ],
+            repository: nil, repositoryPath: nil, ref: nil, homeNotebookID: nil, notebookIDs: []
+        ).utf8)) as? [String: Any])
+        let site = try #require(saved["site_id"] as? String)
+
+        let first = try await store.fillCourse(courseID: "feynman", fromPagesOf: site)
+        #expect(first.contains("1 added, 0 refreshed, 1 quizzes saved"))
+        let lecture = try #require(try knowledgeStore.loadCourseLectures().first { $0.courseName == "feynman" })
+        #expect(lecture.title == "Atoms in Motion")
+        let item = try #require(try knowledgeStore.loadCourseLectureItems().first { $0.lectureId == lecture.id })
+        let source = try #require(try knowledgeStore.loadSourceForSync(try #require(item.sourceId)))
+        #expect(ConceptCardLink.lecturePage(at: source.url)?.part == "I-1")
+        #expect(try knowledgeStore.loadCourseQuizzes(courseID: "feynman").first?.questions.first?.sourceID == source.id)
+        #expect(try store.getCourse(courseIdentifier: "feynman").contains("gate: none"))
+        #expect(try knowledgeStore.loadCourseArtworkURLs()["feynman"]?.hasSuffix("cover.png") == true)
+
+        let again = try await store.fillCourse(courseID: "feynman", fromPagesOf: site)
+        #expect(again.contains("0 added, 0 refreshed, 0 quizzes saved"))
+        #expect(try knowledgeStore.loadCourseLectureItems().filter { $0.lectureId == lecture.id }.count == 1)
+    }
+
     @Test("papers can be associated with a lecture and retrieved with metadata")
     func associateAndGetLecturePapers() throws {
         let (store, path) = try TestStores.mcp()

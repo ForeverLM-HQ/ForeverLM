@@ -4,6 +4,17 @@ import CloudKit
 import Foundation
 
 extension MobileAudioReviewViewModel {
+    /// A course's lecture page was opened (`MobileCoursePageScreen`): the read mark that checks its row off.
+    func recordLecturePageOpened(sourceID: String) async {
+        let now = Date()
+        do {
+            try await MobileCloudMutationService.shared.recordLecturePageOpened(sourceID: sourceID, at: now)
+            if let index = allSources.firstIndex(where: { $0.id == sourceID }) { allSources[index].readAt = allSources[index].readAt ?? now }
+        } catch where !Self.isCancelledCloudWrite(error) {
+            errorMessage = "The lecture could not be checked off: \(error.localizedDescription)"
+        } catch {}
+    }
+
     /// The one mobile completion boundary for both reading and listening. It
     /// patches the Source's explicit consumption date and records a completed
     /// Schedule placement, making the source available to tomorrow's MCP

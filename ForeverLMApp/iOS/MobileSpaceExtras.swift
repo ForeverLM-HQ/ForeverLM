@@ -112,8 +112,8 @@ private struct MobileSpaceLocalSiteScreen: View {
                         .padding(.vertical, 8)
                 }
             } else if let page {
-                MobileAnimationPageWebView(page: page, scrolls: true)
-                    .id(pageRevision)
+                MobileAnimationPageWebView(page: openedPart.map { page.opened(at: $0.part) } ?? page, scrolls: true)
+                    .id([pageRevision, openedPart?.token.uuidString])
             } else if let failure {
                 ContentUnavailableView(isAnimation ? "Concept Unavailable" : "Site Unavailable",
                                        systemImage: isAnimation ? "play.rectangle" : "globe", description: Text(failure))

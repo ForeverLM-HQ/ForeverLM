@@ -48,6 +48,12 @@ struct CoursePathEntry: Identifiable {
         if case .quiz(_, let quiz) = kind { return quiz }
         return nil
     }
+
+    /// The page the row opens, for a lecture that is a page (`ConceptCardLink.lecturePage`).
+    var lecturePage: ConceptPartRequest? {
+        guard case .material(let row) = kind else { return nil }
+        return ConceptCardLink.lecturePage(at: row.article.url)
+    }
 }
 
 extension CoursePathEntry: CourseGateStep {
@@ -273,7 +279,7 @@ extension StudioViewModel {
         case .video, .reading, .quiz:
             return true
         case .material(let row):
-            return row.article.sourceType == .video || row.article.cachedSupportsReadTracking
+            return row.article.sourceType == .video || row.article.cachedSupportsReadTracking || entry.lecturePage != nil
         }
     }
 
@@ -314,7 +320,8 @@ extension StudioViewModel {
         return CourseGate(
             entries: path.entries,
             isFinished: isCoursePathEntryFinished,
-            hasDoneState: coursePathEntryHasDoneState
+            hasDoneState: coursePathEntryHasDoneState,
+            holdsBack: !path.entries.contains { $0.lecturePage != nil }
         )
     }
 
@@ -397,6 +404,39 @@ extension StudioViewModel {
         clearReaderSurfaces(keeping: .courses, in: windowState)
         windowState.sidebarSelectedSourceIDs = [sourceID]
         await selectArticle(sourceID, in: windowState)
+    }
+
+    /// Opens a lecture that is a page: a site's in the Browser beside the
+    /// course, so the path stays in view, a card story's in Concepts. Opening
+    /// it checks the row off, since the page is gone through at will and has
+    /// no end to reach; nothing else a finished reading sets off (ideas,
+    /// drafted cards, the Schedule) follows. A page that has not reached this
+    /// Mac yet opens as its text.
+    func openLecturePage(_ page: ConceptPartRequest, sourceID: String, in windowState: StudioWindowState) async {
+        if !artifacts.contains(where: { $0.id == page.cardID }) { await loadArtifacts() }
+        guard let record = artifacts.first(where: { $0.id == page.cardID }) else {
+            await openCourseSource(sourceID, in: windowState)
+            return
+        }
+        if let site = siteBrowserAddress(for: record) {
+            revealCenterTab(.browser, beside: .courses, in: windowState)
+            browserOpenRequest = BrowserOpenRequest(
+                url: ConceptCardLink.page(site, at: page.part),
+                windowID: windowState.id,
+                reusesSiteTab: true,
+                goesToAddress: true
+            )
+        } else {
+            await open(.doc(page.cardID), at: page.part)
+        }
+        guard let article = articles.first(where: { $0.id == sourceID }), !article.isRead else { return }
+        let readAt = Date()
+        do {
+            try await storage.updateSourceReadAt(sourceID: sourceID, readAt: readAt)
+            if let index = articles.firstIndex(where: { $0.id == sourceID }) { articles[index].readAt = readAt }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 
     /// Opens a textbook reading beside its course's page, at its first page

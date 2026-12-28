@@ -172,6 +172,22 @@ extension KnowledgeStore {
                 result[courseID] = thumbnailURL
             }
         }
+        // A course without a video whose lectures are pages of a site shows
+        // the picture the site keeps for it.
+        try query("""
+            SELECT cl.course_id, sp.url
+            FROM course_lectures cl
+            JOIN course_lecture_items cli ON cli.lecture_id = cl.id
+            JOIN source_projection sp ON sp.id = cli.source_id
+            WHERE sp.source_type = 'course' AND sp.url LIKE 'https://foreverlm.com/open/%'
+            ORDER BY cl.course_id, cl.lecture_number, cli.sort_index
+        """) { stmt in
+            guard let courseID = string(stmt, 0), result[courseID] == nil,
+                  let page = ConceptCardLink.lecturePage(at: string(stmt, 1)),
+                  let cover = localSiteDirectoryURL(page.cardID)?.appendingPathComponent(ConceptCardLink.courseCoverFile),
+                  FileManager.default.fileExists(atPath: cover.path) else { return }
+            result[courseID] = cover.absoluteString
+        }
         return result
     }
 

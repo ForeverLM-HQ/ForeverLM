@@ -1260,10 +1260,30 @@ enum ConceptCardLink {
     /// 2026-12-26: "it needs to be fixed such that there are deeper links").
     /// The page reads it from its own address. Nil when the link names none,
     /// or holds what no such code does.
+    ///
+    /// `?card=11c3` names it too, for an address kept as a source's: what tells
+    /// two sources apart drops everything after a `#` (`URLNormalizer`).
     static func part(from url: URL) -> String? {
-        guard let part = url.fragment, (1...100).contains(part.count),
+        let named = url.fragment ?? URLComponents(url: url, resolvingAgainstBaseURL: false)?
+            .queryItems?.first { $0.name == "card" }?.value
+        guard let part = named, (1...100).contains(part.count),
               part.range(of: "^[A-Za-z0-9._-]+$", options: .regularExpression) != nil else { return nil }
         return part
+    }
+
+    /// The file of a site of lecture pages that is its course's picture, 16:9.
+    static let courseCoverFile = "cover.png"
+
+    /// The page a course material stands for: a lecture that is a page rather
+    /// than a video or a text is kept in a site (or a card story) in the
+    /// library, several to a site, and filed in the course under the page's own
+    /// address (`…/open/site/<id>?card=I-7`). Its row opens that page. Nil for a
+    /// material that is a text of its own, and for an address that names a site
+    /// but no place in it.
+    static func lecturePage(at address: String?) -> ConceptPartRequest? {
+        guard let url = address.flatMap(URL.init(string:)), url.scheme?.lowercased() == "https",
+              let cardID = cardID(from: url), let part = part(from: url) else { return nil }
+        return ConceptPartRequest(cardID: cardID, part: part)
     }
 
     /// `page` opened at `part`.

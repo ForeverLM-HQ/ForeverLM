@@ -436,7 +436,7 @@ private struct CoursePageHeader: View {
         // state of its own is not waited on (`CourseGate.untrackedEntryIDs`).
         let counted = entries.filter(gate.tracksCompletion)
         let next = gate.nextEntryID.flatMap { id in entries.first { $0.id == id } }
-        let lectures = entries.filter { if case .video = $0.kind { return true }; return false }
+        let lectures = entries.filter { if case .video = $0.kind { return true }; return $0.lecturePage != nil }
         let quizzes = entries.filter { $0.quiz != nil }
         let lecturesDone = lectures.filter { gate.state(of: $0) == .finished }.count
         let quizzesCompleted = quizzes.filter { gate.state(of: $0) == .finished }.count
@@ -701,7 +701,11 @@ enum CoursePathOpening {
     static func open(_ entry: CoursePathEntry, courseID: String, vm: StudioViewModel, windowState: StudioWindowState) {
         switch entry.kind {
         case .video(let row, _), .material(let row):
-            Task { await vm.openCourseSource(row.article.id, in: windowState) }
+            if let page = entry.lecturePage {
+                Task { await vm.openLecturePage(page, sourceID: row.article.id, in: windowState) }
+            } else {
+                Task { await vm.openCourseSource(row.article.id, in: windowState) }
+            }
         case .reading(let reading):
             Task { await vm.openCourseReading(reading, in: windowState) }
         case .quiz(let target, _):
@@ -821,6 +825,7 @@ struct CoursePathRow: View {
         case .video(let row, _):
             return videoProgress(row.article)?.displayLabel ?? vm.videoChannelName(for: row.article)
         case .material(let row):
+            if entry.lecturePage != nil { return "Lecture" }
             var parts = [row.article.sourceType == .paper ? "Reading" : row.item.role.label]
             if row.article.sourceType == .paper {
                 parts.append(contentsOf: row.article.paperMetadataDisplayParts.prefix(1))
@@ -873,8 +878,15 @@ struct CoursePathRow: View {
         case .video(let row, _):
             CourseVideoThumbnail(article: row.article, progress: videoProgress(row.article))
         case .material(let row):
-            SourceThumbnail(source: row.article, size: 36)
-                .frame(width: 64, height: 36)
+            if entry.lecturePage != nil {
+                Image(systemName: "book.pages")
+                    .zoomedSystemFont(size: 15, weight: .semibold)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 64, height: 36)
+            } else {
+                SourceThumbnail(source: row.article, size: 36)
+                    .frame(width: 64, height: 36)
+            }
         case .reading:
             let finished = state == .finished
             Image(systemName: finished ? "book.fill" : "book")
@@ -1719,7 +1731,8 @@ struct NewCourseSheet: View {
 // MARK: - Pieces
 
 /// A course's cover: its first lecture video's thumbnail, the cover YouTube
-/// uses for the playlist, or a graduation cap on an indigo wash.
+/// uses for the playlist, the picture of the site its lecture pages are in
+/// (`loadCourseArtworkURLs`), or a graduation cap on an indigo wash.
 struct CourseCoverImage: View {
     let artworkURL: String?
 
