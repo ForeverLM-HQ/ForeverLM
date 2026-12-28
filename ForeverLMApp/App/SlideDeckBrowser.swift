@@ -45,7 +45,18 @@ struct SlideDeckBrowser: View {
     @FocusState private var keysFocused: Bool
 
     private static let stripThumbWidth: CGFloat = 128
+    private static let stripHeight = stripThumbWidth * 9 / 16 + 2 * StudioDesign.Spacing.medium
+    private static let controlsHeight = StudioDesign.Metrics.chromeButtonHeight + 2 * StudioDesign.Spacing.small
     private static let wordsMaxWidth: CGFloat = 760
+
+    /// The slide as wide as the pane, less where that would leave its words no
+    /// room. The words take what is left, so in a narrow pane they follow the
+    /// slide instead of standing apart from it.
+    static func slideHeight(in pane: CGSize) -> CGFloat {
+        let widest = (pane.width - 2 * StudioDesign.Spacing.large) * 9 / 16
+        let words = min(150, pane.height * 0.24)
+        return max(0, min(widest, pane.height - controlsHeight - stripHeight - words))
+    }
 
     init(
         article: StudioArticle,
@@ -78,9 +89,10 @@ struct SlideDeckBrowser: View {
                             Button("Copy Slide") { copy(slide) }
                         }
                         .padding(.horizontal, StudioDesign.Spacing.large)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: Self.slideHeight(in: geo.size))
                     words(for: slide)
-                        .frame(height: min(150, geo.size.height * 0.24))
+                        .frame(maxHeight: .infinity)
                 }
                 Divider()
                 strip
@@ -125,7 +137,6 @@ struct SlideDeckBrowser: View {
                     .disabled(shownIndex == 0)
                 Text("\(shownIndex + 1) of \(slides.count)")
                     .font(.callout.monospacedDigit())
-                    .foregroundStyle(.secondary)
                     .frame(minWidth: 64)
                 StudioChromeIconButton(systemImage: "chevron.right", label: "Next Slide") { step(1) }
                     .disabled(shownIndex >= slides.count - 1)
@@ -147,10 +158,11 @@ struct SlideDeckBrowser: View {
         }
         .padding(.horizontal, StudioDesign.Spacing.medium)
         .padding(.vertical, StudioDesign.Spacing.small)
+        .frame(height: Self.controlsHeight)
     }
 
-    /// What was said while the slide was up. Its height is fixed, so the slide
-    /// keeps its size from one to the next.
+    /// What was said while the slide was up. Long words scroll, so the
+    /// slide keeps its size from one to the next.
     private func words(for slide: YouTubeSlideFrameContext) -> some View {
         ScrollView {
             Text(spoken[slide.index] ?? "")
@@ -172,14 +184,17 @@ struct SlideDeckBrowser: View {
                 LazyHStack(spacing: StudioDesign.Spacing.small) {
                     ForEach(Array(slides.enumerated()), id: \.element.id) { offset, slide in
                         stripThumb(slide, offset: offset)
-                            .id(offset)
                     }
                 }
                 .padding(StudioDesign.Spacing.medium)
             }
-            .frame(height: Self.stripThumbWidth * 9 / 16 + 2 * StudioDesign.Spacing.medium)
-            .onAppear { proxy.scrollTo(shownIndex, anchor: .center) }
-            .onChange(of: shownIndex) { _, shown in
+            .frame(height: Self.stripHeight)
+            // By the slide's own number, which is what the row is known by.
+            .onAppear {
+                if let slide { proxy.scrollTo(slide.id, anchor: .center) }
+            }
+            .onChange(of: slide?.id) { _, shown in
+                guard let shown else { return }
                 withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                     proxy.scrollTo(shown, anchor: .center)
                 }

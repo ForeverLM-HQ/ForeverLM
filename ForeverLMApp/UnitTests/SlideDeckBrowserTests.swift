@@ -45,6 +45,15 @@ struct SlideDeckBrowserTests {
         #expect(SlideDeckPosition.moved(0, by: 1, count: 0) == 0)
     }
 
+    @Test("The words follow the slide in a narrow pane and keep their room in a wide one")
+    func sharesThePane() {
+        // 420 wide: the slide is as tall as its width makes it.
+        #expect(SlideDeckBrowser.slideHeight(in: CGSize(width: 420, height: 720)) == 388 * 9 / 16)
+        // Wide: the slide stops where its words need 150 points.
+        #expect(SlideDeckBrowser.slideHeight(in: CGSize(width: 1100, height: 720)) == 720 - 44 - 96 - 150)
+        #expect(SlideDeckBrowser.slideHeight(in: .zero) == 0)
+    }
+
     @Test("Videos are read one at a time, the one just opened first, none twice", .timeLimit(.minutes(1)))
     func readsOneAtATime() async {
         let capture = AutomaticSlideCapture()
