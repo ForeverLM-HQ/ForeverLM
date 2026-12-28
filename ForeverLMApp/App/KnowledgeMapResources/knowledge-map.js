@@ -1283,19 +1283,14 @@
     const LIVE_REST = 220, LIVE_PATIENCE = 4000, LIVE_PAINT = 250
     let liveLayer = null, liveScale = 0, liveRest = 0
 
-    // Shows a frame, and then takes away the one it takes over from.
+    // A cover is always a photograph of the same version as its frame.
     function showLive(v) {
       if (v.loaded) return
       v.loaded = true
       setTimeout(() => {
         v.wrap.classList.add('ready')
-        const old = v.before, cover = v.cover
-        if (old) old.classList.add('left')
-        setTimeout(() => {
-          if (cover) cover.remove()
-          if (old) { old.remove(); if (v.before === old) v.before = null }
-        }, 250)
-      }, v.cover || v.before ? LIVE_PAINT : 0)
+        if (v.cover) setTimeout(() => v.cover.remove(), 250)
+      }, v.cover ? LIVE_PAINT : 0)
     }
     // The card's picture as an element, drawn already; null while it has none.
     function liveCover(ref) {
@@ -1324,7 +1319,9 @@
           if (r.x >= W || r.y >= H || r.x + r.w <= 0 || r.y + r.h <= 0) continue
           const big = Math.max(r.w, r.h)
           const min = ref === picked ? LIVE_PICK_W : state.live.has(ref) ? LIVE_KEEP_W : LIVE_MIN_W
-          if (big >= min) want.push([ref, r])
+          // Keep the open page through a zoom until its own preview can
+          // take over. Larger visible cards still get the limited slots.
+          if (big >= min || (state.live.has(ref) && !state.thumbs.get(ref)?.naturalWidth)) want.push([ref, r])
         }
         want.sort((a, b) => (b[0] === picked) - (a[0] === picked) || b[1].w * b[1].h - a[1].w * a[1].h)
         want.length = Math.min(want.length, LIVE_MAX)
@@ -1333,7 +1330,6 @@
       for (const [ref, v] of state.live) {
         if (keep.has(ref)) continue
         v.wrap.remove()
-        if (v.before) v.before.remove()
         state.live.delete(ref)
       }
       if (!want.length) return
@@ -1348,15 +1344,6 @@
       for (const [ref, r] of want) {
         const node = state.byRef.get(ref)
         let v = state.live.get(ref)
-        // Its page was saved: the frame it has stays until the new one has
-        // loaded over it.
-        let before = null
-        if (v && v.url !== node.live) {
-          if (v.loaded || !v.before) { before = v.wrap; if (v.before) v.before.remove() } else { before = v.before; v.wrap.remove() }
-          before.style.pointerEvents = 'none'
-          before.classList.add('leaving')
-          state.live.delete(ref); v = null
-        }
         if (!v) {
           const wrap = document.createElement('div')
           wrap.className = 'km-live'
@@ -1364,16 +1351,14 @@
           frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock')
           frame.setAttribute('scrolling', 'no')
           frame.setAttribute('aria-label', node.title || 'Figure')
-          v = { wrap, frame, before, url: node.live, h: 0, whole: /[?&]figure=@page\b/.test(node.live) }
+          v = { wrap, frame, url: node.live, h: 0, whole: /[?&]figure=@page\b/.test(node.live) }
           const opened = v
           frame.addEventListener('load', () => setTimeout(() => showLive(opened), LIVE_PATIENCE))
           frame.src = node.live
           wrap.appendChild(frame)
-          // The frame it takes over from is its cover, when there is one.
-          if (!before) v.cover = liveCover(ref)
-          if (v.cover) wrap.appendChild(v.cover)
-          if (before || v.cover) wrap.classList.add('covered')
-          liveLayer.insertBefore(wrap, before)
+          v.cover = liveCover(ref)
+          if (v.cover) { wrap.appendChild(v.cover); wrap.classList.add('covered') }
+          liveLayer.appendChild(wrap)
           state.live.set(ref, v)
         }
         // The page is laid out as wide as the Mac photographed it, so the
@@ -1386,7 +1371,6 @@
         v.wrap.style.width = r.w + 'px'
         v.wrap.style.height = r.h + 'px'
         v.wrap.style.borderRadius = r.r + 'px'
-        if (v.before) { v.before.style.transform = v.wrap.style.transform; v.before.style.width = v.wrap.style.width; v.before.style.height = v.wrap.style.height }
         v.wrap.style.pointerEvents = ref === picked && !carrying && (!node.slide || state.playing === ref) ? 'auto' : 'none'
         v.frame.style.width = pageW + 'px'
         v.frame.style.height = pageH + 'px'
@@ -2207,6 +2191,27 @@
       const ringed = !ghost && (state.selection.has(node.ref) || state.highlight.has(node.ref) || state.marks.has(node.ref))
       const img = state.thumbs.get(node.ref)
       const ready = !!(img && img.complete && img.naturalWidth)
+      // A new slide can play before the photographer gets to its page.
+      // Until then use its current title in the card, including in exports.
+      if (isSlide && !ready && !ghost && w > 2 && hb > 2) {
+        ctx.fillStyle = '#ffffff'
+        roundRect(x, y, w, hb, radius); ctx.fill()
+        if (w >= 80) {
+          ctx.save()
+          roundRect(x, y, w, hb, radius); ctx.clip()
+          ctx.font = '600 ' + clamp(w * 0.035, 8, 24) + 'px ' + state.font
+          ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+          ctx.fillStyle = '#425466'
+          ctx.fillText(node.title, x + w / 2, y + hb / 2, w * 0.9)
+          ctx.restore()
+        }
+        ctx.strokeStyle = ringed ? c.select : c.hairline; ctx.lineWidth = ringed ? 2 : 1; ctx.stroke()
+        if (node.live && !state.exporting && alpha >= 0.99 && !state.lifting && !isFoldedCard(node)) {
+          state.liveSpots.set(node.ref, { x, y, w, h: hb, r: radius })
+        }
+        ctx.globalAlpha = base
+        return
+      }
       // From afar it is still its picture, only smaller: a deck is laid out by
       // seeing all of it at once.
       if (L === 0) {
@@ -2297,7 +2302,6 @@
           roundRect(x, y, w, h, radius); ctx.stroke()
         }
       } else if (bw > 2 && bh > 2 && !isSlide) {
-        // A slide waits for its picture as an empty white slide.
         ctx.fillStyle = withAlpha(TYPE_TINTS[node.type] || TYPE_TINTS.clip, 0.08)
         roundRect(bx, by, bw, bh, Math.max(2, 6 * s)); ctx.fill()
       }
@@ -8343,8 +8347,20 @@
 
     const api = {
       setContent(content) {
+        // A figure keeps its ref across saves. Retire both representations
+        // together, including images still decoding. Zoom, export and a live
+        // frame must never disagree about which revision is current.
+        const next = new Map((content.nodes || []).map(n => [n.ref, n]))
+        for (const node of state.nodes) {
+          if (!node.live || node.live === next.get(node.ref)?.live) continue
+          state.thumbs.delete(node.ref)
+          state.thumbsAsked.delete(node.ref)
+          state.live.get(node.ref)?.wrap.remove()
+          state.live.delete(node.ref)
+          if (!next.has(node.ref)) state.liveWidths.delete(node.ref)
+        }
         state.nodes = content.nodes || []
-        state.byRef = new Map(state.nodes.map(n => [n.ref, n]))
+        state.byRef = next
         state.links = content.links || []
         state.notebooks = new Map((content.notebooks || []).map(nb => [nb.id, nb]))
         for (const ref of [...state.selection]) if (!state.byRef.has(ref)) state.selection.delete(ref)
@@ -8682,8 +8698,9 @@
         return [...state.live].map(([ref, v]) => ({ ref, url: v.url, loaded: !!v.loaded, h: v.h, interactive: v.wrap.style.pointerEvents === 'auto' }))
       },
       // Pictures as the Mac renders them: {ref: data URL}, merged in batches.
-      setThumbnails(thumbs) {
+      setThumbnails(thumbs, liveURLs) {
         for (const [ref, src] of Object.entries(thumbs || {})) {
+          if (liveURLs && state.byRef.get(ref)?.live !== liveURLs[ref]) continue
           if (!src) { state.thumbs.delete(ref); state.thumbsAsked.delete(ref); continue }
           // A card keeps the picture it has until the new one can be drawn.
           const img = new Image(), had = state.thumbs.get(ref)

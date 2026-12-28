@@ -590,12 +590,6 @@ final class KnowledgeMapFigurePictures {
         "site-figure:\(figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.version):\(figure.page)#\(figure.figureID)"
     }
 
-    /// Where a figure's newest photograph is kept whatever its version, for
-    /// its card to show while a newer one is made.
-    private nonisolated static func latestKey(_ figure: KnowledgeMapFigureCard) -> String {
-        "site-figure:latest:\(figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.page)#\(figure.figureID)"
-    }
-
     /// The photograph of `figure` as its page is now, when it was made before.
     func readyPicture(for figure: KnowledgeMapFigureCard) -> NSImage? {
         let key = Self.cacheKey(figure)
@@ -603,20 +597,6 @@ final class KnowledgeMapFigurePictures {
         guard let image = ThumbnailDiskCache.shared.cachedImage(for: key) else { return nil }
         images[key] = image
         return image
-    }
-
-    /// The photograph of `figure`'s page as it was before, when the one of it
-    /// now is still to be made; nil when that one is ready or there is none.
-    func earlierPicture(for figure: KnowledgeMapFigureCard) -> NSImage? {
-        let key = Self.cacheKey(figure)
-        guard images[key] == nil, ThumbnailDiskCache.shared.cachedImage(for: key) == nil else { return nil }
-        // Photographs were kept by their site's revision at first.
-        var byRevision = figure
-        byRevision.contentStamp = nil
-        // From memory first: the disk is written a moment after a photograph.
-        return images[Self.latestKey(figure)]
-            ?? ThumbnailDiskCache.shared.cachedImage(for: Self.latestKey(figure))
-            ?? ThumbnailDiskCache.shared.cachedImage(for: Self.cacheKey(byRevision))
     }
 
     /// Whether `figure` was looked for on its page and is not there.
@@ -660,7 +640,7 @@ final class KnowledgeMapFigurePictures {
 
     private func photograph(_ group: [KnowledgeMapFigureCard]) async {
         guard let first = group.first,
-              let url = URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)") else { return }
+              let url = URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)?v=\(first.version)") else { return }
         let shot = await ArtifactPagePhotographer.shared.figures(url: url, elementIDs: group.map(\.figureID))
         // Saved again meanwhile: the photograph may be of either page.
         if let stamp = first.contentStamp {
@@ -677,8 +657,6 @@ final class KnowledgeMapFigurePictures {
             if let image = shot[figure.figureID] {
                 images[key] = image
                 ThumbnailDiskCache.shared.store(image, for: key)
-                images[Self.latestKey(figure)] = image
-                ThumbnailDiskCache.shared.store(image, for: Self.latestKey(figure))
             } else {
                 missing.insert(key)
             }

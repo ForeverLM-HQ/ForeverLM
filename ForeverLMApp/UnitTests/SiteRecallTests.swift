@@ -335,7 +335,7 @@ struct SiteRecallTests {
         #expect(pictures[cards[2].ref]?.size == CGSize(width: 416, height: 416))
     }
 
-    @Test("A slide whose picture was replaced is photographed again, and shows the picture it had until then; a photograph of a page saved meanwhile is not kept", .timeLimit(.minutes(1)))
+    @Test("A slide whose picture was replaced is photographed again, never using its previous photograph; a photograph of a page saved meanwhile is not kept", .timeLimit(.minutes(1)))
     @MainActor
     func slidePhotographedAgain() async throws {
         let siteID = "slide-again-\(UUID().uuidString.lowercased())"
@@ -364,14 +364,14 @@ struct SiteRecallTests {
         #expect(isRed(await store.pictures(for: [red])[red.ref]) == true)
         let blue = try paint("#0000ff")
         #expect(blue.liveAddress != red.liveAddress)
-        #expect(isRed(store.earlierPicture(for: blue)) == true)
+        #expect(store.readyPicture(for: blue) == nil)
         // Asked for as the red page was, after a save made it blue again.
         var outdated = red
         outdated.contentStamp = "outdated"
         #expect(await store.pictures(for: [outdated]).isEmpty)
         #expect(!store.isMissing(outdated))
         #expect(isRed(await store.pictures(for: [blue])[blue.ref]) == false)
-        #expect(store.earlierPicture(for: blue) == nil)
+        #expect(isRed(store.readyPicture(for: blue)) == false)
     }
     #endif
 
