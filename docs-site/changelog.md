@@ -6,10 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Saving a site with slides on a canvas no longer keeps the Mac busy for minutes.** After each new picture of a slide the app read and searched the whole site again; it now reads a site once for each save. A slide is photographed again only when its page, or a file its page uses, has changed.
-- **A source clicked on a slide opens beside the Canvas,** and the slide stays as it was. A source in your library opens in the Reader and any other link where Settings says links open. The slide used to turn white, or nothing happened.
-- **The Mac's update window says what is new before you install.** It lists the highlights of the new version and of any you skipped, above **Install Update**. The What's New sheet no longer repeats them after the update; it is still under **ForeverLM → What's New in ForeverLM…**.
-- **Canvas slides stay up to date as you edit them on the Mac.** Zooming out after you or an agent changes a slide no longer brings back the old preview.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
 - **Change and make concept cards on the iPhone.** Under an open card, say or type what should change and the card is redrawn in place: "make the arrow thicker", "this label should say triplet". Circle the part you mean first, from the lasso, if it is not the whole card. It is drawn on your chat model while you carry on, the rest of the card stays as it was, and **Undo** in the note that follows puts the card back. **New Concept Card** (the **+** in Concepts and on Home's Concepts tab, and in a source's **⋯** menu in the Reader) draws a card from what you say it should show, about the source you are reading or have Concepts narrowed to, and files it under Concepts.
@@ -45,6 +41,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.3 (build 403) — 2026-12-28
+
+**Highlights:**
+- **The update window says what is new before you install:** the highlights of the new version and of any you skipped.
+- **A source clicked on a slide opens beside the Canvas,** and the slide stays as it was.
+- **Saving slides no longer keeps the Mac busy for minutes.**
+- **Canvas slides stay up to date as you edit them:** zooming out no longer brings back the old preview.
+
+- **Saving a site with slides on a canvas no longer keeps the Mac busy for minutes.** After each new picture of a slide the app read and searched the whole site again; it now reads a site once for each save. A slide is photographed again only when its page, or a file its page uses, has changed.
+- **A source clicked on a slide opens beside the Canvas,** and the slide stays as it was. A source in your library opens in the Reader and any other link where Settings says links open. The slide used to turn white, or nothing happened.
+- **The Mac's update window says what is new before you install.** It lists the highlights of the new version and of any you skipped, above **Install Update**. The What's New sheet no longer repeats them after the update; it is still under **ForeverLM → What's New in ForeverLM…**.
+- **Canvas slides stay up to date as you edit them on the Mac.** Zooming out after you or an agent changes a slide no longer brings back the old preview.
 
 ## 1.7.2 (build 402) — 2026-12-28
 
