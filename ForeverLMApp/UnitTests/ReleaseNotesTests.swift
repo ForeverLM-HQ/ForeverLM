@@ -227,6 +227,33 @@ struct ReleaseNotesTests {
         #expect(!center.presentPending(in: first), "nothing is pending after Continue")
     }
 
+    @Test("Notes read in the update dialog are not shown again after the update")
+    @MainActor
+    func readBeforeInstall() {
+        let defaults = UserDefaults(suiteName: "ReleaseNotesTests.\(UUID().uuidString)")!
+        guard let build = WhatsNewCenter.currentBuild else {
+            Issue.record("the test host carries no CFBundleVersion")
+            return
+        }
+        let markdown = """
+        ## \(WhatsNewCenter.currentVersion) (build \(build)) — 2026-09-04
+
+        **Highlights:**
+        - **Something new.** With a detail
+        """
+        defaults.set(build - 1, forKey: WhatsNewCenter.lastSeenBuildKey)
+
+        // The running copy, before the update.
+        WhatsNewCenter(defaults: defaults, changelogLoader: { [] }, activeWindow: { nil })
+            .markReadBeforeInstall(build: build)
+
+        // The updated copy's first launch.
+        let updated = WhatsNewCenter(defaults: defaults, changelogLoader: { ReleaseNotesChangelog.parse(markdown) }, activeWindow: { nil })
+        updated.presentAfterLaunchIfNeeded(in: StudioWindowState(), isExistingInstall: true)
+        #expect(updated.pendingEntries.isEmpty)
+        #expect(defaults.integer(forKey: WhatsNewCenter.lastSeenBuildKey) == build)
+    }
+
     @Test("The center records a fresh install or a current build without presenting")
     @MainActor
     func centerSkipsWithoutAnUpdate() {

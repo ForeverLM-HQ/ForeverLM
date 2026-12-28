@@ -187,6 +187,12 @@ final class WhatsNewCenter {
         if let build = Self.currentBuild { markSeen(build: build) }
     }
 
+    /// The learner read `build`'s notes in the update dialog and chose to
+    /// install it, so its first launch does not show them a second time.
+    func markReadBeforeInstall(build: Int) {
+        markSeen(build: build)
+    }
+
     /// SwiftUI dismissed the sheet without Continue — the window it was in is
     /// going away. The notes stay pending and come back in the active window.
     func sheetWasTornDown(in window: StudioWindowState) {
@@ -224,7 +230,8 @@ final class WhatsNewCenter {
 }
 
 /// The What's New sheet: this release's highlights from the public changelog,
-/// presented once after an update and on demand from the app menu.
+/// presented on demand from the app menu, and once after an update whose notes
+/// the learner did not already read in the update dialog.
 ///
 /// A small flat header — the icon, "What's New" and "Version 0.8.0" — then
 /// each highlight as a plain row: a grey symbol and its bold lead, the

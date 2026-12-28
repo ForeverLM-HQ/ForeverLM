@@ -816,8 +816,17 @@ extension AppUpdateController: SPUUpdaterDelegate, SPUStandardUserDriverDelegate
             return
         }
         // On .install the download/extract delegate callbacks take over the pill.
-        if choice != .install {
+        guard choice == .install else {
             setPhase(.idle)
+            return
+        }
+        // The dialog showed what is new (`appcast_channels.py notes` puts the
+        // changelog's highlights in the feed), so the sheet after the update
+        // would repeat it. A feed without notes leaves the sheet to say it.
+        if updateItem.itemDescription?.isEmpty == false, let build = Int(updateItem.versionString) {
+            MainActor.assumeIsolated {
+                WhatsNewCenter.shared.markReadBeforeInstall(build: build)
+            }
         }
     }
 

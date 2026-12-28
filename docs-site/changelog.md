@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **The Mac's update window says what is new before you install.** It lists the highlights of the new version and of any you skipped, above **Install Update**. The What's New sheet no longer repeats them after the update; it is still under **ForeverLM → What's New in ForeverLM…**.
 - **Canvas slides stay up to date as you edit them on the Mac.** Zooming out after you or an agent changes a slide no longer brings back the old preview.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
