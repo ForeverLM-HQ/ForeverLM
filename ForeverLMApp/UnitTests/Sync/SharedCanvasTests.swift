@@ -243,8 +243,10 @@ struct SharedCanvasModelTests {
         pictures.gave("source:a", SharedCanvasPicture(data: "data:image/png;base64,A", version: "1", by: "me"))
         #expect(!pictures.wants("source:a", version: "1", from: "me") && pictures.wants("source:a", version: "2", from: "me"))
         #expect(!pictures.wants("source:a", version: "2", from: "ann"))
-        #expect(!pictures.take("source:b", SharedCanvasPicture(data: "https://example.org/x.png", version: "1", by: "ann"), me: "me"), "only a picture itself")
-        #expect(pictures.take("source:b", SharedCanvasPicture(data: "data:image/png;base64,B", version: "1", by: "ann"), me: "me"))
+        let first = pictures.take("source:b", SharedCanvasPicture(data: "https://example.org/x.png", version: "1", by: "ann"), me: "me")
+        #expect(!first, "only a picture itself")
+        let taken = pictures.take("source:b", SharedCanvasPicture(data: "data:image/png;base64,B", version: "1", by: "ann"), me: "me")
+        #expect(taken)
     }
 
     @Test("Only a web address opens")
