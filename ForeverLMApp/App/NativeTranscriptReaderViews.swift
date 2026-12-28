@@ -514,6 +514,8 @@ struct NativeTranscriptReaderView: View {
     var scanningSlideID: Int?
     /// "Find papers on this slide", offered from each slide thumb's context menu.
     var slideScanAction: ((YouTubeSlideFrameContext) -> Void)?
+    /// "Browse Slides from Here", from a slide thumb's context menu.
+    var slideBrowseAction: ((YouTubeSlideFrameContext) -> Void)?
     /// Papers read off this video's slides, listed under the thumb each came from. Empty
     /// for sources with no slides, and for a video whose slides have not been read yet.
     var citedPapers: [VideoCitedPaper] = []
@@ -1150,7 +1152,8 @@ struct NativeTranscriptReaderView: View {
             slide: slide,
             seekAction: timeSelectionAction,
             scanningSlideID: scanningSlideID,
-            scanAction: slideScanAction
+            scanAction: slideScanAction,
+            browseAction: slideBrowseAction
         )
     }
 
@@ -1543,6 +1546,7 @@ struct SlideMarginThumb: View {
     /// shows progress when it is the one, and further scans wait either way.
     var scanningSlideID: Int?
     var scanAction: ((YouTubeSlideFrameContext) -> Void)?
+    var browseAction: ((YouTubeSlideFrameContext) -> Void)?
 
     @State private var image: NSImage?
     @State private var didLoad = false
@@ -1608,6 +1612,13 @@ struct SlideMarginThumb: View {
         .cursor(seekSeconds != nil ? .pointingHand : .arrow)
         .help(slide.timeSeconds.map { "Jump video to \(YouTubeTranscriptTime.display($0))" } ?? slide.displayTitle)
         .contextMenu {
+            if let browseAction {
+                Button {
+                    browseAction(slide)
+                } label: {
+                    Label("Browse Slides from Here", systemImage: "rectangle.stack")
+                }
+            }
             if let scanAction {
                 Button {
                     scanAction(slide)

@@ -91,14 +91,19 @@ struct CommentProjection: RecordProjection {
         let fields = envelope.fields
         guard let wireArtifactID = fields["artifactID"]?.stringValue else { return .projected }
         var artifactID = wireArtifactID
+        var teamID: String?
         // Of a space's Comments, those of the Doc a Doc space was made for and those of a team's Docs
         // have rows here (`DocSpaces.home`).
         if record.zone.isSpace {
-            guard try DocSpaces.home(zoneKey: record.zoneKey, artifactID: wireArtifactID, connection: connection) != nil else { return .projected }
+            guard let home = try DocSpaces.home(zoneKey: record.zoneKey, artifactID: wireArtifactID, connection: connection) else { return .projected }
+            if case .team(let id) = home { teamID = id }
             artifactID = try DocSpaces.localID(zoneKey: record.zoneKey, wireID: wireArtifactID, connection: connection)
         }
         var waiting: [WaitingParent] = []
-        if try connection.scalarInteger("SELECT EXISTS(SELECT 1 FROM global_artifacts WHERE id = ?)", [.text(artifactID)]) != 1 {
+        // A team Doc's comment waits for the team's own row: the learner's own Doc may have the same id.
+        if try connection.scalarInteger(
+            "SELECT EXISTS(SELECT 1 FROM global_artifacts WHERE id = ?1 AND (?2 IS NULL OR team_id = ?2))", [.text(artifactID), .text(teamID)]
+        ) != 1 {
             waiting.append(WaitingParent(type: .artifact, wireID: wireArtifactID))
         }
         let reply = fields["replyTo"]?.stringValue.flatMap { $0.isEmpty ? nil : $0 }

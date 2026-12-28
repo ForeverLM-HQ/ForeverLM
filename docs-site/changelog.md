@@ -8,7 +8,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 - **Share a canvas and edit it together.** **Share…** in a canvas's **⋯** menu invites people by email or with a link, to edit or only to look. Everyone sees the others' pointers and cards move as they happen, and iCloud brings the same to whoever was away. The cards show for everyone, pictures included, also when the paper, slide or Idea behind them is only in your library. **Stop Sharing** takes the canvas back. See [Share a canvas](/teams#share-a-canvas).
 - **A team's Pages are on every member's Mac.** A Page one of you puts in a team, or changes there, now shows in the team on everyone's Mac, with its words, pictures and comments. Open it together and you see each other type; what each of you wrote while away is put together line by line.
-- **Sources on a canvas slide opens on the first click.** The button in a slide's bottom right corner used to need three: one to choose the slide, one to wake it, one to press. A click anywhere else on a slide still only chooses it, and dragging works as before.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
 - **Change and make concept cards on the iPhone.** Under an open card, say or type what should change and the card is redrawn in place: "make the arrow thicker", "this label should say triplet". Circle the part you mean first, from the lasso, if it is not the whole card. It is drawn on your chat model while you carry on, the rest of the card stays as it was, and **Undo** in the note that follows puts the card back. **New Concept Card** (the **+** in Concepts and on Home's Concepts tab, and in a source's **⋯** menu in the Reader) draws a card from what you say it should show, about the source you are reading or have Concepts narrowed to, and files it under Concepts.
@@ -44,6 +43,22 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.6 (build 406) — 2026-12-28
+
+**Highlights:**
+- **Browse a talk's slides:** open a YouTube talk and click its slide count above the transcript. One slide large, what was said over it below, and every slide in a strip.
+- **A YouTube talk's slides are there by themselves,** taken in the background after its transcript arrives.
+
+- **Browse a talk's slides.** Open a YouTube talk and click **52 slides** above its transcript (or **⋯ › Video › Browse Slides**): one slide large, what was said over it below, and every slide in a strip at the bottom. The arrow keys and Space go from slide to slide, and **Play from 12:03** plays the talk from the slide you are on. Right-click a slide beside the transcript for **Browse Slides from Here**. Meeting recordings whose slides you captured have **Browse Slides** too.
+- **A YouTube talk's slides are there by themselves.** ForeverLM takes them in the background after the transcript arrives, or when you open a video that has none yet. It first reads a few frames on your Mac, so an interview or a film is left alone, and it uses no AI. **⋯ › Video › Show Slides** still takes the frames of a video it passed over.
+
+## 1.7.5 (build 405) — 2026-12-28
+
+**Highlights:**
+- **Sources on a canvas slide opens on the first click,** where it used to need three.
+
+- **Sources on a canvas slide opens on the first click.** The button in a slide's bottom right corner used to need three: one to choose the slide, one to wake it, one to press. A click anywhere else on a slide still only chooses it, and dragging works as before.
 
 ## 1.7.4 (build 404) — 2026-12-28
 

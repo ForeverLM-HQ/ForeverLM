@@ -116,8 +116,10 @@ struct YouTubeVideoReaderView: View {
     @State private var citedPapers: [VideoCitedPaper] = []
     @State private var showsCitedPapersList = false
     @State private var isExtractingCitedPapers = false
-    /// True while the opt-in Show Slides capture is running for this video.
+    /// True while a capture asked for with Show Slides is running for this video.
     @State private var isExtractingSlides = false
+    /// The moment the slide deck was opened at, while it covers the reader.
+    @State private var slideDeckOpening: SlideDeckOpening?
     /// Set when a Show Slides attempt turned up nothing, so the ⋯ stops
     /// offering a capture that already came back empty. Reset when a new video
     /// opens (a fresh reader instance, cleared on `article.id` change).
@@ -360,6 +362,7 @@ struct YouTubeVideoReaderView: View {
                 }
             }
         }
+        .overlay { slideDeck }
         .overlay(alignment: .topTrailing) {
             // The papers list hangs below the Reader's ⋯, where Papers is
             // chosen (⋯ › Video).
@@ -416,6 +419,8 @@ struct YouTubeVideoReaderView: View {
             // Bring older transcripts to the video's real chapters; this is a
             // no-op when the video has no official chapters.
             await vm.refreshOfficialYouTubeChaptersIfNeeded(for: article.id)
+            guard !Task.isCancelled else { return }
+            vm.captureSlidesAutomatically(for: article.id, opened: true)
         }
         .onChange(of: article.id) { oldID, _ in
             flushWatchProgress(sourceID: oldID)
@@ -426,6 +431,7 @@ struct YouTubeVideoReaderView: View {
             playbackTime = nil
             isPlayerPaused = nil
             isExtractingSlides = false
+            slideDeckOpening = nil
             slideExtractionAttempted = false
             isTranscriptHidden = false
             exitTheaterMode()
@@ -486,6 +492,36 @@ struct YouTubeVideoReaderView: View {
         windowState.isDockedReaderImmersive = false
     }
 
+    // MARK: Slide deck
+
+    private struct SlideDeckOpening {
+        let seconds: Double?
+    }
+
+    @ViewBuilder
+    private var slideDeck: some View {
+        if let slideDeckOpening, let parsed = currentParse?.slides, !parsed.displaySlides.isEmpty {
+            SlideDeckBrowser(
+                article: article,
+                slides: parsed.displaySlides,
+                transcript: parsed.transcriptContent,
+                startSeconds: slideDeckOpening.seconds,
+                playFrom: { seconds in
+                    transcriptSeekRequest = YouTubeSeekRequest(seconds: seconds)
+                    playbackTime = seconds
+                },
+                close: { self.slideDeckOpening = nil }
+            )
+        }
+    }
+
+    /// Opens the deck at `seconds`, or at the slide the video stands on, and
+    /// holds the video there.
+    private func browseSlides(at seconds: Double? = nil) {
+        if isPlayerPaused != true { pauseRequest = YouTubePauseRequest() }
+        slideDeckOpening = SlideDeckOpening(seconds: seconds ?? playbackTime)
+    }
+
     // MARK: Theater mode
 
     /// The docked player owns the entire Studio width in either video-only
@@ -515,6 +551,7 @@ struct YouTubeVideoReaderView: View {
     /// to run the moment the reader appears.
     private func applyChatTimeTarget() {
         guard let target = chatTimeTarget else { return }
+        slideDeckOpening = nil
         transcriptSeekRequest = YouTubeSeekRequest(seconds: target.seconds, plays: target.plays)
         playbackTime = target.seconds
         vm.readerTimeTarget = nil
@@ -682,7 +719,10 @@ struct YouTubeVideoReaderView: View {
             let transcript = entry.transcript
             VStack(spacing: 0) {
                 TranscriptFindBar(state: findState)
-                transcriptHeader(chapters: Self.chapters(in: transcript.segments))
+                transcriptHeader(
+                    chapters: Self.chapters(in: transcript.segments),
+                    slideCount: parsed.displaySlides.count
+                )
                 if transcript.segments.isEmpty {
                     InlineTextReaderView(
                         content: parsed.transcriptContent,
@@ -730,6 +770,7 @@ struct YouTubeVideoReaderView: View {
                                 scanningSlideID = nil
                             }
                         },
+                        slideBrowseAction: { slide in browseSlides(at: slide.timeSeconds) },
                         citedPapers: citedPapers,
                         citedPaperImportAction: { paper in
                             Task { citedPapers = await vm.importCitedPaper(paper) }
@@ -791,16 +832,16 @@ struct YouTubeVideoReaderView: View {
         }
     }
 
-    /// Above the transcript: its chapters, a menu that jumps the video, and
-    /// what the slides are doing while a capture or a paper read runs. The
-    /// rest of what the bar above the transcript held — the slides, their
-    /// papers and the transcript's layout — is the Reader's ⋯ › Video
+    /// Above the transcript: its chapters, a menu that jumps the video, the
+    /// slides, which open as a deck, and what is happening to them while a
+    /// capture or a paper read runs. The rest of what the bar above the
+    /// transcript held — capturing the slides, their papers and the transcript's layout — is the Reader's ⋯ › Video
     /// (Quiet chrome, docs/ui-design.md), published by
-    /// `publishVideoCommands`. With neither, there is no row at all.
+    /// `publishVideoCommands`. With none, there is no row at all.
     @ViewBuilder
-    private func transcriptHeader(chapters: [YouTubeTranscriptChapter]) -> some View {
+    private func transcriptHeader(chapters: [YouTubeTranscriptChapter], slideCount: Int) -> some View {
         let showsChapters = chapters.count >= 2
-        if showsChapters || slideWorkStatus != nil {
+        if showsChapters || slideCount > 0 || slideWorkStatus != nil {
             HStack(spacing: 8) {
                 if showsChapters {
                     chaptersMenu(chapters)
@@ -813,6 +854,20 @@ struct YouTubeVideoReaderView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
+                }
+                if slideCount > 0 {
+                    Button {
+                        browseSlides()
+                    } label: {
+                        Label("\(slideCount) \(slideCount == 1 ? "slide" : "slides")", systemImage: "rectangle.stack")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .buttonStyle(.hoverWash)
+                    .fixedSize()
+                    .help("Browse the slides")
+                    .accessibilityLabel("Browse \(slideCount) Slides")
+                    .accessibilityIdentifier("studio.reader.browseSlides")
                 }
             }
             .padding(.horizontal, 12)
@@ -854,10 +909,15 @@ struct YouTubeVideoReaderView: View {
         .help("Chapters — select one to jump the video there")
     }
 
-    /// While a capture or a paper read started from the ⋯ runs: the one
+    /// Whether this video's slides are being taken, asked for or not.
+    private var isCapturingSlides: Bool {
+        isExtractingSlides || vm.automaticSlideCapture.current == article.id
+    }
+
+    /// While a capture or a paper read runs: the one
     /// thing about the slides that is happening now.
     private var slideWorkStatus: String? {
-        if isExtractingSlides { return "Capturing slides…" }
+        if isCapturingSlides { return "Looking for slides…" }
         if isExtractingCitedPapers { return "Reading slides for papers…" }
         return nil
     }
@@ -920,7 +980,7 @@ struct YouTubeVideoReaderView: View {
             pendingPaperCount: pendingCitedPaperCount,
             hasSlides: hasExtractedSlides,
             slideExtractionAttempted: slideExtractionAttempted,
-            isCapturingSlides: isExtractingSlides,
+            isCapturingSlides: isCapturingSlides,
             isExtractingPapers: isExtractingCitedPapers,
             transcriptBesideVideo: videoBesideTranscript,
             isTranscriptHidden: isTranscriptHidden,
@@ -934,10 +994,10 @@ struct YouTubeVideoReaderView: View {
             withdrawVideoCommands()
             return
         }
-        // Slides, then the papers they cite — both opt-in per video (see
-        // StudioViewModel+SlideCitations). A newly added video has neither until
-        // asked: Show Slides captures the deck's frames (no AI), and Extract
-        // Papers reads those frames with a vision model. Extract Papers is on
+        // Slides, then the papers they cite (see StudioViewModel+SlideCitations).
+        // A talk's slides are taken on their own; Show Slides is for a video
+        // that was taken for one without any (no AI). Extract Papers reads the
+        // frames with a vision model, so it waits for a click. Extract Papers is on
         // offer from the start, not only once the slides are up: it captures
         // them first when they are missing (every course lecture).
         // Once papers are found, Papers lists them instead; both retire when a
@@ -946,12 +1006,13 @@ struct YouTubeVideoReaderView: View {
         let offersSlideReads = !hasPapers && (hasExtractedSlides || !slideExtractionAttempted)
         menuCommands.video = ReaderVideoCommands(
             sourceID: article.id,
+            browseSlides: hasExtractedSlides ? { browseSlides() } : nil,
             showSlides: offersSlideReads && !hasExtractedSlides ? { captureSlides() } : nil,
             extractPapers: offersSlideReads ? { extractCitedPapers() } : nil,
             showPapers: hasPapers ? { showsCitedPapersList = true } : nil,
             pendingPaperCount: pendingCitedPaperCount,
             hasSlides: hasExtractedSlides,
-            isCapturingSlides: isExtractingSlides,
+            isCapturingSlides: isCapturingSlides,
             isExtractingPapers: isExtractingCitedPapers,
             transcriptBesideVideo: videoBesideTranscript,
             toggleTranscriptPlacement: { toggleTranscriptPlacement() },
@@ -970,8 +1031,7 @@ struct YouTubeVideoReaderView: View {
         menuCommands.video = nil
     }
 
-    /// Step 1: capture the deck's frames on demand. Cheap in AI (none), paid in
-    /// bandwidth — it streams the video — so it waits for this command.
+    /// Step 1: capture the deck's frames on demand, whatever the video shows.
     private func captureSlides() {
         Task {
             isExtractingSlides = true

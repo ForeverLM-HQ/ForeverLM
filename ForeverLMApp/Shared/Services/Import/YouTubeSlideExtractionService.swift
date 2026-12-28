@@ -163,7 +163,14 @@ actor YouTubeSlideExtractionService {
         }
     }
 
-    func extractSlides(from videoURL: String, sourceID: String, videoTitle: String?) async throws -> [SlideFrame] {
+    /// With `onlyIfTalkHasSlides`, a few frames are read for text first, and a video
+    /// that shows no slides throws `videoShowsNoSlides` before the rest is fetched.
+    func extractSlides(
+        from videoURL: String,
+        sourceID: String,
+        videoTitle: String?,
+        onlyIfTalkHasSlides: Bool = false
+    ) async throws -> [SlideFrame] {
         guard let videoID = YouTubeTranscriptService.extractVideoId(from: videoURL) else {
             throw SlideExtractionError.invalidURL
         }
@@ -189,12 +196,29 @@ actor YouTubeSlideExtractionService {
         let representatives = runs.map { scans[$0.representativeIndex] }
 
         let times = representatives.compactMap(\.timeSeconds).filter { $0 > 0 }
-        let captured = await captureVideoFrames(
-            at: times,
+        var sampled = CapturedVideoFrames()
+        if onlyIfTalkHasSlides {
+            sampled = await captureVideoFrames(
+                at: SlideFrameExtraction.evenSample(times, count: SlideFrameExtraction.deckSampleCount),
+                videoID: videoID,
+                playerJSON: playerJSON,
+                toleranceSeconds: Self.slideSeekToleranceSeconds
+            )
+            // No frame came through: that says nothing about the video.
+            guard !sampled.images.isEmpty else { throw SlideExtractionError.noVideoStream }
+            guard SlideFrameExtraction.looksLikeDeck(frames: sampled.images.values.map(SlideFrameExtraction.textLines)) else {
+                throw SlideExtractionError.videoShowsNoSlides
+            }
+        }
+        var captured = await captureVideoFrames(
+            at: times.filter { sampled.images[SlideFrameExtraction.frameTimeKey($0)] == nil },
             videoID: videoID,
             playerJSON: playerJSON,
             toleranceSeconds: Self.slideSeekToleranceSeconds
         )
+        captured.images.merge(sampled.images) { own, _ in own }
+        captured.segmentedKeys.formUnion(sampled.segmentedKeys)
+        captured.segmentedStream = captured.segmentedStream ?? sampled.segmentedStream
 
         let outputDirectory = try SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID)
         var segmentedCount = 0
