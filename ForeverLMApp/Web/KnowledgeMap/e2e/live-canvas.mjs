@@ -4,6 +4,7 @@
 //
 //   npm run e2e                 # needs Playwright's Chromium
 //   npm run e2e -- <folder>     # also saves what each of them sees
+//   FOREVERLM_RELAY=wss://live.foreverlm.com npm run e2e   # through the real relay, in a room of its own
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { join } from 'node:path'
@@ -11,7 +12,9 @@ import { join } from 'node:path'
 const { chromium } = createRequire(import.meta.url)('playwright')
 const page = new URL('../../../App/KnowledgeMapResources/knowledge-map.html', import.meta.url).href
 const pictures = process.argv[2]
-const spaceKey = Buffer.from(new Uint8Array(32).fill(9)).toString('base64url')
+const realRelay = process.env.FOREVERLM_RELAY
+const relayURL = realRelay ?? 'wss://live.test'
+const spaceKey = Buffer.from(realRelay ? crypto.getRandomValues(new Uint8Array(32)) : new Uint8Array(32).fill(9)).toString('base64url')
 const sockets = new Set()
 
 function relay(route) {
@@ -42,7 +45,7 @@ class Mac {
   async open(browser) {
     this.page = await browser.newPage({ viewport: { width: 1000, height: 700 }, deviceScaleFactor: pictures ? 2 : 1 })
     this.page.on('pageerror', (error) => this.posts.push({ type: 'error', message: String(error) }))
-    await this.page.routeWebSocket(/live\.test/, relay)
+    if (!realRelay) await this.page.routeWebSocket(/live\.test/, relay)
     await this.page.exposeFunction('__mac', (message) => this.hear(message))
     await this.page.addInitScript(() => { window.webkit = { messageHandlers: { knowledgeMap: { postMessage: (message) => window.__mac(JSON.parse(JSON.stringify(message))) } } } })
     await this.page.goto(page)
@@ -53,7 +56,7 @@ class Mac {
     await this.call('setContent', { nodes: this.cards, links: [], notebooks: [] })
     await this.call('setLayout', this.layout)
   }
-  join() { return this.call('liveJoin', { spaceKey, roomName: 'canvas:c1', relayURL: 'wss://live.test', me: { id: this.name, name: this.name } }) }
+  join() { return this.call('liveJoin', { spaceKey, roomName: 'canvas:c1', relayURL, me: { id: this.name, name: this.name } }) }
   async write(change) {
     const at = ++this.clock
     const delta = { placements: {}, regions: {}, edges: {}, removed: {} }
