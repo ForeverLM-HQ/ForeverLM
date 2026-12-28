@@ -119,9 +119,9 @@ struct MCPCourseToolsTests {
             site: nil, title: "Pages", html: "<h1>Pages</h1>",
             files: [
                 ["path": "course.json", "content": """
-                    {"lectures": [{"number": 1, "title": "Atoms in Motion", "page": "I-1", "text": "text/I-1.md", "quiz": "quiz/I-1.json"}]}
+                    {"lectures": [{"number": 1, "title": "Atoms in Motion", "page": "I-1", "text": "lessons.json#I-1", "quiz": "quiz/I-1.json"}]}
                     """],
-                ["path": "text/I-1.md", "content": "Heat is nothing but the jiggling of the atoms in a body."],
+                ["path": "lessons.json", "content": #"{"I-1": "Heat is nothing but the jiggling of the atoms in a body."}"#],
                 ["path": "quiz/I-1.json", "content": quiz],
                 ["path": "cover.png", "content_base64": "iVBORw0KGgo="],
             ],

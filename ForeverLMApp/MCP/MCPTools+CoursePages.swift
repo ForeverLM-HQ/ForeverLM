@@ -12,7 +12,9 @@ extension MCPDataStore {
             let title: String
             /// The place the page opens at: what follows the site's address (`#I-7`).
             let page: String
-            /// The site's file with the lecture as text, which chat, voice and review read.
+            /// The site's file with the lecture as text, which chat, voice and review read. A site holds
+            /// 200 files at most, so many lectures can share a JSON file: `lessons/1.json#I-7` is the
+            /// entry `I-7` of that file. `quiz` works the same way.
             let text: String
             /// The site's file with the lecture's practice quiz, `learning_points` and `questions` as
             /// save_course_quiz takes them; the lecture itself is every question's source.
@@ -31,6 +33,19 @@ extension MCPDataStore {
             }
             return data
         }
+        var bundles: [String: [String: Any]] = [:]
+        /// The file at a path, or one entry of a JSON file when the path ends in `#entry`.
+        func content(_ path: String) async throws -> Any {
+            let parts = path.split(separator: "#", maxSplits: 1).map(String.init)
+            guard parts.count == 2 else { return try await file(path) }
+            if bundles[parts[0]] == nil {
+                bundles[parts[0]] = try JSONSerialization.jsonObject(with: await file(parts[0])) as? [String: Any]
+            }
+            guard let entry = bundles[parts[0]]?[parts[1]] else {
+                throw MCPError.invalidInput("‘\(artifact.title)’ has no entry \(parts[1]) in \(parts[0]).")
+            }
+            return entry
+        }
         let listed: [CoursePages.Lecture]
         do {
             listed = try JSONDecoder().decode(CoursePages.self, from: await file(CoursePages.fileName)).lectures
@@ -44,10 +59,15 @@ extension MCPDataStore {
             guard ConceptCardLink.lecturePage(at: address) != nil else {
                 throw MCPError.invalidInput("Lecture \(lecture.number)'s page, \(lecture.page), may hold only letters, digits, dots, hyphens and underscores.")
             }
-            let text = String(decoding: try await file(lecture.text), as: UTF8.self)
+            let stored = try await content(lecture.text)
+            guard let text = stored as? String ?? (stored as? Data).map({ String(decoding: $0, as: UTF8.self) }) else {
+                throw MCPError.invalidInput("\(lecture.text) must be text.")
+            }
             var quiz: [String: Any]?
             if let path = lecture.quiz {
-                guard let object = try JSONSerialization.jsonObject(with: await file(path)) as? [String: Any] else {
+                let stored = try await content(path)
+                let parsed = try (stored as? Data).map { try JSONSerialization.jsonObject(with: $0) } ?? stored
+                guard let object = parsed as? [String: Any] else {
                     throw MCPError.invalidInput("\(path) must be an object with learning_points and questions.")
                 }
                 quiz = object
