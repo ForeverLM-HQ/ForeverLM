@@ -1481,6 +1481,12 @@
       "synced": false
     },
     {
+      "name": "reader.videosWithoutSlides",
+      "reason": "cache: which videos this Mac already looked at for slides",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "reader.youtubeTranscriptBesideVideo",
       "scope": "account",
       "synced": true,

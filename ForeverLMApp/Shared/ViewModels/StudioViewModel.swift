@@ -2214,6 +2214,8 @@ class StudioViewModel {
     @ObservationIgnored var podcastTranscriptAttemptedAt: [String: Date] = [:]
     /// Source IDs currently running a direct YouTube transcript fetch.
     var youtubeTranscriptFetchInFlight: Set<String> = []
+    /// Slides being taken from videos on their own (`captureSlidesAutomatically(for:)`).
+    let automaticSlideCapture = AutomaticSlideCapture()
     /// Teachable lecture source IDs whose audio is being downloaded and transcribed.
     var teachableTranscriptFetchInFlight: Set<String> = []
     /// Podcast source IDs currently importing captions from a learner-confirmed

@@ -1,0 +1,133 @@
+import AppKit
+import SwiftUI
+import Testing
+@testable import ForeverLM
+
+#if os(macOS)
+
+/// The deck a talk's slides open as, and the slides being there without asking.
+@Suite("Slide deck")
+@MainActor
+struct SlideDeckBrowserTests {
+    private static func slide(_ index: Int, _ windows: [SlideTimeWindow], image: String = "none.jpg") -> YouTubeSlideFrameContext {
+        YouTubeSlideFrameContext(index: index, timeSeconds: windows.first?.start, windows: windows, imagePath: image, recognizedText: "")
+    }
+
+    private static func video(content: String) -> StudioArticle {
+        var video = StudioArticle(url: "https://www.youtube.com/watch?v=abcdefghijk", title: "A talk", domain: "youtube.com")
+        video.sourceType = .video
+        video.content = content
+        video.state = .ready
+        return video
+    }
+
+    @Test("It opens on the slide the video stands on")
+    func opensWhereTheVideoIs() {
+        let slides = [
+            Self.slide(1, [SlideTimeWindow(start: 0, end: 60), SlideTimeWindow(start: 200, end: 260)]),
+            Self.slide(2, [SlideTimeWindow(start: 60, end: 120)]),
+            Self.slide(3, [SlideTimeWindow(start: 260, end: 300)]),
+        ]
+        #expect(SlideDeckPosition.index(at: nil, in: slides) == 0)
+        #expect(SlideDeckPosition.index(at: 60, in: slides) == 1)
+        // Between slides, the last one shown; back on the first slide, the first.
+        #expect(SlideDeckPosition.index(at: 150, in: slides) == 1)
+        #expect(SlideDeckPosition.index(at: 210, in: slides) == 0)
+        #expect(SlideDeckPosition.index(at: 9_000, in: slides) == 2)
+        #expect(SlideDeckPosition.index(at: 5, in: []) == 0)
+    }
+
+    @Test("Paging stops at both ends")
+    func pagingStopsAtTheEnds() {
+        #expect(SlideDeckPosition.moved(0, by: -1, count: 3) == 0)
+        #expect(SlideDeckPosition.moved(1, by: 1, count: 3) == 2)
+        #expect(SlideDeckPosition.moved(2, by: 1, count: 3) == 2)
+        #expect(SlideDeckPosition.moved(4, by: 0, count: 2) == 1)
+        #expect(SlideDeckPosition.moved(0, by: 1, count: 0) == 0)
+    }
+
+    @Test("Videos are read one at a time, the one just opened first, none twice", .timeLimit(.minutes(1)))
+    func readsOneAtATime() async {
+        let capture = AutomaticSlideCapture()
+        var read: [String] = []
+        await withCheckedContinuation { done in
+            let work: @MainActor (String) async -> Void = { id in
+                #expect(capture.current == id)
+                await Task.yield()
+                read.append(id)
+                if read.count == 4 { done.resume() }
+            }
+            for id in ["a", "b", "c", "b"] { capture.add(id, first: false, work: work) }
+            capture.add("c", first: true, work: work)
+            capture.add("d", first: true, work: work)
+        }
+        #expect(read == ["d", "c", "a", "b"])
+        while capture.current != nil { await Task.yield() }
+    }
+
+    @Test("Slides join the text as it stands when they are done, once")
+    func slidesJoinTheCurrentText() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("slides-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = StorageService(storeRoot: root)
+        // The chapters arrived while the video was being read.
+        let video = Self.video(content: "## Real chapter\n[0:00] Hello.")
+        try await service.saveSource(video)
+        let vm = StudioViewModel(storageService: service, observeCloudKitChanges: false)
+        vm.articles = [video]
+        let block = SlideFrameExtraction.formatSlideMarkdown([
+            SlideFrameExtraction.SlideFrame(index: 1, timeSeconds: 5, windows: [SlideTimeWindow(start: 0, end: 10)], localImagePath: "Videos/x/Slides/slide_001_000005s.jpg"),
+        ])
+
+        await vm.saveSlides(block, for: video.id, over: "[0:00] Hello.")
+        await vm.saveSlides(block, for: video.id, over: "[0:00] Hello.")
+
+        let stored = try #require(await service.loadSourceContent(video.id))
+        #expect(stored.hasPrefix("## Real chapter"))
+        #expect(stored.components(separatedBy: SlideFrameExtraction.slideSectionHeader).count == 2)
+        #expect(vm.articles[0].content == stored)
+    }
+
+    @Test("Pictures of the deck, where a folder is named for them", arguments: [NSAppearance.Name.aqua, .darkAqua], [1100, 420])
+    func drawsPictures(appearance: NSAppearance.Name, width: Int) async throws {
+        guard let folder = ProcessInfo.processInfo.environment["FOREVERLM_PICTURES"], !folder.isEmpty else { return }
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("deck-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let slides = try (1...14).map { number in
+            let picture = NSImage(size: CGSize(width: 960, height: 540), flipped: false) { rect in
+                NSColor(hue: CGFloat(number) / 14, saturation: 0.5, brightness: 0.45, alpha: 1).setFill()
+                rect.fill()
+                ("What slide \(number) shows" as NSString).draw(at: CGPoint(x: 60, y: 420), withAttributes: [
+                    .font: NSFont.systemFont(ofSize: 48, weight: .semibold), .foregroundColor: NSColor.white,
+                ])
+                return true
+            }
+            let data = try #require(picture.tiffRepresentation.flatMap(NSBitmapImageRep.init(data:))?.representation(using: .png, properties: [:]))
+            let file = root.appendingPathComponent("slide-\(number).png")
+            try data.write(to: file)
+            return Self.slide(number, [SlideTimeWindow(start: Double(number * 60), end: Double(number * 60 + 60))], image: file.path)
+        }
+        let transcript = (1...14).map { "[\($0):00] What was said over slide \($0), in a sentence or two that takes up some room. The speaker then moves on." }
+            .joined(separator: "\n\n")
+        let vm = StudioViewModel(storageService: StorageService(storeRoot: root), observeCloudKitChanges: false)
+        let size = CGSize(width: width, height: 720)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: appearance)
+        let view = NSHostingView(rootView: SlideDeckBrowser(
+            article: Self.video(content: transcript), slides: slides, transcript: transcript,
+            startSeconds: 8 * 60, playFrom: { _ in }, close: {}
+        ).environment(vm))
+        window.contentView = view
+        view.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .seconds(1))
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let name = "mac-slide-deck-\(width)-\(appearance == .aqua ? "light" : "dark").png"
+        try #require(bitmap.representation(using: .png, properties: [:]))
+            .write(to: URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent(name))
+        window.close()
+    }
+}
+#endif

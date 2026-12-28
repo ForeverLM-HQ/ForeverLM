@@ -639,9 +639,9 @@ extension MCPDataStore {
 
     /// Capture a library video's slide frames without reading them for papers.
     ///
-    /// The opt-in first step, mirroring the reader's "Show slides" button: slides are no
-    /// longer captured at ingest (it streams the video for frames, minutes on a long talk),
-    /// so a video has none until asked. Idempotent — a video that already has its frames just
+    /// The reader's "Show Slides" button. The app takes a talk's slides by itself
+    /// (`StudioViewModel.captureSlidesAutomatically(for:)`); this is for a video it has not
+    /// reached, or judged to show none. Idempotent — a video that already has its frames just
     /// reports them. No model calls, so it is not gated by the citation-scan toggle; reading
     /// the frames for the papers they cite is the separate `scanVideoForCitedPapers`.
     ///
@@ -714,7 +714,7 @@ extension MCPDataStore {
 
     /// Read a library video's slides for cited papers.
     ///
-    /// Slides are captured and read only on request, never at ingest. This captures the
+    /// Slides are read for papers only on request. This captures the
     /// frames itself when a video has none (the same catch-up `extract_video_slides` does),
     /// then reads them; with `force` it re-extracts and merges rather than replaces.
     ///

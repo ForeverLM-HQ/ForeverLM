@@ -258,7 +258,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "extract_video_slides",
-                description: "Capture a library video's slide frames so they can be shown and read, without reading them for cited papers. This is the opt-in first step: slides are no longer captured at ingest (it downloads storyboards and streams the video for frames, so it takes noticeably longer on a long talk), so a YouTube video with a transcript has none until this runs. Idempotent — a video that already has frames just reports how many. Makes no model calls. Follow with scan_video_for_cited_papers to read the captured slides for the papers they cite.",
+                description: "Capture a library video's slide frames so they can be shown and read, without reading them for cited papers. ForeverLM on the Mac takes a talk's slides by itself after its transcript arrives, or when the video is opened, and skips a video that shows none; call this when they are not there yet, or for a video it skipped (it downloads storyboards and streams parts of the video, so it takes longer on a long talk). Idempotent — a video that already has frames just reports how many. Makes no model calls. Follow with scan_video_for_cited_papers to read the captured slides for the papers they cite.",
                 inputSchema: [
                     "type": "object",
                     "properties": [

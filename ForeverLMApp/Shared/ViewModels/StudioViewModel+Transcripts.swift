@@ -170,13 +170,6 @@ extension StudioViewModel {
                 await officialChaptersTask,
                 to: baseTranscript
             )
-            // Slides are not captured at ingest. Capturing them streams the
-            // video to grab full-resolution frames — minutes of work on a long
-            // lecture — and most videos are never opened for their slides. It is
-            // now opt-in per video: the reader's "Show slides" button calls
-            // `extractSlideFrames`, which also unlocks the per-video "Extract
-            // papers" scan. See StudioViewModel+SlideCitations.
-            //
             // Re-resolve by id: the interim-ready save and the format await above
             // may have let a concurrent refresh reorder `articles`, leaving `idx2`
             // stale.
@@ -191,6 +184,12 @@ extension StudioViewModel {
                 logger.error("saveSource failed: \(error.localizedDescription, privacy: .public)")
             }
             queueSourceEmbeddingRefreshIfReady(articleId)
+            // A talk's slides follow its transcript, one video at a time in the
+            // background. A video nobody is reading (hidden, or a Liked video whose
+            // formatting the learner has not agreed to) waits until it is opened.
+            if allowsFormatting {
+                captureSlidesAutomatically(for: articleId)
+            }
         } catch {
             guard let idx2 = articles.firstIndex(where: { $0.id == articleId }) else { return }
             articles[idx2].state = .error
@@ -569,7 +568,7 @@ extension StudioViewModel {
         let officialChapters = await Self.fetchOfficialChapters(for: urlString)
         guard !officialChapters.isEmpty else { return }
 
-        // Keep the opt-in slide section untouched; only the transcript's own
+        // Keep the slide section untouched; only the transcript's own
         // headings are rewritten.
         let parts = Self.splitYouTubeSlideSection(from: content)
         let updatedTranscript = YouTubeChapterMarkup.applyingOfficialChapters(officialChapters, to: parts.transcript)

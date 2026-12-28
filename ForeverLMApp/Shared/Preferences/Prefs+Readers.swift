@@ -46,6 +46,9 @@ extension Prefs {
         static let browserSession = DeviceKey<Any?>("browser.session.v1", coding: .any, reason: "which tabs are open in this Mac's browser window")
         /// Caches and sync cursors — refetched or rebuilt, and meaningless elsewhere.
         static let recentSourceIDs = DeviceKey<[String]?>("reader.recentSourceIDs", reason: "cache; deliberately out of the sync pipeline")
+        /// Videos looked at for slides that turned out to have none, such as an
+        /// interview, newest last (`StudioViewModel.captureSlidesAutomatically(for:)`).
+        static let videosWithoutSlides = DeviceKey<[String]?>("reader.videosWithoutSlides", reason: "cache: which videos this Mac already looked at for slides")
         static let retiredEnrichedChapterTitles = DeviceKey<Any?>.unread("enrichedChapterTitles", reason: "cache keyed by local PDF path")
         /// Synced until 2026-09-28: the Quiz me switch on a video's transcript
         /// bar. The checkpoint quiz it turned on is gone (a course quiz is taken
@@ -70,6 +73,7 @@ extension Prefs {
             browserProfiles.erased,
             browserSession.erased,
             recentSourceIDs.erased,
+            videosWithoutSlides.erased,
             retiredEnrichedChapterTitles.erased,
             retiredVideoQuizCheckpoints.erased,
             browserLinkedPageProfiles.erased,

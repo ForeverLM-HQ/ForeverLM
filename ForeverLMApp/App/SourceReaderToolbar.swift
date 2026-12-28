@@ -1187,11 +1187,13 @@ final class ReaderMenuCommands {
     }
 }
 
-/// A YouTube video's commands (`YouTubeVideoReaderView`): capture the slides,
-/// read them for the papers they cite, the papers found, and where the
+/// A YouTube video's commands (`YouTubeVideoReaderView`): browse or capture
+/// the slides, read them for the papers they cite, the papers found, and where the
 /// transcript sits beside the player.
 struct ReaderVideoCommands {
     let sourceID: String
+    /// Browse Slides, once the slides are up: the deck over the reader.
+    var browseSlides: (() -> Void)?
     /// Show Slides, while the slides are not up and no capture came back empty.
     var showSlides: (() -> Void)?
     /// Extract Papers, offered from the start: it captures the slides first
@@ -1236,6 +1238,12 @@ struct ReaderVideoMenu: View {
             if let commands {
                 if chatAboutVideo != nil {
                     Divider()
+                }
+                if let browseSlides = commands.browseSlides {
+                    Button(action: browseSlides) {
+                        Label("Browse Slides", systemImage: "rectangle.stack")
+                    }
+                    .help("Page through this talk's slides, with what was said over each")
                 }
                 if let showPapers = commands.showPapers {
                     Button(action: showPapers) {

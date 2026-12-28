@@ -181,6 +181,8 @@ struct MeetingRecordingReaderView: View {
     @State private var isExtractingSlides = false
     @State private var isReadingSlides = false
     @State private var slideExtractionAttempted = false
+    /// The captured slides while their deck covers the reader.
+    @State private var slideDeck: YouTubeSlideContent?
     @State private var scanningSlideID: Int?
 
     /// The moment a chat citation asked this recording to open at, while it
@@ -295,6 +297,23 @@ struct MeetingRecordingReaderView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
+        .overlay {
+            if let slideDeck {
+                SlideDeckBrowser(
+                    article: article,
+                    slides: slideDeck.displaySlides,
+                    transcript: TranscriptReaderView.normalizedMeetingTranscript(slideDeck.transcriptContent),
+                    startSeconds: playhead.time,
+                    playFrom: media.supportsTimeSync
+                        ? { seconds in
+                            seekRequest = YouTubeSeekRequest(seconds: seconds)
+                            playhead.time = seconds
+                        }
+                        : nil,
+                    close: { self.slideDeck = nil }
+                )
+            }
+        }
         .task(id: article.id) {
             citedPapers = await vm.loadCitedPapers(forSourceID: article.id)
         }
@@ -336,6 +355,7 @@ struct MeetingRecordingReaderView: View {
             isExtractingSlides = false
             isReadingSlides = false
             slideExtractionAttempted = false
+            slideDeck = nil
             scanningSlideID = nil
         }
         // A ticker rather than an `onChange` here, for the same reason the
@@ -862,6 +882,16 @@ struct MeetingRecordingReaderView: View {
     private var slidesButton: some View {
         if hasExtractedSlides {
             Button {
+                browseSlides()
+            } label: {
+                Label("Browse Slides", systemImage: "rectangle.stack")
+                    .font(.caption)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .help("Page through the slides shared in this meeting, with what was said over each")
+
+            Button {
                 Task {
                     isReadingSlides = true
                     await vm.extractPapersFromSlides(for: article.id)
@@ -904,6 +934,24 @@ struct MeetingRecordingReaderView: View {
             .controlSize(.small)
             .disabled(isExtractingSlides)
             .help("Capture the slides shared in this recording and show them alongside the transcript")
+        }
+    }
+
+    /// Opens the deck at the slide the recording stands on, and holds the
+    /// recording there.
+    private func browseSlides() {
+        let content = article.content ?? ""
+        let sourceID = article.id
+        if media.supportsTimeSync {
+            let time = playhead.time ?? storedWatchProgress?.resumeSeconds ?? 0
+            seekRequest = YouTubeSeekRequest(seconds: time, plays: false)
+        }
+        Task {
+            let parsed = await Task.detached(priority: .userInitiated) {
+                YouTubeSlideContentParser.parse(content)
+            }.value
+            guard sourceID == article.id, !parsed.displaySlides.isEmpty else { return }
+            slideDeck = parsed
         }
     }
 
@@ -1117,6 +1165,8 @@ struct MeetingRecordingPlayerView: NSViewRepresentable {
         private var timeObserver: Any?
         private var loadTask: Task<Void, Never>?
         private var lastSeekRequestID: UUID?
+        /// The slide deck paused the recording: the next moment asked for plays.
+        private var isHeld = false
         private var lastPublishedTime: Double?
         private var didApplyInitialResume = false
 
@@ -1172,6 +1222,13 @@ struct MeetingRecordingPlayerView: NSViewRepresentable {
             // point that lands once the asset loads must not pull it back.
             didApplyInitialResume = true
             seek(to: request.seconds)
+            if !request.plays {
+                player?.pause()
+                isHeld = true
+            } else if isHeld {
+                player?.play()
+                isHeld = false
+            }
         }
 
         func teardown() {

@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import Foundation
 import OSLog
+import Vision
 
 /// Why a slide extraction stopped.
 ///
@@ -16,6 +17,8 @@ enum SlideExtractionError: LocalizedError, Equatable {
     case unreadableRecording
     case recordingHasNoVideo
     case noVideoStream
+    /// Slides were only wanted from a talk that has them, and this is not one.
+    case videoShowsNoSlides
     case momentOutOfRange(seconds: Double, durationSeconds: Double)
     case momentUnreachable(seconds: Double)
 
@@ -35,6 +38,8 @@ enum SlideExtractionError: LocalizedError, Equatable {
             return "This recording is audio only, so it has no slides to show."
         case .noVideoStream:
             return "YouTube offered no video stream a frame could be read from."
+        case .videoShowsNoSlides:
+            return "This video does not show slides."
         case .momentOutOfRange(let seconds, let duration):
             return "\(SlideFrameExtraction.displayTime(seconds)) is past the end of the video, which runs \(SlideFrameExtraction.displayTime(duration))."
         case .momentUnreachable(let seconds):
@@ -334,6 +339,43 @@ enum SlideFrameExtraction {
             }
         }
         return PerceptualHash(words: words)
+    }
+
+    // MARK: - Is it a slide deck
+
+    /// Frames read for text to tell a talk with slides from an interview.
+    static let deckSampleCount = 9
+
+    /// `count` items spread evenly over `items`, each from the middle of its share.
+    static func evenSample<Item>(_ items: [Item], count: Int) -> [Item] {
+        guard items.count > count, count > 0 else { return items }
+        return (0..<count).map { items[(2 * $0 + 1) * items.count / (2 * count)] }
+    }
+
+    /// Whether the lines of text read off a frame look like a slide's. A name
+    /// under a speaker, a channel's logo or a subtitle is one to three short lines.
+    static func looksLikeSlide(textLines: [String]) -> Bool {
+        let lines = textLines.filter { $0.filter(\.isLetter).count >= 2 }
+        return lines.count >= 4 && lines.reduce(0) { $0 + $1.count } >= 40
+    }
+
+    /// Whether a video whose sampled frames read as `frames` is a talk with
+    /// slides: at least a third of them are slides. The rest may be the speaker,
+    /// or slides that are one picture.
+    static func looksLikeDeck(frames: [[String]]) -> Bool {
+        guard !frames.isEmpty else { return false }
+        return 3 * frames.filter(looksLikeSlide).count >= frames.count
+    }
+
+    /// The lines of text on a frame, read on this Mac.
+    static func textLines(in image: CGImage) -> [String] {
+        let request = PDFTextExtractor.textRecognitionRequest()
+        do {
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        } catch {
+            return []
+        }
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
     }
 
     // MARK: - Frame capture

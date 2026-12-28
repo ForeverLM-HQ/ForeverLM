@@ -6,14 +6,83 @@ private let slideCitationLogger = Logger(subsystem: "com.foreverlm", category: "
 /// Slides and the papers they cite, for any video the app can read frames from — a
 /// YouTube lecture, or a meeting recording in Google Drive or a local folder.
 ///
-/// Both steps are opt-in per video and never run at ingest: `extractSlideFrames`
-/// (the reader's "Show slides" button) captures the deck's frames, and the paper
-/// scan below reads them for citations only when the learner asks. Capture streams
-/// or decodes the whole video and the scan spends a vision call per slide, so
-/// neither is worth paying for on a video no one opens.
+/// A YouTube talk's slides are taken on their own after its transcript arrives
+/// (`captureSlidesAutomatically(for:)`); a video that shows no slides is left
+/// alone, and "Show Slides" (`extractSlideFrames`) takes its frames anyway. A
+/// meeting's are taken only when asked, since that can download its recording.
+/// The paper scan spends a vision call per slide, so it always waits for a click.
 extension StudioViewModel {
 
-    // MARK: - Extract slides (Step 1, opt-in, no AI)
+    // MARK: - Slides on their own
+
+    /// How many videos without slides are remembered, so each is looked at once.
+    private static let rememberedVideosWithoutSlides = 5_000
+
+    /// Takes a YouTube talk's slides in the background, if it has any and they
+    /// have not been taken. Costs no AI: a few frames are read for text on this
+    /// Mac first, and an interview or a film stops there.
+    ///
+    /// `opened` marks the video on screen now, which goes before the waiting ones.
+    func captureSlidesAutomatically(for sourceID: String, opened: Bool = false) {
+        guard let article = articles.first(where: { $0.id == sourceID }),
+              YouTubeTranscriptService.isYouTubeURL(article.url),
+              !Self.videosWithoutSlides.contains(sourceID) else { return }
+        if let content = article.content, SlideFrameExtraction.containsSlideSection(content) { return }
+        automaticSlideCapture.add(sourceID, first: opened) { [weak self] id in
+            await self?.captureSlidesIfTalk(id)
+        }
+    }
+
+    static var videosWithoutSlides: [String] {
+        Preferences.value(Prefs.Readers.videosWithoutSlides) ?? []
+    }
+
+    private func captureSlidesIfTalk(_ sourceID: String) async {
+        // A transcript still being written would replace the slides; its own end
+        // queues this video again.
+        guard !youtubeTranscriptFetchInFlight.contains(sourceID),
+              let article = articles.first(where: { $0.id == sourceID }),
+              let content = await storage.loadSourceContent(sourceID)?
+                  .trimmingCharacters(in: .whitespacesAndNewlines), !content.isEmpty,
+              !SlideFrameExtraction.containsSlideSection(content) else { return }
+        do {
+            let frames = try await YouTubeSlideExtractionService.shared.extractSlides(
+                from: article.url,
+                sourceID: sourceID,
+                videoTitle: article.title,
+                onlyIfTalkHasSlides: true
+            )
+            await saveSlides(SlideFrameExtraction.formatSlideMarkdown(frames), for: sourceID, over: content)
+        } catch SlideExtractionError.videoShowsNoSlides {
+            let known = Self.videosWithoutSlides.filter { $0 != sourceID } + [sourceID]
+            Preferences.set(Array(known.suffix(Self.rememberedVideosWithoutSlides)), for: Prefs.Readers.videosWithoutSlides)
+        } catch {
+            // Nobody asked, so nobody is told; opening the video tries again.
+            slideCitationLogger.info("Slides of \(sourceID, privacy: .public) not taken: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    /// Adds a slide block to the source's text as it stands now, which can have
+    /// changed while the video was read (its chapters, a rename), and returns
+    /// that text. Text that gained a slide block meanwhile is left as it is.
+    @discardableResult
+    func saveSlides(_ slideBlock: String, for sourceID: String, over content: String) async -> String {
+        let current = await storage.loadSourceContent(sourceID)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? content
+        guard !SlideFrameExtraction.containsSlideSection(current) else { return current }
+        let merged = current + "\n\n" + slideBlock
+        guard let index = articles.firstIndex(where: { $0.id == sourceID }) else { return merged }
+        articles[index].content = merged
+        articles[index].wordCount = merged.split(separator: " ").count
+        do {
+            try await storage.saveSource(articles[index])
+        } catch {
+            logger.error("saveSource failed: \(error.localizedDescription, privacy: .public)")
+        }
+        return merged
+    }
+
+    // MARK: - Extract slides (Step 1, no AI)
 
     /// Whether this source is one the app can read video frames from at all.
     ///
@@ -26,13 +95,11 @@ extension StudioViewModel {
         YouTubeTranscriptService.isYouTubeURL(article.url) || article.sourceType == .meeting
     }
 
-    /// "Show individual slides" — opt-in, on-demand extraction of a video's slide
-    /// frames so the reader can render them inline against the transcript. No AI
-    /// and no paper scan; reading the slides for cited papers is a separate,
-    /// explicit step (`extractPapersFromSlides`). Idempotent — a video that
-    /// already has its slides just returns. Capture reads the whole video for
-    /// full-resolution frames, so this runs only when the learner asks, never at
-    /// ingest.
+    /// "Show Slides" — on-demand extraction of a video's slide frames so the
+    /// reader can render them inline against the transcript. No AI and no paper
+    /// scan; reading the slides for cited papers is a separate, explicit step
+    /// (`extractPapersFromSlides`). Idempotent — a video that already has its
+    /// slides just returns.
     ///
     /// Returns true when the video's slides are available afterwards (freshly
     /// extracted or already present), false when there was nothing to show (not a
@@ -70,7 +137,7 @@ extension StudioViewModel {
     /// on a failure or an empty result (a toast already explains). The caller is
     /// responsible for the "already extracted" fast path — this always extracts.
     ///
-    /// Shared by the opt-in "Show slides" button and the paper scan's catch-up
+    /// Shared by the "Show Slides" button and the paper scan's catch-up
     /// path (a video whose slides were never captured), so choosing the extractor
     /// and handling its failures lives in one place.
     private func extractingSlideContent(
@@ -111,16 +178,9 @@ extension StudioViewModel {
             showToast("No slides could be extracted from \(article.title).")
             return nil
         }
-        if let index = articles.firstIndex(where: { $0.id == sourceID }) {
-            articles[index].content = extraction.content
-            articles[index].wordCount = extraction.content.split(separator: " ").count
-            do {
-                try await storage.saveSource(articles[index])
-            } catch {
-                logger.error("saveSource failed: \(error.localizedDescription, privacy: .public)")
-            }
-        }
-        return (extraction.content, extraction.slideCount)
+        guard let slideBlock = Self.splitYouTubeSlideSection(from: extraction.content).slideSection else { return nil }
+        let saved = await saveSlides(slideBlock, for: sourceID, over: content)
+        return (saved, extraction.slideCount)
     }
 
     // MARK: - Extract papers from slides (Step 2, opt-in, vision model)

@@ -1174,11 +1174,23 @@ need to follow up on.
 
 To search a transcript, press ⌘F or choose **Find in Reader** from the Reader's
 **⋯**; Escape closes the search. A video's own commands are under **⋯ ›
-Video**: **Show Slides**, **Extract Papers** and **Papers**, where the
+Video**: **Browse Slides**, **Extract Papers** and **Papers**, where the
 transcript sits (**Move Transcript Below Video** or **Beside Video**), **Hide
 Transcript** and **Theater View**. A podcast's are under **⋯ › Speakers**:
 **Update Speakers with AI** and **Edit Speakers Manually…**. In a notebook,
 ‹ in the Reader takes you back to the Page or chat it opened from.
+
+A talk on YouTube comes with its slides. Once a video's transcript is in, or
+when you open the video, ForeverLM looks at a few of its frames on your Mac and,
+if they are slides, keeps every slide; an interview or a film is left alone.
+Click **52 slides** above the transcript, or choose **⋯ › Video › Browse
+Slides**, to page through them: one slide large, what was said over it below,
+and all of them in a strip at the bottom. The arrow keys and Space go from slide
+to slide, **Play from 12:03** closes the slides and plays the talk from there,
+and Escape closes them. Right-click a slide beside the transcript for **Browse
+Slides from Here**. For a video that was passed over, **⋯ › Video › Show Slides**
+takes its frames anyway. A meeting recording has **Show Slides**, then **Browse
+Slides**, in the bar above its transcript.
 
 The Reader's title drags its source into a chat, so its words do not select;
 right-click the title for **Copy Title**.
