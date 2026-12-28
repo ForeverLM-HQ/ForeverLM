@@ -1182,6 +1182,9 @@ class StudioViewModel {
     /// "no docs" rather than "not loaded yet" and views can hold their empty
     /// states until they'd be telling the truth.
     var hasLoadedArtifactsOnce = false
+    /// Whether the last artifacts read failed: `artifacts` then says nothing
+    /// about what the library holds.
+    var artifactsReadFailed = false
     /// Every page this account has published on foreverlm.com, by doc id.
     /// Server state, refreshed by `refreshPublishedDocStatuses` when a Docs or
     /// Sites canvas appears and updated in place by a publish or unpublish, so
