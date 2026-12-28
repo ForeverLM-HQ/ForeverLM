@@ -2020,6 +2020,7 @@ struct KnowledgeMapMCPParityTests {
             #expect(refusal { try Store.createCanvasRegion(["under": refs[0], "item_ids": [refs[1]], "name": "More"], map: map, notebook: none) }?.contains("no name or color") == true)
             #expect(refusal { try Store.updateCanvasRegion(["region": "old", "color": "#D4537E"], map: map, notebook: none) }?.contains("no name, color") == true)
             #expect(refusal { try Store.createCanvasRegion(["under": refs[2], "item_ids": [refs[0]]], map: map, notebook: none) }?.contains("cannot go under it") == true)
+            apart()
             let made = try Store.createCanvasRegion(["under": refs[0], "item_ids": [refs[1]]], map: map, notebook: none)
             let region = made["region"] as? [String: Any]
             #expect(region?["under"] as? String == refs[0] && region?["name"] == nil && region?["color"] == nil)
