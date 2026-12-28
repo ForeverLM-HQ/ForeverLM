@@ -362,55 +362,131 @@ extension SiteRecallFigures {
     }
 
     /// For each of `pages`, a digest of the files it is drawn from: the page,
-    /// every style sheet, script and data file of the site, and each picture
-    /// or other file the page or one of those names. A file nothing names
-    /// (its address may be put together by a script) counts for every page,
-    /// and other pages count only for one that frames them. So a slide whose
-    /// picture was replaced has a new digest, and the deck's other slides
-    /// keep theirs. Reads the files; call it off the main actor.
+    /// each style sheet, script, data file and picture it names, and what
+    /// those name in turn; a page it frames counts with its own files. A file
+    /// no page leads to (its address may be put together by a script) counts
+    /// for every page. So a slide whose picture or script was changed has a
+    /// new digest, and the deck's other slides keep theirs. The files are read
+    /// once for a save, however many pages ask (`SiteContentStampCache`); call
+    /// it off the main actor.
     static func contentStamps(inSite siteDirectory: URL, pages: [String]) -> [String: String] {
-        guard let walker = FileManager.default.enumerator(atPath: siteDirectory.path) else { return [:] }
-        var files: [(path: String, data: Data)] = []
+        let stamps = SiteContentStampCache.shared.stamps(ofSite: siteDirectory)
+        return stamps.filter { pages.contains($0.key) }
+    }
+
+    /// The site's own files as paths inside it, in path order, each with what
+    /// a save of it changes: its size, its date and its number on the disk.
+    fileprivate static func siteFiles(in siteDirectory: URL) -> [(path: String, state: String)] {
+        guard let walker = FileManager.default.enumerator(atPath: siteDirectory.path) else { return [] }
+        var files: [(path: String, state: String)] = []
         while let relative = walker.nextObject() as? String {
             if relative.hasPrefix(".") || relative == "foreverlm" || relative.hasPrefix("foreverlm/") {
                 walker.skipDescendants()
                 continue
             }
-            guard walker.fileAttributes?[.type] as? FileAttributeType == .typeRegular,
-                  let data = try? Data(contentsOf: siteDirectory.appendingPathComponent(relative), options: .mappedIfSafe) else { continue }
-            files.append((relative, data))
+            guard let attributes = walker.fileAttributes, attributes[.type] as? FileAttributeType == .typeRegular else { continue }
+            let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+            let saved = (attributes[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+            let number = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
+            files.append((relative, "\(size):\(saved):\(number)"))
         }
-        files.sort { $0.path < $1.path }
+        return files.sorted { $0.path < $1.path }
+    }
+
+    /// The stamps of every page of the site, from the files at `paths`.
+    fileprivate static func readContentStamps(inSite siteDirectory: URL, paths: [String]) -> [String: String] {
+        let files: [(path: String, data: Data)] = paths.compactMap { path in
+            (try? Data(contentsOf: siteDirectory.appendingPathComponent(path), options: .mappedIfSafe)).map { (path, $0) }
+        }
         func fileExtension(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
-        func text(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
         let codeExtensions: Set<String> = ["css", "js", "mjs", "json", "svg", "csv", "tsv", "txt", "xml"]
         let html = files.filter { ["html", "htm"].contains(fileExtension($0.path)) }
         let code = files.filter { codeExtensions.contains(fileExtension($0.path)) }
-        let htmlTexts = Dictionary(html.map { ($0.path, text($0.data)) }, uniquingKeysWith: { first, _ in first })
-        let codeText = code.map { text($0.data) }.joined(separator: "\n")
-        func names(_ text: String, _ path: String) -> Bool {
-            let name = (path as NSString).lastPathComponent
-            if text.contains(name) { return true }
-            guard let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed), encoded != name else { return false }
-            return text.contains(encoded)
-        }
         let digests = Dictionary(files.map { ($0.path, $0.data.sha256Hex) }, uniquingKeysWith: { first, _ in first })
-        let codePaths = Set(code.map(\.path))
-        let others = files.map(\.path).filter { !codePaths.contains($0) && htmlTexts[$0] == nil }
-        let everywhere = codePaths.union(others.filter { path in
-            names(codeText, path) || !htmlTexts.values.contains { names($0, path) }
-        })
-        var stamps: [String: String] = [:]
-        for page in Set(pages) {
-            guard let pageText = htmlTexts[page] else { continue }
-            var used = everywhere.union(others.filter { names(pageText, $0) })
-            used.insert(page)
-            if ["<iframe", "<object", "<embed"].contains(where: { pageText.contains($0) }) {
-                used.formUnion(htmlTexts.keys.filter { names(pageText, $0) })
-            }
-            stamps[page] = String(used.sorted().map { "\($0):\(digests[$0] ?? "")" }.joined(separator: "\n").sha256Hex.prefix(16))
+        let htmlPaths = html.map(\.path)
+        let pageSet = Set(htmlPaths)
+        let parts = files.map(\.path).filter { !pageSet.contains($0) }
+        let writtenAs = Dictionary(files.map { ($0.path, spellings(ofFileNamed: ($0.path as NSString).lastPathComponent)) }, uniquingKeysWith: { first, _ in first })
+        func named(in text: Data, among paths: [String]) -> [String] {
+            paths.filter { path in (writtenAs[path] ?? []).contains { text.holds($0) } }
         }
+        // What each page and each style sheet, script or data file names.
+        let frames = ["<iframe", "<object", "<embed"].map { Data($0.utf8) }
+        var names: [String: [String]] = [:]
+        for file in code { names[file.path] = named(in: file.data, among: parts) }
+        for page in html {
+            names[page.path] = named(in: page.data, among: parts)
+                + (frames.contains { page.data.holds($0) } ? named(in: page.data, among: htmlPaths) : [])
+        }
+        func reached(from page: String) -> Set<String> {
+            var reached: Set<String> = [page], next = [page]
+            while let file = next.popLast() {
+                for name in names[file] ?? [] where reached.insert(name).inserted { next.append(name) }
+            }
+            return reached
+        }
+        let usedByPage = Dictionary(htmlPaths.map { ($0, reached(from: $0)) }, uniquingKeysWith: { first, _ in first })
+        let everywhere = Set(parts).subtracting(usedByPage.values.joined())
+        return usedByPage.mapValues { used in
+            String(used.union(everywhere).sorted().map { "\($0):\(digests[$0] ?? "")" }.joined(separator: "\n").sha256Hex.prefix(16))
+        }
+    }
+
+    /// How a page may write a file's name, as bytes: as it is, with its accents
+    /// composed or apart, and each of those percent-encoded.
+    private static func spellings(ofFileNamed name: String) -> [Data] {
+        var spellings: [Data] = []
+        for form in [name, name.precomposedStringWithCanonicalMapping, name.decomposedStringWithCanonicalMapping] {
+            for spelling in [form, form.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? form] {
+                let bytes = Data(spelling.utf8)
+                if !spellings.contains(bytes) { spellings.append(bytes) }
+            }
+        }
+        return spellings
+    }
+}
+
+/// Each site's page stamps, read again only when one of its files was saved.
+/// The Canvas asks after every photograph whether its page was saved
+/// meanwhile, and each answer read and searched the whole site: a save of a
+/// deck of 74 pages kept three cores busy for five minutes (measured
+/// 2026-12-28).
+private final class SiteContentStampCache: @unchecked Sendable {
+    static let shared = SiteContentStampCache()
+
+    /// Held while a site is read, so pages asking together share one read.
+    private let lock = AppLock()
+    private var sites: [String: (state: [String], stamps: [String: String])] = [:]
+
+    func stamps(ofSite siteDirectory: URL) -> [String: String] {
+        lock.lock()
+        defer { lock.unlock() }
+        // Looked at before they are read: a save meanwhile shows next time.
+        let files = SiteRecallFigures.siteFiles(in: siteDirectory)
+        let state = files.map { "\($0.path)|\($0.state)" }
+        let key = siteDirectory.path
+        if let known = sites[key], known.state == state { return known.stamps }
+        guard !files.isEmpty else {
+            sites[key] = nil
+            return [:]
+        }
+        let stamps = SiteRecallFigures.readContentStamps(inSite: siteDirectory, paths: files.map(\.path))
+        sites[key] = (state, stamps)
         return stamps
+    }
+}
+
+private extension Data {
+    /// Whether `bytes` are in it, compared as they are: a string's own search
+    /// goes character by character, some hundred times slower on a page.
+    func holds(_ bytes: Data) -> Bool {
+        guard !bytes.isEmpty, count >= bytes.count else { return false }
+        return withUnsafeBytes { text in
+            bytes.withUnsafeBytes { wanted in
+                guard let start = text.baseAddress, let word = wanted.baseAddress else { return false }
+                return memmem(start, text.count, word, wanted.count) != nil
+            }
+        }
     }
 }
 

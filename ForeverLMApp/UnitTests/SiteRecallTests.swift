@@ -173,6 +173,19 @@ struct SiteRecallTests {
         #expect(try changed(by: "body{}", "style.css") == pages)
         // Nothing names it: a script may put its address together.
         #expect(try changed(by: "looser", "img/frame-1.png") == pages)
+        // A script counts for the page that names it, and so does what the script names.
+        try write("<img src=\"img/the man.webp\"><script src=\"who.js\"></script>", "who.html")
+        try write("import './shared.js'", "who.js")
+        try write("// 1", "shared.js")
+        last = SiteRecallFigures.contentStamps(inSite: folder, pages: pages)
+        #expect(try changed(by: "import './shared.js' // 2", "who.js") == ["who.html"])
+        #expect(try changed(by: "// two", "shared.js") == ["who.html"])
+        // A page that frames another is drawn from the other's files too.
+        try write("<iframe src=\"cell.html\"></iframe>", "index.html")
+        last = SiteRecallFigures.contentStamps(inSite: folder, pages: pages)
+        #expect(try changed(by: "a new cell", "img/cell.jpg") == ["index.html", "cell.html"])
+        // Every file saved again as it was: nothing changed.
+        #expect(try changed(by: "a new cell", "img/cell.jpg") == [])
         #expect(SiteRecallFigures.contentStamps(inSite: folder, pages: ["gone.html"]).isEmpty)
     }
 
