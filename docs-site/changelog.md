@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A source clicked on a slide opens beside the Canvas,** and the slide stays as it was. A source in your library opens in the Reader and any other link where Settings says links open. The slide used to turn white, or nothing happened.
 - **The Mac's update window says what is new before you install.** It lists the highlights of the new version and of any you skipped, above **Install Update**. The What's New sheet no longer repeats them after the update; it is still under **ForeverLM → What's New in ForeverLM…**.
 - **Canvas slides stay up to date as you edit them on the Mac.** Zooming out after you or an agent changes a slide no longer brings back the old preview.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
