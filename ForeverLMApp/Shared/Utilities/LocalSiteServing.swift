@@ -341,6 +341,11 @@ enum LocalSiteServing {
     /// as the Canvas was zoomed (product owner, 2026-12-27). Every picture is
     /// therefore drawn with its page (`decoding = 'sync'`), also one a script
     /// adds later.
+    ///
+    /// And it answers a click the Canvas passes on (`{foreverlmPress: {x, y}}`)
+    /// from the corner where a slide has its Sources: a button there named
+    /// Sources, or marked as opening a window, is pressed, and `{foreverlmLive: {pressed}}` says
+    /// whether there was one (`pressSlide`).
     static let canvasLiveScript = """
     (function () {
       if (window === window.top) return;
@@ -359,6 +364,16 @@ enum LocalSiteServing {
           });
         });
       }).observe(root, { childList: true, subtree: true });
+      window.addEventListener('message', function (event) {
+        var at = event.source === window.parent && event.data && event.data.foreverlmPress;
+        if (!at) return;
+        var el = document.elementFromPoint(at.x, at.y), inner;
+        while (el && el.shadowRoot && (inner = el.shadowRoot.elementFromPoint(at.x, at.y)) && inner !== el) el = inner;
+        var button = el && el.closest('button');
+        if (button && button.getAttribute('aria-haspopup') !== 'dialog' && !/^sources$/i.test(button.textContent.trim())) button = null;
+        if (button) button.click();
+        try { window.parent.postMessage({ foreverlmLive: { pressed: !!button } }, '*'); } catch (e) {}
+      });
       function whenLoaded() {
         var shown = Array.prototype.filter.call(document.images, function (img) { return img.currentSrc && img.getClientRects().length; });
         var decoded = Promise.all(shown.map(function (img) { return img.decode().catch(function () {}); }));
