@@ -122,6 +122,11 @@ extension StorageService {
         scheduleCloudKitSync(.soon)
     }
 
+    /// A card or its picture was written for a shared canvas (`StorageService+SharedCanvases`).
+    func scheduleSoonCloudKitSyncForSharedCanvases() {
+        scheduleCloudKitSync(.soon)
+    }
+
     /// "Sync now": a round of the generation-2 sync, which starts one that did not get going.
     func syncCloudKitNow() async {
         await MacSyncSession.current?.syncNow()

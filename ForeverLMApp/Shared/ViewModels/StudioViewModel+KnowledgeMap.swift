@@ -81,6 +81,8 @@ extension StudioViewModel {
             "\(knowledgeMap.figureShapesRevision)",
             // The launch's read of the library done: every card is known.
             "\(knowledgeMapLibraryIsRead)",
+            // What another member of a shared canvas brought or reworded.
+            "\(knowledgeMap.sharedCardsRevision)",
         ].joined(separator: "|")
     }
 
@@ -489,6 +491,7 @@ extension StudioViewModel {
             libraryIsRead: libraryIsRead
         )
         keepKnowledgeMapCards(of: knowledgeMap)
+        shareKnowledgeMapCards(of: knowledgeMap)
         knowledgeMap.linkNotebookRegions()
         knowledgeMap.takeUntickedOffFrames(notebookChatExclusions)
     }
@@ -634,6 +637,7 @@ extension StudioViewModel {
     /// shortcut card opens that canvas, a chat opens beside the Canvas, a
     /// picture is shown where the Space lists Images.
     func openKnowledgeMapItem(_ ref: String, in windowState: StudioWindowState) async {
+        if openForeignKnowledgeMapItem(ref, on: knowledgeMap(in: windowState)) { return }
         guard let item = KnowledgeMap.ItemRef(ref) else { return }
         switch item.kind {
         case .source:
@@ -680,10 +684,12 @@ extension StudioViewModel {
         // The canvas they were deleted on: the key window may change while
         // an Idea is archived.
         let knowledgeMap = knowledgeMap
+        guard !knowledgeMap.isReadOnly else { return }
         let items = refs.compactMap(KnowledgeMap.ItemRef.init)
         let ideaIDs = items.filter { $0.kind == .idea }.map(\.id)
         let others = items.filter { $0.kind != .idea }.map(\.description)
-        knowledgeMap.unplace(others)
+        // On a shared canvas an Idea leaves the plane for everyone; only its holder has it to archive.
+        knowledgeMap.unplace(knowledgeMap.shared == nil ? others : items.map(\.description))
         for id in ideaIDs {
             guard let idea = ideas.first(where: { $0.id == id }), idea.status == .open else { continue }
             await setIdeaStatus(ideaID: id, status: .archived)

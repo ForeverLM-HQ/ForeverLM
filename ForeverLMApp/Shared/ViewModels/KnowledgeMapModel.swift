@@ -249,6 +249,30 @@ final class KnowledgeMapModel {
     var asking: CanvasAskTool?
     @ObservationIgnored let askState = KnowledgeMapAskState()
 
+    // MARK: Shared with other people (KnowledgeMapModel+Shared.swift)
+
+    /// How this canvas is shared; nil for a canvas nobody else sees.
+    @ObservationIgnored var shared: SharedCanvasState?
+    /// The live room of the shared canvas, which the page joins while it is open.
+    @ObservationIgnored var sharedRoom: SharedCanvasRoom?
+    /// What the canvas's cards say, by ref, as the members wrote them.
+    @ObservationIgnored var sharedCards: [String: SharedCanvasCard] = [:]
+    /// The pictures of the cards other people brought, by ref, and the ones this Mac gave (their
+    /// version only): `SharedCanvasPictures`.
+    @ObservationIgnored var sharedPictures = SharedCanvasPictures()
+    /// What this Mac last said about its own cards (`cardsToShare`).
+    @ObservationIgnored var statedCards: [String: SharedCanvasCard] = [:]
+    /// Cards written here that the open room has not been sent yet.
+    @ObservationIgnored var cardsForRoom: [SharedCanvasCard] = []
+    /// The cards drawn from what another member wrote: this library does not hold them.
+    @ObservationIgnored private(set) var foreignRefs: Set<String> = []
+    /// The people who have the canvas open now, but for this one.
+    var people: [SharedCanvasPerson] = []
+    /// Bumped when the room or the pictures above change, so the canvas passes them on once.
+    var sharedRevision = 0
+    /// Bumped when what the cards say changes, so they are built again.
+    var sharedCardsRevision = 0
+
     // MARK: The popup
 
     /// The card ⌘-click floats over the plane, one at a time
@@ -506,10 +530,13 @@ final class KnowledgeMapModel {
     }
 
     func reloadLayout() {
-        let stored = KnowledgeMapRows.layout(mapID: mapID)
+        var stored = KnowledgeMapRows.layout(mapID: mapID)
+        // What the room brought to someone who may only look is not in the row yet.
+        if isReadOnly { stored = stored.merged(with: layout) }
         guard stored != layout else { return }
         layout = stored
         layoutRevision &+= 1
+        buildSharedCardsIfPlaced()
         tidySlideBoxes()
     }
 
@@ -523,6 +550,11 @@ final class KnowledgeMapModel {
     /// own writes never add it, and a card already placed keeps its face.
     /// `pagesForPapers` is false for a write that asked for the usual card.
     func updateLayout(undoable: Bool = true, sealed: Bool = false, pagesForPapers: Bool = true, _ change: (inout KnowledgeMapLayout, Double) -> Void) {
+        // Shared to look at only: the page is told the canvas again, so what was dragged goes back.
+        guard !isReadOnly else {
+            layoutRevision &+= 1
+            return
+        }
         let now = Date()
         let stamp = now.timeIntervalSince1970
         var before = KnowledgeMapLayout()
@@ -531,10 +563,25 @@ final class KnowledgeMapModel {
             change(&row, stamp)
             if undoable, !sealed, pagesForPapers { showPapersAsPages(in: &row, placedSince: before) }
             tidySlideBoxes(in: &row, at: stamp)
+            row.dateAfter(before)
         }
         layoutRevision &+= 1
         if undoable { remember(KnowledgeMapEdit(before: before, after: layout, at: now, sealed: sealed)) }
         onLayoutWritten?(mapID, layout)
+    }
+
+    /// Takes in what another person wrote on the shared canvas, entry by entry. Never an Undo step:
+    /// Undo takes back this person's own edits.
+    func receive(_ incoming: KnowledgeMapLayout) {
+        let theirs = incoming.withoutOwnMarks
+        let merged = isReadOnly
+            ? layout.merged(with: theirs)
+            : KnowledgeMapRows.update(mapID: mapID) { row in row = row.merged(with: theirs) }
+        guard merged != layout else { return }
+        layout = merged
+        layoutRevision &+= 1
+        buildSharedCardsIfPlaced()
+        if !isReadOnly { onLayoutWritten?(mapID, merged) }
     }
 
     // MARK: Slides under a slide
@@ -550,6 +597,7 @@ final class KnowledgeMapModel {
     /// The same for a canvas just opened or synced, written only when it holds
     /// one to clean. The app's own write, never an Undo step.
     private func tidySlideBoxes() {
+        guard !isReadOnly else { return }
         var tidied = layout
         tidySlideBoxes(in: &tidied, at: 0)
         guard tidied != layout else { return }
@@ -736,6 +784,8 @@ final class KnowledgeMapModel {
     /// becomes that notebook's frame: the learner set the notebook down, or
     /// named the region after it. Two notebooks of one name link neither.
     func linkNotebookRegions() {
+        // A region's name on someone else's canvas names none of this library's notebooks.
+        guard !isSomeoneElses else { return }
         var byTitle: [String: [String]] = [:]
         for notebook in content.notebooks {
             byTitle[Self.titleKey(notebook.title), default: []].append(notebook.id)
@@ -768,7 +818,7 @@ final class KnowledgeMapModel {
     /// sets down in the frame afterwards stays where they put it. The app's
     /// own write, never an Undo step.
     func takeUntickedOffFrames(_ unticked: [String: Set<String>]) {
-        guard unticked != framesUnticked else { return }
+        guard unticked != framesUnticked, !isSomeoneElses else { return }
         framesUnticked = unticked
         var off: [String] = []
         for (id, region) in layout.regions {
@@ -902,6 +952,11 @@ final class KnowledgeMapModel {
     /// What kind of card `ref` is makes it: the height of its picture, its page
     /// or its page face, else the one size.
     func kindCardHeight(of ref: String, width: Double) -> Double {
+        // Another member's card is as tall as they wrote it; a figure's shape came with it.
+        if foreignRefs.contains(ref), !ref.hasPrefix("figure:"), let node = nodesByRef[ref] {
+            if layout.placements[ref]?.page != nil, node.pages ?? 0 > 0 { return KnowledgeMap.pageFaceHeight(aspect: node.aspect, width: width) }
+            return node.h ?? KnowledgeMap.cardHeight
+        }
         if ref.hasPrefix("page:") {
             return KnowledgeMap.pageHeight(aspect: pageAspects[ref].flatMap { $0 > 0 ? $0 : nil })
         }
@@ -1604,6 +1659,7 @@ final class KnowledgeMapModel {
             pageFaces: pageFaces,
             facesWhenPlaced: facesWhenPlaced(articles)
         )
+        fillSharedCards(into: &built)
         if !libraryIsRead {
             // What the library has not given yet stays as it was kept.
             built.partial = true
@@ -1619,6 +1675,22 @@ final class KnowledgeMapModel {
         content = built
         nodesByRef = Dictionary(built.nodes.map { ($0.ref, $0) }, uniquingKeysWith: { first, _ in first })
         contentRevision &+= 1
+    }
+
+    /// The placed cards this library does not hold, as the member who brought them wrote them.
+    private func fillSharedCards(into built: inout KnowledgeMapContent) {
+        foreignRefs = []
+        guard shared != nil, !sharedCards.isEmpty else { return }
+        let held = Set(built.nodes.map(\.ref))
+        for ref in layout.placements.keys.sorted() where !held.contains(ref) {
+            guard let card = sharedCards[ref], !isArchivedHere(card) else { continue }
+            foreignRefs.insert(ref)
+            built.nodes.append(card.node)
+            if let figure = card.figure { figureCards[ref] = figure }
+            if let aspect = card.aspect, aspect > 0 {
+                if card.node.kind == "picture" { pictureAspects[ref] = aspect } else { figureAspects[ref] = aspect }
+            }
+        }
     }
 
     /// What the Canvas Summaries model reads about a notebook, so a frame's

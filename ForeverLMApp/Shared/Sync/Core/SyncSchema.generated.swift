@@ -44,7 +44,7 @@ enum SyncSchema {
 
     /// Every enum's known raw values. Unknown values are kept and written back verbatim (§12.6).
     static let enums: [String: [String]] = [
-        "ZoneKind": ["personal", "team", "family", "notebook", "doc"],
+        "ZoneKind": ["personal", "team", "family", "notebook", "doc", "canvas"],
         "SeedState": ["pending", "seeding", "complete"],
         "DevicePlatform": ["mac", "ios", "ipados", "web", "mcp"],
         "DeviceRole": ["automationRunner", "maintenance", "seeder"],
@@ -449,7 +449,7 @@ enum SyncTypeSpecs {
             SyncFieldSpec("familyPlanCode", json: "string", policy: .lastWriter, spills: true),
             SyncFieldSpec("sealedMemberKeys", json: "base64", kind: .map, policy: .lastWriter),
             SyncFieldSpec("assignmentsNotebookID", json: "id", policy: .serverFirst, refs: [.notebook]),
-            SyncFieldSpec("primaryID", json: "id", policy: .serverFirst, requirement: .whenField("kind", in: ["notebook", "doc"]), refs: [.notebook, .artifact]),
+            SyncFieldSpec("primaryID", json: "id", policy: .serverFirst, requirement: .whenField("kind", in: ["notebook", "doc", "canvas"]), refs: [.notebook, .artifact]),
             SyncFieldSpec("editedAt", json: "ms", policy: .maximum, requirement: .always),
         ]
     )

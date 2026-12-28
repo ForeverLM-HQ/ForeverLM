@@ -83,6 +83,7 @@ class StudioViewModel {
     @ObservationIgnored var sourceIndexingKickTask: Task<Void, Never>?
     @ObservationIgnored var cloudKitRemoteChangeTask: Task<Void, Never>?
     @ObservationIgnored var sharedDocsObservationTask: Task<Void, Never>?
+    @ObservationIgnored var sharedCanvasesRetry: Task<Void, Never>?
     @ObservationIgnored var iCloudFullObservationTask: Task<Void, Never>?
     @ObservationIgnored var cloudKitBackgroundSyncTask: Task<Void, Never>?
     @ObservationIgnored var cloudKitEventSyncTask: Task<Void, Never>?
@@ -1151,6 +1152,8 @@ class StudioViewModel {
     /// The Docs shared through a Doc space, by Doc id: the ones this account shares and the ones
     /// shared with it (`refreshSharedDocs`). A menu reads it; nothing here touches iCloud.
     var sharedDocs: [String: SharedDocState] = [:]
+    /// The canvases shared with other people, by the canvas's id here (`refreshSharedCanvases`).
+    var sharedCanvases: [String: SharedCanvasState] = [:]
     /// The roster of each team, keyed by team id, as last read from its share.
     var teamMembersByTeamID: [String: [TeamMemberRecord]] = [:]
     /// Task boards, keyed by Notebook id, loaded when a Notebook page opens.

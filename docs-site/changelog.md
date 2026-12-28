@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Share a canvas and edit it together.** **Share…** in a canvas's **⋯** menu invites people by email or with a link, to edit or only to look. Everyone sees the others' pointers and cards move as they happen, and iCloud brings the same to whoever was away. The cards show for everyone, pictures included, also when the paper, slide or Idea behind them is only in your library. **Stop Sharing** takes the canvas back. See [Share a canvas](/teams#share-a-canvas).
 - **Sources on a canvas slide opens on the first click.** The button in a slide's bottom right corner used to need three: one to choose the slide, one to wake it, one to press. A click anywhere else on a slide still only chooses it, and dragging works as before.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.

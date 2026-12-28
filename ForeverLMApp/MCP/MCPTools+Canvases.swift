@@ -144,6 +144,11 @@ extension MCPDataStore {
         if let space = studio.pageSpace(ofPage: canvas.id) {
             entry["space"] = ["space_id": space.id, "name": space.name]
         }
+        if let shared = studio.sharedCanvases[canvas.id] {
+            var state: [String: Any] = ["shared_by_learner": shared.isOwner, "can_edit": shared.canEdit]
+            if let owner = shared.ownerName { state["shared_by"] = owner }
+            entry["shared"] = state
+        }
         return entry
     }
 
@@ -229,6 +234,9 @@ extension MCPDataStore {
         let name = (arguments["name"] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         if let name, KnowledgeMapCanvases.cleanedName(name) == nil {
             throw MCPError.invalidInput("name has nothing in it.")
+        }
+        if name != nil, studio.sharedCanvases[id]?.canEdit == false {
+            throw MCPError.invalidInput("This canvas is shared with the learner to look at only; they cannot rename it.")
         }
         let spaceID = (arguments["space_id"] as? String).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
         if let spaceID, !spaceID.isEmpty {

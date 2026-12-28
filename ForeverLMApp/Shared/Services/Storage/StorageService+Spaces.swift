@@ -123,17 +123,21 @@ extension StorageService {
     /// space), or nil for a page of the learner's own library. The first member's Mac that opens a
     /// Page of the space with write access makes the space's key (`SpaceLiveKey.ensure`).
     func livePage(for artifactID: String) async -> ArtifactLivePage? {
-        // The name the account goes by everywhere (`account.displayName`), else this Mac's user's.
-        let chosen = Preferences.value(Prefs.Account.displayName).trimmingCharacters(in: .whitespacesAndNewlines)
-        let account = SyncCoordinator.current?.shares.accountName?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let name = [chosen, account ?? ""].first { !$0.isEmpty } ?? "Teammate"
         do {
-            return try SpaceLiveKey.livePage(artifactID: artifactID, name: name, store: try notebookFilesKnowledgeStore())
+            return try SpaceLiveKey.livePage(artifactID: artifactID, name: nameForTeammates, store: try notebookFilesKnowledgeStore())
         } catch {
             Logger(subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM", category: "Teams")
                 .error("A team page's live room could not be opened: \(error.localizedDescription, privacy: .public)")
             return nil
         }
+    }
+
+    /// The name other people see on this person's caret and pointer: the one the account goes by
+    /// everywhere (`account.displayName`), else this Mac's user's.
+    var nameForTeammates: String {
+        let chosen = Preferences.value(Prefs.Account.displayName).trimmingCharacters(in: .whitespacesAndNewlines)
+        let account = SyncCoordinator.current?.shares.accountName?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return [chosen, account ?? ""].first { !$0.isEmpty } ?? "Teammate"
     }
 
     // MARK: A Doc shared through its Doc space (§9.1 `doc`, D5)

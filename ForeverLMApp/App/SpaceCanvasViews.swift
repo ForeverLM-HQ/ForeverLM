@@ -29,19 +29,30 @@ struct SpaceCanvasMenuItems: View {
             OtherWindowMenuItem(.canvas(canvas.id))
             Divider()
             Button("Rename…", systemImage: "pencil", action: onRename)
+                .disabled(vm.sharedCanvases[canvas.id]?.canEdit == false)
             let pinned = vm.isPagePinned(canvas.id)
             Button(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin") {
                 vm.setPagePinned(canvas.id, pinned: !pinned)
             }
             PageSpaceMenu(itemIDs: [canvas.id])
+            Divider()
+            if vm.sharedCanvases[canvas.id]?.isOwner != false {
+                Button("Share…", systemImage: "person.crop.circle.badge.plus") { vm.presentCanvasSharing(canvas.id) }
+                    .accessibilityIdentifier("knowledgeMap.share")
+            }
+            if vm.sharedCanvases[canvas.id]?.isOwner == true {
+                Button("Stop Sharing", systemImage: "person.crop.circle.badge.xmark") {
+                    Task { await vm.stopSharingCanvas(canvas.id) }
+                }
+            }
             // What needs the canvas drawn, or the cards' words: the open one.
             if vm.knowledgeMap(in: windowState).mapID == canvas.id {
                 Divider()
                 canvasExportItems
             }
             Divider()
-            Button("Move to Trash", systemImage: "trash", role: .destructive) {
-                vm.moveCanvasesToTrash([canvas.id])
+            Button(vm.trashTitle(forCanvas: canvas.id), systemImage: "trash", role: .destructive) {
+                vm.trashCanvas(canvas.id)
             }
         }
     }

@@ -1262,6 +1262,9 @@ extension MCPDataStore {
         guard studio.knowledgeMap === map else {
             throw MCPError.invalidInput("Another canvas was opened while \(name) was reading the library; nothing was changed.")
         }
+        if map.isReadOnly, name != "set_canvas_display" {
+            throw MCPError.invalidInput("This canvas is shared with the learner to look at only; nothing was changed.")
+        }
         // One call is one step of Undo, however many writes it makes (a
         // spoken request's group, when one is open, holds it instead).
         let groupsEdits = name != "undo_canvas" && !map.isEditGroupOpen

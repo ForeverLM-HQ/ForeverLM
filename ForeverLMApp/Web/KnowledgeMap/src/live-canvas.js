@@ -2,7 +2,7 @@
 // members who have the canvas open see each other's cards, pointers and drags
 // at once. It is the room a live Page has (Web/ArtifactEditor/src/live-room.js):
 // the same relay, which passes sealed frames on and never reads them, the same
-// key (the space's live key stretched over an id, here `canvas:<canvasID>`) and
+// key (the space's live key stretched over an id, here `canvas:<spaceID>`) and
 // the same seal, written again below because this page is a classic script;
 // test/live-canvas.test.mjs opens the one's frames with the other.
 //

@@ -14,6 +14,7 @@ extension StudioViewModel {
         sharedDocsObservationTask = Task { [weak self] in
             for await _ in NotificationCenter.default.notifications(named: .cloudKitSyncStoreDidChange) {
                 await self?.refreshSharedDocs()
+                await self?.refreshSharedCanvases()
             }
         }
         cloudKitRemoteChangeTask = Task { [weak self] in
@@ -23,6 +24,10 @@ extension StudioViewModel {
                 let requiresFullRefresh = notification.userInfo?[CloudKitSyncNotificationInfo.requiresFullRefreshKey] as? Bool ?? false
                 // A Doc someone shared with this account arrives, or one is no longer shared.
                 await self?.refreshSharedDocs()
+                // The same for a canvas, and what the others wrote on its cards.
+                if affectedEntities.contains(.preference) || affectedEntities.isEmpty || requiresFullRefresh {
+                    await self?.refreshSharedCanvases()
+                }
                 if let removedTeamID = notification.userInfo?[CloudKitSyncNotificationInfo.removedTeamKey] as? String {
                     await self?.teamWasRemoved(removedTeamID)
                 }

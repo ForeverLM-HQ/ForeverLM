@@ -107,8 +107,9 @@ struct SettingRow: Equatable, Sendable {
 /// (`SpaceFollows`), whose row is `user_preferences`' `space.<spaceID>.follow.<collectionID>`, and
 /// `pageLive.key`, the space's live key for live team Pages (`SpaceLiveKey`), whose row is
 /// `space.<spaceID>.pageLiveKey`. Each one's `ck_identity` row names the space's zone and the Setting's
-/// id, so the feeder sends it into the space and an inbound one lands on the same row. A space's Setting
-/// of any other key stays in the replica.
+/// id, so the feeder sends it into the space and an inbound one lands on the same row. A shared canvas's
+/// `canvas.layout` is the canvas's own `map.layout.<canvasID>` row, merged entry by entry
+/// (`SharedCanvases`). A space's Setting of any other key stays in the replica.
 ///
 /// An inbound Setting writes `user_preferences` under the guard; `UserDefaults` takes it when the store
 /// is hydrated after the apply (`PreferenceStore.hydrateFromStore`, called by the engine's apply).
@@ -181,6 +182,9 @@ struct SettingProjection: RecordProjection {
             row.key = record.wireID
             return row
         }
+        if record.wireID == SharedCanvases.layoutWireKey {
+            return try SettingRow.load(record.localID, connection: connection).flatMap(SharedCanvases.outgoing)
+        }
         guard SyncedPreferenceKeys.isSetting(record.wireID) else { return nil }
         return try SettingRow.load(record.wireID, connection: connection)
     }
@@ -200,6 +204,8 @@ struct SettingProjection: RecordProjection {
         let key = envelope.fields["key"]?.stringValue ?? record.wireID
         guard SyncedPreferenceKeys.isSetting(key) else { return .projected }
         let value = envelope.fields["value"] ?? .null
+        // A canvas this account shares lives in its space; the copy `Library` kept is only merged in.
+        if try SharedCanvases.applyLibraryLayout(value, key: key, editedAt: envelope.fields["editedAt"], connection: connection) { return .projected }
         if value.isNull {
             try connection.execute("DELETE FROM user_preferences WHERE key = ?", [.text(key)])
             // `UserDefaults` still holds the old value, and hydrating from the rows cannot infer a removal
@@ -221,6 +227,10 @@ struct SettingProjection: RecordProjection {
     /// same record again.
     private func applySpaceSetting(_ envelope: SyncEnvelope, to record: ProjectionRecordRef, spaceID: String, connection: SQLiteConnection) throws -> ProjectionApplyOutcome {
         if record.wireID == SpaceLiveKey.wireKey { return try applySpaceLiveKey(envelope, to: record, spaceID: spaceID, connection: connection) }
+        if record.wireID == SharedCanvases.layoutWireKey {
+            try SharedCanvases.applyLayout(envelope, zoneKey: record.zoneKey, connection: connection)
+            return .projected
+        }
         guard let collectionID = SpaceFollowKey.collectionID(wireKey: record.wireID) else { return .projected }
         let key = SpaceFollowKey.localKey(spaceID: spaceID, collectionID: collectionID)
         let value = envelope.fields["value"] ?? .null
@@ -271,7 +281,8 @@ struct SettingProjection: RecordProjection {
             try connection.execute("DELETE FROM user_preferences WHERE key = ?", [.text(SpaceFollowKey.localKey(spaceID: spaceID, collectionID: collectionID))])
             return
         }
-        guard SyncedPreferenceKeys.isSetting(record.wireID) else { return }
+        guard SyncedPreferenceKeys.isSetting(record.wireID),
+              try SharedCanvases.zoneKey(ofLayoutKey: record.wireID, connection: connection) == nil else { return }
         try connection.execute("DELETE FROM user_preferences WHERE key = ?", [.text(record.wireID)])
     }
 }

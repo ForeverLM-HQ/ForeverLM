@@ -2,7 +2,7 @@
 // members who have the canvas open see each other's cards, pointers and drags
 // at once. It is the room a live Page has (Web/ArtifactEditor/src/live-room.js):
 // the same relay, which passes sealed frames on and never reads them, the same
-// key (the space's live key stretched over an id, here `canvas:<canvasID>`) and
+// key (the space's live key stretched over an id, here `canvas:<spaceID>`) and
 // the same seal, written again below because this page is a classic script;
 // test/live-canvas.test.mjs opens the one's frames with the other.
 //
@@ -32,7 +32,7 @@
     return Uint8Array.from(binary, (letter) => letter.charCodeAt(0))
   }
 
-  async function roomKeys(spaceKey, id, subtle) {
+  async function roomKeys(spaceKey, id, subtle = root.crypto.subtle) {
     const space = base64urlToBytes(spaceKey)
     if (space.length < 32) throw new Error('The space live key is too short.')
     const base = await subtle.importKey('raw', space, 'HKDF', false, ['deriveBits'])
@@ -44,7 +44,7 @@
     }
   }
 
-  async function seal(key, plaintext, subtle) {
+  async function seal(key, plaintext, subtle = root.crypto.subtle) {
     const iv = root.crypto.getRandomValues(new Uint8Array(12))
     const sealed = new Uint8Array(await subtle.encrypt({ name: 'AES-GCM', iv }, key, plaintext))
     const frame = new Uint8Array(iv.length + sealed.length)
@@ -54,7 +54,7 @@
   }
 
   // The frame's plaintext, or null when it was not sealed under this key.
-  async function open(key, frame, subtle) {
+  async function open(key, frame, subtle = root.crypto.subtle) {
     const bytes = new Uint8Array(frame)
     if (bytes.length < 13) return null
     try {

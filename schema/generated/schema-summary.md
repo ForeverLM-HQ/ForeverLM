@@ -77,7 +77,7 @@ Home: `current` (the library it is written in; `Library` in the personal library
 | `familyPlanCode` | string | scalar | L |  | Family spaces (was the Team payload, schema 137). |
 | `sealedMemberKeys` | base64 | map | L |  | Family member AI keys, each sealed to the member's device key. Keys: CloudKit user record name. |
 | `assignmentsNotebookID` | id → Notebook | scalar | S |  | Family: the fixed Assignments notebook. |
-| `primaryID` | id → Notebook \\| Artifact | scalar | S | kind ∈ {notebook, doc} | The notebook or Doc the space was made for. |
+| `primaryID` | id → Notebook \\| Artifact | scalar | S | kind ∈ {notebook, doc, canvas} | The notebook, Doc or canvas the space was made for. |
 | `editedAt` | ms | scalar | X | ✓ | Ms of the last content change. |
 
 ### Device
@@ -796,7 +796,7 @@ Unknown values are kept and written back verbatim.
 
 | Enum | Values | Used by |
 |---|---|---|
-| `ZoneKind` | personal, team, family, notebook, doc | ZoneRoot.kind |
+| `ZoneKind` | personal, team, family, notebook, doc, canvas | ZoneRoot.kind |
 | `SeedState` | pending, seeding, complete | ZoneRoot.seed.state |
 | `DevicePlatform` | mac, ios, ipados, web, mcp | Device.platform |
 | `DeviceRole` | automationRunner, maintenance, seeder | Device.roles |
@@ -1104,6 +1104,9 @@ Families (a pattern is literal text with `<name>` placeholders; `parts` restrict
 | `memory.reviewDepth.type.<sourceType>` | string | account | `set_review_depth` depth | How much of a memory review a kind of source gets by default (MemoryReviewDepth); sourceType is lowercased. One of quick, standard, deep. |
 | `notebook.thinkFirst.<notebookID>` | string | account | `update_notebook` think_first | One notebook's Think first level, the learner's own (account scope, so a teammate's choice never changes it), over thinkFirst.level; absent means the library's level applies. A Setting rather than a NotebookState field, like notebook.naming., so no store schema changes. One of off, summariesAndStudio, alsoChat. |
 | `follow.<collectionID>` | dict | space |  | A space's explicit refresh of a followed Collection: {autoImport, runnerDeviceID}, naming the one member's Mac that imports the feed (§3.5.5). The Mac writes it through SpaceFollows, not as a synced preference: the catalog's origin spec only says no preference key carries it. Defined by the spec; no synced preference key carries it yet. |
+| `canvas.layout` | string | space |  | The layout of the canvas a canvas space was made for (docs-site/teams.md, "Share a canvas"): the owner's map.layout.<canvasID> row, less its trash and notebook marks, which are each member's own. Each Mac merges it entry by entry with the copy it holds (KnowledgeMapLayout.merged) and sends the merge back when that holds more. Written through SharedCanvases, not as a synced preference. Defined by the spec; no synced preference key carries it yet. |
+| `canvas.card.<ref>` | string | space |  | What a card of the shared canvas says, as a JSON string {node, figure?, aspect?, url?, at, by} (SharedCanvasCard), so a member whose library does not hold the source, page or Idea still sees the card. Written by the Mac of a member who holds it; an Idea's words also by whoever edits them. Defined by the spec; no synced preference key carries it yet. |
+| `canvas.picture.<ref>` | string | space |  | The picture a card of the shared canvas shows, as a JSON string {data, version, by} (SharedCanvasPicture): data is a JPEG data URL of at most 300 KB. Defined by the spec; no synced preference key carries it yet. |
 | `pageLive.key` | string | space |  | The space's live key for live team Pages (docs/teams-design.md, "Live team Pages"): 32 random bytes, base64url. Every editor stretches it with HKDF over a Page's id into that Page's key, which seals what the members' editors send through the relay (live.foreverlm.com) and names the room by its SHA-256, so the relay learns neither. Made by the first member's Mac that opens a Page of the space with write access (SpaceLiveKey); the last writer wins. Written through SpaceLiveKey, not as a synced preference: origin spec only says no preference key carries it. Never set_app_setting. Defined by the spec; no synced preference key carries it yet. |
 
 Generation 2 moves these preferences into typed records (§10):

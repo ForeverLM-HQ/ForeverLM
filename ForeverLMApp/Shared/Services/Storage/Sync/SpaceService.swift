@@ -12,7 +12,7 @@ struct SpaceSummary: Equatable, Sendable {
 
     let zone: SpaceZone
     let spaceID: String
-    /// `team`, `family`, `notebook` or `doc`; nil while the root has not arrived.
+    /// `team`, `family`, `notebook`, `doc` or `canvas`; nil while the root has not arrived.
     let kind: String?
     let name: String
     let primaryID: String?
@@ -71,7 +71,7 @@ struct SpaceService {
     static let maximumOwnedSpaces = 250
     /// A space that went stays on this Mac, hidden, this long, for "Keep a personal copy" (§2.5, §9.6).
     static let goneKeepInterval: TimeInterval = 30 * MemoryTutorScheduler.secondsPerDay
-    static let kinds: Set<String> = ["team", "family", "notebook", "doc"]
+    static let kinds: Set<String> = ["team", "family", "notebook", "doc", SharedCanvases.spaceKind]
 
     /// `ck_engine_state` scopes of this Mac's own choices about a space.
     enum StateScope {
@@ -295,6 +295,8 @@ struct SpaceService {
     private func forget(_ zone: SpaceZone, teamID: String?) async throws {
         try await store.perform { state in
             try state.replica.apply { replica in
+                // A canvas this account shared stays here, its own again.
+                try SharedCanvases.forget(zoneKey: zone.zoneKey, connection: state.connection)
                 // The follows go first: they are found through the space's identities, which the purge removes.
                 try SpaceFollows.forget(zoneKey: zone.zoneKey, connection: state.connection)
                 if let teamID { try SpaceRows.purge(teamID: teamID, zoneKey: zone.zoneKey, connection: state.connection) }
@@ -315,6 +317,17 @@ struct SpaceService {
             return held
         }
         return try await create(kind: "doc", name: title, owner: owner, primaryID: artifactID)
+    }
+
+    /// The space a canvas is shared through: the one this account owns for it, else a new one, shared.
+    /// Filing the canvas in it is `SharedCanvases.file`'s.
+    func canvasSpace(forCanvas canvasID: String, title: String, owner: SyncPerson) async throws -> SpaceSummary {
+        if let held = try await list().first(where: {
+            $0.isOwned && $0.gone == nil && $0.kind == SharedCanvases.spaceKind && $0.primaryID == canvasID
+        }) {
+            return held
+        }
+        return try await create(kind: SharedCanvases.spaceKind, name: title, owner: owner, primaryID: canvasID)
     }
 
     // MARK: - Teams

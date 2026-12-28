@@ -143,7 +143,8 @@ struct KnowledgeMapPane: View {
                     proposalsRevision: map.proposalsRevision, // Proposals and faces (WP-B1)
                     facesRevision: map.facesRevision,
                     memorySync: map.memory.syncToken, // Memory (WP-B2)
-                    windowID: windowState.id
+                    windowID: windowState.id,
+                    sharedRevision: map.sharedRevision
                 )
                 // Each canvas its own page: another canvas loads afresh rather
                 // than taking over the last one's drawn state.
@@ -297,6 +298,7 @@ struct KnowledgeMapPane: View {
             }
             .onChange(of: map.layoutRevision) {
                 vm.keepKnowledgeMapCards(of: map)
+                vm.shareKnowledgeMapCards(of: map)
                 vm.task(in: windowState) { await vm.refreshKnowledgeMapSummaries() }
                 vm.task(in: windowState) { await vm.refreshKnowledgeMapFaces() } // Faces (WP-B1)
             }
@@ -741,18 +743,31 @@ struct KnowledgeMapPane: View {
                 Spacer(minLength: 0)
                 toolsPill
                 Spacer(minLength: 0)
+                peoplePill
                 findPill(fieldWidth: Self.findFieldWidth)
             }
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
                 toolsPill
+                peoplePill
                 findPill(fieldWidth: Self.findFieldWidth)
             }
             HStack(spacing: 8) {
                 Spacer(minLength: 0)
                 toolsPill
+                peoplePill
                 findPill(fieldWidth: 96)
             }
+        }
+    }
+
+    /// On a shared canvas, who else has it open now; pressed, who it is shared with.
+    @ViewBuilder
+    private var peoplePill: some View {
+        if let shared = vm.sharedCanvases[map.mapID] {
+            KnowledgeMapPeopleButton(people: map.people, canEdit: shared.canEdit) { vm.presentCanvasSharing(map.mapID) }
+                .padding(4)
+                .mapFloatingChrome(cornerRadius: 12)
         }
     }
 
