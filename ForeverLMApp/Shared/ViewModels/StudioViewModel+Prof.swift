@@ -931,9 +931,41 @@ extension Prof {
             parts.append("The sources above, as they begin:\n\n" + titled.joined(separator: "\n\n"))
         }
         parts.append("""
-        It is the middle of the night; the learner is asleep and will read this in the morning, under the briefing. Write your note for them: at most three things worth following up today, most important first, each in one or two sentences that say what it is and why now. Lead with how what came into the library bears on their Goals and this quarter's objectives, naming the Goal; then threads they left loose (a chat left on a question, a Board card due or handed back) and links between what they took in and what they already have. Propose; do not start anything. No heading, no preamble, no sign-off; plain sentences or a short list.
+        It is the middle of the night; the learner is asleep and will read this in the morning, under the briefing. Write your note for them: at most three things worth following up today, most important first, each in one or two sentences that say what it is and why now. Lead with how what came into the library bears on their Goals and this quarter's objectives, naming the Goal; then threads they left loose (a chat left on a question, a Board card due or handed back) and links between what they took in and what they already have. Propose; do not start anything. No heading, no preamble, no sign-off; plain sentences or a short list. Name a chat, a source or a concept card by its title, as the link that opens it: [Title](foreverlm://chat/CHAT_ID), [Title](foreverlm://source/SOURCE_ID), [Title](foreverlm://site/ANIMATION_ID), [Title](foreverlm://card/BOARD_CARD_ID).
         """)
         return parts.joined(separator: "\n\n")
+    }
+
+    /// What the night's note is written under. The id rule every chat carries
+    /// has to be here too: the note is not a chat, and the briefing it reads
+    /// is full of ids (one opened "Chat left open (F3DFECD0-…)", 2026-12-28).
+    static var nightlySystem: String {
+        sessionInstructions + "\n" + Prompts.hiddenIDs + (QuizStyle.promptBlock() ?? "")
+    }
+
+    /// The note with each id it printed all the same as a link to what the
+    /// briefing listed under it, so it is stored as it should read everywhere.
+    /// An id the briefing did not list is left for the display to look up.
+    static func linkingIDs(in note: String, briefing: Briefing) -> String {
+        var names: [String: ChatRecordName] = [:]
+        var sourceTitles: [String: String] = [:]
+        func add(_ lines: [Briefing.Line], _ kind: String?) {
+            for line in lines {
+                names[line.id.lowercased()] = kind.map { ChatRecordName(title: line.title, kind: $0, id: line.id) }
+                    ?? ChatRecordName(title: line.title, destination: nil)
+            }
+        }
+        add(briefing.goals, nil)
+        add(briefing.explainers, "doc")
+        add(briefing.board, "card")
+        add(briefing.openChats, "chat")
+        for lines in [briefing.explain, briefing.added, briefing.drafted] {
+            add(lines, "source")
+            for line in lines { sourceTitles[line.id] = line.title }
+        }
+        let cited = ChatSourceIDCitations.linking(note, titleByID: sourceTitles)
+        guard ChatRecordIDLinks.ids(in: cited).allSatisfy({ names[$0.lowercased()] != nil }) else { return cited }
+        return ChatRecordIDLinks.linking(cited) { names[$0.lowercased()] }
     }
 
     static func noteMessage(_ note: String, day: Date, calendar: Calendar = .current) -> String {
@@ -994,14 +1026,15 @@ extension StudioViewModel {
         let ids = Array(Set((briefing.explain + briefing.added + briefing.drafted).map(\.id)))
         let excerpts = await storage.loadSourceContents(for: ids)
         let request = Prof.nightlyRequest(briefing, excerpts: excerpts)
-        let system = Prof.sessionInstructions + (QuizStyle.promptBlock() ?? "")
+        let system = Prof.nightlySystem
         do {
             let note = try await AIUsageAttribution.$sessionID.withValue(page) {
                 try await aiService.call(config: config, system: system, user: request, maxTokens: 900, allowsResponseCache: false)
             }
             let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else { return .briefingOnly }
-            _ = try await storage.addReviewPrompt(sessionID: page, question: Prof.noteMessage(trimmed, day: now), sourceRefs: ids)
+            let linked = Prof.linkingIDs(in: trimmed, briefing: briefing)
+            _ = try await storage.addReviewPrompt(sessionID: page, question: Prof.noteMessage(linked, day: now), sourceRefs: ids)
             return .done
         } catch {
             return .briefingOnly

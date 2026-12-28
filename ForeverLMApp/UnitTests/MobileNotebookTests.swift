@@ -652,7 +652,7 @@ struct MobileNotebookTests {
     }
 
     @Test("A link opens where it should: a source inside the notebook it was followed in")
-    func followingLinks() {
+    func followingLinks() throws {
         let inNotebook: [MobileShellRoute] = [.notebook("p1")]
         #expect(
             MobileShellRoute.following(.source("s1"), from: inNotebook, fromInsideApp: true)
@@ -661,6 +661,9 @@ struct MobileNotebookTests {
         let inDoc: [MobileShellRoute] = [.notebook("p1"), .doc("d1", notebookID: "p1")]
         #expect(MobileShellRoute.following(.source("s2"), from: inDoc, fromInsideApp: true).last == .source("s2", notebookID: "p1"))
         #expect(MobileShellRoute.following(.source("s3"), from: [.library], fromInsideApp: false) == [.library, .source("s3", notebookID: nil)])
+        #expect(MobileDeepLink.parse(try #require(URL(string: "foreverlm://chat/c1"))) == .chat("c1"))
+        #expect(MobileShellRoute.following(.chat("c1"), from: [.library], fromInsideApp: true, chatTitle: "Cells")
+            == [.library, .savedChat(sessionID: "c1", title: "Cells")])
         #expect(MobileShellRoute.following(.notebook("p2"), from: inNotebook, fromInsideApp: false) == [.notebook("p2")], "from outside: Back is Home")
         #expect(MobileShellRoute.following(.notebook("p2"), from: inNotebook, fromInsideApp: true) == [.notebook("p1"), .notebook("p2")])
         #expect(

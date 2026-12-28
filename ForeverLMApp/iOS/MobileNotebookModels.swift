@@ -628,6 +628,8 @@ enum MobileDeepLink: Equatable, Hashable, Sendable {
     case notebook(String)
     case source(String)
     case doc(String)
+    /// One of the learner's chats, as the Mac's Copy Link and a reply name it.
+    case chat(String)
 
     static let productScheme = "foreverlm"
 
@@ -638,13 +640,14 @@ enum MobileDeepLink: Equatable, Hashable, Sendable {
         switch host {
         case "today": return .today
         case "review": return .review
-        case "notebook", "project", "source", "doc", "site":
+        case "notebook", "project", "source", "doc", "site", "chat":
             guard let raw = url.pathComponents.dropFirst().first,
                   let id = raw.removingPercentEncoding?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !id.isEmpty else { return nil }
             switch host {
             case "source": return .source(id)
             case "doc", "site": return .doc(id)
+            case "chat": return .chat(id)
             default: return .notebook(id)
             }
         default:
@@ -664,6 +667,7 @@ enum MobileDeepLink: Equatable, Hashable, Sendable {
         // A site or a concept card is a page like any other.
         case "doc", "site": return .doc(id)
         case "notebook", "project": return .notebook(id)
+        case "chat": return .chat(id)
         default: return nil
         }
     }
@@ -729,7 +733,9 @@ enum MobileShellRoute: Hashable, Sendable {
     /// twice. Today goes to Home, the review to today's card review over
     /// every notebook, over Home: recall spans every notebook by default
     /// (decisions v5, 3).
-    static func following(_ link: MobileDeepLink, from path: [MobileShellRoute], fromInsideApp: Bool) -> [MobileShellRoute] {
+    static func following(
+        _ link: MobileDeepLink, from path: [MobileShellRoute], fromInsideApp: Bool, chatTitle: String = "Chat"
+    ) -> [MobileShellRoute] {
         switch link {
         case .today:
             return []
@@ -745,6 +751,8 @@ enum MobileShellRoute: Hashable, Sendable {
             guard fromInsideApp else { return [.page(pageID)] }
             if let index = path.lastIndex(where: { $0.opensPage(pageID) }) { return Array(path[...index]) }
             return path + [.page(pageID)]
+        case .chat(let sessionID):
+            return path + [.savedChat(sessionID: sessionID, title: chatTitle)]
         }
     }
 
@@ -891,7 +899,7 @@ enum MobileDocMarkdown {
 
     /// The kinds a link may keep on the phone; any other foreverlm:// link
     /// keeps only its words.
-    private static let followedKinds: Set<String> = ["source", "notebook", "project", "doc"]
+    private static let followedKinds: Set<String> = ["source", "notebook", "project", "doc", "chat"]
 
     static func readable(_ markdown: String) -> Readable {
         var text = markdown.replacingOccurrences(of: "\r\n", with: "\n")

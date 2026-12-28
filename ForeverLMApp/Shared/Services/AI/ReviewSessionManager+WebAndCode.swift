@@ -372,6 +372,16 @@ extension ReviewSessionManager {
     /// for its web page. Nil leaves replies as they were saved.
     static var librarySourceIDForWebAddress: (@MainActor (String) -> String?)?
 
+    /// The app's own lookup of a printed id (`StudioViewModel.recordName(forID:)`),
+    /// set once by the app's view model. Nil knows no id.
+    static var recordNameForID: (@MainActor (String) -> ChatRecordName?)?
+
+    /// A reply about to be shown, with each UUID it printed as the title of
+    /// what it names, linked, or gone (`ChatRecordIDLinks`).
+    static func linkingRecordIDsForDisplay(_ text: String) -> String {
+        ChatRecordIDLinks.linking(text) { recordNameForID?($0) }
+    }
+
     /// `linkingLibrarySources(in:sourceID:)` for a reply about to be shown,
     /// against `librarySourceIDForWebAddress`. The Web sources footer is left
     /// alone: it stays the list a page is kept from, and its parser reads only

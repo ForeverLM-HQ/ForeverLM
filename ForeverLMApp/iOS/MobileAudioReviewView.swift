@@ -262,7 +262,9 @@ struct MobileAudioReviewView: View {
     /// one linked from inside the app (a Doc, a chat) is pushed, so Back
     /// returns to where it was linked from.
     private func follow(_ link: MobileDeepLink, fromInsideApp: Bool = false) {
-        path = MobileShellRoute.following(link, from: path, fromInsideApp: fromInsideApp)
+        var chatTitle = "Chat"
+        if case .chat(let id) = link, let title = vm.recordName(forID: id)?.title { chatTitle = title }
+        path = MobileShellRoute.following(link, from: path, fromInsideApp: fromInsideApp, chatTitle: chatTitle)
     }
 
     // MARK: - Voice

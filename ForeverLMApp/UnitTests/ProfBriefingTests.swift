@@ -173,4 +173,60 @@ struct ProfBriefingTests {
         #expect(StudioEntityLink.parse(destination: "foreverlm://site/anim-1") == .doc("anim-1"))
         #expect(Prof.modelBriefing(briefing).contains("animation id anim-1"))
     }
+
+    @Test("The night's note is told to hide ids, and one it prints anyway is stored as the chat's link")
+    func overnightNoteNamesTheChat() {
+        let id = "F3DFECD0-2F70-4678-9FEF-418046DDADED"
+        var briefing = Prof.Briefing(day: Date(timeIntervalSince1970: 1_797_000_000))
+        briefing.openChats = [.init(id: id, title: "Aging clocks", note: "ended on \u{201C}what if\u{201D}")]
+        briefing.board = [.init(id: "0A1B2C3D-0000-4000-8000-00000000000A", title: "Email Zara Holt", note: "due today")]
+        #expect(Prof.nightlySystem.contains(Prompts.hiddenIDs))
+
+        let note = Prof.linkingIDs(in: "Chat thread left open (\(id)): it ended mid-question. Then 0a1b2c3d-0000-4000-8000-00000000000a.", briefing: briefing)
+        #expect(note == "Chat thread left open ([Aging clocks](foreverlm://chat/\(id))): it ended mid-question. "
+            + "Then [Email Zara Holt](foreverlm://card/0A1B2C3D-0000-4000-8000-00000000000A).")
+        // One the briefing did not list waits for the display's own lookup.
+        let other = "See 11111111-2222-4333-8444-555555555555."
+        #expect(Prof.linkingIDs(in: other, briefing: briefing) == other)
+    }
+
+    @Test("A printed UUID reads as the title of what it names, linked; one nothing knows is gone")
+    func printedRecordIDs() {
+        let id = "F3DFECD0-2F70-4678-9FEF-418046DDADED"
+        let unknown = "11111111-2222-4333-8444-555555555555"
+        let link = "[Aging clocks](foreverlm://chat/\(id))"
+        func shown(_ text: String) -> String {
+            ChatRecordIDLinks.linking(text) { $0.uppercased() == id ? ChatRecordName(title: "Aging clocks", kind: "chat", id: id) : nil }
+        }
+        #expect(shown("Left open (\(id)): why") == "Left open (\(link)): why")
+        #expect(shown("Left open (chat id: `\(id.lowercased())`).") == "Left open (\(link)).")
+        #expect(shown("See chat id \(id).") == "See chat \(link).")
+        #expect(shown("\u{201C}Aging clocks\u{201D} (\(id)) ended") == "\u{201C}\(link)\u{201D} ended")
+        #expect(shown("**Aging clocks** (ID: \(id))") == "**\(link)**")
+        #expect(shown("\(link) (\(id)) ended") == "\(link) ended")
+        #expect(shown("[\(id)](foreverlm://chat/\(id))") == link)
+        #expect(shown("[that chat](\(id))") == "[that chat](foreverlm://chat/\(id))")
+        #expect(shown("Open foreverlm://chat/\(id).") == "Open \(link).")
+        #expect(shown("Open (https://foreverlm.com/open/chat/\(id))") == "Open ([Aging clocks](https://foreverlm.com/open/chat/\(id)))")
+        #expect(shown("Open foreverlm://doc/\(unknown)") == "Open [Page](foreverlm://doc/\(unknown))")
+        #expect(shown("The card (\(unknown)) is due") == "The card is due")
+        #expect(shown("Card \(unknown) is due") == "Card is due")
+        #expect(shown("Both (\(id), \(unknown))") == "Both (\(link))")
+        for untouched in [
+            link,
+            "[a page](https://example.org/a/\(unknown)?id=\(unknown))",
+            "https://example.org/files/\(unknown).pdf",
+            "<flm_source_turn id=\"\(unknown)\"/>",
+            "```\nlet id = \(unknown)\n```",
+            "Born 1990-01-01, call 12345678-1234.",
+        ] {
+            #expect(shown(untouched) == untouched)
+        }
+    }
+
+    @Test("A reply streaming as plain text shows a link's words, never its address")
+    func streamingLinksShowWords() {
+        #expect(ChatRecordIDLinks.withoutAddresses("See [Aging clocks](foreverlm://chat/F3DF) and [Cells](foreverlm://sour") == "See Aging clocks and Cells")
+        #expect(ChatRecordIDLinks.withoutAddresses("[web](https://example.org) stays") == "[web](https://example.org) stays")
+    }
 }

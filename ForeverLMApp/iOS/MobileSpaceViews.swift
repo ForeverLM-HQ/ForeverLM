@@ -1035,7 +1035,7 @@ struct MobileSpaceSplitView: View {
 
     private func follow(_ url: URL) -> OpenURLAction.Result {
         guard let link = MobileDeepLink.parse(url) else {
-            // An Idea or a chat is the Mac's; the web goes to the browser.
+            // An Idea is the Mac's; the web goes to the browser.
             return url.scheme?.lowercased() == MobileDeepLink.productScheme ? .handled : .systemAction
         }
         store.notePart(of: link, from: url)

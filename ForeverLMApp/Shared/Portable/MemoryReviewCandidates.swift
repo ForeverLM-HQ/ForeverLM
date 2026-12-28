@@ -625,6 +625,228 @@ enum ChatSourceIDCitations {
     )
 }
 
+/// One of the learner's own things as a reply names it: its title, and the
+/// address that opens it here. Nil where the app has no page for it.
+struct ChatRecordName: Equatable, Sendable {
+    let title: String
+    let destination: String?
+
+    /// `[Title](foreverlm://chat/<id>)`, or the plain title.
+    var markdown: String {
+        guard let destination else { return title }
+        return "[\(escapedTitle)](\(destination))"
+    }
+
+    var escapedTitle: String {
+        title
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "[", with: "\\[")
+            .replacingOccurrences(of: "]", with: "\\]")
+    }
+
+    init?(title: String, destination: String?) {
+        let title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+        self.title = title
+        self.destination = destination
+    }
+
+    /// `kind` is the address's host: `chat`, `notebook`, `doc`, `idea`, `quiz`, `card` or `source`.
+    init?(title: String, kind: String, id: String) {
+        self.init(
+            title: title,
+            destination: "foreverlm://\(kind)/\(id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id)"
+        )
+    }
+}
+
+/// The repair of a reply that prints the UUID of a chat, a notebook, a page or
+/// anything else ForeverLM keeps: "Chat left open (F3DFECD0-…)" (product owner,
+/// 2026-12-28: "these kind of uuids should never show up ... nowhere in the
+/// app; that should always lead to a nice link"). `ChatSourceIDCitations` does
+/// the same for the library's `src_` ids.
+///
+/// An id the app knows becomes the thing's title, linked to where it opens. An
+/// id it does not know says nothing to the learner, so it is taken out with
+/// the brackets and the "id:" around it. Ids in a link target, a web address,
+/// a tag attribute, a file name or a fenced code block stay.
+enum ChatRecordIDLinks {
+    static func linking(_ text: String, record: (String) -> ChatRecordName?) -> String {
+        guard containsUUID(text) else { return text }
+        // The odd pieces are fenced code, left as written; an unclosed fence
+        // is one still streaming in.
+        let pieces = text.components(separatedBy: "```")
+        return pieces.enumerated().map { index, piece in
+            index.isMultiple(of: 2) ? linkingProse(piece, record: record) : piece
+        }.joined(separator: "```")
+    }
+
+    /// Every UUID in `text`, as written, each once: what a caller that has to
+    /// look titles up ahead of time asks for.
+    static func ids(in text: String) -> [String] {
+        guard containsUUID(text) else { return [] }
+        var seen = Set<String>()
+        return matches(idExpression, in: text).compactMap { match in
+            Range(match.range, in: text).map { String(text[$0]) }
+        }.filter { seen.insert($0).inserted }
+    }
+
+    /// A reply still streaming in, for a client that draws it as plain text
+    /// until it is whole: each link to a ForeverLM address as its words, one
+    /// whose address has not all arrived included.
+    static func withoutAddresses(_ text: String) -> String {
+        guard text.contains("](") else { return text }
+        return linkedWordsExpression.stringByReplacingMatches(
+            in: text, range: NSRange(text.startIndex..., in: text), withTemplate: "$1"
+        )
+    }
+
+    /// Whether `text` holds a UUID anywhere. Runs on every message each time a
+    /// streamed token lands, so it reads bytes: a hyphen after eight hex
+    /// digits is rare enough in prose for the expression to take over there.
+    static func containsUUID(_ text: String) -> Bool {
+        var run = 0
+        for byte in text.utf8 {
+            switch byte {
+            case 0x30...0x39, 0x41...0x46, 0x61...0x66:
+                run += 1
+            case 0x2D where run >= 8:
+                return idExpression.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+            default:
+                run = 0
+            }
+        }
+        return false
+    }
+
+    private static func linkingProse(_ text: String, record: (String) -> ChatRecordName?) -> String {
+        guard containsUUID(text) else { return text }
+        var result = text
+        // A link that lost its address, `[Title](id)`, gets it back; one to
+        // nothing the app knows is its words alone.
+        for match in matches(bareTargetExpression, in: result).reversed() {
+            guard let range = Range(match.range, in: result),
+                  let wordsRange = Range(match.range(at: 1), in: result),
+                  let idRange = Range(match.range(at: 2), in: result) else { continue }
+            let words = String(result[wordsRange])
+            let destination = record(String(result[idRange]))?.destination
+            result.replaceSubrange(range, with: destination.map { "[\(words)](\($0))" } ?? words)
+        }
+        // A link whose own words are the id reads as the title.
+        for match in matches(linkTextExpression, in: result).reversed() {
+            guard let range = Range(match.range, in: result), let idRange = Range(match.range(at: 1), in: result) else { continue }
+            let name = record(String(result[idRange]))
+            let words = name?.escapedTitle ?? kindName(ofAddress: result[range.upperBound...])
+            result.replaceSubrange(range, with: "[\(words)](")
+        }
+        // An address written out in the prose is a link to what it names.
+        for match in matches(addressExpression, in: result).reversed() {
+            guard let range = Range(match.range, in: result), let idRange = Range(match.range(at: 1), in: result) else { continue }
+            let address = result[range].trimmingCharacters(in: CharacterSet(charactersIn: "<>`"))
+            let words = record(String(result[idRange]))?.escapedTitle ?? kindName(ofAddress: address)
+            result.replaceSubrange(range, with: "[\(words)](\(address))")
+        }
+        for match in matches(writtenExpression, in: result).reversed() {
+            guard let range = Range(match.range, in: result) else { continue }
+            let written = String(result[range])
+            let names = ids(in: written).compactMap(record)
+            let lead = String(written.prefix { $0 == " " || $0 == "\t" })
+            let isWrapped = written.dropFirst(lead.count).first.map { "([\u{3010}".contains($0) } ?? false
+            guard !names.isEmpty else {
+                result.replaceSubrange(range, with: "")
+                continue
+            }
+            // "Title (id)": the title already there takes the link.
+            if isWrapped, names.count == 1, let name = names.first {
+                if let destination = name.destination, result[..<range.lowerBound].hasSuffix("](\(destination))") {
+                    result.replaceSubrange(range, with: "")
+                    continue
+                }
+                if let titleRange = precedingTitle(name.title, in: result, before: range.lowerBound) {
+                    let closing = result[titleRange.upperBound..<range.lowerBound]
+                    result.replaceSubrange(titleRange.lowerBound..<range.upperBound, with: name.markdown + closing)
+                    continue
+                }
+            }
+            let links = names.map(\.markdown).joined(separator: ", ")
+            result.replaceSubrange(range, with: lead + (isWrapped ? "(\(links))" : links))
+        }
+        return result
+    }
+
+    /// What an address whose title is not known is called: "Chat", "Page".
+    private static func kindName(ofAddress address: some StringProtocol) -> String {
+        let tail = address.components(separatedBy: "://").dropFirst().first ?? ""
+        let parts = tail.split(separator: "/").map { $0.lowercased() }
+        let kind = parts.first == "foreverlm.com" || parts.first == "www.foreverlm.com" ? parts.dropFirst(2).first : parts.first
+        switch kind {
+        case "chat": return "Chat"
+        case "notebook", "project": return "Notebook"
+        case "source": return "Source"
+        case "doc", "site": return "Page"
+        case "idea": return "Idea"
+        case "quiz": return "Quiz"
+        case "card": return "Board card"
+        default: return "Link"
+        }
+    }
+
+    /// Where `title` stands right before `end`, past closing quotes and
+    /// emphasis; nil when other words do, or when it is a link's text already.
+    private static func precedingTitle(_ title: String, in text: String, before end: String.Index) -> Range<String.Index>? {
+        var index = end
+        while index > text.startIndex {
+            let previous = text.index(before: index)
+            guard "\"'\u{201D}\u{2019}*_ ".contains(text[previous]) else { break }
+            index = previous
+        }
+        guard let range = text[..<index].range(of: title, options: [.caseInsensitive, .backwards, .anchored]) else { return nil }
+        if range.lowerBound > text.startIndex {
+            let before = text[text.index(before: range.lowerBound)]
+            guard before != "[", !before.isLetter, !before.isNumber else { return nil }
+        }
+        return range
+    }
+
+    private static func matches(_ expression: NSRegularExpression, in text: String) -> [NSTextCheckingResult] {
+        expression.matches(in: text, range: NSRange(text.startIndex..., in: text))
+    }
+
+    private static let uuid = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}(?![0-9a-z])"
+    /// "id:", "chat id", "Board card", "notebook_id=" and the like, before an
+    /// id inside brackets.
+    private static let label = "(?:(?:board[ _]?card|chat|thread|session|conversation|source|notebook|project|goal|idea|page|doc|card|task|animation|concept|quiz)[ _]?)?(?:ids?)?\\s*[:=#]?\\s*"
+    private static let idList = "`?\(uuid)`?(?:\\s*(?:[,;]|and)\\s*`?\(uuid)`?)*"
+
+    private static let idExpression = try! NSRegularExpression(
+        pattern: "(?<![0-9a-z])\(uuid)", options: [.caseInsensitive]
+    )
+    private static let linkedWordsExpression = try! NSRegularExpression(
+        pattern: "\\[((?:\\\\.|[^\\]\\\\\\n])+)\\]\\(foreverlm[^)\\s]*(?:\\)|$)", options: [.caseInsensitive]
+    )
+    private static let bareTargetExpression = try! NSRegularExpression(
+        pattern: "\\[((?:\\\\.|[^\\]\\\\\\n])+)\\]\\(\\s*(\(uuid))\\s*\\)", options: [.caseInsensitive]
+    )
+    private static let linkTextExpression = try! NSRegularExpression(
+        pattern: "\\[\\s*`?(\(uuid))`?\\s*\\]\\(", options: [.caseInsensitive]
+    )
+    private static let addressExpression = try! NSRegularExpression(
+        pattern: "(?<!\\]\\()(?<!\\]\\(<)(?<![\"'=])(?:<|`)?(?:foreverlm(?:-dev)?://|https://(?:www\\.)?foreverlm\\.com/open/)[a-z-]+/(\(uuid))(?:[?#][^\\s<>()`\\]]*[^\\s<>()`\\].,;:!?])?(?:>|`)?",
+        options: [.caseInsensitive]
+    )
+    /// An id as visible text with the wrapper around it and the spaces before.
+    private static let writtenExpression = try! NSRegularExpression(
+        pattern: "[ \\t]*(?:"
+            + "\\(\\s*\(label)\(idList)\\s*\\)"
+            + "|\\[\\s*\(label)\(idList)\\s*\\](?!\\()"
+            + "|\\x{3010}\\s*\(label)\(idList)\\s*\\x{3011}"
+            + "|(?<![0-9a-z/=_-])(?:ids?\\s*[:=]?\\s*)?`\(uuid)`"
+            + "|(?<![0-9a-z/=_\"'-])(?:ids?\\s*[:=]?\\s*)?(?<![/=_\"'-])\(uuid)(?!\\.[a-z0-9]{2,5}\\b|[/_-])"
+            + ")",
+        options: [.caseInsensitive]
+    )
+}
+
 /// A chat the learner had, as material for the memory review.
 ///
 /// docs/memory-design.md, "Evidence": every chat is evidence, and something the

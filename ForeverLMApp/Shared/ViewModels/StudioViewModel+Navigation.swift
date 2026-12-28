@@ -828,6 +828,10 @@ extension StudioViewModel {
         undo: (() async -> Void)? = nil,
         action: StudioToastAction? = nil
     ) {
+        // An error can name a record by its id, which says nothing here.
+        let message = ChatRecordIDLinks.linking(message) { id in
+            recordName(forID: id).flatMap { ChatRecordName(title: $0.title, destination: nil) }
+        }
         toastDismissTask?.cancel()
         toastWindowID = activeWindowState.id
         toastMessage = message

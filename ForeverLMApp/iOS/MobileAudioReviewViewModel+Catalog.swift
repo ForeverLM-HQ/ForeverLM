@@ -247,11 +247,64 @@ extension MobileAudioReviewViewModel {
         notebook.linkedCourseIDs.compactMap { collections.coursesByID[$0] }.filter { !$0.isHidden }
     }
 
+    /// What an id names, with the link that opens it on this phone, for text
+    /// that printed the id (`ChatRecordIDLinks`): the Mac's `recordName(forID:)`
+    /// over what the phone holds in memory. An Idea, a Goal or a Board card
+    /// opens on the Mac only, so none is named here.
+    func recordName(forID id: String) -> ChatRecordName? {
+        func same(_ other: String) -> Bool { other.caseInsensitiveCompare(id) == .orderedSame }
+        for chats in notebookChatsByNotebookID.values {
+            if let chat = chats.first(where: { same($0.id) }) {
+                return ChatRecordName(title: chat.title, kind: "chat", id: chat.id)
+            }
+        }
+        if let notebook = notebooks.first(where: { same($0.id) }) {
+            return ChatRecordName(title: notebook.title, kind: "notebook", id: notebook.id)
+        }
+        if let page = notebookArtifacts.first(where: { same($0.id) }) {
+            return ChatRecordName(title: page.title, kind: "doc", id: page.id)
+        }
+        if let source = sourcesByID[id] {
+            return ChatRecordName(title: source.title, kind: "source", id: source.id)
+        }
+        return nil
+    }
+
+    /// A reply as it is shown: each id it printed is the title of what it
+    /// names, linked, or gone. For text drawn at once; `namingRecords(in:)`
+    /// also finds a chat filed in no notebook.
+    func namingLoadedRecords(in text: String) -> String {
+        ChatRecordIDLinks.linking(linkingPrintedSourceIDs(in: text)) { recordName(forID: $0) }
+    }
+
+    func namingRecords(in text: String) async -> String {
+        let cited = linkingPrintedSourceIDs(in: text)
+        var names: [String: ChatRecordName] = [:]
+        for id in ChatRecordIDLinks.ids(in: cited) {
+            if let name = recordName(forID: id) {
+                names[id] = name
+            } else if let title = await sourceCatalog.currentChatTitle(sessionID: id) {
+                names[id] = ChatRecordName(title: title, kind: "chat", id: id)
+            }
+        }
+        return ChatRecordIDLinks.linking(cited) { names[$0] }
+    }
+
+    private func linkingPrintedSourceIDs(in text: String) -> String {
+        guard text.range(of: "src_", options: .caseInsensitive) != nil else { return text }
+        return ChatSourceIDCitations.linking(text, titleByID: sourcesByID.mapValues(\.title))
+    }
+
     /// One saved chat as the read-only transcript shows it, the tutor's
     /// Markdown parsed once, off the main actor.
     func chatTranscript(sessionID: String) async -> MobileVoiceChatTranscript? {
-        guard let turns = await sourceCatalog.currentChatTranscriptTurns(sessionID: sessionID) else { return nil }
-        let messages = await Task.detached(priority: .userInitiated) {
+        guard let stored = await sourceCatalog.currentChatTranscriptTurns(sessionID: sessionID) else { return nil }
+        var turns: [MobileChatTranscriptTurns.Turn] = []
+        for turn in stored {
+            guard turn.role == .assistant else { turns.append(turn); continue }
+            turns.append(.init(role: turn.role, content: await namingRecords(in: turn.content), contextContent: turn.contextContent))
+        }
+        let messages = await Task.detached(priority: .userInitiated) { [turns] in
             let options = AttributedString.MarkdownParsingOptions(
                 interpretedSyntax: .inlineOnlyPreservingWhitespace,
                 failurePolicy: .returnPartiallyParsedIfPossible
