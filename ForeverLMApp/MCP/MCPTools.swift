@@ -843,25 +843,15 @@ final class MCPToolRegistry: @unchecked Sendable {
         "get_mcp_status",
     ]
 
-    /// Writing tools whose writes never touch the cached connection.
-    ///
-    /// Publishing a Doc spends its time on the publishing service and records
-    /// the result through the storage actor, which owns a connection of its
-    /// own, and changing a passage of a site writes through the same actor;
-    /// what these tools do on the cached connection is look up the sources a
-    /// page cites. Holding the gate alone for that would queue every
-    /// read behind an upload (a `list_teams` waiting half a minute behind a
-    /// `publish_site`), so they share it like the readers they are on
-    /// this connection. A tool belongs here only after checking that every
-    /// write it makes goes through `notebookFileStorage`, never `knowledgeStore()`.
+    /// Publishing spends its time on the network and records the result on
+    /// the storage actor's own connection. Readers can continue alongside it.
+    /// Site edits need the exclusive gate across the whole read, change and
+    /// save, even though the storage actor serializes the individual writes.
+    /// Otherwise two agents can each edit the same old copy of a page.
     static let sharedGateWritingToolNames: Set<String> = [
-        "publish_doc", "unpublish_doc", "replace_site_text",
-        // The same save as replace_site_text, and a restore through it.
-        "edit_site_file", "edit_card_story", "restore_site_version",
+        "publish_doc", "unpublish_doc",
     ]
 
-    /// How a tool holds the store gate: alone when it writes through the cached
-    /// connection, shared with other readers otherwise.
     static func storeGateMode(for name: String) -> MCPStoreOperationMode {
         if !isMutatingTool(name) || sharedGateWritingToolNames.contains(name) { return .shared }
         return .exclusive
