@@ -648,7 +648,7 @@ final class MobileChatViewModel: ObservableObject {
             // A notebook chat's prompt carries no figure catalog, so no
             // figure id can be named in its reply.
             let presentation = Self.figurePresentation(
-                from: result.text,
+                from: await MobileAudioReviewViewModel.shared.namingRecords(in: result.text),
                 catalog: notebookContext == nil ? source.paperFigures : []
             )
             let rendered = await Self.renderMarkdown(presentation.text)

@@ -261,6 +261,39 @@ extension StudioViewModel {
         await updateArtifact(artifactID: artifactID, homeNotebookID: home, linkedNotebookIDs: linked)
     }
 
+    /// What an id names, with the link that opens it, for text that printed
+    /// the id (`ChatRecordIDLinks`). A Goal has no address of its own: one in
+    /// a notebook opens the notebook. Nil when nothing loaded has the id.
+    func recordName(forID id: String) -> ChatRecordName? {
+        func same(_ other: String) -> Bool { other.caseInsensitiveCompare(id) == .orderedSame }
+        if let chat = reviewSessionLinks.first(where: { same($0.id) }) {
+            return ChatRecordName(title: chat.title, kind: "chat", id: chat.id)
+        }
+        if let notebook = allNotebooks.first(where: { same($0.id) }) {
+            return ChatRecordName(title: notebook.title, kind: "notebook", id: notebook.id)
+        }
+        if let page = artifacts.first(where: { same($0.id) }) {
+            return ChatRecordName(title: page.title, kind: "doc", id: page.id)
+        }
+        if let idea = ideas.first(where: { same($0.id) }) {
+            return ChatRecordName(title: idea.title, kind: "idea", id: idea.id)
+        }
+        if let goal = learningGoals.first(where: { same($0.id) }) {
+            guard let notebookID = goal.parentNotebookID else { return ChatRecordName(title: goal.title, destination: nil) }
+            return ChatRecordName(title: goal.title, kind: "notebook", id: notebookID)
+        }
+        if let task = loadedNotebookTask(id) ?? loadedNotebookTask(id.uppercased()) {
+            return ChatRecordName(title: task.title, destination: CalendarEventLinks.cardLink(task.id))
+        }
+        if let source = articlesById[id] {
+            return ChatRecordName(title: source.title, kind: "source", id: source.id)
+        }
+        if let quiz = courseQuiz(id) {
+            return ChatRecordName(title: quiz.title, kind: "quiz", id: quiz.id)
+        }
+        return nil
+    }
+
     /// Follows a link to one of the app's own things: the doc comes forward in
     /// Docs, the Notebook opens in Notebooks, the chat resumes in the chat panel,
     /// a course quiz is taken (or picked up where it stopped) in its own chat.

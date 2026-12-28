@@ -594,7 +594,7 @@ extension ReviewSessionManager {
         // A reply saved before its printed source ids were repaired, or still
         // streaming, shows them as citations all the same.
         return visibleAssistantText(from: text).map {
-            linkingLibraryHeldWebPagesForDisplay(ChatSourceIDCitations.linking($0))
+            linkingLibraryHeldWebPagesForDisplay(linkingRecordIDsForDisplay(ChatSourceIDCitations.linking($0)))
         }
     }
 

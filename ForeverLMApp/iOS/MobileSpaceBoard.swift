@@ -468,6 +468,8 @@ private struct MobileBoardCardSheet: View {
             case .doc(let id): route = .page(id)
             case .source(let id): route = .source(id, notebookID: nil)
             case .notebook(let id): route = .notebook(id)
+            case .chat(let id):
+                route = .savedChat(sessionID: id, title: options.first { $0.target == .chat(id) }?.title ?? "Chat")
             case .today, .review: return .systemAction
             }
             store.notePart(of: link, from: url)

@@ -330,6 +330,19 @@ actor MobileCloudSourceCatalog {
         }
     }
 
+    /// A chat's title, whether or not it is filed in a notebook; nil when the
+    /// chat is not on this phone or has none.
+    func currentChatTitle(sessionID: String) async -> String? {
+        guard let zoneKey = replicaSnapshot?.chatZones[sessionID], let projection = await replicaProjection() else { return nil }
+        do {
+            let title = try await projection.envelope(.chat, id: sessionID, zoneKey: zoneKey)?.fields["title"]?.stringValue
+            return title?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfBlank
+        } catch {
+            Self.syncLogger.error("Reading a chat's title failed: \(error.localizedDescription, privacy: .public)")
+            return nil
+        }
+    }
+
     /// Canonical concept-level memory state from the same durable zone mirror as
     /// Sources and Schedule. The phone derives due state from immutable attempts;
     /// it never keeps a second JSON persistence rail or guesses from sessions.

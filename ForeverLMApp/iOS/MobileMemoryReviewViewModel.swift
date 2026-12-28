@@ -470,7 +470,9 @@ final class MobileMemoryReviewViewModel: ObservableObject {
         for turn in Self.providerHistory(from: review) {
             // The tutor's `<flm_source_turn>` lines are a heading on the Mac;
             // the phone shows no heading yet, so they are removed rather than shown raw.
-            let content = turn.role == "user" ? turn.content : MemoryReviewSourceTurn.stripped(turn.content)
+            let content = turn.role == "user"
+                ? turn.content
+                : MobileAudioReviewViewModel.shared.namingLoadedRecords(in: MemoryReviewSourceTurn.stripped(turn.content))
             rows.append(.init(
                 id: "\(review.id)-\(rows.count)",
                 role: turn.role == "user" ? .learner : .tutor,

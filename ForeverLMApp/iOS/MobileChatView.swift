@@ -748,7 +748,7 @@ struct MobileChatBubble: View, Equatable {
                             // here would put AttributedString(markdown:) on the render
                             // path for every publish of a growing reply. The view model
                             // parses once and fills `rendered` when the stream ends.
-                            Text(message.content)
+                            Text(ChatRecordIDLinks.withoutAddresses(message.content))
                                 .textSelection(.enabled)
                         }
                     }
@@ -910,9 +910,10 @@ final class MobileProfChat: ObservableObject {
                 await batcher.consume(delta)
             }
             try MobileOpenRouterChat.requireSelectedModel(report: result.report ?? .empty, route: result.route)
-            let rendered = await Self.render(result.text)
+            let answer = await MobileAudioReviewViewModel.shared.namingRecords(in: result.text)
+            let rendered = await Self.render(answer)
             if let index = messages.firstIndex(where: { $0.id == replyID }) {
-                messages[index].content = result.text
+                messages[index].content = answer
                 messages[index].rendered = rendered
                 messages[index].isStreaming = false
             }
@@ -922,7 +923,7 @@ final class MobileProfChat: ObservableObject {
                     sessionID: page, sitting: sitting, index: added.count + 1
                 ),
                 userAnswer: text,
-                evaluation: result.text,
+                evaluation: answer,
                 answeredAt: Date(),
                 selectedSourceID: sourceID
             ))

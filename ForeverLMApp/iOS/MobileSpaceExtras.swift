@@ -244,6 +244,7 @@ struct MobileSpaceInlineText: View {
         case .source(let id): return options.first { $0.target == .source(id) }?.title ?? "Missing source"
         case .doc(let id): return store.pages.first { $0.id == id }.map(MobileSpacePageTitle.display) ?? "Missing page"
         case .notebook(let id): return notebooks[id] ?? "Missing notebook"
+        case .chat(let id): return options.first { $0.target == .chat(id) }?.title ?? "Missing chat"
         default: return "Linked item"
         }
     }

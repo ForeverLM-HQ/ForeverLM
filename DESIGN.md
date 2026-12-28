@@ -8,6 +8,7 @@ Rules for what the learner sees, on every client (Mac, iPhone, web). The general
 - **Render first, edit on request.** A field whose text may carry links reads as rendered text and turns into an editable field only when the learner clicks to edit it. Drawing stored markdown straight into a `TextField` shows the raw `[title](foreverlm://source/…)`.
 - **Use the app's renderers, not a new one.** Inline text goes through `AttributedString(markdown:options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))` in a `Text`, so the window's `openURL` (`BrowserWorkspace.handle`) routes the link; richer text goes through `ChatMarkdownView`, which turns a source link into its smart chip. If neither fits, extend them.
 - **A link with no title is resolved, not printed.** When only a bare address is known, look up the item's title; if the item is missing, say so in words ("Missing source") rather than show the address.
+- **An id is never shown either.** A UUID or `src_…` id in text the app shows, a model's above all, becomes the title of what it names, linked to where it opens (`ChatRecordIDLinks`, `ChatSourceIDCitations`); one nothing in the library has is left out. Why: "these kind of uuids should never show up" (product owner, 2026-12-28).
 
 ## Text never widens its container
 

@@ -2592,6 +2592,9 @@ class StudioViewModel {
             ReviewSessionManager.librarySourceIDForWebAddress = { [weak self] address in
                 self?.librarySourceID(forURL: address)
             }
+            ReviewSessionManager.recordNameForID = { [weak self] id in
+                self?.recordName(forID: id)
+            }
         }
     }
 
