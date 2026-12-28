@@ -17,6 +17,12 @@ extension StudioViewModel {
                 await self?.refreshSharedCanvases()
             }
         }
+        sharedCanvasInvitationTask = Task { [weak self] in
+            for await notification in NotificationCenter.default.notifications(named: SharedCanvases.didAcceptInvitation) {
+                guard let canvasID = notification.object as? String else { continue }
+                await self?.openAcceptedCanvas(canvasID)
+            }
+        }
         cloudKitRemoteChangeTask = Task { [weak self] in
             for await notification in NotificationCenter.default.notifications(named: .cloudKitSyncRemoteStoreDidChange) {
                 let entityRawValues = notification.userInfo?[CloudKitSyncNotificationInfo.affectedEntitiesKey] as? [String]

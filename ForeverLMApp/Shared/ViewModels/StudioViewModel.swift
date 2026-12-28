@@ -83,6 +83,7 @@ class StudioViewModel {
     @ObservationIgnored var sourceIndexingKickTask: Task<Void, Never>?
     @ObservationIgnored var cloudKitRemoteChangeTask: Task<Void, Never>?
     @ObservationIgnored var sharedDocsObservationTask: Task<Void, Never>?
+    @ObservationIgnored var sharedCanvasInvitationTask: Task<Void, Never>?
     @ObservationIgnored var sharedCanvasesRetry: Task<Void, Never>?
     @ObservationIgnored var iCloudFullObservationTask: Task<Void, Never>?
     @ObservationIgnored var cloudKitBackgroundSyncTask: Task<Void, Never>?

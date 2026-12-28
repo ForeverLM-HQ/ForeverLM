@@ -20,6 +20,14 @@ extension StudioViewModel {
         for model in knowledgeMaps { await attachSharing(to: model) }
     }
 
+    /// Opens a canvas whose invitation was just accepted, once its row is in this library.
+    func openAcceptedCanvas(_ canvasID: String) async {
+        for _ in 0..<40 where canvases.canvas(canvasID) == nil { try? await Task.sleep(for: .milliseconds(500)) }
+        guard canvases.canvas(canvasID) != nil else { return }
+        await refreshSharedCanvases()
+        openCanvas(canvasID)
+    }
+
     /// Sync starts a moment after the app, and a launch may have no network: asked again a few times.
     private func retrySharedCanvases() {
         guard sharedCanvasesRetry == nil else { return }
