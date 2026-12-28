@@ -150,6 +150,8 @@ struct KnowledgeMapPane: View {
                 .id(map.mapID)
                 if isBlankCanvas {
                     blankCanvasHint
+                } else if map.awaitsCards, vm.libraryLoadErrorMessage == nil {
+                    KnowledgeMapOpeningIndicator()
                 }
                 // Freeform's arrangement: the tools float over the plane, the
                 // find field top right, zoom bottom left, and what is selected in
@@ -1773,5 +1775,24 @@ struct KnowledgeMapShortcutsView: View {
         .padding(18)
         .frame(width: 470, alignment: .leading)
         .textSelection(.disabled)
+    }
+}
+
+/// A canvas's cards on their way: shown only when they take longer than a
+/// moment, so an opening that is quick shows nothing but the canvas.
+private struct KnowledgeMapOpeningIndicator: View {
+    @State private var isShown = false
+
+    var body: some View {
+        ProgressView()
+            .controlSize(.small)
+            .opacity(isShown ? 1 : 0)
+            .allowsHitTesting(false)
+            .accessibilityLabel("Opening the canvas")
+            .accessibilityIdentifier("knowledgeMap.opening")
+            .task {
+                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                isShown = true
+            }
     }
 }

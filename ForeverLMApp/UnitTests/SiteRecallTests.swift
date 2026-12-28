@@ -265,11 +265,19 @@ struct SiteRecallTests {
             try kept.write(to: file)
             #expect(KnowledgeMapKeptCards.read(from: file) == kept)
 
+            // A launch with nothing kept waits for its cards, and says so.
+            let first = KnowledgeMapModel(mapID: KnowledgeMap.firstCanvasID)
+            #expect(first.awaitsCards)
+            build(first, [], read: false)
+            #expect(first.awaitsCards)
+            build(first, [here, gone], read: true)
+            #expect(!first.awaitsCards && first.placedCount == 2)
+
             // The next launch: whole at once, and while nothing is read yet.
             let after = KnowledgeMapModel(mapID: KnowledgeMap.firstCanvasID)
             after.showKeptCards(kept)
             #expect(after.nodesByRef[here.ref]?.slide == true && after.figureAspects[here.ref] == 16.0 / 9)
-            #expect(after.content.partial == true && after.cardsToKeep == nil)
+            #expect(after.content.partial == true && after.cardsToKeep == nil && !after.awaitsCards)
             build(after, [], read: false)
             #expect(after.placedCount == 2 && after.figureCards[gone.ref] == gone && after.content.partial == true)
             build(after, [here], read: true)

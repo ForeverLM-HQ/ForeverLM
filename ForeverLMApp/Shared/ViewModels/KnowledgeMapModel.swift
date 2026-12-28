@@ -1490,6 +1490,13 @@ final class KnowledgeMapModel {
         contentRevision &+= 1
     }
 
+    /// Whether the canvas has cards that are still to come: the library is
+    /// being read and most of what is placed is not here, so the page shows
+    /// nothing yet (`awaitingCards` in the page).
+    var awaitsCards: Bool {
+        content.partial == true && (layout.placements.count - placedCount) * 10 > layout.placements.count
+    }
+
     /// The placed cards as they are now, to keep; nil until the library is read.
     var cardsToKeep: KnowledgeMapKeptCards? {
         guard keptCards == nil, content.partial != true, contentRevision > 0 else { return nil }

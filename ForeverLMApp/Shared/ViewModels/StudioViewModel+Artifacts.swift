@@ -7,7 +7,9 @@ extension StudioViewModel {
         defer { isLoadingArtifacts = false }
         do {
             artifacts = try await loadScopedArtifacts()
+            artifactsReadFailed = false
         } catch {
+            artifactsReadFailed = true
             logger.error("Loading artifacts failed: \(error.localizedDescription)")
             errorMessage = error.localizedDescription
         }

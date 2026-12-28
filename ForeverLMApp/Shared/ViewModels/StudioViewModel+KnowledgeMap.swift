@@ -110,6 +110,9 @@ extension StudioViewModel {
         if let library = map.figureLibrary, library.stamp == stamp { return library.cards }
         let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
         let now = Date()
+        // The placed figures by site, and the cards shown for them so far.
+        let placed = Dictionary(grouping: map.layout.placements.keys.sorted().compactMap { KnowledgeMap.ItemRef($0)?.figureParts }, by: \.artifactID)
+        let shown = map.figureCards
         let wanted: [(record: ArtifactRecord, siteID: String, folder: URL, state: SiteRecallState)] = sites.compactMap { site in
             guard let siteID = LinkedPage.localSiteID(fromURLString: site.linkedURL) else { return nil }
             let folder = root
@@ -145,6 +148,19 @@ extension StudioViewModel {
                             recalls: figure.recalls,
                             contentStamp: contents[page]
                         ))
+                    }
+                }
+                // A site whose files have not reached this Mac still has its
+                // cards: the ones shown so far, else blank until they arrive.
+                if let waiting = placed[site.record.id],
+                   !FileManager.default.fileExists(atPath: site.folder.appendingPathComponent(SiteFilePath.entryFile).path) {
+                    cards += waiting.map { figure in
+                        shown[KnowledgeMap.figureRef(artifactID: figure.artifactID, page: figure.page, figureID: figure.figureID)]
+                            ?? KnowledgeMapFigureCard(
+                                artifactID: figure.artifactID, siteID: site.siteID, siteTitle: title,
+                                revision: Int(site.record.updatedAt.timeIntervalSince1970),
+                                page: figure.page, figureID: figure.figureID, question: title, recalls: false
+                            )
                     }
                 }
             }
@@ -324,9 +340,10 @@ extension StudioViewModel {
     // MARK: Cards kept for the next launch
 
     /// Whether the launch's read of the library is over, so a placed card
-    /// with nothing behind it is gone and not still to come.
+    /// with nothing behind it is gone and not still to come. A read that
+    /// failed says nothing about what is gone.
     var knowledgeMapLibraryIsRead: Bool {
-        hasLoadedArtifactsOnce && (hasCompletedInitialQueueLoad || libraryLoadErrorMessage != nil)
+        hasLoadedArtifactsOnce && !artifactsReadFailed && hasCompletedInitialQueueLoad && libraryLoadErrorMessage == nil
     }
 
     /// The canvases' kept cards on this Mac; nil where they are not kept: in a
@@ -377,7 +394,7 @@ extension StudioViewModel {
         // The Docs and sites are read by the first pane that needs them. A
         // launch that opens on a canvas has no other, and its slides came only
         // once something else read them, a sync most often.
-        if !hasLoadedArtifactsOnce { await loadArtifacts() }
+        if !hasLoadedArtifactsOnce || artifactsReadFailed { await loadArtifacts() }
         let turn = knowledgeMap.beginContentRead()
         let libraryIsRead = knowledgeMapLibraryIsRead
         let sources = articles.filter { $0.status == .active && !$0.isHidden }
