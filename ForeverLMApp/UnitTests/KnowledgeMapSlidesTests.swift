@@ -191,7 +191,8 @@ struct KnowledgeMapSlidesTests {
         }
         let before = try #require(layout.regions["under-a"])
         #expect(before.h > before.w * 5)
-        #expect(layout.tidySlides(inBox: "under-a", collapsed: true, isSlide: { _ in true }, cardSize: Self.size(in: layout), at: at))
+        let tidied = layout.tidySlides(inBox: "under-a", collapsed: true, isSlide: { _ in true }, cardSize: Self.size(in: layout), at: at)
+        #expect(tidied)
         let box = try #require(layout.regions["under-a"]), size = Self.size(in: layout)
         #expect(box.w < box.h * 3 && box.h < box.w * 3)
         for (slide, refs) in below {
@@ -206,9 +207,11 @@ struct KnowledgeMapSlidesTests {
         #expect(last.y >= box.y + box.h || last.x >= box.x + box.w)
         // A locked box in it, or a card that is no slide, and nothing changes.
         let tidy = layout
-        #expect(!layout.tidySlides(inBox: "under-a", collapsed: nil, isSlide: { $0 != "a10" }, cardSize: size, at: at + 1))
+        let withOther = layout.tidySlides(inBox: "under-a", collapsed: nil, isSlide: { $0 != "a10" }, cardSize: size, at: at + 1)
+        #expect(!withOther)
         layout.regions["under-a10"]?.locked = true
-        #expect(!layout.tidySlides(inBox: "under-a", collapsed: nil, isSlide: { _ in true }, cardSize: size, at: at + 1))
+        let withLocked = layout.tidySlides(inBox: "under-a", collapsed: nil, isSlide: { _ in true }, cardSize: size, at: at + 1)
+        #expect(!withLocked)
         #expect(layout.placements == tidy.placements)
     }
 
