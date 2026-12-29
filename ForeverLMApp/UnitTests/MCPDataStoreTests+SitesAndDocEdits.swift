@@ -471,6 +471,28 @@ extension MCPDataStoreTests {
         await refused("No slide of yours") { _ = try await store.getSlide(id, path: nil) }
     }
 
+    @Test("A source a slide links in its web form is one of its sources, in a link or in the page's script")
+    func slideSourcesFromWebLinks() async throws {
+        let (store, tmpPath) = try TestStores.mcp()
+        defer { cleanup(tmpPath) }
+        let knowledge = try store.knowledgeStore()
+        for id in ["src-link-1", "src-script-1", "src-named-1"] {
+            try Self.seedReadySource(knowledge, id: id, url: "https://example.com/\(id)", title: id, sourceType: .article)
+        }
+        let html = """
+        <figure id="one" data-canvas="One"><a href="https://foreverlm.com/open/source/src-link-1?figure=3&amp;page=2">Study</a></figure>
+        <script>document.querySelector('figure').slideSources=()=>[["Book","https://www.foreverlm.com/open/source/src-script-1"],["Gone","https://foreverlm.com/open/source/nowhere"]];
+        const built = 'https://foreverlm.com/open/source/' + id, templated = `https://foreverlm.com/open/source/${id}`;</script>
+        """
+        let saved = try parseJSON(try await store.saveSlides([["title": "One", "html": html, "sources": ["src-named-1"]]], sharedFiles: nil, onCanvas: false))
+        let row = try #require((saved["slides"] as? [[String: Any]])?.first)
+        #expect(row["source_ids"] as? [String] == ["src-link-1", "src-named-1", "src-script-1"])
+        #expect(row["unresolved_sources"] as? [String] == ["nowhere"])
+        // The link stays as it was written.
+        let read = try parseJSON(try await store.getSlide(row["slide_id"] as? String, path: nil))
+        #expect((read["html"] as? String)?.contains("open/source/src-link-1?figure=3&amp;page=2\">Study</a>") == true)
+    }
+
     @Test("edit_site_file replaces one part of a concept card's file, keeps what it replaced as a version, and restore_site_version undoes it")
     func mcpEditSiteFileAndRestore() async throws {
         let (store, tmpPath) = try TestStores.mcp()
