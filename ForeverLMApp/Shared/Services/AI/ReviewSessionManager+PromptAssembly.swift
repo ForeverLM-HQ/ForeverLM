@@ -524,6 +524,7 @@ extension ReviewSessionManager {
             - To change one part of a site or an animation (a shape, a label, a colour, a rule, a function), call edit_site_file with the element's id or the exact text of the file to replace; it keeps everything else, and restore_site_version undoes it. Use save_site or save_animation only for a new file or a rewrite.
             - To change a site, read only the files you are changing — read_site_file with the site and a path; without a path it lists the site's files — and call save_site with site and just those files. The other files are kept as they are; never read back or re-send a file you are not changing, and never pass replace_all unless the learner wants the site rebuilt from what you pass.
             - To bring in a change from a GitHub repository, call save_site again with repository (ForeverLM cannot write to GitHub; the change goes into the repository first).
+            - A slide, or a deck of them, is made and changed by these rules: \(Prompts.slideRule)
             """
             : ""
 

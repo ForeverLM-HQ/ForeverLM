@@ -83,7 +83,7 @@ extension MCPDataStore {
             readRepository: readRepository
         )
         var payload = savePayload(saved)
-        payload["message"] = saveMessage(saved, noun: "site", section: "Sites", tool: "save_site")
+        payload["message"] = saveMessage(saved, noun: "site", section: "Sites", tool: "save_site") + SlideCheck.sentence(for: saved)
         return try jsonString(payload)
     }
 
@@ -302,6 +302,9 @@ extension MCPDataStore {
             if end < data.count { payload["next_byte_offset"] = end }
         } else if !SiteFile.looksBinary(data), let text = String(data: data, encoding: .utf8) {
             payload["content"] = text
+            if path == ConceptStory.fileName || SlideCheck.holdsSlide(path: path, text: text) {
+                payload["slide_rule"] = Prompts.oneSlideRule
+            }
         } else if data.count > LocalSite.maxInlineFileBytes {
             payload["note"] = "A binary file of \(data.count / 1_000_000) MB; not returned. A file under \(SiteSourceCards.folder)/ is ForeverLM's own, regenerated on every save."
         } else {
@@ -355,7 +358,7 @@ extension MCPDataStore {
         let message = "Changed one passage of \(path) on ‘\(artifact.title)’: “\(before)” is now “\(after)”. Every other file is as it was."
         let base = saved.artifact.linkedURL.flatMap(URL.init(string:)) ?? LinkedPage.localSiteURL(artifactID: saved.artifact.id)
         let pageURL = path == LocalSite.entryFile ? base : base.appendingPathComponent(path)
-        return try jsonString([
+        var payload: [String: Any] = [
             "status": "changed",
             "site": saved.artifact.id,
             "url": pageURL.absoluteString,
@@ -363,8 +366,10 @@ extension MCPDataStore {
             "found": change.found,
             "replacement": change.replacement,
             "diff": "- \(before)\n+ \(after)",
-            "message": message,
-        ])
+            "message": message + SlideCheck.sentence(for: saved),
+        ]
+        payload.merge(SlideCheck.fields(for: saved)) { _, new in new }
+        return try jsonString(payload)
     }
 
     /// The stored file a `path` argument names: a path inside the site, the
@@ -474,8 +479,9 @@ extension MCPDataStore {
                 return row
             },
             "replaced_version_id": kept.map { $0.id as Any } ?? NSNull(),
-            "message": message,
+            "message": message + SlideCheck.sentence(for: saved),
         ]
+        payload.merge(SlideCheck.fields(for: saved)) { _, new in new }
         if !saved.sourceCards.unresolved.isEmpty { payload["unresolved_page_links"] = saved.sourceCards.unresolved }
         return try jsonString(payload)
     }
@@ -1069,6 +1075,7 @@ extension MCPDataStore {
         if !saved.kept.isEmpty { payload["kept_files"] = saved.kept }
         if !saved.removed.isEmpty { payload["removed_files"] = saved.removed }
         if !saved.skipped.isEmpty { payload["skipped"] = saved.skipped }
+        payload.merge(SlideCheck.fields(for: saved)) { _, new in new }
         payload["source_cards"] = Set(saved.sourceCards.cards.values.map(\.sourceID)).count
         if !saved.sourceCards.addresses.isEmpty { payload["linked_addresses"] = saved.sourceCards.addresses }
         if !saved.sourceCards.unresolved.isEmpty { payload["unresolved_sources"] = saved.sourceCards.unresolved }
@@ -1736,5 +1743,109 @@ extension MCPDataStore {
             card: card,
             thumbnailJPEG: await SiteSourceCards.thumbnailJPEG(for: article)
         )
+    }
+}
+
+// MARK: - Several slides in one
+
+/// Looks, in what a save just wrote, for controls that swap one slide's content
+/// for another's: tabs, named parts, numbered steps, Next and Back. It never
+/// refuses a save; the answer carries the rule and what was found, so the
+/// assistant splits the slide before it finishes. A slider, a toggle, a play
+/// button or a build-up is not a sign. The hosted server's twin is
+/// `slide-check.ts`, with the same patterns.
+enum SlideCheck {
+    struct Finding: Equatable {
+        var path: String
+        var signs: [String]
+    }
+
+    /// A pattern, how many times it must match before it means parts, and what
+    /// it is called in the answer. With a group, only different matches count.
+    private static let patterns: [(pattern: String, least: Int, name: String)] = [
+        (#"\brole\W{1,5}tab(?:list|panel)?\b"#, 1, "tabs"),
+        (#"\baria-current\W{1,5}step\b"#, 1, "numbered steps"),
+        (#"<(?:button|a)\b[^>]*\bdata-(?:tab|part|step|panel|page|slide|view)\s*=\s*["']?([^"'\s>]+)"#, 2, "buttons that open different parts"),
+        (#"\bdata-to\s*=\s*["']part-([^"'\s>]+)"#, 2, "buttons that open different parts"),
+        (#"<button\b[^>]*\baria-controls\s*=\s*["']([^"']+)"#, 2, "buttons that open different parts"),
+        (#"\bonclick\s*=\s*["'](?:show|open|go)(?:To)?(?:Tab|Part|Step|Panel|Page|Slide|View)\w*\(([^)]*)"#, 2, "buttons that open different parts"),
+    ]
+
+    static func holdsSlide(path: String, text: String) -> Bool {
+        isPage(path) && text.range(of: #"\sdata-canvas\b"#, options: .regularExpression) != nil
+    }
+
+    static func signs(in text: String) -> [String] {
+        var found: [String] = []
+        for sign in patterns where !found.contains(sign.name) {
+            guard let regex = try? NSRegularExpression(pattern: sign.pattern, options: .caseInsensitive) else { continue }
+            let matches = regex.matches(in: text, range: NSRange(text.startIndex..., in: text))
+            let different = Set(matches.compactMap { match in
+                Range(match.numberOfRanges > 1 ? match.range(at: 1) : match.range, in: text).map { String(text[$0]) }
+            })
+            if different.count >= sign.least { found.append(sign.name) }
+        }
+        let buttons = { (words: String) in
+            text.range(of: #"<button\b[^>]*>[\s‹›←→«»]*(?:"# + words + #")\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+        }
+        if buttons("Next"), buttons("Back|Previous|Prev") { found.append("Next and Back") }
+        return found
+    }
+
+    /// The slides and slide scripts among the files a save wrote, with what was
+    /// found in them. Nil when the save touched no slide.
+    static func findings(files: [(path: String, text: String)], written: Set<String>) -> [Finding]? {
+        let isStory = files.contains { $0.path == ConceptStory.fileName }
+        guard isStory || files.contains(where: { holdsSlide(path: $0.path, text: $0.text) }) else { return nil }
+        // A story's page is written by ForeverLM; its slides are in the drawings.
+        let slides = files.filter { file in
+            guard written.contains(file.path), !SiteSourceCards.isGenerated(file.path) else { return false }
+            if isStory { return file.path == ConceptStory.fileName || isScript(file.path) }
+            return isScript(file.path) || holdsSlide(path: file.path, text: file.text)
+        }
+        guard !slides.isEmpty else { return nil }
+        return slides.compactMap { file in
+            let found = Self.signs(in: file.text)
+            return found.isEmpty ? nil : Finding(path: file.path, signs: found)
+        }
+    }
+
+    static func findings(for saved: MCPDataStore.SiteSave) -> [Finding]? {
+        let files = saved.files.compactMap { file -> (path: String, text: String)? in
+            guard isPage(file.path) || isScript(file.path) || file.path == ConceptStory.fileName,
+                  let text = String(data: file.data, encoding: .utf8) else { return nil }
+            return (file.path, text)
+        }
+        return findings(files: files, written: Set(files.map(\.path)).subtracting(saved.kept))
+    }
+
+    /// What the answer of a save carries: the rule for any slide, and what looks
+    /// like several slides in one.
+    static func fields(for saved: MCPDataStore.SiteSave) -> [String: Any] {
+        guard let findings = Self.findings(for: saved) else { return [:] }
+        var fields: [String: Any] = ["slide_rule": Prompts.oneSlideRule]
+        if !findings.isEmpty {
+            fields["slide_check"] = findings.prefix(12).map { ["path": $0.path, "found": $0.signs.joined(separator: ", ")] }
+        }
+        return fields
+    }
+
+    static func sentence(for saved: MCPDataStore.SiteSave) -> String {
+        guard let findings = Self.findings(for: saved), !findings.isEmpty else { return "" }
+        return " " + sentence(findings)
+    }
+
+    static func sentence(_ findings: [Finding]) -> String {
+        let shown = findings.prefix(4).map { "\($0.path) (\($0.signs.joined(separator: ", ")))" }.joined(separator: "; ")
+        let rest = findings.count > 4 ? "; and \(findings.count - 4) more" : ""
+        return "This looks like several slides in one: \(shown)\(rest). If you made these controls and they swap in other content, fix it before you finish: make each part a slide of its own, under this one. If they only bring the one picture to life, keep them. If they were there before and the learner asked for something else, leave them and tell the learner."
+    }
+
+    private static func isPage(_ path: String) -> Bool {
+        ["html", "htm"].contains((path as NSString).pathExtension.lowercased())
+    }
+
+    private static func isScript(_ path: String) -> Bool {
+        ["js", "mjs"].contains((path as NSString).pathExtension.lowercased())
     }
 }

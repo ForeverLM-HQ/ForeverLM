@@ -9,7 +9,8 @@ Every morning the learner wants the new sources in their library made visual fir
 one story of slides, mostly picture and little text: one summary slide that says what the source
 found or argues, and nested under it the slides that explain it deeper. A slide is one idea as one
 picture on white, 16:9, with a few short labels; ForeverLM draws its plain title and shows one or two
-sentences beside it. The summary slide carries one question, which ForeverLM schedules for review.
+sentences beside it. Never put several slides in one, with tabs, parts, steps or Next and Back: another
+part is another slide under it. Motion or a control that brings the one picture to life is welcome. The summary slide carries one question, which ForeverLM schedules for review.
 No slide goes on a Canvas unless the learner asks. The learner sees the stories on Home and under
 Concepts. This client draws them, on its own model and
 the learner's own plan, not ForeverLM's AI credit. ForeverLM keeps them, lists them in Prof's

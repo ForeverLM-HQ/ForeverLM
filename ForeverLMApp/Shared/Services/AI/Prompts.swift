@@ -228,13 +228,19 @@ enum Prompts {
 
     // MARK: - MCP Server Instructions
 
+    /// The first rule of a slide, in `slideRule`, in the text of every tool that
+    /// changes one, and in the answers of those tools (`SlideCheck`), so an
+    /// assistant has it before it finishes (product owner, 2026-12-29: no
+    /// "multiple slides in one", though interaction that is nice stays).
+    static let oneSlideRule = """
+    One slide shows one thing. Never put several slides in one: no tabs, no named parts or numbered steps, no Next and Back, no switch that replaces the picture or the text with another. What would be a second part is a slide of its own, put under this one. Interaction and animation are welcome when they bring that one picture to life: a slider that moves it, a build-up, a moving part, a control that changes one thing in it.
+    """
+
     /// What a slide looks like, for every assistant that makes one: in
     /// `mcpServerInstructions` and in save_site's description, which is what an
-    /// assistant without the ForeverLM skills reads (product owner, 2026-12-27:
-    /// a slide's second part sat behind a small "Show example" link, and its
-    /// sources in a dialog over the whole slide). DESIGN.md holds the reasons.
+    /// assistant without the ForeverLM skills reads. DESIGN.md holds the reasons.
     static let slideRule = """
-    A slide is one 16:9 element with a unique id and data-canvas="<its title>", on a page of a site; the Canvas shows that element and nothing else. Before making or changing one, read a slide already in the deck and the shared style and script files it loads, and reuse them, so every slide looks and works the same. Give it a plain title that says what it shows, never a catchy one, and one sentence or one short paragraph to take in at a time; more detail is another slide put under it, with canvas_region (action create) and under. When a slide has more than one part, show that on the slide: every part named in a row of tabs, always visible, in the same place on every slide, with the open one marked. Never hide a part behind a lone link such as Show example. Sources sit behind one small icon in the bottom right corner, a button with no word on it (its accessible name is Sources), which opens a small window in that corner and closes again on a click outside it or Escape; list each source there as its library link, not along the foot of the slide. Keep the corners and edges clear of all other small text: no back link or section name such as < Trade-offs, since the Canvas already shows where the slide sits, and no tag such as Schematic. A limit the learner needs in order to read the picture goes in the slide's sentence; credits and methods go in the Sources window. Nothing opens or appears on hover. Never add a title, subtitle, dot or caption under a slide on the Canvas, or a title or a colored region around the slides under it.
+    \(oneSlideRule) A slide is one 16:9 element with a unique id and data-canvas="<its title>", on a page of a site; the Canvas shows that element and nothing else. Before making or changing one, read a slide already in the deck and the shared style and script files it loads, and reuse them, so every slide looks and works the same; an older slide with tabs or steps in it is no example to follow: add no part to it, and split it into slides when you are asked to rework it. Give it a plain title that says what it shows, never a catchy one, and one sentence or one short paragraph to take in at a time; more detail is another slide put under it, with canvas_region (action create) and under. Sources sit behind one small icon in the bottom right corner, a button with no word on it (its accessible name is Sources), which opens a small window in that corner and closes again on a click outside it or Escape; list each source there as its library link, not along the foot of the slide. Keep the corners and edges clear of all other small text: no back link or section name such as < Trade-offs, since the Canvas already shows where the slide sits, and no tag such as Schematic. A limit the learner needs in order to read the picture goes in the slide's sentence; credits and methods go in the Sources window. Nothing opens or appears on hover. Never add a title, subtitle, dot or caption under a slide on the Canvas, or a title or a colored region around the slides under it.
     """
 
     /// Sent to external AI clients (Claude.ai, ChatGPT) on MCP `initialize`.
