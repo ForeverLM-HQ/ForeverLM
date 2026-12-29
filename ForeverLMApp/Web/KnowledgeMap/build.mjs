@@ -13,6 +13,7 @@ const files = [
   ['src/knowledge-map.css', 'knowledge-map.css'],
   ['src/live-canvas.js', 'live-canvas.js'],
   ['src/mac-host.js', 'mac-host.js'],
+  ['slide-deck.html', 'slide-deck.html'],
 ]
 
 for (const output of outputs) {
