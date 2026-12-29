@@ -734,8 +734,8 @@ extension MCPDataStore {
                 entry["cards"] = cards.prefix(limit).map { card($0, in: map) }
                 // A region drawn inside another: the one around it, and the
                 // ones inside it, whose cards are theirs, not this one's.
-                if let parent = layout.parentRegionID(of: id) { entry["parent_region_id"] = parent }
-                let nested = layout.nestedRegionIDs(in: id)
+                if let parent = map.standing.parent(of: id) { entry["parent_region_id"] = parent }
+                let nested = layout.nestedRegionIDs(in: id, map.standing)
                 if !nested.isEmpty { entry["nested_region_ids"] = nested }
                 return entry
             }

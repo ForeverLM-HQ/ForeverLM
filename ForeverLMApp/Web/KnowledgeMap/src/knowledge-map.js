@@ -332,15 +332,27 @@
     function hidden() {
       if (state.hiddenCache) return state.hiddenCache
       const refs = new Set(), regions = new Set()
-      const folded = Object.values(state.regions).filter(r => r.collapsed)
-      if (folded.length) {
-        const holds = (r, cx, cy) => cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h
-        for (const [ref, p] of Object.entries(state.placements)) {
-          const [cx, cy] = midOf(ref, p)
-          if (folded.some(r => holds(r, cx, cy))) refs.add(ref)
+      if (Object.values(state.regions).some(r => r.collapsed)) {
+        const { filled, loose } = standing()
+        const shut = new Map()
+        for (const [box, ids] of loose) shut.set(box, ids.map(id => state.regions[id]).filter(r => r.collapsed))
+        const under = (box, x, y, but) => (shut.get(box) || []).some(f => f !== but && (!but || f.w * f.h > but.w * but.h) && holdsAt(f, x, y))
+        // A card is away when a folded region where it stands holds it, or its
+        // box is folded, or the slide over that box is away.
+        const away = new Map()
+        const cardAway = (ref) => {
+          if (away.has(ref)) return away.get(ref)
+          away.set(ref, false)
+          const p = state.placements[ref], box = boxOf(ref), [cx, cy] = midOf(ref, p)
+          const out = under(box, cx, cy) || (box !== null && boxAway(box))
+          away.set(ref, out)
+          return out
         }
+        const boxAway = (id) => !!state.regions[id].collapsed || cardAway(state.regions[id].slide)
+        for (const ref in state.placements) if (cardAway(ref)) refs.add(ref)
         for (const r of Object.values(state.regions)) {
-          if (folded.some(f => f.id !== r.id && f.w * f.h > r.w * r.h && holds(f, r.x + r.w / 2, r.y + r.h / 2))) regions.add(r.id)
+          const box = boxOfRegion(r)
+          if (filled.has(r.id) ? cardAway(r.slide) : under(box, r.x + r.w / 2, r.y + r.h / 2, r) || (box !== null && boxAway(box))) regions.add(r.id)
         }
       }
       // A card folded or closed in a mind map hides everything that hangs from it.
@@ -349,6 +361,62 @@
       }
       state.hiddenCache = { refs, regions }
       return state.hiddenCache
+    }
+    // ---- What stands in what
+    //
+    // What is under a slide says so itself (`box` on a placement or a region:
+    // the id of the slide's box it stands in), so a stack keeps its own slides
+    // wherever it is dropped: a folded one still covers all the room it takes
+    // when open, and going by place alone it took in the slides it was let go
+    // over. Everything else goes by place, and so do the slides in a box none of
+    // whose cards says so. The host reads it the same way
+    // (`KnowledgeMapMembership`), and writes `box` down.
+    //
+    // filled: the boxes whose cards say they stand in them. loose: every other
+    // region, by the box it stands in (null: the plane). cards: the cards by the
+    // box they say. under: the filled boxes of a slide.
+    function standing() {
+      if (state.standing) return state.standing
+      const filled = new Set(), loose = new Map(), cards = new Map(), under = new Map()
+      for (const ref in state.placements) {
+        const box = boxOf(ref)
+        if (box === null) continue
+        filled.add(box)
+        if (!cards.has(box)) cards.set(box, [])
+        cards.get(box).push(ref)
+      }
+      for (const r of Object.values(state.regions)) {
+        const map = filled.has(r.id) ? under : loose, key = filled.has(r.id) ? r.slide : boxOfRegion(r)
+        if (!map.has(key)) map.set(key, [])
+        map.get(key).push(r.id)
+      }
+      return (state.standing = { filled, loose, cards, under })
+    }
+    function boxNamed(id) { const r = id && state.regions[id]; return r && r.slide && state.placements[r.slide] ? id : null }
+    function boxOf(ref) { const p = state.placements[ref]; return p ? boxNamed(p.box) : null }
+    function boxOfRegion(r) { return r.slide ? null : boxNamed(r.box) }
+    function holdsAt(r, x, y) { return x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h }
+    function smallest(regions) { return regions.reduce((best, r) => !best || r.w * r.h < best.w * best.h ? r : best, null) }
+    // The region a card stands in, by its id, or null on the plane itself.
+    function homeOf(ref) {
+      const p = state.placements[ref]
+      if (!p) return null
+      const box = boxOf(ref), [cx, cy] = midOf(ref, p)
+      const r = smallest((standing().loose.get(box) || []).map(id => state.regions[id]).filter(r => r && holdsAt(r, cx, cy)))
+      return r ? r.id : box
+    }
+    // Adds what stands in region `r` to `out`, given the cards with their middles
+    // that say no box, or its own: with a slide come the slides under it.
+    function addStanding(r, h, mids, out) {
+      const { filled, cards, under } = standing()
+      const add = (ref) => {
+        if (out.has(ref)) return
+        out.add(ref)
+        for (const id of under.get(ref) || []) for (const inner of cards.get(id)) add(inner)
+      }
+      if (filled.has(r.id)) { for (const ref of cards.get(r.id)) add(ref); return }
+      const box = boxOfRegion(state.regions[r.id] || r)
+      for (const m of mids) if (m.x >= r.x && m.x <= r.x + r.w && m.y >= r.y && m.y <= r.y + h && boxOf(m.ref) === box) add(m.ref)
     }
     function hiddenByFold(ref) { return hidden().refs.has(ref) }
     function countWord(refs) {
@@ -467,11 +535,7 @@
       let info = null
       const p = state.placements[node.ref]
       if (p && !(p.w > 0) && !(p.h > 0) && !p.folded) {
-        const mx = p.x + CARD_W / 2, my = p.y + CARD_H / 2
-        let home = null
-        for (const r of Object.values(state.regions)) {
-          if (mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h && (!home || r.w * r.h < home.w * home.h)) home = r
-        }
+        const home = state.regions[homeOf(node.ref)]
         if (home && home.layout === 'tree' && !notebookOf(home)) {
           const { kids, parent } = treeIndex()
           info = { regionID: home.id, role: !parent.has(node.ref) ? 'root' : (kids.get(node.ref) || []).length ? 'branch' : 'leaf' }
@@ -611,7 +675,8 @@
     }
     // A mind map's region is never narrower than its tree.
     function targetW(r) {
-      if (r.collapsed) return r.w
+      // A folded box is the edges of a stack under its slide, however wide it opens.
+      if (r.collapsed) { const slide = r.slide && state.placements[r.slide] && state.byRef.get(r.slide); return slide ? Math.min(r.w, cardW(slide)) : r.w }
       const w = stackLayout().regionW.get(r.id)
       return w == null ? r.w : Math.max(r.w, w)
     }
@@ -793,6 +858,7 @@
     function invalidate() {
       scheduleIdeaHeights()
       state.regionRefs = null
+      state.standing = null
       state.stackCache = null
       state.ghostsDirty = true
       state.regionMemo = null
@@ -2034,11 +2100,9 @@
       // Up through the boxes it lies in, to the first slide that is drawn.
       const p = state.placements[ref]
       if (!p) return null
-      const cx = p.x + (p.w || CARD_W) / 2, cy = p.y + (p.h || CARD_H) / 2
-      const over = Object.values(state.regions)
-        .filter(r => r.slide && cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)
-        .sort((a, b) => a.w * a.h - b.w * b.h)
-        .map(r => state.byRef.get(r.slide)).find(n => n && n.ref !== ref && shown(n) && pos(n))
+      const slides = [], seen = new Set()
+      for (let id = homeOf(ref); id && !seen.has(id); id = regionTree().parent.get(id)) { seen.add(id); if (state.regions[id].slide) slides.push(state.regions[id].slide) }
+      const over = slides.map(up => state.byRef.get(up)).find(n => n && n.ref !== ref && shown(n) && pos(n))
       if (over) { const [x, y] = pos(over), [w, h] = sizeOf(over); return { x, y, w, h } }
       return { x: p.x, y: p.y, w: p.w || CARD_W, h: p.h || CARD_H }
     }
@@ -3863,9 +3927,17 @@
       // Only regions that are drawn (not hidden in a folded one): a card a
       // fold hides belongs to the folded region. Held by the frame stored,
       // given back as drawn, so a folded region's arrows meet its header.
+      const drawn = shownRegions(), box = boxOf(ref)
+      if (box !== null) {
+        const seen = new Set()
+        for (let id = homeOf(ref); id && !seen.has(id); id = regionTree().parent.get(id)) { seen.add(id); const r = drawn.find(r => r.id === id); if (r) return r }
+        return null
+      }
+      const { filled } = standing()
       let best = null
-      for (const shownRegion of shownRegions()) {
+      for (const shownRegion of drawn) {
         const r = state.regions[shownRegion.id] || shownRegion
+        if (filled.has(r.id) || boxOfRegion(r) !== null) continue
         if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h) {
           if (!best || r.w * r.h < best.area) best = { region: shownRegion, area: r.w * r.h }
         }
@@ -3934,11 +4006,21 @@
       const parent = new Map(), children = new Map()
       for (const r of list) children.set(r.id, [])
       const inside = (a, b) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.w <= b.x + b.w + 0.5 && a.y + a.h <= b.y + b.h + 0.5 && a.w * a.h < b.w * b.h
+      const { filled, loose } = standing()
       for (const r of list) {
-        let best = null
-        for (const o of list) if (o !== r && inside(r, o) && (!best || o.w * o.h < best.w * best.h)) best = o
-        parent.set(r.id, best ? best.id : null)
-        if (best) children.get(best.id).push(r.id)
+        let up
+        if (filled.has(r.id)) {
+          // A box is where its slide is; a slide among its own small slides is in no other.
+          up = homeOf(r.slide)
+          const seen = new Set()
+          for (let box = boxOf(r.slide); box && !seen.has(box); box = boxOf(state.regions[box].slide)) { seen.add(box); if (box === r.id) { up = null; break } }
+        } else {
+          const box = boxOfRegion(r)
+          const best = smallest((loose.get(box) || []).map(id => state.regions[id]).filter(o => o !== r && inside(r, o)))
+          up = best ? best.id : box
+        }
+        parent.set(r.id, up)
+        if (up) children.get(up).push(r.id)
       }
       const depth = new Map()
       const depthOf = (id) => { if (depth.has(id)) return depth.get(id); const p = parent.get(id); const d = p ? depthOf(p) + 1 : 0; depth.set(id, d); return d }
@@ -4093,8 +4175,9 @@
       return out
     }
     function regionRefsNow(r, h) {
-      const out = []
-      for (const m of cardMids()) if (m.x >= r.x && m.x <= r.x + r.w && m.y >= r.y && m.y <= r.y + h) out.push(m.ref)
+      const held = new Set(), mids = cardMids()
+      addStanding(r, h, mids, held)
+      const out = held.size ? mids.filter(m => held.has(m.ref)).map(m => m.ref) : []
       // A notebook's frame also holds the notebook's cards it draws unplaced.
       for (const [ref, id] of stackLayout().frameOf) if (id === r.id && !state.placements[ref] && !out.includes(ref)) out.push(ref)
       return out
@@ -4168,14 +4251,20 @@
       const widthOf = (r) => { const g = grow && grow.get(r.id); return g ? Math.max(r.w, g.w) : r.w }
       // Smallest first, so the first region around a card is its innermost.
       // Measured once: this runs on every move of a drag.
-      const frames = regions.map(r => ({ id: r.id, area: r.w * r.h, x: r.x, y: r.y, x1: r.x + widthOf(r), y1: r.y + heightOf(r, null) })).sort((a, b) => a.area - b.area)
+      const filled = standing().filled
+      // box: the slide's box a region stands in (undefined for a box itself, whose cards say so).
+      const frames = regions.map(r => ({ id: r.id, box: filled.has(r.id) ? undefined : boxOfRegion(r), shut: !!(r.slide && r.collapsed), area: r.w * r.h, x: r.x, y: r.y, x1: r.x + widthOf(r), y1: r.y + heightOf(r, null) })).sort((a, b) => a.area - b.area)
       const drawn = carried && drawnH ? new Map(regions.map(r => [r.id, r.y + heightOf(r, carried.values().next().value)])) : null
       const placed = state.nodes.filter(node => placements[node.ref])
       for (const node of placed) {
         const [cx, cy] = midOf(node.ref, placements[node.ref])
         const lifted = drawn && carried.has(node.ref)
-        const f = frames.find(f => cx >= f.x && cx <= f.x1 && cy >= f.y && cy <= (lifted ? drawn.get(f.id) : f.y1))
+        // A card in a slide's box is that box's, but for one carried out of it.
+        const box = boxOf(node.ref), own = box !== null && state.regions[box]
+        const gone = own && carried && carried.has(node.ref) && !holdsAt(own, cx, cy)
+        const f = frames.find(f => (gone ? !f.shut : f.box === box) && cx >= f.x && cx <= f.x1 && cy >= f.y && cy <= (lifted ? drawn.get(f.id) : f.y1))
         if (f) out.innermost.set(node.ref, f.id)
+        else if (own && !gone) out.innermost.set(node.ref, box)
       }
       // The region being resized keeps the cards it held when the drag began,
       // so shrinking it re-flows them into more rows instead of leaving them
@@ -4374,7 +4463,7 @@
     const BRANCH_BAND = 0.28
     const ROOM_GAP = 30
     function isMindRegion(r) { return !!r && r.layout === 'tree' && !notebookOf(r) }
-    function dropCaches() { state.stackCache = null; state.hiddenCache = null; state.boxCache = null; state.treeCache = null; state.mindCache = null; state.regionTree = null; state.regionRefs = null }
+    function dropCaches() { state.stackCache = null; state.hiddenCache = null; state.boxCache = null; state.treeCache = null; state.mindCache = null; state.regionTree = null; state.regionRefs = null; state.standing = null }
     function branchEdgeTo(ref) { return Object.values(state.edges).find(e => e.tree && e.to === ref && !String(e.from).startsWith('region:')) || null }
 
     // What a drag of cards carries once it moves: under each card of a mind
@@ -4693,8 +4782,8 @@
     function rectOf(ref) { const p = state.placements[ref], n = state.byRef.get(ref); return { x: p.x, y: p.y, w: cardW(n), h: cardH(n) } }
     function slideH(ref, w) { const n = state.byRef.get(ref); return Math.round(w * (n.h > 0 ? n.h / CARD_W : 9 / 16)) }
     // Every box: {owners: box id to its slide, under: slide to its box id,
-    // cards: box id to its cards in reading order, home: card to the smallest
-    // region that holds it, parent: region to the region around it}. A box
+    // cards: box id to its cards in reading order, home: card to the region it
+    // stands in (`homeOf`), parent: region to the region around it}. A box
     // that names no slide stands within half its slide's height of it, near its
     // left edge, with nothing between: an assistant or a hand sets one down less
     // exactly than a drop does.
@@ -4703,11 +4792,9 @@
       const all = Object.values(state.regions).sort((a, b) => b.w * b.h - a.w * a.h)
       for (const ref in state.placements) {
         if (!state.byRef.has(ref)) continue
-        const [cx, cy] = midOf(ref, state.placements[ref])
-        let best = null
-        for (const r of all) if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h && (!best || r.w * r.h < best.w * best.h)) best = r
-        home.set(ref, best ? best.id : null)
-        if (best) { if (!held.has(best.id)) held.set(best.id, []); held.get(best.id).push(ref) }
+        const at = homeOf(ref)
+        home.set(ref, at)
+        if (at) { if (!held.has(at)) held.set(at, []); held.get(at).push(ref) }
       }
       const slides = [...home.keys()].filter(isSlide)
       const known = new Set(slides)
@@ -5265,7 +5352,7 @@
           const r = state.regions[id]
           if (!r || d.nest.regions.some(c => c.id === id) || hidden().regions.has(id)) continue
           const h = r.collapsed ? Math.min(r.h, FOLDED_H) : r.h
-          if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + h && (!best || r.w * r.h < best.w * best.h)) best = r
+          if (x >= r.x && x <= r.x + (r.collapsed ? targetW(r) : r.w) && y >= r.y && y <= r.y + h && (!best || r.w * r.h < best.w * best.h)) best = r
         }
         return best
       }
@@ -5425,17 +5512,31 @@
         if (at) growToHold(at, [rectOf(ref), box].filter(Boolean), boxes)
       }
 
+      // Every card and region says which box it stands in, so none is another's
+      // for lying in it.
+      const boxAround = (at) => { const r = at && state.regions[at]; return r ? (r.slide ? r.id : boxNamed(r.box)) : null }
+      for (const r of Object.values(state.regions)) {
+        if (r.slide || boxNamed(r.box)) continue
+        const seen = new Set()
+        for (let up = boxes.parent.get(r.id); up && !seen.has(up); up = boxes.parent.get(up)) { seen.add(up); if ((state.regions[up] || {}).slide) { r.box = up; break } }
+      }
+      for (const [ref, at] of boxes.home) {
+        const box = boxAround(at), p = state.placements[ref]
+        if ((p.box || null) === box) continue
+        state.placements[ref] = Object.assign({}, p, { box: box || undefined })
+      }
       const items = [], regions = []
       for (const [ref, p] of Object.entries(state.placements)) {
         const q = before[ref]
-        if (q && q.x === p.x && q.y === p.y && q.w === p.w && q.h === p.h) continue
+        if (q && q.x === p.x && q.y === p.y && q.w === p.w && q.h === p.h && q.box === p.box) continue
         const item = { ref, x: round(p.x), y: round(p.y) }
         if (!q || q.w !== p.w || q.h !== p.h) { item.w = p.w; item.h = p.h }
+        if (!q || q.box !== p.box) item.box = p.box || ''
         items.push(item)
       }
       for (const r of Object.values(state.regions)) {
         const q = n.before.get(r.id)
-        if (!q || q.x !== r.x || q.y !== r.y || q.w !== r.w || q.h !== r.h) regions.push(cleanRegion(r))
+        if (!q || q.x !== r.x || q.y !== r.y || q.w !== r.w || q.h !== r.h || q.box !== r.box) regions.push(cleanRegion(r))
       }
       dropCaches()
       host.post('branchMoved', { edges: [], removed, items, regions, opened, removedRegions: gone })
@@ -5951,6 +6052,8 @@
     function regionAt(p, ref) {
       let best = null
       for (const r of shownRegions()) {
+        // A folded box takes no card let go over the room it opens in.
+        if (r.collapsed && r.slide) continue
         if (centerIn(p, r, ref) && (!best || r.w * r.h < best.w * best.h)) best = r
       }
       return best ? best.id : null
@@ -8966,6 +9069,7 @@
       if (r.locked) out.locked = true
       if (r.layout) out.layout = r.layout
       if (r.slide) out.slide = r.slide
+      if (r.box) out.box = r.box
       return out
     }
 
@@ -9082,9 +9186,8 @@
       if (state.lens || !hiddenByFoldNow(ref)) return
       const { parent } = treeIndex(), seen = new Set()
       for (let up = parent.get(ref); up && !seen.has(up); up = parent.get(up)) { seen.add(up); setCardClosed(up, false) }
-      const [cx, cy] = midOf(ref, state.placements[ref])
-      for (const r of Object.values(state.regions)) {
-        if (!r.collapsed || cx < r.x || cx > r.x + r.w || cy < r.y || cy > r.y + r.h) continue
+      const away = Object.values(state.regions).filter(r => r.collapsed && refsInRegion(r).includes(ref))
+      for (const r of away) {
         r.collapsed = false
         host.post('regionCollapsed', { id: r.id, collapsed: false })
       }
@@ -9210,6 +9313,8 @@
           // The picture or the words that lie over a slide.
           if (typeof p.cover === 'string' && p.cover) q.cover = p.cover
           if (typeof p.coverText === 'string' && p.coverText) q.coverText = p.coverText
+          // The slide's box it stands in (`standing`).
+          if (typeof p.box === 'string' && p.box) q.box = p.box
           state.placements[ref] = q
         }
         state.regions = {}
@@ -9222,6 +9327,7 @@
         // A card folded away is not selected any more.
         state.hiddenCache = null
         state.boxCache = null
+        state.standing = null; state.regionTree = null; state.regionRefs = null
         // A new Idea the host has placed takes the place of its ghost.
         if (state.pendingIdeas.length) {
           let born = 0

@@ -435,6 +435,11 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         /// slide that was a site's figure. A link given out then still finds it
         /// (`placedRef(for:)`).
         var was: String? = nil
+        /// The slide's box this card stands in, by its region's id: the card
+        /// stays one of the slides under that slide wherever the box is moved
+        /// to, and no box it comes to lie over takes it
+        /// (`KnowledgeMapMembership`). Nil for a card in no box.
+        var box: String? = nil
 
         /// Which cover this is, as the page names it when it is clicked off.
         var coverKey: String? { cover ?? coverText.map { "text:" + $0 } }
@@ -476,6 +481,9 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         /// together. It has no name and no color, and is never drawn as a
         /// region, wherever it stands. Nil for every other region.
         var slide: String? = nil
+        /// The slide's box this region stands in, as a card's `box` says.
+        /// Never set on a slide's box itself, which stands where its slide does.
+        var box: String? = nil
 
         var isCollapsed: Bool { collapsed == true }
         var isLocked: Bool { locked == true }
@@ -711,22 +719,22 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
 
     /// The region `id` is drawn inside: the smallest other region whose
     /// rect holds its whole rect (half a point of slack), or nil for a region
-    /// inside none. Nothing is stored for nesting; the rects say so, as the
-    /// renderer reads them (docs/knowledge-map-design.md, "Regions inside
-    /// regions"). Two regions of one rect hold neither.
-    func parentRegionID(of id: String) -> String? {
-        guard let region = regions[id] else { return nil }
-        return regions
-            .filter { key, other in key != id && Self.rect(region, isInside: other) }
-            .min { $0.value.w * $0.value.h < $1.value.w * $1.value.h }?
-            .key
-    }
+    /// inside none. The rects say so, as the renderer reads them
+    /// (docs/knowledge-map-design.md, "Regions inside regions"), but for what
+    /// is under a slide (`KnowledgeMapMembership`). Two regions of one rect
+    /// hold neither.
+    func parentRegionID(of id: String) -> String? { KnowledgeMapMembership(self).parent(of: id) }
 
     /// The regions drawn directly inside `id`, left to right then top to
     /// bottom.
     func nestedRegionIDs(in id: String) -> [String] {
+        nestedRegionIDs(in: id, KnowledgeMapMembership(self))
+    }
+
+    /// The same, for a caller that asks about many regions.
+    func nestedRegionIDs(in id: String, _ standing: KnowledgeMapMembership) -> [String] {
         regions.keys
-            .filter { parentRegionID(of: $0) == id }
+            .filter { standing.parent(of: $0) == id }
             .sorted { a, b in
                 let ra = regions[a]!, rb = regions[b]!
                 return abs(ra.y - rb.y) < KnowledgeMap.cardHeight ? ra.x < rb.x : ra.y < rb.y
@@ -736,21 +744,31 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
     /// Every region drawn inside `id`, at any depth, each before the regions
     /// inside it.
     func regionIDsInside(_ id: String) -> [String] {
-        nestedRegionIDs(in: id).flatMap { [$0] + regionIDsInside($0) }
+        let standing = KnowledgeMapMembership(self)
+        var out: [String] = []
+        func visit(_ id: String) {
+            for inner in nestedRegionIDs(in: id, standing) where !out.contains(inner) && inner != id {
+                out.append(inner)
+                visit(inner)
+            }
+        }
+        visit(id)
+        return out
     }
 
     /// The regions around `id`, outermost first.
     func regionPath(of id: String) -> [String] {
+        let standing = KnowledgeMapMembership(self)
         var out: [String] = []
-        var current = parentRegionID(of: id)
+        var current = standing.parent(of: id)
         while let next = current, !out.contains(next) {
             out.insert(next, at: 0)
-            current = parentRegionID(of: next)
+            current = standing.parent(of: next)
         }
         return out
     }
 
-    private static func rect(_ a: Region, isInside b: Region) -> Bool {
+    static func rect(_ a: Region, isInside b: Region) -> Bool {
         let slack = 0.5
         return a.x >= b.x - slack && a.y >= b.y - slack
             && a.x + a.w <= b.x + b.w + slack && a.y + a.h <= b.y + b.h + slack

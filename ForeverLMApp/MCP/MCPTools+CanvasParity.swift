@@ -484,8 +484,8 @@ extension MCPDataStore {
         if region.isLocked { entry["locked"] = true }
         if region.isTree { entry["layout"] = KnowledgeMapLayout.treeLayout }
         if let notebookID = region.notebookID { entry["notebook_id"] = notebookID }
-        if let parent = map.layout.parentRegionID(of: id) { entry["parent_region_id"] = parent }
-        let nested = map.layout.nestedRegionIDs(in: id)
+        if let parent = map.standing.parent(of: id) { entry["parent_region_id"] = parent }
+        let nested = map.layout.nestedRegionIDs(in: id, map.standing)
         if !nested.isEmpty { entry["nested_region_ids"] = nested }
         return entry
     }

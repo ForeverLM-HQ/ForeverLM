@@ -180,8 +180,20 @@ final class KnowledgeMapModel {
         // An Undo, another Mac or an assistant can take away the region or
         // arrow the inspector shows; the renderer drops its own selection
         // without saying so, so the inspector would stay up empty.
-        didSet { forgetSelectionOfWhatIsGone() }
+        didSet {
+            heldStanding = nil
+            forgetSelectionOfWhatIsGone()
+        }
     }
+    /// Which region each card stands in, as `layout` has it: read once for a layout.
+    var standing: KnowledgeMapMembership {
+        let layout = self.layout
+        if let heldStanding { return heldStanding }
+        let read = KnowledgeMapMembership(layout)
+        heldStanding = read
+        return read
+    }
+    @ObservationIgnored private var heldStanding: KnowledgeMapMembership?
     private(set) var content = KnowledgeMapContent(nodes: [], links: [], partial: true)
     /// Bumped whenever `layout` changes, so the canvas pushes it once.
     private(set) var layoutRevision = 0
@@ -573,11 +585,15 @@ final class KnowledgeMapModel {
         let stamp = now.timeIntervalSince1970
         var before = KnowledgeMapLayout()
         layout = KnowledgeMapRows.update(mapID: mapID, now: now) { row in
+            // Before the change: it may move a stack that does not say yet which slides are its own.
+            let read = row
+            row.settleSlideBoxes()
             before = row
             change(&row, stamp)
             if undoable, !sealed, pagesForPapers { showPapersAsPages(in: &row, placedSince: before) }
             tidySlideBoxes(in: &row, at: stamp)
-            row.dateAfter(before)
+            row.settleSlideBoxes(since: before, at: stamp)
+            row.dateAfter(read)
         }
         layoutRevision &+= 1
         if undoable { remember(KnowledgeMapEdit(before: before, after: layout, at: now, sealed: sealed)) }
@@ -614,6 +630,7 @@ final class KnowledgeMapModel {
         guard !isReadOnly else { return }
         var tidied = layout
         tidySlideBoxes(in: &tidied, at: 0)
+        tidied.settleSlideBoxes()
         guard tidied != layout else { return }
         updateLayout(undoable: false) { _, _ in }
     }
@@ -812,6 +829,7 @@ final class KnowledgeMapModel {
             region.locked = existing?.locked
             region.layout = existing?.layout
             region.slide = existing?.slide
+            region.box = existing?.box
             layout.setRegion(id, region)
         }
     }
@@ -1293,11 +1311,8 @@ final class KnowledgeMapModel {
         var holds: [String: Set<String>] = [:]
         let talkSlides = standing.map(\.slide)
         for (entry, papers) in zip(standing, underStanding) where !papers.isEmpty {
-            guard let slide = spots[entry.slide], let placement = layout.placements[entry.slide] else { continue }
-            let middle = Self.regionMiddle(of: placement)
-            let regionID = layout.regions.first { _, region in
-                middle.x >= region.x && middle.x <= region.x + region.w && middle.y >= region.y && middle.y <= region.y + region.h
-            }?.key
+            guard let slide = spots[entry.slide], layout.placements[entry.slide] != nil else { continue }
+            let regionID = self.regionID(containing: entry.slide)
             if let regionID, holds[regionID] == nil { holds[regionID] = Set(refsInRegion(regionID)) }
             let nextTop = talkSlides.compactMap { spots[$0]?.y }.filter { $0 > slide.y + 1 }.min()
             // The column's foot: down the cards stacked straight under the slide,
@@ -1407,11 +1422,8 @@ final class KnowledgeMapModel {
     /// The cards a region carries when it moves: those whose middle its
     /// frame holds, as the renderer's move takes them.
     func refsInRegion(_ id: String) -> [String] {
-        guard let region = layout.regions[id] else { return [] }
-        return layout.placements.filter { _, spot in
-            let middle = Self.regionMiddle(of: spot)
-            return middle.x >= region.x && middle.x <= region.x + region.w && middle.y >= region.y && middle.y <= region.y + region.h
-        }.keys.sorted()
+        let standing = self.standing
+        return layout.placements.keys.filter { standing.region(id, holds: $0) }.sorted()
     }
 
     /// The point of a placed card a region holds it by: its middle. A card
@@ -1438,6 +1450,8 @@ final class KnowledgeMapModel {
     ) {
         guard var region = layout.regions[id] else { return }
         let carried = origin == nil ? [] : refsInRegion(id)
+        // The boxes under the slides it carries, and the regions in those, go with them.
+        let inner = origin == nil ? [] : layout.regionIDsInside(id)
         let dx = origin.map { $0.x - region.x } ?? 0, dy = origin.map { $0.y - region.y } ?? 0
         if let name { region.name = name.trimmingCharacters(in: .whitespacesAndNewlines) }
         if let color { region.color = color }
@@ -1449,6 +1463,13 @@ final class KnowledgeMapModel {
             for ref in carried {
                 guard let spot = layout.placements[ref] else { continue }
                 layout.place(ref, x: spot.x + dx, y: spot.y + dy, at: at)
+            }
+            for key in inner {
+                guard var moved = layout.regions[key] else { continue }
+                moved.x += dx
+                moved.y += dy
+                moved.at = at
+                layout.setRegion(key, moved)
             }
             region.at = at
             layout.setRegion(id, region)
@@ -2207,11 +2228,6 @@ final class KnowledgeMapModel {
 
     /// The region a placed card sits in: the smallest one holding its centre.
     func regionID(containing ref: String) -> String? {
-        guard let spot = layout.placements[ref] else { return nil }
-        let (cx, cy) = Self.regionMiddle(of: spot)
-        return layout.regions
-            .filter { cx >= $0.value.x && cx <= $0.value.x + $0.value.w && cy >= $0.value.y && cy <= $0.value.y + $0.value.h }
-            .min { $0.value.w * $0.value.h < $1.value.w * $1.value.h }?
-            .key
+        standing.home(of: ref)
     }
 }
