@@ -40,6 +40,7 @@ enum MobileSlideReview {
                     artifactID: cardID, page: SiteFilePath.entryFile, figureID: item.scheduleID, grade: grade, at: Date()
                 ))
             },
+            address: { ConceptCardLink.address(cardID, part: $0.isEmpty ? nil : $0) },
             schedule: { await schedule(cardID) }
         )
     }

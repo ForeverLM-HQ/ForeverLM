@@ -328,6 +328,12 @@ struct SlideReviewView: View {
         let outcome = session.outcome
         return ScrollView(.vertical) {
             VStack(alignment: .leading, spacing: 22) {
+                ForEach(session.missingInLines, id: \.self) { missing in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Missing in the Argument").font(Metrics.titleFont).accessibilityAddTraits(.isHeader)
+                        Text(missing).font(Metrics.wordsFont)
+                    }
+                }
                 if !outcome.shaky.isEmpty { list("To Come Back To", outcome.shaky) }
                 if !outcome.held.isEmpty { list("You Explained", outcome.held) }
                 if outcome.held.isEmpty, outcome.shaky.isEmpty {
@@ -350,8 +356,10 @@ struct SlideReviewView: View {
             Text(title).font(Metrics.titleFont).accessibilityAddTraits(.isHeader)
             ForEach(cards, id: \.self) { id in
                 Button { close(id) } label: {
-                    Text(map[id]?.card.title ?? "")
-                        .font(Metrics.wordsFont)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(map[id]?.card.title ?? "").font(Metrics.wordsFont)
+                        if let missing = session.missing(id) { Text(missing).font(Metrics.linkFont).opacity(0.85) }
+                    }
                         .multilineTextAlignment(.leading)
                         .frame(maxWidth: .infinity, minHeight: Metrics.target, alignment: .leading)
                         .contentShape(Rectangle())

@@ -9,6 +9,7 @@ extension StudioViewModel {
         host.grade = { [weak self] item, grade in
             self?.recordSiteRecall(artifactID: card.id, page: SiteFilePath.entryFile, figureID: item.scheduleID, grade: grade)
         }
+        host.address = { ConceptCardLink.address(card.id, part: $0.isEmpty ? nil : $0) }
         host.schedule = { SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key(card.id))) }
         return host
     }
@@ -101,6 +102,7 @@ extension StudioViewModel {
             guard !item.isLine, let figure = deck.figures[item.card] else { return }
             self?.recordSiteRecall(artifactID: figure.artifactID, page: figure.page, figureID: figure.figureID, grade: grade)
         }
+        host.address = { deck.figures[$0].map { ConceptCardLink.address($0.artifactID, part: $0.figureID) } }
         return host
     }
 

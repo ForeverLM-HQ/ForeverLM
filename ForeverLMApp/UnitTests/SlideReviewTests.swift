@@ -194,7 +194,7 @@ struct SlideReviewTests {
     func goesDeeper() async throws {
         let kept = Kept()
         kept.replies = [
-            #"{"verdict":"partial","said":"S1","question":"What moves?","card":"a1","show_words":false}"#,
+            #"{"verdict":"partial","said":"S1","question":"What moves?","missing":"the pump","card":"a1","show_words":false}"#,
             #"{"verdict":"missing","said":"S2","question":"Say it back.","card":"a1","show_words":true}"#,
             #"{"verdict":"held","said":"S3","question":"And the whole?","card":"a","show_words":false}"#,
             #"{"verdict":"held","said":"S4","question":"Why?","card":"a","show_words":false}"#,
@@ -215,7 +215,8 @@ struct SlideReviewTests {
         try await Self.wait { kept.records.count == 4 }
         let record = try #require(kept.records.last)
         #expect(SlideReview.sessionIDPrefix.hasPrefix(TeachBack.sessionIDPrefix) && TeachBack.isSessionID(record.id))
-        #expect(record.topic == "Explain: A (Newest)" && record.sourceIDs == ["src_a"] && record.summary == "Explained: A; A1.")
+        #expect(record.topic == "Explain: A (Newest)" && record.sourceIDs == ["src_a"] && record.summary == "Explained: A; A1. Graded: A: partly.")
+        #expect(record.exchanges[0].note == "Card: A\nhttps://foreverlm.com/open/site/x#a\nDetail: One Level Deeper\nMissing: the pump")
         #expect(record.exchanges.map(\.turn.question) == [SlideReview.opening, "What moves?", "Say it back.", "And the whole?"])
         #expect(record.exchanges.map(\.explainsSource) == [true, false, false, true])
     }
