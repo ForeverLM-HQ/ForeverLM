@@ -499,6 +499,15 @@ each card's own cards come right after it, so moving cards changes the order.
 Slides in a slide's box come right after it. Cards hidden under another, or in a folded box, are in their place as hidden slides, which are
 passed over when you present. A slide of a site fills its slide as it is.
 
+**Export ▸ HTML Slides…** makes the same deck as one HTML file that opens in any
+browser, with no network. Its slides stay live: what moves or can be clicked on
+the canvas does so there too. **←** and **→** go through them, **↓** and **↑**
+stop at hidden slides as well, **O** shows all slides and **F** fills the screen.
+
+To export only some slides, right-click them on the canvas and choose
+**Export ▸**. A slide brings the slides under it, unless you chose some of
+those too: then only the chosen ones go in. Right-click the empty canvas for all of it.
+
 A 16:9 slide from one of your sites is a card with nothing around it. Drag it to
 move it, chosen or not; click it once more to use what is on the slide, such as
 a button. **Sources**, in a slide's bottom right corner, opens on the first click.

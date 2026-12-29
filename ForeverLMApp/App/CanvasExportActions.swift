@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import ImageIO
 import SwiftUI
 import UniformTypeIdentifiers
 import ZIPFoundation
@@ -29,41 +30,79 @@ extension StudioViewModel {
         }
     }
 
-    /// **Export as PowerPoint…**: the open canvas as a slide deck, a slide to
-    /// a card (`KnowledgeMapSlides`), saved where the learner chooses.
-    func exportCanvasSlides(canvasID: String) {
+    /// **Export ▸ PowerPoint…** and **HTML Slides…**: the open canvas as a
+    /// slide deck, a slide to a card (`KnowledgeMapSlides`), saved where the
+    /// learner chooses. With `refs` (a card's right-click menu), those cards
+    /// and the ones under them.
+    func exportCanvasSlides(canvasID: String, refs: [String]? = nil, as format: CanvasSlideFormat = .powerPoint) {
         guard let model = knowledgeMapModel(showing: canvasID) else {
             errorMessage = CanvasExportError.notOpen(name: canvasDisplayName(canvasID)).localizedDescription
             return
         }
         Task {
             do {
-                let name = canvasDisplayName(canvasID)
+                let canvasName = canvasDisplayName(canvasID)
                 if model.content.nodes.isEmpty || model.content.partial == true { await refreshKnowledgeMapContent(for: model) }
-                guard model.layout.placements.keys.contains(where: { model.nodesByRef[$0] != nil }) else {
-                    throw CanvasExportError.nothingToDraw(name: name)
+                @MainActor func slides(_ pictures: [String: KnowledgeMapSlide.Picture] = [:]) -> [KnowledgeMapSlide] {
+                    KnowledgeMapSlides.slides(
+                        layout: model.layout,
+                        nodes: model.nodesByRef,
+                        cardSize: { ref in (model.layout.placements[ref]?.w ?? KnowledgeMap.cardWidth, model.cardHeight(of: ref)) },
+                        chosen: refs.map(Set.init),
+                        pictures: pictures
+                    )
                 }
+                let planned = slides()
+                guard let first = planned.first else { throw CanvasExportError.nothingToDraw(name: canvasName) }
+                // A part of a canvas is named for the slide it opens on.
+                let name = refs == nil || first.title.isEmpty ? canvasName : first.title
                 guard let url = await CanvasImageExport.chooseDestination(
-                    fileName: KnowledgeMapSlides.fileName(for: name),
-                    type: UTType(filenameExtension: "pptx") ?? .presentation
+                    fileName: KnowledgeMapSlides.fileName(for: name, fileExtension: format.fileExtension),
+                    type: format.contentType,
+                    message: Self.slideCount(planned)
                 ) else { return }
                 showToast("Making the slides…")
-                let slides = KnowledgeMapSlides.slides(
-                    layout: model.layout,
-                    nodes: model.nodesByRef,
-                    cardSize: { ref in (model.layout.placements[ref]?.w ?? KnowledgeMap.cardWidth, model.cardHeight(of: ref)) },
-                    pictures: await CanvasSlidePictures.pictures(in: model)
-                )
-                let data = try await Task.detached(priority: .userInitiated) {
-                    try CanvasSlidePictures.archive(KnowledgeMapSlides.package(slides, title: name))
-                }.value
+                let made = slides(await CanvasSlidePictures.pictures(in: model, of: Set(planned.map(\.ref))))
+                let data: Data
+                switch format {
+                case .powerPoint:
+                    data = try await Task.detached(priority: .userInitiated) { [made] in
+                        try CanvasSlidePictures.archive(KnowledgeMapSlides.package(made, title: name))
+                    }.value
+                case .html:
+                    guard let page = Bundle.main.url(forResource: "slide-deck", withExtension: "html", subdirectory: "KnowledgeMapResources") else {
+                        throw CocoaError(.fileNoSuchFile)
+                    }
+                    let figures = made.map { model.figureCards[$0.ref] }
+                    let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+                    let folders = Dictionary(figures.compactMap { $0?.siteID }.map {
+                        ($0, LocalSiteSchemeHandler.siteDirectory(artifactID: $0, contentRoot: root))
+                    }, uniquingKeysWith: { first, _ in first })
+                    data = try await Task.detached(priority: .userInitiated) { [slides = made] in
+                        let pages = CanvasSlidePages.pages(of: figures, in: folders)
+                        let deck = zip(slides, pages).map { slide, page in
+                            var slide = slide
+                            slide.page = page
+                            slide.thumbnail = slide.picture.flatMap { CanvasSlidePictures.thumbnail($0.data) }
+                            return slide
+                        }
+                        return try KnowledgeMapSlides.htmlDeck(
+                            deck, title: name, template: try String(contentsOf: page, encoding: .utf8), focus: LocalSiteServing.figureFocusScript
+                        )
+                    }.value
+                }
                 try await PageExport.write(data, to: url)
-                let hidden = slides.filter(\.isHidden).count
-                showToast("Exported \(url.lastPathComponent): \(slides.count) slide\(slides.count == 1 ? "" : "s")" + (hidden > 0 ? ", \(hidden) hidden" : ""))
+                showToast("Exported \(url.lastPathComponent): \(Self.slideCount(made))")
             } catch {
                 errorMessage = error.localizedDescription
             }
         }
+    }
+
+    /// "23 slides, 4 hidden".
+    private static func slideCount(_ slides: [KnowledgeMapSlide]) -> String {
+        let hidden = slides.filter(\.isHidden).count
+        return "\(slides.count) slide\(slides.count == 1 ? "" : "s")" + (hidden > 0 ? ", \(hidden) hidden" : "")
     }
 
     /// **Copy as Markdown**: the open canvas, or `refs` of it, on the
@@ -108,6 +147,42 @@ extension StudioViewModel {
     }
 }
 
+/// The files a deck of slides is exported as.
+enum CanvasSlideFormat: CaseIterable {
+    /// Each slide a picture, or words that can be edited.
+    case powerPoint
+    /// One file that opens in any browser, its slides live.
+    case html
+
+    var menuTitle: String {
+        switch self {
+        case .powerPoint: "PowerPoint…"
+        case .html: "HTML Slides…"
+        }
+    }
+
+    var symbolName: String {
+        switch self {
+        case .powerPoint: "play.rectangle"
+        case .html: "globe"
+        }
+    }
+
+    var fileExtension: String {
+        switch self {
+        case .powerPoint: "pptx"
+        case .html: "html"
+        }
+    }
+
+    var contentType: UTType {
+        switch self {
+        case .powerPoint: UTType(filenameExtension: "pptx") ?? .presentation
+        case .html: .html
+        }
+    }
+}
+
 /// The save panel for Export as Image.
 @MainActor
 enum CanvasImageExport {
@@ -117,8 +192,9 @@ enum CanvasImageExport {
         await chooseDestination(fileName: CanvasExport.fileName(for: name), type: .png)
     }
 
-    static func chooseDestination(fileName: String, type: UTType) async -> URL? {
+    static func chooseDestination(fileName: String, type: UTType, message: String? = nil) async -> URL? {
         let panel = NSSavePanel()
+        if let message { panel.message = message }
         panel.allowedContentTypes = [type]
         panel.canCreateDirectories = true
         panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
@@ -135,11 +211,12 @@ enum CanvasImageExport {
 enum CanvasSlidePictures {
     /// Each placed card's own picture, as the canvas draws it: a picture of the
     /// Images library, a site's figure, a clip, a page of a PDF, and a paper
-    /// shown as its page.
+    /// shown as its page. Only of the cards in `wanted`: a slide not
+    /// photographed yet takes a second or two.
     @MainActor
-    static func pictures(in model: KnowledgeMapModel) async -> [String: KnowledgeMapSlide.Picture] {
+    static func pictures(in model: KnowledgeMapModel, of wanted: Set<String>) async -> [String: KnowledgeMapSlide.Picture] {
         var out: [String: KnowledgeMapSlide.Picture] = [:]
-        let refs = model.layout.placements.keys.sorted()
+        let refs = model.layout.placements.keys.filter(wanted.contains).sorted()
         let figures = refs.compactMap { model.figureCards[$0] }
         let photographed = figures.isEmpty ? [:] : await KnowledgeMapFigurePictures.shared.pictures(for: figures)
         for ref in refs {
@@ -182,6 +259,18 @@ enum CanvasSlidePictures {
         return bitmap.representation(using: .png, properties: [:]).map { .init(data: $0, format: "png", width: width, height: height) }
     }
 
+    /// A slide's picture as small as the HTML deck's list draws it, on Retina.
+    nonisolated static func thumbnail(_ picture: Data) -> Data? {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 560,
+        ]
+        guard let source = CGImageSourceCreateWithData(picture as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        return NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8])
+    }
+
     nonisolated static func archive(_ parts: [(name: String, data: Data)]) throws -> Data {
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).pptx")
         defer { try? FileManager.default.removeItem(at: url) }
@@ -194,6 +283,41 @@ enum CanvasSlidePictures {
             }
         }
         return try Data(contentsOf: url)
+    }
+}
+
+/// The pages of a deck's slides, each with only the files it is drawn from.
+enum CanvasSlidePages {
+    /// The page of each of `figures`, nil for a card that has none or whose
+    /// files are not on this Mac: its picture is the slide then. A site's files
+    /// are read once, from its folder in `folders`. Call it off the main actor.
+    nonisolated static func pages(of figures: [KnowledgeMapFigureCard?], in folders: [String: URL]) -> [KnowledgeMapSlide.Page?] {
+        var read: [String: [SiteFile]] = [:]
+        var sites: [String: SlidePage.Site] = [:]
+        return figures.map { figure in
+            guard let figure, let folder = folders[figure.siteID] else { return nil }
+            let id = figure.siteID
+            if read[id] == nil {
+                read[id] = SiteFilePath.paths(under: folder).compactMap { path in
+                    (try? Data(contentsOf: folder.appendingPathComponent(path))).map { SiteFile(path: path, data: $0) }
+                }
+            }
+            guard let files = read[id], files.contains(where: { $0.path == figure.page }) else { return nil }
+            if figure.story == true {
+                // Its page is drawn by a script the app serves beside its files.
+                let script = SiteFile(path: ConceptStoryStage.scriptName, data: Data(ConceptStoryStage.script.utf8))
+                return .init(files: files.filter { $0.path != script.path } + [script], entry: figure.page, figureID: figure.figureID)
+            }
+            if figure.own != true, !figure.isWholePage {
+                // One slide of many on a site: without the others and their files.
+                let site = sites[id] ?? SlidePage.Site(files: files)
+                sites[id] = site
+                if let taken = try? site.slide(figure.figureID, on: figure.page) {
+                    return .init(files: taken.files, entry: SiteFilePath.entryFile, figureID: figure.figureID)
+                }
+            }
+            return .init(files: files, entry: figure.page, figureID: figure.isWholePage ? nil : figure.figureID)
+        }
     }
 }
 
