@@ -527,6 +527,27 @@ struct SiteFileUse: Sendable {
         Set(Self.named(in: text, among: pages, writtenAs: writtenAs)).subtracting(files(fromPage: page, holding: text)).sorted()
     }
 
+    /// Whether a script in `texts` may put this file's name together: one of
+    /// them ends a piece of text with the name's start (`"fig-" + n`,
+    /// `` `fig-${n}.jpg` ``) or begins one with its end (`name + ".jpg"`).
+    static func mayBuild(_ path: String, in texts: [Data]) -> Bool {
+        var pieces: [Data] = []
+        for name in Set([path, (path as NSString).lastPathComponent]) {
+            let letters = Array(name)
+            guard letters.count > 3 else { continue }
+            for end in 3..<letters.count where !letters[end - 1].isLetter || letters[end].isNumber || letters[end] == "." {
+                let start = String(letters[..<end])
+                pieces += ["'", "\"", "`", "${"].map { Data((start + $0).utf8) }
+            }
+            guard let dot = letters.lastIndex(of: "."), dot > 0 else { continue }
+            for start in 1...dot {
+                let rest = String(letters[start...])
+                pieces += ["'", "\"", "`", "}"].map { Data(($0 + rest).utf8) }
+            }
+        }
+        return texts.contains { text in pieces.contains { text.holds($0) } }
+    }
+
     private static func reached(from start: [String], names: [String: [String]]) -> Set<String> {
         var reached = Set(start), next = start
         while let file = next.popLast() {

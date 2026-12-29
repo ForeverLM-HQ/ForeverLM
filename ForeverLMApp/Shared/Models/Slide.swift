@@ -128,9 +128,9 @@ enum SlidePage {
         var slide: SiteRecallFigure
         /// The site's other pages it links to, which it no longer has beside it.
         var linkedPages: [String]
-        /// Files of the site that no page of it names, kept with the slide in
-        /// case one of its scripts asks for them.
-        var unnamed: [String]
+        /// Files that nothing names in full, kept with the slide because one of
+        /// its scripts may put their names together.
+        var guessed: [String]
 
         var bytes: Int { files.reduce(0) { $0 + $1.data.count } }
     }
@@ -162,14 +162,18 @@ enum SlidePage {
             let used = use.files(fromPage: page, holding: text)
             let folder = (page as NSString).deletingLastPathComponent
             let prefix = folder.isEmpty ? "" : folder + "/"
+            let texts = [text] + used.compactMap { path in
+                path != page && !SiteFile.looksBinary(files[path]?.data ?? Data()) ? files[path]?.data : nil
+            }
+            let guessed = unnamed.filter { (prefix.isEmpty || $0.hasPrefix(prefix)) && SiteFileUse.mayBuild(String($0.dropFirst(prefix.count)), in: texts) }
             var taken = [SiteFile(path: SiteFilePath.entryFile, data: text)]
-            for path in used.union(unnamed.filter { prefix.isEmpty || $0.hasPrefix(prefix) }).sorted() where path != page {
+            for path in used.union(guessed).sorted() where path != page {
                 guard path.hasPrefix(prefix), let part = files[path] else { throw Problem.outsideFolder(page: page, file: path) }
                 let own = String(path.dropFirst(prefix.count))
                 guard own != SiteFilePath.entryFile else { throw Problem.outsideFolder(page: page, file: path) }
                 taken.append(SiteFile(path: own, data: part.data))
             }
-            return Taken(files: taken, slide: slide, linkedPages: use.pagesLinked(from: page, holding: text), unnamed: unnamed)
+            return Taken(files: taken, slide: slide, linkedPages: use.pagesLinked(from: page, holding: text), guessed: guessed)
         }
     }
 

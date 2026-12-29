@@ -481,7 +481,7 @@ extension MCPDataStore {
         var sites: [String: SlidePage.Site] = [:]
         var refused: [[String: Any]] = []
         var linking: [[String: Any]] = []
-        var perSite: [String: (slides: Int, bytes: Int, unnamed: Set<String>)] = [:]
+        var perSite: [String: (slides: Int, bytes: Int, guessed: Set<String>)] = [:]
         var ready: [(slide: SiteSlide, taken: SlidePage.Taken)] = []
         for slide in placed {
             do {
@@ -498,7 +498,7 @@ extension MCPDataStore {
                 try Self.checkSlide(taken.files)
                 if !taken.linkedPages.isEmpty { linking.append(["item_id": slide.ref, "title": slide.title, "pages": taken.linkedPages]) }
                 var sum = perSite[artifact.id] ?? (0, 0, [])
-                sum = (sum.slides + 1, sum.bytes + taken.bytes, sum.unnamed.union(taken.unnamed))
+                sum = (sum.slides + 1, sum.bytes + taken.bytes, sum.guessed.union(taken.guessed))
                 perSite[artifact.id] = sum
                 // Only what this call moves is held; the rest is only counted.
                 if apply, ready.count < limit { ready.append((slide, taken)) }
@@ -513,7 +513,7 @@ extension MCPDataStore {
             "sites": perSite.keys.sorted().map { id -> [String: Any] in
                 [
                     "site_id": id, "title": artifacts[id]?.title ?? "", "slides": perSite[id]!.slides, "bytes": perSite[id]!.bytes,
-                    "files_no_page_names": perSite[id]!.unnamed.sorted(),
+                    "files_kept_by_guess": perSite[id]!.guessed.sorted(),
                 ]
             },
             "link_to_other_pages": linking,

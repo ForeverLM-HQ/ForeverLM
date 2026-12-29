@@ -52,29 +52,31 @@ struct SlideTests {
         """),
         file("more.html", "<html><body><figure id=\"more\" data-recall=\"Why?\"><script src=\"more.js\"></script></figure></body></html>"),
         file("deck.css", "body{background:url(ground.png)}"),
-        file("deck.js", "console.log('deck')"),
+        file("deck.js", "for (const n of [1, 2]) image.src = `drawn-${n}.webp`"),
         file("more.js", "draw('more.json')"),
         file("more.json", "{}"),
         file("ground.png", "ground"), file("one.png", "1"), file("two.png", "2"), file("spare.png", "spare"),
+        file("drawn-1.webp", "d1"), file("drawn-2.webp", "d2"),
     ]
 
     @Test("A slide takes its own page and what that page is drawn from, without the other slides")
     func taken() throws {
         let taken = try SlidePage.Site(files: Self.site).slide("two", on: "index.html")
-        #expect(taken.files.map(\.path).sorted() == ["deck.css", "deck.js", "ground.png", "index.html", "spare.png", "two.png"])
+        #expect(taken.files.map(\.path).sorted() == ["deck.css", "deck.js", "drawn-1.webp", "drawn-2.webp", "ground.png", "index.html", "two.png"])
         let page = try #require(Self.text("index.html", in: taken.files))
         #expect(!page.contains("id=\"one\"") && page.contains("<p>Between</p>") && page.contains("deck.css"))
         #expect(try SlidePage.slide(inHTML: page).id == "two")
         #expect(taken.slide.question == "Two")
         #expect(taken.linkedPages.isEmpty)
-        #expect(taken.unnamed == ["spare.png"])
+        // Its script puts these names together; nothing asks for spare.png.
+        #expect(taken.guessed == ["drawn-1.webp", "drawn-2.webp"])
     }
 
     @Test("Another page becomes the slide's start page, and a link to a page left behind is named")
     func otherPage() throws {
         let site = SlidePage.Site(files: Self.site)
         let more = try site.slide("more", on: "more.html")
-        #expect(more.files.map(\.path).sorted() == ["index.html", "more.js", "more.json", "spare.png"])
+        #expect(more.files.map(\.path).sorted() == ["index.html", "more.js", "more.json"])
         #expect(more.slide.recalls)
         #expect(try site.slide("one", on: "index.html").linkedPages == ["more.html"])
         #expect(throws: SlidePage.Problem.notOnPage("three", page: "index.html")) { try site.slide("three", on: "index.html") }
