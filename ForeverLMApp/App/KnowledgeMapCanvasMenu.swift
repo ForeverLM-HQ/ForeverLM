@@ -16,10 +16,10 @@ import UniformTypeIdentifiers
 //           Edit Annotation…, Show as Words / Show as Note, Mark Answered /
 //           Mark Open (each only where it applies to every card selected, as
 //           `KnowledgeMapCardActions` says), Group and Name…, Colour ▸, Fold, Fit to Content,
-//           Tidy Up ▸, Align ▸, Copy as Markdown, Copy Link, Move to Canvas ▸,
+//           Tidy Up ▸, Align ▸, Cut, Copy, Paste, Copy as Markdown, Copy Link, Move to Canvas ▸,
 //           Take Off Canvas, Delete (an Idea); Cover ▸ (a slide)
 //   region: Rename, Colour ▸, Fold Up, Fit to Content, Lock, Layout ▸, Turn
-//           into Cards and Arrows, Ask in Chat, Delete Region (with what is
+//           into Cards and Arrows, Ask in Chat, Cut, Copy, Paste, Delete Region (with what is
 //           inside it), Delete Region, Keep Cards
 //   arrow:  Route ▸, Stance ▸, Heads ▸, Dashed, Colour ▸, Edit Label, Delete Arrow
 
@@ -79,13 +79,17 @@ struct KnowledgeMapCanvasMenu {
         })
         menu.addItem(item("New Region Here") { newRegionHere() })
         menu.addItem(.separator())
-        let pasteable = NSPasteboard.general.pasteboardItems?.isEmpty == false
-        menu.addItem(item("Paste", enabled: pasteable) {
-            (canvas.webView as? KnowledgeMapWebView)?.paste(nil)
-        })
+        menu.addItem(pasteItem())
         menu.addItem(.separator())
         menu.addItem(item("Fit All") { model.send(.fit) })
         return menu
+    }
+
+    /// Paste, where the click was.
+    private func pasteItem() -> NSMenuItem {
+        item("Paste", enabled: NSPasteboard.general.pasteboardItems?.isEmpty == false) {
+            canvas.paste(at: .init(x: world.0, y: world.1))
+        }
     }
 
     /// A region around where the click was, its name asked for on the plane next.
@@ -194,6 +198,10 @@ struct KnowledgeMapCanvasMenu {
         ]))
         menu.addItem(.separator())
 
+        // With the slides under a slide, onto this canvas or another.
+        menu.addItem(item("Cut", enabled: !placed.isEmpty && !model.isReadOnly) { vm.copyKnowledgeMapCards(placed, cut: true, on: model) })
+        menu.addItem(item("Copy", enabled: !placed.isEmpty) { vm.copyKnowledgeMapCards(placed, on: model) })
+        menu.addItem(pasteItem())
         menu.addItem(item("Copy as Markdown") { vm.copyKnowledgeMapMarkdown(refs) })
         // A placed card's link opens this canvas at the card, from any app.
         let links = items.compactMap { item in
@@ -303,6 +311,10 @@ struct KnowledgeMapCanvasMenu {
         menu.addItem(.separator())
         menu.addItem(item("Show Details") { model.showsDetails = true })
         menu.addItem(item("Ask in Chat") { vm.requestChatAboutKnowledgeMapSelection(model.refsInRegion(id)) })
+        menu.addItem(.separator())
+        menu.addItem(item("Cut", enabled: !model.isReadOnly) { vm.copyKnowledgeMapCards([], regionID: id, cut: true, on: model) })
+        menu.addItem(item("Copy") { vm.copyKnowledgeMapCards([], regionID: id, on: model) })
+        menu.addItem(pasteItem())
         menu.addItem(.separator())
         // The region and everything inside it; Keep Cards takes only the frame.
         menu.addItem(item("Delete Region") { model.deleteRegion(id, takingCardsOff: true) })

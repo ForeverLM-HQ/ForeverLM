@@ -295,6 +295,162 @@ enum KnowledgeMapOutside {
         return zip(fresh, laid.spots).map { (ref: $0, x: $1.x, y: $1.y) }
     }
 
+    // MARK: Copying cards (⌘C, ⌘X, ⌘V)
+
+    /// Cards as they were copied off a canvas: where each stood and how it
+    /// looked, with everything under a slide, whether it was open or folded.
+    /// Pasted, it is all set down as it stood (`paste`).
+    struct Copied: Codable, Equatable, Sendable {
+        /// What the cards took up on their canvas.
+        struct Frame: Codable, Equatable, Sendable {
+            var x: Double
+            var y: Double
+            var w: Double
+            var h: Double
+        }
+
+        var canvasID: String
+        /// The cards that were chosen, without what came along under them.
+        var refs: [String]
+        /// Only the cards, regions and arrows that were copied.
+        var layout: KnowledgeMapLayout
+        var frame: Frame
+    }
+
+    /// What copying `refs`, or region `regionID` with what is in it, takes off
+    /// `layout`: the cards, all slides under them at any depth, the cards a
+    /// closed branch hides, a region whose cards all come and that lies among
+    /// them, and the arrows between two things that come. Nil when none of it
+    /// is on the canvas.
+    static func copying(
+        _ refs: [String],
+        regionID: String? = nil,
+        from layout: KnowledgeMapLayout,
+        canvasID: String,
+        cardSize: (String) -> (w: Double, h: Double)
+    ) -> Copied? {
+        var cardsIn: [String: [String]] = [:]
+        for ref in layout.placements.keys {
+            if let home = KnowledgeMapSlides.home(of: ref, in: layout, cardSize: cardSize) { cardsIn[home, default: []].append(ref) }
+        }
+        var regionsIn: [String: [String]] = [:]
+        var boxes: [String: [String]] = [:]
+        for (id, region) in layout.regions {
+            if let parent = layout.parentRegionID(of: id) { regionsIn[parent, default: []].append(id) }
+            if let slide = region.slide { boxes[slide, default: []].append(id) }
+        }
+        var branches: [String: [String]] = [:]
+        for edge in layout.edges.values where edge.isTree { branches[edge.from, default: []].append(edge.to) }
+
+        var cards: Set<String> = [], regions: Set<String> = []
+        var nextCards: [String] = [], nextRegions: [String] = []
+        func follow() {
+            while true {
+                if let ref = nextCards.popLast() {
+                    guard let placement = layout.placements[ref], cards.insert(ref).inserted else { continue }
+                    nextRegions += boxes[ref] ?? []
+                    if placement.isClosed || placement.isFolded { nextCards += branches[ref] ?? [] }
+                } else if let id = nextRegions.popLast() {
+                    guard layout.regions[id] != nil, regions.insert(id).inserted else { continue }
+                    nextCards += cardsIn[id] ?? []
+                    nextRegions += regionsIn[id] ?? []
+                } else {
+                    return
+                }
+            }
+        }
+        var seen: Set<String> = []
+        var chosen = refs.filter { layout.placements[$0] != nil && seen.insert($0).inserted }
+        if let regionID, layout.regions[regionID] != nil {
+            chosen += (cardsIn[regionID] ?? []).sorted().filter { seen.insert($0).inserted }
+            nextRegions.append(regionID)
+        }
+        nextCards += chosen
+        follow()
+
+        func rect(ofCard ref: String) -> Rect {
+            let spot = layout.placements[ref]!, size = cardSize(ref)
+            return Rect(x: spot.x, y: spot.y, w: size.w, h: size.h)
+        }
+        func rect(ofRegion id: String) -> Rect {
+            let region = layout.regions[id]!
+            return Rect(x: region.x, y: region.y, w: region.w, h: region.h)
+        }
+        func isWhole(_ id: String) -> Bool {
+            (cardsIn[id] ?? []).allSatisfy(cards.contains) && (regionsIn[id] ?? []).allSatisfy(isWhole)
+        }
+        if let around = bounds(of: cards.map(rect(ofCard:)) + regions.map(rect(ofRegion:))) {
+            for (id, region) in layout.regions where region.slide == nil && !regions.contains(id) && cardsIn[id] != nil {
+                let inside = region.x >= around.x && region.y >= around.y
+                    && region.x + region.w <= around.x + around.w && region.y + region.h <= around.y + around.h
+                if inside, isWhole(id) { regions.insert(id) }
+            }
+        }
+        guard let frame = bounds(of: cards.map(rect(ofCard:)) + regions.map(rect(ofRegion:))) else { return nil }
+
+        var taken = KnowledgeMapLayout()
+        taken.placements = layout.placements.filter { cards.contains($0.key) }
+        taken.regions = layout.regions.filter { regions.contains($0.key) }
+        let ends = cards.union(regions.map(KnowledgeMap.regionRef))
+        taken.edges = layout.edges.filter { ends.contains($0.value.from) && ends.contains($0.value.to) }
+        return Copied(canvasID: canvasID, refs: chosen, layout: taken, frame: .init(x: frame.x, y: frame.y, w: frame.w, h: frame.h))
+    }
+
+    /// Sets copied cards down on `destination` with their top left at `origin`,
+    /// each where it stood beside the others and looking as it did. `names`
+    /// gives each card its ref there: its own, or that of a new copy of the
+    /// slide; one with no name is left out. The regions and arrows are new
+    /// ones, and a pasted region is not locked.
+    static func paste(
+        _ copied: Copied,
+        as names: [String: String],
+        into destination: inout KnowledgeMapLayout,
+        at origin: Spot,
+        newID: (String) -> String,
+        stamp: Double
+    ) {
+        let dx = origin.x - copied.frame.x, dy = origin.y - copied.frame.y
+        var ends: [String: String] = [:]
+        for (ref, was) in copied.layout.placements {
+            guard let name = names[ref], destination.placements[name] == nil else { continue }
+            var placement = was
+            placement.x += dx
+            placement.y += dy
+            placement.at = stamp
+            // Links given out for the first one go on finding that one.
+            if name != ref { placement.was = nil }
+            destination.setPlacement(name, placement)
+            ends[ref] = name
+        }
+        guard !ends.isEmpty else { return }
+        for (id, was) in copied.layout.regions {
+            var region = was
+            if let slide = region.slide {
+                guard let name = ends[slide] else { continue }
+                region.slide = name
+            }
+            // A notebook has one frame on a canvas.
+            if let notebook = region.notebookID, destination.regions.values.contains(where: { $0.notebookID == notebook }) {
+                region.notebookID = nil
+            }
+            region.x += dx
+            region.y += dy
+            region.at = stamp
+            region.locked = nil
+            let new = newID("r")
+            destination.setRegion(new, region)
+            ends[KnowledgeMap.regionRef(id)] = KnowledgeMap.regionRef(new)
+        }
+        for edge in copied.layout.edges.values {
+            guard let from = ends[edge.from], let to = ends[edge.to] else { continue }
+            var edge = edge
+            edge.from = from
+            edge.to = to
+            edge.at = stamp
+            destination.setEdge(newID("e"), edge)
+        }
+    }
+
     // MARK: Moving a selection to another canvas
 
     /// What a move takes with it: the placed cards asked for, the regions

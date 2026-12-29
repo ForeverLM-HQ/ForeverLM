@@ -585,10 +585,11 @@ private struct SettingsSidebar: View {
                 .lineLimit(1)
                 Spacer(minLength: 0)
             }
-            // Beta releases sit on their own line under the version they
-            // change, so the label never wraps beside it; the team scope has
+            // Both sit on their own lines under the version they
+            // change, so a label never wraps beside it; the team scope has
             // no say in updates.
             if scope == .personal {
+                SettingsAutomaticUpdatesToggle()
                 SettingsBetaReleasesToggle()
             }
         }

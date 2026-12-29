@@ -336,6 +336,141 @@ extension StudioViewModel {
         return moved.refs.count
     }
 
+    // MARK: Paste cards
+
+    /// The most slides one paste makes copies of: each is a slide of its own,
+    /// with its files.
+    static let pastedSlideLimit = 100
+
+    /// **Paste** of cards copied on a canvas (`KnowledgeMapOutside.Copied`),
+    /// near `point`, else in the middle of the view, as one Undo step. A card
+    /// not on `map` yet is the same card there, so a slide pasted on another
+    /// canvas is one slide on both. A slide `map` already holds comes as a new
+    /// slide, a copy that can be changed on its own; any other card it holds
+    /// stays where it is.
+    func pasteKnowledgeMapCards(_ copied: KnowledgeMapOutside.Copied, near point: KnowledgeMapArranging.Spot?, on map: KnowledgeMapModel, windowID: UUID?) async {
+        guard !isActiveLibraryReadOnly, !map.isReadOnly else {
+            showToast("This canvas can only be looked at")
+            return
+        }
+        let point = point ?? map.arrivalCenter()
+        await refreshKnowledgeMapContent(for: map)
+        var names: [String: String] = [:], again: [String] = [], held: [String] = [], gone = 0
+        for ref in copied.layout.placements.keys.sorted() {
+            guard let item = KnowledgeMap.ItemRef(ref), let own = knowledgeMapRefsInLibrary([ref]).first,
+                  item.pictureRecordID == nil || map.figureCards[ref] != nil else {
+                gone += 1
+                continue
+            }
+            if map.layout.placements[own] == nil {
+                names[ref] = own
+            } else if let figure = map.figureCards[ref], map.isSlideCard(ref), figure.story != true {
+                again.append(ref)
+            } else {
+                held.append(own)
+            }
+        }
+        guard again.count <= Self.pastedSlideLimit else {
+            showToast("That would copy \(again.count) slides. Up to \(Self.pastedSlideLimit) can be copied on one canvas at a time.")
+            return
+        }
+        if !again.isEmpty {
+            do {
+                let copies = try await whileShowing(again.count == 1 ? "Copying the slide…" : "Copying \(again.count) slides…") {
+                    try await copySlides(again, on: map)
+                }
+                names.merge(copies) { own, _ in own }
+                dismissToast()
+            } catch {
+                showToast("Nothing was pasted: \(error.localizedDescription)")
+                return
+            }
+        }
+        guard !names.isEmpty else {
+            if held.isEmpty {
+                showToast("Those cards are no longer in your library")
+            } else {
+                showToast(held.count == 1 ? "That card is already on this canvas" : "Those cards are already on this canvas")
+                map.send(.landed(refs: held), in: windowID)
+            }
+            return
+        }
+
+        // Pasted inside a region, it lands in it rather than beside it.
+        let around = map.layout.regions.values.filter {
+            $0.slide == nil && !$0.isCollapsed && point.x >= $0.x && point.x <= $0.x + $0.w && point.y >= $0.y && point.y <= $0.y + $0.h
+        }.map { KnowledgeMapArranging.Rect(x: $0.x, y: $0.y, w: $0.w, h: $0.h) }
+        let origin = KnowledgeMapArranging.freeOrigin(
+            size: (copied.frame.w, copied.frame.h), near: point,
+            occupied: map.occupied(excluding: []).filter { !around.contains($0) }
+        )
+        let joins = map.isEditGroupOpen
+        if !joins { map.beginEditGroup() }
+        map.updateLayout(pagesForPapers: false) { row, at in
+            KnowledgeMapOutside.paste(copied, as: names, into: &row, at: origin, newID: { kind in
+                kind == "r" ? KnowledgeMapModel.newRegionID() : kind + UUID().uuidString.prefix(8).lowercased()
+            }, stamp: at)
+        }
+        let landed = names.values.filter { map.layout.placements[$0] != nil }
+        map.growRegions(toHold: landed)
+        map.joinFrames(landed)
+        if !joins { map.endEditGroup() }
+        // A page or a passage is among the cards only once it is placed.
+        await refreshKnowledgeMapContent(for: map)
+        map.send(.landed(refs: copied.refs.compactMap { names[$0] }), in: windowID)
+        if gone > 0 { showToast(gone == 1 ? "One card is no longer in your library" : "\(gone) cards are no longer in your library") }
+    }
+
+    /// Makes a slide of its own out of each slide `refs` names, with the same
+    /// page, files, title and sources, and answers with the copies' refs. A
+    /// slide that is still a page of a site is taken out of it; the site stays
+    /// as it is. All of them are made, or none.
+    private func copySlides(_ refs: [String], on map: KnowledgeMapModel) async throws -> [String: String] {
+        var made: [String: String] = [:]
+        var sites: [String: [SiteFile]] = [:]
+        do {
+            for ref in refs {
+                guard let figure = map.figureCards[ref] else { continue }
+                if sites[figure.artifactID] == nil { sites[figure.artifactID] = try await storage.localSiteFiles(artifactID: figure.artifactID) }
+                guard var files = sites[figure.artifactID], !files.isEmpty else {
+                    throw ArtifactError.unavailable(figure.artifactID)
+                }
+                if figure.own != true {
+                    let all = files
+                    files = try await Task.detached(priority: .userInitiated) {
+                        do {
+                            return try SlidePage.Site(files: all).slide(figure.figureID, on: figure.page).files
+                        } catch SlidePage.Problem.outsideFolder {
+                            // What the app adds to a site stands outside a page's own folder.
+                            return try SlidePage.Site(files: all.filter { !SiteSourceCards.isGenerated($0.path) }).slide(figure.figureID, on: figure.page).files
+                        }
+                    }.value
+                }
+                let page = files.first { $0.path == LocalSite.entryFile }.flatMap { String(data: $0.data, encoding: .utf8) } ?? ""
+                let saved = try await storage.saveLocalSite(
+                    artifactID: nil, title: figure.question, files: files, textCopy: LocalSite.visibleText(ofHTML: page),
+                    kind: .slide, sourceIDs: slide(id: figure.artifactID)?.sourceIDs ?? []
+                )
+                made[ref] = saved.id
+            }
+            try await reloadSlides()
+        } catch {
+            for id in made.values { try? await storage.deleteArtifact(id) }
+            throw error
+        }
+        // Known to every window on the canvas before its row names them. A read
+        // that a save overtook publishes nothing, so it is asked for again.
+        let copies = made.mapValues(KnowledgeMap.slideRef)
+        for model in [map] + knowledgeMaps(showing: map.mapID).filter({ $0 !== map }) {
+            for _ in 0..<5 {
+                await refreshKnowledgeMapContent(for: model)
+                if copies.values.allSatisfy({ model.figureCards[$0] != nil }) { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+        return copies
+    }
+
     // MARK: A chat's answer
 
     /// **Add to Canvas** on one answer in the chat pane: an Idea whose title

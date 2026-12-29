@@ -119,6 +119,11 @@ final class MCPRunningWork: @unchecked Sendable {
 
     private let lock = AppLock()
     private var entries: [String: Entry] = [:]
+    private var lastCallEnded: Date?
+
+    /// When a tool call last answered, whoever made it; nil before the first.
+    /// An assistant between two calls is still at work.
+    var lastCallEndedAt: Date? { lock.withLock { lastCallEnded } }
 
     /// Everything running, oldest first.
     var snapshot: [Entry] {
@@ -190,7 +195,10 @@ final class MCPRunningWork: @unchecked Sendable {
         } onCancel: {
             task.cancel()
         }
-        let stoppedBy = lock.withLock { entries.removeValue(forKey: id)?.stoppedBy }
+        let stoppedBy = lock.withLock {
+            lastCallEnded = Date()
+            return entries.removeValue(forKey: id)?.stoppedBy
+        }
         // The task always sets the box before it ends.
         return (result.value!, stoppedBy)
     }

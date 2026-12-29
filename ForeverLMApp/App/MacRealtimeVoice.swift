@@ -431,6 +431,22 @@ enum MacAudioDevice {
         return transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE
     }
 
+    /// Whether any app is recording from the Mac's default microphone: a call,
+    /// a dictation, voice mode.
+    static var isMicrophoneInUse: Bool {
+        let device = defaultDevice(kAudioHardwarePropertyDefaultInputDevice)
+        guard device != AudioDeviceID(kAudioObjectUnknown) else { return false }
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyDeviceIsRunningSomewhere,
+            mScope: kAudioObjectPropertyScopeInput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        var running: UInt32 = 0
+        var size = UInt32(MemoryLayout<UInt32>.size)
+        guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &running) == noErr else { return false }
+        return running != 0
+    }
+
     /// 0 when the device cannot say.
     static func nominalSampleRate(_ device: AudioDeviceID) -> Float64 {
         var address = AudioObjectPropertyAddress(

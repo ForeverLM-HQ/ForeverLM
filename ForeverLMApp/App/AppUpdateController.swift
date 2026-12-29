@@ -431,6 +431,13 @@ final class AppUpdateController: NSObject, ObservableObject {
     /// behalf, so that dismissal is not mistaken for a real "Remind Me Later".
     /// See `AppUpdateOfferPolicy` for why the pill releases the session.
     private var pillOwnedBuild: String?
+    /// The build behind the pill, for the look every minute at whether it may
+    /// install by itself (`UnattendedUpdatePolicy`).
+    private var offeredBuild: String?
+    private var unattendedTimer: Timer?
+    /// Set when an unattended download failed, so it is not started again at
+    /// every look.
+    private var unattendedPausedUntil: Date?
     private var canCheckObservation: NSKeyValueObservation?
     private var didRequestLaunchBackgroundCheck = false
     private var activityObservers: [NSObjectProtocol] = []
@@ -493,6 +500,17 @@ final class AppUpdateController: NSObject, ObservableObject {
                 }
                 self.readNewestPublishedVersion(completion: completion)
             }
+            driver.mayInstallUnattended = { [weak self] build in
+                self?.mayInstallUnattended(build) ?? false
+            }
+            driver.onUnattendedRestart = { build in
+                Self.logger.notice("Nobody is at the Mac: restarting into build \(build, privacy: .public)")
+                Preferences.set(build, for: Prefs.Lifecycle.appUpdateLastUnattendedBuild)
+            }
+            driver.onUnattendedFailure = { [weak self] build, error in
+                Self.logger.error("Build \(build, privacy: .public) did not install by itself: \(error.localizedDescription, privacy: .public)")
+                self?.unattendedPausedUntil = Date().addingTimeInterval(UnattendedUpdatePolicy.retryAfterFailure)
+            }
         }
         userDriver = driver
         self.updater = updater
@@ -509,11 +527,13 @@ final class AppUpdateController: NSObject, ObservableObject {
         RunningBuildChannel.refresh()
         checkForUpdatesInBackgroundAfterLaunch()
         observeActivityEvents()
+        startUnattendedInstalls()
         #endif
     }
 
     deinit {
         #if DIRECT_DOWNLOAD
+        unattendedTimer?.invalidate()
         for observer in activityObservers {
             NotificationCenter.default.removeObserver(observer)
             NSWorkspace.shared.notificationCenter.removeObserver(observer)
@@ -616,6 +636,62 @@ final class AppUpdateController: NSObject, ObservableObject {
         NSApp.terminate(nil)
     }
 
+    // MARK: - Installing by itself
+
+    /// Looks every minute whether the update behind the pill may install now.
+    /// Being away has no event of its own: it is input that did not come.
+    private func startUnattendedInstalls() {
+        let timer = Timer(timeInterval: UnattendedUpdatePolicy.checkInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.installUnattendedIfPossible() }
+        }
+        timer.tolerance = 10
+        RunLoop.main.add(timer, forMode: .common)
+        unattendedTimer = timer
+    }
+
+    @MainActor
+    private func mayInstallUnattended(_ build: String) -> Bool {
+        if let pausedUntil = unattendedPausedUntil, Date() < pausedUntil { return false }
+        return UnattendedUpdatePolicy.mayInstall(
+            build: build,
+            lastTriedBuild: Preferences.value(Prefs.Lifecycle.appUpdateLastUnattendedBuild),
+            conditions: .current()
+        )
+    }
+
+    /// Starts a silent check, which finds the update again (the newest there
+    /// is by now) and hands it to `AppUpdateUserDriver`, which installs it.
+    @MainActor
+    private func installUnattendedIfPossible() {
+        switch phase {
+        case .available, .readyToInstall:
+            guard let build = offeredBuild,
+                  let updater, updater.automaticallyChecksForUpdates, !updater.sessionInProgress,
+                  mayInstallUnattended(build) else { return }
+            updater.checkForUpdatesInBackground()
+        case .relaunchToFinish:
+            // Another account on this Mac installed it; only the restart is left.
+            guard let installed = InstalledAppCopy.newerBuildOnDisk(),
+                  UnattendedUpdatePolicy.mayInstall(
+                      build: installed.build,
+                      lastTriedBuild: Preferences.value(Prefs.Lifecycle.appUpdateLastUnattendedBuild),
+                      conditions: Self.relaunchConditions()
+                  ) else { return }
+            Preferences.set(installed.build, for: Prefs.Lifecycle.appUpdateLastUnattendedBuild)
+            relaunchIntoInstalledBuild(installed)
+        case .idle, .downloading, .preparing:
+            return
+        }
+    }
+
+    /// Nothing is replaced in a plain restart, so whose app it is does not matter.
+    @MainActor
+    private static func relaunchConditions() -> UnattendedUpdateConditions {
+        var conditions = UnattendedUpdateConditions.current()
+        conditions.canReplaceApp = true
+        return conditions
+    }
+
     // MARK: - Event-driven checks
 
     /// Re-check when the user comes back to the app, and when the Mac wakes.
@@ -706,6 +782,12 @@ final class AppUpdateController: NSObject, ObservableObject {
     /// someone, and macOS keeps it in Notification Center after it fades.
     private func notifyUpdateAvailable(displayVersion: String, buildVersion: String) {
         guard (Preferences.value(Prefs.Lifecycle.appUpdateLastNotifiedBuild) as? String) != buildVersion else { return }
+        guard UnattendedUpdatePolicy.notifies(
+            build: buildVersion,
+            lastTriedBuild: Preferences.value(Prefs.Lifecycle.appUpdateLastUnattendedBuild),
+            isOn: UnattendedUpdateConditions.isOnNow,
+            canReplaceApp: UnattendedUpdateConditions.canReplaceAppNow
+        ) else { return }
 
         let center = UNUserNotificationCenter.current()
         center.getNotificationSettings { [weak self] settings in
@@ -820,6 +902,8 @@ extension AppUpdateController: SPUUpdaterDelegate, SPUStandardUserDriverDelegate
             setPhase(.idle)
             return
         }
+        // Nobody read anything: What's New shows after the restart.
+        guard MainActor.assumeIsolated({ userDriver?.unattendedBuild }) == nil else { return }
         // The dialog showed what is new (`appcast_channels.py notes` puts the
         // changelog's highlights in the feed), so the sheet after the update
         // would repeat it. A feed without notes leaves the sheet to say it.
@@ -835,6 +919,7 @@ extension AppUpdateController: SPUUpdaterDelegate, SPUStandardUserDriverDelegate
     /// when Sparkle keeps the offer.
     private func recordPillOwnedUpdate(_ item: SUAppcastItem, stage: AppUpdateOfferPolicy.Stage) {
         pillOwnedBuild = item.versionString
+        offeredBuild = item.versionString
         setPhase(Self.phase(for: stage, version: updateLabel(for: item)))
         notifyUpdateAvailable(
             displayVersion: updateLabel(for: item),

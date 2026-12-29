@@ -9,9 +9,13 @@ extension Prefs {
         /// Signed up for beta releases (`BetaReleases`, Mac only): a choice the
         /// learner makes once for the account, so every Mac of theirs follows it.
         static let betaReleases = AccountKey<Bool>("updates.betaReleases", default: false)
+        /// New versions install by themselves while nobody is at the Mac
+        /// (`UnattendedUpdatePolicy`, Mac only); off, they wait for a click.
+        static let installsUpdatesAutomatically = AccountKey<Bool>("updates.installAutomatically", default: true)
         static let runningBuildIsBeta = DeviceKey<Any?>("updates.runningBuildIsBeta.v1", coding: .any, reason: "which channel the build running on this Mac came from")
         static let installerKeptImagePaths = DeviceKey<[String]?>("installer.keptImagePaths", reason: "installer images on this Mac's disk")
         static let appUpdateLastNotifiedBuild = DeviceKey<Any?>("appUpdate.lastNotifiedBuild", coding: .any, reason: "which update this Mac has already offered")
+        static let appUpdateLastUnattendedBuild = DeviceKey<String?>("appUpdate.lastUnattendedBuild", reason: "which build this Mac last restarted for by itself, so one that does not take is not tried again")
         static let whatsNewLastSeenBuild = DeviceKey<Any?>("whatsNew.lastSeenBuild", coding: .any, reason: "which What's New this Mac has shown; each Mac updates on its own schedule")
         static let bookFolderNamesAdopted = DeviceKey<Bool?>("StorageService.didAdoptBookFolderNames.v1", reason: "one-shot adoption marker")
         static let retiredFileVaultAdopted = DeviceKey<Bool?>("keychain.retiredProductFileVaultAdopted", reason: "one-shot adoption marker")
@@ -54,9 +58,11 @@ extension Prefs {
 
         static let all: [AnyPreferenceKey] = [
             betaReleases.erased,
+            installsUpdatesAutomatically.erased,
             runningBuildIsBeta.erased,
             installerKeptImagePaths.erased,
             appUpdateLastNotifiedBuild.erased,
+            appUpdateLastUnattendedBuild.erased,
             whatsNewLastSeenBuild.erased,
             bookFolderNamesAdopted.erased,
             retiredFileVaultAdopted.erased,

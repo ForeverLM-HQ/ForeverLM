@@ -6,10 +6,10 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A canvas with thousands of slides stays quick.** Zooming and moving on a canvas of about 2,700 slides, most of them folded under others, took up to three times as long for each frame as on a canvas of 600; it now takes about the same.
-- **An assistant can lay a large stack of slides out as a map.** `canvas_region` takes `tidy_slides`: everything under a slide is laid out afresh, at every depth and in its order, about as wide as it is tall, and folded or opened with it. A book of 600 slides under one slide had become a single column.
-- **ForeverLM on the Mac uses far less memory while sources are added or change.** Each source saved made a full copy of the search index, over a gigabyte in a large library, so the app could grow to 5 GB while your talks got their slides. The index is now changed in place.
-- **A few videos that can't be read no longer hold up the slides of the others.** They are tried last.
+- **Windows reopen on the display they were on.** After an update, a second ForeverLM window that filled an external display could open on the Mac's own screen instead.
+- **A canvas across two displays never ends up on a third.** When one of its displays goes away for a moment, or isn't there yet as ForeverLM starts, macOS could leave the second window on the Mac's own screen. It now closes until that display is back, and returns to it with the same view.
+- **Copy and paste slides on a canvas.** Choose one or more, press **⌘C**, and **⌘V** sets them down at the pointer, on the same canvas or on another one; **⌘X** moves them. Everything under a slide comes along, as it was arranged. On another canvas it is the same slide, so a change to it shows on both; pasted on the canvas it is already on, it is a new slide you can change on its own. **Cut**, **Copy** and **Paste** are in the right-click menu too, and work for every other card and for a region.
+- **ForeverLM on the Mac installs updates by itself.** Once you have been away from your Mac for five minutes, a new version downloads, installs and brings your windows back, with nothing to click. It waits while something is playing, recording or being made, and while an assistant is at work. **Automatic updates**, above Beta releases in Settings, turns it off; **Update** then waits for your click, as before. Clicking it still installs at once either way.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
@@ -47,6 +47,18 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.22 (build 422) — 2026-12-29
+
+**Highlights:**
+- **A canvas with thousands of slides stays quick** while you zoom and move.
+- **A large stack of slides can be laid out as a map:** ask an assistant to tidy it.
+- **Far less memory** while sources are added or your talks get their slides.
+
+- **A canvas with thousands of slides stays quick.** Zooming and moving on a canvas of about 2,700 slides, most of them folded under others, took up to three times as long for each frame as on a canvas of 600; it now takes about the same.
+- **An assistant can lay a large stack of slides out as a map.** `canvas_region` takes `tidy_slides`: everything under a slide is laid out afresh, at every depth and in its order, about as wide as it is tall, and folded or opened with it. A book of 600 slides under one slide had become a single column.
+- **ForeverLM on the Mac uses far less memory while sources are added or change.** Each source saved made a full copy of the search index, over a gigabyte in a large library, so the app could grow to 5 GB while your talks got their slides. The index is now changed in place.
+- **A few videos that can't be read no longer hold up the slides of the others.** They are tried last.
 
 ## 1.7.21 (build 421) — 2026-12-29
 

@@ -126,3 +126,44 @@ extension StudioViewModel {
         return (refs, placed.regionName, placed.notebookID)
     }
 }
+
+// MARK: - Cards copied on a canvas
+
+extension KnowledgeMapOutside.Copied {
+    private static let type = NSPasteboard.PasteboardType("com.foreverlm.canvas-copied-cards")
+
+    static func isOn(_ pasteboard: NSPasteboard) -> Bool { pasteboard.availableType(from: [type]) != nil }
+
+    init?(pasting pasteboard: NSPasteboard) {
+        guard let data = pasteboard.data(forType: Self.type), let copied = try? JSONDecoder().decode(Self.self, from: data) else { return nil }
+        self = copied
+    }
+
+    /// The cards for a canvas, and their links for anywhere else.
+    @discardableResult
+    func write(to pasteboard: NSPasteboard) -> Bool {
+        guard let data = try? JSONEncoder().encode(self) else { return false }
+        let item = NSPasteboardItem()
+        item.setData(data, forType: Self.type)
+        item.setString(refs.map { CanvasCardLink.address(canvasID: canvasID, card: $0) }.joined(separator: "\n"), forType: .string)
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([item])
+    }
+}
+
+extension StudioViewModel {
+    /// **Copy** and **Cut** on a canvas: the cards `refs`, or region
+    /// `regionID`, with everything under them.
+    func copyKnowledgeMapCards(_ refs: [String], regionID: String? = nil, cut: Bool = false, on map: KnowledgeMapModel) {
+        guard let copied = map.copied(refs, regionID: regionID), copied.write(to: .general) else {
+            showToast("Nothing there can be copied")
+            return
+        }
+        guard cut else { return }
+        guard !map.isReadOnly else {
+            showToast("Copied. This canvas can only be looked at")
+            return
+        }
+        map.takeOff(copied)
+    }
+}

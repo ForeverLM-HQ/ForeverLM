@@ -392,6 +392,29 @@ struct SettingsBetaReleasesToggle: View {
     }
 }
 
+/// Whether new versions install by themselves (`UnattendedUpdatePolicy`), above
+/// Beta releases in Settings' sidebar and drawn the same way.
+struct SettingsAutomaticUpdatesToggle: View {
+    @PreferenceStorage(Prefs.Lifecycle.installsUpdatesAutomatically)
+    private var installsAutomatically: Bool
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Text("Automatic updates")
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+            Spacer(minLength: 0)
+            Toggle("Automatic updates", isOn: $installsAutomatically)
+                .toggleStyle(.switch)
+                .controlSize(.mini)
+                .labelsHidden()
+                .accessibilityIdentifier("settings.general.automaticUpdates")
+        }
+        .help("Installs new versions and restarts ForeverLM while you're away from your Mac. When off, click Update to install them.")
+    }
+}
+
 /// The daily memory review: its length, the day's new cards, background card
 /// drafting and today's review readied ahead.
 struct SettingsMemoryReviewSection: View {

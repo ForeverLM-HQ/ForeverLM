@@ -11,6 +11,41 @@ import AppKit
 @Suite("Studio Last Session")
 @MainActor
 struct StudioLastSessionTests {
+    @Test("a restored window given another frame as it opens goes back to its saved place")
+    func restoredWindowKeepsItsPlace() async throws {
+        let coordinator = StudioWorkspaceWindowCoordinator()
+        let makeWindow = { NSWindow(
+            contentRect: NSRect(x: 40, y: 50, width: 700, height: 500),
+            styleMask: [.titled, .closable, .resizable],
+            backing: .buffered,
+            defer: false
+        ) }
+        let first = StudioWindowState(), second = StudioWindowState()
+        let firstWindow = makeWindow(), secondWindow = makeWindow()
+        defer {
+            coordinator.unregister(state: first)
+            coordinator.unregister(state: second)
+        }
+        let placement = { (x: Double) in StudioWindowPlacement(
+            displayID: nil, displayName: NSScreen.main?.localizedName, displayIndex: 0,
+            normalizedX: x, normalizedY: 0.1, normalizedWidth: 0.4, normalizedHeight: 0.6
+        ) }
+        let snapshot = StudioWindowState.Snapshot(centerTabGroups: ["chat*"], navigationRailVisible: true)
+        coordinator.register(state: first, window: firstWindow)
+        #expect(coordinator.restore(StudioSavedWorkspaceView(
+            id: "two", name: "Two", createdAt: 1,
+            windows: [.init(snapshot: snapshot, placement: placement(0.05)), .init(snapshot: snapshot, placement: placement(0.5))]
+        ), invokedBy: first) == 1)
+
+        coordinator.register(state: second, window: secondWindow)
+        let placed = secondWindow.frame
+        // As SwiftUI does with the frame it kept under the scene's name.
+        secondWindow.setFrame(placed.offsetBy(dx: -60, dy: 20), display: false)
+        #expect(secondWindow.frame != placed)
+        for _ in 0..<30 where secondWindow.frame != placed { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(secondWindow.frame == placed)
+    }
+
     @Test("the last session's windows come back, and one window changes nothing")
     func lastSessionRestoresEveryWindow() {
         let saved = UserDefaults.standard.data(forKey: StudioLastSessionStore.preferenceKey)
