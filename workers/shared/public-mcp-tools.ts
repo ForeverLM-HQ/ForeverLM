@@ -327,6 +327,22 @@ const destructive = new Set([
   "update_space",
   "update_working_note",
   "write_doc",
+  // The deletes beside tools that make the same things (2026-12-29).
+  "remove_notebook_sources",
+  "remove_goal_sources",
+  "delete_open_question",
+  "delete_notebook_file",
+  "delete_course_lecture",
+  "delete_practice",
+  "delete_meeting_action_item",
+  "delete_learning_bout",
+  "delete_canvas_version",
+  "delete_source_audio",
+  "delete_share_request",
+  "delete_source_review_guide",
+  // Replace an item's words and an Atlas's topic.
+  "update_meeting_action_item",
+  "update_atlas",
 ]);
 
 function title(name: string): string {
@@ -524,13 +540,14 @@ export const CANVAS_CATALOG_TOOL_NAMES: readonly string[] = [
   "list_canvas_versions",
 ];
 
-/// The tools that list the versions a canvas has on this Mac and keep or
-/// restore one (`MCPToolRegistry.canvasVersionToolNames`); they sit in the two
-/// lists above too, and say why the Mac is needed in words of their own.
+/// The tools that list the versions a canvas has on this Mac and keep, restore
+/// or delete one (`MCPToolRegistry.canvasVersionToolNames`); all but the delete
+/// sit in the two lists above too, and they say why the Mac is needed in words of their own.
 export const CANVAS_VERSION_TOOL_NAMES: readonly string[] = [
   "list_canvas_versions",
   "save_canvas_version",
   "restore_canvas_version",
+  "delete_canvas_version",
 ];
 
 /// The tools that list the learner's lists of goals and ideas in the Space and
@@ -976,4 +993,25 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   "set_meeting_schedule",
   "list_meeting_action_items",
   "set_meeting_action_item_done",
+  // The operations that complete create, read, update and delete
+  // (`MCPToolRegistry.agentOperationToolNames`). The always-on server answers
+  // the ones it can from the learner's iCloud library; the rest are rows,
+  // files and queues of the Mac's own. Listed here so a Mac on a build that
+  // predates them still answers `tools/list`.
+  "remove_notebook_sources",
+  "remove_goal_sources",
+  "delete_open_question",
+  "delete_notebook_file",
+  "delete_course_lecture",
+  "delete_practice",
+  "create_meeting_action_item",
+  "update_meeting_action_item",
+  "delete_meeting_action_item",
+  "delete_learning_bout",
+  "update_atlas",
+  "delete_canvas_version",
+  "delete_source_audio",
+  "delete_share_request",
+  "get_source_review_guide",
+  "delete_source_review_guide",
 ]);

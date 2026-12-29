@@ -1803,6 +1803,36 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Add an action item to a meeting session by hand, after the ones read from its transcript. ForeverLM reads a transcript for action items only while its session has none, so wait for a new session's own items before adding to it. Returns the item with its item_id.",
+    "inputSchema" : {
+      "properties" : {
+        "due" : {
+          "description" : "Optional: when it is due, in the meeting's words, such as Friday.",
+          "type" : "string"
+        },
+        "owner" : {
+          "description" : "Optional: who does it, as the meeting names them.",
+          "type" : "string"
+        },
+        "source_id" : {
+          "description" : "The meeting session, from get_meeting_group.",
+          "type" : "string"
+        },
+        "text" : {
+          "description" : "What is to be done, on one line.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "source_id",
+        "text"
+      ],
+      "type" : "object"
+    },
+    "name" : "create_meeting_action_item",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Create a notebook for a group of sources. Check list_notebooks first and reuse a matching notebook unless the learner wants a duplicate (allow_duplicate=true). Supply a title and optional source_ids. In a personal library, omitting the title lets ForeverLM name the notebook later. Only the Mac supports discover=true for related sources. Only a chat inside ForeverLM can move itself and its sources and Pages into a new notebook. To do that, call once there without title or source_ids.",
     "inputSchema" : {
       "properties" : {
@@ -2374,6 +2404,27 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Delete one of a canvas's versions kept on this Mac, as Delete in the canvas's Versions… does. The canvas itself does not change. It cannot be undone. Get version_id from list_canvas_versions. Defaults to the canvas open on the Mac; pass canvas_id (list_canvases) for another.",
+    "inputSchema" : {
+      "properties" : {
+        "canvas_id" : {
+          "description" : "Canvas ID from list_canvases. Defaults to the canvas open on the Mac.",
+          "type" : "string"
+        },
+        "version_id" : {
+          "description" : "Version ID from list_canvas_versions.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "version_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_canvas_version",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Delete a course collection while preserving its sources as ungrouped library items. This removes the course's metadata, lectures, and material relationships. Requires the exact stable course_id from list_courses and cannot be undone — confirm with the user first.",
     "inputSchema" : {
       "properties" : {
@@ -2388,6 +2439,23 @@
       "type" : "object"
     },
     "name" : "delete_course",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Delete one lecture of a course, with its list of materials. The sources themselves stay in the library. Get lecture_id from get_course. remove_course_lecture_item takes a single material off instead.",
+    "inputSchema" : {
+      "properties" : {
+        "lecture_id" : {
+          "description" : "The lecture, from get_course.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "lecture_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_course_lecture",
     "readOnlyHint" : false
   },
   {
@@ -2518,6 +2586,23 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Delete a learning bout for good, its write-up with it, as if the clock had never run. Only on the learner's word, for a bout started by mistake: abandon_learning_bout lets one go and keeps its time, and write_up_learning_bout corrects a write-up.",
+    "inputSchema" : {
+      "properties" : {
+        "bout_id" : {
+          "description" : "From get_learning_bout.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "bout_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_learning_bout",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Permanently delete one timebound Goal — the app's Delete on its row in Plan. The Goal's record, its source pool and its Schedule tags go; the sources stay in the library, and a chat started from the Goal stays in Chats with the link cleared. Refused for a Notebook (delete_notebook takes those, with their Goals). Not undoable; to put a Goal away and keep it, use update_learning_goal with status archived instead. Confirm with the learner first.",
     "inputSchema" : {
       "properties" : {
@@ -2532,6 +2617,23 @@
       "type" : "object"
     },
     "name" : "delete_learning_goal",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Delete one meeting action item for good. Use set_meeting_action_item_done for one that is finished.",
+    "inputSchema" : {
+      "properties" : {
+        "item_id" : {
+          "description" : "The item, from list_meeting_action_items.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "item_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_meeting_action_item",
     "readOnlyHint" : false
   },
   {
@@ -2573,6 +2675,28 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Move one file of a Notebook's workspace, of any format, to the Mac's Trash, where the learner can get it back. Pass the path exactly as list_notebook_files gives it. An archived Notebook's files are read-only.",
+    "inputSchema" : {
+      "properties" : {
+        "notebook_id" : {
+          "description" : "The Notebook, from list_notebooks.",
+          "type" : "string"
+        },
+        "path" : {
+          "description" : "The file's path, from list_notebook_files.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "notebook_id",
+        "path"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_notebook_file",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Delete a task from its Notebook's board. In a team Notebook every member loses it. Not undoable; confirm the title with the learner first.",
     "inputSchema" : {
       "properties" : {
@@ -2587,6 +2711,45 @@
       "type" : "object"
     },
     "name" : "delete_notebook_task",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Delete one of a Notebook's open questions for good, on the learner's word. A question they have answered is better kept: update_open_question with status resolved.",
+    "inputSchema" : {
+      "properties" : {
+        "notebook_id" : {
+          "description" : "The Notebook, from list_notebooks.",
+          "type" : "string"
+        },
+        "question_id" : {
+          "description" : "The question, from list_open_questions.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "notebook_id",
+        "question_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_open_question",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Delete a study practice for good, on every device. To stop following one but keep its record, use decide_practice with retire. A practice ForeverLM's own rules proposed can be proposed again once deleted; dismiss it to keep it away.",
+    "inputSchema" : {
+      "properties" : {
+        "practice_id" : {
+          "description" : "The practice, from list_practices.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "practice_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_practice",
     "readOnlyHint" : false
   },
   {
@@ -2624,6 +2787,23 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Withdraw a request the learner made for a source to be shared into a team (request_share): it goes for every member. Another member's request is not the learner's to withdraw; decline_share_request closes it.",
+    "inputSchema" : {
+      "properties" : {
+        "request_id" : {
+          "description" : "The request, from list_share_requests.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "request_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_share_request",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Permanently delete a source from the knowledge base by ID. For the Studio row's normal Remove behavior, use remove_source instead.",
     "inputSchema" : {
       "properties" : {
@@ -2641,6 +2821,26 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Delete the text-to-speech audio made for sources, as Delete Cached Audio does in the app, on every device; one that is playing or being made stops first. The sources stay. Making the audio again with generate_source_audio can cost money, so delete it only on the learner's word. A podcast's, video's or meeting's own recording is never touched.",
+    "inputSchema" : {
+      "properties" : {
+        "source_ids" : {
+          "description" : "The sources whose audio to delete.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "required" : [
+        "source_ids"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_source_audio",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Remove a highlight and its note from a source. The learner made these marks by hand while reading, so only delete one when they ask for it by name.",
     "inputSchema" : {
       "properties" : {
@@ -2655,6 +2855,23 @@
       "type" : "object"
     },
     "name" : "delete_source_highlight",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Delete a source's review guide. The source and its cards stay. ForeverLM writes no new one until the source's text changes; save_source_review_guide saves one at any time.",
+    "inputSchema" : {
+      "properties" : {
+        "source_id" : {
+          "description" : "The source, from list_sources or a search.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "source_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_source_review_guide",
     "readOnlyHint" : false
   },
   {
@@ -5367,6 +5584,23 @@
     },
     "name" : "get_source_levels",
     "readOnlyHint" : false
+  },
+  {
+    "description" : "Read a source's review guide: its key ideas, review questions with answer guides, and connection question, as save_source_review_guide or ForeverLM wrote it. has_guide is false when there is none for the source's current text.",
+    "inputSchema" : {
+      "properties" : {
+        "source_id" : {
+          "description" : "The source, from list_sources or a search.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "source_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "get_source_review_guide",
+    "readOnlyHint" : true
   },
   {
     "description" : "Read the Studio tab bar's source families (articles, papers, books, courses, meetings, podcasts, youtube, x): whether each family's tab is pinned, in the learner's tab order. Every family is read by chat, search, reviews and the MCP library tools; nothing in the library is kept from the AI, and hiding a source, a show or a channel only tidies a list.",
@@ -8338,6 +8572,56 @@
       "type" : "object"
     },
     "name" : "remove_course_lecture_item",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Take sources off a Goal's pool. The sources stay in the library and in the Goal's Notebook; days they were already put on stay (unschedule_sources takes them off the Schedule). Returns what was removed and what was not on the Goal.",
+    "inputSchema" : {
+      "properties" : {
+        "goal_id" : {
+          "description" : "The Goal, from list_goals.",
+          "type" : "string"
+        },
+        "source_ids" : {
+          "description" : "The sources to take off, from get_goal.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "required" : [
+        "goal_id",
+        "source_ids"
+      ],
+      "type" : "object"
+    },
+    "name" : "remove_goal_sources",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Take sources out of a Notebook, as Remove from Notebook does in the app. The sources stay in the library, with their highlights, cards and chats; only their place in this Notebook goes. Pass the ids list_notebook_sources gives; for a team's Notebook the learner's own source ids work too. A source its followed course brought in stays out afterwards. Returns what was removed and what was not in the Notebook. To delete a source from the library use remove_source or delete_source.",
+    "inputSchema" : {
+      "properties" : {
+        "notebook_id" : {
+          "description" : "The Notebook, from list_notebooks.",
+          "type" : "string"
+        },
+        "source_ids" : {
+          "description" : "The sources to take out, from list_notebook_sources.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "required" : [
+        "notebook_id",
+        "source_ids"
+      ],
+      "type" : "object"
+    },
+    "name" : "remove_notebook_sources",
     "readOnlyHint" : false
   },
   {
@@ -12275,6 +12559,28 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Rename an Atlas: its topic line changes, its concepts stay as written, and nothing is written by a model. To write it again over the same scope use make_atlas with rebuild.",
+    "inputSchema" : {
+      "properties" : {
+        "atlas_id" : {
+          "description" : "The Atlas, from list_atlases.",
+          "type" : "string"
+        },
+        "topic" : {
+          "description" : "The new topic, on one line.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "atlas_id",
+        "topic"
+      ],
+      "type" : "object"
+    },
+    "name" : "update_atlas",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Edit one book in My Library by exact book_id from list_books. Omitted fields stay unchanged. An empty string clears an optional field. Set hidden for the entire active book. To bring back archived chapters, inspect them first, then set restore_archived true and hidden false. This preserves chapter IDs and reading history, without restoring schedule placements. To separate books filed together, pass split_source_ids and title. Only those chapters move to a new book and receive the other edits, even if the titles match. Returns the saved book and chapter states. No reimport or model call.",
     "inputSchema" : {
       "additionalProperties" : false,
@@ -12922,6 +13228,35 @@
       "type" : "object"
     },
     "name" : "update_learning_goal",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Change a meeting action item's words, owner or due hint. Omit a field to keep it; pass an empty owner or due to clear it. set_meeting_action_item_done ticks it off.",
+    "inputSchema" : {
+      "properties" : {
+        "due" : {
+          "description" : "When it is due, such as Friday. Empty clears it.",
+          "type" : "string"
+        },
+        "item_id" : {
+          "description" : "The item, from list_meeting_action_items.",
+          "type" : "string"
+        },
+        "owner" : {
+          "description" : "Who does it. Empty clears it.",
+          "type" : "string"
+        },
+        "text" : {
+          "description" : "The new wording, on one line.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "item_id"
+      ],
+      "type" : "object"
+    },
+    "name" : "update_meeting_action_item",
     "readOnlyHint" : false
   },
   {

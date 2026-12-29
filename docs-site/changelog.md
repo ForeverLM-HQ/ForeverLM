@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Whatever an assistant can make in ForeverLM, it can now change and delete.** Sixteen tools fill the gaps: taking sources out of a notebook or off a goal; deleting an open question, a notebook's file, a lecture, a study practice, a learning bout, a canvas version, a source's text-to-speech audio, a share request of yours or a review guide; adding, changing and deleting a meeting's action items; renaming an Atlas; and reading a review guide. The chat in the Mac app has them too, and a chat about a paper or a notebook can now load nearly all of ForeverLM's tools, where it used to answer that it could not rename a course or change a meeting series.
 - **Lectures filmed mostly on their speaker get their slides too.** ForeverLM took a talk for an interview when the camera kept cutting between the speaker and the slides, and left it alone. It now looks at more of such a video, keeps the slides and leaves out the shots of the speaker. Videos it passed over before are looked at again.
 - **Any slide on a canvas can have a cover,** also one under another slide or with nothing under it. Right-click it and choose **Cover**.
 - **A stack's cover fills the slide.** A picture or logo is drawn without its empty edges, as large as the slide holds, and its background goes on to the slide's edges, so you can see it from far out.

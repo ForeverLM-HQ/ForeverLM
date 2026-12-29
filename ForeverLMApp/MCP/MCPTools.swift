@@ -653,6 +653,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         "search_notion", "get_notion_page", "list_notion_databases",
         "get_notion_database", "query_notion_database",
         "get_source_audio_status",
+        // A source's stored review guide, read.
+        "get_source_review_guide",
     ]
 
     /// Leave room for a response inside the hosted relay's 60-second deadline.
@@ -923,6 +925,20 @@ final class MCPToolRegistry: @unchecked Sendable {
         "merge_meeting_sessions",
         // An Atlas goes for good; make_atlas writes it again on its model.
         "delete_atlas",
+        // The deletes beside tools that make the same things
+        // (MCPTools+AgentOperations.swift).
+        "remove_notebook_sources",
+        "remove_goal_sources",
+        "delete_open_question",
+        "delete_notebook_file",
+        "delete_course_lecture",
+        "delete_practice",
+        "delete_meeting_action_item",
+        "delete_learning_bout",
+        "delete_canvas_version",
+        "delete_source_audio",
+        "delete_share_request",
+        "delete_source_review_guide",
     ]
 
     private static let openWorldToolNames: Set<String> = [

@@ -34,6 +34,13 @@ extension StorageService {
         scheduleCloudKitSync(.immediate)
     }
 
+    @discardableResult
+    func deleteLearningGoalGap(_ id: String, goalID: String) throws -> Bool {
+        let deleted = try knowledgeStore().deleteLearningGoalGap(id, goalID: goalID)
+        if deleted { scheduleCloudKitSync(.immediate) }
+        return deleted
+    }
+
     func saveLearningGoalGap(_ gap: LearningGoalGap, goalID: String) throws {
         try knowledgeStore().saveLearningGoalGap(gap, goalID: goalID)
         try knowledgeStore().touchLearningGoal(goalID)

@@ -232,16 +232,14 @@ extension ReviewSessionManager {
         "list_ideas", "create_idea", "update_idea", "link_idea", "unlink_idea",
     ]
 
-    /// Tools the app exposes over MCP that do not belong in a chat turn.
+    /// Tools the app exposes over MCP that no chat is given.
     ///
-    /// Every tool definition is sent on every request, and the full catalog had
-    /// grown to roughly 20k tokens — about half the prompt — which the model pays
-    /// for in time-to-first-token on any turn that does not hit a warm cache. What
-    /// is excluded here is plugin and maintenance plumbing: it is reached from
-    /// the app's own UI or from an external MCP assistant, and a learner does not
-    /// ask for it mid-conversation. Everything a learner might actually say out
-    /// loud — add this paper, find that source, archive it, plan my week, quiz me —
-    /// stays.
+    /// Short on purpose: whatever a chat can make or read it can also change
+    /// and delete (product owner, 2026-12-29: "it needs to have that ability to
+    /// update anything"). A tool here is a second definition of one the chat
+    /// has itself, answers a question only an outside assistant has, or posts
+    /// in public. A rarely used one is not excluded for its size: it waits by
+    /// name in `load_app_tools`, which costs a few characters.
     ///
     /// This is an exclusion set rather than an allow-list on purpose: a newly added
     /// tool reaches chat by default, so the parity between what the app can do and
@@ -267,29 +265,8 @@ extension ReviewSessionManager {
         // list_generated_images, which paste the picture's line into the
         // answer; sending the MCP twin as well would put two definitions
         // named generate_image in one request, which providers refuse.
-        "list_images", "get_image", "generate_image", "save_image", "rename_image", "delete_image",
-        // Meeting import and grouping.
-        "list_meeting_groups", "get_meeting_group", "attach_meeting_artifact",
-        "download_meeting_recording",
-        "import_meeting_transcript_files", "transcribe_meeting_recording",
-        "rename_group",
-        // Podcast matching and episode visibility.
-        "find_podcast_match", "resolve_podcast_match", "remove_all_from_podcast",
-        // Course lecture assembly.
-        "create_course_lecture", "add_source_to_lecture", "add_paper_to_lecture",
-        "remove_course_lecture_item", "rename_course_lecture",
-        // Paper and source maintenance: batch repair, dedup, metadata extraction.
-        "download_papers_needing_attention", "recheck_paywalled_papers", "find_duplicate_papers",
-        // attach_pdf_to_paper stays: it is how a PDF posted in Slack is filed
-        // from the chat (see the Slack guidance), and the study surface lists it.
-        "attach_text_file_to_source",
-        "extract_paper_metadata", "extract_article_metadata",
-        "set_source_paywall_status", "clear_source_derived_data",
-        "fetch_source_from_archive",
-        // Plugin scheduling.
-        "set_connector_auto_import", "follow_youtube_liked_videos",
-        "follow_youtube_foreverlm_playlist",
-        "refresh_youtube_sources",
+        // Renaming and deleting a picture have no twin, so a chat has them.
+        "list_images", "get_image", "generate_image", "save_image",
         // Transport plumbing: in-app chat is already inside the app.
         "get_mcp_status", "list_source_actions",
         // A notebook's Discover for outside assistants. Chat searches the web
@@ -298,9 +275,16 @@ extension ReviewSessionManager {
         "discover_sources",
     ]
 
+    /// What a study chat is not even offered by name: it is the review, and
+    /// answering a mnemonic reading happens in the reading.
+    static let studyWithheldToolNames: Set<String> = [
+        "start_review_session", "end_review_session", "answer_mnemonic_question",
+    ]
+
     /// App tools visible to the current prompt kind. `.agent` is the "command the
     /// app" surface and keeps everything except `chatExcludedToolNames`; study kinds
-    /// are scoped much harder, to `studySurfaceToolNames`.
+    /// are scoped much harder, to `studySurfaceToolNames`, and reach the rest by
+    /// name through `load_app_tools` (`loadableStudyToolDefinitions`).
     ///
     /// The result must stay constant for a given prompt kind: it lands in the stable,
     /// cached half of the request, so anything that varies per turn (recent activity,
@@ -386,23 +370,43 @@ extension ReviewSessionManager {
         loadedAppTools.sessionID == sessionID ? loadedAppTools.names : []
     }
 
+    /// The tools outside the study surface that a study chat can still load by
+    /// name. "Rename that course" or "delete this question" is said in the chat
+    /// about a paper too, and a chat without the tool answered that it could
+    /// not (product owner, 2026-12-29). They are kept out of
+    /// `sessionAppToolDefinitions`, which decides what the prompt teaches.
+    private func loadableStudyToolDefinitions(beside tools: [AppToolDefinition]) -> [AppToolDefinition] {
+        switch sessionPromptKind {
+        case .agent, .prof, .deepResearch:
+            return []
+        case .review, .study, .summarize, .shallowRead, .deepRead, .teachBack:
+            let left = Self.chatExcludedToolNames
+                .union(Self.studyWithheldToolNames)
+                .union(nativeToolNamesForAttachedSources)
+                .union(tools.map(\.name))
+            return appToolDefinitions().filter { !left.contains($0.name) }
+        }
+    }
+
     /// The session's app tools split into those sent whole and those named
-    /// only in `load_app_tools`. Deferral is all or nothing per surface: a
-    /// surface under the budget sends every tool, as before.
+    /// only in `load_app_tools`. Deferral is all or nothing for the session's
+    /// own surface: one under the budget sends every tool, as before. What a
+    /// study chat can only load is always named, never sent, until it is loaded.
     private func appToolSurface() -> (sent: [AppToolDefinition], deferred: [AppToolDefinition]) {
         let tools = sessionAppToolDefinitions()
+        let everything = tools + loadableStudyToolDefinitions(beside: tools)
         let total = tools.reduce(0) { $0 + $1.name.count + $1.description.count + $1.inputSchemaJSON.count + 32 }
-        guard total > Self.appToolDeferralBudgetCharacters, sessionPromptKind != .deepResearch else {
-            return (tools, [])
+        let sendsWhole = total <= Self.appToolDeferralBudgetCharacters || sessionPromptKind == .deepResearch
+        let core = sendsWhole ? tools : tools.filter { Self.coreAppToolNames.contains($0.name) }
+        var sentNames = Set(core.map(\.name))
+        let byName = Dictionary(everything.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
+        var loadedTools: [AppToolDefinition] = []
+        for name in loadedAppToolNames where !sentNames.contains(name) {
+            guard let tool = byName[name] else { continue }
+            loadedTools.append(tool)
+            sentNames.insert(name)
         }
-        let loaded = loadedAppToolNames
-        let core = tools.filter { Self.coreAppToolNames.contains($0.name) }
-        let byName = Dictionary(tools.map { ($0.name, $0) }, uniquingKeysWith: { first, _ in first })
-        let loadedTools = loaded.compactMap { name in
-            Self.coreAppToolNames.contains(name) ? nil : byName[name]
-        }
-        let sentNames = Set(core.map(\.name)).union(loadedTools.map(\.name))
-        return (core + loadedTools, tools.filter { !sentNames.contains($0.name) })
+        return (core + loadedTools, everything.filter { !sentNames.contains($0.name) })
     }
 
     private static func loadAppToolsSpec(deferred: [AppToolDefinition]) -> AIToolSpec {
