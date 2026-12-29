@@ -402,6 +402,7 @@ struct SiteRecallTests {
         #expect(!LocalSiteServing.isFigureID(KnowledgeMap.wholePageFigureID))
         #expect(LocalSiteServing.canvasLiveScript.contains("foreverlmLive"))
         #expect(LocalSiteServing.canvasLiveScript.contains("foreverlmPress"), "A slide's Sources answers the Canvas's first click")
+        #expect(LocalSiteServing.canvasLiveScript.contains("foreverlmLive: { menu:"), "A right-click on a live slide opens the Canvas's menu")
     }
 
     @Test("A card's schedule goes on at its slide: the same day, reviews and lapses; two cards add up and the sooner day wins")

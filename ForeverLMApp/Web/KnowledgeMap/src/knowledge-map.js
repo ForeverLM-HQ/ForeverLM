@@ -1476,8 +1476,20 @@
       } else if (press.otherwise && alone) press.otherwise()
     }
 
-    // A live page tells its frame how tall its figure is, and when all of it
-    // can be seen.
+    // A right-click on a live page, at `x`, `y` of the page: the card's own
+    // menu, the same as on its picture (product owner, 2026-12-29: "all those
+    // slides should have the same right click capabilities"). Only the page
+    // that has the pointer can ask for it.
+    function menuFromPage(v, x, y) {
+      const ref = [...state.live.keys()].find(k => state.live.get(k) === v)
+      const r = state.liveSpots.get(ref), node = state.byRef.get(ref)
+      if (!r || !node || !v.lay || v.wrap.style.pointerEvents !== 'auto' || !Number.isFinite(x) || !Number.isFinite(y)) return
+      const { dx, dy, k } = v.lay
+      openMenu(r.x + clamp(dx + x * k, 0, r.w), r.y + clamp(dy + y * k, 0, r.h), node)
+    }
+
+    // A live page tells its frame how tall its figure is, when all of it can
+    // be seen, and where it was right-clicked.
     window.addEventListener('message', event => {
       const d = event.data && event.data.foreverlmLive
       if (!d) return
@@ -1485,6 +1497,7 @@
         if (v.frame.contentWindow !== event.source) continue
         if (d.ready === true) showLive(v)
         if (typeof d.pressed === 'boolean' && state.press && state.press.asked === event.source) endPress(state.press, d.pressed)
+        if (d.menu) menuFromPage(v, d.menu.x, d.menu.y)
         if (typeof d.h !== 'number') continue
         const h = Math.max(20, Math.min(4000, Math.ceil(d.h)))
         if (h !== v.h) { v.h = h; redraw() }
@@ -7682,17 +7695,20 @@
     canvas.addEventListener('lostpointercapture', dropStrandedPan)
     canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault()
+      openMenu(...localPoint(e))
+    })
+    // `over` is the card whose live page the click was on (`menuFromPage`).
+    function openMenu(px, py, over) {
       dropStrandedPan()
       if (state.editor) closeEditor(true)
       if (state.review) return
-      const [px, py] = localPoint(e)
       const [wx, wy] = toWorld(px, py)
       const at = { x: round(px), y: round(py), wx: round(wx), wy: round(wy) }
       // A proposal is kept or dismissed with its own buttons.
-      const ghost = state.tool === 'select' ? hitGhost(px, py) : null
+      const ghost = !over && state.tool === 'select' ? hitGhost(px, py) : null
       if (ghost) { pickGhost(ghost.id); return }
       if (state.lens) return
-      const node = hitNode(px, py)
+      const node = over || hitNode(px, py)
       if (node) {
         const st = stackOf(node)
         let refs
@@ -7707,7 +7723,7 @@
       if (region) { selectRegion(region.region.id); host.post('contextMenu', Object.assign({ kind: 'region', id: region.region.id }, at)); return }
       setSelection([]); selectRegion(null); selectEdge(null)
       host.post('contextMenu', Object.assign({ kind: 'plane' }, at))
-    })
+    }
 
     canvas.addEventListener('pointerdown', (e) => {
       if (e.ctrlKey && e.button === 0) return
