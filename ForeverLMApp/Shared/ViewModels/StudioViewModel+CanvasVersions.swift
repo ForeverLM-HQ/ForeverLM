@@ -47,7 +47,9 @@ extension StudioViewModel {
     func restoreCanvasVersion(_ version: KnowledgeMapVersion, canvasID: String) async throws -> Bool {
         let snapshot = try await storage.canvasVersionLayout(canvasID: canvasID, version: version)
         let window = activeWindowState
-        let snapshotModel = knowledgeMapModel(showing: canvasID)
+        // An agent restores at its own desk, so its Undo takes it back there.
+        let atDesk = canvasAgents.owns(window)
+        let snapshotModel = atDesk ? nil : knowledgeMapModel(showing: canvasID)
         if snapshotModel == nil { showCanvas(canvasID, in: window) }
         let model = snapshotModel ?? knowledgeMap(in: window)
         try await storage.keepCanvasVersionIfChanged(

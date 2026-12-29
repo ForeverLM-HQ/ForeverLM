@@ -206,6 +206,8 @@
       // other window and the gap to it, the camera last told to the host,
       // and the other window's drag in progress.
       peers: [], peerMoves: new Map(), peerRegions: new Map(), peerTimer: 0,
+      // The agents at work here (`setAgents`).
+      agents: [],
       link: null, follows: false, lastCam: null, preview: null, previewRegion: null, previewTimer: 0,
       // Motion: the slides in progress and where each card and frame was drawn
       // last frame, the cards fading in, and whether the plane has been drawn
@@ -1279,6 +1281,7 @@
       }
       if (state.exporting) return
       drawPeers(now)
+      drawAgents(now)
       positionLive()
       drawMinimap()
       positionEditor()
@@ -1962,20 +1965,106 @@
         if (now - p.t0 < PEER_MS) going = true
         const [x, y] = toScreen(...peerPoint(p, now))
         if (x < -20 || y < -20 || x > viewW() + 4 || y > viewH() + 4) continue
+        drawPointer(x, y, p.color, p.name)
+      }
+      if (going) redraw()
+    }
+    // Someone else's pointer, with their name under it.
+    function drawPointer(x, y, color, said) {
+      ctx.save()
+      ctx.translate(x, y)
+      ctx.lineJoin = 'round'
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 15); ctx.lineTo(4.2, 11.2); ctx.lineTo(10.6, 11.2); ctx.closePath()
+      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke()
+      ctx.fillStyle = color; ctx.fill()
+      if (said) {
+        ctx.font = '500 11.5px ' + state.font
+        const name = wrapLines(said, ctx.font, 150, 1)[0] || ''
+        roundRect(9, 15, ctx.measureText(name).width + 14, 20, 10); ctx.fill()
+        ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'top'
+        ctx.fillText(name, 16, 19.5)
+      }
+      ctx.restore()
+    }
+    // ---- Agents at work on the canvas
+    //
+    // An assistant editing the canvas shows as another person does: a pointer
+    // with its name, at the last card it touched, and for a moment a line
+    // around the cards it changed (`setAgents`). It glides from card to card,
+    // and nothing it does moves this page's view, selection or pointer.
+    const AGENT_GLIDE_MS = 420, AGENT_MARK_MS = 2600, AGENT_FADE_MS = 400
+    function setAgents(list) {
+      const now = performance.now()
+      const had = new Map(state.agents.map(a => [a.id, a]))
+      state.agents = (list || []).map(a => {
+        const before = had.get(a.id)
+        const agent = {
+          id: a.id, name: String(a.name || ''), color: /^#[0-9a-f]{6}$/i.test(a.color) ? a.color : state.colors.ai,
+          refs: Array.isArray(a.refs) ? a.refs : [], act: a.act, at: now, to: null, from: null, t0: 0,
+        }
+        if (before) {
+          Object.assign(agent, { to: before.to, from: before.from, t0: before.t0 })
+          if (before.act === a.act) agent.at = before.at
+        }
+        return agent
+      })
+      redraw()
+    }
+    function agentPoint(a, now) {
+      return a.from ? mix(a.from, a.to, ease(Math.min(1, (now - a.t0) / AGENT_GLIDE_MS))) : a.to
+    }
+    // A card's box as it is drawn; the slide or stack over it while it is
+    // folded away, and where it is stored until the page has the card.
+    function agentBox(ref) {
+      const node = state.byRef.get(ref)
+      if (node && shown(node)) {
+        const st = stackOf(node), drawn = st ? st.leader : node, at = pos(drawn)
+        if (at) { const [w, h] = sizeOf(drawn); return { x: at[0], y: at[1], w, h } }
+      }
+      // Up through the boxes it lies in, to the first slide that is drawn.
+      const p = state.placements[ref]
+      if (!p) return null
+      const cx = p.x + (p.w || CARD_W) / 2, cy = p.y + (p.h || CARD_H) / 2
+      const over = Object.values(state.regions)
+        .filter(r => r.slide && cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h)
+        .sort((a, b) => a.w * a.h - b.w * b.h)
+        .map(r => state.byRef.get(r.slide)).find(n => n && n.ref !== ref && shown(n) && pos(n))
+      if (over) { const [x, y] = pos(over), [w, h] = sizeOf(over); return { x, y, w, h } }
+      return { x: p.x, y: p.y, w: p.w || CARD_W, h: p.h || CARD_H }
+    }
+    function drawAgents(now) {
+      if (!state.agents.length || state.lens || state.review) return
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+      let going = false
+      for (const a of state.agents) {
+        const age = now - a.at
+        if (age >= AGENT_MARK_MS) continue
+        going = true
         ctx.save()
-        ctx.translate(x, y)
-        ctx.lineJoin = 'round'
-        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 15); ctx.lineTo(4.2, 11.2); ctx.lineTo(10.6, 11.2); ctx.closePath()
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke()
-        ctx.fillStyle = p.color; ctx.fill()
-        if (p.name) {
-          ctx.font = '500 11.5px ' + state.font
-          const name = wrapLines(p.name, ctx.font, 150, 1)[0] || ''
-          roundRect(9, 15, ctx.measureText(name).width + 14, 20, 10); ctx.fill()
-          ctx.fillStyle = '#ffffff'; ctx.textBaseline = 'top'
-          ctx.fillText(name, 16, 19.5)
+        ctx.globalAlpha = Math.min(1, (AGENT_MARK_MS - age) / AGENT_FADE_MS)
+        ctx.strokeStyle = a.color; ctx.lineWidth = 2
+        const drawn = new Set()
+        for (const ref of a.refs) {
+          const b = agentBox(ref), key = b && b.x + ' ' + b.y
+          if (!b || drawn.has(key)) continue
+          drawn.add(key)
+          const [x, y] = toScreen(b.x, b.y)
+          roundRect(x - 3, y - 3, b.w * state.scale + 6, b.h * state.scale + 6, Math.max(5, 9 * state.scale)); ctx.stroke()
         }
         ctx.restore()
+      }
+      for (const a of state.agents) {
+        // At the lower right of the last card it touched that is drawn.
+        let b = null
+        for (let i = a.refs.length - 1; i >= 0 && !b; i--) b = agentBox(a.refs[i])
+        if (!b) continue
+        const to = [b.x + b.w * 0.82, b.y + b.h * 0.72]
+        if (!a.to) a.to = to
+        else if (a.to[0] !== to[0] || a.to[1] !== to[1]) { a.from = still ? null : agentPoint(a, now); a.to = to; a.t0 = now }
+        if (a.from && now - a.t0 < AGENT_GLIDE_MS) going = true
+        const [x, y] = toScreen(...agentPoint(a, now))
+        if (x < -20 || y < -20 || x > viewW() + 4 || y > viewH() + 4) continue
+        drawPointer(x, y, a.color, a.name)
       }
       if (going) redraw()
     }
@@ -9233,6 +9322,8 @@
       setCovered,
       // The other members of a shared canvas, and what they see of this one.
       setPeers,
+      // The agents at work on the canvas: [{id, name, color, refs, act}].
+      setAgents,
       presence: presenceNow,
       // What the other window's page selected, and its tool, set here
       // without telling the host again.
@@ -9242,7 +9333,7 @@
         if ('region' in m) { state.selectedRegion = m.region || null; if (m.region) { state.selectedEdge = null; state.selection = new Set() } }
         if ('edge' in m) { state.selectedEdge = m.edge || null; if (m.edge) { state.selectedRegion = null; state.selection = new Set() } }
         if (m.uncovered) state.uncovered = new Map(Object.entries(m.uncovered))
-        if (m.tool) { state.tool = m.tool; canvas.style.cursor = m.tool === 'select' ? 'grab' : 'crosshair' }
+        if (m.tool) { state.tool = m.tool; canvas.style.cursor = cursorFor(null, false) }
         invalidate()
       },
       // The model's summaries of clusters and regions, by notebook name and
@@ -9292,6 +9383,7 @@
         const ghosts = {}
         for (const g of state.ghosts.values()) ghosts[g.id] = g.kind === 'card' ? { kind: g.kind, x: g.x, y: g.y } : { kind: g.kind }
         return {
+          agents: state.agents.map(a => ({ name: a.name, x: a.to && a.to[0], y: a.to && a.to[1] })),
           cards, regions: shownRegions().map(r => ({ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h, cards: refsInRegion(r).length, parent: regionTree().parent.get(r.id) || null, tile: tileK(r), lines: faceLines(r) })),
           path: viewRegionPath().map(r => r.id),
           labels: state.labelHits.slice(), fold: foldK(), camera: { scale: state.scale, ox: state.ox, oy: state.oy },

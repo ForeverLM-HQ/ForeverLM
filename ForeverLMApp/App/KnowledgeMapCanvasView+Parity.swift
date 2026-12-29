@@ -255,12 +255,13 @@ extension KnowledgeMapCanvasView.Coordinator {
     /// Put on the model when the page is ready: the picture of the plane (Export
     /// as Image, `screenshot_canvas`) and the display switches, kept in step.
     func installRendererHooks() {
-        guard role == .pane else { return }
+        guard role != .extensionWindow else { return }
         model.installImageExporter(exporterID) { [weak self] scale, refs in
             guard let self else { throw KnowledgeMapExportError.notReady }
             return try await self.exportImage(scale: scale, refs: refs)
         }
         installedExporter = true
+        guard role == .pane else { return }
         syncDisplay()
         if !observingDisplay {
             observingDisplay = true

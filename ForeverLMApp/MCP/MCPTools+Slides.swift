@@ -9,6 +9,10 @@ import Foundation
 // of sites; the sites are not changed.
 
 extension MCPToolRegistry {
+    /// Those that set slides down on a canvas or change its slides, so they
+    /// run at the caller's desk (MCPTools+CanvasAgents.swift).
+    static let canvasSlideToolNames: Set<String> = ["save_slides", "move_site_slides"]
+
     static let slideToolNames: Set<String> = [
         "save_slides", "list_slides", "get_slide", "edit_slide", "delete_slide", "move_site_slides",
     ]
@@ -366,6 +370,17 @@ extension MCPDataStore {
         return (studio, map)
     }
 
+    /// Makes slides just saved known to every window and agent on the canvas
+    /// before its row names them, so none draws a card it has no slide for.
+    @MainActor
+    private static func showNewSlides(on map: KnowledgeMapModel, in studio: StudioViewModel) async throws {
+        try await studio.reloadSlides()
+        await studio.refreshKnowledgeMapContent(for: map)
+        for other in studio.knowledgeMaps(showing: map.mapID) where other !== map {
+            await studio.refreshKnowledgeMapContent(for: other)
+        }
+    }
+
     @MainActor
     private static func checkSlideCanvas(under: [String]) async throws {
         let (studio, map) = try await slideCanvas()
@@ -383,8 +398,7 @@ extension MCPDataStore {
     @MainActor
     private static func placeSlides(_ steps: [(ref: String, under: String?)]) async throws -> [String: Any] {
         let (studio, map) = try await slideCanvas()
-        try await studio.reloadSlides()
-        await studio.refreshKnowledgeMapContent()
+        try await showNewSlides(on: map, in: studio)
         let joins = map.isEditGroupOpen
         if !joins { map.beginEditGroup() }
         defer { if !joins { map.endEditGroup() } }
@@ -579,8 +593,7 @@ extension MCPDataStore {
             _ = try await studio.saveCanvasVersion(canvasID: map.mapID, name: movedSlidesVersionName)
         }
         // The canvas knows the slides before its cards name them: a write tidies what is under a slide.
-        try await studio.reloadSlides()
-        await studio.refreshKnowledgeMapContent()
+        try await showNewSlides(on: map, in: studio)
         guard studio.knowledgeMap === map, refs.values.allSatisfy(map.isSlideCard) else {
             throw MCPError.invalidInput("Another canvas was opened, or the slides could not be read yet. Try again.")
         }

@@ -516,6 +516,14 @@ canvas to make it a mind map of its own. From the keys, **⌥↑** and **⌥↓*
 reorder, **⌥→** nests a card under the one above it and **⌥←** takes it out a
 level.
 
+#### An assistant at work on a canvas
+
+When a chat or a connected assistant such as Claude works on a canvas you have
+open, you see it as a pointer with its name, at the cards it last changed.
+You carry on as before: your view, selection, tool and window stay as you left
+them, and **⌘Z** takes back only what you did. The assistant undoes its own
+edits when you ask it to. Ask it to show you something and your view goes there.
+
 #### Adding what is not on the canvas yet
 
 Press **/** on the canvas, or right-click ▸ **Add Here…**, for a box that lists

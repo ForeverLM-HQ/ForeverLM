@@ -271,13 +271,17 @@ final class MCPToolRegistry: @unchecked Sendable {
     ///   `.internalFullAccess`, which is correct only for in-app callers — the
     ///   app process is the owner. Remote MCP entry points must always pass the
     ///   context derived from the request's bearer token.
+    /// - Parameter callerSessionID: the MCP session a remote call came in, which
+    ///   tells one app's conversations apart (`canvasCaller`); never authority.
     func callToolDetailed(
         name rawName: String,
         arguments: [String: Any],
         hostSessionID: String? = nil,
-        access: MCPAccessContext = .internalFullAccess
+        access: MCPAccessContext = .internalFullAccess,
+        callerSessionID: String? = nil
     ) async -> ToolCallOutcome {
         let name = rawName
+        let canvasCaller = Self.canvasCaller(hostSessionID: hostSessionID, callerSessionID: callerSessionID, access: access)
         // Defense in depth: the MCP protocol handler already refuses
         // out-of-scope calls with a JSON-RPC error before reaching here.
         guard Self.isToolAllowed(name, scope: access.scope) else {
@@ -285,7 +289,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         }
         // Listing and stopping running work is not work to list or stop.
         if Self.runningWorkToolNames.contains(name) {
-            return await performToolCall(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access)
+            return await performToolCall(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access, canvasCaller: canvasCaller)
         }
         let spendLimitUSD: Double?
         if Self.paidWorkToolNames.contains(name) {
@@ -324,10 +328,10 @@ final class MCPToolRegistry: @unchecked Sendable {
         // assistant retrying after its request timed out, waits for that one's
         // answer rather than doing the work twice (MCPRepeatedCalls).
         guard let key = Self.repeatedCallKey(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access) else {
-            return await runListedCall(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access, spendLimitUSD: spendLimitUSD)
+            return await runListedCall(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access, spendLimitUSD: spendLimitUSD, canvasCaller: canvasCaller)
         }
         let outcome = await repeatedCalls.value(for: key) {
-            await self.runListedCall(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access, spendLimitUSD: spendLimitUSD)
+            await self.runListedCall(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access, spendLimitUSD: spendLimitUSD, canvasCaller: canvasCaller)
         }
         return outcome ?? ToolCallOutcome(
             text: "\(Self.stoppedResultPrefix) waiting for \(name). The same call goes on for another caller that made it.",
@@ -341,7 +345,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         arguments: [String: Any],
         hostSessionID: String?,
         access: MCPAccessContext,
-        spendLimitUSD: Double?
+        spendLimitUSD: Double?,
+        canvasCaller: CanvasAgentCaller?
     ) async -> ToolCallOutcome {
         // Every other call runs as a task `cancel_ai_work` can stop, however
         // long it takes and whether or not its caller is still waiting.
@@ -350,7 +355,7 @@ final class MCPToolRegistry: @unchecked Sendable {
             about: MCPRunningWork.about(arguments),
             spendLimitUSD: spendLimitUSD
         ) {
-            await self.performToolCall(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access)
+            await self.performToolCall(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access, canvasCaller: canvasCaller)
         }
         guard let stopper = run.stoppedBy, !run.value.text.hasPrefix(Self.stoppedResultPrefix) else { return run.value }
         // What a stopped call saved before it stopped is real, so the open
@@ -373,7 +378,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         name: String,
         arguments: [String: Any],
         hostSessionID: String?,
-        access: MCPAccessContext
+        access: MCPAccessContext,
+        canvasCaller: CanvasAgentCaller?
     ) async -> ToolCallOutcome {
         // One cached KnowledgeStore connection is shared by every tool. SQLite's
         // FULLMUTEX serializes individual calls, not a complete transaction, so a
@@ -413,6 +419,15 @@ final class MCPToolRegistry: @unchecked Sendable {
                 arguments: arguments
             )
         )
+        // A Canvas tool an agent calls runs at the agent's own desk, never in
+        // the learner's window (MCPTools+CanvasAgents.swift).
+        let desk: CanvasAgent?
+        do {
+            desk = try await Self.canvasDesk(for: name, canvasID: normalizedArguments["canvas_id"] as? String, caller: canvasCaller)
+        } catch {
+            if holdsStoreGate { await store.releaseToolOperation() }
+            return ToolCallOutcome(text: "Error: \(error.localizedDescription)", isError: true)
+        }
         // A call an AI app made that sets ForeverLM's models to work draws its
         // popup in the Studio window while it runs (MCPToolActivity.swift).
         let started = ContinuousClock.now
@@ -421,7 +436,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         let chatModel = access.clientID == MCPAccessContext.internalFullAccess.clientID && ChatRequestedModel.toolNames.contains(name)
             ? ChatRequestedModel.config(forSession: hostSessionID)
             : nil
-        let outcome: ToolCallOutcome = await ChatRequestedModel.$current.withValue(chatModel) {
+        let outcome: ToolCallOutcome = await CanvasAgentScope.$current.withValue(desk) {
+         await ChatRequestedModel.$current.withValue(chatModel) {
           await MCPStoreGateHold.$current.withValue(hold) {
             await MCPToolActivityReporter.$current.withValue(activity) {
                 if let media = await executeMediaTool(name: name, arguments: normalizedArguments) {
@@ -438,6 +454,7 @@ final class MCPToolRegistry: @unchecked Sendable {
                 return ToolCallOutcome(text: result, isError: Self.isFailureResult(result))
             }
           }
+         }
         }
         hold?.end()
         await activity?.end(outcome)
@@ -455,7 +472,9 @@ final class MCPToolRegistry: @unchecked Sendable {
         // open UI (the ⌘K command bar, the docked Chat column, or an external MCP
         // client). Signal the app to reload so views like the Sources sidebar and
         // today's plan don't go stale. Read-only queries and failures don't change state, so they stay quiet.
-        if Self.isMutatingTool(name), !isError {
+        // A canvas's own row reaches the windows open on it as it is written, so
+        // each step of an agent's layout does not read the whole library again.
+        if Self.isMutatingTool(name), !Self.canvasRowToolNames.contains(name), !isError {
             NotificationCenter.default.post(name: .foreverLMDataDidChange, object: nil)
         }
         // A listing narrowed to a take says so (MCPTools+Sources.swift).

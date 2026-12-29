@@ -60,11 +60,11 @@ extension StudioViewModel {
         window.setCanvas(model)
     }
 
-    /// Every window's Canvas model, for what must reach all of them: library
-    /// content read again, a row written from outside, a canvas deleted. A
-    /// window that never asked for a Canvas has none.
+    /// Every window's Canvas model and every agent's, for what must reach all
+    /// of them: library content read again, a row written from outside, a
+    /// canvas deleted. A window that never asked for a Canvas has none.
     var knowledgeMaps: [KnowledgeMapModel] {
-        allWindowStates.compactMap(\.canvasIfMade)
+        windowKnowledgeMaps + canvasAgents.windows.compactMap(\.canvasIfMade)
     }
 
     /// The models showing `canvasID`: one for each window open on it.
@@ -143,6 +143,7 @@ extension StudioViewModel {
     /// stays as the learner left it. No other window changes.
     func showCanvas(_ canvasID: String, in window: StudioWindowState? = nil) {
         let window = window ?? activeWindowState
+        if showCanvasAtDesk(canvasID, in: window) { return }
         KnowledgeMapOpenCanvas.remember(canvasID)
         let shown = knowledgeMap(in: window)
         guard shown.mapID != canvasID else { return }
@@ -161,6 +162,12 @@ extension StudioViewModel {
         // window whose Canvas this is.
         let windowID = window.id
         model.activeWindowID = { windowID }
+        if let agent = canvasAgents.agent(owning: window) {
+            model.onCommand = { [weak self, weak agent] action in
+                guard let self, let agent else { return }
+                self.perform(action, for: agent)
+            }
+        }
         // A paper placed for the first time shows its page, on a canvas made a
         // moment ago as on any other.
         model.pageFaceDefault = { [weak self] sourceID in self?.knowledgeMapSourceShowsPage(sourceID) == true }

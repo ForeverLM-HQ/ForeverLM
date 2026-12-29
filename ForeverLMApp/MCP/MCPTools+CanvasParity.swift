@@ -14,7 +14,7 @@ import ImageIO
 
 extension MCPToolRegistry {
     private static var onTheirWord: String {
-        "Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit of theirs, which Undo (⌘Z, or undo_canvas) takes back."
+        "Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit, which undo_canvas takes back."
     }
 
     static var canvasParityToolDefs: [MCPToolDef] {
@@ -120,7 +120,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "screenshot_canvas",
-                description: "Take a picture of the learner's Canvas as the Canvas draws it: the whole plane, or just the bounds of item_ids, at scale times its size (1 by default, 0.1 to 4; a picture is held to 8,192 pixels a side), without the selection, handles or controls. The PNG is saved under Exports/ in ForeverLM's library folder and returned as file_path with its width and height, and attached as an image when it is small enough to send (4 MB). Needs the Canvas showing on the Mac (build_canvas, open_canvas and focus_map show it), and changes nothing on it. Look at it after laying cards out, with lint_canvas, to check what words cannot.",
+                description: "Take a picture of the learner's Canvas as the Canvas draws it: the whole plane, or just the bounds of item_ids, at scale times its size (1 by default, 0.1 to 4; a picture is held to 8,192 pixels a side), without the selection, handles or controls. The PNG is saved under Exports/ in ForeverLM's library folder and returned as file_path with its width and height, and attached as an image when it is small enough to send (4 MB). It is drawn apart from the learner's window, whatever they have open, and changes nothing on the canvas. Look at it after laying cards out, with lint_canvas, to check what words cannot.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
