@@ -846,6 +846,57 @@ struct KnowledgeMapDisplaysTests {
         #expect(Displays.otherScreen(from: main, among: [main]) == nil)
     }
 
+    @Test("Two monitors above the Mac: the canvas runs across those two, the window on the left one, wherever it was")
+    func monitorPair() {
+        let mac = Displays.Screen(frame: CGRect(x: 0, y: 0, width: 1728, height: 1117), isMonitor: false)
+        let pad = Displays.Screen(frame: CGRect(x: 1728, y: -88, width: 1302, height: 1024), isMonitor: false)
+        let left = Displays.Screen(frame: CGRect(x: -1716, y: 1117, width: 2560, height: 1440), isMonitor: true)
+        let right = Displays.Screen(frame: CGRect(x: 844, y: 1117, width: 2560, height: 1440), isMonitor: true)
+        for window in [mac, pad, left, right] {
+            for screens in [[mac, pad, left, right], [right, left, pad, mac]] {
+                #expect(Displays.monitorPair(from: window.frame, among: screens) == .init(first: left.frame, second: right.frame, side: .right))
+            }
+        }
+        // One monitor, with or without an iPad: the extension from the window's own display.
+        #expect(Displays.monitorPair(from: mac.frame, among: [mac, pad, left]) == nil)
+    }
+
+    @Test("Two monitors of different sizes keep their places on the desk")
+    func monitorPairUneven() {
+        let left = Displays.Screen(frame: CGRect(x: -1053, y: 1117, width: 1920, height: 1080), isMonitor: true)
+        let right = Displays.Screen(frame: CGRect(x: 867, y: 1117, width: 2560, height: 1440), isMonitor: true)
+        #expect(Displays.monitorPair(from: right.frame, among: [right, left]) == .init(first: left.frame, second: right.frame, side: .right))
+    }
+
+    @Test("Two monitors macOS has corner to corner are side by side and level")
+    func monitorPairCornerToCorner() throws {
+        let upperLeft = Displays.Screen(frame: CGRect(x: -1627, y: 1440, width: 2560, height: 1440), isMonitor: true)
+        let lowerRight = Displays.Screen(frame: CGRect(x: 0, y: 0, width: 2560, height: 1440), isMonitor: true)
+        let pair = try #require(Displays.monitorPair(from: lowerRight.frame, among: [lowerRight, upperLeft]))
+        #expect(pair.first == upperLeft.frame)
+        #expect(pair.side == .right)
+        #expect(pair.second.offsetBy(dx: pair.shift.dx, dy: pair.shift.dy) == CGRect(x: 933, y: 1440, width: 2560, height: 1440))
+    }
+
+    @Test("Two monitors stacked: the window stays on its own, or takes the upper one")
+    func monitorPairStacked() {
+        let mac = Displays.Screen(frame: CGRect(x: 0, y: 0, width: 1512, height: 982), isMonitor: false)
+        let lower = Displays.Screen(frame: CGRect(x: 1512, y: 0, width: 1920, height: 1080), isMonitor: true)
+        let upper = Displays.Screen(frame: CGRect(x: 1512, y: 1080, width: 1920, height: 1080), isMonitor: true)
+        let screens = [mac, lower, upper]
+        #expect(Displays.monitorPair(from: lower.frame, among: screens) == .init(first: lower.frame, second: upper.frame, side: .above))
+        #expect(Displays.monitorPair(from: upper.frame, among: screens) == .init(first: upper.frame, second: lower.frame, side: .below))
+        #expect(Displays.monitorPair(from: mac.frame, among: screens)?.first == upper.frame)
+    }
+
+    @Test("Each view knows where the other is on the plane: touching along the shared edge, at its height on the desk")
+    func peerRect() {
+        let primary = CGRect(x: 60, y: 0, width: 1860, height: 1000)
+        let secondary = CGRect(x: 1920, y: -100, width: 2560, height: 1400)
+        #expect(Displays.peerRect(side: .right, primary: primary, secondary: secondary, seenFromSecondary: false) == CGRect(x: 1860, y: -300, width: 2560, height: 1400))
+        #expect(Displays.peerRect(side: .right, primary: primary, secondary: secondary, seenFromSecondary: true) == CGRect(x: -1860, y: 300, width: 1860, height: 1000))
+    }
+
     @Test("Display to the right: same zoom, the origin moved by the first viewport's width, so its left edge continues the first view's right edge")
     func rightContinuesTheRightEdge() {
         let primary = CGRect(x: 0, y: 0, width: 1512, height: 900)

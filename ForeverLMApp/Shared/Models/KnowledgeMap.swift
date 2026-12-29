@@ -1465,6 +1465,58 @@ enum KnowledgeMapDisplays {
         return screens.filter { $0 != primary }.min { distance($0) < distance($1) }
     }
 
+    /// A connected display: its whole frame, and whether it is a monitor
+    /// (neither the Mac's own display nor an iPad over Sidecar).
+    struct Screen: Equatable, Sendable {
+        var frame: CGRect
+        var isMonitor: Bool
+    }
+
+    /// The two monitors the Canvas runs across, and how they join.
+    struct Pair: Equatable, Sendable {
+        /// The display the Studio window fills.
+        var first: CGRect
+        /// The display the window extended to fills.
+        var second: CGRect
+        /// Where `second` is, seen from `first`.
+        var side: Side
+        /// What moves a frame on `second` level with `first` and against its
+        /// edge, for two monitors macOS has corner to corner. Zero otherwise.
+        var shift: CGVector = .zero
+    }
+
+    /// The two monitors the Canvas runs across, when at least two are
+    /// connected. Nil with fewer, where the Canvas goes from the window's
+    /// display to `otherScreen`.
+    ///
+    /// The pair holds the display the window is on when that is a monitor,
+    /// else the monitor nearest to it, and the monitor nearest to that. Side
+    /// by side, `first` is the left one: the app's own strip and sidebar are
+    /// at the window's left, so they stand outside the two views rather than
+    /// between them. Stacked, the window stays where it is, or takes the
+    /// upper one.
+    ///
+    /// macOS often keeps two monitors that stand side by side as one above
+    /// and well to the left of the other (once the Mac between them is
+    /// closed). Two whose centres are at least as far apart across as up and
+    /// down are side by side here, drawn level.
+    static func monitorPair(from window: CGRect, among screens: [Screen]) -> Pair? {
+        let monitors = screens.filter(\.isMonitor).map(\.frame)
+        guard monitors.count > 1,
+              let a = monitors.contains(window) ? window : otherScreen(from: window, among: monitors),
+              let b = otherScreen(from: a, among: monitors) else { return nil }
+        if abs(a.midX - b.midX) >= abs(a.midY - b.midY) {
+            let (left, right) = a.midX <= b.midX ? (a, b) : (b, a)
+            let shareHeight = left.minY < right.maxY && right.minY < left.maxY
+            let shift = shareHeight ? .zero : CGVector(dx: left.maxX - right.minX, dy: left.maxY - right.maxY)
+            return Pair(first: left, second: right, side: .right, shift: shift)
+        }
+        let (upper, lower) = a.midY >= b.midY ? (a, b) : (b, a)
+        return lower == window
+            ? Pair(first: lower, second: upper, side: .above)
+            : Pair(first: upper, second: lower, side: .below)
+    }
+
     /// Which side of `primary` the `other` display is on. A display that is
     /// beside it on one axis only is on that side; one placed diagonally, or
     /// overlapping, is on the axis its centre is further along.
@@ -1512,6 +1564,16 @@ enum KnowledgeMapDisplays {
     static func primaryCamera(following camera: Camera, side: Side, primary: CGRect, secondary: CGRect) -> Camera {
         let d = offset(side: side, primary: primary, secondary: secondary)
         return Camera(scale: camera.scale, ox: camera.ox - d.dx, oy: camera.oy - d.dy)
+    }
+
+    /// The other view's rectangle in this view's own coordinates (points from
+    /// its top left, y down), touching it along the shared edge as the plane
+    /// does: what the renderer fits the whole canvas to.
+    static func peerRect(side: Side, primary: CGRect, secondary: CGRect, seenFromSecondary: Bool) -> CGRect {
+        let d = offset(side: side, primary: primary, secondary: secondary)
+        return seenFromSecondary
+            ? CGRect(x: d.dx, y: d.dy, width: Double(primary.width), height: Double(primary.height))
+            : CGRect(x: -d.dx, y: -d.dy, width: Double(secondary.width), height: Double(secondary.height))
     }
 
     /// The desk between the two views along the side, never negative: how
