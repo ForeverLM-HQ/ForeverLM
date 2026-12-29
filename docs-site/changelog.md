@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **An assistant can change many slides at once.** `save_slides` with a folder now also changes slides saved before: an entry in `slides.json` that names a `slide` gives it the folder's page and files, where it stands on its canvases.
 - **Windows reopen on the display they were on.** After an update, a second ForeverLM window that filled an external display could open on the Mac's own screen instead.
 - **A canvas across two displays never ends up on a third.** When one of its displays goes away for a moment, or isn't there yet as ForeverLM starts, macOS could leave the second window on the Mac's own screen. It now closes until that display is back, and returns to it with the same view.
 - **Copy and paste slides on a canvas.** Choose one or more, press **⌘C**, and **⌘V** sets them down at the pointer, on the same canvas or on another one; **⌘X** moves them. Everything under a slide comes along, as it was arranged. On another canvas it is the same slide, so a change to it shows on both; pasted on the canvas it is already on, it is a new slide you can change on its own. **Cut**, **Copy** and **Paste** are in the right-click menu too, and work for every other card and for a region.
