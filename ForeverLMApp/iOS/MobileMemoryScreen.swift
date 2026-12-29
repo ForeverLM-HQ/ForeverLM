@@ -83,7 +83,7 @@ struct MobileMemoryScreen: View {
                 Task { toExplain = await MobileSlideReview.due(among: MobileSpaceStore.shared.pages) }
             } content: {
                 SlideSittingView(
-                    stops: toExplain.map(MobileSlideReview.stop), cardsFollow: counts.today > 0, onActivity: { goal.noteActivity() }
+                    stops: slidesToday.map(MobileSlideReview.stop), cardsFollow: counts.today > 0, onActivity: { goal.noteActivity() }
                 ) { toCards in
                     isExplaining = false
                     if toCards { open(.cardReview) }
@@ -213,7 +213,11 @@ struct MobileMemoryScreen: View {
     }
 
     /// Today's slides and cards.
-    private var today: MemoryCardDayCounts { counts.with(slides: toExplain.reduce(0) { $0 + $1.count }) }
+    private var today: MemoryCardDayCounts { counts.with(slides: slidesToday.reduce(0) { $0 + $1.count }) }
+
+    private var slidesToday: [MobileSlideReview.Due] {
+        MobileSlideReview.today(toExplain, minutes: Int(goal.snapshot.today.goalSeconds / 60))
+    }
 
     private var sectionPicker: some View {
         Picker("Section", selection: $section) {

@@ -332,6 +332,11 @@ struct SiteRecallDue: Identifiable, Equatable, Sendable {
     var kind = Kind.page
 
     var id: String { artifactID + "#" + page + "#" + kind.rawValue }
+
+    /// The first of them only; a story deals its own (`SlideReview.deal`).
+    func first(_ count: Int) -> SiteRecallDue {
+        SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: Array(figureIDs.prefix(count)), figureCount: figureCount, kind: kind)
+    }
 }
 
 /// A request to open a site at the page for recalling its due figures; the

@@ -115,11 +115,18 @@ struct MemoryPane: View {
         scope == .allNotebooks ? siteRecallDue.filter { $0.kind != .page } : []
     }
 
+    /// As many of them as the day's minutes hold.
+    private var slidesToday: [SiteRecallDue] {
+        let due = slidesDue
+        let shares = SlideReview.shares(of: due.map(\.figureIDs.count), most: SlideReview.mostADay(minutes: MemoryReviewBudget.minutes))
+        return zip(due, shares).filter { $0.1 > 0 }.map { $0.0.first($0.1) }
+    }
+
     private func startReview(cardsToday: Int) {
         vm.inWindow(windowState) {
             guard !slidesDue.isEmpty else { return vm.startCardReview(scope: scope) }
             hasDealtSlides = true
-            vm.startSlideSitting(slidesDue, cardsFollow: cardsToday > 0, scope: scope, in: windowState)
+            vm.startSlideSitting(slidesToday, cardsFollow: cardsToday > 0, scope: scope, in: windowState)
         }
     }
 
@@ -264,7 +271,7 @@ struct MemoryPane: View {
     /// one dark pill — the review's own Start Review — with Practice a quiet
     /// word beside it. The history grid sits under them.
     private var reviewSection: some View {
-        let counts = snapshot.counts.with(slides: slidesDue.reduce(0) { $0 + $1.figureIDs.count })
+        let counts = snapshot.counts.with(slides: slidesToday.reduce(0) { $0 + $1.figureIDs.count })
         let state = goalTracker.state
         return ScrollView {
             VStack(spacing: 0) {

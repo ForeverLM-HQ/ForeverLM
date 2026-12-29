@@ -122,6 +122,39 @@ enum SlideReview {
         return cards + lines
     }
 
+    /// How many slides a day's minutes hold: what a source takes in a review.
+    static func mostADay(minutes: Int) -> Int { max(1, minutes / MemoryReviewBudget.minutesPerSource) }
+
+    /// How many of what waits in each story a session deals: one from each in turn, so a long story
+    /// keeps no other waiting. The rest stay due.
+    static func shares(of waiting: [Int], most: Int) -> [Int] {
+        var shares = waiting.map { _ in 0 }, left = min(most, waiting.reduce(0, +))
+        while left > 0 {
+            for index in waiting.indices where left > 0 && shares[index] < waiting[index] {
+                shares[index] += 1
+                left -= 1
+            }
+        }
+        return shares
+    }
+
+    /// One story's share: what was explained before, longest due first, in turn with what never was,
+    /// so neither waits behind the other.
+    static func deal(_ due: [Item], state: SiteRecallState, most: Int) -> [Item] {
+        func day(_ item: Item) -> Date? {
+            state.entries[SiteRecallState.entryKey(page: SiteFilePath.entryFile, figureID: item.scheduleID)]?.due
+        }
+        let known = due.filter { day($0) != nil }.enumerated()
+            .sorted { (day($0.element) ?? .distantPast, $0.offset) < (day($1.element) ?? .distantPast, $1.offset) }.map(\.element)
+        let new = due.filter { day($0) == nil }
+        var dealt: [Item] = []
+        for index in 0..<max(known.count, new.count) {
+            if index < known.count { dealt.append(known[index]) }
+            if index < new.count { dealt.append(new[index]) }
+        }
+        return Array(dealt.prefix(most))
+    }
+
     /// How well the learner knew an item: `got` where the first explanation held, `partly` where it
     /// did with help; nil where nothing was explained. The cards a gap led to have no grade of
     /// their own: they come back with the card they belong to, at the detail chosen that day.

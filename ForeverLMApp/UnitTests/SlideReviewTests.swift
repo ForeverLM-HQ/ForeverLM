@@ -222,6 +222,20 @@ struct SlideReviewTests {
         #expect(record.exchanges.map(\.explainsSource) == [true, false, false, true])
     }
 
+    @Test("A session takes from every story in turn, and from what was explained before and what never was")
+    func deals() {
+        #expect(SlideReview.mostADay(minutes: 15) == 5)
+        #expect(SlideReview.shares(of: [59, 8, 1], most: 5) == [2, 2, 1])
+        #expect(SlideReview.shares(of: [1, 2], most: 5) == [1, 2])
+        #expect(SlideReview.shares(of: [], most: 5) == [])
+        func entry(_ due: Double) -> SiteRecallState.Entry {
+            SiteRecallState.Entry(intervalDays: 1, due: Date(timeIntervalSince1970: due), reviews: 1, lapses: 0, lastReviewed: Date(timeIntervalSince1970: 0), lastGrade: .got)
+        }
+        let state = SiteRecallState(entries: ["index.html#b": entry(20), "index.html#c": entry(10)])
+        let dealt = SlideReview.deal(["a", "b", "c", "d"].map { SlideReview.Item(card: $0) }, state: state, most: 3)
+        #expect(dealt.map(\.card) == ["c", "a", "b"])
+    }
+
     @Test("Memory counts slides with the cards, and says which they are")
     func dayCounts() {
         let cards = MemoryCardDayCounts(due: 6, new: 4, practice: 2)

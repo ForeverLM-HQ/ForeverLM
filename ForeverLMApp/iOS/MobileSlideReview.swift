@@ -67,7 +67,8 @@ enum MobileSlideReview {
                   let page = try? await MobileAnimationSiteStore.shared.page(forArtifactID: card.id, isAnimation: true),
                   let site = await page.story(cardID: card.id, revision: card.bodyRevision),
                   let state = await schedule(card.id) else { return nil }
-            return .story(site, items: SlideReview.due(in: site.map, state: state, at: Date()), host: host(cardID: card.id, title: due.title))
+            let items = SlideReview.deal(SlideReview.due(in: site.map, state: state, at: Date()), state: state, most: due.count)
+            return .story(site, items: items, host: host(cardID: card.id, title: due.title))
         }
     }
 
@@ -75,6 +76,12 @@ enum MobileSlideReview {
         let id: String
         let title: String
         let count: Int
+    }
+
+    /// As many of them as the day's minutes hold.
+    static func today(_ due: [Due], minutes: Int) -> [Due] {
+        zip(due, SlideReview.shares(of: due.map(\.count), most: SlideReview.mostADay(minutes: minutes)))
+            .filter { $0.1 > 0 }.map { Due(id: $0.0.id, title: $0.0.title, count: $0.1) }
     }
 
     /// The story Memory opened for what is due in it; its screen takes it once.
