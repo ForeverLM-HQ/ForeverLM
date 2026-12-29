@@ -2573,13 +2573,13 @@ Text to Speech pairs especially well with Schedule:
 
 Voice mode is a spoken conversation with ForeverLM, the way ChatGPT's voice mode works: you talk, it answers out loud within a moment, and you can cut in at any time. Use it to talk a paper through, to be quizzed on it, or to talk to ForeverLM as your assistant about your work, your goals and your plan, in the app or in the car.
 
-Voice mode runs on OpenAI's realtime voice model, on your own OpenAI API key: OpenAI bills you at its own price, and ForeverLM's servers never see the conversation. Without a key, voice mode is off.
+Voice mode runs on OpenAI's voice models, on your own OpenAI API key: the assistant on the iPhone and in CarPlay on GPT-Live, the family behind ChatGPT's own voice, and everything else on Realtime. OpenAI bills you at its own price, and ForeverLM's servers never see the conversation. Without a key, voice mode is off.
 
 ## Your own OpenAI key
 
 Paste your OpenAI API key under **API keys** in AI Usage, which the OpenRouter button at the bottom left of the Mac window opens, or **Settings › Key**, under **OpenAI API key** on the iPhone. ForeverLM checks it with OpenAI before saving it. Every voice conversation opens straight with OpenAI on it. The key is kept in your iCloud Keychain, shared between your Mac and iPhone, and sent only to OpenAI, never to ForeverLM's server. Remove it and voice mode turns off. Get a key at [platform.openai.com/api-keys](https://platform.openai.com/api-keys).
 
-It is all one model: ForeverLM hears you and answers in its own voice. No separate speech-to-text or text-to-speech runs, and nothing is shown as text while you talk.
+On the iPhone, what is said appears as text while you talk, and you can type at any time. Your own words appear when you talk to the assistant; Realtime conversations show only ForeverLM's.
 
 ## Talk about a source
 
@@ -2615,7 +2615,7 @@ Name a source the way you would say it: its title, its author, or, for a meeting
 
 It can read everything else in ForeverLM too: your recurring meetings and each session's talk, a notebook's sources and notes, your Pages, cards, courses, highlights, ideas, open questions and past chats. Ask "let's talk through the notes from the group meeting two weeks ago" and it finds the session and reads it.
 
-On the iPhone and in CarPlay, these reads, audio overviews and background tasks are done by your Mac: ForeverLM has to be open on it, signed in to the same iCloud account. If it is not, voice says so, and everything else (your library, plan, calendar, Schedule and cards) still works from the phone.
+On the iPhone and in CarPlay, most of these reads, your canvases and slides included, also work while your Mac is asleep, once [always-on access](https://app.foreverlm.com/mcp-connect.html) is connected. Audio overviews and background tasks are done by your Mac: ForeverLM has to be open on it, signed in to the same iCloud account. If it is not, voice says so.
 
 ### Hand work off
 
@@ -2656,21 +2656,25 @@ It is the same realtime conversation as the rest of voice mode, so you can inter
 
 ## While you talk
 
-- **Interrupt** whenever you like; it stops and listens, and it knows how much of its answer you heard.
+- **Interrupt** whenever you like. With headphones, just talk. On the iPhone's or a car's speaker, tap **Interrupt**: the microphone is off while ForeverLM speaks, so that it does not hear itself and stop.
 - **Mute** the microphone from the voice screen.
 - **AirPods, CarPlay and speakers** can change mid-conversation; the audio follows.
 - **A dropped connection** reconnects on its own and picks up where you were. If it cannot come back, **Resume** starts again.
 - **End**, or say goodbye: ForeverLM says goodbye and ends the conversation.
 
-Every conversation is saved as a voice chat: a source conversation with that source's chats, filed in the notebook you opened it from, and an assistant conversation under your chats. The chat keeps what ForeverLM said. When the tutor quizzes you on a source, it grades each answer as it gives its feedback (had it, partly or missed) and notes what you said in substance and what was missing, so the chat shows your answer, its grade and the gap. The review then counts for the source like a typed review: its score is the mean of your grades, and the source is marked reviewed on your Schedule. Turns the tutor did not grade, such as small talk, show as spoken, because your words are never transcribed; what the tutor notes is its own account of what it heard. It syncs to your other devices like any chat.
+Every conversation is saved as a voice chat: a source conversation with that source's chats, filed in the notebook you opened it from, and an assistant conversation under your chats. The chat keeps what ForeverLM said. When the tutor quizzes you on a source, it grades each answer as it gives its feedback (had it, partly or missed) and notes what you said in substance and what was missing, so the chat shows your answer, its grade and the gap. The review then counts for the source like a typed review: its score is the mean of your grades, and the source is marked reviewed on your Schedule. In these conversations, turns the tutor did not grade, such as small talk, show as spoken, because Realtime does not write your words down; what the tutor notes is its own account of what it heard. With the assistant on the iPhone and in CarPlay the chat keeps your words too. It syncs to your other devices like any chat.
 
 ## Choose the voice
 
-Pick the voice ForeverLM speaks in from ten: Marin (the default), Cedar, Alloy, Ash, Ballad, Coral, Echo, Sage, Shimmer and Verse. On the Mac it is **Settings** -> **Voice** -> **Voice mode**; on the iPhone, **Settings** -> **Voice Mode**. One pick serves the Mac, the iPhone and CarPlay, and your next conversation speaks in it; a conversation under way keeps its voice. A chat can set it too (`voice_mode.voice`). Every voice costs the same: nothing, to you.
+Pick the voice ForeverLM speaks in. Marin (the default) works everywhere. The assistant on the iPhone and in CarPlay also speaks as Quartz, Ripple, Halo, Vesper, Willow, Stone, Gleam, Meridian, Tempo, Beacon, Delta or Cinder; every other conversation as Cedar, Alloy, Ash, Ballad, Coral, Echo, Sage, Shimmer or Verse. Where the picked voice is not offered, it speaks as Marin. On the Mac it is **Settings** -> **Voice** -> **Voice mode**; on the iPhone, **Settings** -> **Voice Mode**. One pick serves the Mac, the iPhone and CarPlay, and your next conversation speaks in it; a conversation under way keeps its voice. A chat can set it too (`voice_mode.voice`). Every voice costs the same.
 
 The first time you start a voice conversation on the iPhone, and no voice has been picked on any of your devices, it asks **Which voice should ForeverLM speak in?** before it starts; pick one and tap **Start Talking**. It asks once, and never in the car.
 
-You can also just ask: "use a different voice", or "switch to Cedar". Talking to ForeverLM as your assistant (on the Mac, the iPhone or in the car), it says it is switching, the conversation ends, and a new one starts in the new voice and asks how it sounds. A conversation cannot change its voice part-way, which is why it starts over; the pick is saved exactly as the one in Settings is. With no voice named it takes the next one in the list, so you can keep asking until you like what you hear. A conversation about one source, a card review and Gym Mode keep their voice; change it in Settings or from the assistant first.
+You can also just ask: "use a different voice", or "switch to Quartz". Talking to ForeverLM as your assistant (on the Mac, the iPhone or in the car), it says it is switching, the conversation ends, and a new one starts in the new voice and asks how it sounds. A conversation cannot change its voice part-way, which is why it starts over; the pick is saved exactly as the one in Settings is. With no voice named it takes the next one in the list, so you can keep asking until you like what you hear. A conversation about one source, a card review and Gym Mode keep their voice; change it in Settings or from the assistant first.
+
+## Choose the models
+
+The assistant on the iPhone and in CarPlay talks with `gpt-live-1.2` and looks things up with `gpt-6-sol`. A chat can set others: `voice_mode.model` and `voice_mode.tool_model`. If OpenAI does not open GPT-Live for your key, the conversation runs on Realtime instead; the saved chat names the model.
 
 ## Usage
 
@@ -7130,6 +7134,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
 - **On the iPhone, voice finishes its sentences.** On the phone's own speaker or in the car, the microphone took ForeverLM's own voice for yours and cut it off. It now waits while a reply plays, and **Interrupt** stops the reply when you want to talk. With headphones you still just talk over it. The voice screen shows a still symbol in place of the moving logo, and voice no longer asks you to open a canvas so it can look at it.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
@@ -7168,6 +7173,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+- **A slide lists every source it links.** A source linked as `https://foreverlm.com/open/source/…`, the way ChatGPT writes it, was left out of the slide's sources; it is added when the slide is saved now.
 
 ## 1.7.24 (build 424) — 2026-12-29
 

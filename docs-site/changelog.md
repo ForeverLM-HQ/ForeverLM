@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
 - **On the iPhone, voice finishes its sentences.** On the phone's own speaker or in the car, the microphone took ForeverLM's own voice for yours and cut it off. It now waits while a reply plays, and **Interrupt** stops the reply when you want to talk. With headphones you still just talk over it. The voice screen shows a still symbol in place of the moving logo, and voice no longer asks you to open a canvas so it can look at it.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
@@ -44,6 +45,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+- **A slide lists every source it links.** A source linked as `https://foreverlm.com/open/source/…`, the way ChatGPT writes it, was left out of the slide's sources; it is added when the slide is saved now.
 
 ## 1.7.24 (build 424) — 2026-12-29
 

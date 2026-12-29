@@ -674,6 +674,7 @@
 		454009798D95F9AB716D63A7 /* TextbookOutlineReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44198DB667854222200F35D2 /* TextbookOutlineReader.swift */; };
 		4567342E35840AB1D6139656 /* MobileAudioReviewViewModel+Playback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BDFA4E0B3EAEFE5A7687978 /* MobileAudioReviewViewModel+Playback.swift */; };
 		45921B20418EB9FC14985F26 /* StorageService+ResearchDirections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F51B4C49BD636636BAAD69B /* StorageService+ResearchDirections.swift */; };
+		A17E0C0DE5010000000000B1 /* RealtimeVoiceLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17E0C0DE5010000000000F1 /* RealtimeVoiceLive.swift */; };
 		45E5EA20F7D5EA78D39A7FB5 /* RealtimeVoiceSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2033F857328806FDEC7E91 /* RealtimeVoiceSession.swift */; };
 		46142D4FEC95238400606907 /* RealtimeVoiceTutor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DC98E391F1C245CCFF0A00F /* RealtimeVoiceTutor.swift */; };
 		46471B72561BE4190F9B7036 /* StudioViewModel+MnemonicReading.swift in Sources */ = {isa = PBXBuildFile; fileRef = A956E4DD1A383CA9F3B9114D /* StudioViewModel+MnemonicReading.swift */; };
@@ -779,6 +780,7 @@
 		507170A274F11E98D20F6461 /* OutboxTriggerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E15D43705084087BFFB25800 /* OutboxTriggerTests.swift */; };
 		50C2062ED5F5F26E05D3096D /* SyncedArticleAudio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44E5A3116371042070136329 /* SyncedArticleAudio.swift */; };
 		50EA7691D28E602C9C68AABF /* ManagedAI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 746D8EF7C0EB6DA552BF6E51 /* ManagedAI.swift */; };
+		A17E0C0DE5010000000000B2 /* RealtimeVoiceLive.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17E0C0DE5010000000000F1 /* RealtimeVoiceLive.swift */; };
 		50FAAFBC1256B0726F1F6962 /* RealtimeVoiceSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = BB2033F857328806FDEC7E91 /* RealtimeVoiceSession.swift */; };
 		510C9BF7762C175739ECF944 /* StudioJobWork.swift in Sources */ = {isa = PBXBuildFile; fileRef = 246D7632AA8A31767436A964 /* StudioJobWork.swift */; };
 		512A61D070086F8F6CA017D3 /* ZIPFoundation in Frameworks */ = {isa = PBXBuildFile; productRef = 4C35382A2709C73B54178B47 /* ZIPFoundation */; };
@@ -4274,6 +4276,7 @@
 		BB09AD31E33DD40FA5A93D8A /* MCPTools+ViewSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+ViewSettings.swift"; sourceTree = "<group>"; };
 		BB198E2CD6459C49BD0E3F73 /* AIService+Knowledge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIService+Knowledge.swift"; sourceTree = "<group>"; };
 		BB1FBB1971BD1EF8B2A0E444 /* MobileProjectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileProjectionTests.swift; sourceTree = "<group>"; };
+		A17E0C0DE5010000000000F1 /* RealtimeVoiceLive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealtimeVoiceLive.swift; sourceTree = "<group>"; };
 		BB2033F857328806FDEC7E91 /* RealtimeVoiceSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RealtimeVoiceSession.swift; sourceTree = "<group>"; };
 		BBA9049D5FA174BAE462D749 /* InternalReviewPanel+Layout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "InternalReviewPanel+Layout.swift"; sourceTree = "<group>"; };
 		BBBD8D5C604EF139A0FA7FE0 /* KnowledgeStore+NotebookSidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeStore+NotebookSidebar.swift"; sourceTree = "<group>"; };
@@ -5073,6 +5076,7 @@
 				80DE0C4F9A617F9316267229 /* RealtimeVoiceController.swift */,
 				63C4C86AA416D9B956B6229C /* RealtimeVoiceMemoryCheck.swift */,
 				2AC80046AE505C997B70D5D5 /* RealtimeVoiceProtocol.swift */,
+				A17E0C0DE5010000000000F1 /* RealtimeVoiceLive.swift */,
 				BB2033F857328806FDEC7E91 /* RealtimeVoiceSession.swift */,
 				8DC98E391F1C245CCFF0A00F /* RealtimeVoiceTutor.swift */,
 				257AD8145E5353C13FEE729D /* ReportGeneratorService.swift */,
@@ -9023,6 +9027,7 @@
 				2633A51333E7D650874ADA63 /* RealtimeVoiceMemoryCheck.swift in Sources */,
 				DF670E79E22EEA9CDC25F52D /* RealtimeVoicePresentation.swift in Sources */,
 				51D09EB67E47C45A058F9041 /* RealtimeVoiceProtocol.swift in Sources */,
+				A17E0C0DE5010000000000B1 /* RealtimeVoiceLive.swift in Sources */,
 				45E5EA20F7D5EA78D39A7FB5 /* RealtimeVoiceSession.swift in Sources */,
 				46142D4FEC95238400606907 /* RealtimeVoiceTutor.swift in Sources */,
 				251B5131F0FA0B03CD37BEA3 /* RecordNaming.swift in Sources */,
@@ -10091,6 +10096,7 @@
 				5FAD658972C5999F97479678 /* RealtimeVoiceMemoryCheck.swift in Sources */,
 				3FE8628B722B6CB2071F9673 /* RealtimeVoicePresentation.swift in Sources */,
 				A40E0A8440ACE9CAE7F0E945 /* RealtimeVoiceProtocol.swift in Sources */,
+				A17E0C0DE5010000000000B2 /* RealtimeVoiceLive.swift in Sources */,
 				50FAAFBC1256B0726F1F6962 /* RealtimeVoiceSession.swift in Sources */,
 				5D34AF2FDE6ED019183D2AD6 /* RealtimeVoiceTutor.swift in Sources */,
 				C282574B2D0621C0737DB009 /* RecordNaming.swift in Sources */,
@@ -10705,7 +10711,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSShare/ForeverLMShare.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSShare/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -10731,7 +10737,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSShare/ForeverLMShare.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSShare/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -10777,7 +10783,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/Complications/ForeverLMWatchComplications.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/Complications/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -10876,7 +10882,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOS/ForeverLMiOS.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
 				FOREVERLM_CLOUDKIT_ENVIRONMENT = Production;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -10909,7 +10915,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSWidget/ForeverLMTodayWidget.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -10956,7 +10962,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/App/ForeverLMWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/App/Info.plist;
 				MARKETING_VERSION = 1.0.4;
@@ -11087,7 +11093,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/App/ForeverLMWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/App/Info.plist;
 				MARKETING_VERSION = 1.0.4;
@@ -11146,7 +11152,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOS/ForeverLMiOS.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
 				FOREVERLM_CLOUDKIT_ENVIRONMENT = Production;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -11195,7 +11201,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSShare/ForeverLMShare.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSShare/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -11320,7 +11326,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/Complications/ForeverLMWatchComplications.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/Complications/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -11348,7 +11354,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOS/ForeverLMiOSDevelopment.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
 				FOREVERLM_CLOUDKIT_ENVIRONMENT = Development;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -11381,7 +11387,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSWidget/ForeverLMTodayWidget.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -11428,7 +11434,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/Complications/ForeverLMWatchComplications.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/Complications/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -11524,7 +11530,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSWidget/ForeverLMTodayWidget.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -11549,7 +11555,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/App/ForeverLMWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 78;
+				CURRENT_PROJECT_VERSION = 79;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/App/Info.plist;
 				MARKETING_VERSION = 1.0.4;

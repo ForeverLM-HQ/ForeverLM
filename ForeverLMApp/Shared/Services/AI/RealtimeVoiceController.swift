@@ -77,10 +77,21 @@ final class RealtimeVoiceController: ObservableObject {
     @Published var needsOwnKey = false
     let microphoneLevel = VoiceMicrophoneLevel()
 
-    /// What was said, for the saved chat: ForeverLM's words as the realtime
-    /// model gave them with its audio, and a mark for each time the learner
-    /// spoke (their words fill in from OpenAI's transcript on the same call). Never shown while talking.
-    private(set) var transcript: [RealtimeVoiceTurn] = []
+    /// What was said, for the saved chat: ForeverLM's words as the model gave
+    /// them with its audio, and the learner's as GPT-Live heard them. On
+    /// Realtime a mark stands for each time the learner spoke.
+    private(set) var transcript: [RealtimeVoiceTurn] = [] {
+        didSet { transcriptFeed.turns = transcript }
+    }
+    /// The same for the screen, on its own so that each new word redraws only
+    /// the transcript and not every view that follows the conversation.
+    let transcriptFeed = RealtimeVoiceTranscriptFeed()
+
+    /// Which of OpenAI's voice APIs the call under way is on.
+    @Published private(set) var engine: RealtimeVoiceEngine = .realtime
+    private var isLive: Bool { engine == .live }
+    /// The voices the call under way can speak in.
+    var offeredVoices: [String] { RealtimeVoiceDefaults.voices(for: engine) }
 
     var isActive: Bool { phase != .idle }
     var startedAt: Date?
@@ -107,6 +118,18 @@ final class RealtimeVoiceController: ObservableObject {
     /// How the learner likes to be quizzed (`memory.quiz_style`), read at
     /// each start like the voice, so every call follows the latest.
     private let readQuizStyle: @Sendable () async -> String?
+    /// The models the account names, read at each start like the voice.
+    private let readModels: @Sendable () async -> RealtimeVoiceModels
+    private var models = RealtimeVoiceModels()
+    /// The learner's pick, whichever engine offers it; `voice` is what the
+    /// call speaks in.
+    private var pickedVoice: String?
+    /// OpenAI refused this account GPT-Live, so it is not asked again until
+    /// the app starts anew.
+    private var isLiveRefused = false
+    private var learnerQuietTask: Task<Void, Never>?
+    /// Live's tool model is at work and its answer has not been spoken yet.
+    private var isLookingUp = false
     private var quizStyleBlock = ""
     /// OpenAI fixes the voice for each call. Apply a new pick between turns
     /// by opening a new call with the existing conversation's context.
@@ -120,7 +143,7 @@ final class RealtimeVoiceController: ObservableObject {
     /// (`startPreparingAudio`); nil once they are up or none were asked for.
     private var audioPreparation: Task<Void, Error>?
     /// The model the call was placed with; usage is recorded under it.
-    private var activeModel = RealtimeVoiceDefaults.model
+    private(set) var activeModel = RealtimeVoiceDefaults.model
     /// When each step of the call happened, for the log.
     private var timings = RealtimeVoiceTimings()
     /// The pace the live call runs at: the brief's, until a tool starts the
@@ -173,11 +196,13 @@ final class RealtimeVoiceController: ObservableObject {
     init(
         platformAudio: RealtimeVoicePlatformAudio,
         readVoice: @escaping @Sendable () async -> String?,
-        readQuizStyle: @escaping @Sendable () async -> String?
+        readQuizStyle: @escaping @Sendable () async -> String?,
+        readModels: @escaping @Sendable () async -> RealtimeVoiceModels = { RealtimeVoiceModels() }
     ) {
         self.platformAudio = platformAudio
         self.readVoice = readVoice
         self.readQuizStyle = readQuizStyle
+        self.readModels = readModels
     }
 
     // MARK: - Starting and ending
@@ -253,10 +278,16 @@ final class RealtimeVoiceController: ObservableObject {
             return
         }
         timings.mark(.briefReady)
-        let chosenVoice = RealtimeVoiceDefaults.resolvedVoice(await readVoice())
-        let quizStyle = await readQuizStyle()
+        // Together: each may wait a moment on iCloud.
+        async let readingVoice = readVoice()
+        async let readingQuizStyle = readQuizStyle()
+        async let readingModels = readModels()
+        let chosenVoice = await readingVoice
+        let quizStyle = await readingQuizStyle
+        let chosenModels = await readingModels
         guard lifecycle == id else { return }
-        voice = chosenVoice
+        pickedVoice = chosenVoice
+        models = chosenModels
         quizStyleBlock = QuizStylePrompt.block(quizStyle) ?? ""
         brief = loaded
         livePace = loaded.pace
@@ -400,7 +431,7 @@ final class RealtimeVoiceController: ObservableObject {
 
     func changeVoice(to picked: String, save: (String) async throws -> Void) async {
         guard phase == .live, !isChangingVoice, picked != voice,
-              RealtimeVoiceDefaults.voices.contains(picked) else { return }
+              offeredVoices.contains(picked) else { return }
         let conversation = activityID
         isChangingVoice = true
         do {
@@ -413,6 +444,7 @@ final class RealtimeVoiceController: ObservableObject {
         }
         guard activityID == conversation else { return }
         if phase == .failed {
+            pickedVoice = picked
             voice = picked
             isChangingVoice = false
             return
@@ -471,6 +503,20 @@ final class RealtimeVoiceController: ObservableObject {
     /// ForeverLM had said.
     private func connect(isResume: Bool, voiceChanged: Bool = false, lifecycleID: UUID) async throws {
         guard let brief else { return }
+        if let live = brief.live, !isLiveRefused, opening != .gym,
+           RealtimeVoiceEngine.engine(forModel: models.voice) == .live {
+            do {
+                try await connectLive(live, isResume: isResume, voiceChanged: voiceChanged, lifecycleID: lifecycleID)
+                return
+            } catch let error where !(error is URLError) && !(error is CancellationError) {
+                // Voice works all the same, on the model it ran on before.
+                guard lifecycle == lifecycleID else { return }
+                if let refusal = error as? OpenAILiveRefusal, refusal.isLasting { isLiveRefused = true }
+                Self.logger.error("GPT-Live did not open, using Realtime: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        engine = .realtime
+        voice = RealtimeVoiceDefaults.resolvedVoice(pickedVoice)
         let instructions = brief.instructions + quizStyleBlock
         let configuration = OpenAIRealtimeWire.sessionConfiguration(
             instructions: instructions,
@@ -480,16 +526,11 @@ final class RealtimeVoiceController: ObservableObject {
             pace: livePace == .recall ? .recall : brief.pace,
             typedOnly: opening == .gym
         )
-        let call = try ManagedAI.realtimeVoiceCall()
+        let namedModel = RealtimeVoiceEngine.engine(forModel: models.voice) == .realtime ? models.voice : RealtimeVoiceDefaults.model
+        let call = try ManagedAI.realtimeVoiceCall(model: namedModel)
         activeModel = call.model
         timings.instructionCharacters = instructions.count
-        let level = microphoneLevel
-        let session = RealtimeVoiceSession(onMicrophoneLevel: { [weak self] value in
-            Task { @MainActor in
-                guard let self else { return }
-                level.set(self.isMicrophoneMuted ? 0 : value)
-            }
-        })
+        let session = makeSession()
         let stream = try await session.connect(
             call: call,
             session: ManagedAI.realtimeCallSession(model: call.model, session: configuration),
@@ -522,6 +563,68 @@ final class RealtimeVoiceController: ObservableObject {
             try session.createMessage(role: "user", text: brief.kickoff)
         }
         try session.createResponse()
+        timings.mark(.replyRequested)
+    }
+
+    private func makeSession() -> RealtimeVoiceSession {
+        let level = microphoneLevel
+        return RealtimeVoiceSession(onMicrophoneLevel: { [weak self] value in
+            Task { @MainActor in
+                guard let self else { return }
+                level.set(self.isMicrophoneMuted ? 0 : value)
+            }
+        })
+    }
+
+    /// The same on GPT-Live, which takes what was said before and how to open
+    /// with the call itself, and speaks first on its own.
+    private func connectLive(
+        _ live: RealtimeVoiceLiveBrief,
+        isResume: Bool,
+        voiceChanged: Bool,
+        lifecycleID: UUID
+    ) async throws {
+        guard let brief else { return }
+        let liveVoice = RealtimeVoiceDefaults.resolvedVoice(pickedVoice, among: RealtimeVoiceDefaults.liveVoices)
+        let call = try ManagedAI.realtimeVoiceCall(model: models.voice)
+        let opening: String
+        if !isResume {
+            opening = brief.kickoff
+        } else {
+            opening = voiceChanged ? RealtimeVoiceTutor.voiceChangeResumeNote : RealtimeVoiceTutor.liveResumeNote
+        }
+        let payload = OpenAILiveWire.session(
+            models: models,
+            brief: quizStyleBlock.isEmpty ? live : live.adding(quizStyleBlock),
+            voice: liveVoice,
+            tools: brief.toolbox.toolDefinitions + [RealtimeVoiceTutor.endTool],
+            history: isResume ? RealtimeVoiceTutor.resumeItems(from: transcript, limit: OpenAILiveWire.historyMessages) : [],
+            opening: opening
+        )
+        timings.instructionCharacters = live.instructions.count
+        let session = makeSession()
+        let stream = try await session.connect(
+            call: call,
+            engine: .live,
+            session: payload,
+            includesMicrophone: true,
+            microphoneMuted: isMicrophoneMuted
+        )
+        guard lifecycle == lifecycleID else {
+            session.close()
+            return
+        }
+        self.session = session
+        engine = .live
+        voice = liveVoice
+        activeModel = call.model
+        isLearnerSpeaking = false
+        if isResume {
+            // Questions typed while the call was down went along above.
+            queuedQuestions = []
+            waitingQuestionCount = 0
+        }
+        startEventLoop(stream, lifecycleID: lifecycleID)
         timings.mark(.replyRequested)
     }
 
@@ -616,6 +719,9 @@ final class RealtimeVoiceController: ObservableObject {
         microphoneReleaseTask?.cancel()
         microphoneReleaseTask = nil
         isHoldingMicrophone = false
+        learnerQuietTask?.cancel()
+        learnerQuietTask = nil
+        isLookingUp = false
     }
 
     static func message(for error: Error) -> String {
@@ -665,7 +771,7 @@ final class RealtimeVoiceController: ObservableObject {
             try? await Task.sleep(for: .milliseconds(Int(delay * 1_000)))
             guard lifecycle == id, phase == .reconnecting else { return }
             if let pendingVoice {
-                voice = pendingVoice
+                pickedVoice = pendingVoice
                 self.pendingVoice = nil
                 isChangingVoice = false
                 voiceChanged = true
@@ -764,6 +870,7 @@ final class RealtimeVoiceController: ObservableObject {
 
         case .responseCreated:
             responseInFlight = true
+            isLookingUp = false
             timings.mark(.replyCreated)
             // The reply that says a narration is starting has begun: the
             // conversation ends when it has played, as after a goodbye.
@@ -798,13 +905,18 @@ final class RealtimeVoiceController: ObservableObject {
         case .outputAudioStopped, .outputAudioCleared:
             isSpeaking = false
             speechPending = false
-            releaseMicrophone(after: Self.echoTail)
-            if responseInFlight {
+            // Live says a reply has ended only after a silence of its own.
+            releaseMicrophone(after: isLive ? .milliseconds(100) : Self.echoTail)
+            if responseInFlight || (isLookingUp && !endsAfterReply) {
                 statusText = "Thinking"
+                isTutorWorking = true
             } else {
                 isTutorWorking = false
                 statusText = isMicrophoneMuted ? "Muted" : "Listening"
-                if endsAfterReply {
+                if endsAfterReply, isLive {
+                    // A pause inside the goodbye looks the same as its end.
+                    scheduleEndFallback(after: 1.5)
+                } else if endsAfterReply {
                     await end()
                 } else if event == .outputAudioStopped {
                     // A part played to its end (not cut off by the learner):
@@ -822,6 +934,14 @@ final class RealtimeVoiceController: ObservableObject {
                   let index = transcript.lastIndex(where: { $0.id == itemID && $0.role == .learner }) else { return }
             transcript[index].text = said
 
+        case .inputTranscriptDelta(let itemID, let delta):
+            learnerSaid(delta, itemID: itemID)
+
+        case .delegationStarted:
+            isLookingUp = true
+            isTutorWorking = true
+            if !isSpeaking { statusText = "Thinking" }
+
         case .outputTranscriptDelta(let itemID, let delta):
             guard let index = transcript.lastIndex(where: { $0.id == itemID }) else { return }
             transcript[index].text += delta
@@ -832,7 +952,13 @@ final class RealtimeVoiceController: ObservableObject {
             if !final.isEmpty { transcript[index].text = final }
 
         case .functionCallDone(let callID, let name, let argumentsJSON):
-            await runTool(callID: callID, name: name, argumentsJSON: argumentsJSON)
+            if isLive {
+                // Live goes on talking and listening meanwhile, so its events
+                // must not wait for the tool.
+                Task { await runTool(callID: callID, name: name, argumentsJSON: argumentsJSON) }
+            } else {
+                await runTool(callID: callID, name: name, argumentsJSON: argumentsJSON)
+            }
 
         case .responseDone(_, let status, let usage):
             responseInFlight = false
@@ -869,6 +995,25 @@ final class RealtimeVoiceController: ObservableObject {
             // finishes, and recovery takes it. Request-scoped ones are shown.
             guard phase == .live else { return }
             errorMessage = message
+        }
+    }
+
+    /// The learner's words on a Live call. It says nothing when they stop, so
+    /// they count as talking until no word has come for a moment.
+    private func learnerSaid(_ words: String, itemID: String) {
+        if let index = transcript.lastIndex(where: { $0.id == itemID }) {
+            transcript[index].text += words
+        } else {
+            transcript.append(RealtimeVoiceTurn(id: itemID, role: .learner, text: words))
+        }
+        isLearnerSpeaking = true
+        learnerQuietTask?.cancel()
+        learnerQuietTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(1_200))
+            guard !Task.isCancelled, let self else { return }
+            self.isLearnerSpeaking = false
+            self.timings.learnerStopped()
+            self.advanceIfQuiet()
         }
     }
 
@@ -917,10 +1062,13 @@ final class RealtimeVoiceController: ObservableObject {
     private func runTool(callID: String, name: String, argumentsJSON: String) async {
         let output: String
         var asksForReply = true
+        guard let session else { return }
         if name == RealtimeVoiceTutor.endToolName {
             output = #"{"ok":true}"#
             asksForReply = false
             endsAfterReply = true
+            // The goodbye may already have been said.
+            if isLive { scheduleEndFallback(after: 2.5) }
         } else if name == RealtimeVoiceTutor.finishWalkthroughToolName {
             output = #"{"ok":true}"#
             asksForReply = false
@@ -942,7 +1090,9 @@ final class RealtimeVoiceController: ObservableObject {
         } else {
             output = #"{"error":"Unknown tool."}"#
         }
-        guard let session else { return }
+        // The call may have been reopened while the tool ran; the new one
+        // never asked for this.
+        guard self.session === session else { return }
         if RealtimeVoicePace.recallToolNames.contains(name), livePace != .recall, opening != .gym {
             // The learner is about to recall answers: a pause to think must
             // not end their turn for the rest of this call (and a reopened one).
@@ -960,6 +1110,17 @@ final class RealtimeVoiceController: ObservableObject {
             try? session.createFunctionOutput(callID: callID, output: #"{"error":"That was too long to read out. Ask for something narrower."}"#)
             if asksForReply { try? session.createResponse() }
         }
+    }
+}
+
+/// What has been said, for the voice screen to show as it is said.
+@MainActor
+final class RealtimeVoiceTranscriptFeed: ObservableObject {
+    @Published fileprivate(set) var turns: [RealtimeVoiceTurn] = []
+
+    /// The turns with words in them.
+    var shown: [RealtimeVoiceTurn] {
+        turns.filter { !$0.text.isEmpty && $0.text != RealtimeVoiceTurn.spokenMark }
     }
 }
 

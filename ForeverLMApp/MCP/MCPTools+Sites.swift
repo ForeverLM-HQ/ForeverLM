@@ -1324,9 +1324,13 @@ enum SiteSourceCards {
 
     /// The tokens of every source link in a page, in order, once each.
     static func tokens(inHTML html: String) -> [String] {
+        tokens(of: linkPattern, in: html)
+    }
+
+    private static func tokens(of pattern: NSRegularExpression, in html: String) -> [String] {
         var tokens: [String] = []
         var seen = Set<String>()
-        for match in linkPattern.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
+        for match in pattern.matches(in: html, range: NSRange(html.startIndex..., in: html)) {
             guard let range = Range(match.range(at: 1), in: html) else { continue }
             let raw = String(html[range])
             let token = (raw.removingPercentEncoding ?? raw).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1334,6 +1338,19 @@ enum SiteSourceCards {
             tokens.append(token)
         }
         return tokens
+    }
+
+    private static let webFormPattern = try! NSRegularExpression(
+        pattern: #"https://(?:www\.)?foreverlm\.com/open/source/([^/\s"'<>?#)&\\$`]+)"#,
+        options: [.caseInsensitive]
+    )
+
+    /// The tokens of every source link written in its web form,
+    /// `https://foreverlm.com/open/source/<id>`, in order, once each. A slide
+    /// may keep its links in a script on the page, so they are read there too;
+    /// an address a script puts together names no source by itself.
+    static func webFormTokens(inHTML html: String) -> [String] {
+        tokens(of: webFormPattern, in: html)
     }
 
     private static let webLinkPattern = try! NSRegularExpression(
