@@ -327,6 +327,12 @@
       "synced": false
     },
     {
+      "name": "appUpdate.lastUnattendedBuild",
+      "reason": "which build this Mac last restarted for by itself, so one that does not take is not tried again",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "backgroundModels.shortlist.images",
       "scope": "account",
       "synced": true,
@@ -2332,6 +2338,12 @@
     },
     {
       "name": "updates.betaReleases",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "updates.installAutomatically",
       "scope": "account",
       "synced": true,
       "traits": []

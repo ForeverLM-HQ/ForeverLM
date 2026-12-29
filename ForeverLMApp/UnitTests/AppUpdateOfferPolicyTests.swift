@@ -67,4 +67,62 @@ struct AppUpdateOfferPolicyTests {
     func discardCeiling() {
         #expect(AppUpdateOfferPolicy.maximumDiscardsPerBuild == 2)
     }
+
+    // MARK: Installing by itself
+
+    private static let nobodyThere = UnattendedUpdateConditions(
+        isOn: true, canReplaceApp: true, secondsSinceInput: 600,
+        secondsSinceAssistantCall: .infinity, isBusy: false
+    )
+
+    private func mayInstall(
+        lastTried: String? = nil,
+        _ change: (inout UnattendedUpdateConditions) -> Void = { _ in }
+    ) -> Bool {
+        var conditions = Self.nobodyThere
+        change(&conditions)
+        return UnattendedUpdatePolicy.mayInstall(build: "82", lastTriedBuild: lastTried, conditions: conditions)
+    }
+
+    @Test("An update installs by itself once nobody has touched the Mac for five minutes")
+    func installsWhenAway() {
+        #expect(mayInstall())
+        #expect(mayInstall { $0.secondsSinceInput = 300 })
+        #expect(!mayInstall { $0.secondsSinceInput = 299 })
+        #expect(!mayInstall { $0.secondsSinceInput = .infinity })
+    }
+
+    @Test("Switched off, an update waits for a click")
+    func waitsWhenOff() {
+        #expect(!mayInstall { $0.isOn = false })
+    }
+
+    @Test("An update waits for running work, for an assistant between two calls, and for a password")
+    func waitsForWork() {
+        #expect(!mayInstall { $0.isBusy = true })
+        #expect(!mayInstall { $0.secondsSinceAssistantCall = 30 })
+        #expect(mayInstall { $0.secondsSinceAssistantCall = 120 })
+        #expect(!mayInstall { $0.canReplaceApp = false })
+    }
+
+    @Test("A build that did not take is not restarted for again, and the next one is")
+    func triesABuildOnce() {
+        #expect(!mayInstall(lastTried: "82"))
+        #expect(mayInstall(lastTried: "81"))
+    }
+
+    @Test("The banner asks for a click only when a click is needed")
+    func bannerOnlyWhenNeeded() {
+        #expect(!UnattendedUpdatePolicy.notifies(build: "82", lastTriedBuild: nil, isOn: true, canReplaceApp: true))
+        #expect(UnattendedUpdatePolicy.notifies(build: "82", lastTriedBuild: nil, isOn: false, canReplaceApp: true))
+        #expect(UnattendedUpdatePolicy.notifies(build: "82", lastTriedBuild: nil, isOn: true, canReplaceApp: false))
+        #expect(UnattendedUpdatePolicy.notifies(build: "82", lastTriedBuild: "82", isOn: true, canReplaceApp: true))
+    }
+
+    @Test("A video or a call holds the update back; an app that only keeps the Mac awake does not")
+    func displayHeld() {
+        #expect(UnattendedUpdatePolicy.isDisplayHeld(byProcesses: ["Amphetamine", "zoom.us"]))
+        #expect(!UnattendedUpdatePolicy.isDisplayHeld(byProcesses: ["Amphetamine"]))
+        #expect(!UnattendedUpdatePolicy.isDisplayHeld(byProcesses: []))
+    }
 }
