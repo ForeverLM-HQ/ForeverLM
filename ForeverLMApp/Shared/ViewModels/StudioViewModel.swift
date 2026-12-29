@@ -2296,7 +2296,7 @@ class StudioViewModel {
         if let scopedWindowState { return scopedWindowState }
         if let taskWindowState = Self.taskWindowState { return taskWindowState }
         // A Canvas tool an agent called acts at the agent's desk.
-        if let agent = CanvasAgentScope.current, canvasAgents.owns(agent.window) { return agent.window }
+        if let call = CanvasAgentScope.current, canvasAgents.owns(call.agent.window) { return call.agent.window }
         return keyWindowState
     }
 
