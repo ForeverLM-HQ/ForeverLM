@@ -214,6 +214,24 @@ extension ReviewSessionManager {
         "list_ideas",
     ]
 
+    /// What a chat carries beyond its own surface while a canvas is attached to
+    /// it: reading that canvas and every edit of it the learner could make by
+    /// hand. A study chat given slides of a canvas could otherwise neither see
+    /// the rest of it nor change it (product owner, 2026-12-29: "it needs to
+    /// have that ability to update anything"). An agent chat has them always.
+    /// The set changes only when a canvas is attached or taken off, as the
+    /// prompt's own canvas block does.
+    static let canvasToolNames: Set<String> = [
+        "get_knowledge_map", "list_canvases", "open_canvas", "create_canvas", "update_canvas",
+        "focus_map", "apply_map_lens", "clear_map_lens", "keep_map_lens", "set_canvas_display",
+        "lint_canvas", "screenshot_canvas", "ask_canvas",
+        "place_on_canvas", "take_off_canvas", "update_canvas_card", "arrange_on_canvas",
+        "canvas_region", "canvas_arrow", "build_canvas", "undo_canvas",
+        "list_canvas_versions", "save_canvas_version", "restore_canvas_version",
+        // An Idea is a card whose words are its own record.
+        "list_ideas", "create_idea", "update_idea", "link_idea", "unlink_idea",
+    ]
+
     /// Tools the app exposes over MCP that do not belong in a chat turn.
     ///
     /// Every tool definition is sent on every request, and the full catalog had
@@ -290,7 +308,7 @@ extension ReviewSessionManager {
     /// more than the tools it dropped.
     func sessionAppToolDefinitions() -> [AppToolDefinition] {
         let tools = appToolDefinitions()
-        let promptTools: [AppToolDefinition]
+        var promptTools: [AppToolDefinition]
         switch sessionPromptKind {
         case .agent, .prof:
             promptTools = tools.filter { !Self.chatExcludedToolNames.contains($0.name) }
@@ -302,6 +320,12 @@ extension ReviewSessionManager {
             promptTools = tools.filter {
                 Self.studySurfaceToolNames.contains($0.name) || Self.deepResearchExtraToolNames.contains($0.name)
             }
+        }
+        // The learner's canvas is attached: what they say about its cards is
+        // said to be done, in a study chat as much as in an agent chat.
+        if canvasContext != nil {
+            let held = Set(promptTools.map(\.name))
+            promptTools += tools.filter { Self.canvasToolNames.contains($0.name) && !held.contains($0.name) }
         }
         // A tool the chat runs itself against its attached sources is not sent
         // a second time under the MCP twin's name: two definitions with one
