@@ -252,18 +252,10 @@ enum KnowledgeMapMarkdown {
         var included: Set<String> = []
         var cardsByRegion: [String: [String]] = [:]
         var loose: [String] = []
-        for (ref, spot) in layout.placements where nodes[ref] != nil && (wanted.isEmpty || wanted.contains(ref)) {
+        let standing = KnowledgeMapMembership(layout, cardSize: size)
+        for ref in layout.placements.keys where nodes[ref] != nil && (wanted.isEmpty || wanted.contains(ref)) {
             included.insert(ref)
-            let box = size(ref)
-            let cx = spot.x + box.w / 2, cy = spot.y + box.h / 2
-            let home = layout.regions
-                .filter { _, region in
-                    cx >= region.x && cx <= region.x + region.w && cy >= region.y && cy <= region.y + region.h
-                }
-                .min { lhs, rhs in
-                    let a = lhs.value.w * lhs.value.h, b = rhs.value.w * rhs.value.h
-                    return a != b ? a < b : lhs.key < rhs.key
-                }?.key
+            let home = standing.home(of: ref)
             if let home { cardsByRegion[home, default: []].append(ref) } else { loose.append(ref) }
         }
         let position: (String) -> (x: Double, y: Double) = { ref in
@@ -284,8 +276,8 @@ enum KnowledgeMapMarkdown {
         if !wanted.isEmpty {
             shown = []
             for id in cardsByRegion.keys {
-                shown.insert(id)
-                for ancestor in layout.regionPath(of: id) { shown.insert(ancestor) }
+                var around: String? = id
+                while let next = around, shown.insert(next).inserted { around = standing.parent(of: next) }
             }
         }
         let regionPosition: (String) -> (x: Double, y: Double) = { id in
@@ -295,7 +287,7 @@ enum KnowledgeMapMarkdown {
         // Which region each one sits inside, read once: it walks every region.
         var parents: [String: String] = [:]
         for id in layout.regions.keys {
-            if let parent = layout.parentRegionID(of: id) { parents[id] = parent }
+            if let parent = standing.parent(of: id) { parents[id] = parent }
         }
         var sections: [KnowledgeMapOutline.Section] = []
         var order: [String: Int] = [:]

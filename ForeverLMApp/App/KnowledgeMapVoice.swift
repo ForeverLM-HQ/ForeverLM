@@ -952,11 +952,9 @@ final class KnowledgeMapVoice {
     /// The cards of `refs` a spoken edit may move: placed, and in no locked
     /// region (kept where it is) nor folded one (not drawn).
     private static func movable(_ refs: [String], map: KnowledgeMapModel) -> [String] {
-        let folded = map.layout.regions.values.filter(\.isCollapsed).map { KnowledgeMapArranging.Rect(x: $0.x, y: $0.y, w: $0.w, h: $0.h) }
+        let standing = map.standing
         return refs.filter { ref in
-            guard let at = map.layout.placements[ref], map.lockedRegionID(holding: ref) == nil else { return false }
-            let middle = (x: at.x + map.cardWidth(of: ref) / 2, y: at.y + map.cardHeight(of: ref) / 2)
-            return !folded.contains { $0.holds(x: middle.x, y: middle.y) }
+            map.layout.placements[ref] != nil && map.lockedRegionID(holding: ref) == nil && !standing.isFoldedAway(ref)
         }
     }
 
