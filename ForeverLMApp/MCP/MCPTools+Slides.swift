@@ -13,6 +13,14 @@ extension MCPToolRegistry {
     /// run at the caller's desk (MCPTools+CanvasAgents.swift).
     static let canvasSlideToolNames: Set<String> = ["save_slides", "move_site_slides"]
 
+    /// Whether a call only saves slides in the library. It needs no canvas, so
+    /// none is asked for, and one that is gone refuses nothing.
+    static func savesSlidesOffCanvas(_ tool: String, _ arguments: [String: Any]) -> Bool {
+        guard tool == "save_slides", arguments["on_canvas"] as? Bool != true else { return false }
+        let slides = arguments["slides"] as? [[String: Any]] ?? []
+        return !slides.contains { ($0["under"] as? String)?.isEmpty == false }
+    }
+
     static let slideToolNames: Set<String> = [
         "save_slides", "list_slides", "get_slide", "edit_slide", "delete_slide", "move_site_slides",
     ]

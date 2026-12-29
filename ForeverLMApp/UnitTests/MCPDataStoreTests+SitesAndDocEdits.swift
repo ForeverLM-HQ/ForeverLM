@@ -358,6 +358,15 @@ extension MCPDataStoreTests {
 
     }
 
+    @Test("Saving slides asks for a canvas only when one of them goes on it")
+    func slidesOffCanvas() {
+        func off(_ tool: String, _ arguments: [String: Any]) -> Bool { MCPToolRegistry.savesSlidesOffCanvas(tool, arguments) }
+        #expect(off("save_slides", ["slides": [["title": "A"]]]))
+        #expect(!off("save_slides", ["slides": [["title": "A"]], "on_canvas": true]))
+        #expect(!off("save_slides", ["slides": [["title": "A"], ["title": "B", "under": "a"]]]))
+        #expect(!off("move_site_slides", [:]))
+    }
+
     @Test("A slide is saved, listed, read, changed and deleted as an item of its own, never as a site")
     func mcpSlides() async throws {
         let (store, tmpPath) = try TestStores.mcp()
