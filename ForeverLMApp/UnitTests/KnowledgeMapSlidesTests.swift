@@ -174,6 +174,46 @@ struct KnowledgeMapSlidesTests {
         #expect(last.y >= first.y + first.h)
     }
 
+    @Test("Making room under one slide leaves every other stack whole, in its rows")
+    func putSlidesBesideTallStacks() throws {
+        // Two stacks side by side, each a slide with slides under it that have
+        // slides of their own, and a third slide with others below it.
+        var layout = Self.place([("a", 0, 0, 720), ("b", 2000, 0, 720), ("c", 4000, 300, 720), ("d", 4000, 900, 720)])
+        func put(_ refs: [String], under slide: String, at: Double) {
+            for ref in refs { layout.setPlacement(ref, .init(x: 9000, y: 0, at: 1, w: 720)) }
+            _ = layout.putSlides(refs, under: slide, cardSize: Self.size(in: layout), newID: { "under-" + slide }, at: at)
+        }
+        var at = 2.0
+        for top in ["a", "b"] {
+            put((1...3).map { "\(top)\($0)" }, under: top, at: at)
+            for index in 1...3 { put((1...8).map { "\(top)\(index)-\($0)" }, under: "\(top)\(index)", at: at + 1) }
+            at += 2
+        }
+        func shape(_ top: String) -> [String: [Double]] {
+            let origin = layout.placements[top]!
+            var out: [String: [Double]] = [:]
+            for (ref, spot) in layout.placements where ref.hasPrefix(top) { out[ref] = [spot.x - origin.x, spot.y - origin.y] }
+            for (id, box) in layout.regions where id.hasPrefix("under-" + top) { out[id] = [box.x - origin.x, box.y - origin.y, box.w, box.h] }
+            return out
+        }
+        let stacks = (shape("a"), shape("b"))
+        let foot = try #require(layout.placements["d"]).y
+        for index in 1...12 { put(["c\(index)"], under: "c", at: at + Double(index)) }
+        #expect(shape("a") == stacks.0)
+        #expect(shape("b") == stacks.1)
+        // What stood below it did make room.
+        let box = try #require(layout.regions["under-c"]), last = try #require(layout.placements["d"])
+        #expect(last.y > foot && last.y >= box.y + box.h)
+        let size = Self.size(in: layout)
+        for (id, region) in layout.regions {
+            let slide = try #require(region.slide)
+            for ref in layout.placements.keys where ref.hasPrefix(slide + (slide.count == 1 ? "" : "-")) && ref != slide {
+                let spot = try #require(layout.placements[ref])
+                #expect(spot.y >= region.y && spot.y + size(ref).h <= region.y + region.h, "\(ref) in \(id)")
+            }
+        }
+    }
+
     @Test("The file marks a hidden slide as hidden, and holds the words escaped and the picture")
     func package() throws {
         let parts = KnowledgeMapSlides.package([
