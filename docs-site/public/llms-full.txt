@@ -7105,6 +7105,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.18 (build 418) — 2026-12-29
+
+**Highlights:**
+- **One slide shows one thing:** Claude, ChatGPT and chat in the app no longer put several slides in one, with tabs, steps or Next and Back. Each part becomes a slide of its own under the first.
+
+- **One slide shows one thing.** Assistants (Claude, ChatGPT and chat in the app) no longer put several slides in one, with tabs, steps or Next and Back: each part becomes a slide of its own under the first. A slider, a build-up or a moving part that brings the one picture to life stays welcome. Every tool that makes or changes a slide now says so, and a save that still looks like several slides in one is pointed out to the assistant.
+
 ## 1.7.17 (build 417) — 2026-12-29
 
 **Highlights:**
