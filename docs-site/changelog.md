@@ -6,6 +6,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Put a concept card's slide on a canvas.** An open concept card that is a story of slides has **Put Slide on Canvas** in its ⋯ menu: choose a canvas and the slide on screen is set down there, with the slides that go deeper nested under it. **Lay Out on Canvas** now sets a whole story down the same way. Nothing goes on a canvas unless you put it there.
+- **Explainers of new sources are slides:** one summary slide for each source, mostly picture, with slides under it that go deeper.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
