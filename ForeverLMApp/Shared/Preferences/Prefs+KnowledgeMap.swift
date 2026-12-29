@@ -11,6 +11,7 @@ extension Prefs {
         static let summaryCache = DeviceKey<Data?>("knowledgeMap.summaryCache.v1", reason: "cache of generated summaries, rebuilt on demand")
         static let writtenFacesEnabled = DeviceKey<Bool?>("knowledgeMap.writtenFaces.enabled", reason: "whether this Mac's canvas writes card faces; never listed as synced")
         static let memoryLayer = DeviceKey<Bool>("knowledgeMap.memoryLayer.v1", default: false, reason: "whether this Mac's canvas shows the Memory layer; a view choice")
+        static let hidesAgents = DeviceKey<Bool?>("knowledgeMap.agents.hidden.v1", reason: "whether this Mac's canvas hides the assistants at work on it; a view choice")
         /// Which two displays the canvas runs across, for each set of displays
         /// connected: ids of this Mac's displays (`KnowledgeMapDisplays.key`).
         static let displayPairs = DeviceKey<[String: Any]?>("knowledgeMap.displayPairs.v1", coding: .dictionary, reason: "the displays connected to this Mac")
@@ -24,6 +25,7 @@ extension Prefs {
             summaryCache.erased,
             writtenFacesEnabled.erased,
             memoryLayer.erased,
+            hidesAgents.erased,
             displayPairs.erased,
             extendedCanvas.erased,
         ]
