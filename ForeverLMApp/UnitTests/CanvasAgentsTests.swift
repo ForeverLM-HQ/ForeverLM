@@ -205,6 +205,22 @@ struct CanvasAgentsTests {
         }
     }
 
+    @Test("Assistants' pointers can be hidden: every canvas shows none, the choice is kept, and the agent works on")
+    func hidden() async throws {
+        try await withLearner { vm, _, first in
+            let agents = vm.canvasAgents
+            #expect(agents.areShown, "shown until hidden")
+            let agent = agents.agent(for: CanvasAgentCaller(key: "k", session: "s", name: "Claude", isShared: true), on: first)
+            agents.touched(["idea:a"], by: agent)
+            #expect(agents.shown.count == 1)
+            agents.areShown = false
+            #expect(agents.shown.isEmpty && agents.present.count == 1)
+            #expect(!CanvasAgents().areShown, "the choice is this Mac's, also after a restart")
+            agents.areShown = true
+            #expect(agents.shown.count == 1 && CanvasAgents().areShown)
+        }
+    }
+
     @Test("Each app and each chat is an agent of its own; the app's own calls are the learner's")
     func callers() throws {
         func caller(_ host: String?, _ session: String?, _ access: MCPAccessContext) -> CanvasAgentCaller? {

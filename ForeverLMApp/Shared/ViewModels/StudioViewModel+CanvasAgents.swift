@@ -84,6 +84,16 @@ struct CanvasAgentPresence: Equatable, Encodable, Identifiable {
 final class CanvasAgents {
     /// Those whose pointers show now.
     private(set) var present: [CanvasAgentPresence] = []
+    /// Whether the learner sees them: this Mac's choice, for every canvas.
+    /// Hidden, an agent works on as before.
+    var areShown = !KnowledgeMapRows.flag(Prefs.KnowledgeMap.hidesAgents) {
+        didSet {
+            guard areShown != oldValue else { return }
+            KnowledgeMapRows.setFlag(!areShown, for: Prefs.KnowledgeMap.hidesAgents)
+        }
+    }
+    /// What the pages draw.
+    var shown: [CanvasAgentPresence] { areShown ? present : [] }
     @ObservationIgnored private var agents: [CanvasAgent] = []
     /// The canvas each session opened or named last.
     @ObservationIgnored private var choices: [String: (canvasID: String, at: Date)] = [:]
