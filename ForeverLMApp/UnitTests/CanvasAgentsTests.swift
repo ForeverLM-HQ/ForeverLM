@@ -148,7 +148,7 @@ struct CanvasAgentsTests {
             _ = mine.takeCommands(for: vm.keyWindowState.id)
             CanvasAgentScope.$current.withValue(agent) {
                 #expect(vm.knowledgeMap !== mine && vm.knowledgeMap.mapID == first)
-                vm.knowledgeMap.send(.mark(["idea:a", "idea:b"]))
+                vm.knowledgeMap.send(.mark(refs: ["idea:a", "idea:b"]))
             }
             #expect(agents.present.count == 1)
             #expect(agents.present.first?.canvasID == first && agents.present.first?.refs == ["idea:a", "idea:b"])
