@@ -453,6 +453,16 @@ struct KnowledgeMapPane: View {
         Divider()
         levelsMenu
         showMenu
+        if KnowledgeMapDisplayExtension.shared.displayCount > 1 {
+            Button(KnowledgeMapDisplayExtension.shared.commandTitle, systemImage: "display.2") {
+                if KnowledgeMapDisplayExtension.shared.isActive {
+                    KnowledgeMapDisplayExtension.shared.stop()
+                } else {
+                    toggleDisplayExtension()
+                }
+            }
+            .accessibilityIdentifier("knowledgeMap.extendDisplay")
+        }
         Button("Keyboard Shortcuts", systemImage: "keyboard") { map.showsShortcuts = true }
             .accessibilityIdentifier("knowledgeMap.show.shortcuts")
         regionsMenuSection
@@ -882,7 +892,7 @@ struct KnowledgeMapPane: View {
 
     /// Zoom and nothing else: − and + around the percentage, which shows the
     /// whole canvas (as 0 does). Undo is ⌘Z, Extend Canvas to Other Display is
-    /// in the View menu, and the shortcuts (?, or Keyboard Shortcuts in
+    /// in the View menu and the canvas's own, and the shortcuts (?, or Keyboard Shortcuts in
     /// the canvas's menu) hang from here.
     private var zoomPill: some View {
         @Bindable var map = map

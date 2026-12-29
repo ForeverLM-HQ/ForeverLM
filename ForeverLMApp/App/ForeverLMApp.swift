@@ -1049,7 +1049,7 @@ struct ForeverLMApp: App {
                 // (docs/knowledge-map-design.md, "Extending to another display").
                 // Kept while an extension is running, so it can always be stopped.
                 if showsCanvas || KnowledgeMapDisplayExtension.shared.isActive {
-                    Button(KnowledgeMapDisplayExtension.shared.isActive ? "Stop Extending Canvas" : "Extend Canvas to Other Display") {
+                    Button(KnowledgeMapDisplayExtension.shared.commandTitle) {
                         if KnowledgeMapDisplayExtension.shared.isActive {
                             KnowledgeMapDisplayExtension.shared.stop()
                         } else {
