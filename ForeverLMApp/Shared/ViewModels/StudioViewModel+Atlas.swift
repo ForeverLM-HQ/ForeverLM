@@ -302,6 +302,18 @@ extension StudioViewModel {
         await refreshAtlasListings()
     }
 
+    /// The Atlas under another topic line; its concepts stay as written.
+    func renameAtlas(id: String, topic: String) async throws -> Atlas {
+        guard let row = try await storage.loadAtlasRow(id: id) else { throw AtlasRequestError.notFound }
+        var atlas = try Atlas(row: row)
+        atlas.topic = topic
+        atlas.updatedAt = Date()
+        try await storage.saveAtlasRow(atlas.row())
+        for model in atlasModels { model.replace(atlas) }
+        await refreshAtlasListings()
+        return atlas
+    }
+
     // MARK: Deepening
 
     /// Writes the focused concept in depth when the level asks for more than

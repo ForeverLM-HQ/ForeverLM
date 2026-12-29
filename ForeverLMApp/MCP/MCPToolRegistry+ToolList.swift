@@ -30,6 +30,7 @@ extension MCPToolRegistry {
             Self.notesGraphToolDefs,
             Self.paperReferenceToolDefs,
             Self.explainLaterToolDefs,
+            Self.agentOperationToolDefs,
         ].flatMap { $0 }
         return definitions.map(Self.addSpendApprovalArgument)
     }

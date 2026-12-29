@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Whatever an assistant can make in ForeverLM, it can now change and delete.** Sixteen tools fill the gaps: taking sources out of a notebook or off a goal; deleting an open question, a notebook's file, a lecture, a study practice, a learning bout, a canvas version, a source's text-to-speech audio, a share request of yours or a review guide; adding, changing and deleting a meeting's action items; renaming an Atlas; and reading a review guide. The chat in the Mac app has them too, and a chat about a paper or a notebook can now load nearly all of ForeverLM's tools, where it used to answer that it could not rename a course or change a meeting series.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.

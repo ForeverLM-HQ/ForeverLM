@@ -178,6 +178,12 @@ extension KnowledgeStore {
         return try PracticeProjection.load(id: id, connection: self)
     }
 
+    /// Takes a practice away for good; the outbox carries the deletion.
+    func deletePractice(id: String) throws {
+        guard try recordsMemoryForGeneration2() else { throw PracticeError.generation1 }
+        try execute("DELETE FROM practices WHERE id = ?", [.text(id)])
+    }
+
     /// Writes a practice whole: an upsert, so the outbox records only the columns that changed.
     func savePractice(_ practice: PracticeRecord) throws {
         guard try recordsMemoryForGeneration2() else { throw PracticeError.generation1 }

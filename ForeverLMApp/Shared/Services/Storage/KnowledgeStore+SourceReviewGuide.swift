@@ -313,6 +313,32 @@ extension KnowledgeStore {
         }
     }
 
+    /// Takes a source's review guide away, and any wait for a new one, so
+    /// nothing writes it again until the source's text changes. False when
+    /// the source has none.
+    func deleteSourceReviewGuide(_ sourceID: String) throws -> Bool {
+        var held = false
+        try queryBind("SELECT 1 FROM source_review_guides WHERE source_id = ? LIMIT 1", bind: { stmt in
+            self.bind(stmt, 1, sourceID)
+        }) { _ in held = true }
+        guard held else { return false }
+        try exec("BEGIN IMMEDIATE")
+        do {
+            for table in ["source_review_guides", "source_review_guide_queue"] {
+                try execBind("DELETE FROM \(table) WHERE source_id = ?") { stmt in
+                    bind(stmt, 1, sourceID)
+                }
+            }
+            try queuePublishedSourceFilesRefresh(sourceID: sourceID)
+            noteStoreChanged()
+            try exec("COMMIT")
+        } catch {
+            try? exec("ROLLBACK")
+            throw error
+        }
+        return true
+    }
+
     func loadSourceReviewGuide(_ sourceID: String) throws -> SourceReviewGuide? {
         var result: SourceReviewGuide?
         try queryBind("""

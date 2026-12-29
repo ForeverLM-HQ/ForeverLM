@@ -76,6 +76,12 @@ actor MeetingActionItemExtractor {
         await extract(sourceID: survivorID, force: true)
     }
 
+    /// The learner deleted a session's last item: its transcript is not read
+    /// again for the items they took off.
+    func noteItemsCleared(sourceID: String) {
+        readWithoutItems.insert(sourceID)
+    }
+
     /// Reads one session. Returns the items written, or nil when the session
     /// was skipped (not a scheduled series, already read, no transcript).
     @discardableResult
