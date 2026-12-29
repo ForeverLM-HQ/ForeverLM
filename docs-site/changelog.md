@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Copy and paste slides on a canvas.** Choose one or more, press **⌘C**, and **⌘V** sets them down at the pointer, on the same canvas or on another one; **⌘X** moves them. Everything under a slide comes along, as it was arranged. On another canvas it is the same slide, so a change to it shows on both; pasted on the canvas it is already on, it is a new slide you can change on its own. **Cut**, **Copy** and **Paste** are in the right-click menu too, and work for every other card and for a region.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.

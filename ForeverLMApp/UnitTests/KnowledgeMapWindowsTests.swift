@@ -291,4 +291,46 @@ struct KnowledgeMapWindowsTests {
             #expect(right.atlas.listings.map(\.id) == ["atlas:kept"])
         }
     }
+
+    // MARK: Copy and paste
+
+    private static let slidePage = #"<html><body><section id="slide" data-canvas="The clock">Tick</section></body></html>"#
+
+    @Test("A slide pasted on another canvas is the same slide; pasted where it already is, it is a new one with the same page")
+    func pasteSlides() async throws {
+        try await withTwoWindows { vm, left, right in
+            let ideas = vm.createCanvas(named: "Ideas"), deck = vm.createCanvas(named: "Deck")
+            vm.openCanvas(ideas.id, in: left)
+            vm.openCanvas(deck.id, in: right)
+            let from = vm.knowledgeMap(in: left), to = vm.knowledgeMap(in: right)
+            let saved = try await vm.storage.saveLocalSite(
+                artifactID: nil, title: "The clock", files: [SiteFile(path: "index.html", data: Data(Self.slidePage.utf8))],
+                textCopy: "Tick", kind: .slide
+            )
+            try await vm.reloadSlides()
+            await vm.refreshKnowledgeMapContent(for: from)
+            let ref = KnowledgeMap.slideRef(saved.id)
+            from.place([(ref: ref, x: 0, y: 0)])
+            let copied = try #require(from.copied([ref]))
+
+            await vm.pasteKnowledgeMapCards(copied, near: .init(x: 500, y: 500), on: to, windowID: right.id)
+            #expect(Array(to.layout.placements.keys) == [ref])
+            #expect(vm.slides.count == 1)
+
+            await vm.pasteKnowledgeMapCards(copied, near: nil, on: from, windowID: left.id)
+            #expect(from.layout.placements.count == 2 && from.layout.placements[ref]?.x == 0)
+            let copy = try #require(vm.slides.first { $0.id != saved.id })
+            #expect(copy.title == "The clock" && from.layout.placements[copy.ref] != nil)
+            let page = try await vm.storage.readLocalSiteFile(artifactID: copy.id, path: "index.html")
+            #expect(page == Data(Self.slidePage.utf8))
+            from.undo()
+            #expect(Array(from.layout.placements.keys) == [ref], "one step of Undo")
+
+            // Cut, then pasted back: the slide itself.
+            from.takeOff(copied)
+            #expect(from.layout.placements.isEmpty)
+            await vm.pasteKnowledgeMapCards(copied, near: nil, on: from, windowID: left.id)
+            #expect(Array(from.layout.placements.keys) == [ref] && vm.slides.count == 2)
+        }
+    }
 }
