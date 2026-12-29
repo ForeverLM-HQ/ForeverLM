@@ -932,6 +932,40 @@ actor PrivateSyncEngine {
         }
     }
 
+    /// Brings in one record of a zone by its name, ahead of the zone's own fetch: a link opened something
+    /// this device has not fetched yet, and what is waiting before it can take minutes. Returns whether the
+    /// server has the record. The zone's token does not move, so the fetch still delivers it in its turn.
+    func fetchRecord(_ type: SyncRecordType, id: String, in zone: CloudZoneID) async throws -> Bool {
+        try await start()
+        guard stopped == nil, PrivateSyncZones.engineZones.contains(zone) else { return false }
+        let zoneKey = PrivateSyncZones.key(zone)
+        let salt = try await store.perform { state -> Data? in
+            guard let root = try state.replica.record(zoneKey: zoneKey, recordName: SyncSchema.rootRecordName) else { return nil }
+            return try SyncEnvelope(storedPayload: root.payload).fields["salt"]?.stringValue.flatMap(RecordNaming.salt(base64:))
+        }
+        // No root yet: this device cannot name a record of the zone.
+        guard let salt else { return false }
+        let recordID = CloudRecordID(RecordNaming.recordName(type: type, id: id, salt: salt), in: zone)
+        let requested = deliverySerial
+        fetchesInFlight += 1
+        defer {
+            fetchesInFlight -= 1
+            if fetchesInFlight == 0 { delivered = [:] }
+        }
+        switch try await transport.record(recordID, in: .private, desiredKeys: nil) {
+        case .success(let record):
+            // What CKSyncEngine delivered since this was asked for is newer.
+            if (delivered[zoneKey + "\u{1F}" + recordID.recordName] ?? 0) <= requested {
+                try await absorbFetched([record], deleted: [], in: zone, passStart: clock())
+            }
+            return true
+        case .failure(let error) where error.code == .unknownItem:
+            return false
+        case .failure(let error):
+            throw error
+        }
+    }
+
     /// The record ids waiting to go out, in feeder order: what CKSyncEngine's state lists as pending.
     var pendingRecordIDs: [CloudRecordID] { order.filter { pending[$0] != nil } }
 

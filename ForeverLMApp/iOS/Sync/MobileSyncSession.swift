@@ -194,6 +194,25 @@ actor MobileSyncSession {
         timer.cancel()
     }
 
+    /// Looks in iCloud for a page a link opened that this phone does not hold yet: by its name in the
+    /// learner's own library, so it opens without waiting for everything that changed before it, then
+    /// with a whole round, which also reaches the pages of teams and shared spaces.
+    func findPage(_ id: String) async -> MobilePageSearch {
+        do {
+            if try await coordinator.engine.fetchRecord(.artifact, id: id, in: PrivateSyncZones.library) { return .arrived }
+        } catch {
+            Self.logger.error("A linked page could not be fetched by name: \(String(describing: error), privacy: .public)")
+        }
+        let phase = await coordinator.runRoundToEnd()
+        do {
+            if try await writer.read({ try $0.heldPage(id) != nil }) { return .arrived }
+        } catch {
+            return .failed(error.localizedDescription)
+        }
+        if case .failed(let reason) = phase { return .failed(reason) }
+        return .notFound
+    }
+
     /// A CloudKit push of the library container, with the database it came from.
     func handlePush(from database: CloudDatabaseScope) async {
         await coordinator.handleRemoteNotification(from: database)
@@ -315,6 +334,16 @@ actor MobileSyncSession {
     }
 }
 
+/// How looking in iCloud for a linked page ended (`MobileSyncSession.findPage`).
+enum MobilePageSearch: Equatable, Sendable {
+    /// This phone holds it now.
+    case arrived
+    /// The sync reached its end without it.
+    case notFound
+    /// The sync failed, so whether the page exists is not known.
+    case failed(String)
+}
+
 /// Where the library's first arrival on this phone stands (§2.3). A first fetch of `Library` and `Catalog`
 /// takes minutes and the phone shows its replica from the first records, so a list is short, and its
 /// counts low, until the fetch reaches the end. iCloud hands records over oldest change first: whatever a
@@ -331,10 +360,7 @@ enum MobileLibraryArrival: Equatable, Sendable {
 
     /// Whether a round is under way.
     static func isFetching(_ phase: SyncStatus.Phase) -> Bool {
-        switch phase {
-        case .starting, .syncing: return true
-        default: return false
-        }
+        SyncStatus(phase: phase).isRoundUnderWay
     }
 
     static func state(phase: SyncStatus.Phase, heldWhole: Bool) -> MobileLibraryArrival {

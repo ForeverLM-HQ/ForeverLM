@@ -26,7 +26,8 @@ struct MobilePageScreen: View {
     @State private var isEditingTitle = false
     /// The page was on this screen, so one that is gone now was deleted.
     @State private var wasHere = false
-    @State private var gaveUpWaiting = false
+    /// How looking for the page in iCloud ended; nil while it is still being looked for.
+    @State private var search: MobilePageSearch?
     @FocusState private var titleFocused: Bool
 
     /// How wide the page is drawn, which sets where the editor's text starts.
@@ -49,33 +50,34 @@ struct MobilePageScreen: View {
         store.pages.first { $0.id == pageID }
     }
 
-    /// The page has not been on this screen and may still be on its way.
-    private var awaitsPage: Bool { !wasHere && !gaveUpWaiting }
-
-    /// Asks for a sync and gives the page time to arrive; the screen turns to it by itself when it does.
-    private func awaitPage() async {
-        Task { await MobileSyncSession.current?.foreground() }
-        try? await Task.sleep(for: .seconds(30))
-        if !Task.isCancelled { gaveUpWaiting = true }
+    /// Looks for the page in iCloud until it is found or the sync has ended without it; the screen turns
+    /// to the page by itself when it arrives.
+    private func findPage() async {
+        let found = await MobileSyncSession.startIfEnabled()?.findPage(pageID) ?? .notFound
+        // What arrived is read before the screen can say the page is missing.
+        await store.refresh()
+        guard !Task.isCancelled else { return }
+        search = found
     }
 
     var body: some View {
         MobileSpaceAvailability {
             if let page {
                 pageView(page)
-            } else if awaitsPage {
+            } else if wasHere {
+                ContentUnavailableView {
+                    Label("Page Not Here", systemImage: "doc.text")
+                } description: {
+                    Text(MobileSpaceError.notFound.localizedDescription)
+                }
+            } else if let search {
+                missingPage(search)
+            } else {
                 // A link can be tapped before what it opens has reached this phone.
                 ProgressView("Getting this page from iCloud\u{2026}")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .accessibilityIdentifier("page.arriving")
-                    .task { await awaitPage() }
-            } else {
-                ContentUnavailableView {
-                    Label("Page Not Here", systemImage: "doc.text")
-                } description: {
-                    Text(wasHere ? MobileSpaceError.notFound.localizedDescription
-                        : "It may have been deleted, or it hasn\u{2019}t reached this device yet. If it was just made, try again in a minute.")
-                }
+                    .task { await findPage() }
             }
         }
         .onChange(of: page != nil, initial: true) { _, isHere in
@@ -102,6 +104,28 @@ struct MobilePageScreen: View {
             if phase != .active { model.saveNow() }
         }
         .accessibilityIdentifier("page.screen")
+    }
+
+    /// A linked page iCloud did not give: why, and another try.
+    private func missingPage(_ search: MobilePageSearch) -> some View {
+        ContentUnavailableView {
+            if case .failed = search {
+                Label("Couldn\u{2019}t Get This Page", systemImage: "exclamationmark.icloud")
+            } else {
+                Label("Page Not Here", systemImage: "doc.text")
+            }
+        } description: {
+            if case .failed(let reason) = search {
+                Text(reason)
+            } else {
+                Text("It may have been deleted, or it hasn\u{2019}t reached iCloud yet.")
+            }
+        } actions: {
+            Button("Try Again") { self.search = nil }
+                .buttonStyle(.bordered)
+                .controlSize(.large)
+                .accessibilityIdentifier("page.tryAgain")
+        }
     }
 
     // MARK: The page

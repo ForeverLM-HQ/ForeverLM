@@ -24,6 +24,13 @@ struct SyncStatus: Equatable, Sendable {
     }
 
     var phase: Phase = .idle
+    /// Whether a start or a round is running.
+    var isRoundUnderWay: Bool {
+        switch phase {
+        case .starting, .syncing: return true
+        default: return false
+        }
+    }
     var pendingChanges = 0
     var lastSyncedAt: Date?
     /// Why the pacer holds the engine, if it does.

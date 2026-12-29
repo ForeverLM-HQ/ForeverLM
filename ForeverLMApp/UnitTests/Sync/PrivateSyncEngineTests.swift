@@ -67,6 +67,26 @@ struct PrivateSyncEngineTests {
         #expect(try c.outboxRows() == 0)
     }
 
+    @Test("A record is brought in by its name ahead of the zone's fetch, which still delivers the rest")
+    func fetchByName() async throws {
+        let (server, a, _) = try await Self.pair()
+        try a.exec("INSERT INTO test_courses (id, title) VALUES ('c1', 'Cells'); INSERT INTO test_courses (id, title) VALUES ('c2', 'Genes');")
+        try await a.sync()
+        let c = try Device(server, name: "engine-c", deviceID: "maccccca")
+        #expect(try await c.engine.fetchRecord(.course, id: "c2", in: PrivateSyncZones.library) == false, "no root, no names")
+        _ = try await c.bootstrap(.macWithoutLibrary)
+
+        #expect(try await c.engine.fetchRecord(.course, id: "c2", in: PrivateSyncZones.library))
+        #expect(try c.text("SELECT title FROM test_courses WHERE id = 'c2'") == "Genes")
+        #expect(try c.count("SELECT COUNT(*) FROM test_courses") == 1)
+        #expect(try c.store.replica.zone(key: "private/Library")?.changeToken == nil, "the zone's token stays where it was")
+        #expect(try c.outboxRows() == 0)
+        #expect(try await c.engine.fetchRecord(.course, id: "gone", in: PrivateSyncZones.library) == false)
+
+        try await c.sync()
+        #expect(try c.count("SELECT COUNT(*) FROM test_courses") == 2)
+    }
+
     @Test("A request carries at most 200 records and 800 KiB of payload")
     func batching() async throws {
         let server = EngineTestDriver.server()

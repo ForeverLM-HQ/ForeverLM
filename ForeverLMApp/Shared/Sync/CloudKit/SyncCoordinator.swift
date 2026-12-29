@@ -64,6 +64,8 @@ actor SyncCoordinator {
     /// The round in flight, and whether another was asked for while it ran (`syncNow`).
     private var roundTask: Task<Void, Never>?
     private var roundAgain = false
+    /// Who waits for the start or the round under way to end (`runRoundToEnd`).
+    private var roundEndWaiters: [CheckedContinuation<Void, Never>] = []
     /// Whether the last round's SpaceSync walk reached the end of every space.
     private var spacesWalkedAll = false
     /// The CKSyncEngine belongs to a database that stopped: the next start makes a fresh one, so its saved
@@ -116,6 +118,10 @@ actor SyncCoordinator {
     private func publish(_ change: (inout SyncStatus) -> Void) {
         change(&status)
         onStatus?(status)
+        guard !status.isRoundUnderWay else { return }
+        let waiting = roundEndWaiters
+        roundEndWaiters = []
+        for waiter in waiting { waiter.resume() }
     }
 
     // MARK: - Starting
@@ -183,6 +189,16 @@ actor SyncCoordinator {
         } else {
             await start()
         }
+    }
+
+    /// A round, and where it left things. `runRound` returns at once while the device is still starting;
+    /// this waits for that start, and the round it ends with, too.
+    func runRoundToEnd() async -> SyncStatus.Phase {
+        await runRound()
+        if status.isRoundUnderWay {
+            await withCheckedContinuation { roundEndWaiters.append($0) }
+        }
+        return status.phase
     }
 
     /// A device with no server offset cannot mint a stamp, so it sends nothing: its bootstrap tries to learn
