@@ -148,7 +148,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--map-bg
 
 /* The words of a slide's cover, typed on the slide where they are drawn. */
 .map-cover-editor { display: flex; align-items: center; border-radius: 10px; background: #ffffff; color: #1d1d1f; }
-.map-cover-editor textarea { font-weight: 600; text-align: center; word-break: normal; }
+.map-cover-editor textarea { font-weight: 700; text-align: center; word-break: normal; }
 
 /* The minimap, when the display switch is on: the whole plane in 200 x 130,
    the view as a stroked rect, a press or drag moving the camera there. */
