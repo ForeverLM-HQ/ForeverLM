@@ -220,6 +220,13 @@ struct KnowledgeMapPane: View {
                 .animation(.easeInOut(duration: 0.18), value: showsInspector)
                 // MARK: Review (WP-B2)
                 KnowledgeMapReviewLayer()
+                if let review = map.slideReview {
+                    review.view { ref in
+                        map.slideReview = nil
+                        map.send(.focus(refs: [ref], regionID: nil))
+                    }
+                    .id(review.id)
+                }
                 // ⌘-click: a card's faces floating beside it.
                 KnowledgeMapPopupLayer()
             }

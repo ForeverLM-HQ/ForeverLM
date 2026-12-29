@@ -344,10 +344,11 @@ struct MemoryPane: View {
 
     /// Walkthroughs and explainers with figures due: each opens at its page
     /// with the due figures in the address, and the page's own recall mode
-    /// asks them (`SiteRecallState`). No card is made.
+    /// asks them (`SiteRecallState`). No card is made. Stories and slides are
+    /// in the same list, and are explained (`SlideReview`).
     private var siteRecallList: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Figures to recall")
+            Text("Slides and figures to recall")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .textSelection(.disabled)
@@ -377,7 +378,7 @@ struct MemoryPane: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.hoverWash)
-                .help("Open the page with these figures hidden for you to recall")
+                .help(due.kind == .page ? "Open the page with these figures hidden for you to recall" : "Explain these in your own words, one after another")
                 .accessibilityIdentifier("memory.pane.siteRecall")
             }
         }
@@ -385,7 +386,9 @@ struct MemoryPane: View {
     }
 
     /// "3 of 8 figures due", with the page when it is not the site's first.
+    /// "3 to explain" for a story's cards and for slides.
     static func siteRecallDetail(_ due: SiteRecallDue) -> String {
+        if due.kind != .page { return "\(due.figureIDs.count) to explain" }
         let count = due.figureIDs.count == due.figureCount
             ? (due.figureCount == 1 ? "1 figure due" : "\(due.figureCount) figures due")
             : "\(due.figureIDs.count) of \(due.figureCount) figures due"

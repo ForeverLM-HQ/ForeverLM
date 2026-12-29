@@ -49,6 +49,8 @@ struct MobileMemoryScreen: View {
     /// Each kept card's Card, by item id: its wording as asked and whether
     /// it is held to its own words.
     @State private var records: [String: MobileCardRecord] = [:]
+    /// The stories with cards to explain today (`MobileSlideReview`).
+    @State private var toExplain: [MobileSlideReview.Due] = []
     @State private var reviewChats = MobileMemoryHistoryDays.Days.none
     @State private var hasLoaded = false
     @State private var query = ""
@@ -67,6 +69,10 @@ struct MobileMemoryScreen: View {
             .navigationTitle("Memory")
             .navigationBarTitleDisplayMode(.large)
             .task(id: loadKey) { await load() }
+            // Every time the screen comes back: a review just finished changes what is due.
+            .onAppear {
+                Task { toExplain = await MobileSlideReview.due(among: MobileSpaceStore.shared.pages) }
+            }
             // The day's minutes, every device's: what the promise, Keep Going
             // and the grid read. Coalesced, and a read only.
             .onAppear { goal.reload() }
@@ -230,6 +236,7 @@ struct MobileMemoryScreen: View {
                     actions(state: state)
                 }
                 .frame(maxWidth: .infinity)
+                if !toExplain.isEmpty { explainList }
                 // Drawn once every device's minutes are read: a grid of the
                 // chats alone would be lighter than the learner's days were.
                 if goal.hasLoaded {
@@ -253,6 +260,42 @@ struct MobileMemoryScreen: View {
             .mobileReadableWidth()
         }
         .accessibilityIdentifier("memory.screen.review")
+    }
+
+    /// The slides due today, a row for each story: the Mac pane's list. A tap opens the story at
+    /// their review.
+    private var explainList: some View {
+        VStack(alignment: .leading, spacing: MobileDesign.Spacing.xSmall) {
+            Text("Slides to recall")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(toExplain) { due in
+                Button {
+                    MobileSlideReview.asked = due.id
+                    open(.page(due.id))
+                } label: {
+                    HStack(spacing: MobileDesign.Spacing.medium) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(due.title).multilineTextAlignment(.leading)
+                            Text("\(due.count) to explain").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: MobileDesign.Metrics.minimumTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityHint("Explain them in your own words, one after another")
+                .accessibilityIdentifier("memory.screen.explain")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// Today's cards as a card on the deck, the Mac's `MemoryPane.todayDeck`:

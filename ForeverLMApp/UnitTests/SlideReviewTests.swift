@@ -29,12 +29,112 @@ struct SlideReviewTests {
 
     @Test("A question goes to the card, those under it, back up to where the review began, and on in the row")
     func reach() {
-        #expect(SlideReview.reachable(from: "a", began: "a", in: Self.map) == ["a", "a1", "a2", "a3"])
-        #expect(SlideReview.reachable(from: "a1", began: "a", in: Self.map) == ["a1", "a1x", "a", "a2"])
+        #expect(SlideReview.reachable(from: "a", began: "a", depth: 1, in: Self.map) == ["a", "a1", "a2", "a3"])
+        #expect(SlideReview.reachable(from: "a1", began: "a", depth: 2, in: Self.map) == ["a1", "a1x", "a", "a2"])
         // Not above the card the review began on.
-        #expect(SlideReview.reachable(from: "a1", began: "a1", in: Self.map) == ["a1", "a1x", "a2"])
-        #expect(SlideReview.reachable(from: "a1x", began: "a1", in: Self.map) == ["a1x", "a1"])
-        #expect(SlideReview.reachable(from: "none", began: "a", in: Self.map) == [])
+        #expect(SlideReview.reachable(from: "a1", began: "a1", depth: 1, in: Self.map) == ["a1", "a1x", "a2"])
+        #expect(SlideReview.reachable(from: "a1x", began: "a1", depth: 1, in: Self.map) == ["a1x", "a1"])
+        #expect(SlideReview.reachable(from: "none", began: "a", depth: 1, in: Self.map) == [])
+    }
+
+    @Test("The chosen detail is a limit, which only a learner who asks to go deeper passes")
+    func detail() throws {
+        let map = Self.map
+        #expect(SlideReview.reachable(from: "a", began: "a", depth: 0, in: map) == ["a"])
+        #expect(SlideReview.deeper(from: "a", began: "a", depth: 0, in: map) == ["a1", "a2", "a3"])
+        #expect(SlideReview.reachable(from: "a1", began: "a", depth: 1, in: map) == ["a1", "a", "a2"])
+        #expect(SlideReview.deeper(from: "a", began: "a", depth: 1, in: map) == [])
+        #expect(SlideReview.levels(under: SlideReview.Item(card: "a"), in: map) == 2)
+        #expect(SlideReview.levels(under: SlideReview.Item(card: "b"), in: map) == 0)
+        #expect(SlideReview.levels(under: SlideReview.Item(card: "a", isLine: true), in: map) == 1)
+        let down = #"{"verdict":null,"said":"","question":"What moves?","card":"a1","deeper":true}"#
+        #expect(try SlideReview.reply(from: down, reachable: ["a"], deeper: ["a1"]).card == "a1")
+        #expect(throws: SlideReview.ReplyError.unreadable) {
+            try SlideReview.reply(from: down.replacingOccurrences(of: "true", with: "false"), reachable: ["a"], deeper: ["a1"])
+        }
+        let text = SlideReview.message(map: map, card: "a", began: "a", depth: 0, turns: [], question: "Q", answer: "A")
+        #expect(text.contains("- [a1] deeper than chosen: A1."))
+    }
+
+    @Test("A line is the cards under a card, else its row; sources beside each other argue nothing")
+    func lines() throws {
+        let map = Self.map
+        #expect(SlideReview.line(at: "a", in: map) == SlideReview.Item(card: "a", isLine: true))
+        #expect(SlideReview.line(at: "a2", in: map) == SlideReview.Item(card: "a", isLine: true))
+        #expect(SlideReview.line(at: "b", in: map) == nil && SlideReview.line(at: "c", in: map) == nil)
+        #expect(SlideReview.line(under: "a", depth: 0, in: map) == ["a1", "a2", "a3"])
+        #expect(SlideReview.line(under: "a", depth: 1, in: map) == ["a1", "a1x", "a2", "a3"])
+        let sample = ConceptStoryMap(ConceptStorySample.story)
+        #expect(SlideReview.line(under: "", depth: 0, in: sample) == ["chapter-1", "chapter-2", "chapter-3"])
+
+        let line = ["a1", "a2", "a3"]
+        let text = SlideReview.lineMessage(map: map, root: "a", line: line, turns: [], question: "Q", answer: "A")
+        #expect(text.contains("1. [a1] A1. The words of a1.\n2. [a2]") && text.hasSuffix("newest answer: A"))
+        let reply = try SlideReview.lineReply(
+            from: #"{"verdict":"partial","said":"S","question":"Why does 2 follow?","cards":["[a2]","gone"],"covered":["a1"],"show_words":false}"#, root: "a", line: line)
+        #expect(reply.about == ["a2"] && reply.covered == ["a1"] && reply.card == "a" && reply.verdict == .partial)
+
+        func told(_ verdict: SlideReview.Verdict, _ covered: [String]) -> SlideReview.Turn {
+            SlideReview.Turn(card: "a", question: "Q", answer: "A", said: "S", verdict: verdict, at: Date(), isLine: true, covered: covered)
+        }
+        let partial = SlideReview.outcome([told(.partial, ["a1"])], lines: ["a": line], in: map)
+        #expect(partial.held == ["a1"] && partial.shaky == ["a2", "a3"])
+        let held = SlideReview.outcome([told(.partial, ["a1"]), told(.held, ["a2"])], lines: ["a": line], in: map)
+        #expect(held.held == ["a1", "a2"] && held.shaky == [])
+    }
+
+    @Test("A card that asks a question is due until it is explained once; everything explained comes back on its day")
+    func due() {
+        var story = Self.map.story
+        story.cards[1].question = "What did A find?"
+        story.cards[2].question = "What did B find?"
+        let map = ConceptStoryMap(story)
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let day: (Int) -> Date = { now.addingTimeInterval(Double($0) * 86_400) }
+        func graded(_ state: SiteRecallState, _ item: SlideReview.Item, _ grade: SiteRecallGrade) -> SiteRecallState {
+            state.graded(SiteRecallFigure(page: SiteFilePath.entryFile, id: item.scheduleID, question: ""), grade, at: now)
+        }
+        let a = SlideReview.Item(card: "a"), b = SlideReview.Item(card: "b"), line = SlideReview.Item(card: "a", isLine: true)
+        #expect(SlideReview.due(in: map, state: SiteRecallState(), at: now) == [a, b])
+        // Skipped days leave it due.
+        #expect(SlideReview.due(in: map, state: SiteRecallState(), at: day(9)) == [a, b])
+        let state = graded(graded(SiteRecallState(), a, .got), line, .missed)
+        #expect(SlideReview.due(in: map, state: state, at: now) == [b])
+        #expect(SlideReview.due(in: map, state: state, at: day(1)) == [b, line])
+        #expect(SlideReview.due(in: map, state: state, at: day(3)) == [a, b, line])
+        #expect(SlideReview.Item(scheduleID: "line_a", in: map) == line && SlideReview.Item(scheduleID: "gone", in: map) == nil)
+        #expect(LocalSiteServing.isFigureID(line.scheduleID) && LocalSiteServing.isFigureID(SlideReview.Item(card: "", isLine: true).scheduleID))
+    }
+
+    @Test("What is due is asked one after another, each graded once by its first explanation")
+    func queue() async throws {
+        let kept = Kept()
+        kept.replies = ["held", "missing", "held"]
+        var host = SlideReviewHost(ask: { _, _, _ in #"{"verdict":"\#(kept.replies.removeFirst())","said":"S","question":"Q","card":""}"# }, save: { _ in })
+        host.grade = { item, grade in kept.grades[item.card] = grade }
+        let session = SlideReviewSession(map: Self.map, items: ["a", "b", "c"].map { SlideReview.Item(card: $0) }, host: host)
+        for number in 1...3 {
+            session.draft = "answer"
+            session.send()
+            try await Self.wait { session.turns.count == number }
+            if number != 2 { session.next() }
+        }
+        #expect(session.card == "c" && session.left == 0 && session.question == SlideReview.opening)
+        session.finish()
+        try await Self.wait { kept.grades.count == 2 }
+        // Nothing was said about c, so it stays due.
+        #expect(kept.grades == ["a": .got, "b": .partly])
+    }
+
+    @Test("Slides from a canvas make a story: nested ones are deeper cards, with the words on their page")
+    func canvasSlides() {
+        let slides = [("s1", 1), ("s2", 3), ("s3", 3), ("s4", 1)].map { SlideReviewDeck.Slide(id: $0.0, level: $0.1, title: $0.0, words: "") }
+        let map = SlideReviewDeck.map(title: "Talk", slides: slides)
+        #expect(map.order == ["s1", "s2", "s3", "s4"] && map["s3"]?.parent == "s1" && map["s4"]?.level == 0)
+        #expect(SlideReview.line(at: "s4", in: map) == SlideReview.Item(card: "", isLine: true))
+        let page = #"<section id="x">no</section><section class="slide" id="one"><style>p{}</style><h2>Heat &amp; age</h2><section>Inner</section><script>go()</script></section><p>after</p>"#
+        #expect(SlideReviewDeck.words(ofElement: "one", inHTML: page) == "Heat & age Inner")
+        #expect(SlideReviewDeck.words(ofElement: "none", inHTML: page) == "")
     }
 
     @Test("Only the card that every other card of its source is under stands for the source")
@@ -42,6 +142,15 @@ struct SlideReviewTests {
         #expect(SlideReview.sourceIDs(of: "a1x", in: Self.map) == ["src_a"])
         #expect(SlideReview.sourceIDs(of: "overview", in: Self.map) == [])
         #expect(["overview", "a", "a1", "b", "earlier", "c"].filter { SlideReview.standsForItsSource($0, in: Self.map) } == ["a", "b", "c"])
+    }
+
+    @Test("While a card is explained its title is not shown, since it says the answer")
+    func placeWithoutTitle() {
+        let map = ConceptStorySample.story
+        let places = ConceptStoryMap(map)
+        #expect(SlideReview.place(of: "chapter-1", in: places) == "1 The Motor")
+        #expect(SlideReview.place(of: "dyes", in: places) == "1 The Motor › How the voltage is measured")
+        #expect(SlideReview.place(of: "a", in: Self.map) == "Newest")
     }
 
     @Test("A reply needs a question about a card the review can go to")
@@ -61,7 +170,7 @@ struct SlideReviewTests {
     @Test("The tutor is told the card's words, the cards it can go to and how each has held")
     func message() {
         let turn = SlideReview.Turn(card: "a1", question: "Q1", answer: "A1", said: "S1", verdict: .missing, at: Date())
-        let text = SlideReview.message(map: Self.map, card: "a", began: "a", turns: [turn], question: "Q2", answer: "A2")
+        let text = SlideReview.message(map: Self.map, card: "a", began: "a", depth: 1, turns: [turn], question: "Q2", answer: "A2")
         #expect(text.contains("The words of a."))
         #expect(text.contains("- [a1] under this card: A1. The words of a1. (so far: missing)"))
         #expect(!text.contains("[b]"))
@@ -69,7 +178,11 @@ struct SlideReviewTests {
         #expect(text.hasSuffix("The learner's newest answer: A2"))
     }
 
-    private final class Kept { var records: [SlideReview.Record] = [] }
+    private final class Kept {
+        var records: [SlideReview.Record] = []
+        var replies: [String] = []
+        var grades: [String: SiteRecallGrade] = [:]
+    }
     private struct Offline: LocalizedError { var errorDescription: String? { "Offline" } }
 
     private static func wait(_ until: () -> Bool) async throws {
@@ -79,15 +192,15 @@ struct SlideReviewTests {
 
     @Test("A gap takes the review to the card under it, and every answer is kept")
     func goesDeeper() async throws {
-        var replies = [
+        let kept = Kept()
+        kept.replies = [
             #"{"verdict":"partial","said":"S1","question":"What moves?","card":"a1","show_words":false}"#,
             #"{"verdict":"missing","said":"S2","question":"Say it back.","card":"a1","show_words":true}"#,
             #"{"verdict":"held","said":"S3","question":"And the whole?","card":"a","show_words":false}"#,
             #"{"verdict":"held","said":"S4","question":"Why?","card":"a","show_words":false}"#,
         ]
-        let kept = Kept()
-        let session = SlideReviewSession(map: Self.map, began: "a", host: SlideReviewHost(
-            ask: { _, _, _ in replies.removeFirst() }, save: { kept.records.append($0) }))
+        let session = SlideReviewSession(map: Self.map, items: [SlideReview.Item(card: "a")], depth: 1, host: SlideReviewHost(
+            ask: { _, _, _ in kept.replies.removeFirst() }, save: { kept.records.append($0) }))
         #expect(!session.canSend)
         var seen: [String] = []
         for number in 1...4 {
@@ -109,14 +222,14 @@ struct SlideReviewTests {
 
     @Test("An answer that got no reply stays in the box, and nothing is counted")
     func failure() async throws {
-        let session = SlideReviewSession(map: Self.map, began: "a", host: SlideReviewHost(ask: { _, _, _ in throw Offline() }, save: { _ in }))
+        let session = SlideReviewSession(map: Self.map, items: [SlideReview.Item(card: "a")], host: SlideReviewHost(ask: { _, _, _ in throw Offline() }, save: { _ in }))
         session.draft = "my answer"
         session.send()
         try await Self.wait { session.failure != nil }
         #expect(session.draft == "my answer" && session.turns.isEmpty && session.phase == .answering && session.failure == "Offline")
     }
 
-    @Test("Pictures of a review, where a folder is named for them", arguments: ["asked", "result"])
+    @Test("Pictures of a review, where a folder is named for them", arguments: ["asked", "line", "result"])
     func drawsPictures(_ moment: String) async throws {
         guard let folder = ProcessInfo.processInfo.environment["FOREVERLM_PICTURES"], !folder.isEmpty else { return }
         let id = "test-review-" + UUID().uuidString.lowercased()
@@ -127,17 +240,22 @@ struct SlideReviewTests {
         for file in ConceptStorySample.files { try Data(file.text.utf8).write(to: directory.appendingPathComponent(file.path)) }
         let address = try #require(URL(string: "foreverlm-site://\(id)/"))
         let site = try #require(await ConceptStorySite.read(cardID: id, address: address, directory: directory, revision: "1"))
-        let reply = #"{"verdict":"partial","said":"You have the charge; what keeps it there is still missing.","question":"How would you find out how large that charge is?","card":"dyes","show_words":false}"#
-        let session = SlideReviewSession(map: site.map, began: "voltage", host: SlideReviewHost(ask: { _, _, _ in reply }, save: { _ in }))
+        let isLine = moment == "line"
+        let reply = isLine
+            ? #"{"verdict":"partial","said":"The pump and the charge are there; what they lead to is not yet.","question":"What does the charge in 2 make possible in 3?","cards":["voltage","turn"],"covered":["gradient","voltage"],"show_words":false}"#
+            : #"{"verdict":"partial","said":"You have the charge; what keeps it there is still missing.","question":"How would you find out how large that charge is?","card":"dyes","show_words":false}"#
+        let session = SlideReviewSession(map: site.map, items: [SlideReview.Item(card: isLine ? "chapter-1" : "voltage", isLine: isLine)], depth: 1, host: SlideReviewHost(ask: { _, _, _ in reply }, save: { _ in }))
         session.draft = "The inside is negative."
         session.send()
         try await Self.wait { session.turns.count == 1 }
         if moment == "result" { session.finish() }
 
+        let pictures = ConceptStoryPictures(site: site, ground: "#0e3690")
+        defer { pictures.close() }
         let size = CGSize(width: 1100, height: 720)
         let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SlideReviewView(site: site, session: session))
+        window.contentView = NSHostingView(rootView: SlideReviewView(pictures: .story(site, pictures), session: session))
         window.orderBack(nil)
         try await Task.sleep(for: .seconds(4))
         let view = try #require(window.contentView)

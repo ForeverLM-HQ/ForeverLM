@@ -295,6 +295,10 @@ enum SiteRecallFigures {
 
 /// One page of a site with figures due today.
 struct SiteRecallDue: Identifiable, Equatable, Sendable {
+    /// How it is reviewed: on the page with its figures covered, or explained (`SlideReview`), as a
+    /// story's cards and lines, or as slides that were explained from a canvas.
+    enum Kind: String, Sendable { case page, story, slides }
+
     let artifactID: String
     let title: String
     let page: String
@@ -302,8 +306,9 @@ struct SiteRecallDue: Identifiable, Equatable, Sendable {
     let figureIDs: [String]
     /// Every figure the page marks.
     let figureCount: Int
+    var kind = Kind.page
 
-    var id: String { artifactID + "#" + page }
+    var id: String { artifactID + "#" + page + "#" + kind.rawValue }
 }
 
 /// A request to open a site at the page for recalling its due figures; the
@@ -311,13 +316,15 @@ struct SiteRecallDue: Identifiable, Equatable, Sendable {
 struct SiteRecallRequest: Equatable, Sendable {
     let artifactID: String
     let url: URL
+    var kind = SiteRecallDue.Kind.page
     let token = UUID()
 }
 
 extension SiteRecallFigures {
     /// The pages of one site folder with figures due on `now`'s day: every
     /// `.html` file but ForeverLM's own `foreverlm/` ones, read for its marked
-    /// figures and checked against the site's row.
+    /// figures and checked against the site's row. A story's cards are explained rather than
+    /// uncovered (`SlideReview.due`), and so is a slide marked for the canvas alone, once it was.
     static func due(
         artifactID: String,
         title: String,
@@ -327,10 +334,27 @@ extension SiteRecallFigures {
         calendar: Calendar = .current
     ) -> [SiteRecallDue] {
         var result: [SiteRecallDue] = []
-        for (page, marked) in figuresByPage(inSite: siteDirectory) {
+        let story = FileManager.default.contents(atPath: siteDirectory.appendingPathComponent(ConceptStory.fileName).path)
+            .flatMap { try? ConceptStory.decoded($0) }.map(ConceptStoryMap.init)
+        if let story {
+            let items = SlideReview.due(in: story, state: state, at: now, calendar: calendar)
+            if !items.isEmpty {
+                result.append(SiteRecallDue(artifactID: artifactID, title: title, page: SiteFilePath.entryFile, figureIDs: items.map(\.scheduleID),
+                                            figureCount: story.order.count, kind: .story))
+            }
+        }
+        for (page, figures) in figuresByPage(inSite: siteDirectory, canvasMarks: true) {
+            let own = figures.filter { page != SiteFilePath.entryFile || story?[$0.id] == nil }
+            let marked = own.filter(\.recalls)
             let dueIDs = state.due(marked, at: now, calendar: calendar).map(\.id)
-            guard !dueIDs.isEmpty else { continue }
-            result.append(SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueIDs, figureCount: marked.count))
+            if !dueIDs.isEmpty {
+                result.append(SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueIDs, figureCount: marked.count))
+            }
+            let slides = own.filter { !$0.recalls && state.entries[$0.key] != nil }
+            let dueSlides = state.due(slides, at: now, calendar: calendar).map(\.id)
+            if !dueSlides.isEmpty {
+                result.append(SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueSlides, figureCount: slides.count, kind: .slides))
+            }
         }
         return result
     }

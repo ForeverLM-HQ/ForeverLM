@@ -81,6 +81,8 @@ private struct MobileSpaceLocalSiteScreen: View {
     @State private var height: CGFloat = 0
     /// The story the card's files hold, shown in place of its page.
     @State private var story: ConceptStorySite?
+    /// Memory opened the story for what is due in it.
+    @State private var dueToken: UUID?
 
     private var isAnimation: Bool { item.spaceKind == .animation }
     /// For a screenshot of the review (`-foreverlm-uitest-space-explain`).
@@ -98,7 +100,8 @@ private struct MobileSpaceLocalSiteScreen: View {
             if let story {
                 ConceptStoryView(site: story, asked: openedPart?.part, askedToken: openedPart?.token,
                                  startsExplaining: startsExplaining,
-                                 reviewHost: MobileSlideReview.host(cardID: item.id, title: card.title)) { follow($0) }
+                                 reviewHost: MobileSlideReview.host(cardID: item.id, title: card.title),
+                                 dueToken: dueToken) { follow($0) }
                     .id(story.revision)
             } else if let page, isAnimation {
                 let strips = MobileSpaceListing.conceptWeb(in: store.pages, sets: store.conceptSets).strips(of: item.id)
@@ -169,6 +172,7 @@ private struct MobileSpaceLocalSiteScreen: View {
                 let read = isAnimation ? await opened.story(cardID: item.id, revision: item.bodyRevision) : nil
                 guard !Task.isCancelled else { return }
                 pageRevision = item.bodyRevision
+                if read != nil, MobileSlideReview.takeAsked(item.id) { dueToken = UUID() }
                 story = read
                 page = opened
             }

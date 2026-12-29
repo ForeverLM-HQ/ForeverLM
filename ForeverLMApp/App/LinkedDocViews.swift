@@ -109,6 +109,8 @@ struct LinkedDocView: View {
     /// The page Memory's Review opened this site at, with its due figures in
     /// the address (`SiteRecallRequest`); nil for the site's own address.
     @State private var recallURL: URL?
+    /// Memory's Review opened this story for what is due in it (`SlideReview`).
+    @State private var dueToken: UUID?
     /// The place inside this card's page a link opened it at
     /// (`ConceptPartRequest`); nil for the page as it opens itself.
     @State private var openedPart: ConceptPartRequest?
@@ -263,7 +265,8 @@ struct LinkedDocView: View {
                     address: ConceptCardLink.page(page, at: card.id).absoluteString
                 ) { $0.place = "Card \(card.id) (\(code)) of the story: \(card.title)" }
             },
-            reviewHost: vm.slideReviewHost(card: artifact)
+            reviewHost: vm.slideReviewHost(card: artifact),
+            dueToken: dueToken
         ) { link in
             if let source = ChatMarkdownView.sourceLink(from: link) {
                 openSource(source)
@@ -489,6 +492,11 @@ struct LinkedDocView: View {
                 .onChange(of: vm.siteRecallRequest, initial: true) { _, request in
                     guard let request, request.artifactID == artifact.id else { return }
                     vm.siteRecallRequest = nil
+                    if request.kind == .story {
+                        recallURL = nil
+                        dueToken = request.token
+                        return
+                    }
                     recallURL = request.url
                     bridge.reloadGeneration += 1
                 }

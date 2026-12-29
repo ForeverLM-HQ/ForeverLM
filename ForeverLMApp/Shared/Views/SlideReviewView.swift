@@ -1,14 +1,34 @@
 import SwiftUI
 
-/// A story's cards explained back (`SlideReview`): the card's picture, its words covered, and under
-/// it one question at a time with a box to answer in. It takes the story's place on the Mac and the
-/// whole screen on the iPhone, so there is one box to type in and nothing else to press.
+/// Where a review's pictures come from: a story's own page, or a canvas's photographs of its slides.
+struct SlideReviewPictures {
+    /// The picture as it moves; nil where there is only the still one.
+    var moving: (@MainActor (ConceptStory.Card) -> AnyView)?
+    /// The small still one, by the card's id.
+    let still: @MainActor (String) async -> CGImage?
+
+    @MainActor
+    static func story(_ site: ConceptStorySite, _ pictures: ConceptStoryPictures) -> SlideReviewPictures {
+        SlideReviewPictures(
+            moving: { card in AnyView(ConceptStoryStageView(site: site, card: card, part: 0) { _ in }) },
+            still: { await pictures.picture($0) }
+        )
+    }
+}
+
+/// A story's cards explained back (`SlideReview`): the card's picture, its title and words covered, and under
+/// it one question at a time with a box to answer in. Reviewed as a line of argument, the cards stand
+/// in order, numbered. It takes the story's place on the Mac and the whole screen on the iPhone, so
+/// there is one box to type in and nothing else to press.
 struct SlideReviewView: View {
-    let site: ConceptStorySite
+    let map: ConceptStoryMap
+    let pictures: SlideReviewPictures
     /// Leaves the review, at the card named.
     let close: (String) -> Void
 
     @State private var session: SlideReviewSession
+    /// In a line: the card looked at large.
+    @State private var looked: String?
     @FocusState private var isAnswering: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     #if os(iOS)
@@ -17,22 +37,25 @@ struct SlideReviewView: View {
 
     private typealias Metrics = ConceptStoryMetrics
 
-    init(site: ConceptStorySite, card: String, host: SlideReviewHost, close: @escaping (String) -> Void) {
-        self.site = site
+    /// `items` holds at least one. `onDepth` keeps the detail the learner chooses for next time.
+    init(map: ConceptStoryMap, pictures: SlideReviewPictures, items: [SlideReview.Item], depth: Int, host: SlideReviewHost,
+         onDepth: @escaping (Int) -> Void = { _ in }, close: @escaping (String) -> Void) {
+        self.map = map
+        self.pictures = pictures
         self.close = close
-        _session = State(initialValue: SlideReviewSession(map: site.map, began: card, host: host))
+        _session = State(initialValue: SlideReviewSession(map: map, items: items, depth: depth, host: host, onDepth: onDepth))
     }
 
     #if DEBUG
     /// A review already under way, for a picture of it.
-    init(site: ConceptStorySite, session: SlideReviewSession) {
-        self.site = site
+    init(pictures: SlideReviewPictures, session: SlideReviewSession) {
+        map = session.map
+        self.pictures = pictures
         close = { _ in }
         _session = State(initialValue: session)
     }
     #endif
 
-    private var map: ConceptStoryMap { site.map }
     private var ground: ConceptStoryGround { ConceptStoryGround(map.story.ground) }
 
     var body: some View {
@@ -54,6 +77,9 @@ struct SlideReviewView: View {
         .task { await dictation.refreshAvailability() }
         .onDisappear { Task { await dictation.cancel() } }
         #endif
+        // Left without Finish, what was explained is still scheduled.
+        .onDisappear { session.finish() }
+        .onChange(of: session.index) { _, _ in looked = nil }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("slide.review")
     }
@@ -62,21 +88,24 @@ struct SlideReviewView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            Text(session.phase == .finished ? map.story.title : whereabouts)
+            Text(session.phase == .finished ? map.story.title : SlideReview.place(of: session.card, in: map))
                 .font(Metrics.headerFont)
                 .lineLimit(1)
                 .textSelection(.disabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if session.phase != .finished {
+                if session.levels > 0 { detail }
+                if session.left > 0 {
+                    Button { session.next() } label: { capsule("Next (\(session.left) Left)") }
+                        .conceptStoryButtonStyle()
+                        .accessibilityIdentifier("slide.review.next")
+                }
+            }
             Button {
                 // Nothing said yet, or the result is already up: there is nothing to show first.
                 if session.phase == .finished || session.turns.isEmpty { close(session.card) } else { session.finish() }
             } label: {
-                Text(session.phase == .finished ? "Close" : "Finish")
-                    .font(Metrics.buttonFont)
-                    .padding(.horizontal, 14)
-                    .frame(minHeight: Metrics.control)
-                    .background(Capsule().fill(.white.opacity(0.16)))
-                    .contentShape(Capsule())
+                capsule(session.phase == .finished ? "Close" : "Finish")
             }
             .conceptStoryButtonStyle()
             #if os(macOS)
@@ -88,12 +117,35 @@ struct SlideReviewView: View {
         .padding(.vertical, 6)
     }
 
-    /// The card's title is part of its answer less often than its words are, and says which card
-    /// this is; the one it is under says how the review came here.
-    private var whereabouts: String {
-        guard let place = map[session.card] else { return map.story.title }
-        guard session.card != session.began, let parent = place.parent.flatMap({ map[$0]?.card }) else { return place.card.title }
-        return "\(parent.label ?? parent.title) › \(place.card.title)"
+    private func capsule(_ title: String) -> some View {
+        Text(title)
+            .font(Metrics.buttonFont)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 14)
+            .frame(minHeight: Metrics.control)
+            .background(Capsule().fill(.white.opacity(0.16)))
+            .contentShape(Capsule())
+    }
+
+    private var detail: some View {
+        Menu {
+            SlideReviewDetailPicker(levels: session.levels, depth: $session.depth)
+        } label: {
+            Label("Detail", systemImage: "square.3.layers.3d.down.right")
+                .labelStyle(.iconOnly)
+                .font(Metrics.buttonFont)
+                .frame(minWidth: Metrics.control, minHeight: Metrics.control)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .conceptStoryButtonStyle()
+        .fixedSize()
+        .help("How much detail you are asked for")
+        .accessibilityLabel("Detail")
+        .accessibilityValue(SlideReview.detail(min(session.depth, session.levels)))
+        .accessibilityIdentifier("slide.review.detail")
     }
 
     @ViewBuilder
@@ -124,11 +176,74 @@ struct SlideReviewView: View {
 
     @ViewBuilder
     private var picture: some View {
-        if let card = map[session.card]?.card {
-            ConceptStoryStageView(site: site, card: card, part: 0) { _ in }
-                .frame(maxWidth: .infinity)
+        if session.item.isLine {
+            if let looked, session.line.contains(looked) {
+                large(looked)
+                    .contentShape(Rectangle())
+                    .overlay(alignment: .topLeading) {
+                        Button { self.looked = nil } label: { capsule("All Cards") }
+                            .conceptStoryButtonStyle()
+                            .accessibilityIdentifier("slide.review.all")
+                    }
+            } else {
+                line
+            }
+        } else {
+            large(session.card)
+        }
+    }
+
+    /// The cards of the line in order. The ones the question is about are ringed, and those whose
+    /// place in the argument came across are ticked.
+    private var line: some View {
+        let cards = session.line, covered = session.covered
+        let top = cards.compactMap { map[$0]?.level }.min() ?? 0
+        return ScrollView(.vertical) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 116, maximum: 200), spacing: 10)], spacing: 10) {
+                ForEach(Array(cards.enumerated()), id: \.element) { index, id in
+                    let isAbout = session.about.contains(id), isCovered = covered.contains(id)
+                    Button { looked = id } label: {
+                        VStack(alignment: .leading, spacing: 4) {
+                            SlideReviewStill(id: id, pictures: pictures, fills: true)
+                                .aspectRatio(1.6, contentMode: .fit)
+                                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                                .overlay {
+                                    if isAbout { RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(.white, lineWidth: 3) }
+                                }
+                            HStack(spacing: 4) {
+                                Text("\(index + 1)").monospacedDigit()
+                                if isCovered { Image(systemName: "checkmark") }
+                                if (map[id]?.level ?? top) > top { Text("Detail").opacity(0.8) }
+                            }
+                            .font(Metrics.smallFont)
+                            if session.showsWords {
+                                Text(map[id]?.card.title ?? "").font(Metrics.smallFont).multilineTextAlignment(.leading)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .conceptStoryButtonStyle()
+                    .accessibilityLabel(session.showsWords ? "\(index + 1). \(map[id]?.card.title ?? "")" : "Card \(index + 1)")
+                    .accessibilityValue(isCovered ? "Explained" : "")
+                    .accessibilityHint("Shows this card large")
+                    .accessibilityIdentifier("slide.review.line.\(index + 1)")
+                }
+            }
+            .padding(3)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder
+    private func large(_ id: String) -> some View {
+        if let card = map[id]?.card {
+            Group {
+                if let moving = pictures.moving { moving(card) } else { SlideReviewStill(id: id, pictures: pictures, fills: false) }
+            }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .accessibilityElement(children: .contain)
-                .accessibilityLabel(card.title)
+                .accessibilityLabel(session.showsWords ? card.title : "The card's picture")
         }
     }
 
@@ -142,9 +257,11 @@ struct SlideReviewView: View {
                     .font(isWide ? Metrics.wideWordsFont : Metrics.wordsFont)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("slide.review.question")
-                if session.showsWords {
-                    Text((map[session.card]?.card.words ?? []).joined(separator: " "))
-                        .font(Metrics.linkFont)
+                if session.showsWords, !session.item.isLine {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(map[session.card]?.card.title ?? "").font(Metrics.headerFont)
+                        Text((map[session.card]?.card.words ?? []).joined(separator: " ")).font(Metrics.linkFont)
+                    }
                         .padding(12)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.12)))
@@ -160,7 +277,7 @@ struct SlideReviewView: View {
             .animation(reduceMotion ? nil : .easeOut(duration: 0.2), value: session.showsWords)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .id(session.turns.count)
+        .id("\(session.index)|\(session.turns.count)")
     }
 
     // MARK: Answering
@@ -243,5 +360,40 @@ struct SlideReviewView: View {
                 .accessibilityHint("Opens this card")
             }
         }
+    }
+}
+
+/// How many levels under what is reviewed the questions may go.
+struct SlideReviewDetailPicker: View {
+    let levels: Int
+    @Binding var depth: Int
+
+    var body: some View {
+        // What was chosen for a deeper set stays chosen; here it means all there is.
+        Picker("Detail", selection: Binding(get: { min(depth, levels) }, set: { depth = $0 })) {
+            ForEach(0...max(0, levels), id: \.self) { Text(SlideReview.detail($0)).tag($0) }
+        }
+        .pickerStyle(.inline)
+    }
+}
+
+/// A card's still picture.
+private struct SlideReviewStill: View {
+    let id: String
+    let pictures: SlideReviewPictures
+    /// Fills its frame, cut at the edges, instead of standing whole in it.
+    let fills: Bool
+    @State private var image: CGImage?
+
+    var body: some View {
+        Color.black.opacity(fills ? 0.35 : 0)
+            .overlay {
+                if let image {
+                    Image(decorative: image, scale: 2).resizable().aspectRatio(contentMode: fills ? .fill : .fit)
+                }
+            }
+            .clipped()
+            .task(id: id) { image = await pictures.still(id) }
+            .accessibilityHidden(true)
     }
 }

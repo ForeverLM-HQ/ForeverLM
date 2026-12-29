@@ -34,8 +34,56 @@ enum MobileSlideReview {
             },
             save: { record in
                 try await MobileReviewSessionRecorder.shared.record(result(record, provider: model.route?.provider, model: model.route?.model))
-            }
+            },
+            grade: { item, grade in
+                try await MobileModelPreferenceStore.shared.recordConceptGrade(MobileConceptGrade(
+                    artifactID: cardID, page: SiteFilePath.entryFile, figureID: item.scheduleID, grade: grade, at: Date()
+                ))
+            },
+            schedule: { await schedule(cardID) }
         )
+    }
+
+    private static func schedule(_ cardID: String) async -> SiteRecallState? {
+        // Unreadable is not the same as never reviewed: everything would be asked again.
+        do {
+            return SiteRecallState(storedValue: try await MobileModelPreferenceStore.shared.string(forKey: Prefs.Families.siteRecall.key(cardID).name))
+        } catch {
+            return nil
+        }
+    }
+
+    // MARK: What is due, for the Memory screen
+
+    struct Due: Identifiable, Equatable, Sendable {
+        let id: String
+        let title: String
+        let count: Int
+    }
+
+    /// The story Memory opened for what is due in it; its screen takes it once.
+    static var asked: String?
+
+    static func takeAsked(_ cardID: String) -> Bool {
+        guard asked == cardID else { return false }
+        asked = nil
+        return true
+    }
+
+    /// The stories with something to explain today: of those this phone holds already, or that were
+    /// reviewed before on any device. Any other would have to be fetched to know.
+    static func due(among cards: [MobileSpacePage], at now: Date = Date()) async -> [Due] {
+        var due: [Due] = []
+        for card in cards where card.spaceKind == .animation {
+            guard !Task.isCancelled else { return due }
+            let file = MobileAnimationSiteStore.siteDirectory(artifactID: card.id).appendingPathComponent(ConceptStory.fileName)
+            guard let state = await schedule(card.id), !state.isEmpty || FileManager.default.fileExists(atPath: file.path),
+                  let page = try? await MobileAnimationSiteStore.shared.page(forArtifactID: card.id, isAnimation: true),
+                  let story = await page.story(cardID: card.id, revision: card.bodyRevision) else { continue }
+            let count = SlideReview.due(in: story.map, state: state, at: now).count
+            if count > 0 { due.append(Due(id: card.id, title: MobileSpacePageTitle.display(card), count: count)) }
+        }
+        return due
     }
 
     /// The model that answered last.

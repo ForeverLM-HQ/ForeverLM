@@ -833,7 +833,8 @@ extension MCPDataStore {
                 guard let studio = AppModelBridge.studio else { return nil }
                 return Task { await studio.siteRecallDue(at: now) }
             }
-            let due = await figures?.value ?? []
+            // A story's cards and slides are explained in the app, at no page of theirs.
+            let due = (await figures?.value ?? []).filter { $0.kind == .page }
             if !due.isEmpty {
                 payload["figures_due"] = due.map { item -> [String: Any] in
                     [
