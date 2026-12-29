@@ -557,6 +557,14 @@ extension KnowledgeMapLayout {
         if let home = KnowledgeMapSlides.home(of: slide, in: self, cardSize: cardSize), home != id {
             around = [home] + regionPath(of: home).reversed().filter { $0 != id }
         }
+        // What each of them holds now stays in it, also where making room moves it down.
+        let holds = around.map { outer -> (cards: [String], regions: Set<String>) in
+            guard let region = regions[outer] else { return ([], []) }
+            return (placements.filter { ref, spot in
+                let size = cardSize(ref)
+                return !moving.contains(ref) && region.holds(x: spot.x + size.w / 2, y: spot.y + size.h / 2)
+            }.map(\.key), Set(regionIDsInside(outer) + [id]))
+        }
 
         // As wide as the slides beside them, else a share of the slide above.
         let width = held.map { cardSize($0).w }.max() ?? (owner.w > 360 ? max(160, (owner.w * 295 / 720).rounded()) : owner.w)
@@ -585,27 +593,36 @@ extension KnowledgeMapLayout {
         box.h = max(box.h, y + row + inset - box.y)
 
         setRegion(id, box)
-        makeRoom(for: box, was: old, except: moving.union([slide]), cardSize: cardSize, at: at)
-        for outer in around {
+        // The next row of slides starts closer under the slide than its box does.
+        makeRoom(for: box, was: old, from: top.y + owner.h, except: moving.union([slide]), cardSize: cardSize, at: at)
+        for (outer, held) in zip(around, holds) {
             guard let was = regions[outer], let inner = regions[id] else { continue }
             var grown = was
             grown.x = min(was.x, inner.x - inset)
             grown.w = max(was.x + was.w, inner.x + inner.w + inset) - grown.x
-            grown.h = max(was.y + was.h, inner.y + inner.h + inset) - was.y
+            let foot = held.cards.compactMap { ref in placements[ref].map { $0.y + cardSize(ref).h } }.max() ?? was.y
+            let boxes = held.regions.compactMap { regions[$0].map { $0.y + $0.h } }.max() ?? was.y
+            grown.h = max(was.y + was.h, max(foot, boxes) + inset) - was.y
             guard grown != was else { continue }
             grown.at = at
             setRegion(outer, grown)
-            makeRoom(for: grown, was: was, except: moving, cardSize: cardSize, at: at)
+            makeRoom(
+                for: grown, was: was, except: moving.union(held.cards), exceptRegions: held.regions,
+                cardSize: cardSize, at: at
+            )
         }
         return id
     }
 
     /// What `region` now runs over moves down, with everything level with it or
-    /// lower, so rows stay rows. What stood in it as it `was` is its own.
+    /// lower, so rows stay rows: from its top, or from `from` where that is higher. What stood in
+    /// it as it `was` is its own.
     private mutating func makeRoom(
         for region: Region,
         was: Region?,
+        from: Double? = nil,
         except: Set<String>,
+        exceptRegions: Set<String> = [],
         cardSize: (String) -> (w: Double, h: Double),
         at: Double
     ) {
@@ -617,11 +634,12 @@ extension KnowledgeMapLayout {
             let cx = x + w / 2, cy = y + h / 2
             return cx >= was.x && cx <= was.x + was.w && cy >= was.y && cy <= was.y + was.h
         }
+        let from = min(from ?? region.y, region.y) - 4
         let cards = placements.filter { ref, spot in
             let size = cardSize(ref)
-            return !except.contains(ref) && spot.y >= region.y - 4 && !isItsOwn(spot.x, spot.y, size.w, size.h)
+            return !except.contains(ref) && spot.y >= from && !isItsOwn(spot.x, spot.y, size.w, size.h)
         }
-        let others = regions.filter { _, o in o != region && o.y >= region.y - 4 && !isItsOwn(o.x, o.y, o.w, o.h) }
+        let others = regions.filter { id, o in !exceptRegions.contains(id) && o != region && o.y >= from && !isItsOwn(o.x, o.y, o.w, o.h) }
         let hit = cards.filter { ref, spot in runsOver(spot.x, spot.y, cardSize(ref).w, cardSize(ref).h) }.map(\.value.y)
             + others.values.filter { runsOver($0.x, $0.y, $0.w, $0.h) }.map(\.y)
         guard let first = hit.min() else { return }
@@ -633,4 +651,8 @@ extension KnowledgeMapLayout {
             setRegion(id, other)
         }
     }
+}
+
+private extension KnowledgeMapLayout.Region {
+    func holds(x px: Double, y py: Double) -> Bool { px >= x && px <= x + w && py >= y && py <= y + h }
 }

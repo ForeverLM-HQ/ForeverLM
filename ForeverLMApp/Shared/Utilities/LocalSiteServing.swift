@@ -374,11 +374,21 @@ enum LocalSiteServing {
         if (button) button.click();
         try { window.parent.postMessage({ foreverlmLive: { pressed: !!button } }, '*'); } catch (e) {}
       });
+      // A story's slide is drawn by a script after the page has loaded.
+      function drawn() {
+        return new Promise(function (done) {
+          (function look() {
+            if (document.querySelector('[\(ConceptStoryStage.drawingMark)]')) setTimeout(look, 40); else done();
+          })();
+        });
+      }
       function whenLoaded() {
-        var shown = Array.prototype.filter.call(document.images, function (img) { return img.currentSrc && img.getClientRects().length; });
-        var decoded = Promise.all(shown.map(function (img) { return img.decode().catch(function () {}); }));
+        var ready = drawn().then(function () {
+          var shown = Array.prototype.filter.call(document.images, function (img) { return img.currentSrc && img.getClientRects().length; });
+          return Promise.all(shown.map(function (img) { return img.decode().catch(function () {}); }));
+        });
         var longEnough = new Promise(function (done) { setTimeout(done, 3000); });
-        Promise.race([decoded, longEnough]).then(function () {
+        Promise.race([ready, longEnough]).then(function () {
           requestAnimationFrame(function () { requestAnimationFrame(function () {
             try { window.parent.postMessage({ foreverlmLive: { ready: true } }, '*'); } catch (e) {}
           }); });
