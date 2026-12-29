@@ -341,7 +341,7 @@ extension MCPDataStore {
                 return entry
             }
         }
-        payload["message"] = message
+        payload["message"] = message + SlideCheck.sentence(for: saved)
         return try jsonString(payload)
     }
 

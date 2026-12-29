@@ -15,6 +15,7 @@ extension MCPDataStore {
             "title": map.story.title,
             "card_count": map.order.count,
             "url": ConceptCardLink.address(artifact.id),
+            "slide_rule": Prompts.oneSlideRule,
         ]
         // A slide of the story as the Canvas names it is that card.
         let slide = KnowledgeMap.ItemRef(handle.trimmingCharacters(in: .whitespacesAndNewlines))?.figureParts?.figureID
@@ -117,6 +118,8 @@ extension MCPDataStore {
         payload["replaced_version_id"] = kept.map { $0.id as Any } ?? NSNull()
         payload["message"] = "Changed the story of ‘\(saved.artifact.title)’. Where the learner has it open, it has redrawn in place."
             + (kept == nil ? "" : " restore_site_version with site \"\(artifact.id)\" undoes this.")
+            + SlideCheck.sentence(for: saved)
+        payload.merge(SlideCheck.fields(for: saved)) { _, new in new }
         return try jsonString(payload)
     }
 
