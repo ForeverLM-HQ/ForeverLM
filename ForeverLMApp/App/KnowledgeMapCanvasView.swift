@@ -1095,6 +1095,9 @@ final class KnowledgeMapDisplayExtension {
     @ObservationIgnored private var mayResume = true
     /// The view to give the first window again once the second is there.
     @ObservationIgnored private var resumedCamera: KnowledgeMapDisplays.Camera?
+    /// The second window goes into full screen once its canvas is there, as
+    /// it was when the app quit.
+    @ObservationIgnored private var resumesFullScreen = false
     /// Writes the session a moment after the camera settles.
     @ObservationIgnored private var saving: Task<Void, Never>?
     /// Forgets the session unless the app is quitting (`stop`).
@@ -1171,6 +1174,7 @@ final class KnowledgeMapDisplayExtension {
         primary = canvas
         camera = session?.camera
         resumedCamera = camera
+        resumesFullScreen = session?.secondIsFullScreen == true
 
         let handle = KnowledgeMapCanvasHandle()
         let root = KnowledgeMapExtensionView(handle: handle, primaryWindow: primaryWindow)
@@ -1235,7 +1239,9 @@ final class KnowledgeMapDisplayExtension {
             canvasID: primary.model.mapID,
             displays: activeIDs.sorted(),
             camera: camera,
-            windowFrame: moved?.from
+            windowFrame: moved?.from,
+            // Not in it yet while it is being brought back.
+            secondIsFullScreen: resumesFullScreen || window?.styleMask.contains(.fullScreen) == true
         )
         Preferences.set(try? JSONEncoder().encode(session), for: Prefs.KnowledgeMap.extendedCanvas)
     }
@@ -1375,6 +1381,7 @@ final class KnowledgeMapDisplayExtension {
             }
         }
         resumedCamera = nil
+        resumesFullScreen = false
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
         primary?.callRenderer("setLink", jsonObject: nil)
@@ -1408,6 +1415,10 @@ final class KnowledgeMapDisplayExtension {
                 primary?.callRenderer("setCamera", jsonObject: cameraObject(resumedCamera))
             }
             pushSecondaryCamera()
+            if resumesFullScreen, let window {
+                if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
+                resumesFullScreen = false
+            }
         } else if canvas === primary {
             // The pane's page loaded again (its web content restarted).
             link(canvas, facing: side, announce: true)
