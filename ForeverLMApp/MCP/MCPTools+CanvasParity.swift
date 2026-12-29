@@ -73,7 +73,7 @@ extension MCPToolRegistry {
                         ],
                         "cover": [
                             "type": "string",
-                            "description": "An image of the Images library, by image_id (list_images; save_image keeps a new one), that lies over a slide with slides under it: one simple picture or logo that says what the stack is about. The learner clicks it to see the slide. A 16:9 picture fills the slide's shape, any other stands in the middle on white. An empty string takes it off. Only for a slide that has slides under it.",
+                            "description": "An image of the Images library, by image_id (list_images; save_image keeps a new one), that lies over a slide with slides under it: one simple picture or logo that says what the stack is about. The learner clicks it to see the slide. It is drawn as large as the slide holds, without its empty edges and with its own background carried on to the slide's edges, to be seen from far out: a wide drawing of one large subject, with little empty space and few or no words, works best. An empty string takes it off. Only for a slide that has slides under it.",
                         ],
                         "cover_text": [
                             "type": "string",
