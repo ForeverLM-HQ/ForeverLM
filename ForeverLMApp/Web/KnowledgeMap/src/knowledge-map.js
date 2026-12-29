@@ -4793,21 +4793,49 @@
         g.imageSmoothingQuality = 'high'
         g.drawImage(img, 0, 0, w, h)
         const px = g.getImageData(0, 0, w, h).data
-        const clear = (i) => px[i + 3] < 32
+        // White outside a tile's round corners: a logo kept as a JPEG has it
+        // where the original could be seen through.
+        const out = new Uint8Array(w * h)
+        const clear = (i) => px[i + 3] < 32 || out[i >> 2] === 1
         const near = (i, c) => Math.abs(px[i] - c[0]) <= TRIM_NEAR && Math.abs(px[i + 1] - c[1]) <= TRIM_NEAR && Math.abs(px[i + 2] - c[2]) <= TRIM_NEAR
+        const markCorners = (b, tile) => {
+          // White, or a blend of white and the tile: the soft edge between them.
+          const d = tile.map(v => 255 - v), dd = d[0] * d[0] + d[1] * d[1] + d[2] * d[2]
+          const paper = (i) => {
+            if (near(i, tile)) return false
+            const k = ((255 - px[i]) * d[0] + (255 - px[i + 1]) * d[1] + (255 - px[i + 2]) * d[2]) / dd
+            return near(i, d.map(v => 255 - v * Math.max(0, Math.min(1, k))))
+          }
+          const seen = new Uint8Array(w * h), todo = []
+          const add = (x, y) => {
+            const at = y * w + x
+            if (x < b.x || y < b.y || x >= b.x + b.w || y >= b.y + b.h || seen[at] || !paper(at * 4)) return
+            seen[at] = 1; todo.push(at)
+          }
+          for (const x of [b.x, b.x + b.w - 1]) for (const y of [b.y, b.y + b.h - 1]) if (near((y * w + x) * 4, [255, 255, 255])) add(x, y)
+          while (todo.length) { const at = todo.pop(), x = at % w, y = (at - x) / w; add(x - 1, y); add(x + 1, y); add(x, y - 1); add(x, y + 1) }
+          // And a pixel around them, for a JPEG's noise.
+          for (let y = b.y; y < b.y + b.h; y++) for (let x = b.x; x < b.x + b.w; x++) {
+            if (!seen[y * w + x]) continue
+            for (let v = Math.max(b.y, y - 1); v <= Math.min(b.y + b.h - 1, y + 1); v++) for (let q = Math.max(b.x, x - 1); q <= Math.min(b.x + b.w - 1, x + 1); q++) out[v * w + q] = 1
+          }
+        }
         for (let pass = 0; pass < 4; pass++) {
           const edge = []
           for (let x = box.x; x < box.x + box.w; x++) edge.push((box.y * w + x) * 4, ((box.y + box.h - 1) * w + x) * 4)
           for (let y = box.y; y < box.y + box.h; y++) edge.push((y * w + box.x) * 4, (y * w + box.x + box.w - 1) * 4)
+          const whole = edge.every(i => !clear(i)), before = out.slice()
+          const middle = (list) => [0, 1, 2].map(k => list.map(i => px[i + k]).sort((a, b) => a - b)[list.length >> 1])
+          if (whole && !middle(edge).every(v => v > 227)) markCorners(box, middle(edge))
           const solid = edge.filter(i => !clear(i))
           let c = null
           // Half an edge that can be seen through is no ground: a round badge.
           if (solid.length >= edge.length * 0.5) {
-            const mid = (k) => solid.map(i => px[i + k]).sort((a, b) => a - b)[solid.length >> 1]
-            c = [mid(0), mid(1), mid(2)]
+            c = middle(solid)
             if (solid.filter(i => near(i, c)).length < solid.length * 0.97) c = null
           }
-          if (!c && solid.length === edge.length) break
+          if (!c) out.set(before)
+          if (!c && whole) break
           const ink = (i) => !clear(i) && !(c && near(i, c))
           // A stray pixel is not the drawing.
           const cols = new Uint32Array(w), rows = new Uint32Array(h)
@@ -4819,6 +4847,10 @@
           while (b >= t && rows[b] < 2) b--
           // Nothing but ground: what was there is the drawing itself.
           if (r - l < 4 && b - t < 4 || r < l || b < t) break
+          // The white corners are not to show in what is drawn on the tile's colour.
+          let corner = false
+          for (let y = t; y <= b && !corner; y++) for (let x = l; x <= r; x++) if (out[y * w + x]) { corner = true; break }
+          if (corner) break
           const same = l === box.x && t === box.y && r - l + 1 === box.w && b - t + 1 === box.h
           box = { x: l, y: t, w: r - l + 1, h: b - t + 1 }
           if (c) ground = 'rgb(' + c.join(',') + ')'
