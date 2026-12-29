@@ -6,7 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **One slide shows one thing.** Assistants (Claude, ChatGPT and chat in the app) no longer put several slides in one, with tabs, steps or Next and Back: each part becomes a slide of its own under the first. A slider, a build-up or a moving part that brings the one picture to life stays welcome. Every tool that makes or changes a slide now says so, and a save that still looks like several slides in one is pointed out to the assistant.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
@@ -44,6 +43,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.18 (build 418) — 2026-12-29
+
+**Highlights:**
+- **One slide shows one thing:** Claude, ChatGPT and chat in the app no longer put several slides in one, with tabs, steps or Next and Back. Each part becomes a slide of its own under the first.
+
+- **One slide shows one thing.** Assistants (Claude, ChatGPT and chat in the app) no longer put several slides in one, with tabs, steps or Next and Back: each part becomes a slide of its own under the first. A slider, a build-up or a moving part that brings the one picture to life stays welcome. Every tool that makes or changes a slide now says so, and a save that still looks like several slides in one is pointed out to the assistant.
 
 ## 1.7.17 (build 417) — 2026-12-29
 
