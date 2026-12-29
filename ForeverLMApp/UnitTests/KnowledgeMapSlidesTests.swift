@@ -313,4 +313,63 @@ struct KnowledgeMapSlidesTests {
         #expect(xml.contains("Why age?") && xml.contains("y=\"-1219200\""))
         #expect(!xml.contains("Norn · Slides"))
     }
+
+    @Test("Chosen cards bring the ones under them, unless some of those are chosen; a chosen card is never hidden")
+    func chosen() {
+        let order = KnowledgeMapSlides.order(layout: Self.deck(), isKnown: { _ in true }, isSlide: { _ in false }, cardSize: { _ in (240, 120) })
+        func taken(_ refs: String...) -> [String] {
+            KnowledgeMapSlides.places(order, chosen: Set(refs.map { "idea:" + $0 })).map { String($0.ref.dropFirst(5)) + ($0.isHidden ? " hidden" : "") }
+        }
+        #expect(taken("a") == ["a", "a1", "a11 hidden", "a2"])
+        #expect(taken("c", "a", "a2") == ["a", "a2", "c"])
+        #expect(taken("a11", "b") == ["a11", "b"])
+        #expect(taken("a1") == ["a1", "a11 hidden"])
+    }
+
+    @Test("The HTML deck holds a file two slides share once, and nothing in it ends its script early")
+    func htmlDeck() throws {
+        let shared = SiteFile(path: "look.css", data: Data("p{}".utf8))
+        func slide(_ id: String) -> KnowledgeMapSlide {
+            let page = SiteFile(path: "index.html", data: Data("<p id=\"\(id)\"></p>".utf8))
+            return .init(ref: "slide:" + id, title: "</script>" + id, isWhole: true, page: .init(files: [page, shared], entry: "index.html", figureID: id))
+        }
+        let paper = KnowledgeMapSlide(ref: "source:p", title: "Paper", body: ["One"], picture: .init(data: Data([1, 2]), format: "png", width: 1, height: 1), isHidden: true)
+        let html = String(decoding: try KnowledgeMapSlides.htmlDeck(
+            [slide("a"), slide("b"), paper], title: "Talk", template: "<head>" + KnowledgeMapSlides.htmlDeckMark + "</body>", focus: "x < y"
+        ), as: UTF8.self)
+        #expect(html.hasPrefix("<head><script") && html.hasSuffix("</script></body>"))
+        #expect(html.components(separatedBy: "</script>").count == 6)
+        let json = try #require(html.components(separatedBy: "id=\"deck\">").last?.components(separatedBy: "</script>").first)
+        let deck = try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any])
+        let slides = try #require(deck["slides"] as? [[String: Any]])
+        #expect(deck["focus"] as? String == "x < y" && slides.map { $0["title"] as? String } == ["</script>a", "</script>b", "Paper"])
+        let files = slides.compactMap { $0["files"] as? [String: Int] }
+        #expect(files.count == 2 && files[0]["look.css"] == files[1]["look.css"] && files[0]["index.html"] != files[1]["index.html"])
+        #expect(slides[2]["hidden"] as? Bool == true && slides[2]["pictureType"] as? String == "image/png")
+        #expect(html.contains("id=\"f1\">" + shared.data.base64EncodedString()) || html.contains("id=\"f0\">" + shared.data.base64EncodedString()))
+    }
+
+    @Test("A slide's page comes with the files it needs: a site's slide without the others, a story's with the script that draws it")
+    func pages() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func write(_ id: String, _ files: [String: String]) throws {
+            let folder = root.appendingPathComponent(id)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            for (path, text) in files { try Data(text.utf8).write(to: folder.appendingPathComponent(path)) }
+        }
+        try write("site", ["index.html": "<link href=\"a.css\"><figure id=\"one\" data-canvas=\"One\"></figure><figure id=\"two\" data-canvas=\"Two\"></figure>", "a.css": "p{}", "other.html": "<img src=\"b.png\">", "b.png": "b"])
+        try write("story", ["index.html": "<main></main>", "story.json": "{}"])
+        func figure(_ site: String, _ id: String, story: Bool? = nil) -> KnowledgeMapFigureCard {
+            var card = KnowledgeMapFigureCard(artifactID: site, siteID: site, siteTitle: "", revision: 1, page: "index.html", figureID: id, question: "")
+            card.story = story
+            return card
+        }
+        let pages = CanvasSlidePages.pages(of: [figure("site", "one"), nil, figure("story", "s", story: true), figure("gone", "x")], in: Dictionary(uniqueKeysWithValues: ["site", "story", "gone"].map { ($0, root.appendingPathComponent($0)) }))
+        let one = try #require(pages[0]), story = try #require(pages[2])
+        #expect(one.files.map(\.path) == ["index.html", "a.css"] && one.figureID == "one")
+        #expect(!String(decoding: one.files[0].data, as: UTF8.self).contains("two"))
+        #expect(Set(story.files.map(\.path)) == ["index.html", "story.json", ConceptStoryStage.scriptName])
+        #expect(pages[1] == nil && pages[3] == nil)
+    }
 }
