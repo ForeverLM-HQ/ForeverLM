@@ -7420,20 +7420,20 @@
     "inputSchema" : {
       "properties" : {
         "animation" : {
-          "type" : "string",
-          "description" : "The story's animation_id from list_animations, or its link."
+          "description" : "The story's animation_id from list_animations, or its link.",
+          "type" : "string"
         },
         "apply" : {
-          "type" : "boolean",
-          "description" : "true writes the slide's schedule. Defaults to false, which only reads."
+          "description" : "true writes the slide's schedule. Defaults to false, which only reads.",
+          "type" : "boolean"
         },
         "card_id" : {
-          "type" : "string",
-          "description" : "The kept card: a card_id or item_id from list_cards."
+          "description" : "The kept card: a card_id or item_id from list_cards.",
+          "type" : "string"
         },
         "slide" : {
-          "type" : "string",
-          "description" : "The slide in the story: its id or its code, from get_card_story."
+          "description" : "The slide in the story: its id or its code, from get_card_story.",
+          "type" : "string"
         }
       },
       "required" : [
