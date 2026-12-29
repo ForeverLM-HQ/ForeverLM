@@ -17,6 +17,14 @@ protocol RealtimeVoicePlatformAudio: AnyObject, Sendable {
         onDevicesChanged: @escaping @Sendable () -> Void
     ) async throws
     func finish() async
+    /// ForeverLM's voice is coming out of a speaker the microphone can hear
+    /// (the iPhone's own, the car's), not headphones. Read for every reply,
+    /// since the route can change during a call.
+    var microphoneHearsReplies: Bool { get }
+}
+
+extension RealtimeVoicePlatformAudio {
+    var microphoneHearsReplies: Bool { false }
 }
 
 /// One voice conversation on OpenAI Realtime, over WebRTC
@@ -27,6 +35,11 @@ protocol RealtimeVoicePlatformAudio: AnyObject, Sendable {
 /// The server runs the conversation, as OpenAI's guide intends: it detects when
 /// the learner starts and stops talking, answers on its own, and when the
 /// learner talks over a reply it stops the reply and trims what was not heard.
+/// On a speaker the microphone can hear, the learner interrupts with a tap
+/// instead (`interrupt`): the microphone is held while a reply plays, because
+/// what echo cancellation leaves of the reply counts as the learner talking
+/// and cuts it off mid-sentence (product owner, 2026-12-29: "It almost never
+/// finishes a sentence").
 /// The controller only starts the call, answers tool calls, follows the
 /// server's events for the status line, and keeps what ForeverLM said for the
 /// saved chat. If the call drops (the network, OpenAI's hour limit), another is
@@ -132,6 +145,15 @@ final class RealtimeVoiceController: ObservableObject {
     private var awaitingToolReply = false
     /// A reply has begun speaking and its audio has not finished playing.
     private var speechPending = false
+    /// The microphone is off because a reply is playing on a speaker it hears.
+    private var isHoldingMicrophone = false
+    private var microphoneReleaseTask: Task<Void, Never>?
+    /// How long after a reply's last word the microphone stays off: the sound
+    /// still in the phone's buffer and the room.
+    private static let echoTail: Duration = .milliseconds(600)
+    /// How long a finished response may take to start playing before the
+    /// microphone comes back anyway.
+    private static let unplayedReplyWait: Duration = .seconds(3)
 
     // Typed-only Gym mode (`RealtimeVoiceOpening.gym`), for the whole conversation.
     /// Typed questions waiting for the part being spoken to finish.
@@ -328,10 +350,51 @@ final class RealtimeVoiceController: ObservableObject {
         // a stale UI action reaches the controller.
         guard opening != .gym else { return }
         isMicrophoneMuted.toggle()
-        session?.setMicrophoneMuted(isMicrophoneMuted)
+        applyMicrophone()
         if isMicrophoneMuted { microphoneLevel.set(0) }
         if phase == .live, !isSpeaking, !responseInFlight {
             statusText = isMicrophoneMuted ? "Muted" : "Listening"
+        }
+    }
+
+    /// Stops what ForeverLM is saying, so the learner can talk: the tap that
+    /// stands in for talking over it on a speaker.
+    func interrupt() {
+        guard phase == .live, isSpeaking, let session else { return }
+        if let itemID = currentOutputItemID,
+           let index = transcript.lastIndex(where: { $0.id == itemID }) {
+            transcript[index].wasInterrupted = true
+        }
+        do {
+            try session.interruptReply()
+        } catch {
+            Self.logger.error("Interrupting failed: \(error.localizedDescription, privacy: .public)")
+        }
+    }
+
+    // MARK: - The microphone during a reply
+
+    private func applyMicrophone() {
+        session?.setMicrophoneMuted(isMicrophoneMuted || isHoldingMicrophone)
+    }
+
+    private func holdMicrophone() {
+        guard opening != .gym, platformAudio.microphoneHearsReplies else { return }
+        microphoneReleaseTask?.cancel()
+        microphoneReleaseTask = nil
+        isHoldingMicrophone = true
+        applyMicrophone()
+    }
+
+    private func releaseMicrophone(after delay: Duration) {
+        guard isHoldingMicrophone else { return }
+        microphoneReleaseTask?.cancel()
+        microphoneReleaseTask = Task { @MainActor [weak self] in
+            try? await Task.sleep(for: delay)
+            guard !Task.isCancelled, let self else { return }
+            self.microphoneReleaseTask = nil
+            self.isHoldingMicrophone = false
+            self.applyMicrophone()
         }
     }
 
@@ -550,6 +613,9 @@ final class RealtimeVoiceController: ObservableObject {
         isTutorWorking = false
         awaitingToolReply = false
         speechPending = false
+        microphoneReleaseTask?.cancel()
+        microphoneReleaseTask = nil
+        isHoldingMicrophone = false
     }
 
     static func message(for error: Error) -> String {
@@ -712,12 +778,16 @@ final class RealtimeVoiceController: ObservableObject {
         case .outputItemAdded(let itemID):
             currentOutputItemID = itemID
             speechPending = true
+            // Before its first sound. A learner already talking again is
+            // heard out: the server stops this reply for them.
+            if !isLearnerSpeaking { holdMicrophone() }
             if !transcript.contains(where: { $0.id == itemID }) {
                 transcript.append(RealtimeVoiceTurn(id: itemID, role: .tutor, text: ""))
             }
 
         case .outputAudioStarted:
             isSpeaking = true
+            holdMicrophone()
             isTutorWorking = false
             statusText = "Speaking"
             timings.mark(.replyAudible)
@@ -728,6 +798,7 @@ final class RealtimeVoiceController: ObservableObject {
         case .outputAudioStopped, .outputAudioCleared:
             isSpeaking = false
             speechPending = false
+            releaseMicrophone(after: Self.echoTail)
             if responseInFlight {
                 statusText = "Thinking"
             } else {
@@ -779,6 +850,10 @@ final class RealtimeVoiceController: ObservableObject {
             if !isSpeaking {
                 isTutorWorking = false
                 statusText = isMicrophoneMuted ? "Muted" : "Listening"
+                // A reply that never plays must not leave the microphone off.
+                if microphoneReleaseTask == nil {
+                    releaseMicrophone(after: status == "completed" ? Self.unplayedReplyWait : Self.echoTail)
+                }
             }
             if endsAfterReply {
                 scheduleEndFallback(after: isSpeaking ? 10 : 2.5)

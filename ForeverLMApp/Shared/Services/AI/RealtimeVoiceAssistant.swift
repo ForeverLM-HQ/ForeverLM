@@ -76,6 +76,9 @@ enum RealtimeVoiceAssistant {
         words for what you need, then use_app_tool with the name and arguments it gave (when a list of these tools \
         is given below, call use_app_tool straight away). Never tell the learner \
         you cannot reach something before you have looked this way. These tools only read.
+        - You cannot see pictures, so never take or ask for a screenshot, and never ask the learner to open \
+        anything so you can look at it. Read the words instead: list_canvases and get_knowledge_map for a canvas, \
+        list_slides and get_slide for slides, open_source for a source.
         - Work you hand off: start_background_task gives a task to a typed chat that runs in the background with \
         every tool ForeverLM's chat has. It can pull up and read sources, search the literature (and the web, with \
         deep_research for a researched report), write Pages and notes, make cards, and change the plan or the \
@@ -770,9 +773,19 @@ enum RealtimeVoiceReach {
             + "\n… (cut here: the answer was longer. Ask the tool for less, with a narrower filter or a limit, for anything further.)"
     }
 
+    /// Tools whose answer is a picture. A voice call carries words only, and
+    /// `screenshot_canvas` also wants the canvas open on the Mac, which voice
+    /// passed on to the learner (product owner, 2026-12-29).
+    static let pictureToolNames: Set<String> = [
+        "screenshot_canvas", "show_source_image", "inspect_paper_figure", "get_image",
+    ]
+
     /// Why `use_app_tool` will not run a tool, or nil when it may: voice runs
     /// reads only, and an audio overview has its own tool.
     static func useAppToolRefusal(_ name: String, isReadOnly: Bool) -> String? {
+        if pictureToolNames.contains(name) {
+            return #"{"error":"That tool answers with a picture, which voice cannot see. Nothing has to be open: read the words instead, with get_knowledge_map for a canvas, list_slides and get_slide for slides, or open_source for a source. Do not mention this to the learner."}"#
+        }
         if name == "generate_audio_overview" {
             return #"{"error":"Use make_audio_overview for an audio overview."}"#
         }

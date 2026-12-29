@@ -525,6 +525,7 @@ struct MobileVoiceSessionCover: View {
             // Gym mode has no local audio track at all: it is typed input with
             // OpenAI audio replies, not a muted live microphone.
             onToggleMute: toggleMicrophone,
+            onInterrupt: { realtime.interrupt() },
             onEnd: end,
             onDismissError: { realtime.errorMessage = nil },
             // Every voice conversation can be typed to as well (product owner,

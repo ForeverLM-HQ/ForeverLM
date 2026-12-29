@@ -626,6 +626,14 @@ struct RealtimeVoiceTutorTests {
         #expect(RealtimeVoiceReach.useAppToolRefusal("delete_source", isReadOnly: false) != nil)
         #expect(RealtimeVoiceReach.useAppToolRefusal("generate_audio_overview", isReadOnly: true) != nil)
         #expect(RealtimeVoiceReach.useAppToolRefusal("list_notebooks", isReadOnly: true) == nil)
+        // Voice cannot see: a picture tool is refused with what to read instead,
+        // and never asks for the canvas to be open.
+        for name in RealtimeVoiceReach.pictureToolNames {
+            #expect(RealtimeVoiceReach.useAppToolRefusal(name, isReadOnly: true)?.contains("get_knowledge_map") == true)
+        }
+        for name in ["get_knowledge_map", "list_canvases", "list_slides", "get_slide"] {
+            #expect(RealtimeVoiceReach.useAppToolRefusal(name, isReadOnly: true) == nil)
+        }
         #expect(MacVoiceRelayTools.names.allSatisfy { $0.hasPrefix("voice_") })
         #expect(!MacVoiceRelayTools.names.contains { MCPToolRegistry.shared.tools.map(\.name).contains($0) })
     }
