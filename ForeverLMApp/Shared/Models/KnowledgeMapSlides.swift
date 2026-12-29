@@ -970,11 +970,11 @@ final class KnowledgeMapMembership {
         middles.reserveCapacity(layout.placements.count)
         for (ref, spot) in layout.placements { middles[ref] = middle(ref) ?? KnowledgeMapModel.regionMiddle(of: spot) }
         self.middles = middles
-        let filled = Set(layout.placements.values.compactMap { Self.box($0.box, in: layout) })
+        let filled = Set(layout.placements.values.compactMap { KnowledgeMapMembership.box($0.box, in: layout) })
         self.filled = filled
         var loose: [String?: [(id: String, region: KnowledgeMapLayout.Region)]] = [:]
         for (id, region) in layout.regions where !filled.contains(id) {
-            loose[Self.box(ofRegion: region, in: layout), default: []].append((id, region))
+            loose[KnowledgeMapMembership.box(ofRegion: region, in: layout), default: []].append((id: id, region: region))
         }
         self.loose = loose.mapValues { $0.sorted { ($0.region.w * $0.region.h, $0.id) < ($1.region.w * $1.region.h, $1.id) } }
     }
@@ -1033,7 +1033,7 @@ final class KnowledgeMapMembership {
         var out: [(ref: String, box: String?)] = [], seen: Set<String> = [], next: String? = ref
         while let card = next, seen.insert(card).inserted {
             let box = self.box(of: card)
-            out.append((card, box))
+            out.append((ref: card, box: box))
             next = box.flatMap { layout.regions[$0]?.slide }
         }
         return out
