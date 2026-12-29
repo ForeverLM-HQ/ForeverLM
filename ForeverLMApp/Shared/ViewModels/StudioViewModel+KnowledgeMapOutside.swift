@@ -365,10 +365,18 @@ extension StudioViewModel {
     /// canvas is one slide on both. A slide `map` already holds comes as a new
     /// slide, a copy that can be changed on its own; any other card it holds
     /// stays where it is.
-    func pasteKnowledgeMapCards(_ copied: KnowledgeMapOutside.Copied, near point: KnowledgeMapArranging.Spot?, on map: KnowledgeMapModel, windowID: UUID?) async {
+    ///
+    /// `holding` is for cards carried here with the pointer: the point among
+    /// them, as they stood, that goes exactly to `point`, as a drag on one
+    /// canvas sets them down. Answers whether they are all on `map` now.
+    @discardableResult
+    func pasteKnowledgeMapCards(
+        _ copied: KnowledgeMapOutside.Copied, near point: KnowledgeMapArranging.Spot?, holding: KnowledgeMapArranging.Spot? = nil,
+        on map: KnowledgeMapModel, windowID: UUID?
+    ) async -> Bool {
         guard !isActiveLibraryReadOnly, !map.isReadOnly else {
             showToast("This canvas can only be looked at")
-            return
+            return false
         }
         let point = point ?? map.arrivalCenter()
         await refreshKnowledgeMapContent(for: map)
@@ -390,7 +398,7 @@ extension StudioViewModel {
         }
         guard again.count <= Self.pastedSlideLimit else {
             showToast("That would copy \(again.count) slides. Up to \(Self.pastedSlideLimit) can be copied on one canvas at a time.")
-            return
+            return false
         }
         if !again.isEmpty {
             do {
@@ -401,7 +409,7 @@ extension StudioViewModel {
                 dismissToast()
             } catch {
                 showToast("Nothing was pasted: \(error.localizedDescription)")
-                return
+                return false
             }
         }
         guard !names.isEmpty else {
@@ -411,14 +419,16 @@ extension StudioViewModel {
                 showToast(held.count == 1 ? "That card is already on this canvas" : "Those cards are already on this canvas")
                 map.send(.landed(refs: held), in: windowID)
             }
-            return
+            return false
         }
 
         // Pasted inside a region, it lands in it rather than beside it.
         let around = map.layout.regions.values.filter {
             $0.slide == nil && !$0.isCollapsed && point.x >= $0.x && point.x <= $0.x + $0.w && point.y >= $0.y && point.y <= $0.y + $0.h
         }.map { KnowledgeMapArranging.Rect(x: $0.x, y: $0.y, w: $0.w, h: $0.h) }
-        let origin = KnowledgeMapArranging.freeOrigin(
+        let origin = holding.map {
+            KnowledgeMapArranging.Spot(x: (point.x - $0.x + copied.frame.x).rounded(), y: (point.y - $0.y + copied.frame.y).rounded())
+        } ?? KnowledgeMapArranging.freeOrigin(
             size: (copied.frame.w, copied.frame.h), near: point,
             occupied: map.occupied(excluding: []).filter { !around.contains($0) }
         )
@@ -437,6 +447,7 @@ extension StudioViewModel {
         await refreshKnowledgeMapContent(for: map)
         map.send(.landed(refs: copied.refs.compactMap { names[$0] }), in: windowID)
         if gone > 0 { showToast(gone == 1 ? "One card is no longer in your library" : "\(gone) cards are no longer in your library") }
+        return gone == 0
     }
 
     /// Makes a slide of its own out of each slide `refs` names, with the same
