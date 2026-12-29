@@ -10,7 +10,7 @@ import SwiftUI
 ///
 /// The plane is `KnowledgeMapCanvasView`. Around it, kept quiet
 /// (docs/knowledge-map-design.md, "A quiet canvas"): three tools (select,
-/// region, arrow) and a find field that also adds above;
+/// region, arrow), the slides' search and a find field that also adds above;
 /// zoom below, and the view switches that are on; the lens banner while a
 /// chat's lens shows; and, over the plane's trailing edge, what is selected —
 /// its name or cards, Ask in Chat, Ask, and a ⋯ for the rest. Everything else is a key, the
@@ -28,6 +28,7 @@ struct KnowledgeMapPane: View {
     @State private var findQuery = ""
     @State private var findHighlight = 0
     @FocusState private var findFocused: Bool
+    @State private var showsSlides = false
     /// How tall the inspector's content is, measured: the card is that tall.
     @State private var inspectorHeight: CGFloat = 200
     @State private var noteText = ""
@@ -708,12 +709,44 @@ struct KnowledgeMapPane: View {
                 .accessibilityLabel(tool.title)
                 .accessibilityIdentifier("knowledgeMap.tool.\(tool.id)")
             }
+            if canAddSlides { slidesButton }
             detailsToggle
             if tabStripVisible { canvasMoreMenu }
         }
         .padding(4)
         .mapFloatingChrome(cornerRadius: 12)
         .anchorPreference(key: KnowledgeMapChromeAnchorKey.self, value: .bounds) { KnowledgeMapChromeAnchors(tools: $0) }
+    }
+
+    /// The learner's own library, whose sites are on this Mac, and a canvas
+    /// they may change.
+    private var canAddSlides: Bool {
+        vm.activeTeamID == nil && !vm.isActiveLibraryReadOnly && vm.sharedCanvases[map.mapID]?.canEdit != false
+    }
+
+    /// Searches every slide in the library and puts the chosen one on the
+    /// canvas (`KnowledgeMapSlidePicker`).
+    private var slidesButton: some View {
+        Button {
+            showsSlides.toggle()
+        } label: {
+            Image(systemName: "rectangle.stack")
+                .zoomedSystemFont(size: 14)
+                .frame(width: 32, height: 28)
+                .foregroundStyle(showsSlides ? Color.accentColor : Color.primary.opacity(0.8))
+        }
+        .buttonStyle(.hoverWash(cornerRadius: 8, inset: 0, opacity: 0.10))
+        .help("Search your slides")
+        .accessibilityLabel("Slides")
+        .accessibilityIdentifier("knowledgeMap.slides.button")
+        .popover(isPresented: $showsSlides, arrowEdge: .bottom) {
+            KnowledgeMapSlidePicker(map: map) { slide in
+                showsSlides = false
+                focusPlane()
+                vm.task(in: windowState) { await vm.putKnowledgeMapSlide(slide, on: map) }
+            }
+            .environment(vm)
+        }
     }
 
     /// The details of what is selected: they show only once asked for here,

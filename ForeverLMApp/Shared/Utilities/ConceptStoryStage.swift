@@ -176,6 +176,9 @@ enum ConceptStoryStage {
 
     /// The script behind a story's own page, which draws each card's picture over its words.
     static let scriptName = "foreverlm-story-page.js"
+    /// On a slide of the page (`script`) until its picture is drawn, so that it is photographed and
+    /// shown only then.
+    static let drawingMark = "data-foreverlm-drawing"
     /// Marks an `index.html` written from the story, which is written again when the story changes.
     /// A page without it is the caller's own and stays.
     static let pageMarker = "<meta name=\"generator\" content=\"ForeverLM story\">"
@@ -211,9 +214,25 @@ enum ConceptStoryStage {
         """
     }
 
+    /// Opened with `?figure=<id>`, or with `?slides=<id>,<id>` for several, the page shows those cards
+    /// as slides: one 16:9 element each, with the card's title, its picture and one Sources button in
+    /// the bottom right corner (DESIGN.md, "Slides"). That is a card on a Canvas. A slide still being
+    /// drawn carries `drawingMark`.
     static let script = #"""
     (async()=>{
-      const story=await (await fetch('story.json')).json(),quiz=new URLSearchParams(location.search).has('recall'),cards={};
+      const query=new URLSearchParams(location.search),quiz=query.has('recall'),cards={};
+      const slides=quiz?[]:(query.get('slides')||query.get('figure')||'').split(',').map(id=>document.getElementById(id)).filter(f=>f&&f.matches('main>figure'));
+      if(slides.length){
+        for(const f of slides)f.setAttribute('data-foreverlm-drawing','');
+        for(const e of document.querySelectorAll('body>h1,main>figure'))if(!slides.includes(e))e.remove();
+        const s=document.createElement('style');s.textContent=`body{padding:0}main{display:block}main>figure{position:relative;container-type:inline-size;width:100%;aspect-ratio:16/9;margin:0;padding:0;border-radius:0;background:var(--ground);overflow:hidden}
+          figure:target{outline:0}figure>p{display:none}.slide{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--ground)}.slide h2{margin:0;padding:2.6cqw 4cqw .6cqw;font-size:2.9cqw;line-height:1.15;font-weight:650;text-wrap:balance}
+          .paper{background:#fff;color:#172f3e;color-scheme:light}.slide .art{flex:1;min-height:0;padding:0 1cqw 1.4cqw}figure .art svg,figure .art img{display:block;width:100%;height:100%;object-fit:contain}
+          .sources{position:absolute;right:1.4cqw;bottom:1.2cqw;font-size:max(1.35cqw,9px)}.sources button{font:inherit;color:inherit;background:transparent;border:0;border-radius:.6cqw;padding:.5cqw .8cqw;opacity:.75;cursor:pointer}.sources button:focus-visible{outline:2px solid}
+          .sources div{position:absolute;right:0;bottom:100%;width:max-content;max-width:42cqw;padding:1cqw 1.3cqw;border-radius:1cqw;background:#fff;color:#172f3e;box-shadow:0 .4cqw 2cqw #0004}.sources a{display:block;color:inherit;padding:.4cqw 0}.sources div[hidden]{display:none}`;
+        document.head.append(s)}
+      try{
+      const story=await (await fetch('story.json')).json();
       (function walk(list){for(const c of list){cards[c.id]=c;for(const r of c.rows||[])walk(r.cards)}})(story.cards);
       for(const file of story.drawings||[])await new Promise(done=>{const s=document.createElement('script');s.src=file;s.onload=s.onerror=done;document.head.append(s)});
       const drawings=typeof DRAWINGS==='undefined'?{}:DRAWINGS;
@@ -221,10 +240,32 @@ enum ConceptStoryStage {
         const s=document.createElementNS('http://www.w3.org/2000/svg','svg'),d=drawings[c.drawing],live=typeof d==='function'?d:d?.live,v={v:d?.start??0};
         s.setAttribute('viewBox',d?.box||'0 0 400 260');s.setAttribute('role','img');s.setAttribute('aria-label',c.title);
         try{d?.init?.(v);s.innerHTML=(d?.still?.()||'')+(live?live(2.6,.05,v):'')}catch{}return s};
+      const make=(tag,name,...inside)=>{const e=document.createElement(tag);if(name)e.className=name;e.append(...inside);return e};
+      function sources(c){
+        const [,key,query]=/^([^?]+)(?:\?(.*))?$/s.exec(c.source||'')||[],from=story.sources?.[key],list=[];
+        if(from){const [k,...v]=(query||'').split('=');list.push([from.name,'https://foreverlm.com/open/source/'+encodeURIComponent(from.id)+(query?'?'+k+'='+encodeURIComponent(v.join('=')):'')])}
+        for(const l of c.links||[])if(/^https:/.test(l.url))list.push([l.title,l.url]);
+        if(!list.length)return '';
+        const open=make('button','','Sources'),box=make('div','',...list.map(([name,url])=>Object.assign(make('a','',name),{href:url,target:'_blank',rel:'noopener'})));
+        const show=on=>{box.hidden=!on;open.setAttribute('aria-expanded',on)};open.type='button';show(false);
+        open.onclick=()=>show(box.hidden);
+        addEventListener('click',e=>{if(!open.contains(e.target)&&!box.contains(e.target))show(false)});addEventListener('keydown',e=>{if(e.key==='Escape')show(false)});
+        return make('div','sources',open,box)}
+      if(slides.length){
+        document.documentElement.style.setProperty('--ground',story.ground||'#1b2a4a');
+        await Promise.all(slides.map(async f=>{const c=cards[f.id];if(!c)return;
+          const art=picture(c),[,,w,h]=(drawings[c.drawing]?.box||'0 0 400 260').split(/[\s,]+/).map(Number);
+          // A picture out of a source, and a drawing made as a slide, are on white.
+          f.replaceChildren(make('div',c.image||Math.abs(w/h-16/9)<.02?'slide paper':'slide',make('h2','',c.title),make('div','art',art),sources(c)));
+          const files=art.tagName==='IMG'?[art.src]:[...new Set([...art.querySelectorAll('image')].map(i=>i.getAttribute('href')))];
+          await Promise.all(files.map(file=>{const i=new Image;i.src=file;return i.decode().catch(()=>{})}));f.removeAttribute('data-foreverlm-drawing')}));
+        document.body.style.background=getComputedStyle(slides[0].firstElementChild).backgroundColor;
+        return}
       // A book is hundreds of drawings: each is drawn when it is scrolled to, and a quiz's at once.
       const near=new IntersectionObserver(seen=>{for(const e of seen)if(e.isIntersecting){near.unobserve(e.target);e.target.prepend(picture(cards[e.target.id]))}},{rootMargin:'600px'});
       for(const f of document.querySelectorAll('figure')){if(!cards[f.id])continue;if(!quiz)near.observe(f);else if(f.hasAttribute('data-recall'))f.prepend(picture(cards[f.id]));else f.remove()}
       if(location.hash)document.getElementById(location.hash.slice(1))?.scrollIntoView();
+      }finally{for(const f of slides)f.removeAttribute('data-foreverlm-drawing')}
     })();
     """#
 }

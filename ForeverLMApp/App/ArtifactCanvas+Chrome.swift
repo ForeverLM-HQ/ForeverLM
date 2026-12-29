@@ -359,6 +359,7 @@ extension ArtifactCanvas {
                 openNewWindow: { openWindow(id: "studio") }
             )
             KnowledgeMapAddToCanvasMenu(refs: ["doc:\(artifact.id)"])
+            KnowledgeMapPutSlideMenu(artifact: artifact)
             KnowledgeMapLayOutSiteMenu(artifact: artifact)
             Button {
                 linkedDoc.exportRefreshGeneration += 1

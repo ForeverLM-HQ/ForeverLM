@@ -1280,6 +1280,10 @@ struct KnowledgeMapFigureCard: Codable, Equatable, Sendable {
     /// changed is photographed and played again. Nil for a figure on no open
     /// canvas, which goes by its site's revision.
     var contentStamp: String? = nil
+    /// Whether it is a card of a story (`ConceptStory`), which its page draws
+    /// as a slide, and the card it stands under there.
+    var story: Bool? = nil
+    var under: String? = nil
 
     /// Names the picture the figure has now: it changes when the page does.
     var version: String { contentStamp ?? String(revision) }
@@ -1292,6 +1296,7 @@ struct KnowledgeMapFigureCard: Codable, Equatable, Sendable {
     /// foot, which holds its name.
     func isSlide(aspect: Double?) -> Bool {
         guard !isWholePage else { return false }
+        if story == true { return true }
         guard aspect != nil else { return !recalls }
         return KnowledgeMap.isSlideShape(aspect)
     }

@@ -46,6 +46,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.12 (build 412) — 2026-12-29
+
+**Highlights:**
+- **Search your slides from a canvas:** the Slides button beside a canvas's tools finds any slide in your library and puts it on the canvas.
+- **Put a concept card's slide on a canvas,** with the slides that go deeper nested under it.
+
+- **Search your slides from a canvas on the Mac.** The new **Slides** button beside a canvas's tools opens a search over every slide in your library: by title, by the words on it, or by the source it was made from, each with its picture. Click one and it goes on the canvas with the slides nested under it; one that is already there is shown to you where it stands. Nothing is put on a canvas until you choose it.
+- **Put a concept card's slide on a canvas.** An open concept card that is a story of slides has **Put Slide on Canvas** in its ⋯ menu: choose a canvas and the slide on screen is set down there, with the slides that go deeper nested under it. **Lay Out on Canvas** now sets a whole story down the same way. Nothing goes on a canvas unless you put it there.
+- **Explainers of new sources are slides:** one summary slide for each source, mostly picture, with slides under it that go deeper.
+
 ## 1.7.11 (build 411) — 2026-12-29
 
 **Highlights:**

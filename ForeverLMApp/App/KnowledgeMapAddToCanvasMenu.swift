@@ -82,6 +82,45 @@ struct KnowledgeMapLayOutSiteMenu: View {
     }
 }
 
+/// **Put Slide on Canvas ▸**, on the menu of an open story (`ConceptStory`):
+/// the same canvases, and choosing one opens it with the card on screen set
+/// down as a slide, the slides under it nested under it
+/// (`StudioViewModel.putStorySlide`). Nothing puts a slide on a canvas but
+/// this choice.
+struct KnowledgeMapPutSlideMenu: View {
+    @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+    let artifact: ArtifactRecord
+
+    var body: some View {
+        if artifact.isAnimation, vm.listsCanvases, !vm.isActiveLibraryReadOnly,
+           ConceptStoryPlace.held(for: artifact.id).card != nil,
+           vm.knowledgeMapFigureSites.contains(where: { $0.id == artifact.id }) {
+            let canvases = vm.inWindow(windowState) { vm.canvasesToAddTo }
+            Menu {
+                ForEach(canvases) { canvas in
+                    Button(canvas.name) { put(on: canvas.id) }
+                }
+                if !canvases.isEmpty { Divider() }
+                Button("New Canvas…") {
+                    KnowledgeMapCanvasNamePrompt.ask(startingWith: KnowledgeMapCanvases.cleanedName(artifact.title)) { name in
+                        put(on: vm.createCanvas(named: name).id)
+                    }
+                }
+            } label: {
+                Label("Put Slide on Canvas", systemImage: "rectangle.on.rectangle")
+            }
+        }
+    }
+
+    /// The card is the one on screen when the canvas is chosen.
+    private func put(on canvasID: String) {
+        guard let card = ConceptStoryPlace.held(for: artifact.id).card else { return }
+        let artifactID = artifact.id
+        vm.task(in: windowState) { await vm.putStorySlide(artifactID: artifactID, cardID: card, onCanvas: canvasID, in: windowState) }
+    }
+}
+
 /// The name a **New Canvas…** asks for: a name field over the window, filled
 /// with the card's title when it is one card.
 @MainActor
