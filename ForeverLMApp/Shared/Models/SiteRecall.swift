@@ -151,6 +151,12 @@ struct SiteRecallState: Equatable, Sendable {
         return SiteRecallState(entries: next)
     }
 
+    /// How many were graded on `now`'s day, and how many of those for the first time.
+    func gradedToday(at now: Date, calendar: Calendar = .current) -> (all: Int, new: Int) {
+        let today = entries.filter { !$0.key.contains("<") && calendar.isDate($0.value.lastReviewed, inSameDayAs: now) }
+        return (today.count, today.filter { $0.value.reviews == 1 }.count)
+    }
+
     /// Where it is written that a card's schedule was taken over by a slide, so it is counted once. No
     /// page has such a figure, so nothing asks it.
     static func movedKey(cardID: String, slideKey: String) -> String { slideKey + "<" + cardID }
@@ -333,9 +339,14 @@ struct SiteRecallDue: Identifiable, Equatable, Sendable {
 
     var id: String { artifactID + "#" + page + "#" + kind.rawValue }
 
-    /// The first of them only; a story deals its own (`SlideReview.deal`).
-    func first(_ count: Int) -> SiteRecallDue {
-        SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: Array(figureIDs.prefix(count)), figureCount: figureCount, kind: kind)
+    /// Of a story or slides: what waits, and how many were explained today, for the first time too
+    /// (`SlideReview.today`).
+    var waiting: [SlideReview.Waiting] = []
+    var explainedToday = 0
+    var introducedToday = 0
+
+    func with(figureIDs: [String]) -> SiteRecallDue {
+        SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: figureIDs, figureCount: figureCount, kind: kind)
     }
 }
 
@@ -365,10 +376,8 @@ extension SiteRecallFigures {
         let story = FileManager.default.contents(atPath: siteDirectory.appendingPathComponent(ConceptStory.fileName).path)
             .flatMap { try? ConceptStory.decoded($0) }.map(ConceptStoryMap.init)
         if let story {
-            let items = SlideReview.due(in: story, state: state, at: now, calendar: calendar)
-            if !items.isEmpty {
-                result.append(SiteRecallDue(artifactID: artifactID, title: title, page: SiteFilePath.entryFile, figureIDs: items.map(\.scheduleID),
-                                            figureCount: story.order.count, kind: .story))
+            if let waiting = SlideReview.waiting(in: story, artifactID: artifactID, title: title, state: state, at: now, calendar: calendar) {
+                result.append(waiting)
             }
         }
         for (page, figures) in figuresByPage(inSite: siteDirectory, canvasMarks: true) {
@@ -381,7 +390,11 @@ extension SiteRecallFigures {
             let slides = own.filter { !$0.recalls && state.entries[$0.key] != nil }
             let dueSlides = state.due(slides, at: now, calendar: calendar).map(\.id)
             if !dueSlides.isEmpty {
-                result.append(SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueSlides, figureCount: slides.count, kind: .slides))
+                var due = SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueSlides, figureCount: slides.count, kind: .slides)
+                due.waiting = dueSlides.map {
+                    SlideReview.Waiting(scheduleID: $0, due: state.entries[SiteRecallState.entryKey(page: page, figureID: $0)]?.due, sourceIDs: [])
+                }
+                result.append(due)
             }
         }
         return result

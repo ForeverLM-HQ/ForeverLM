@@ -51,8 +51,8 @@ struct MemoryPane: View {
     /// The All Cards groups folded away, by group id; this pane's only.
     @State private var collapsedGroups: Set<String> = []
     @State private var hoveredCard: String?
-    /// The pages of sites with figures due today (`SiteRecallDue`).
-    @State private var siteRecallDue: [SiteRecallDue] = []
+    /// Today's slides, and the pages of sites with figures due (`SiteRecallDue`).
+    @State private var slides = SlideReview.Today()
     /// Slides were dealt here: once none is left, and no card, the day is done.
     @State private var hasDealtSlides = false
 
@@ -73,8 +73,8 @@ struct MemoryPane: View {
             .task(id: siteRecallKey) {
                 let due = await vm.siteRecallDue()
                 guard !Task.isCancelled else { return }
-                siteRecallDue = due
-                if hasDealtSlides, hasLoaded, loadError == nil, slidesDue.isEmpty, snapshot.counts.today == 0 {
+                slides = SlideReview.today(due, minutes: MemoryReviewBudget.minutes, added: vm.sourcesAdded(for: due))
+                if hasDealtSlides, hasLoaded, loadError == nil, slides.count == 0, snapshot.counts.today == 0 {
                     hasDealtSlides = false
                     goalTracker.finishDayByCards()
                 }
@@ -110,23 +110,11 @@ struct MemoryPane: View {
     /// notebook once that notebook is gone.
     private var scope: MemoryReviewScope { vm.memoryPaneScope(in: windowState) }
 
-    /// The slides a session deals: every notebook's, so none while the pane is narrowed to one.
-    private var slidesDue: [SiteRecallDue] {
-        scope == .allNotebooks ? siteRecallDue.filter { $0.kind != .page } : []
-    }
-
-    /// As many of them as the day's minutes hold.
-    private var slidesToday: [SiteRecallDue] {
-        let due = slidesDue
-        let shares = SlideReview.shares(of: due.map(\.figureIDs.count), most: SlideReview.mostADay(minutes: MemoryReviewBudget.minutes))
-        return zip(due, shares).filter { $0.1 > 0 }.map { $0.0.first($0.1) }
-    }
-
     private func startReview(cardsToday: Int) {
         vm.inWindow(windowState) {
-            guard !slidesDue.isEmpty else { return vm.startCardReview(scope: scope) }
+            guard scope == .allNotebooks, slides.count > 0 else { return vm.startCardReview(scope: scope) }
             hasDealtSlides = true
-            vm.startSlideSitting(slidesToday, cardsFollow: cardsToday > 0, scope: scope, in: windowState)
+            vm.startSlideSitting(slides.dealt, cardsFollow: cardsToday > 0, scope: scope, in: windowState)
         }
     }
 
@@ -137,7 +125,7 @@ struct MemoryPane: View {
     }
 
     private var siteRecallKey: String {
-        "\(vm.siteRecallGeneration)#\(vm.artifacts.count)#\(MemoryReviewGoal.dayKey(for: Date()))"
+        "\(vm.siteRecallGeneration)#\(vm.artifacts.count)#\(MemoryReviewBudget.minutes)#\(MemoryReviewGoal.dayKey(for: Date()))"
     }
 
     private func load() async {
@@ -271,7 +259,7 @@ struct MemoryPane: View {
     /// one dark pill — the review's own Start Review — with Practice a quiet
     /// word beside it. The history grid sits under them.
     private var reviewSection: some View {
-        let counts = snapshot.counts.with(slides: slidesToday.reduce(0) { $0 + $1.figureIDs.count })
+        let counts = snapshot.counts.with(slides: scope == .allNotebooks ? slides.count : 0)
         let state = goalTracker.state
         return ScrollView {
             VStack(spacing: 0) {
@@ -339,7 +327,7 @@ struct MemoryPane: View {
                     }
                     .padding(.top, 20)
 
-                if !siteRecallDue.isEmpty {
+                if !slides.listed.isEmpty {
                     siteRecallList
                         .padding(.top, 32)
                 }
@@ -383,7 +371,7 @@ struct MemoryPane: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .textSelection(.disabled)
-            ForEach(siteRecallDue) { due in
+            ForEach(slides.listed) { due in
                 Button {
                     vm.openSiteRecall(due, in: windowState)
                 } label: {

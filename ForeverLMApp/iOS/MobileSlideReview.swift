@@ -61,27 +61,14 @@ enum MobileSlideReview {
     static let graded = Notification.Name("MobileSlideReview.graded")
 
     /// A story's stop in a memory session.
-    static func stop(_ due: Due) -> SlideSittingView.Stop {
-        SlideSittingView.Stop(count: due.count) {
-            guard let card = MobileSpaceStore.shared.pages.first(where: { $0.id == due.id }),
+    static func stop(_ due: SiteRecallDue) -> SlideSittingView.Stop {
+        SlideSittingView.Stop(count: due.figureIDs.count) {
+            guard let card = MobileSpaceStore.shared.pages.first(where: { $0.id == due.artifactID }),
                   let page = try? await MobileAnimationSiteStore.shared.page(forArtifactID: card.id, isAnimation: true),
-                  let site = await page.story(cardID: card.id, revision: card.bodyRevision),
-                  let state = await schedule(card.id) else { return nil }
-            let items = SlideReview.deal(SlideReview.due(in: site.map, state: state, at: Date()), state: state, most: due.count)
+                  let site = await page.story(cardID: card.id, revision: card.bodyRevision) else { return nil }
+            let items = due.figureIDs.compactMap { SlideReview.Item(scheduleID: $0, in: site.map) }
             return .story(site, items: items, host: host(cardID: card.id, title: due.title))
         }
-    }
-
-    struct Due: Identifiable, Equatable, Sendable {
-        let id: String
-        let title: String
-        let count: Int
-    }
-
-    /// As many of them as the day's minutes hold.
-    static func today(_ due: [Due], minutes: Int) -> [Due] {
-        zip(due, SlideReview.shares(of: due.map(\.count), most: SlideReview.mostADay(minutes: minutes)))
-            .filter { $0.1 > 0 }.map { Due(id: $0.0.id, title: $0.0.title, count: $0.1) }
     }
 
     /// The story Memory opened for what is due in it; its screen takes it once.
@@ -93,20 +80,29 @@ enum MobileSlideReview {
         return true
     }
 
-    /// The stories with something to explain today: of those this phone holds already, or that were
-    /// reviewed before on any device. Any other would have to be fetched to know.
-    static func due(among cards: [MobileSpacePage], at now: Date = Date()) async -> [Due] {
-        var due: [Due] = []
-        for card in cards where card.spaceKind == .animation {
-            guard !Task.isCancelled else { return due }
-            let file = MobileAnimationSiteStore.siteDirectory(artifactID: card.id).appendingPathComponent(ConceptStory.fileName)
-            guard let state = await schedule(card.id), !state.isEmpty || FileManager.default.fileExists(atPath: file.path),
-                  let page = try? await MobileAnimationSiteStore.shared.page(forArtifactID: card.id, isAnimation: true),
-                  let story = await page.story(cardID: card.id, revision: card.bodyRevision) else { continue }
-            let count = SlideReview.due(in: story.map, state: state, at: now).count
-            if count > 0 { due.append(Due(id: card.id, title: MobileSpacePageTitle.display(card), count: count)) }
+    /// How many stories never opened here are fetched to see what they ask: those about the newest sources.
+    private static let mostFetched = 6
+
+    /// Today's slides: of the stories this phone holds, those reviewed before on any device, and the
+    /// few newest others. The rest are asked once they are opened here, or on the Mac.
+    static func today(among pages: [MobileSpacePage], minutes: Int, added: [String: Date], at now: Date = Date()) async -> SlideReview.Today {
+        var waiting: [SiteRecallDue] = [], unknown: [MobileSpacePage] = []
+        func read(_ card: MobileSpacePage, _ state: SiteRecallState) async {
+            guard let page = try? await MobileAnimationSiteStore.shared.page(forArtifactID: card.id, isAnimation: true),
+                  let story = await page.story(cardID: card.id, revision: card.bodyRevision),
+                  let due = SlideReview.waiting(in: story.map, artifactID: card.id, title: MobileSpacePageTitle.display(card), state: state, at: now) else { return }
+            waiting.append(due)
         }
-        return due
+        for card in pages where card.spaceKind == .animation && !card.isTrashed && !card.isHidden {
+            guard !Task.isCancelled else { return SlideReview.Today() }
+            guard let state = await schedule(card.id) else { continue }
+            let file = MobileAnimationSiteStore.siteDirectory(artifactID: card.id).appendingPathComponent(ConceptStory.fileName)
+            if !state.isEmpty || FileManager.default.fileExists(atPath: file.path) { await read(card, state) } else { unknown.append(card) }
+        }
+        let newest = unknown.map { card in (card: card, added: card.sourceIDs.compactMap { added[$0] }.max() ?? .distantPast) }
+            .sorted { $0.added > $1.added }.prefix(mostFetched)
+        for entry in newest where !Task.isCancelled { await read(entry.card, SiteRecallState()) }
+        return SlideReview.today(waiting, minutes: minutes, added: added)
     }
 
     /// The model that answered last.

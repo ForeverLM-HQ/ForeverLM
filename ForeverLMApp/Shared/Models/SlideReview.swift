@@ -125,34 +125,70 @@ enum SlideReview {
     /// How many slides a day's minutes hold: what a source takes in a review.
     static func mostADay(minutes: Int) -> Int { max(1, minutes / MemoryReviewBudget.minutesPerSource) }
 
-    /// How many of what waits in each story a session deals: one from each in turn, so a long story
-    /// keeps no other waiting. The rest stay due.
-    static func shares(of waiting: [Int], most: Int) -> [Int] {
-        var shares = waiting.map { _ in 0 }, left = min(most, waiting.reduce(0, +))
-        while left > 0 {
-            for index in waiting.indices where left > 0 && shares[index] < waiting[index] {
-                shares[index] += 1
-                left -= 1
-            }
-        }
-        return shares
+    /// Something that waits to be explained, as Memory's lists hold it.
+    struct Waiting: Equatable, Sendable {
+        let scheduleID: String
+        /// The day it came back; nil for what was never explained.
+        let due: Date?
+        let sourceIDs: [String]
     }
 
-    /// One story's share: what was explained before, longest due first, in turn with what never was,
-    /// so neither waits behind the other.
-    static func deal(_ due: [Item], state: SiteRecallState, most: Int) -> [Item] {
-        func day(_ item: Item) -> Date? {
-            state.entries[SiteRecallState.entryKey(page: SiteFilePath.entryFile, figureID: item.scheduleID)]?.due
+    struct Today: Equatable {
+        /// What a session asks, a stop for each story; each names only what it asks, in order.
+        var dealt: [SiteRecallDue] = []
+        /// What Memory lists: everything that came back, and of what was never explained only today's.
+        var listed: [SiteRecallDue] = []
+        var count: Int { dealt.reduce(0) { $0 + $1.figureIDs.count } }
+    }
+
+    /// One day's slides out of all that waits, which may be a slide for every source of a library: as
+    /// many as the day's minutes hold, about half of them never explained, newest source first, and the
+    /// rest those longest due. The others wait unseen for their day. What was explained today counts,
+    /// so a session finished is not dealt again.
+    static func today(_ all: [SiteRecallDue], minutes: Int, added: [String: Date]) -> Today {
+        let most = mostADay(minutes: minutes)
+        let left = max(0, most - all.reduce(0) { $0 + $1.explainedToday })
+        let items = all.indices.flatMap { story in all[story].waiting.map { (story: story, item: $0) } }
+        func newest(_ item: Waiting) -> Date { item.sourceIDs.compactMap { added[$0] }.max() ?? .distantPast }
+        let known = items.filter { $0.item.due != nil }.enumerated()
+            .sorted { ($0.element.item.due ?? .distantPast, $0.offset) < ($1.element.item.due ?? .distantPast, $1.offset) }.map(\.element)
+        let new = items.filter { $0.item.due == nil }.map { (entry: $0, added: newest($0.item)) }.enumerated()
+            .sorted { $0.element.added != $1.element.added ? $0.element.added > $1.element.added : $0.offset < $1.offset }.map(\.element.entry)
+        let share = (most + 1) / 2 - all.reduce(0) { $0 + $1.introducedToday }
+        let newCount = min(new.count, left, max(0, share, left - known.count))
+        let knownCount = min(known.count, left - newCount)
+
+        // One of each in turn, then a stop for each story in the order it first comes up.
+        var order: [Int] = [], ids: [Int: [String]] = [:]
+        for index in 0..<max(newCount, knownCount) {
+            for entry in [index < newCount ? new[index] : nil, index < knownCount ? known[index] : nil].compactMap({ $0 }) {
+                if ids[entry.story] == nil { order.append(entry.story) }
+                ids[entry.story, default: []].append(entry.item.scheduleID)
+            }
         }
-        let known = due.filter { day($0) != nil }.enumerated()
-            .sorted { (day($0.element) ?? .distantPast, $0.offset) < (day($1.element) ?? .distantPast, $1.offset) }.map(\.element)
-        let new = due.filter { day($0) == nil }
-        var dealt: [Item] = []
-        for index in 0..<max(known.count, new.count) {
-            if index < known.count { dealt.append(known[index]) }
-            if index < new.count { dealt.append(new[index]) }
+        var today = Today()
+        today.dealt = order.map { all[$0].with(figureIDs: ids[$0] ?? []) }
+        today.listed = all.indices.compactMap { story in
+            guard all[story].kind != .page else { return all[story] }
+            let dealt = Set(ids[story] ?? [])
+            let shown = all[story].waiting.filter { $0.due != nil || dealt.contains($0.scheduleID) }.map(\.scheduleID)
+            return shown.isEmpty ? nil : all[story].with(figureIDs: shown)
         }
-        return Array(dealt.prefix(most))
+        return today
+    }
+
+    /// What waits in one story, for `today`; nil where nothing does and nothing was explained today.
+    static func waiting(in map: ConceptStoryMap, artifactID: String, title: String, state: SiteRecallState, at now: Date,
+                        calendar: Calendar = .current) -> SiteRecallDue? {
+        let items = due(in: map, state: state, at: now, calendar: calendar)
+        var result = SiteRecallDue(artifactID: artifactID, title: title, page: SiteFilePath.entryFile, figureIDs: items.map(\.scheduleID),
+                                   figureCount: map.order.count, kind: .story)
+        result.waiting = items.map { item in
+            Waiting(scheduleID: item.scheduleID, due: state.entries[SiteRecallState.entryKey(page: SiteFilePath.entryFile, figureID: item.scheduleID)]?.due,
+                    sourceIDs: sourceIDs(of: item.card.isEmpty ? map.order.first ?? "" : item.card, in: map))
+        }
+        (result.explainedToday, result.introducedToday) = state.gradedToday(at: now, calendar: calendar)
+        return items.isEmpty && result.explainedToday == 0 ? nil : result
     }
 
     /// How well the learner knew an item: `got` where the first explanation held, `partly` where it

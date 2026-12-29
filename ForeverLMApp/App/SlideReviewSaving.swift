@@ -104,9 +104,7 @@ extension StudioViewModel {
         )
         guard let site = await ConceptStorySite.read(cardID: card.id, address: address, directory: folder, revision: "\(card.updatedAt.timeIntervalSince1970)") else { return nil }
         let host = slideReviewHost(card: card)
-        guard let state = await host.schedule() else { return nil }
-        let items = SlideReview.deal(SlideReview.due(in: site.map, state: state, at: Date()), state: state, most: due.figureIDs.count)
-        return .story(site, items: items, host: host)
+        return .story(site, items: due.figureIDs.compactMap { SlideReview.Item(scheduleID: $0, in: site.map) }, host: host)
     }
 
     private func slideReview(_ due: SiteRecallDue) async -> KnowledgeMapSlideReview? {

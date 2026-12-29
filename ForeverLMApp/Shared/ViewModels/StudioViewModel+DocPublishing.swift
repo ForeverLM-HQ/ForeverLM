@@ -204,6 +204,13 @@ extension StudioViewModel {
         }.value
     }
 
+    /// When the sources behind never-explained slides were added: the newest are asked first.
+    func sourcesAdded(for due: [SiteRecallDue]) -> [String: Date] {
+        let wanted = Set(due.lazy.flatMap(\.waiting).filter { $0.due == nil }.flatMap(\.sourceIDs))
+        guard !wanted.isEmpty else { return [:] }
+        return Dictionary(articles.lazy.filter { wanted.contains($0.id) }.map { ($0.id, $0.dateAdded) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Opens a site at the page with its due figures named in the address,
     /// `?recall=<id>,<id>`, so the page's own recall mode hides those.
     /// A story opens at the review of what is due in it, and slides are explained over the window.

@@ -222,18 +222,32 @@ struct SlideReviewTests {
         #expect(record.exchanges.map(\.explainsSource) == [true, false, false, true])
     }
 
-    @Test("A session takes from every story in turn, and from what was explained before and what never was")
-    func deals() {
+    @Test("A day asks as many slides as its minutes hold: some new, newest source first, some come back; the rest wait unseen")
+    func today() {
         #expect(SlideReview.mostADay(minutes: 15) == 5)
-        #expect(SlideReview.shares(of: [59, 8, 1], most: 5) == [2, 2, 1])
-        #expect(SlideReview.shares(of: [1, 2], most: 5) == [1, 2])
-        #expect(SlideReview.shares(of: [], most: 5) == [])
-        func entry(_ due: Double) -> SiteRecallState.Entry {
-            SiteRecallState.Entry(intervalDays: 1, due: Date(timeIntervalSince1970: due), reviews: 1, lapses: 0, lastReviewed: Date(timeIntervalSince1970: 0), lastGrade: .got)
+        let day: (Int) -> Date = { Date(timeIntervalSince1970: Double($0) * 86_400) }
+        func story(_ id: String, _ waiting: [SlideReview.Waiting], explained: Int = 0, introduced: Int = 0) -> SiteRecallDue {
+            var due = SiteRecallDue(artifactID: id, title: id, page: "index.html", figureIDs: waiting.map(\.scheduleID), figureCount: 9, kind: .story)
+            due.waiting = waiting
+            due.explainedToday = explained
+            due.introducedToday = introduced
+            return due
         }
-        let state = SiteRecallState(entries: ["index.html#b": entry(20), "index.html#c": entry(10)])
-        let dealt = SlideReview.deal(["a", "b", "c", "d"].map { SlideReview.Item(card: $0) }, state: state, most: 3)
-        #expect(dealt.map(\.card) == ["c", "a", "b"])
+        func new(_ number: Int) -> SlideReview.Waiting { SlideReview.Waiting(scheduleID: "n", due: nil, sourceIDs: ["src\(number)"]) }
+        // A library's worth of new slides, a source each, the last added last.
+        let library = (0..<3_000).map { story("L\($0)", [new($0)]) }
+        let added = Dictionary(uniqueKeysWithValues: (0..<3_000).map { ("src\($0)", day($0)) })
+        let known = story("K", [3, 1, 2, 4].map { SlideReview.Waiting(scheduleID: "k\($0)", due: day($0), sourceIDs: []) })
+        let today = SlideReview.today(library + [known], minutes: 15, added: added)
+        #expect(today.dealt.map(\.artifactID) == ["L2999", "K", "L2998", "L2997"])
+        #expect(today.dealt[1].figureIDs == ["k1", "k2"] && today.count == 5)
+        #expect(today.listed.map(\.artifactID) == ["L2997", "L2998", "L2999", "K"] && today.listed.last?.figureIDs.count == 4)
+        // What was explained today is not dealt again; without new ones the others fill the day.
+        #expect(SlideReview.today(library + [story("D", [], explained: 5, introduced: 3)], minutes: 15, added: added).count == 0)
+        let later = SlideReview.today(library + [known, story("D", [], explained: 3, introduced: 3)], minutes: 15, added: added)
+        #expect(later.dealt.map(\.figureIDs) == [["k1", "k2"]])
+        #expect(SlideReview.today([known], minutes: 15, added: [:]).count == 4)
+        #expect(SlideReview.today([], minutes: 15, added: [:]) == SlideReview.Today())
     }
 
     @Test("Memory counts slides with the cards, and says which they are")

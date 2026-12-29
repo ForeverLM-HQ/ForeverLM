@@ -50,7 +50,7 @@ struct MobileMemoryScreen: View {
     /// it is held to its own words.
     @State private var records: [String: MobileCardRecord] = [:]
     /// The stories with cards to explain today (`MobileSlideReview`).
-    @State private var toExplain: [MobileSlideReview.Due] = []
+    @State private var slides = SlideReview.Today()
     @State private var isExplaining = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var reviewChats = MobileMemoryHistoryDays.Days.none
@@ -73,17 +73,18 @@ struct MobileMemoryScreen: View {
             .task(id: loadKey) { await load() }
             // Every time the screen comes back: a review just finished changes what is due.
             .onAppear {
-                Task { toExplain = await MobileSlideReview.due(among: MobileSpaceStore.shared.pages) }
+                Task { await readSlides() }
             }
             .onReceive(NotificationCenter.default.publisher(for: MobileSlideReview.graded)) { _ in
                 guard !isExplaining else { return }
-                Task { toExplain = await MobileSlideReview.due(among: MobileSpaceStore.shared.pages) }
+                Task { await readSlides() }
             }
+            .onChange(of: goal.snapshot.today.goalSeconds) { _, _ in Task { await readSlides() } }
             .fullScreenCover(isPresented: $isExplaining) {
-                Task { toExplain = await MobileSlideReview.due(among: MobileSpaceStore.shared.pages) }
+                Task { await readSlides() }
             } content: {
                 SlideSittingView(
-                    stops: slidesToday.map(MobileSlideReview.stop), cardsFollow: counts.today > 0, onActivity: { goal.noteActivity() }
+                    stops: slides.dealt.map(MobileSlideReview.stop), cardsFollow: counts.today > 0, onActivity: { goal.noteActivity() }
                 ) { toCards in
                     isExplaining = false
                     if toCards { open(.cardReview) }
@@ -213,10 +214,13 @@ struct MobileMemoryScreen: View {
     }
 
     /// Today's slides and cards.
-    private var today: MemoryCardDayCounts { counts.with(slides: slidesToday.reduce(0) { $0 + $1.count }) }
+    private var today: MemoryCardDayCounts { counts.with(slides: slides.count) }
 
-    private var slidesToday: [MobileSlideReview.Due] {
-        MobileSlideReview.today(toExplain, minutes: Int(goal.snapshot.today.goalSeconds / 60))
+    private func readSlides() async {
+        slides = await MobileSlideReview.today(
+            among: MobileSpaceStore.shared.pages, minutes: Int(goal.snapshot.today.goalSeconds / 60),
+            added: vm.sourcesByID.mapValues(\.dateAdded)
+        )
     }
 
     private var sectionPicker: some View {
@@ -269,7 +273,7 @@ struct MobileMemoryScreen: View {
                     actions(state: state)
                 }
                 .frame(maxWidth: .infinity)
-                if !toExplain.isEmpty { explainList }
+                if !slides.listed.isEmpty { explainList }
                 // Drawn once every device's minutes are read: a grid of the
                 // chats alone would be lighter than the learner's days were.
                 if goal.hasLoaded {
@@ -303,15 +307,15 @@ struct MobileMemoryScreen: View {
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .accessibilityAddTraits(.isHeader)
-            ForEach(toExplain) { due in
+            ForEach(slides.listed) { due in
                 Button {
-                    MobileSlideReview.asked = due.id
-                    open(.page(due.id))
+                    MobileSlideReview.asked = due.artifactID
+                    open(.page(due.artifactID))
                 } label: {
                     HStack(spacing: MobileDesign.Spacing.medium) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(due.title).multilineTextAlignment(.leading)
-                            Text("\(due.count) to explain").font(.footnote).foregroundStyle(.secondary)
+                            Text("\(due.figureIDs.count) to explain").font(.footnote).foregroundStyle(.secondary)
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right")
@@ -396,7 +400,7 @@ struct MobileMemoryScreen: View {
             VStack(spacing: MobileDesign.Spacing.xSmall) {
                 if let primary {
                     Button {
-                        if toExplain.isEmpty { open(.cardReview) } else { isExplaining = true }
+                        if slides.count == 0 { open(.cardReview) } else { isExplaining = true }
                     } label: {
                         Text(primary)
                             .frame(minWidth: Self.primaryMinWidth)
