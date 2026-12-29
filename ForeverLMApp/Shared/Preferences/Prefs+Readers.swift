@@ -49,6 +49,8 @@ extension Prefs {
         /// Videos looked at for slides that turned out to have none, such as an
         /// interview, newest last (`StudioViewModel.captureSlidesAutomatically(for:)`).
         static let videosWithoutSlides = DeviceKey<[String]?>("reader.videosWithoutSlides", reason: "cache: which videos this Mac already looked at for slides")
+        /// Videos whose slides could not be read, once for each failed try, newest last.
+        static let slideCaptureFailures = DeviceKey<[String]?>("reader.slideCaptureFailures", reason: "cache: which videos YouTube did not let this Mac read")
         static let retiredEnrichedChapterTitles = DeviceKey<Any?>.unread("enrichedChapterTitles", reason: "cache keyed by local PDF path")
         /// Synced until 2026-09-28: the Quiz me switch on a video's transcript
         /// bar. The checkpoint quiz it turned on is gone (a course quiz is taken
@@ -74,6 +76,7 @@ extension Prefs {
             browserSession.erased,
             recentSourceIDs.erased,
             videosWithoutSlides.erased,
+            slideCaptureFailures.erased,
             retiredEnrichedChapterTitles.erased,
             retiredVideoQuizCheckpoints.erased,
             browserLinkedPageProfiles.erased,

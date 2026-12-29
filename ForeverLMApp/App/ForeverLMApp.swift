@@ -752,8 +752,15 @@ struct ForeverLMApp: App {
                             await studioViewModel.runDeferredPaperFigureImageSweep()
                             await studioViewModel.runCanonicalContentCleanup()
                             studioViewModel.kickSourceEmbeddingIndexing()
+                            await studioViewModel.captureSlidesOfStoredTalks()
                         }
                     }
+                }
+                .task(id: studioViewModel.hasCompletedInitialQueueLoad, priority: .utility) {
+                    // Launch's own work and the first sync go first.
+                    guard studioViewModel.hasCompletedInitialQueueLoad, !UITestConfiguration.isUITesting,
+                          (try? await Task.sleep(for: .seconds(60))) != nil else { return }
+                    await studioViewModel.captureSlidesOfStoredTalks()
                 }
                 .task {
                     // MCP follows its own enable toggle, and stops while the app is

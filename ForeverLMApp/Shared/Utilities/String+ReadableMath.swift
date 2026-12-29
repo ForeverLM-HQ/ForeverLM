@@ -805,3 +805,18 @@ enum InlineMarkup {
         return ReadableMath.render(formula)
     }
 }
+
+/// The block of slides stored after a video's transcript (`SlideFrameExtraction`):
+/// numbers, times and the paths of pictures on the Mac that took them. The Mac
+/// shows it as pictures. Where a text is only read, on the iPhone, aloud or in a
+/// shared file, it is left out.
+enum StoredSlideFrames {
+    static let header = "## Extracted video slide frames"
+
+    /// `text` up to its slides, or as it is when it has none.
+    static func removed(from text: String) -> String {
+        guard let start = text.range(of: header)?.lowerBound,
+              start == text.startIndex || text[text.index(before: start)].isNewline else { return text }
+        return text[..<start].trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}

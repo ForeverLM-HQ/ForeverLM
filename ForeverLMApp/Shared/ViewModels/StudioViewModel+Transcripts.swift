@@ -188,9 +188,8 @@ extension StudioViewModel {
             }
             queueSourceEmbeddingRefreshIfReady(articleId)
             // A talk's slides follow its transcript, one video at a time in the
-            // background. A video nobody is reading (hidden, or a Liked video whose
-            // formatting the learner has not agreed to) waits until it is opened.
-            if allowsFormatting {
+            // background, at no cost. A hidden video waits until it is opened.
+            if let article = articles.first(where: { $0.id == articleId }), userInitiated || !isSourceHidden(article) {
                 // In flight until this returns, so its end starts the capture.
                 captureSlidesAutomatically(for: articleId)
             }

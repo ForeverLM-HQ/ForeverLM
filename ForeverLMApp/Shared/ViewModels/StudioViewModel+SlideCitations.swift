@@ -52,6 +52,75 @@ extension StudioViewModel {
         captureSlidesAutomatically(for: sourceID, opened: opened)
     }
 
+    /// How often a video that could not be read is tried by the library sweep.
+    /// Opening it always tries again.
+    private static let triesPerStoredTalk = 3
+
+    /// Goes through the YouTube videos already in the library, newest first, and
+    /// takes the slides of the talks among them (product owner, 2026-12-29:
+    /// "automatically extract slide decks from youtube talks that have slides",
+    /// "it just needs to be magically done"). One video at a time, with a pause
+    /// after each. A finished video is not read again, so a quit loses at most the
+    /// one in hand. It waits while the Mac is on battery, on a metered network or
+    /// short of room. Runs after launch and when the app comes forward, for talks
+    /// that arrived from another device.
+    func captureSlidesOfStoredTalks() async {
+        let capture = automaticSlideCapture
+        guard hasCompletedInitialQueueLoad, !capture.isSweeping, Date() >= capture.nextSweep else { return }
+        capture.isSweeping = true
+        defer { capture.isSweeping = false }
+        capture.nextSweep = Date().addingTimeInterval(3_600)
+
+        var tries = Preferences.value(Prefs.Readers.slideCaptureFailures) ?? []
+        let triesByID = Dictionary(grouping: tries, by: { $0 }).mapValues(\.count)
+        let known = Set(Self.videosWithoutSlides)
+        let videos = articles.filter {
+            $0.teamID == nil && $0.state == .ready && YouTubeTranscriptService.isYouTubeURL($0.url)
+                && !known.contains($0.id) && triesByID[$0.id, default: 0] < Self.triesPerStoredTalk && !isSourceHidden($0)
+        }.map(\.id)
+        guard !videos.isEmpty else { return }
+        let left: [String]
+        do {
+            left = try await storage.sourceIDs(videos, withTextLacking: SlideFrameExtraction.slideSectionHeader)
+        } catch {
+            slideCitationLogger.error("Videos without slides could not be listed: \(error.localizedDescription, privacy: .public)")
+            return
+        }
+        guard !left.isEmpty else { return }
+        slideCitationLogger.notice("Looking for slides in \(left.count) stored video(s)")
+
+        var failuresInARow = 0
+        for id in left {
+            while await !capture.mayReadStoredTalks() {
+                slideCitationLogger.info("Stored videos wait for power, an unmetered network, or room on the disk")
+                guard (try? await Task.sleep(for: AutomaticSlideCapture.waitForRoom)) != nil else { return }
+            }
+            guard !Task.isCancelled else { return }
+            capture.outcomes[id] = nil
+            captureSlidesAutomatically(for: id)
+            await capture.finish()
+            guard let outcome = capture.outcomes.removeValue(forKey: id) else { continue }
+            switch outcome {
+            case .done:
+                failuresInARow = 0
+            case .offline:
+                break
+            case .failed:
+                tries.append(id)
+                Preferences.set(Array(tries.suffix(Self.rememberedVideosWithoutSlides)), for: Prefs.Readers.slideCaptureFailures)
+                failuresInARow += 1
+                // YouTube is turning this Mac away, or changed something.
+                if failuresInARow == 3 {
+                    capture.nextSweep = Date().addingTimeInterval(6 * 3_600)
+                    slideCitationLogger.notice("Stored videos wait: three in a row could not be read")
+                    return
+                }
+            }
+            try? await Task.sleep(for: capture.pause)
+        }
+        slideCitationLogger.notice("Looked through the stored videos for slides")
+    }
+
     static var videosWithoutSlides: [String] {
         Preferences.value(Prefs.Readers.videosWithoutSlides) ?? []
     }
@@ -70,13 +139,16 @@ extension StudioViewModel {
         do {
             let frames = try await automaticSlideCapture.readSlides(article)
             await saveSlides(SlideFrameExtraction.formatSlideMarkdown(frames), for: sourceID, over: content)
+            automaticSlideCapture.outcomes[sourceID] = .done
             slideCitationLogger.info("Took \(frames.count) slide(s) of \(sourceID, privacy: .public)")
         } catch SlideExtractionError.videoShowsNoSlides {
+            automaticSlideCapture.outcomes[sourceID] = .done
             slideCitationLogger.info("\(sourceID, privacy: .public) shows no slides")
             let known = Self.videosWithoutSlides.filter { $0 != sourceID } + [sourceID]
             Preferences.set(Array(known.suffix(Self.rememberedVideosWithoutSlides)), for: Prefs.Readers.videosWithoutSlides)
         } catch {
             // Nobody asked, so nobody is told; opening the video tries again.
+            automaticSlideCapture.outcomes[sourceID] = error is URLError ? .offline : .failed
             slideCitationLogger.info("Slides of \(sourceID, privacy: .public) not taken: \(error.localizedDescription, privacy: .public)")
         }
     }
@@ -91,10 +163,17 @@ extension StudioViewModel {
         guard !SlideFrameExtraction.containsSlideSection(current) else { return current }
         let merged = current + "\n\n" + slideBlock
         guard let index = articles.firstIndex(where: { $0.id == sourceID }) else { return merged }
-        articles[index].content = merged
-        articles[index].wordCount = merged.split(separator: " ").count
+        var saved = articles[index]
+        saved.content = merged
+        saved.wordCount = merged.split(separator: " ").count
+        // A video nobody has open keeps its text on disk only.
+        if articles[index].content != nil {
+            articles[index] = saved
+        } else {
+            articles[index].wordCount = saved.wordCount
+        }
         do {
-            try await storage.saveSource(articles[index])
+            try await storage.saveSourceKeepingDerivedData(saved)
         } catch {
             logger.error("saveSource failed: \(error.localizedDescription, privacy: .public)")
         }

@@ -187,7 +187,7 @@ enum MacArticleSpeechText {
     /// Narration is lossless. Meaning-sensitive condensation belongs in a
     /// configurable AI preparation task, not hand-written text rules.
     static func narrationText(from raw: String) -> String {
-        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        StoredSlideFrames.removed(from: raw).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     /// Papers keep substantive figure captions in their canonical content for

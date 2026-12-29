@@ -140,7 +140,7 @@ final class MobileReviewSpeechService: NSObject, ObservableObject, AVSpeechSynth
     /// Narration is lossless. Meaning-sensitive condensation belongs in a
     /// configurable AI preparation task, not hand-written text rules.
     nonisolated static func narrationText(from raw: String) -> String {
-        raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        StoredSlideFrames.removed(from: raw).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     private nonisolated static func speechChunks(from text: String, maxLength: Int = 3_500) -> [String] {

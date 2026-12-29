@@ -1183,6 +1183,9 @@ Transcript** and **Theater View**. A podcast's are under **⋯ › Speakers**:
 A talk on YouTube comes with its slides. Once a video's transcript is in, or
 when you open the video, ForeverLM looks at a few of its frames on your Mac and,
 if they are slides, keeps every slide; an interview or a film is left alone.
+The videos already in your library are gone through the same way in the
+background, newest first, while the Mac is plugged in, on an unmetered network
+and has room on its disk; hidden videos wait until you open them.
 Click **52 slides** above the transcript, or choose **⋯ › Video › Browse
 Slides**, to page through them: one slide large, what was said over it below,
 and all of them in a strip at the bottom. The arrow keys and Space go from slide

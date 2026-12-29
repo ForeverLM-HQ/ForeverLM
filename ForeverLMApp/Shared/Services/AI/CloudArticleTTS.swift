@@ -1694,6 +1694,16 @@ actor NetworkPathAvailability {
     private let queue = DispatchQueue(label: "com.foreverlm.speech.network-path")
     private var isStarted = false
     private var hasNoPath = false
+    /// On a phone's hotspot, or a network set to Low Data Mode.
+    private var isMetered = false
+
+    /// Whether large downloads nobody is waiting for may run now.
+    func allowsBackgroundDownloads() async -> Bool {
+        if startIfNeeded() {
+            try? await Task.sleep(nanoseconds: Self.settleInterval)
+        }
+        return !hasNoPath && !isMetered
+    }
 
     /// Whether a network path exists, waiting up to `timeout` for one to appear
     /// when it does not. The answer is as of the moment it stops waiting, so a
@@ -1724,15 +1734,17 @@ actor NetworkPathAvailability {
         monitor.pathUpdateHandler = { [weak self] path in
             // Only the verdict crosses the boundary, never the path itself.
             let hasNoPath = path.status == .unsatisfied
-            Task { await self?.update(hasNoPath: hasNoPath) }
+            let isMetered = path.isExpensive || path.isConstrained
+            Task { await self?.update(hasNoPath: hasNoPath, isMetered: isMetered) }
         }
         monitor.start(queue: queue)
         hasNoPath = monitor.currentPath.status == .unsatisfied
         return true
     }
 
-    private func update(hasNoPath: Bool) {
+    private func update(hasNoPath: Bool, isMetered: Bool) {
         self.hasNoPath = hasNoPath
+        self.isMetered = isMetered
     }
 }
 

@@ -141,6 +141,22 @@ extension StorageService {
         NotificationCenter.default.post(name: .derivedSourceWorkNeeded, object: nil)
     }
 
+    /// Persist a video whose text gained its slides at the end. The transcript is
+    /// the same, so its review guide, ideas and reading levels follow the text to
+    /// its new hash; left behind, each would be written, and paid for, again.
+    func saveSourceKeepingDerivedData(_ article: StudioArticle) throws {
+        try ensureStoreExists()
+        let store = try knowledgeStore()
+        let before = try store.loadSourceContent(article.id)
+        try saveSource(article)
+        guard let before, let after = try store.loadSourceContent(article.id), before != after else { return }
+        try store.moveDerivedData(
+            of: article.id,
+            from: PaperContentPreparationService.sha256(before),
+            to: PaperContentPreparationService.sha256(after)
+        )
+    }
+
     /// Persist a source whose text was just replaced at its root, clearing the
     /// old text and everything derived from it in the same transaction
     /// (`KnowledgeStore.saveSourceReplacingDerivedData`).
