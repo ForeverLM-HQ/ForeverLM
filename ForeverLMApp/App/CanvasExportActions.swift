@@ -150,7 +150,7 @@ enum CanvasSlidePictures {
                 if let origin = model.artworkOrigins[ref], let image = await SourceArtwork.thumbnail(for: origin, maxPixelSize: 2400) {
                     dataURL = SourceArtwork.jpegDataURL(from: image, quality: 0.9)
                 }
-            case .figure, .slide:
+            case .figure:
                 dataURL = photographed[ref].flatMap { SourceArtwork.jpegDataURL(from: $0, quality: 0.9) }
             case .clip:
                 if let clip = model.clips[item.id], !ReaderClip.isPassage(clip) { dataURL = await model.clipPicture?(clip) }

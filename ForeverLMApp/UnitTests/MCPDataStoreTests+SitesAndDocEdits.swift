@@ -358,69 +358,6 @@ extension MCPDataStoreTests {
 
     }
 
-    @Test("Saving slides asks for a canvas only when one of them goes on it")
-    func slidesOffCanvas() {
-        func off(_ tool: String, _ arguments: [String: Any]) -> Bool { MCPToolRegistry.savesSlidesOffCanvas(tool, arguments) }
-        #expect(off("save_slides", ["slides": [["title": "A"]]]))
-        #expect(!off("save_slides", ["slides": [["title": "A"]], "on_canvas": true]))
-        #expect(!off("save_slides", ["slides": [["title": "A"], ["title": "B", "under": "a"]]]))
-        #expect(!off("move_site_slides", [:]))
-    }
-
-    @Test("A slide is saved, listed, read, changed and deleted as an item of its own, never as a site")
-    func mcpSlides() async throws {
-        let (store, tmpPath) = try TestStores.mcp()
-        defer { cleanup(tmpPath) }
-        let saved = try parseJSON(try await store.saveSlides(
-            [
-                ["title": "How a cell reads age", "html": "<h1 id=\"head\">How a cell reads age</h1><img src=\"one.png\">", "files": [["path": "one.png", "content": "1"]]],
-                ["title": "The clock", "html": "<html><head><link rel=\"stylesheet\" href=\"deck.css\"></head><body><figure id=\"clock\" data-canvas=\"The clock\"></figure></body></html>"],
-            ],
-            sharedFiles: [["path": "deck.css", "content": "h1{color:teal}"]], onCanvas: false
-        ))
-        let rows = try #require(saved["slides"] as? [[String: Any]])
-        #expect(rows.map { $0["title"] as? String } == ["How a cell reads age", "The clock"])
-        let id = try #require(rows.first?["slide_id"] as? String)
-        #expect(rows.first?["item_id"] as? String == "slide:\(id)")
-
-        // Its own kind, and in no list of pages or sites.
-        #expect(try await store.notebookFileStorage.loadArtifacts(notebookID: nil).isEmpty)
-        #expect(try await store.notebookFileStorage.loadSlides().count == 2)
-        let listed = try parseJSON(try await store.listSlides(query: "CELL age", sourceID: nil, limit: nil, offset: nil))
-        #expect(listed["total"] as? Int == 1)
-
-        // A change keeps what is not passed; the card's own name reaches it too.
-        _ = try await store.saveSlides([["slide": "slide:\(id)", "title": "How cells read age"]], sharedFiles: nil, onCanvas: false)
-        _ = try await store.executeSlideTool(name: "edit_slide", arguments: ["slide": id, "edits": [["element_id": "head", "replace": "<h1 id=\"head\">How cells read age</h1>"]]])
-        let read = try parseJSON(try await store.getSlide(id, path: nil))
-        #expect(read["title"] as? String == "How cells read age")
-        #expect((read["html"] as? String)?.contains("<h1 id=\"head\">How cells read age</h1>") == true)
-        #expect(Set(read["file_paths"] as? [String] ?? []) == ["deck.css", "index.html", "one.png"])
-        _ = try await store.restoreSiteVersion(site: id, versionID: nil)
-        #expect((try parseJSON(try await store.getSlide(id, path: nil))["html"] as? String)?.contains("How a cell reads age</h1>") == true)
-
-        // Refused, with nothing saved: two slides on one page, no title, a
-        // second slide through an edit, and the tools of other kinds.
-        func refused(_ expected: String, _ call: () async throws -> Void) async {
-            do {
-                try await call()
-                Issue.record("went through: \(expected)")
-            } catch {
-                #expect(error.localizedDescription.contains(expected), "\(error.localizedDescription)")
-            }
-        }
-        let two = "<figure id=\"a\" data-canvas=\"A\"></figure><figure id=\"b\" data-canvas=\"B\"></figure>"
-        await refused("marks 2") { _ = try await store.saveSlides([["title": "Two", "html": two]], sharedFiles: nil, onCanvas: false) }
-        await refused("title is required") { _ = try await store.saveSlides([["html": "<p>x</p>"]], sharedFiles: nil, onCanvas: false) }
-        await refused("marks 2") { _ = try await store.editSiteFile(site: id, path: nil, edits: [["element_id": "head", "replace": "<h1 id=\"head\" data-canvas=\"Second\"></h1>"]]) }
-        await refused("is a slide") { _ = try await store.deleteAnimation(animation: id) }
-        #expect(try await store.notebookFileStorage.loadSlides().count == 2)
-
-        _ = try await store.deleteSlide(id)
-        #expect(try await store.notebookFileStorage.loadSlides().map(\.title) == ["The clock"])
-        await refused("No slide of yours") { _ = try await store.getSlide(id, path: nil) }
-    }
-
     @Test("edit_site_file replaces one part of a concept card's file, keeps what it replaced as a version, and restore_site_version undoes it")
     func mcpEditSiteFileAndRestore() async throws {
         let (store, tmpPath) = try TestStores.mcp()
@@ -1619,7 +1556,7 @@ struct SlideCheckTests {
     @Test("Every tool that makes or changes a slide states the rule")
     func toolTexts() throws {
         let tools = Dictionary(MCPToolRegistry().tools.map { ($0.name, $0.description) }, uniquingKeysWith: { first, _ in first })
-        for name in ["save_slides", "edit_slide", "edit_site_file", "replace_site_text", "save_animation", "edit_card_story"] {
+        for name in ["save_site", "edit_site_file", "replace_site_text", "save_animation", "edit_card_story"] {
             #expect(try #require(tools[name]).contains(Prompts.oneSlideRule), "\(name)")
         }
         #expect(Prompts.mcpServerInstructions.contains(Prompts.oneSlideRule))

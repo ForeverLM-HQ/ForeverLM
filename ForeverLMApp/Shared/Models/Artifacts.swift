@@ -49,14 +49,6 @@ enum ArtifactKind: String, CaseIterable, Sendable {
     /// without the kind is still one (`ArtifactRecord.isMnemonicReading`).
     case mnemonicReading = "mnemonic_reading"
 
-    /// One slide (Slide.swift): a 16:9 picture that stays HTML, so it can be
-    /// clicked, with the files it is drawn from. Its own item, never a Site: a
-    /// listing leaves it out (`ArtifactListing.listed`), and it is found on the
-    /// canvases that hold it and in their Slides search. Its files are kept and
-    /// served as a site's are, so a build that does not know the kind lists the
-    /// record by its link, under Sites, and loses nothing.
-    case slide
-
     /// The row's and the caption's word for one of these.
     var label: String {
         switch self {
@@ -64,7 +56,6 @@ enum ArtifactKind: String, CaseIterable, Sendable {
         case .audioOverview: return AudioOverviewScript.kindLabel
         case .flashcards: return "Cards to check"
         case .mnemonicReading: return MnemonicReading.kindLabel
-        case .slide: return Slide.kindName
         }
     }
 
@@ -75,7 +66,6 @@ enum ArtifactKind: String, CaseIterable, Sendable {
         case .audioOverview: return "waveform"
         case .flashcards: return MemoryReviewSession.sidebarIcon
         case .mnemonicReading: return Self.mnemonicReadingSymbolName
-        case .slide: return Slide.symbolName
         }
     }
 
@@ -592,15 +582,13 @@ enum StudioEntityLink: Equatable, Hashable, Sendable {
     /// One of the learner's Ideas, `foreverlm://idea/<id>`: a Doc can link
     /// one, and the Idea lists the Docs that do (docs/notes-graph-design.md).
     case idea(String)
-    /// A canvas, at one of its cards when `card` names one (`CanvasCardLink`).
-    case canvas(String, card: String?)
 
     static let productScheme = "foreverlm"
     static let editorHost = "foreverlm.invalid"
 
     var id: String {
         switch self {
-        case .doc(let id), .notebook(let id), .chat(let id), .quiz(let id), .idea(let id), .canvas(let id, _): return id
+        case .doc(let id), .notebook(let id), .chat(let id), .quiz(let id), .idea(let id): return id
         }
     }
 
@@ -612,15 +600,12 @@ enum StudioEntityLink: Equatable, Hashable, Sendable {
         case .chat: return "chat"
         case .quiz: return "quiz"
         case .idea: return "idea"
-        case .canvas: return "canvas"
         }
     }
 
     /// The stored Markdown target.
     var markdownDestination: String {
-        var address = "\(Self.productScheme)://\(kind)/\(Self.encode(id))"
-        if case .canvas(_, let card?) = self { address += "#" + CanvasCardLink.encode(card) }
-        return address
+        "\(Self.productScheme)://\(kind)/\(Self.encode(id))"
     }
 
     /// The link as a person writes it: the title as the text, escaped so a
@@ -664,7 +649,6 @@ enum StudioEntityLink: Equatable, Hashable, Sendable {
         case "chat": return .chat(id)
         case "quiz": return .quiz(id)
         case "idea": return .idea(id)
-        case "canvas": return .canvas(id, card: CanvasCardLink.card(in: url))
         default: return nil
         }
     }
@@ -686,34 +670,6 @@ enum StudioEntityLink: Equatable, Hashable, Sendable {
     /// the thing it links to.
     static func encode(_ id: String) -> String {
         id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
-    }
-}
-
-/// The link that opens a canvas at one of its cards (product owner,
-/// 2026-12-29: "make sure it's possible to link directly to a card ON the
-/// canvas"): `https://foreverlm.com/open/canvas/<canvas id>#<item id>`, with the
-/// card named as every Canvas tool names it (`KnowledgeMap.ItemRef`). A slide's
-/// own link opens its page, away from the slides around it; this one opens the
-/// canvas and flies to the card.
-///
-/// What follows the `#` stays in the browser, so the website never learns which
-/// card was opened. A `#` inside a figure's id is written `%23`; one left as it
-/// is reads the same, for an assistant that puts the link together itself.
-enum CanvasCardLink {
-    static func address(canvasID: String, card: String? = nil) -> String {
-        StudioEntityLink.webAddress(kind: "canvas", id: canvasID) + (card.map { "#" + encode($0) } ?? "")
-    }
-
-    /// The card a canvas link names; nil when it names none, or something that
-    /// is no card's id.
-    static func card(in url: URL) -> String? {
-        guard let raw = URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment, raw.count <= 1_000 else { return nil }
-        return KnowledgeMap.ItemRef(raw)?.description
-    }
-
-    /// Brackets and quotes are encoded too: they would end a Markdown link early.
-    static func encode(_ card: String) -> String {
-        card.addingPercentEncoding(withAllowedCharacters: .urlFragmentAllowed.subtracting(CharacterSet(charactersIn: "()'#%"))) ?? card
     }
 }
 

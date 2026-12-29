@@ -161,8 +161,7 @@ extension StudioViewModel {
             reusesSiteTab: true
         )
         // The Space's recents list it the way they list a page opened there.
-        // A slide is no page of the Space.
-        if record.kind != .slide { SpaceRecents.shared.note(.artifact, id: record.id) }
+        SpaceRecents.shared.note(.artifact, id: record.id)
         return true
     }
 
@@ -232,7 +231,7 @@ extension StudioViewModel {
     /// are clicking").
     func revealArtifact(_ artifactID: String, in destinationWindowState: StudioWindowState? = nil, beside companion: StudioCenterTab? = nil, pane: UUID? = nil) {
         let destination = destinationWindowState ?? activeWindowState
-        if let record = pageRecord(id: artifactID), openSiteInBrowser(record, in: destination) {
+        if let record = artifacts.first(where: { $0.id == artifactID }), openSiteInBrowser(record, in: destination) {
             return
         }
         if let record = artifacts.first(where: { $0.id == artifactID }), showsInConceptViewer(record) {

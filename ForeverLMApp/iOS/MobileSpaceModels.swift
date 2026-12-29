@@ -337,10 +337,9 @@ enum MobileSpaceListing {
     static let titleCharacterLimit = 500
 
     /// The stored kinds that are never a Space item: a notebook's Notes Doc, its files, an
-    /// audio overview, a source's draft deck and a slide (`ArtifactKind.slide`), which is on the Mac's
-    /// canvases. Every other kind is listed, one the phone has no word for as a page, as the
+    /// audio overview and a source's draft deck. Every other kind is listed, one the phone has no word for as a page, as the
     /// Mac reads an unknown kind as a kindless Doc.
-    static let unlistedKinds: Set<String> = ["notes", "file", "audioOverview", "audio_overview", "flashcards", "slide"]
+    static let unlistedKinds: Set<String> = ["notes", "file", "audioOverview", "audio_overview", "flashcards"]
 
     /// Whether a record of `kind` under `id` is a Space item at all: not a member's draft of a team page
     /// (`draft:`, and `draft_`), a Notes Doc, a notebook file, a picture, a card deck or the

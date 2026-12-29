@@ -215,7 +215,6 @@ extension StudioViewModel {
             case .canvas, .chat, .picture: return nil
             // A site's figure names its site.
             case .figure: return ref.figureParts.flatMap { parts in artifacts.first { $0.id == parts.artifactID }?.title }
-            case .slide: return slide(id: ref.id)?.title
             }
         }
         guard !titles.isEmpty else { return nil }

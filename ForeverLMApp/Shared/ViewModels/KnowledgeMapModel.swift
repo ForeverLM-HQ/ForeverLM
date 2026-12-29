@@ -964,7 +964,7 @@ final class KnowledgeMapModel {
     /// or its page face, else the one size.
     func kindCardHeight(of ref: String, width: Double) -> Double {
         // Another member's card is as tall as they wrote it; a figure's shape came with it.
-        if foreignRefs.contains(ref), figureCards[ref] == nil, let node = nodesByRef[ref] {
+        if foreignRefs.contains(ref), !ref.hasPrefix("figure:"), let node = nodesByRef[ref] {
             if layout.placements[ref]?.page != nil, node.pages ?? 0 > 0 { return KnowledgeMap.pageFaceHeight(aspect: node.aspect, width: width) }
             return node.h ?? KnowledgeMap.cardHeight
         }
@@ -974,7 +974,7 @@ final class KnowledgeMapModel {
         if ref.hasPrefix("picture:") {
             return KnowledgeMap.pictureHeight(aspect: pictureAspects[ref].flatMap { $0 > 0 ? $0 : nil })
         }
-        if ref.hasPrefix("figure:") || ref.hasPrefix("slide:") {
+        if ref.hasPrefix("figure:") {
             let aspect = figureAspects[ref].flatMap { $0 > 0 ? $0 : nil }
             let isSlide = isSlideCard(ref)
             return KnowledgeMap.figureHeight(aspect: aspect, isSlide: isSlide) * (isSlide ? width / KnowledgeMap.cardWidth : 1)
@@ -1999,7 +1999,6 @@ final class KnowledgeMapModel {
         case .animation: return "animation"
         case .audioOverview: return "audio"
         case .mnemonicReading: return "reading"
-        case .slide: return "slide"
         case .flashcards, nil: return "doc"
         }
     }

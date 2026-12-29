@@ -76,7 +76,6 @@ extension StudioViewModel {
             // A site written or graded (its figures and which are due), and a
             // figure's shape learned from its photograph.
             "\(knowledgeMapFigureSites.map { "\($0.id)\(Int($0.updatedAt.timeIntervalSince1970))" }.joined().hashValue)",
-            "\(slides.map { "\($0.id)\(Int($0.updatedAt.timeIntervalSince1970))" }.joined().hashValue)",
             "\(siteRecallGeneration)",
             "\(siteFilesGeneration)",
             "\(knowledgeMap.figureShapesRevision)",
@@ -102,17 +101,14 @@ extension StudioViewModel {
     /// The figures the sites mark (`data-recall` or `data-canvas`, and an
     /// id) as cards, each site's pages read off the main actor, the start
     /// page first. An animation that marks none is one card, its start page
-    /// whole (`KnowledgeMap.wholePageFigureID`). The library's own slides
-    /// (`Slide`) follow, one card each. The sites are read again
+    /// whole (`KnowledgeMap.wholePageFigureID`). The sites are read again
     /// only when one was added, written or graded since. A site with a figure
     /// on `map` has each page's content read too (`contentStamp`).
     private func knowledgeMapFigureCards(for map: KnowledgeMapModel) async -> [KnowledgeMapFigureCard] {
         let generation = siteFilesGeneration
         let sites = knowledgeMapFigureSites
-        let placedSites = Set(map.layout.placements.keys.compactMap { KnowledgeMap.ItemRef($0)?.pictureRecordID })
-        let slides = slides
+        let placedSites = Set(map.layout.placements.keys.compactMap { KnowledgeMap.ItemRef($0)?.figureParts?.artifactID })
         let stamp = sites.map { "\($0.id):\(Int($0.updatedAt.timeIntervalSince1970))" }.joined(separator: ",")
-            + "|" + slides.map { "\($0.id):\(Int($0.updatedAt.timeIntervalSince1970))" }.joined(separator: ",")
             + "|\(siteRecallGeneration)|\(siteFilesGeneration)|" + placedSites.sorted().joined(separator: ",")
         if let library = map.figureLibrary, library.stamp == stamp { return library.cards }
         let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
@@ -128,7 +124,6 @@ extension StudioViewModel {
                 .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
             return (site, siteID, folder, SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key(site.id))))
         }
-        let ownSlides = slides.map { ($0, SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key($0.id)))) }
         let cards: [KnowledgeMapFigureCard] = await Task.detached(priority: .utility) {
             var cards: [KnowledgeMapFigureCard] = []
             for site in wanted {
@@ -183,28 +178,6 @@ extension StudioViewModel {
                             )
                     }
                 }
-            }
-            for (slide, state) in ownSlides {
-                let folder = root
-                    .appendingPathComponent("Artifacts", isDirectory: true)
-                    .appendingPathComponent(slide.id, isDirectory: true)
-                    .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
-                // A slide whose files have not reached this Mac keeps its card,
-                // blank until they arrive unless it was shown before.
-                guard let html = FileManager.default.contents(atPath: folder.appendingPathComponent(SiteFilePath.entryFile).path)
-                    .flatMap({ String(data: $0, encoding: .utf8) }),
-                    let mark = try? SlidePage.slide(inHTML: html) else {
-                    if placedSites.contains(slide.id) {
-                        cards.append(shown[slide.ref] ?? KnowledgeMapFigureCard(slide, mark: nil))
-                    }
-                    continue
-                }
-                var card = KnowledgeMapFigureCard(slide, mark: mark)
-                card.isDue = mark.recalls && state.entries[mark.key] != nil && state.isDue(mark, at: now)
-                if placedSites.contains(slide.id) {
-                    card.contentStamp = SiteRecallFigures.contentStamps(inSite: folder, pages: [SiteFilePath.entryFile])[SiteFilePath.entryFile]
-                }
-                cards.append(card)
             }
             return cards
         }.value
@@ -371,7 +344,7 @@ extension StudioViewModel {
     func openKnowledgeMapFigure(_ ref: String, in windowState: StudioWindowState, beside: Bool = false) {
         guard let figure = knowledgeMap(in: windowState).figureCards[ref] ?? knowledgeMap.figureCards[ref],
               let url = knowledgeMapFigureAddress(figure) else {
-            showToast(ref.hasPrefix("slide:") ? "That slide is no longer in your library" : "That figure's site is no longer in your library")
+            showToast("That figure's site is no longer in your library")
             return
         }
         if beside {
@@ -380,8 +353,7 @@ extension StudioViewModel {
             activateCenterTab(.browser, in: windowState)
         }
         browserOpenRequest = BrowserOpenRequest(url: url, windowID: windowState.id, reusesSiteTab: true, goesToAddress: true)
-        // A slide is no page of the Space, so its Recents don't list it.
-        if figure.own != true { SpaceRecents.shared.note(.artifact, id: figure.artifactID) }
+        SpaceRecents.shared.note(.artifact, id: figure.artifactID)
     }
 
     /// The other canvases the open one can hold a shortcut card to: those the
@@ -773,7 +745,7 @@ extension StudioViewModel {
         case .picture:
             windowState.spaceDestinationKey = SpaceDestination.images.key
             openArtifactsInReader(in: windowState)
-        case .figure, .slide:
+        case .figure:
             openKnowledgeMapFigure(ref, in: windowState)
         }
     }

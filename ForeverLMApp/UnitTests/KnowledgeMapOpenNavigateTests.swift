@@ -290,26 +290,6 @@ struct KnowledgeMapOpenViewModelTests {
         }
     }
 
-    @Test("A link to a card opens its canvas and asks for that card; a card or canvas that is not there is said")
-    func linkToACard() async throws {
-        try await withCanvasDefaults { vm in
-            let window = vm.activeWindowState
-            let first = vm.createCanvas(named: "First"), second = vm.createCanvas(named: "Second")
-            vm.openCanvas(second.id, in: window)
-            vm.knowledgeMap.place([(ref: "slide:a", x: 40, y: 50)])
-            vm.openCanvas(first.id, in: window)
-
-            await vm.openCanvasLink(second.id, card: "slide:a", attempts: 0)
-            #expect(vm.knowledgeMap(in: window).mapID == second.id)
-            await vm.openCanvasLink(first.id, card: nil, attempts: 0)
-            #expect(vm.knowledgeMap(in: window).mapID == first.id)
-            await vm.openCanvasLink(second.id, card: "slide:gone", attempts: 0)
-            #expect(vm.knowledgeMap(in: window).mapID == second.id, "the canvas opens though the card is gone")
-            await vm.openCanvasLink("no-such-canvas", card: "slide:a", attempts: 0)
-            #expect(vm.knowledgeMap(in: window).mapID == second.id)
-        }
-    }
-
     @Test("A canvas made from sources: named for the first, the sources one block in a region, a chat beside it with the question typed and no suggested questions")
     func canvasFromSources() async throws {
         try await withCanvasDefaults { vm in

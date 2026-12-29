@@ -528,8 +528,8 @@ extension KnowledgeMapLayout {
 
     /// Puts `refs` in the box under `slide`, small, in rows after the slides it
     /// holds, as dropping them on the slide does, and moves what stood below
-    /// down to make room. A slide brings the slides under it. Returns the box's
-    /// id; nil when the slide is not on the canvas.
+    /// down to make room. Returns the box's id; nil when the slide is not on
+    /// the canvas.
     mutating func putSlides(
         _ refs: [String],
         under slide: String,
@@ -576,30 +576,10 @@ extension KnowledgeMapLayout {
         var x = box.x + inset, y = bottom + gap, row = 0.0
         for ref in refs {
             let size = cardSize(ref), height = size.w > 0 ? width * size.h / size.w : width * 9 / 16
-            // What is under it, as far as it reaches past the slide.
-            let brought = placements[ref].flatMap { spot in stacks.under(ref, at: id, in: self).map { (from: spot, cards: $0.cards, regions: $0.regions) } }
-            let inner = (brought?.regions ?? []).compactMap { regions[$0] }
-            let from = brought?.from ?? Placement(x: x, y: y, at: at)
-            let reach = inner.map { $0.x + $0.w - from.x }.max() ?? 0
-            let depth = inner.map { $0.y + $0.h - from.y - size.h }.max() ?? 0
-            let across = max(width, reach)
-            if x > box.x + inset, x + across > box.x + box.w - inset + 0.5 {
+            if x > box.x + inset, x + width > box.x + box.w - inset + 0.5 {
                 x = box.x + inset
                 y += row + gap
                 row = 0
-            }
-            if let brought {
-                let dx = x - from.x, dy = y + height - from.y - size.h
-                for card in brought.cards {
-                    if let spot = placements[card] { place(card, x: spot.x + dx, y: spot.y + dy, at: at) }
-                }
-                for region in brought.regions {
-                    guard var spot = regions[region] else { continue }
-                    spot.x += dx
-                    spot.y += dy
-                    spot.at = at
-                    setRegion(region, spot)
-                }
             }
             var placement = placements[ref] ?? Placement(x: x, y: y, at: at)
             placement.x = x
@@ -608,9 +588,8 @@ extension KnowledgeMapLayout {
             placement.h = height
             placement.at = at
             setPlacement(ref, placement)
-            box.w = max(box.w, x + across + inset - box.x)
-            row = max(row, height + max(depth, 0))
-            x += across + gap
+            row = max(row, height)
+            x += width + gap
         }
         box.h = max(box.h, y + row + inset - box.y)
 
@@ -750,14 +729,6 @@ extension KnowledgeMapLayout {
 
         /// The slide whose box a region is, else the region itself.
         func stack(ofRegion id: String) -> Item { owners[id].map(Item.card) ?? .region(id) }
-
-        /// The slides and boxes under a slide that stands in `level`, at any
-        /// depth; nil when it has none.
-        func under(_ ref: String, at level: String, in layout: KnowledgeMapLayout) -> (cards: [String], regions: [String])? {
-            let regions = layout.regions.keys.filter { stack(holding: .region($0), at: level) == .card(ref) }
-            guard !regions.isEmpty else { return nil }
-            return (layout.placements.keys.filter { $0 != ref && stack(holding: .card($0), at: level) == .card(ref) }, regions)
-        }
 
         /// What stands in `level` and holds `item`, or is it; nil when `item`
         /// stands nowhere in it.

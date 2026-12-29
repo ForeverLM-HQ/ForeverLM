@@ -128,86 +128,12 @@ extension MCPDataStore {
         return id
     }
 
-    // MARK: Links
-
-    /// How many cards of an answer carry their link, so a long one stays short.
-    private static let maxLinkedCards = 20
-
-    /// A canvas as an answer names it: with the link that opens it, and the
-    /// form of the link that opens it at one card (`CanvasCardLink`).
-    static func canvasNamed(_ id: String, _ name: String?) -> [String: String] {
-        let link = CanvasCardLink.address(canvasID: id)
-        var entry = ["canvas_id": id, "link": link, "card_link": link + "#<item_id>"]
-        if let name { entry["name"] = name }
-        return entry
-    }
-
-    /// An edit's answer with the canvas it changed, and with a link on each
-    /// card it put there or changed.
-    static func linked(_ answer: [String: Any], on canvas: [String: String]) -> [String: Any] {
-        var answer = answer
-        if answer["canvas"] == nil { answer["canvas"] = canvas }
-        guard let id = canvas["canvas_id"] else { return answer }
-        for key in ["placed", "cards"] {
-            guard let rows = answer[key] as? [[String: Any]] else { continue }
-            answer[key] = rows.enumerated().map { index, row -> [String: Any] in
-                guard index < maxLinkedCards, row["rect"] != nil, let ref = row["item_id"] as? String else { return row }
-                return row.merging(["link": CanvasCardLink.address(canvasID: id, card: ref)]) { _, new in new }
-            }
-        }
-        if let first = ((answer["placed"] ?? answer["cards"]) as? [[String: Any]])?.first?["link"] as? String {
-            answer["give_the_learner"] = learnerLink(first)
-        }
-        return answer
-    }
-
-    /// The words that ask an assistant to end with a link to the first card it
-    /// put on a canvas. Said in the answer itself: a site or slide saved just
-    /// before said to give its own link, and an app may keep old instructions.
-    static func learnerLink(_ link: String) -> String {
-        "End your reply with this link, which opens the canvas at the first of these cards: \(link). Give it instead of any site's or slide's own link (foreverlm.com/open/site/…), which opens the page away from the canvas."
-    }
-
-    /// What a save of a site's files adds to its answer when canvases show
-    /// slides or figures of it: those canvases with links to the cards from
-    /// the pages it changed, and the words that ask for those links. An
-    /// assistant that changed a slide on a canvas otherwise hands out the
-    /// site's link, which opens the page away from its canvas.
-    func canvasLinks(for saved: SiteSave) async -> (fields: [String: Any], sentence: String) {
-        let changed = Set(saved.files.map(\.path)).subtracting(saved.kept)
-        let canvases = await Self.canvases(showing: saved.artifact.id, changed: changed)
-        guard !canvases.isEmpty else { return ([:], "") }
-        return (["canvases": canvases], " Slides of it are on a canvas (canvases): give the learner the link there of the card you changed, or of the canvas, not the site's own link, so they see it in its place.")
-    }
-
-    @MainActor
-    private static func canvases(showing siteID: String, changed: Set<String>) -> [[String: Any]] {
-        guard let studio = AppModelBridge.studio, studio.listsCanvases else { return [] }
-        studio.refreshCanvasesFromRows()
-        return studio.canvases.inUse.sorted { $0.updatedAt > $1.updatedAt }.compactMap { canvas in
-            let cards = KnowledgeMapRows.layout(mapID: canvas.id).placements.keys.sorted().compactMap { ref -> (ref: String, page: String)? in
-                guard let parts = KnowledgeMap.ItemRef(ref)?.figureParts, parts.artifactID == siteID else { return nil }
-                return (ref, parts.page)
-            }
-            guard !cards.isEmpty else { return nil }
-            // A shared style or script changes every slide: then any of them.
-            let touched = cards.filter { changed.contains($0.page) }
-            var entry: [String: Any] = canvasNamed(canvas.id, canvas.name)
-            entry["card_count"] = cards.count
-            entry["cards"] = (touched.isEmpty ? cards : touched).prefix(maxLinkedCards).map {
-                ["item_id": $0.ref, "link": CanvasCardLink.address(canvasID: canvas.id, card: $0.ref)]
-            }
-            return entry
-        }
-    }
-
     /// One canvas as the tools answer it.
     @MainActor
     static func canvasEntry(_ canvas: KnowledgeMapCanvas, in studio: StudioViewModel) -> [String: Any] {
         var entry: [String: Any] = [
             "canvas_id": canvas.id,
             "name": canvas.name,
-            "link": CanvasCardLink.address(canvasID: canvas.id),
             "created_at": iso8601String(canvas.createdAt),
             "last_activity_at": iso8601String(canvas.updatedAt),
             "in_trash": canvas.isTrashed,

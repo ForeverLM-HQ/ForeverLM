@@ -71,9 +71,6 @@ extension MCPDataStore {
             guard let found = try await existingSiteArtifact(handle: handle) else {
                 throw MCPError.invalidInput("No animation of yours is named \(handle). Pass the animation_id from save_animation or list_animations, or omit animation to save a new one.")
             }
-            guard found.kind != .slide else {
-                throw MCPError.invalidInput("‘\(found.title)’ is a slide, not an animation. Change it with save_slides or edit_slide.")
-            }
             guard found.isAnimation else {
                 throw MCPError.invalidInput("‘\(found.title)’ is a Site, not an animation. Change it with save_site, or omit animation to save a new animation.")
             }
@@ -918,9 +915,6 @@ extension MCPDataStore {
         }
         guard let existing = try await existingSiteArtifact(handle: handle) else {
             throw MCPError.invalidInput("No animation of yours is named \(handle).")
-        }
-        guard existing.kind != .slide else {
-            throw MCPError.invalidInput("‘\(existing.title)’ is a slide, not an animation; delete_slide deletes it.")
         }
         guard existing.isAnimation else {
             throw MCPError.invalidInput("‘\(existing.title)’ is a Site, not an animation; delete_doc removes a site from the library.")
