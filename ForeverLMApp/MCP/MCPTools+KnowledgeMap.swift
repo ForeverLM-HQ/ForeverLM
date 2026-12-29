@@ -35,7 +35,7 @@ extension MCPToolRegistry {
         return [
             MCPToolDef(
                 name: "get_knowledge_map",
-                description: "Read the learner's Canvas: a zoomable plane for what they think, holding the Ideas (questions, claims, hunches) and other cards they placed, the regions they drew around them and the arrows between them; a source not placed is not on the plane unless it is an Idea's evidence. Returns the regions they drew (by name, with region_id and rect, and collapsed when folded up, its cards then placed but not drawn) with the cards placed in each, the cards placed outside any region, each placed Idea's evidence (the sources and Docs linked to it), the arrows they drew between cards with their labels and edge_id, what is in view right now (the zoom level, the regions and up to 60 cards on screen), the cards they selected or circled, the lens showing if any, and how many cards are not placed yet, by notebook. Every card has an item_id (source:<source_id>, doc:<doc_id> for a Doc or anything else a notebook made, idea:<idea_id>, page:<source_id>:<n> for one page of a PDF source laid out on the Canvas, drawn from the PDF, canvas:<canvas_id> for a shortcut to another canvas, chat:<session_id> for a chat, picture:<image_id> for an image of the Images library, or figure:<site_id>/<page>#<element_id> for a figure a site marks with an id and data-recall, which also gives its site_id, page and figure_id) to pass to apply_map_lens, focus_map and the tools that edit the Canvas on the learner's word (place_on_canvas and the rest); a source's id works with every source tool and a Doc's with read_doc. A placed card also gives its rect (x, y and the width and height it is drawn at) and what the learner gave it (w, h, folded, color); a source drawn as a page of its PDF says which (page) and how many the PDF has (pages), and a card says the learner's words about why it is on this canvas (annotation), an Idea drawn as plain words (plain), an Idea whose title is a question (question) and a question marked answered (answered); a slide says the image or the words that lie over it (cover or cover_text); a region with under holds the smaller slides under that slide and has no name; a region says when it is locked and when its layout is a tree (a mind map); an arrow says its route (curve, straight or elbow), dashed, heads (end, both or none), color, its stance (supports or contradicts) and whether it is a tree branch, and an arrow's end may be a region (region:<region_id>); what is left out is the default. Call it when the learner talks about the canvas, the area they are looking at, a region, or what they circled, before answering about it. The learner may have several canvases in their Space; this reads the one open on the Mac, named in canvas (list_canvases lists them, open_canvas opens another).",
+                description: "Read the learner's Canvas: a zoomable plane for what they think, holding the Ideas (questions, claims, hunches) and other cards they placed, the regions they drew around them and the arrows between them; a source not placed is not on the plane unless it is an Idea's evidence. Returns the regions they drew (by name, with region_id and rect, and collapsed when folded up, its cards then placed but not drawn) with the cards placed in each, the cards placed outside any region, each placed Idea's evidence (the sources and Docs linked to it), the arrows they drew between cards with their labels and edge_id, when they have this canvas open, what is in their view right now (the zoom level, the regions and up to 60 cards on screen), the cards they selected or circled and the lens showing if any, and how many cards are not placed yet, by notebook. Every card has an item_id (source:<source_id>, doc:<doc_id> for a Doc or anything else a notebook made, idea:<idea_id>, page:<source_id>:<n> for one page of a PDF source laid out on the Canvas, drawn from the PDF, canvas:<canvas_id> for a shortcut to another canvas, chat:<session_id> for a chat, picture:<image_id> for an image of the Images library, or figure:<site_id>/<page>#<element_id> for a figure a site marks with an id and data-recall, which also gives its site_id, page and figure_id) to pass to apply_map_lens, focus_map and the tools that edit the Canvas on the learner's word (place_on_canvas and the rest); a source's id works with every source tool and a Doc's with read_doc. A placed card also gives its rect (x, y and the width and height it is drawn at) and what the learner gave it (w, h, folded, color); a source drawn as a page of its PDF says which (page) and how many the PDF has (pages), and a card says the learner's words about why it is on this canvas (annotation), an Idea drawn as plain words (plain), an Idea whose title is a question (question) and a question marked answered (answered); a slide says the image or the words that lie over it (cover or cover_text); a region with under holds the smaller slides under that slide and has no name; a region says when it is locked and when its layout is a tree (a mind map); an arrow says its route (curve, straight or elbow), dashed, heads (end, both or none), color, its stance (supports or contradicts) and whether it is a tree branch, and an arrow's end may be a region (region:<region_id>); what is left out is the default. Call it when the learner talks about the canvas, the area they are looking at, a region, or what they circled, before answering about it. The learner may have several canvases in their Space; this reads the one you opened (open_canvas, or canvas_id here), else the one they have open on the Mac; canvas in the answer names it, and list_canvases lists them.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -131,7 +131,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "focus_map",
-                description: "Fly the learner's Canvas to cards or a region and ring them for a moment, or select them, so what you are talking about is on screen. Moves the view only, never a card. The edit tools leave the view where the learner has it, so call this when they ask to be shown something or you are pointing at it in your answer, not after each edit. Opens the Canvas beside the chat if it is not showing.",
+                description: "Fly the learner's Canvas to cards or a region and ring them for a moment, or select them, so what you are talking about is on screen. Moves the view only, never a card. This takes the learner's view away from what they are doing, so call it only when they ask to be shown something, never after an edit: they see you at work as a pointer with your name. When they have another canvas open than yours, theirs turns to yours; the Canvas opens beside the chat if it is not showing.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -144,7 +144,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "place_on_canvas",
-                description: "Set cards down on the learner's Canvas, or move ones already on it: into a region or a notebook's frame (region), beside a card already placed (beside), as a block with a new region drawn around it (new_region), or, with none of these, in free space in the middle of what the learner is looking at. Any source, Doc or Idea in the library can be placed; a card already on the Canvas moves. Cards in a region fill the free cells of its grid and the region grows to hold them; a notebook's frame lays its cards out in rows. Pass at most one of region, beside and new_region. Pass color, folded, w and h to give the cards set down a look of their own at once (update_canvas_card changes it later). A paper whose PDF is on the Mac is set down as page 1 of it, its title and authors under, rather than as a card (face card sets it down as the usual card; face page shows any source as its page); pass annotations to write the learner's reason for each card being there under it (update_canvas_card changes it later). Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit of theirs, which Undo (⌘Z, or undo_canvas) takes back. Opens the Canvas beside the chat and rings the cards for a moment, leaving the view where the learner has it. Returns the cards placed, the region they went into, and any item_ids the library does not hold.",
+                description: "Set cards down on the learner's Canvas, or move ones already on it: into a region or a notebook's frame (region), beside a card already placed (beside), as a block with a new region drawn around it (new_region), or, with none of these, in free space in the middle of what the learner is looking at. Any source, Doc or Idea in the library can be placed; a card already on the Canvas moves. Cards in a region fill the free cells of its grid and the region grows to hold them; a notebook's frame lays its cards out in rows. Pass at most one of region, beside and new_region. Pass color, folded, w and h to give the cards set down a look of their own at once (update_canvas_card changes it later). A paper whose PDF is on the Mac is set down as page 1 of it, its title and authors under, rather than as a card (face card sets it down as the usual card; face page shows any source as its page); pass annotations to write the learner's reason for each card being there under it (update_canvas_card changes it later). Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit, which undo_canvas takes back. The learner's view stays where it is; if they have the canvas open, your pointer shows there and the cards are outlined for a moment. Returns the cards placed, the region they went into, and any item_ids the library does not hold.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -201,7 +201,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "take_off_canvas",
-                description: "Take cards off the learner's Canvas, as the inspector's Take Off Canvas does: each can be added again from the find field or with / (a notebook's source is drawn flat in its notebook's frame again when the frame is on the Canvas), and the arrows drawn to it go with it. Nothing is deleted from the library. Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit of theirs, which Undo (⌘Z, or undo_canvas) takes back. Returns the cards taken off and those that were not on the Canvas.",
+                description: "Take cards off the learner's Canvas, as the inspector's Take Off Canvas does: each can be added again from the find field or with / (a notebook's source is drawn flat in its notebook's frame again when the frame is on the Canvas), and the arrows drawn to it go with it. Nothing is deleted from the library. Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit, which undo_canvas takes back. Returns the cards taken off and those that were not on the Canvas.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -220,7 +220,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "canvas_region",
-                description: "Draw, change or delete a region on the learner's Canvas. action create draws one: around item_ids (cards all on the Canvas keep their places and the region is drawn around them; otherwise they are set down together inside it), or empty in free space in the middle of what the learner is looking at; it needs a name. With under, a slide on the Canvas, it instead puts the slides in item_ids small under that slide, as dropping them on it does: this is the one way to put slides under a slide, so never draw a named or colored region for it, and the way to show a second part of a slide, which never goes in tabs or steps on the slide itself. They have no name or color of their own, take none later, and what stands below moves down to make room. With notebook_id it is that notebook's frame: named by the notebook, drawing the notebook's ticked sources and Docs that are not placed anywhere, and folding into the notebook and its takeaways when zoomed out; a notebook whose frame is on the Canvas already is not framed twice (the answer names that frame). It opens the Canvas beside the chat, leaves the view where the learner has it and returns the region_id. action update changes the region named by region, as its inspector and its handle do: rename it (name; a notebook's frame takes its notebook's name, so rename the notebook with update_notebook), recolour it, move it (x, y: its top left, carrying the cards inside it), resize it (w, h), link it to a notebook as its frame (notebook_id; an empty string unlinks it), fold it up (collapsed true: it draws as its name and the count of its cards, which stay placed where they are but are not drawn, and arrows to them wait; false opens it again), lock it (locked true: its cards cannot be dragged, nor it moved or resized by hand, until it is unlocked; a locked region refuses the changes to its geometry and layout below unless the same call unlocks it), set its layout (layout tree: a mind map, its cards laid out once from the tree edges among them (canvas_arrow with tree) and then kept a tree by the Canvas; free: its cards stay where they are), fit it to what it holds (fit_to_content true: its cards and the regions inside it, with room for its name, never below 200 by 120) or grow it to hold cards (grow_to_hold: item_ids on the Canvas, with 24 to spare; it never shrinks). Positions are in the Canvas's own units, as get_knowledge_map gives each region's rect; a card is 240 by 120. It returns the region as it now is. action delete deletes the region named by region. Its cards stay where they are unless take_cards_off is true, which takes them off the Canvas too and deletes the regions inside it, in the same edit; a notebook's frame going takes nothing out of the notebook. Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit of theirs, which Undo (⌘Z, or undo_canvas) takes back.",
+                description: "Draw, change or delete a region on the learner's Canvas. action create draws one: around item_ids (cards all on the Canvas keep their places and the region is drawn around them; otherwise they are set down together inside it), or empty in free space in the middle of what the learner is looking at; it needs a name. With under, a slide on the Canvas, it instead puts the slides in item_ids small under that slide, as dropping them on it does: this is the one way to put slides under a slide, so never draw a named or colored region for it, and the way to show a second part of a slide, which never goes in tabs or steps on the slide itself. They have no name or color of their own, take none later, and what stands below moves down to make room. With notebook_id it is that notebook's frame: named by the notebook, drawing the notebook's ticked sources and Docs that are not placed anywhere, and folding into the notebook and its takeaways when zoomed out; a notebook whose frame is on the Canvas already is not framed twice (the answer names that frame). It leaves the learner's view where it is and returns the region_id. action update changes the region named by region, as its inspector and its handle do: rename it (name; a notebook's frame takes its notebook's name, so rename the notebook with update_notebook), recolour it, move it (x, y: its top left, carrying the cards inside it), resize it (w, h), link it to a notebook as its frame (notebook_id; an empty string unlinks it), fold it up (collapsed true: it draws as its name and the count of its cards, which stay placed where they are but are not drawn, and arrows to them wait; false opens it again), lock it (locked true: its cards cannot be dragged, nor it moved or resized by hand, until it is unlocked; a locked region refuses the changes to its geometry and layout below unless the same call unlocks it), set its layout (layout tree: a mind map, its cards laid out once from the tree edges among them (canvas_arrow with tree) and then kept a tree by the Canvas; free: its cards stay where they are), fit it to what it holds (fit_to_content true: its cards and the regions inside it, with room for its name, never below 200 by 120) or grow it to hold cards (grow_to_hold: item_ids on the Canvas, with 24 to spare; it never shrinks). Positions are in the Canvas's own units, as get_knowledge_map gives each region's rect; a card is 240 by 120. It returns the region as it now is. action delete deletes the region named by region. Its cards stay where they are unless take_cards_off is true, which takes them off the Canvas too and deletes the regions inside it, in the same edit; a notebook's frame going takes nothing out of the notebook. Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit, which undo_canvas takes back.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -247,7 +247,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "canvas_arrow",
-                description: "Draw, change or delete an arrow on the learner's Canvas. action draw draws one between two cards (from and to), with a short label for how one leads to the other (supports, contradicts, explains, causes, measures, extends, example of, or the learner's own words). Both cards must be on the Canvas (place_on_canvas first); an arrow already drawn between them gets the label and what else is given. An end may be a region instead of a card (region:<region_id>, or region:<name>): an arrow to a region survives its cards leaving and goes with the region; a card is not joined to the region that holds it, nor a region to one around or inside it. Give the arrow a look: route (curve, the default; straight; or elbow), dashed, heads (end, the default; both; or none), color (#RRGGBB) and a stance (supports draws it green, contradicts red, unless it has a color of its own). With tree true it is a mind-map branch, parent to child, drawn as a branch and not an arrow: a branch joins two cards, a card has one parent, and a tree has no loop (canvas_region, action update, with layout tree lays a region of such cards out as a mind map). It returns the arrow's edge_id. action update changes an arrow named by its edge_id (get_knowledge_map lists it under arrows) or by its ends (from and to): relabel it (label; an empty label clears it), set its route, dashed, heads or color (an empty string gives it the usual one), put it on a side of an argument (stance; an empty string takes it off), or turn it into a mind-map branch or back into an arrow (tree). Pass only what changes. action delete deletes the arrow named by its edge_id or by its ends; the cards stay. Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit of theirs, which Undo (⌘Z, or undo_canvas) takes back.",
+                description: "Draw, change or delete an arrow on the learner's Canvas. action draw draws one between two cards (from and to), with a short label for how one leads to the other (supports, contradicts, explains, causes, measures, extends, example of, or the learner's own words). Both cards must be on the Canvas (place_on_canvas first); an arrow already drawn between them gets the label and what else is given. An end may be a region instead of a card (region:<region_id>, or region:<name>): an arrow to a region survives its cards leaving and goes with the region; a card is not joined to the region that holds it, nor a region to one around or inside it. Give the arrow a look: route (curve, the default; straight; or elbow), dashed, heads (end, the default; both; or none), color (#RRGGBB) and a stance (supports draws it green, contradicts red, unless it has a color of its own). With tree true it is a mind-map branch, parent to child, drawn as a branch and not an arrow: a branch joins two cards, a card has one parent, and a tree has no loop (canvas_region, action update, with layout tree lays a region of such cards out as a mind map). It returns the arrow's edge_id. action update changes an arrow named by its edge_id (get_knowledge_map lists it under arrows) or by its ends (from and to): relabel it (label; an empty label clears it), set its route, dashed, heads or color (an empty string gives it the usual one), put it on a side of an argument (stance; an empty string takes it off), or turn it into a mind-map branch or back into an arrow (tree). Pass only what changes. action delete deletes the arrow named by its edge_id or by its ends; the cards stay. Only on the learner's word: the Canvas is where they think, so never arrange it on your own initiative; to suggest an arrangement, show a lens (apply_map_lens) or ask_canvas. Each call is one edit, which undo_canvas takes back.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -268,11 +268,11 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "build_canvas",
-                description: "Lay a whole picture out on one of the learner's canvases in one call, on their word (\"lay this paper out visually on a canvas\", \"mock up how these ideas connect\"): write note cards, set them and cards from the library down in labelled groups, and draw arrows between them. Each note is an Idea of the learner's (a card with a title and a few lines of text; it is also linked to the canvas's notebook when the canvas belongs to one) that you author: a claim, a step, a question, a caveat. A note with source_id and quote is instead a passage card: the words are marked as a highlight in that source (the one the learner already has on them is reused), the card shows them, and clicking it opens the paper at those words, so quote the paper wherever a claim rests on it. Each group becomes a region of that name around its cards, set down in the order given, left to right; a card in no group is set down in free space. Cards from the library are named by item_id (source:<id>, doc:<id>, idea:<id>, canvas:<id> for a shortcut to another canvas, chat:<session_id>, picture:<image_id>), notes by the key you gave them. Arrows join two cards, each a note key or an item_id, with an optional short label. Keep what is observed apart from what is interpreted by putting them in different groups, and give each region a colour with the same meaning. A mind map is a tree: each trees entry names a region and a root note with nested children notes (all Ideas of the learner's, written the same way), set down left to right inside that region (the root at the left, each child to the right of its parent, a parent centred on its children), joined by tree branches, and the region's layout is a mind map so the Canvas keeps it one; a note in a tree may be named by its key in arrows. A paper can be laid out as its own pages too: each pdf_pages entry names a source with a PDF (a paper, or a book or hand-out kept as one), and its pages are set down as cards drawn from the PDF itself, one per page, left to right in a region named for the source, a row below the last, before the groups; name them page:<source_id>:<n> in groups and arrows, limit them to a range such as \"1-8\" (at most 60 at a time), and set collapsed to fold the region up to its name and count until the learner opens it. A talk can be laid out as its slides: each talks entry names a YouTube video or a meeting recording, and its slides are set down as a storyboard, the papers each slide cites that are in the library hung under it with an arrow from the slide. A paper whose PDF is on the Mac is set down as its first page, its title and authors under it, rather than as a card. Pass annotations (a note key or item_id to the words) to write the learner's reason for a card being on the canvas under it: any card but a note, whose own text holds its words; and give an arrow a stance (supports draws it green, contradicts red) to argue a claim. Nothing the learner already placed moves. Pass canvas_id (list_canvases) to build on a canvas other than the open one; it is opened. Returns the notes and passages made with their item_ids, the regions drawn, the mind maps laid out (trees: the region, the root and each note with its item_id), the pages laid out (pdf_pages: the region, the page count and each page's item_id), the talks laid out (talks: the region, the slides' and papers' item_ids and how many cited papers are not in the library) and the arrows drawn, and anything it could not resolve. One Undo step takes back everything it set down and drew, but the Ideas it made stay in the learner's Ideas. A card named in a group that is on the canvas already stays where it is (listed as already_on_canvas) and still takes its annotation and arrows.",
+                description: "Lay a whole picture out on one of the learner's canvases in one call, on their word (\"lay this paper out visually on a canvas\", \"mock up how these ideas connect\"): write note cards, set them and cards from the library down in labelled groups, and draw arrows between them. Each note is an Idea of the learner's (a card with a title and a few lines of text; it is also linked to the canvas's notebook when the canvas belongs to one) that you author: a claim, a step, a question, a caveat. A note with source_id and quote is instead a passage card: the words are marked as a highlight in that source (the one the learner already has on them is reused), the card shows them, and clicking it opens the paper at those words, so quote the paper wherever a claim rests on it. Each group becomes a region of that name around its cards, set down in the order given, left to right; a card in no group is set down in free space. Cards from the library are named by item_id (source:<id>, doc:<id>, idea:<id>, canvas:<id> for a shortcut to another canvas, chat:<session_id>, picture:<image_id>), notes by the key you gave them. Arrows join two cards, each a note key or an item_id, with an optional short label. Keep what is observed apart from what is interpreted by putting them in different groups, and give each region a colour with the same meaning. A mind map is a tree: each trees entry names a region and a root note with nested children notes (all Ideas of the learner's, written the same way), set down left to right inside that region (the root at the left, each child to the right of its parent, a parent centred on its children), joined by tree branches, and the region's layout is a mind map so the Canvas keeps it one; a note in a tree may be named by its key in arrows. A paper can be laid out as its own pages too: each pdf_pages entry names a source with a PDF (a paper, or a book or hand-out kept as one), and its pages are set down as cards drawn from the PDF itself, one per page, left to right in a region named for the source, a row below the last, before the groups; name them page:<source_id>:<n> in groups and arrows, limit them to a range such as \"1-8\" (at most 60 at a time), and set collapsed to fold the region up to its name and count until the learner opens it. A talk can be laid out as its slides: each talks entry names a YouTube video or a meeting recording, and its slides are set down as a storyboard, the papers each slide cites that are in the library hung under it with an arrow from the slide. A paper whose PDF is on the Mac is set down as its first page, its title and authors under it, rather than as a card. Pass annotations (a note key or item_id to the words) to write the learner's reason for a card being on the canvas under it: any card but a note, whose own text holds its words; and give an arrow a stance (supports draws it green, contradicts red) to argue a claim. Nothing the learner already placed moves. Pass canvas_id (list_canvases) to build on another canvas than the one you opened, or the learner has open; you stay on it for the calls after, and the learner's window stays as it is. Returns the notes and passages made with their item_ids, the regions drawn, the mind maps laid out (trees: the region, the root and each note with its item_id), the pages laid out (pdf_pages: the region, the page count and each page's item_id), the talks laid out (talks: the region, the slides' and papers' item_ids and how many cited papers are not in the library) and the arrows drawn, and anything it could not resolve. One Undo step takes back everything it set down and drew, but the Ideas it made stay in the learner's Ideas. A card named in a group that is on the canvas already stays where it is (listed as already_on_canvas) and still takes its annotation and arrows.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
-                        "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases. Defaults to the canvas open on the Mac."],
+                        "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases. Defaults to the canvas you have open, else the learner's."],
                         "notes": [
                             "type": "array",
                             "description": "Note cards to write, at most 60.",
@@ -392,7 +392,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "undo_canvas",
-                description: "Undo the learner's last edit of their Canvas on this Mac, as ⌘Z there does, whether they made it by hand or asked for it here; with redo true, do again the edit last undone. Edits made within a moment of each other are one step. Returns whether there is more to undo and to redo.",
+                description: "Undo your own last edit of the Canvas; with redo true, do again the edit last undone. Your edits and the learner's are undone apart: this never takes back what they did by hand, and ⌘Z on their Mac never takes back yours. Edits made within a moment of each other are one step. Returns whether there is more to undo and to redo.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -578,7 +578,10 @@ extension MCPDataStore {
             rest["notes"] = plain
             return try jsonString(try await Self.buildCanvas(arguments: rest, passages: passages))
         case _ where MCPToolRegistry.canvasEditToolNames.contains(name):
-            return try jsonString(try await Self.editCanvas(name, arguments: arguments))
+            var answer = try await Self.editCanvas(name, arguments: arguments)
+            // Which canvas was changed, so an agent sees when it was not the one it meant.
+            if answer["canvas"] == nil, let canvas = await Self.canvasInHand() { answer["canvas"] = canvas }
+            return try jsonString(answer)
         default:
             return nil
         }
@@ -664,9 +667,21 @@ extension MCPDataStore {
 
     // MARK: Main-actor work
 
+    /// The canvas the call works on, by id and name.
+    @MainActor
+    private static func canvasInHand() -> [String: String]? {
+        AppModelBridge.studio.map { ["canvas_id": $0.knowledgeMap.mapID, "name": $0.openCanvasName] }
+    }
+
     @MainActor
     static func preparedMap(opening: Bool) async throws -> (StudioViewModel, KnowledgeMapModel) {
         let studio = try AppModelBridge.requireStudio()
+        // An agent works at its own desk: nothing opens or turns in the learner's window.
+        if let agent = CanvasAgentScope.current {
+            let map = studio.knowledgeMap
+            await studio.refreshCards(of: agent, on: map)
+            return (studio, map)
+        }
         if studio.knowledgeMap.content.nodes.isEmpty {
             await studio.refreshKnowledgeMapContent()
         }
@@ -743,13 +758,16 @@ extension MCPDataStore {
             if includeUnplaced { entry["cards"] = nodes.prefix(limit).map { card($0.ref, in: map) } }
             return entry
         }
-        let view = map.viewport
+        // What the learner sees of this canvas, when they have it open: an
+        // agent's own model has no view, selection or lens.
+        let seen = CanvasAgentScope.current == nil ? map : studio.learnerKnowledgeMap(showing: map.mapID)
+        let view = seen?.viewport ?? KnowledgeMapViewport()
         let regionNames = view.visibleRegionIDs.filter { layout.regions[$0] != nil && layout.regions[$0]?.slide == nil }
             .map { layout.regionTitle($0, title: map.title(of:)) }
         var result: [String: Any] = [
-            // Which of the learner's canvases this is: the one open on the Mac.
+            // Which of the learner's canvases this is: the caller's own, else the one open on the Mac.
             "canvas": ["canvas_id": map.mapID, "name": studio.openCanvasName],
-            "map_open": studio.knowledgeMapIsOnScreen,
+            "map_open": seen.map(studio.knowledgeMapIsOnScreen) ?? false,
             "placed_card_count": placedRefs.count,
             "unplaced_card_count": unplaced.count,
             "regions": regions,
@@ -757,7 +775,7 @@ extension MCPDataStore {
             "arrows": arrows,
             "idea_evidence": ideaEvidence,
             "unplaced_by_notebook": unplacedList,
-            "selection": map.selection.prefix(limit).map { card($0, in: map) },
+            "selection": (seen?.selection ?? []).prefix(limit).map { card($0, in: map) },
             "view": [
                 "zoom_level": view.level,
                 "regions_in_view": regionNames,
@@ -765,7 +783,7 @@ extension MCPDataStore {
                 "cards_in_view": view.visibleRefs.prefix(60).map { card($0, in: map) },
             ] as [String: Any],
         ]
-        if let lens = map.lens {
+        if let lens = seen?.lens {
             result["lens"] = ["title": lens.title, "card_count": lens.positions.count]
         }
         return result
@@ -966,6 +984,7 @@ extension MCPDataStore {
         }
         // The view goes to what is laid out only on a canvas this call opened
         // or one with nothing on it; elsewhere it is the learner's.
+        // An agent's never moves it either way (`StudioViewModel.perform(_:for:)`).
         let keepsView = map === shownBefore && !(map.layout.placements.isEmpty && map.layout.regions.isEmpty)
         let notebookID = studio.openCanvas?.notebookID
         // The whole call is one step of Undo (unless a spoken request's group holds it already).
@@ -1261,7 +1280,10 @@ extension MCPDataStore {
         let setDown = placedRefs.subtracting(alreadyOn)
         let arrived = setDown.isEmpty ? pageFocus : Array(setDown)
         map.send(keepsView ? .mark(refs: arrived) : .focus(refs: arrived, regionID: nil))
-        var result: [String: Any] = ["notes": made, "regions": regions, "arrows": drawn, "cards_placed": setDown.count]
+        var result: [String: Any] = [
+            "canvas": ["canvas_id": map.mapID, "name": studio.openCanvasName],
+            "notes": made, "regions": regions, "arrows": drawn, "cards_placed": setDown.count,
+        ]
         if !alreadyOn.isEmpty { result["already_on_canvas"] = alreadyOn.map { card($0, in: map) } }
         if annotationsWritten > 0 { result["annotated"] = annotationsWritten }
         if !pdfResults.isEmpty { result["pdf_pages"] = pdfResults }
@@ -1304,8 +1326,21 @@ extension MCPDataStore {
 
     @MainActor
     private static func screenshotOpenCanvas(_ arguments: [String: Any]) async throws -> MediaToolResult {
-        let (studio, _) = try await preparedMap(opening: false)
+        let (studio, map) = try await preparedMap(opening: false)
         await refreshUnknownKinds(arguments["item_ids"] as? [String] ?? [], in: studio)
+        if let agent = CanvasAgentScope.current {
+            // Drawn by a page of the agent's own, so the learner's draws nothing
+            // for it and may show another canvas, or none.
+            return try await CanvasAgentScreen.shared.withPage(of: agent, showing: map, in: studio) {
+                try await canvasScreenshot(
+                    arguments,
+                    map: map,
+                    canvasName: studio.canvasDisplayName(map.mapID),
+                    isOnScreen: true,
+                    exportsFolder: URL(fileURLWithPath: StorageService.absoluteSourcePath("Exports"), isDirectory: true)
+                )
+            }
+        }
         return try await canvasScreenshot(
             arguments,
             map: studio.knowledgeMap,
@@ -1396,7 +1431,7 @@ extension MCPDataStore {
         case "undo_canvas":
             let redo = arguments["redo"] as? Bool ?? false
             guard redo ? map.canRedo : map.canUndo else {
-                throw MCPError.invalidInput(redo ? "Nothing on the Canvas has been undone to redo." : "No edit of the Canvas on this Mac to undo since ForeverLM opened.")
+                throw MCPError.invalidInput(redo ? "Nothing on the Canvas has been undone to redo." : (CanvasAgentScope.current == nil ? "No edit of the Canvas on this Mac to undo since ForeverLM opened." : "You have made no edit on this canvas to undo. The learner's own edits are theirs to undo."))
             }
             if redo { map.redo() } else { map.undo() }
             return [redo ? "redone" : "undone": true, "can_undo": map.canUndo, "can_redo": map.canRedo]
