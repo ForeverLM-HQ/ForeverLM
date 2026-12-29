@@ -40,7 +40,7 @@ You never have to wait for a reply to finish before saying the next thing. A mes
 
 ## The composer and the transcript
 
-The composer is a card at the foot of the chat, where it stays from the first message on. The notebook the chat works in and **N in context** sit on a grey tray above the card. Click the notebook to open it or the count to see and remove items in context. **+** on the left adds files, sources or open items, and offers Deep Research. The dark circle on the right sends, as Return does, and becomes a Stop button while the chat replies. An empty chat shows its notebook or a greeting, with a few starting points above the composer.
+The composer is a card at the foot of the chat, where it stays from the first message on. The notebook the chat works in and **N in context** sit on a grey tray above the card. Click the notebook to open it or the count to see and remove items in context. With a canvas and its cards on the tray, **Clear All** takes them and everything else in context out at once; what you typed stays. **+** on the left adds files, sources or open items, and offers Deep Research. The dark circle on the right sends, as Return does, and becomes a Stop button while the chat replies. An empty chat shows its notebook or a greeting, with a few starting points above the composer.
 
 On the Mac, the chat’s **+** menu lists open items by title, including papers in the Reader, Pages and browser tabs. Pick an item to add it to **N in context** while it stays open. Turn on **Settings → Learning → Chat sees what’s open** to include open items automatically. If you remove an item with **×**, choose its title from **+** to bring it back while it is still open.
 
