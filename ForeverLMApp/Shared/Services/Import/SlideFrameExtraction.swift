@@ -367,6 +367,33 @@ enum SlideFrameExtraction {
         return 3 * frames.filter(looksLikeSlide).count >= frames.count
     }
 
+    /// Frames read as well when the first ones do not settle it.
+    static let secondDeckSampleCount = 18
+    /// Slides that must be among all the frames read, first and second, for a talk
+    /// whose camera is mostly on the speaker.
+    static let fewestSampledSlides = 3
+
+    /// Whether a video is a filmed lecture that cuts between its speaker and its
+    /// slides. Far more of its frames can be the speaker, since every new shot of
+    /// them counts as a new picture, so a few slides among many frames are enough.
+    static func cutsToSlides(frames: [[String]]) -> Bool {
+        frames.filter(looksLikeSlide).count >= fewestSampledSlides
+    }
+
+    /// Whether a frame is a shot of a person rather than a slide: someone fills
+    /// much of its height and there is no slide's worth of text.
+    static func isShotOfPerson(_ image: CGImage) -> Bool {
+        let request = VNDetectHumanRectanglesRequest()
+        request.upperBodyOnly = true
+        do {
+            try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        } catch {
+            return false
+        }
+        guard (request.results ?? []).contains(where: { $0.confidence >= 0.5 && $0.boundingBox.height >= 0.4 }) else { return false }
+        return !looksLikeSlide(textLines: textLines(in: image))
+    }
+
     /// The lines of text on a frame, read on this Mac.
     static func textLines(in image: CGImage) -> [String] {
         let request = PDFTextExtractor.textRecognitionRequest()

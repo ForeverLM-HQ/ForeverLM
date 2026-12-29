@@ -375,6 +375,32 @@ struct SlideFrameExtractionTests {
         #expect(!SlideFrameExtraction.looksLikeDeck(frames: []))
     }
 
+    @Test("A lecture filmed mostly on its speaker has slides; one title card does not make a deck")
+    func tellsAFilmedLecture() {
+        let slide = ["Pet life extension?", "GLP-1 drugs?", "Presbyopia treatment?", "Skin rejuvenation?"]
+        let speaker = Array(repeating: ["THE ACME"], count: 24)
+        #expect(SlideFrameExtraction.cutsToSlides(frames: speaker + [slide, slide, slide]))
+        #expect(!SlideFrameExtraction.cutsToSlides(frames: speaker + [slide]))
+    }
+
+    @Test("What the automatic look makes of real videos, where a list of addresses is given")
+    func readsRealVideos() async throws {
+        guard let list = ProcessInfo.processInfo.environment["FOREVERLM_DECK_VIDEOS"], !list.isEmpty else { return }
+        for address in list.split(separator: ",").map(String.init) {
+            let sourceID = "test-deck-\(UUID().uuidString)"
+            do {
+                let slides = try await YouTubeSlideExtractionService.shared.extractSlides(
+                    from: address, sourceID: sourceID, videoTitle: nil, onlyIfTalkHasSlides: true)
+                print("DECK \(address): \(slides.count) slides at \(slides.compactMap(\.timeSeconds).map { Int($0) })")
+            } catch {
+                print("DECK \(address): \(error.localizedDescription)")
+            }
+            if let folder = try? SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID) {
+                try? FileManager.default.removeItem(at: folder.deletingLastPathComponent())
+            }
+        }
+    }
+
     @Test("The frames looked at first are spread over the whole video")
     func samplesEvenly() {
         #expect(SlideFrameExtraction.evenSample(Array(0..<90), count: 9) == [5, 15, 25, 35, 45, 55, 65, 75, 85])

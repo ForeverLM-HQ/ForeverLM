@@ -1366,6 +1366,8 @@ Transcript** and **Theater View**. A podcast's are under **⋯ › Speakers**:
 A talk on YouTube comes with its slides. Once a video's transcript is in, or
 when you open the video, ForeverLM looks at a few of its frames on your Mac and,
 if they are slides, keeps every slide; an interview or a film is left alone.
+From a lecture filmed mostly on its speaker it keeps the slides and leaves out
+the shots of the speaker.
 The videos already in your library are gone through the same way in the
 background, newest first, while the Mac is plugged in, on an unmetered network
 and has room on its disk; hidden videos wait until you open them.
@@ -7048,12 +7050,10 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Give a stack of slides a cover on the canvas.** Right-click a slide that has slides under it and choose **Cover ▸ Choose Picture…**: the picture or logo lies over the slide at every zoom, so you see what each stack is about when you zoom out. Click it to see the slide, and right-click ▸ **Put Cover Back On** to cover it again. You can also ask in chat for a stack to get a picture as its cover.
-- **The second display shows only the canvas.** The "Canvas, extended" label and its Stop Extending button are gone; **Stop Extending Canvas** is in the View menu and the canvas's own menu.
+- **A canvas across two displays is still there after an update or a restart.** Quit or update ForeverLM while a canvas runs across two displays, and it opens again across the same two, with the same view. If one of them isn't connected, the canvas opens in its window as usual. **Stop Extending Canvas** ends it for good.
+- **The rows over a concept card are never cut through.** Deep in a story, the rows of cards scrolled up under its title and the top one was sliced through its name. Now only whole rows show, and the ones above are a scroll away.
+- **Lectures filmed mostly on their speaker get their slides too.** ForeverLM took a talk for an interview when the camera kept cutting between the speaker and the slides, and left it alone. It now looks at more of such a video, keeps the slides and leaves out the shots of the speaker. Videos it passed over before are looked at again.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
-- **Explain slides in your own words, and be asked about the gaps.** A concept card made of many cards has an **Explain** button beside **Map**, on the Mac, iPhone and iPad. **This Card** shows the open card's picture with its title and words covered and asks what it shows; type or say it, and you get one question back about the biggest gap. **How the Cards Fit Together** shows the cards of a set in order, without their words, and asks how each leads to the next and what they argue together. **Detail** sets how deep the questions go, from the main points only to every level under them; they stay within it unless you ask to go deeper. **Finish** lists what you explained and what to come back to. Each answer uses your chat model, and the review is kept with your other reviews.
-- **What you explained comes back before you forget it.** **Start Review** in Memory now asks you to explain the slides due today, on the Mac, iPhone and iPad, as many as your daily minutes hold, and then goes on to the cards that are left. Every card that asks a question gets its turn, those about your newest sources first and a few a day, and once explained, a card or a set comes back after days, then weeks, sooner when it did not hold. Every review is kept with the question, your answer, how much detail was asked for, how it went and what was missing. The slides due are also listed one by one; on the iPhone and iPad these are from stories you opened there or reviewed before, and the newest few.
-- **Explain the slides on a canvas.** Right-click slides on a canvas on the Mac and choose **Explain**: one by one, or how they fit together. The slides nested under a slide are its deeper detail.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
@@ -7090,6 +7090,19 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.14 (build 414) — 2026-12-29
+
+**Highlights:**
+- **Explain slides in your own words:** open a concept card made of many cards, choose Explain, and ForeverLM asks about the biggest gap. Start Review in Memory brings those slides back before you forget them.
+- **Give a stack of slides a cover on the canvas,** such as a logo, so you see what it is about when you zoom out. Click the cover to see the slide.
+- **The second display shows only the canvas,** without the label and the Stop Extending button.
+
+- **Give a stack of slides a cover on the canvas.** Right-click a slide that has slides under it and choose **Cover ▸ Choose Picture…**: the picture or logo lies over the slide at every zoom, so you see what each stack is about when you zoom out. Click it to see the slide, and right-click ▸ **Put Cover Back On** to cover it again. You can also ask in chat for a stack to get a picture as its cover.
+- **The second display shows only the canvas.** The "Canvas, extended" label and its Stop Extending button are gone; **Stop Extending Canvas** is in the View menu and the canvas's own menu.
+- **Explain slides in your own words, and be asked about the gaps.** A concept card made of many cards has an **Explain** button beside **Map**, on the Mac, iPhone and iPad. **This Card** shows the open card's picture with its title and words covered and asks what it shows; type or say it, and you get one question back about the biggest gap. **How the Cards Fit Together** shows the cards of a set in order, without their words, and asks how each leads to the next and what they argue together. **Detail** sets how deep the questions go, from the main points only to every level under them; they stay within it unless you ask to go deeper. **Finish** lists what you explained and what to come back to. Each answer uses your chat model, and the review is kept with your other reviews.
+- **What you explained comes back before you forget it.** **Start Review** in Memory now asks you to explain the slides due today, on the Mac, iPhone and iPad, as many as your daily minutes hold, and then goes on to the cards that are left. Every card that asks a question gets its turn, those about your newest sources first and a few a day, and once explained, a card or a set comes back after days, then weeks, sooner when it did not hold. Every review is kept with the question, your answer, how much detail was asked for, how it went and what was missing. The slides due are also listed one by one; on the iPhone and iPad these are from stories you opened there or reviewed before, and the newest few.
+- **Explain the slides on a canvas.** Right-click slides on a canvas on the Mac and choose **Explain**: one by one, or how they fit together. The slides nested under a slide are its deeper detail.
 
 ## 1.7.13 (build 413) — 2026-12-29
 
