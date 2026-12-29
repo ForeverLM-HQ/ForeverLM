@@ -460,6 +460,9 @@ struct KnowledgeMapPane: View {
         Divider()
         levelsMenu
         showMenu
+        if KnowledgeMapDisplayExtension.shared.displayCount > 1 {
+            KnowledgeMapDisplayMenuItems { toggleDisplayExtension() }
+        }
         Button("Keyboard Shortcuts", systemImage: "keyboard") { map.showsShortcuts = true }
             .accessibilityIdentifier("knowledgeMap.show.shortcuts")
         regionsMenuSection
@@ -888,8 +891,8 @@ struct KnowledgeMapPane: View {
     }
 
     /// Zoom and nothing else: − and + around the percentage, which shows the
-    /// whole canvas (as 0 does). Undo is ⌘Z, Extend Canvas to Other Display is
-    /// in the View menu, and the shortcuts (?, or Keyboard Shortcuts in
+    /// whole canvas (as 0 does). Undo is ⌘Z, Show Canvas Across Two Displays
+    /// is in the View menu and the canvas's own, and the shortcuts (?, or Keyboard Shortcuts in
     /// the canvas's menu) hang from here.
     private var zoomPill: some View {
         @Bindable var map = map
@@ -927,7 +930,7 @@ struct KnowledgeMapPane: View {
         }
     }
 
-    /// View ▸ Extend Canvas to Other Display: the plane goes on in a second
+    /// View ▸ Show Canvas Across Two Displays: the plane goes on in a second
     /// window on the other screen, or stops.
     private func toggleDisplayExtension() {
         let displays = KnowledgeMapDisplayExtension.shared

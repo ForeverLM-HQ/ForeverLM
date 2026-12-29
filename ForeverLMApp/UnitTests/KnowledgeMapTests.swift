@@ -837,13 +837,77 @@ struct KnowledgeMapDisplaysTests {
         #expect(Displays.side(of: CGRect(x: 1512, y: 982, width: 2560, height: 300), from: main) == .right)
     }
 
-    @Test("The extension goes to the nearest other display, and there is none with one display")
-    func otherScreen() {
-        let main = CGRect(x: 0, y: 0, width: 1512, height: 982)
-        let near = CGRect(x: 1512, y: 0, width: 1920, height: 1080)
-        let far = CGRect(x: 3432, y: 0, width: 1920, height: 1080)
-        #expect(Displays.otherScreen(from: main, among: [far, main, near]) == near)
-        #expect(Displays.otherScreen(from: main, among: [main]) == nil)
+    private func screen(_ id: String, _ kind: Displays.Screen.Kind, _ x: Double, _ y: Double, _ width: Double, _ height: Double, name: String? = nil) -> Displays.Screen {
+        .init(id: id, name: name ?? id, frame: CGRect(x: x, y: y, width: width, height: height), kind: kind)
+    }
+
+    /// A Mac below two monitors, with an iPad beside it.
+    private var workplace: (mac: Displays.Screen, pad: Displays.Screen, left: Displays.Screen, right: Displays.Screen) {
+        (screen("mac", .builtIn, 0, 0, 1728, 1117), screen("pad", .tablet, 1728, 93, 1302, 1024),
+         screen("left", .monitor, -1108, 1117, 1920, 1080), screen("right", .monitor, 812, 1117, 1920, 1080))
+    }
+
+    @Test("Two monitors above the Mac: the canvas runs across those two, the window on the left one, wherever it was")
+    func twoMonitors() {
+        let (mac, pad, left, right) = workplace
+        for window in [mac, pad, left, right] {
+            for screens in [[mac, pad, left, right], [right, left, pad, mac]] {
+                #expect(Displays.defaultPair(from: window.frame, among: screens) == .init(first: left, second: right, side: .right))
+            }
+        }
+    }
+
+    @Test("The Mac's own display is used only when there is one other")
+    func builtInLast() {
+        let (mac, pad, left, _) = workplace
+        for window in [mac, pad, left] {
+            let pair = Displays.defaultPair(from: window.frame, among: [mac, pad, left])
+            #expect(pair?.first == left)
+            #expect(pair?.second == pad)
+        }
+        // The window stays where it is, on the one above or the one below.
+        #expect(Displays.defaultPair(from: left.frame, among: [mac, left]) == .init(first: left, second: mac, side: .below))
+        #expect(Displays.defaultPair(from: mac.frame, among: [mac, left]) == .init(first: mac, second: left, side: .above))
+        #expect(Displays.defaultPair(from: mac.frame, among: [mac]) == nil)
+    }
+
+    @Test("The menu lists every two displays, those with the Mac's own last, and tells two of one model apart")
+    func displayChoices() {
+        let (mac, pad, left, right) = workplace
+        let ids = Displays.choices(among: [mac, pad, right, left]).map { $0.map(\.id) }
+        #expect(ids == [["left", "right"], ["left", "pad"], ["right", "pad"], ["left", "mac"], ["mac", "right"], ["mac", "pad"]])
+        let twins = [screen("b", .monitor, 100, 0, 100, 100, name: "Studio"), screen("a", .monitor, 0, 0, 100, 100, name: "Studio"), mac]
+        #expect(Displays.names(of: twins) == ["a": "Studio (1)", "b": "Studio (2)", "mac": "mac"])
+        #expect(Displays.key(["b", "a"]) == Displays.key(["a", "b"]))
+    }
+
+    @Test("Two monitors macOS has corner to corner are side by side and level")
+    func cornerToCorner() throws {
+        let upperLeft = screen("a", .monitor, -1627, 1440, 2560, 1440)
+        let lowerRight = screen("b", .monitor, 0, 0, 2560, 1440)
+        let pair = try #require(Displays.defaultPair(from: lowerRight.frame, among: [lowerRight, upperLeft]))
+        #expect(pair.first == upperLeft)
+        #expect(pair.side == .right)
+        #expect(pair.second.frame.offsetBy(dx: pair.shift.dx, dy: pair.shift.dy) == CGRect(x: 933, y: 1440, width: 2560, height: 1440))
+    }
+
+    @Test("Two monitors stacked: the window stays on its own, or takes the upper one")
+    func stackedMonitors() {
+        let mac = screen("mac", .builtIn, 0, 0, 1512, 982)
+        let lower = screen("lower", .monitor, 1512, 0, 1920, 1080)
+        let upper = screen("upper", .monitor, 1512, 1080, 1920, 1080)
+        let screens = [mac, lower, upper]
+        #expect(Displays.defaultPair(from: lower.frame, among: screens) == .init(first: lower, second: upper, side: .above))
+        #expect(Displays.defaultPair(from: upper.frame, among: screens) == .init(first: upper, second: lower, side: .below))
+        #expect(Displays.defaultPair(from: mac.frame, among: screens)?.first == upper)
+    }
+
+    @Test("Each view knows where the other is on the plane: touching along the shared edge, at its height on the desk")
+    func peerRect() {
+        let primary = CGRect(x: 60, y: 0, width: 1860, height: 1000)
+        let secondary = CGRect(x: 1920, y: -100, width: 2560, height: 1400)
+        #expect(Displays.peerRect(side: .right, primary: primary, secondary: secondary, seenFromSecondary: false) == CGRect(x: 1860, y: -300, width: 2560, height: 1400))
+        #expect(Displays.peerRect(side: .right, primary: primary, secondary: secondary, seenFromSecondary: true) == CGRect(x: -1860, y: 300, width: 1860, height: 1000))
     }
 
     @Test("Display to the right: same zoom, the origin moved by the first viewport's width, so its left edge continues the first view's right edge")

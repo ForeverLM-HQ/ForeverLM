@@ -46,6 +46,20 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.11 (build 411) — 2026-12-29
+
+**Highlights:**
+- **Choose which displays a canvas runs across:** pick any two in View › Canvas Displays, and ForeverLM remembers it for those displays.
+
+- **Choose which displays a canvas runs across.** With more than two connected, **Canvas Displays** (in the View menu and the canvas's own menu) lists every two of them; pick one and the canvas goes there. Your pick is remembered for that set of displays. Until you pick, it takes two external displays, and the Mac's own screen only when there is just one other.
+
+## 1.7.10 (build 410) — 2026-12-29
+
+**Highlights:**
+- **One canvas over two external displays:** with both connected, choose Show Canvas Across Both Displays in the View menu.
+
+- **A canvas runs across two external displays, side by side.** With two connected, **Show Canvas Across Both Displays** (in the View menu and the canvas's own menu) fills them both with one canvas, wherever the window was: a pan or zoom on either moves both, a card can be dragged from one to the other, and **0** shows the whole canvas over the two. It used to go to whichever display was nearest, which could be the Mac's own. Stop, and the window goes back to where it was.
+
 ## 1.7.9 (build 409) — 2026-12-29
 
 **Highlights:**
