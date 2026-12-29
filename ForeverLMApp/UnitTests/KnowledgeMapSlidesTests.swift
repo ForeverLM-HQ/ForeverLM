@@ -145,6 +145,35 @@ struct KnowledgeMapSlidesTests {
         #expect(layout.placements["b"]?.y == 0)
     }
 
+    @Test("A box three levels down makes every box over it longer, with the slides it moves down still in theirs")
+    func putSlidesDeep() throws {
+        var layout = Self.place([("a", 0, 0, 720), ("z", 0, 500, 720)])
+        for (index, step) in [("a", ["a1", "a2", "a3"]), ("a1", ["b1", "b2"]), ("a2", ["c1"]), ("b1", ["d1", "d2"])].enumerated() {
+            for ref in step.1 { layout.setPlacement(ref, .init(x: 9000, y: 0, at: 1, w: 720)) }
+            _ = layout.putSlides(step.1, under: step.0, cardSize: Self.size(in: layout), newID: { "under-" + step.0 }, at: Double(index + 2))
+        }
+        let size = Self.size(in: layout)
+        for (slide, below) in [("a", ["a1", "a2", "a3"]), ("a1", ["b1", "b2"]), ("a2", ["c1"]), ("b1", ["d1", "d2"])] {
+            let box = try #require(layout.regions["under-" + slide])
+            for ref in below {
+                let spot = try #require(layout.placements[ref])
+                #expect(spot.x >= box.x && spot.y >= box.y && spot.x + size(ref).w <= box.x + box.w && spot.y + size(ref).h <= box.y + box.h, "\(ref) under \(slide)")
+                if let inner = layout.regions["under-" + ref] {
+                    #expect(inner.y >= box.y && inner.y + inner.h <= box.y + box.h && inner.x + inner.w <= box.x + box.w, "the box under \(ref)")
+                }
+            }
+        }
+        let refs = layout.placements.keys.sorted()
+        for (index, a) in refs.enumerated() {
+            for b in refs[(index + 1)...] {
+                let p = try #require(layout.placements[a]), q = try #require(layout.placements[b])
+                #expect(p.x + size(a).w <= q.x || q.x + size(b).w <= p.x || p.y + size(a).h <= q.y || q.y + size(b).h <= p.y, "\(a) and \(b)")
+            }
+        }
+        let first = try #require(layout.regions["under-a"]), last = try #require(layout.placements["z"])
+        #expect(last.y >= first.y + first.h)
+    }
+
     @Test("The file marks a hidden slide as hidden, and holds the words escaped and the picture")
     func package() throws {
         let parts = KnowledgeMapSlides.package([
