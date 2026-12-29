@@ -43,7 +43,7 @@ extension StudioViewModel {
             do {
                 let canvasName = canvasDisplayName(canvasID)
                 if model.content.nodes.isEmpty || model.content.partial == true { await refreshKnowledgeMapContent(for: model) }
-                func slides(_ pictures: [String: KnowledgeMapSlide.Picture] = [:]) -> [KnowledgeMapSlide] {
+                @MainActor func slides(_ pictures: [String: KnowledgeMapSlide.Picture] = [:]) -> [KnowledgeMapSlide] {
                     KnowledgeMapSlides.slides(
                         layout: model.layout,
                         nodes: model.nodesByRef,
