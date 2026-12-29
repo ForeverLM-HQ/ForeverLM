@@ -685,6 +685,13 @@ extension StorageService {
         return request
     }
 
+    /// The member who asked takes their request back: gone for everyone.
+    func deleteShareRequest(_ id: String) throws {
+        try notebookFilesKnowledgeStore().deleteShareRequest(id)
+        scheduleImmediateCloudKitSyncForTeams()
+        NotificationCenter.default.post(name: .cloudKitSyncStoreDidChange, object: nil)
+    }
+
     /// Close a request without a copy. Any editor of the team may.
     @discardableResult
     func declineShareRequest(_ id: String, resolvedBy member: TeamMemberRecord?) throws -> ShareRequestRecord {

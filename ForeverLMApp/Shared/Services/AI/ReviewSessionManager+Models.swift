@@ -376,6 +376,9 @@ extension ReviewSessionManager {
                 case "create_open_question": return "Added open question"
                 case "update_open_question": return "Updated open question"
                 case "list_open_questions": return "Listed open questions"
+                case "delete_open_question": return "Deleted open question"
+                case "remove_notebook_sources": return "Removed sources from notebook"
+                case "delete_notebook_file": return "Moved a notebook file to the Trash"
 
                 // Teams and Notebook tasks
                 case "list_teams": return "Listed teams"
@@ -386,6 +389,7 @@ extension ReviewSessionManager {
                 case "create_notebook_task": return "Created task"
                 case "update_notebook_task": return "Updated task"
                 case "delete_notebook_task": return "Deleted task"
+                case "delete_share_request": return "Withdrew a share request"
 
                 // The day: the Mac's Calendar, and the day's log
                 case "get_calendar_events": return "Read the calendar"
@@ -397,6 +401,9 @@ extension ReviewSessionManager {
                 case "list_meeting_action_items": return "Read meeting action items"
                 case "set_meeting_action_item_done": return "Ticked an action item"
                 case "set_meeting_schedule": return "Set a meeting schedule"
+                case "create_meeting_action_item": return "Added an action item"
+                case "update_meeting_action_item": return "Changed an action item"
+                case "delete_meeting_action_item": return "Deleted an action item"
 
                 // Learning bouts
                 case "get_learning_bout": return "Read the bout"
@@ -405,6 +412,7 @@ extension ReviewSessionManager {
                 case "write_up_learning_bout": return "Wrote up the bout"
                 case "set_learning_bout_break": return "Set the break"
                 case "abandon_learning_bout": return "Let a bout go"
+                case "delete_learning_bout": return "Deleted a bout"
 
                 // Goals and the Schedule
                 case "create_learning_goal": return "Created goal"
@@ -419,6 +427,7 @@ extension ReviewSessionManager {
                 case "mark_schedule_day_done": return "Marked day done"
                 case "set_source_completion": return "Updated completion"
                 case "add_goal_sources": return "Added sources to goal"
+                case "remove_goal_sources": return "Removed sources from goal"
 
                 // Directions (docs/directions-design.md)
                 case "find_directions": return "Gathered what you have"
@@ -427,6 +436,15 @@ extension ReviewSessionManager {
                 case "list_directions": return "Listed directions"
                 case "update_direction": return "Updated direction"
                 case "delete_direction": return "Deleted direction"
+
+                // Courses, Atlases, canvases, audio, practices and review guides
+                case "delete_course_lecture": return "Deleted lecture"
+                case "update_atlas": return "Renamed Atlas"
+                case "delete_canvas_version": return "Deleted canvas version"
+                case "delete_source_audio": return "Deleted audio"
+                case "delete_practice": return "Deleted practice"
+                case "get_source_review_guide": return "Read the review guide"
+                case "delete_source_review_guide": return "Deleted the review guide"
 
                 // Review sessions
                 case "start_review_session": return "Started review"

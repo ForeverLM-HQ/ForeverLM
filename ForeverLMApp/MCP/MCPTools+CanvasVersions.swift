@@ -85,7 +85,7 @@ extension MCPDataStore {
 
     /// The canvas a call names, or the open one, with its name.
     @MainActor
-    private static func versionedCanvas(_ raw: String?, in studio: StudioViewModel) throws -> (id: String, name: String) {
+    static func versionedCanvas(_ raw: String?, in studio: StudioViewModel) throws -> (id: String, name: String) {
         let id = raw ?? studio.knowledgeMap.mapID
         studio.refreshCanvasesFromRows()
         guard studio.canvases.canvas(id) != nil || id == studio.knowledgeMap.mapID else {

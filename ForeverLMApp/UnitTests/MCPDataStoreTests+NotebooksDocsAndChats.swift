@@ -161,7 +161,7 @@ extension MCPDataStoreTests {
         // canvas are the Canvas's own (docs/sensemaking-design.md): reading
         // it, editing it on the learner's word (docs/knowledge-map-design.md),
         // and the learner's canvases in the Space ("Canvases in the Space").
-        let canvasOwn = ["ask_canvas", "get_canvas_memory", "make_cards_from_canvas", "lint_canvas", "screenshot_canvas"]
+        let canvasOwn = ["ask_canvas", "get_canvas_memory", "make_cards_from_canvas", "lint_canvas", "screenshot_canvas", "delete_canvas_version"]
             + MCPToolRegistry.canvasEditToolNames.filter { $0.contains("canvas") }
             + MCPToolRegistry.canvasCatalogToolNames
         #expect(toolNames.filter { $0.contains("canvas") }.sorted() == canvasOwn.sorted())
