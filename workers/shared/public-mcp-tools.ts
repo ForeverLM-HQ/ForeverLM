@@ -602,6 +602,8 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // An open review's answers are written atomically by the Mac that owns it.
   "record_review_exchange",
   "update_card",
+  // A card's answers and a slide's schedule are read and written by the Mac.
+  "move_card_to_slide",
   // Which card takes which point of another's answer further is the cards'
   // own synced rows on the Mac.
   "set_card_details",

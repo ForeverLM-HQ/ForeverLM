@@ -1519,6 +1519,7 @@
 		97C34C6D9ED2C183EEE417E9 /* QuickAssistantShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB8D6D133C58D33E8194F94A /* QuickAssistantShortcutTests.swift */; };
 		97DF55F5A88B29A9AAB6ED8E /* ChatImageLightbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = A78B7B7ACCB3684DD297F742 /* ChatImageLightbox.swift */; };
 		98094E93C475120483522FDC /* MCPTools+CardDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45F642D6FBD92F1E360332D6 /* MCPTools+CardDetails.swift */; };
+		E48553907C4D6800CD2FFDB3 /* MCPTools+CardToSlide.swift in Sources */ = {isa = PBXBuildFile; fileRef = C58B6B9126EAA04BBE247248 /* MCPTools+CardToSlide.swift */; };
 		980A6D7448241810B59ABB0D /* MobileNotebookCollectionsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4800AC644ECBA604E4FFF996 /* MobileNotebookCollectionsStore.swift */; };
 		98219B14EE3D1E647BF8733E /* MeetingIconService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02DBE2DA416B967ED64EB82B /* MeetingIconService.swift */; };
 		9832C70FCFAA39C7B47701C8 /* MemoryReviewCardDeck.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E55DF47A4F895377F12185A /* MemoryReviewCardDeck.swift */; };
@@ -3196,6 +3197,7 @@
 		45A886791620CAEF87AABD0F /* MemoryCardSessionModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryCardSessionModel.swift; sourceTree = "<group>"; };
 		45C01BD23959B7E838F00AB2 /* MobileBookReading.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileBookReading.swift; sourceTree = "<group>"; };
 		45F642D6FBD92F1E360332D6 /* MCPTools+CardDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+CardDetails.swift"; sourceTree = "<group>"; };
+		C58B6B9126EAA04BBE247248 /* MCPTools+CardToSlide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+CardToSlide.swift"; sourceTree = "<group>"; };
 		467CB7F1918605AFEB5761E1 /* SpaceService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceService.swift; sourceTree = "<group>"; };
 		46ADE414ADC70B51E5607FA5 /* MobileNotebookScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileNotebookScreen.swift; sourceTree = "<group>"; };
 		46BEE3293D2E73E2157A7C56 /* MCPDataStoreTests+DocComments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPDataStoreTests+DocComments.swift"; sourceTree = "<group>"; };
@@ -7165,6 +7167,7 @@
 				1A079DA34DF70C992AE542BD /* MCPTools+CanvasParity.swift */,
 				DD43FF55F897678BF18D07F3 /* MCPTools+CanvasVersions.swift */,
 				45F642D6FBD92F1E360332D6 /* MCPTools+CardDetails.swift */,
+				C58B6B9126EAA04BBE247248 /* MCPTools+CardToSlide.swift */,
 				3066B0AB8CB3A6BF137EBAFF /* MCPTools+CardDrafting.swift */,
 				F578A523C1F65C9AEE8ED3F2 /* MCPTools+Cards.swift */,
 				8FD067D4EB8DEC5048023DB0 /* MCPTools+Cohort.swift */,
@@ -9665,6 +9668,7 @@
 				7CC5EBE35659896C2C06EBC3 /* MCPTools+CanvasVersions.swift in Sources */,
 				BE8F91A68374EFE784908513 /* MCPTools+Canvases.swift in Sources */,
 				98094E93C475120483522FDC /* MCPTools+CardDetails.swift in Sources */,
+				E48553907C4D6800CD2FFDB3 /* MCPTools+CardToSlide.swift in Sources */,
 				37BB0DF0966FA8E7B34936C9 /* MCPTools+CardDrafting.swift in Sources */,
 				DCACDE705094C47885887BF7 /* MCPTools+Cards.swift in Sources */,
 				34EAC51F3CE4A457CF2D4268 /* MCPTools+Cohort.swift in Sources */,

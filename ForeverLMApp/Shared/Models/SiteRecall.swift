@@ -132,6 +132,29 @@ struct SiteRecallState: Equatable, Sendable {
         return SiteRecallState(entries: next)
     }
 
+    /// A memory card's schedule taken over by the slide that asks its point now. What the slide has of its
+    /// own, or from another card, is kept: the counts add up and the sooner day wins, so nothing is
+    /// asked later than either would have been.
+    func carrying(_ schedule: MemorySchedule, lastGrade: SiteRecallGrade, to key: String, calendar: Calendar = .current) -> SiteRecallState {
+        guard !schedule.isNew, let last = schedule.lastAttemptAt else { return self }
+        let due = calendar.startOfDay(for: schedule.dueAt)
+        let days = calendar.dateComponents([.day], from: calendar.startOfDay(for: last), to: due).day ?? 1
+        var entry = Entry(intervalDays: min(365, max(1, days)), due: due, reviews: schedule.repetitionCount,
+                          lapses: schedule.lapseCount, lastReviewed: last, lastGrade: lastGrade)
+        if let held = entries[key] {
+            let sooner = held.due <= entry.due ? held : entry, later = held.lastReviewed >= entry.lastReviewed ? held : entry
+            entry = Entry(intervalDays: sooner.intervalDays, due: sooner.due, reviews: held.reviews + entry.reviews,
+                          lapses: held.lapses + entry.lapses, lastReviewed: later.lastReviewed, lastGrade: later.lastGrade)
+        }
+        var next = entries
+        next[key] = entry
+        return SiteRecallState(entries: next)
+    }
+
+    /// Where it is written that a card's schedule was taken over by a slide, so it is counted once. No
+    /// page has such a figure, so nothing asks it.
+    static func movedKey(cardID: String, slideKey: String) -> String { slideKey + "<" + cardID }
+
     static func nextInterval(after previous: Int?, grade: SiteRecallGrade) -> Int {
         switch grade {
         case .missed:

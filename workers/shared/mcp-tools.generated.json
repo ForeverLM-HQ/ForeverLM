@@ -7416,6 +7416,37 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Carry a kept memory card's review history over to the slide of a story (a concept card made of many cards) that now asks its point, when the learner replaces cards by slides. Without apply it changes nothing and returns the card whole with every answer ever given to it (when, the question asked, the answer, the feedback, the grade) and its schedule: keep that as the backup before anything is removed. With apply=true the slide takes over the card's next day, its number of reviews and lapses and its last grade; a slide that has a schedule already keeps the sooner day and adds the counts, and the same card moved twice to a slide is counted once. Returns slide_schedule as read back after the write. The card and its answers stay as they are: retire it afterwards with update_card, on the learner's word. A card never reviewed has nothing to carry.",
+    "inputSchema" : {
+      "properties" : {
+        "animation" : {
+          "type" : "string",
+          "description" : "The story's animation_id from list_animations, or its link."
+        },
+        "apply" : {
+          "type" : "boolean",
+          "description" : "true writes the slide's schedule. Defaults to false, which only reads."
+        },
+        "card_id" : {
+          "type" : "string",
+          "description" : "The kept card: a card_id or item_id from list_cards."
+        },
+        "slide" : {
+          "type" : "string",
+          "description" : "The slide in the story: its id or its code, from get_card_story."
+        }
+      },
+      "required" : [
+        "card_id",
+        "animation",
+        "slide"
+      ],
+      "type" : "object"
+    },
+    "name" : "move_card_to_slide",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Change a source's type (e.g. reclassify an article as a paper).",
     "inputSchema" : {
       "properties" : {

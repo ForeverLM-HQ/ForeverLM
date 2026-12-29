@@ -975,7 +975,7 @@ extension MCPDataStore {
     /// id, two ids naming two cards, an id no card answers to (a card still to check among them), an item that
     /// is no card (a first-review target, recorded with end_review_session),
     /// and a card anchored on a source the library no longer shows.
-    private func keptCard(
+    func keptCard(
         cardID rawCardID: String?,
         itemID rawItemID: String?,
         store: KnowledgeStore
