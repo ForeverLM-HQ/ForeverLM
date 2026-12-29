@@ -9,7 +9,7 @@ import Foundation
 // here with nothing but Foundation.
 
 /// A slide the search can find.
-struct KnowledgeMapSlide: Identifiable, Equatable, Sendable {
+struct KnowledgeMapFoundSlide: Identifiable, Equatable, Sendable {
     /// Its card on a canvas (`KnowledgeMap.figureRef`), which names it here too.
     let ref: String
     let artifactID: String
@@ -54,7 +54,7 @@ enum KnowledgeMapSlideSearch {
     }
 
     /// A story's cards as slides, in the order the story tells them.
-    static func slides(of map: ConceptStoryMap, artifactID: String) -> [KnowledgeMapSlide] {
+    static func slides(of map: ConceptStoryMap, artifactID: String) -> [KnowledgeMapFoundSlide] {
         let story = map.story
         func count(under card: ConceptStory.Card) -> Int {
             (card.rows ?? []).flatMap(\.cards).reduce(0) { $0 + 1 + count(under: $1) }
@@ -64,7 +64,7 @@ enum KnowledgeMapSlideSearch {
             // The card's own source, else that of the nearest card over it.
             let key = map.path(to: id).last { map[$0]?.card.source != nil }.flatMap { map[$0]?.card.source }
             let source = key.flatMap { $0.split(separator: "?", maxSplits: 1).first }.flatMap { story.sources?[String($0)]?.name }
-            return KnowledgeMapSlide(
+            return KnowledgeMapFoundSlide(
                 ref: KnowledgeMap.figureRef(artifactID: artifactID, page: SiteFilePath.entryFile, figureID: id),
                 artifactID: artifactID,
                 storyCard: id,
@@ -82,11 +82,11 @@ enum KnowledgeMapSlideSearch {
     /// title holding all of it, then those that only say it in their text,
     /// source or story; each in the order given. With nothing typed, the
     /// slides on top, whose deeper ones come along.
-    static func matches(_ query: String, in slides: [KnowledgeMapSlide]) -> [KnowledgeMapSlide] {
+    static func matches(_ query: String, in slides: [KnowledgeMapFoundSlide]) -> [KnowledgeMapFoundSlide] {
         let words = folded(query).split(whereSeparator: \.isWhitespace).map(String.init)
         guard let first = words.first else { return slides.filter(\.isTop) }
         let phrase = words.joined(separator: " ")
-        var ranked: [[KnowledgeMapSlide]] = [[], [], [], []]
+        var ranked: [[KnowledgeMapFoundSlide]] = [[], [], [], []]
         for slide in slides where words.allSatisfy({ slide.haystack.contains($0) }) {
             let title = slide.foldedTitle
             let rank = if title.hasPrefix(phrase) {

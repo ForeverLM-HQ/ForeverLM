@@ -18,7 +18,7 @@ struct KnowledgeMapSlideSearchTests {
     ]}
     """
 
-    private static func slides() throws -> [KnowledgeMapSlide] {
+    private static func slides() throws -> [KnowledgeMapFoundSlide] {
         KnowledgeMapSlideSearch.slides(of: ConceptStoryMap(try ConceptStory.decoded(Data(json.utf8))), artifactID: "site")
     }
 

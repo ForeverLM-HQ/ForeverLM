@@ -10,7 +10,7 @@ import SwiftUI
 /// The slides of the library as the picker lists them, and the stories their
 /// pictures are drawn from, by artifact.
 struct KnowledgeMapSlideLibrary {
-    var slides: [KnowledgeMapSlide] = []
+    var slides: [KnowledgeMapFoundSlide] = []
     var stories: [String: ConceptStorySite] = [:]
     var figures: [String: KnowledgeMapFigureCard] = [:]
 }
@@ -37,7 +37,7 @@ extension StudioViewModel {
         for figure in map.figureLibrary?.cards ?? [] where library.stories[figure.artifactID] == nil
             && figure.isSlide(aspect: map.figureAspects[figure.ref]) {
             library.figures[figure.ref] = figure
-            library.slides.append(KnowledgeMapSlide(
+            library.slides.append(KnowledgeMapFoundSlide(
                 ref: figure.ref, artifactID: figure.artifactID, title: figure.question, origin: figure.siteTitle
             ))
         }
@@ -47,7 +47,7 @@ extension StudioViewModel {
     /// A slide chosen in the picker: a story's comes with the slides nested
     /// under it (`putStorySlide`), any other alone. One already on the canvas
     /// is flown to and stays where it is.
-    func putKnowledgeMapSlide(_ slide: KnowledgeMapSlide, on map: KnowledgeMapModel) async {
+    func putKnowledgeMapSlide(_ slide: KnowledgeMapFoundSlide, on map: KnowledgeMapModel) async {
         if map.layout.placements[slide.ref] != nil {
             map.send(.focus(refs: [slide.ref], regionID: nil))
         } else if let card = slide.storyCard {
@@ -70,7 +70,7 @@ final class KnowledgeMapSlidePictures {
         self.library = library
     }
 
-    func picture(of slide: KnowledgeMapSlide) async -> Image? {
+    func picture(of slide: KnowledgeMapFoundSlide) async -> Image? {
         if let card = slide.storyCard, let site = library.stories[slide.artifactID] {
             let pictures = stories[slide.artifactID] ?? ConceptStoryPictures(
                 site: site, ground: ConceptStoryGround(site.map.story.ground).css(level: 4)
@@ -95,19 +95,19 @@ struct KnowledgeMapSlidePicker: View {
     @Environment(StudioViewModel.self) private var vm
 
     let map: KnowledgeMapModel
-    let onChoose: (KnowledgeMapSlide) -> Void
+    let onChoose: (KnowledgeMapFoundSlide) -> Void
 
     private static let columns = 3
     private static let size = CGSize(width: 540, height: 460)
 
     @State private var library: KnowledgeMapSlideLibrary?
     @State private var pictures = KnowledgeMapSlidePictures()
-    @State private var found: [KnowledgeMapSlide] = []
+    @State private var found: [KnowledgeMapFoundSlide] = []
     @State private var query = ""
     @State private var highlighted = 0
     @FocusState private var fieldFocused: Bool
 
-    private var listed: ArraySlice<KnowledgeMapSlide> { found.prefix(KnowledgeMapSlideSearch.shown) }
+    private var listed: ArraySlice<KnowledgeMapFoundSlide> { found.prefix(KnowledgeMapSlideSearch.shown) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -208,7 +208,7 @@ struct KnowledgeMapSlidePicker: View {
 
 /// A slide in the search: its picture, its title, and where it comes from.
 private struct KnowledgeMapSlideCell: View {
-    let slide: KnowledgeMapSlide
+    let slide: KnowledgeMapFoundSlide
     let pictures: KnowledgeMapSlidePictures
     let isOnCanvas: Bool
     let isHighlighted: Bool
