@@ -164,7 +164,8 @@ actor YouTubeSlideExtractionService {
     }
 
     /// With `onlyIfTalkHasSlides`, a few frames are read for text first, and a video
-    /// that shows no slides throws `videoShowsNoSlides` before the rest is fetched.
+    /// that shows no slides throws `videoShowsNoSlides` before the rest is fetched. From
+    /// a lecture filmed mostly on its speaker, only the slides are kept.
     func extractSlides(
         from videoURL: String,
         sourceID: String,
@@ -191,39 +192,52 @@ actor YouTubeSlideExtractionService {
             tileIntervalSeconds: level.intervalMilliseconds.map { Double($0) / 1_000 }
         ))
         guard !runs.isEmpty else {
-            throw SlideExtractionError.noSlideFramesExtracted
+            // The picture never holds still, as in a short clip filmed by hand.
+            throw onlyIfTalkHasSlides ? SlideExtractionError.videoShowsNoSlides : .noSlideFramesExtracted
         }
         let representatives = runs.map { scans[$0.representativeIndex] }
 
         let times = representatives.compactMap(\.timeSeconds).filter { $0 > 0 }
-        var sampled = CapturedVideoFrames()
-        if onlyIfTalkHasSlides {
-            sampled = await captureVideoFrames(
-                at: SlideFrameExtraction.evenSample(times, count: SlideFrameExtraction.deckSampleCount),
+        var captured = CapturedVideoFrames()
+        func capture(_ wanted: [Double]) async -> [CGImage] {
+            let new = await captureVideoFrames(
+                at: wanted,
                 videoID: videoID,
                 playerJSON: playerJSON,
                 toleranceSeconds: Self.slideSeekToleranceSeconds
             )
+            captured.images.merge(new.images) { own, _ in own }
+            captured.segmentedKeys.formUnion(new.segmentedKeys)
+            captured.segmentedStream = captured.segmentedStream ?? new.segmentedStream
+            captured.progressiveStream = captured.progressiveStream ?? new.progressiveStream
+            return Array(new.images.values)
+        }
+
+        var leavesOutSpeaker = false
+        if onlyIfTalkHasSlides {
+            let first = SlideFrameExtraction.evenSample(times, count: SlideFrameExtraction.deckSampleCount)
+            var texts = await capture(first).map(SlideFrameExtraction.textLines)
             // No frame came through: that says nothing about the video.
-            guard !sampled.images.isEmpty else { throw SlideExtractionError.noVideoStream }
-            guard SlideFrameExtraction.looksLikeDeck(frames: sampled.images.values.map(SlideFrameExtraction.textLines)) else {
+            guard !texts.isEmpty else { throw SlideExtractionError.noVideoStream }
+            if !SlideFrameExtraction.looksLikeDeck(frames: texts) {
+                let looked = Set(first)
+                let second = SlideFrameExtraction.evenSample(
+                    times.filter { !looked.contains($0) }, count: SlideFrameExtraction.secondDeckSampleCount)
+                texts += await capture(second).map(SlideFrameExtraction.textLines)
+                leavesOutSpeaker = true
+            }
+            logger.info("\(texts.filter(SlideFrameExtraction.looksLikeSlide).count) of \(texts.count) frame(s) looked at in \(videoID, privacy: .public) read like slides, out of \(times.count)")
+            guard !leavesOutSpeaker || SlideFrameExtraction.cutsToSlides(frames: texts) else {
                 throw SlideExtractionError.videoShowsNoSlides
             }
         }
-        var captured = await captureVideoFrames(
-            at: times.filter { sampled.images[SlideFrameExtraction.frameTimeKey($0)] == nil },
-            videoID: videoID,
-            playerJSON: playerJSON,
-            toleranceSeconds: Self.slideSeekToleranceSeconds
-        )
-        captured.images.merge(sampled.images) { own, _ in own }
-        captured.segmentedKeys.formUnion(sampled.segmentedKeys)
-        captured.segmentedStream = captured.segmentedStream ?? sampled.segmentedStream
+        _ = await capture(times.filter { captured.images[SlideFrameExtraction.frameTimeKey($0)] == nil })
 
         let outputDirectory = try SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID)
         var segmentedCount = 0
         var progressiveCount = 0
         var repeatCount = 0
+        var speakerCount = 0
         var kept: [(hash: PerceptualHash, frameIndex: Int)] = []
         var frames: [SlideFrame] = []
 
@@ -248,6 +262,10 @@ actor YouTubeSlideExtractionService {
                 frameImage = Self.cropThumbnail(from: sheet, thumbnailIndex: scan.tileIndex, level: level)
             }
             guard let image = frameImage else { continue }
+            if leavesOutSpeaker, SlideFrameExtraction.isShotOfPerson(image) {
+                speakerCount += 1
+                continue
+            }
 
             // One deck page reaches this loop more than once whenever the presenter cuts
             // away and back, so the frame being stored is what decides whether it is new. A
@@ -291,7 +309,7 @@ actor YouTubeSlideExtractionService {
             throw SlideExtractionError.noSlideFramesExtracted
         }
         let storyboardFallbackCount = frames.count - segmentedCount - progressiveCount
-        logger.info("Extracted \(frames.count) slide(s) from \(scans.count) tile(s) for \(videoTitle ?? videoID); captured from \(captured.segmentedLabel): \(segmentedCount), from \(captured.progressiveLabel): \(progressiveCount), low-resolution storyboard fallbacks: \(storyboardFallbackCount), repeated frames collapsed: \(repeatCount)")
+        logger.info("Extracted \(frames.count) slide(s) from \(scans.count) tile(s) for \(videoTitle ?? videoID); captured from \(captured.segmentedLabel): \(segmentedCount), from \(captured.progressiveLabel): \(progressiveCount), low-resolution storyboard fallbacks: \(storyboardFallbackCount), repeated frames collapsed: \(repeatCount), shots of the speaker left out: \(speakerCount)")
         if storyboardFallbackCount > 0 {
             // Storyboard tiles are small, so text recognized from them is materially worse.
             // Say so rather than letting the degradation pass silently.

@@ -1366,6 +1366,8 @@ Transcript** and **Theater View**. A podcast's are under **⋯ › Speakers**:
 A talk on YouTube comes with its slides. Once a video's transcript is in, or
 when you open the video, ForeverLM looks at a few of its frames on your Mac and,
 if they are slides, keeps every slide; an interview or a film is left alone.
+From a lecture filmed mostly on its speaker it keeps the slides and leaves out
+the shots of the speaker.
 The videos already in your library are gone through the same way in the
 background, newest first, while the Mac is plugged in, on an unmetered network
 and has room on its disk; hidden videos wait until you open them.
