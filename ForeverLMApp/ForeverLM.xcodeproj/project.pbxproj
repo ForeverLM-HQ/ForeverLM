@@ -2089,6 +2089,8 @@
 		D615AFBE8487167FAD99C73A /* SettingProjectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A8F4C207F4A0645844E4D8 /* SettingProjectionTests.swift */; };
 		D65CEA15B7BA4C67F8C4C19F /* ArticleWebsiteRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 455959021E9B03BCBEA3FE42 /* ArticleWebsiteRefreshTests.swift */; };
 		D6643A744C8DDCF838E18010 /* SlideDeckBrowser.swift in Sources */ = {isa = PBXBuildFile; fileRef = FFF62657F8C39683064FCEBA /* SlideDeckBrowser.swift */; };
+		013F0A643BDFF0573B830F0C /* SlideDeckViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 059ED24207399D4801353AF5 /* SlideDeckViews.swift */; };
+		316841ACCC3B0B361B2F09E9 /* SlideDecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2541D378A40AB0661B5D9F4E /* SlideDecks.swift */; };
 		D672BC3E38D64A7923C6E438 /* PurgeHandlingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECC5066F120D120FE09C0732 /* PurgeHandlingTests.swift */; };
 		D67D50D8F78B2CC5AD1092AF /* PaperReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FF5968B2AE5B0414A65868F /* PaperReference.swift */; };
 		D6AA185AC3661B23D19B7896 /* PrivateChatKindTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D07C9AAC8430DB8A4834860 /* PrivateChatKindTests.swift */; };
@@ -2117,6 +2119,7 @@
 		D944F979EF9D1736ADE6448F /* MemoryReviewCandidatesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DFADF1FE85FA9A4B3375B51 /* MemoryReviewCandidatesTests.swift */; };
 		D94CAC29E75B096DA0C03C66 /* ChatBrowserAgent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C5CE0CE0B5F827C84BC9445 /* ChatBrowserAgent.swift */; };
 		D9587FC9E9EF3375D4C77111 /* SlideDeckBrowserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9999F5F4773A02B309FDD194 /* SlideDeckBrowserTests.swift */; };
+		5F368839CCB4D6F9A538DD30 /* SlideDecksTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 291A45D6ADD424026ED9B58A /* SlideDecksTests.swift */; };
 		D966BB48AB95B3A7809F4958 /* MCPTools+CanvasMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80DE2AF228648271598BBC23 /* MCPTools+CanvasMemory.swift */; };
 		D969D89F8FD494D8967A1ABF /* ReaderClip.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C94F29CF4452987282D68A5 /* ReaderClip.swift */; };
 		D99CE2E09BB8469D9E2D0D42 /* MobileChatViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 250F9E3779BC596FFAD2651D /* MobileChatViewModel.swift */; };
@@ -3948,6 +3951,7 @@
 		9961D8F5B6E4548202F216B7 /* MemoryReviewEngagementTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryReviewEngagementTracker.swift; sourceTree = "<group>"; };
 		9969F44EA0066F4FA137DF1A /* NotificationPermission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPermission.swift; sourceTree = "<group>"; };
 		9999F5F4773A02B309FDD194 /* SlideDeckBrowserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideDeckBrowserTests.swift; sourceTree = "<group>"; };
+		291A45D6ADD424026ED9B58A /* SlideDecksTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideDecksTests.swift; sourceTree = "<group>"; };
 		99BBC0CB00BC6BCCB75F0A55 /* AudioOverview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOverview.swift; sourceTree = "<group>"; };
 		99C6A174403B80F05C02D8DA /* MCPDataStoreTests+IdeasAndGoals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPDataStoreTests+IdeasAndGoals.swift"; sourceTree = "<group>"; };
 		99DAE97A867C9ADBD8E495FB /* MobileMemoryReviewStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileMemoryReviewStore.swift; sourceTree = "<group>"; };
@@ -4818,6 +4822,8 @@
 		FFBEEB1EF706028DF13DA6A3 /* EntryApprovalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntryApprovalTests.swift; sourceTree = "<group>"; };
 		FFD61B17614426EBF28BFA1B /* RecordingSlideExtractionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecordingSlideExtractionService.swift; sourceTree = "<group>"; };
 		FFF62657F8C39683064FCEBA /* SlideDeckBrowser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideDeckBrowser.swift; sourceTree = "<group>"; };
+		059ED24207399D4801353AF5 /* SlideDeckViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideDeckViews.swift; sourceTree = "<group>"; };
+		2541D378A40AB0661B5D9F4E /* SlideDecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideDecks.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -5838,6 +5844,7 @@
 				2DE37D158298DA4C8CFFD652 /* SiteRecallTests.swift */,
 				1C057243C3E53698C3664CFA /* SlideCitationServiceTests.swift */,
 				9999F5F4773A02B309FDD194 /* SlideDeckBrowserTests.swift */,
+				291A45D6ADD424026ED9B58A /* SlideDecksTests.swift */,
 				F543B68524B14D1E6D2E29CC /* SlideFrameExtractionTests.swift */,
 				74FF704F1F85D279FE72F25B /* SlowFreeModelOfferTests.swift */,
 				B1516D7309F7BB3A2DEF9240 /* SoftHyphenTests.swift */,
@@ -6694,6 +6701,8 @@
 				5C8A08108235AC261AEF6FD3 /* SharingRightsSheet.swift */,
 				22737B68371AB50932609F2E /* SiriAppIntents.swift */,
 				FFF62657F8C39683064FCEBA /* SlideDeckBrowser.swift */,
+				059ED24207399D4801353AF5 /* SlideDeckViews.swift */,
+				2541D378A40AB0661B5D9F4E /* SlideDecks.swift */,
 				6A84BC883B8F97B0197E7B0B /* SlowFreeModelOffer.swift */,
 				5EC8FC4A09589338AD216860 /* SourceAudioGenerationQueue.swift */,
 				CFF3D34ECBB84AE8D4D7077C /* SourceFilterPopover.swift */,
@@ -8577,6 +8586,7 @@
 				A00397B265A304019A5CC925 /* SkeletalImportTests.swift in Sources */,
 				1E1DE9880D5EA0B371A40B8F /* SlideCitationServiceTests.swift in Sources */,
 				D9587FC9E9EF3375D4C77111 /* SlideDeckBrowserTests.swift in Sources */,
+				5F368839CCB4D6F9A538DD30 /* SlideDecksTests.swift in Sources */,
 				0609FDC5AE0F7390E117C236 /* SlideFrameExtractionTests.swift in Sources */,
 				67F52641BFA53FB3912C1EA6 /* SlowFreeModelOfferTests.swift in Sources */,
 				5F746BB82C83316EA6E782BF /* SoftHyphenTests.swift in Sources */,
@@ -10193,6 +10203,8 @@
 				59192B250F0AFFA311230636 /* SituatedCardDrafter.swift in Sources */,
 				8EC182747DC22595AAD35FBA /* SlideCitationService.swift in Sources */,
 				D6643A744C8DDCF838E18010 /* SlideDeckBrowser.swift in Sources */,
+				013F0A643BDFF0573B830F0C /* SlideDeckViews.swift in Sources */,
+				316841ACCC3B0B361B2F09E9 /* SlideDecks.swift in Sources */,
 				C8567F6E4533F8CBC52128E6 /* SlideFrameExtraction.swift in Sources */,
 				4CC10F98F918182012376499 /* SlowFreeModelOffer.swift in Sources */,
 				7D8CCA194F92FEA83771E68B /* SourceAudioGenerationQueue.swift in Sources */,
