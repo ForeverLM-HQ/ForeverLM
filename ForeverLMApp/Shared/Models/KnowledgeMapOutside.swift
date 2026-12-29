@@ -446,8 +446,14 @@ enum KnowledgeMapOutside {
         }
         // What was in a slide's box is in the pasted box; one whose box did not
         // come stands wherever it was set down.
-        for name in placed { destination.placements[name]?.box = destination.placements[name]?.box.flatMap { boxes[$0] } }
-        for id in boxes.values { destination.regions[id]?.box = destination.regions[id]?.box.flatMap { boxes[$0] } }
+        for name in placed {
+            let was = destination.placements[name]?.box
+            destination.placements[name]?.box = was.flatMap { boxes[$0] }
+        }
+        for id in boxes.values {
+            let was = destination.regions[id]?.box
+            destination.regions[id]?.box = was.flatMap { boxes[$0] }
+        }
         for edge in copied.layout.edges.values {
             guard let from = ends[edge.from], let to = ends[edge.to] else { continue }
             var edge = edge

@@ -374,8 +374,9 @@ extension StudioViewModel {
         await refreshKnowledgeMapContent(for: map)
         var names: [String: String] = [:], again: [String] = [], held: [String] = [], gone = 0
         for ref in copied.layout.placements.keys.sorted() {
+            // A slide whose page has not reached this Mac has no card on a canvas it is not on yet.
             guard let item = KnowledgeMap.ItemRef(ref), let own = knowledgeMapRefsInLibrary([ref]).first,
-                  item.pictureRecordID == nil || map.figureCards[ref] != nil else {
+                  item.pictureRecordID == nil || map.figureCards[ref] != nil || item.kind == .slide && slide(id: item.id) != nil else {
                 gone += 1
                 continue
             }
