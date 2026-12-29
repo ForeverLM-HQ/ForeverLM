@@ -51,7 +51,7 @@ extension StudioViewModel {
         let atDesk = canvasAgents.owns(window)
         let snapshotModel = atDesk ? nil : knowledgeMapModel(showing: canvasID)
         if snapshotModel == nil { showCanvas(canvasID, in: window) }
-        let model = snapshotModel ?? knowledgeMap(in: window)
+        let model = snapshotModel ?? knowledgeMap(in: atDesk ? activeWindowState : window)
         try await storage.keepCanvasVersionIfChanged(
             canvasID: canvasID,
             layout: model.layout,

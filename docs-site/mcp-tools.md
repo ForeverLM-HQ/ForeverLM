@@ -520,9 +520,14 @@ a PDF, `canvas:<id>`, `chat:<session_id>` and `picture:<image_id>`.
 An assistant works on a canvas beside the learner, as another person on a
 shared document does. It has a canvas open of its own: the one it opened with
 `open_canvas` or named in a tool's `canvas_id`, else the one the learner has
-open. The learner's window, view, selection and Undo stay theirs, and they see
-the assistant as a pointer with its name at the cards it last changed. ⌘Z takes
-back only the learner's edits, and `undo_canvas` only the assistant's.
+open. Some apps start a new session for every call, so an assistant passes
+`canvas_id` each time; a call that names none is refused when its app worked on
+another canvas lately, so nothing lands on the learner's by mistake.
+
+The learner's window, view, selection and Undo stay theirs, and they see the
+assistant as a pointer with its name at the cards it last changed. ⌘Z takes back
+only the learner's edits, and `undo_canvas` only the assistant's; the
+conversations of one app share theirs on a canvas.
 
 The learner's window turns to a canvas, or their view moves, only when they ask
 to be shown something: `focus_map`, or `show` on `open_canvas` and
@@ -554,7 +559,7 @@ open and connected.
 | `apply_map_lens` | `title`, `layout`, `groups?`, `x_axis?`, `y_axis?`, `points?`, `concepts?`, `links?`, `hide_others?` | Show a lens: the cards you name laid out in labelled groups, on two axes, or beside the concepts of a topic in the order they connect, and the rest faded. Nothing the learner placed moves and nothing is saved; the banner offers **Keep** and **Back to My Canvas**. |
 | `keep_map_lens` | — | Keep the lens, on the learner's word, as the banner's **Keep** does: its cards are placed and its groups or concepts become regions. |
 | `clear_map_lens` | — | Remove the temporary lens on the Mac and return to the saved Canvas layout. `cleared` is true if a lens was active. |
-| `focus_map` | `item_ids?`, `region?`, `select?` | Fly the canvas to cards or a region and ring or select them. Moves the learner's view, never a card. |
+| `focus_map` | `canvas_id?`, `item_ids?`, `region?`, `select?` | Fly the canvas to cards or a region and ring or select them. Moves the learner's view, never a card. |
 | `build_canvas` | `canvas_id?`, `notes?`, `groups?`, `ungrouped?`, `arrows?`, `trees?`, `pdf_pages?`, `talks?`, `annotations?` | Lay a whole picture out in one call: note cards (each an Idea of the learner's, or a passage card quoting a source), library cards in labelled regions, arrows, mind maps (`trees`), a PDF's pages as cards (`pdf_pages`), a talk's slides as a storyboard with the papers each cites under it (`talks`), and the learner's reason under a card (`annotations`). Nothing already placed moves. |
 | `place_on_canvas` | `item_ids`, `region?`, `beside?`, `new_region?`, `color?`, `folded?`, `w?`, `h?`, `face?`, `annotations?`, `canvas_id?` | Set cards down, or move ones already placed: into a region or a notebook's frame, beside a card, in a new region, or in free space in view. A paper whose PDF is on the Mac is set down as its first page. |
 | `take_off_canvas` | `item_ids`, `canvas_id?` | **Take Off Canvas**: each card can be added again from the find field or with **/**, and its arrows go with it. Nothing is deleted. |

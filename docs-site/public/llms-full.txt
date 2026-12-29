@@ -4516,9 +4516,14 @@ a PDF, `canvas:<id>`, `chat:<session_id>` and `picture:<image_id>`.
 An assistant works on a canvas beside the learner, as another person on a
 shared document does. It has a canvas open of its own: the one it opened with
 `open_canvas` or named in a tool's `canvas_id`, else the one the learner has
-open. The learner's window, view, selection and Undo stay theirs, and they see
-the assistant as a pointer with its name at the cards it last changed. ⌘Z takes
-back only the learner's edits, and `undo_canvas` only the assistant's.
+open. Some apps start a new session for every call, so an assistant passes
+`canvas_id` each time; a call that names none is refused when its app worked on
+another canvas lately, so nothing lands on the learner's by mistake.
+
+The learner's window, view, selection and Undo stay theirs, and they see the
+assistant as a pointer with its name at the cards it last changed. ⌘Z takes back
+only the learner's edits, and `undo_canvas` only the assistant's; the
+conversations of one app share theirs on a canvas.
 
 The learner's window turns to a canvas, or their view moves, only when they ask
 to be shown something: `focus_map`, or `show` on `open_canvas` and
@@ -4550,7 +4555,7 @@ open and connected.
 | `apply_map_lens` | `title`, `layout`, `groups?`, `x_axis?`, `y_axis?`, `points?`, `concepts?`, `links?`, `hide_others?` | Show a lens: the cards you name laid out in labelled groups, on two axes, or beside the concepts of a topic in the order they connect, and the rest faded. Nothing the learner placed moves and nothing is saved; the banner offers **Keep** and **Back to My Canvas**. |
 | `keep_map_lens` | — | Keep the lens, on the learner's word, as the banner's **Keep** does: its cards are placed and its groups or concepts become regions. |
 | `clear_map_lens` | — | Remove the temporary lens on the Mac and return to the saved Canvas layout. `cleared` is true if a lens was active. |
-| `focus_map` | `item_ids?`, `region?`, `select?` | Fly the canvas to cards or a region and ring or select them. Moves the learner's view, never a card. |
+| `focus_map` | `canvas_id?`, `item_ids?`, `region?`, `select?` | Fly the canvas to cards or a region and ring or select them. Moves the learner's view, never a card. |
 | `build_canvas` | `canvas_id?`, `notes?`, `groups?`, `ungrouped?`, `arrows?`, `trees?`, `pdf_pages?`, `talks?`, `annotations?` | Lay a whole picture out in one call: note cards (each an Idea of the learner's, or a passage card quoting a source), library cards in labelled regions, arrows, mind maps (`trees`), a PDF's pages as cards (`pdf_pages`), a talk's slides as a storyboard with the papers each cites under it (`talks`), and the learner's reason under a card (`annotations`). Nothing already placed moves. |
 | `place_on_canvas` | `item_ids`, `region?`, `beside?`, `new_region?`, `color?`, `folded?`, `w?`, `h?`, `face?`, `annotations?`, `canvas_id?` | Set cards down, or move ones already placed: into a region or a notebook's frame, beside a card, in a new region, or in free space in view. A paper whose PDF is on the Mac is set down as its first page. |
 | `take_off_canvas` | `item_ids`, `canvas_id?` | **Take Off Canvas**: each card can be added again from the find field or with **/**, and its arrows go with it. Nothing is deleted. |
@@ -7102,6 +7107,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Link straight to a card on a canvas.** A card's **Copy Link**, in its right-click menu, now copies a link such as `https://foreverlm.com/open/canvas/<canvas>#slide:<slide>` that opens ForeverLM on that canvas and flies to the card, from a chat, an email or a browser. If the card is folded away, what hides it opens. Every kind of card has the link, slides included, and pasted on another canvas it is still the card. An assistant that puts a card on a canvas, or changes one there, gives you this link instead of one that opens the slide's page by itself. The iPhone has no canvases, so there the link opens the slide, page, source or chat the card stands for.
 - **Slides are items of their own.** A slide made by a chat or an assistant used to be a page of a site, so a deck sat among your sites as one huge site. Now each slide is kept by itself, with its own title, sources and earlier versions: you find it on the canvases that hold it and in their **Slides** search, and Sites lists only sites. A slide can still be clicked and can move. Assistants make, read, change and delete them with `save_slides`, `list_slides`, `get_slide`, `edit_slide` and `delete_slide`, and `move_site_slides` turns the slides a canvas shows out of a site into slides of their own where they are, with the slides under them, their covers and their review schedule; the site stays as it was.
 - **A slide an assistant puts under another brings the slides under it.** They used to stay behind where the slide had been.
+- **Claude and other connected assistants stay on the canvas they opened.** Each of their steps counted as a new assistant, so one that opened a canvas could make its next edit on the one you had open. A step that doesn't say which canvas it is for is now refused when that could happen, and `undo_canvas` finds the assistant's own last edit again.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.

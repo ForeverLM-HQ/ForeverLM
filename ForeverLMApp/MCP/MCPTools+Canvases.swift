@@ -31,7 +31,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "create_canvas",
-                description: "Make a new canvas in the learner's Space, on their word (\"start a canvas for the PINK1 work\"): named as they say, filed in one of their spaces when they name one (space_id from list_spaces), and opened for you unless open is false, so the Canvas tools then act on it. The learner's window stays as it is unless show is true. Pass notebook_id (list_notebooks) to make it a canvas of that notebook: it is listed in the notebook's menu, and any note written on it by build_canvas is linked to the notebook; with frame_notebook true the notebook's sources are drawn on it in a frame, ready to arrange. It starts empty otherwise: nothing is placed on it until the learner places it, or asks you to (build_canvas lays out a whole picture in one call). Returns the canvas.",
+                description: "Make a new canvas in the learner's Space, on their word (\"start a canvas for the PINK1 work\"): named as they say, filed in one of their spaces when they name one (space_id from list_spaces), and opened for you unless open is false, so the Canvas tools then act on it; pass its canvas_id in every call after this one too. The learner's window stays as it is unless show is true. Pass notebook_id (list_notebooks) to make it a canvas of that notebook: it is listed in the notebook's menu, and any note written on it by build_canvas is linked to the notebook; with frame_notebook true the notebook's sources are drawn on it in a frame, ready to arrange. It starts empty otherwise: nothing is placed on it until the learner places it, or asks you to (build_canvas lays out a whole picture in one call). Returns the canvas.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -47,7 +47,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "open_canvas",
-                description: "Open one of the learner's canvases for you to work on, by canvas_id from list_canvases: it becomes the canvas get_knowledge_map reads and your Canvas tools act on. You work beside the learner, who sees you as a pointer with your name: what they have open, their view, selection and Undo stay theirs. Only when they ask to see the canvas (\"open the PINK1 canvas\") pass show true, which opens it on their Mac beside the chat. A canvas in Trash opens too, marked as in Trash.",
+                description: "Open one of the learner's canvases for you to work on, by canvas_id from list_canvases: it becomes the canvas get_knowledge_map reads and your Canvas tools act on. Pass its canvas_id in every call after this one too. You work beside the learner, who sees you as a pointer with your name: what they have open, their view, selection and Undo stay theirs. Only when they ask to see the canvas (\"open the PINK1 canvas\") pass show true, which opens it on their Mac beside the chat. A canvas in Trash opens too, marked as in Trash.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -270,7 +270,7 @@ extension MCPDataStore {
         }
         let canvas = studio.createCanvas(named: name ?? KnowledgeMap.newCanvasName, inPageSpace: spaceID, notebookID: notebookID)
         if open || show { showCanvasBesideChat(canvas.id, show: show, in: studio) }
-        var note: String?
+        var note = open || show ? passItOn : nil
         if frameNotebook, let notebookID {
             if open || show {
                 _ = try await editCanvas("canvas_region", arguments: ["action": "create", "notebook_id": notebookID])
@@ -289,7 +289,15 @@ extension MCPDataStore {
         let studio = try AppModelBridge.requireStudio()
         let canvas = try existingCanvas(id, in: studio)
         showCanvasBesideChat(canvas.id, show: show, in: studio)
-        return ["canvas": canvasEntry(canvas, in: studio)]
+        var answer: [String: Any] = ["canvas": canvasEntry(canvas, in: studio)]
+        if let passItOn { answer["note"] = passItOn }
+        return answer
+    }
+
+    /// Said to an agent that opened a canvas: an app that opens a session for
+    /// each call is not known again in the next one.
+    private static var passItOn: String? {
+        CanvasAgentScope.current == nil ? nil : "Pass this canvas_id in every Canvas call after this one, so each works on this canvas."
     }
 
     /// Makes the canvas the open one: at an agent's own desk, and in the

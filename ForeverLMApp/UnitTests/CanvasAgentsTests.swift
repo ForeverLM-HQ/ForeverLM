@@ -110,8 +110,8 @@ struct CanvasAgentsTests {
         }
     }
 
-    @Test("An agent that opened no canvas works on the learner's; one that did stays on its own when the learner turns to another")
-    func followsUntilItChooses() async throws {
+    @Test("A session stays on the canvas it opened when the learner turns to another")
+    func staysWhereItChose() async throws {
         try await withLearner { vm, registry, first in
             let second = vm.createCanvas(named: "Second"), third = vm.createCanvas(named: "Third")
             func working(_ session: String) async throws -> String? {
@@ -122,6 +122,31 @@ struct CanvasAgentsTests {
             vm.openCanvas(third.id, in: vm.keyWindowState)
             #expect(try await working("one") == third.id)
             #expect(try await working("two") == second.id)
+        }
+    }
+
+    @Test("An app that opens a session for every call: an edit that names no canvas is refused after work on another, never put on the learner's, and Undo still finds its edit")
+    func aSessionForEveryCall() async throws {
+        try await withLearner { vm, registry, first in
+            // Nothing opened yet: it works on the learner's.
+            try await call(registry, "canvas_region", ["action": "create", "name": "Asked for here"], session: "s1")
+            #expect(KnowledgeMapRows.layout(mapID: first).regions.count == 1)
+
+            let made = try await call(registry, "create_canvas", ["name": "Second"], session: "s2")
+            let second = try #require((made["canvas"] as? [String: Any])?["canvas_id"] as? String)
+            #expect((made["note"] as? String)?.contains("canvas_id") == true)
+            try await call(registry, "lint_canvas", ["canvas_id": second], session: "s3")
+
+            let unnamed = await registry.callToolDetailed(name: "canvas_region", arguments: ["action": "create", "name": "Astray"], access: Self.claude, callerSessionID: "s4")
+            #expect(unnamed.isError && unnamed.text.contains("canvas_id"))
+            #expect(KnowledgeMapRows.layout(mapID: first).regions.count == 1, "nothing landed on the learner's canvas")
+
+            try await call(registry, "canvas_region", ["action": "create", "name": "Named", "canvas_id": second], session: "s5")
+            #expect(KnowledgeMapRows.layout(mapID: second).regions.count == 1)
+            try await call(registry, "undo_canvas", ["canvas_id": second], session: "s6")
+            #expect(KnowledgeMapRows.layout(mapID: second).regions.isEmpty)
+            #expect(KnowledgeMapRows.layout(mapID: first).regions.count == 1)
+            #expect(vm.knowledgeMap.mapID == first)
         }
     }
 
@@ -151,44 +176,50 @@ struct CanvasAgentsTests {
         }
     }
 
-    @Test("An agent's pointer is at the cards it touched, on its canvas, and goes when it turns to another")
+    @Test("An agent's pointer is at the cards it touched, on the canvas it worked on, under one name whatever its session")
     func presence() async throws {
         try await withLearner { vm, _, first in
             let second = vm.createCanvas(named: "Second")
             let agents = vm.canvasAgents
-            let agent = agents.agent(for: CanvasAgentCaller(key: "mcp|a|1", name: "Claude"))
-            try vm.seat(agent, onCanvas: nil)
             let mine = vm.knowledgeMap
             _ = mine.takeCommands(for: vm.keyWindowState.id)
-            CanvasAgentScope.$current.withValue(agent) {
-                #expect(vm.knowledgeMap !== mine && vm.knowledgeMap.mapID == first)
-                vm.knowledgeMap.send(.mark(refs: ["idea:a", "idea:b"]))
+            func mark(_ refs: [String], on canvasID: String, session: String) throws {
+                let caller = CanvasAgentCaller(key: "mcp|a|Claude", session: session, name: "Claude", isShared: true)
+                let call = try vm.seat(caller, onCanvas: canvasID)
+                CanvasAgentScope.$current.withValue(call) {
+                    #expect(vm.knowledgeMap !== mine && vm.knowledgeMap.mapID == canvasID)
+                    vm.knowledgeMap.send(.mark(refs: refs))
+                }
             }
+            try mark(["idea:a"], on: first, session: "s1")
+            try mark(["idea:a", "idea:b"], on: first, session: "s2")
             #expect(agents.present.count == 1)
             #expect(agents.present.first?.canvasID == first && agents.present.first?.refs == ["idea:a", "idea:b"])
             #expect(agents.present.first?.name == "Claude")
             #expect(mine.takeCommands(for: vm.keyWindowState.id).isEmpty)
 
-            try vm.seat(agent, onCanvas: second.id)
-            #expect(agents.present.isEmpty)
+            try mark(["idea:c"], on: second.id, session: "s3")
+            #expect(agents.present.filter { $0.canvasID == first }.count == 1)
+            #expect(Set(agents.present.map(\.name)) == ["Claude"] && Set(agents.present.map(\.color)).count == 1)
         }
     }
 
-    @Test("Each session of an app and each chat is an agent of its own; the app's own calls are the learner's")
+    @Test("Each app and each chat is an agent of its own; the app's own calls are the learner's")
     func callers() throws {
         func caller(_ host: String?, _ session: String?, _ access: MCPAccessContext) -> CanvasAgentCaller? {
             MCPToolRegistry.canvasCaller(hostSessionID: host, callerSessionID: session, access: access)
         }
+        let other = MCPAccessContext(clientID: "client-b", scope: .full, connectorLabel: "Connector", assistantName: "Claude")
         #expect(caller(nil, nil, .internalFullAccess) == nil, "a word spoken to the canvas is the learner's own act")
-        #expect(caller("chat-1", nil, .internalFullAccess) != caller("chat-2", nil, .internalFullAccess))
+        #expect(caller("chat-1", nil, .internalFullAccess)?.key != caller("chat-2", nil, .internalFullAccess)?.key)
         #expect(caller("chat-1", nil, .internalFullAccess)?.name == "ForeverLM")
-        #expect(caller(nil, "one", Self.claude) != caller(nil, "two", Self.claude))
-        #expect(caller(nil, "one", Self.claude)?.name == "Claude")
+        #expect(caller(nil, "one", Self.claude)?.key == caller(nil, "two", Self.claude)?.key)
+        #expect(caller(nil, "one", Self.claude)?.session != caller(nil, "two", Self.claude)?.session)
 
         let agents = CanvasAgents()
-        let one = agents.agent(for: try #require(caller(nil, "one", Self.claude)))
-        let two = agents.agent(for: try #require(caller(nil, "two", Self.claude)))
-        #expect(one === agents.agent(for: try #require(caller(nil, "one", Self.claude))))
+        let one = agents.agent(for: try #require(caller(nil, "one", Self.claude)), on: "c")
+        let two = agents.agent(for: try #require(caller(nil, "one", other)), on: "c")
+        #expect(one === agents.agent(for: try #require(caller(nil, "later", Self.claude)), on: "c"))
         #expect(one.name == "Claude" && two.name == "Claude 2" && one.color != two.color)
     }
 
