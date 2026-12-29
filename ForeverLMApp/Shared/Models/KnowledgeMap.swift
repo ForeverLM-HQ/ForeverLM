@@ -1280,6 +1280,10 @@ struct KnowledgeMapFigureCard: Codable, Equatable, Sendable {
     /// changed is photographed and played again. Nil for a figure on no open
     /// canvas, which goes by its site's revision.
     var contentStamp: String? = nil
+    /// Whether it is a card of a story (`ConceptStory`), which its page draws
+    /// as a slide, and the card it stands under there.
+    var story: Bool? = nil
+    var under: String? = nil
 
     /// Names the picture the figure has now: it changes when the page does.
     var version: String { contentStamp ?? String(revision) }
@@ -1292,6 +1296,7 @@ struct KnowledgeMapFigureCard: Codable, Equatable, Sendable {
     /// foot, which holds its name.
     func isSlide(aspect: Double?) -> Bool {
         guard !isWholePage else { return false }
+        if story == true { return true }
         guard aspect != nil else { return !recalls }
         return KnowledgeMap.isSlideShape(aspect)
     }
@@ -1456,13 +1461,120 @@ enum KnowledgeMapDisplays {
         var oy: Double
     }
 
-    /// The display the Map extends to: of the screens other than `primary`,
-    /// the one whose centre is nearest. Nil with one display.
-    static func otherScreen(from primary: CGRect, among screens: [CGRect]) -> CGRect? {
-        func distance(_ frame: CGRect) -> Double {
-            hypot(Double(frame.midX - primary.midX), Double(frame.midY - primary.midY))
+    /// A connected display.
+    struct Screen: Equatable, Sendable, Identifiable {
+        /// In the order the Canvas prefers them: the Mac's own display last.
+        enum Kind: Int, Sendable {
+            case monitor, tablet, builtIn
         }
-        return screens.filter { $0 != primary }.min { distance($0) < distance($1) }
+
+        var id: String
+        var name: String
+        var frame: CGRect
+        var kind: Kind
+    }
+
+    /// The two displays the Canvas runs across, and how they join.
+    struct Pair: Equatable, Sendable {
+        /// The display the Studio window fills.
+        var first: Screen
+        /// The display the window extended to fills.
+        var second: Screen
+        /// Where `second` is, seen from `first`.
+        var side: Side
+        /// What moves a frame on `second` level with `first` and against its
+        /// edge, for two displays macOS has corner to corner. Zero otherwise.
+        var shift: CGVector = .zero
+
+        var ids: Set<String> { [first.id, second.id] }
+    }
+
+    /// The two displays the Canvas runs across until the learner picks
+    /// others: two monitors, else a monitor and an iPad. The Mac's own
+    /// display is one of them only when there is one other. The pair holds
+    /// the display the window is on when it is among those, else the one
+    /// nearest to it, and the one nearest to that. Nil with one display.
+    static func defaultPair(from window: CGRect, among screens: [Screen]) -> Pair? {
+        let monitors = screens.filter { $0.kind == .monitor }
+        let external = screens.filter { $0.kind != .builtIn }
+        let pool = monitors.count > 1 ? monitors : external.count > 1 ? external : screens
+        func nearest(to frame: CGRect) -> Screen? {
+            func distance(_ other: CGRect) -> Double {
+                hypot(Double(other.midX - frame.midX), Double(other.midY - frame.midY))
+            }
+            return pool.filter { $0.frame != frame }.min { distance($0.frame) < distance($1.frame) }
+        }
+        guard let a = pool.first(where: { $0.frame == window }) ?? nearest(to: window),
+              let b = nearest(to: a.frame) else { return nil }
+        return join(a, b, window: window)
+    }
+
+    /// How two displays join, with the Studio window on the one at `window`.
+    ///
+    /// Side by side, `first` is the left one: the app's own strip and sidebar
+    /// are at the window's left, so they stand outside the two views rather
+    /// than between them. Stacked, the window stays where it is, or takes the
+    /// upper one.
+    ///
+    /// macOS often keeps two monitors that stand side by side as one above
+    /// and well to the left of the other (once the Mac between them is
+    /// closed). Two whose centres are at least as far apart across as up and
+    /// down are side by side here, drawn level. The Mac's own display really
+    /// is below a monitor macOS has above it.
+    static func join(_ a: Screen, _ b: Screen, window: CGRect) -> Pair {
+        let dx = b.frame.midX - a.frame.midX, dy = b.frame.midY - a.frame.midY
+        let bSide: Side
+        if a.kind == .builtIn || b.kind == .builtIn {
+            bSide = side(of: b.frame, from: a.frame)
+        } else if abs(dx) >= abs(dy) {
+            bSide = dx >= 0 ? .right : .left
+        } else {
+            bSide = dy >= 0 ? .above : .below
+        }
+        switch bSide {
+        case .left, .right:
+            let (left, right) = bSide == .right ? (a, b) : (b, a)
+            let shareHeight = left.frame.minY < right.frame.maxY && right.frame.minY < left.frame.maxY
+            let shift = shareHeight ? .zero : CGVector(dx: left.frame.maxX - right.frame.minX, dy: left.frame.maxY - right.frame.maxY)
+            return Pair(first: left, second: right, side: .right, shift: shift)
+        case .above, .below:
+            let (upper, lower) = bSide == .above ? (b, a) : (a, b)
+            return lower.frame == window
+                ? Pair(first: lower, second: upper, side: .above)
+                : Pair(first: upper, second: lower, side: .below)
+        }
+    }
+
+    /// Every two displays the Canvas can run across, for the menu: those
+    /// without the Mac's own display first, each pair left to right.
+    static func choices(among screens: [Screen]) -> [[Screen]] {
+        let ordered = screens.sorted { ($0.frame.minX, $0.frame.minY) < ($1.frame.minX, $1.frame.minY) }
+        var out: [[Screen]] = []
+        for (i, a) in ordered.enumerated() {
+            for b in ordered[(i + 1)...] { out.append([a, b]) }
+        }
+        func rank(_ pair: [Screen]) -> Int { pair.map { 1 << (2 * $0.kind.rawValue) }.reduce(0, +) }
+        return out.enumerated()
+            .sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }
+            .map(\.element)
+    }
+
+    /// What the menu calls each display, by id: its name, with a number left
+    /// to right for two of one model.
+    static func names(of screens: [Screen]) -> [String: String] {
+        var out: [String: String] = [:]
+        for (_, same) in Dictionary(grouping: screens, by: \.name) {
+            let ordered = same.sorted { ($0.frame.minX, $0.frame.minY) < ($1.frame.minX, $1.frame.minY) }
+            for (index, screen) in ordered.enumerated() {
+                out[screen.id] = same.count > 1 ? "\(screen.name) (\(index + 1))" : screen.name
+            }
+        }
+        return out
+    }
+
+    /// One text for a set of displays, to remember a choice by.
+    static func key(_ ids: some Sequence<String>) -> String {
+        ids.sorted().joined(separator: "+")
     }
 
     /// Which side of `primary` the `other` display is on. A display that is
@@ -1512,6 +1624,16 @@ enum KnowledgeMapDisplays {
     static func primaryCamera(following camera: Camera, side: Side, primary: CGRect, secondary: CGRect) -> Camera {
         let d = offset(side: side, primary: primary, secondary: secondary)
         return Camera(scale: camera.scale, ox: camera.ox - d.dx, oy: camera.oy - d.dy)
+    }
+
+    /// The other view's rectangle in this view's own coordinates (points from
+    /// its top left, y down), touching it along the shared edge as the plane
+    /// does: what the renderer fits the whole canvas to.
+    static func peerRect(side: Side, primary: CGRect, secondary: CGRect, seenFromSecondary: Bool) -> CGRect {
+        let d = offset(side: side, primary: primary, secondary: secondary)
+        return seenFromSecondary
+            ? CGRect(x: d.dx, y: d.dy, width: Double(primary.width), height: Double(primary.height))
+            : CGRect(x: -d.dx, y: -d.dy, width: Double(secondary.width), height: Double(secondary.height))
     }
 
     /// The desk between the two views along the side, never negative: how

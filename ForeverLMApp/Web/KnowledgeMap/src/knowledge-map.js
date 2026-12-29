@@ -644,15 +644,36 @@
 
     let camAnim = 0
     let pendingFit = null
-    function fitTo(b, instant, padding, onDone) {
+    function fitTo(b, instant, padding, onDone, area) {
       if (!b) return
       if (viewW() < 2 || viewH() < 2) { pendingFit = b; return }
       const pad = padding == null ? 60 : padding
-      const s = clamp(Math.min((viewW() - pad * 2) / Math.max(b.w, 1), (viewH() - pad * 2) / Math.max(b.h, 1)), MIN_SCALE, MAX_SCALE)
-      const ox = viewW() / 2 - (b.x + b.w / 2) * s
-      const oy = viewH() / 2 - (b.y + b.h / 2) * s
+      const v = area || { x: 0, y: 0, w: viewW(), h: viewH() }
+      const s = clamp(Math.min((v.w - pad * 2) / Math.max(b.w, 1), (v.h - pad * 2) / Math.max(b.h, 1)), MIN_SCALE, MAX_SCALE)
+      const ox = v.x + v.w / 2 - (b.x + b.w / 2) * s
+      const oy = v.y + v.h / 2 - (b.y + b.h / 2) * s
       if (instant) { stopCamera(); state.scale = s; state.ox = ox; state.oy = oy; redraw(); reportView(); if (onDone) onDone(); return }
       flyCamera(s, ox, oy, 460, onDone)
+    }
+    // The whole canvas: over both views while it is extended to another
+    // display, else in this one.
+    function fitAll(instant) { fitTo(allBounds(), instant, null, null, joinedArea()) }
+    // Both views as one, in this view's points: as long as the two together,
+    // and across that what they share, so nothing falls beside the shorter one.
+    function joinedArea() {
+      const p = state.link && state.link.peer
+      if (!p) return null
+      const W = viewW(), H = viewH(), beside = state.link.edge === 'left' || state.link.edge === 'right'
+      const x0 = beside ? Math.min(0, p.x) : Math.max(0, p.x), x1 = beside ? Math.max(W, p.x + p.w) : Math.min(W, p.x + p.w)
+      const y0 = beside ? Math.max(0, p.y) : Math.min(0, p.y), y1 = beside ? Math.min(H, p.y + p.h) : Math.max(H, p.y + p.h)
+      return x1 - x0 > 200 && y1 - y0 > 200 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null
+    }
+    // Whether the other view has anything of the canvas to show as it is.
+    function peerShowsContent() {
+      const p = state.link.peer, s = state.scale
+      const meets = b => b.x * s + state.ox < p.x + p.w && (b.x + b.w) * s + state.ox > p.x && b.y * s + state.oy < p.y + p.h && (b.y + b.h) * s + state.oy > p.y
+      const refs = Object.keys(state.lens ? state.lens.positions : state.placements)
+      return refs.some(ref => { const b = worldBounds([ref]); return b && meets(b) })
     }
     // The camera eases to a scale and offset; a flight asked for while one is
     // under way starts from where the camera is and aims for the new target.
@@ -3857,7 +3878,7 @@
     function climbOut() {
       const path = viewRegionPath()
       if (path.length >= 2) fitTo(paddedBounds(path[path.length - 2]))
-      else fitTo(allBounds())
+      else fitAll()
     }
     // ⌘↓ (and Return with a region selected): into the selected region, or the
     // first region inside the one framing the view.
@@ -8135,7 +8156,7 @@
         else if (e.key === '?') host.post('shortcuts', {})
         else if (e.key === '+' || e.key === '=') zoomBy(1.4, W / 2, H / 2)
         else if (e.key === '-' || e.key === '_') zoomBy(1 / 1.4, W / 2, H / 2)
-        else if (e.key === '0') fitTo(allBounds())
+        else if (e.key === '0') fitAll()
         else return
         e.preventDefault()
         return
@@ -8205,7 +8226,7 @@
       else if (e.key === '?') host.post('shortcuts', {})
       else if (e.key === '+' || e.key === '=') zoomBy(1.4, W / 2, H / 2)
       else if (e.key === '-' || e.key === '_') zoomBy(1 / 1.4, W / 2, H / 2)
-      else if (e.key === '0') fitTo(allBounds())
+      else if (e.key === '0') fitAll()
       else if ((e.key === 'f' || e.key === 'F') && state.selection.size) fitTo(paddedBounds(worldBounds([...state.selection])))
       // / asks the host for its add box, at the pointer when it is over the
       // plane. A held key does not repeat it. Words being written on the plane keep their keys (an
@@ -8538,7 +8559,7 @@
     function firstFit() {
       if (!state.firstContent || !state.gotContent || !state.gotLayout || awaitingCards()) return
       state.firstContent = false
-      fitTo(allBounds(), true)
+      fitAll(true)
     }
 
     // An edit the host asked for before its Idea arrived opens when it has
@@ -8656,12 +8677,12 @@
         const region = !node && shownRegions().filter(r => wx >= r.x && wx <= r.x + r.w && wy >= r.y && wy <= r.y + r.h)
           .sort((a, b) => a.w * a.h - b.w * b.h)[0]
         const b = node ? worldBounds(stackOf(node) ? [stackOf(node).leader.ref] : [node.ref]) : region || null
-        if (!b) { fitTo(allBounds()); return }
+        if (!b) { fitAll(); return }
         const target = node ? { x: b.x - CARD_W * 0.6, y: b.y - CARD_H * 0.9, w: b.w + CARD_W * 1.2, h: b.h + CARD_H * 1.8 } : paddedBounds(b)
         const s = Math.min((viewW() - 120) / target.w, (viewH() - 120) / target.h)
-        if (state.scale > s * 0.9) fitTo(allBounds()); else fitTo(target)
+        if (state.scale > s * 0.9) fitAll(); else fitTo(target)
       },
-      fit() { fitTo(allBounds()) },
+      fit() { fitAll() },
       focus(refs, regionID) {
         let b = refs && refs.length ? worldBounds(refs) : null
         if (regionID && state.regions[regionID]) b = union(b, state.regions[regionID])
@@ -8852,13 +8873,18 @@
       // `edge` is the side of this view facing the other window and `gap` the
       // points of desk between them. `announce` sends this camera now (the
       // window extended from); `follows` waits to be given one and skips the
-      // first fit and a lens's flight (the window extended to).
+      // first fit and a lens's flight (the window extended to). `peer` is the
+      // other view's rectangle in this one's points, and `spread` (once, as
+      // the extension starts) shows the whole canvas over both when the other
+      // view would open on bare plane.
       setLink(link) {
-        state.link = link && link.edge ? { edge: link.edge, gap: Math.max(0, Number(link.gap) || 0) } : null
+        const peer = link && link.peer && link.peer.w > 1 && link.peer.h > 1 ? link.peer : null
+        state.link = link && link.edge ? { edge: link.edge, gap: Math.max(0, Number(link.gap) || 0), peer } : null
         if (!state.link) { state.follows = false; state.lastCam = null; clearPreview(); return }
         if (link.follows) { state.follows = true; state.firstContent = false }
         state.lastCam = link.announce ? null : { scale: state.scale, ox: state.ox, oy: state.oy }
         if (link.announce) reportCamera()
+        if (link.spread && peer && !peerShowsContent()) fitAll()
       },
       // The camera the host derived from the other window's.
       setCamera(cam) {

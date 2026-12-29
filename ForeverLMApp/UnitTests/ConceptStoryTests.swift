@@ -168,4 +168,64 @@ struct ConceptStoryTests {
         #expect(failure(["action": "remove_cards", "ids": ["one", "two"]])?.contains("top row") == true)
         #expect(failure(["action": "fly"])?.contains("action is one of") == true)
     }
+
+    // MARK: On a Canvas
+
+    private static func figureCards(of map: ConceptStoryMap) -> [KnowledgeMapFigureCard] {
+        ConceptStorySlide.all(of: map).map {
+            KnowledgeMapFigureCard(artifactID: "S", siteID: "s", siteTitle: "T", revision: 1, page: "index.html",
+                                   figureID: $0.id, question: $0.title, recalls: $0.recalls, story: true, under: $0.under)
+        }
+    }
+
+    @Test("Every card of a story is a slide of the Canvas, with the card it stands under, before it is photographed too")
+    func slides() throws {
+        let map = try Self.map()
+        let slides = ConceptStorySlide.all(of: map)
+        #expect(slides.map(\.id) == map.order)
+        #expect(slides.first { $0.id == "one" }?.under == nil)
+        #expect(slides.first { $0.id == "why-1" }?.under == "one-b")
+        #expect(Self.figureCards(of: map).allSatisfy { $0.isSlide(aspect: nil) })
+        #if os(macOS)
+        #expect(KnowledgeMapFigurePictures.cacheKey(Self.figureCards(of: map)[0]).contains(":v3:"))
+        #endif
+    }
+
+    @Test("A slide goes on a Canvas with the slides under it, each level under the one above")
+    func slideSteps() throws {
+        let cards = Self.figureCards(of: try Self.map())
+        let ref = { (id: String) in KnowledgeMap.figureRef(artifactID: "S", page: "index.html", figureID: id) }
+        let steps = ConceptStorySlide.steps(under: cards.filter { $0.figureID == "one" }, of: cards)
+        #expect(steps.map(\.slide) == [ref("one"), ref("one-b")])
+        #expect(steps.map(\.below) == [["one-a", "one-b", "one-c"].map(ref), ["why-1", "fig-1", "fig-2"].map(ref)])
+
+        var layout = KnowledgeMapLayout()
+        layout.setPlacement(ref("one"), .init(x: 0, y: 0, at: 1, w: 720))
+        for (index, step) in steps.enumerated() {
+            let placed = layout
+            let size = { (card: String) -> (w: Double, h: Double) in
+                let width = placed.placements[card]?.w ?? 240
+                return (width, width * 9 / 16)
+            }
+            _ = layout.putSlides(step.below, under: step.slide, cardSize: size, newID: { "box\(index)" }, at: Double(index + 2))
+        }
+        #expect(layout.placements.count == 7)
+        #expect(layout.regions["box0"]?.slide == ref("one") && layout.regions["box1"]?.slide == ref("one-b"))
+        let boxes = try #require(layout.regions["box0"]), inner = try #require(layout.regions["box1"])
+        #expect(inner.y >= boxes.y && inner.y + inner.h <= boxes.y + boxes.h)
+        // No slide lies on another.
+        let spots = layout.placements.values.map { ($0.x, $0.y, $0.w ?? 0, ($0.w ?? 0) * 9 / 16) }
+        for (i, a) in spots.enumerated() {
+            for b in spots[(i + 1)...] {
+                #expect(a.0 + a.2 <= b.0 + 0.5 || b.0 + b.2 <= a.0 + 0.5 || a.1 + a.3 <= b.1 + 0.5 || b.1 + b.3 <= a.1 + 0.5)
+            }
+        }
+    }
+
+    @Test("The story's page draws a card as a slide when its address names it, and says until when it is being drawn")
+    func slidePage() {
+        #expect(ConceptStoryStage.script.contains(ConceptStoryStage.drawingMark))
+        #expect(ConceptStoryStage.script.contains("query.get('figure')"))
+        #expect(LocalSiteServing.canvasLiveScript.contains("[\(ConceptStoryStage.drawingMark)]"))
+    }
 }

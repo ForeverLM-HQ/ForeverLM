@@ -5,14 +5,13 @@ description: Make the day's concept cards (one idea as one picture) for what cam
 
 # Daily concept cards
 
-Every morning the learner wants the new sources in their library made visual first: a few concept
-cards for each, every card one idea as one picture they take in and can then see in their head,
-animated where something moves. A few words make the point: labels, a short headline, a few plain
-words under each part, and the card's `description`, one or two sentences that ForeverLM shows
-beside the picture. Never a wall of text. Each card carries a short quiz:
-ForeverLM covers the parts the card marks, asks each part's question and uncovers it on a tap,
-and schedules each part from the learner's grade. The learner sees the cards on Home and under
-Concepts, one by one, picturing each from its title first, or as a Quiz. This client draws them, on its own model and
+Every morning the learner wants the new sources in their library made visual first. Each source is
+one story of slides, mostly picture and little text: one summary slide that says what the source
+found or argues, and nested under it the slides that explain it deeper. A slide is one idea as one
+picture on white, 16:9, with a few short labels; ForeverLM draws its plain title and shows one or two
+sentences beside it. The summary slide carries one question, which ForeverLM schedules for review.
+No slide goes on a Canvas unless the learner asks. The learner sees the stories on Home and under
+Concepts. This client draws them, on its own model and
 the learner's own plan, not ForeverLM's AI credit. ForeverLM keeps them, lists them in Prof's
 morning, and asks the learner for a thumb on each. The thumbs, notes and asked-for changes come
 back to the next run, which keeps the learner's taste up to date.
@@ -36,10 +35,9 @@ back to the next run, which keeps the learner's taste up to date.
    say why when you finish.
 3. Read `taste` and `feedback` before drawing anything. The taste is what the learner said they
    like, and it outranks everything else, these steps included.
-4. For each source whose `needs_explainer` is true, read it, pick its ideas, draw each, mark its 2–5
-   quiz parts (an id and `data-recall` question on each, or `picture_parts` for a lone picture) and
-   save it with `save_animation`, its `description` and its `quiz_intro`, as the instructions say. Save a
-   source's cards in the order they explain it: that is the order Concepts lists and reviews them in.
+4. For each source whose `needs_explainer` is true, read it, plan its summary slide and the slides
+   under it, draw them, give the summary slide its `question`, and save them as one story
+   (`story.json` and its drawings) with `save_animation` and a `description`, as the instructions say.
    Never call ForeverLM's paid generation tools for this.
    Wherever a card's page names a source, link the real ForeverLM source (see "Sources are links
    into ForeverLM" below), and fix what `save_animation`'s result says is linked wrongly.

@@ -128,7 +128,17 @@ extension StudioViewModel {
             var cards: [KnowledgeMapFigureCard] = []
             for site in wanted {
                 let title = site.record.title.isEmpty ? (site.record.isAnimation ? "Untitled animation" : "Untitled site") : site.record.title
-                var marked = SiteRecallFigures.figuresByPage(inSite: site.folder, canvasMarks: true)
+                // Every card of a story is a slide, whatever its page marks.
+                let slides = site.record.isAnimation ? ConceptStorySlide.all(inSite: site.folder) : []
+                let under = Dictionary(slides.compactMap { slide in slide.under.map { (slide.id, $0) } }, uniquingKeysWith: { first, _ in first })
+                var marked = slides.isEmpty
+                    ? SiteRecallFigures.figuresByPage(inSite: site.folder, canvasMarks: true)
+                    : [(page: SiteFilePath.entryFile, figures: slides.map { SiteRecallFigure(page: SiteFilePath.entryFile, id: $0.id, question: $0.title, recalls: $0.recalls) })]
+                // A story set down whole before its cards could be stays.
+                let holdsWhole = placed[site.record.id]?.contains { $0.figureID == KnowledgeMap.wholePageFigureID } == true
+                if !slides.isEmpty, holdsWhole {
+                    marked[0].figures.append(SiteRecallFigure(page: SiteFilePath.entryFile, id: KnowledgeMap.wholePageFigureID, question: title, recalls: false))
+                }
                 if marked.isEmpty, site.record.isAnimation,
                    FileManager.default.fileExists(atPath: site.folder.appendingPathComponent(SiteFilePath.entryFile).path) {
                     marked = [(SiteFilePath.entryFile, [SiteRecallFigure(page: SiteFilePath.entryFile, id: KnowledgeMap.wholePageFigureID, question: title, recalls: false)])]
@@ -149,7 +159,9 @@ extension StudioViewModel {
                             // reviewed is due everywhere, which says nothing.
                             isDue: figure.recalls && site.state.entries[figure.key] != nil && site.state.isDue(figure, at: now),
                             recalls: figure.recalls,
-                            contentStamp: contents[page]
+                            contentStamp: contents[page],
+                            story: !slides.isEmpty && figure.id != KnowledgeMap.wholePageFigureID ? true : nil,
+                            under: under[figure.id]
                         ))
                     }
                 }
@@ -233,6 +245,13 @@ extension StudioViewModel {
             showToast("\(title) marks no figures to lay out. A page marks one with an id and data-recall.")
             return
         }
+        // A story's slides stand under each other as in the story, with no
+        // region around them and no card for the story itself.
+        let slides = figures.filter { $0.story == true }
+        if !slides.isEmpty {
+            putSlides(slides.filter { $0.under == nil }, of: slides, on: map, at: nil, deeper: true)
+            return
+        }
         #if os(macOS)
         if figures.contains(where: { map.figureAspects[$0.ref] == nil }) {
             showToast("Laying out \(title)…")
@@ -261,6 +280,61 @@ extension StudioViewModel {
         }
         let regionID = map.placeBlock(fresh, near: near, regionName: title)
         map.send(.focus(refs: fresh, regionID: regionID))
+    }
+
+    /// Sets one card of a story down on `map` as a slide, near `point` (the
+    /// middle of the view when nil), with the slides under it in the story
+    /// under it on the Canvas too when `deeper`. One edit, which Undo takes
+    /// back. A slide already on the Canvas stays where it is.
+    func putStorySlide(
+        artifactID: String, cardID: String, on map: KnowledgeMapModel,
+        at point: KnowledgeMapArranging.Spot? = nil, deeper: Bool = true
+    ) async {
+        await refreshKnowledgeMapContent(for: map)
+        let slides = knowledgeMapFigures(ofSite: artifactID, on: map).filter { $0.story == true }
+        guard let slide = slides.first(where: { $0.figureID == cardID }) else {
+            showToast("That slide is not in your library on this Mac")
+            return
+        }
+        putSlides([slide], of: slides, on: map, at: point, deeper: deeper)
+    }
+
+    /// **Put Slide on Canvas ▸ <canvas>**: opens that canvas in the window and
+    /// sets the slide down on it with the slides under it.
+    func putStorySlide(artifactID: String, cardID: String, onCanvas canvasID: String, in windowState: StudioWindowState?) async {
+        guard listsCanvases, !isActiveLibraryReadOnly else { return }
+        let window = windowState ?? activeWindowState
+        openCanvas(canvasID, in: window)
+        await putStorySlide(artifactID: artifactID, cardID: cardID, on: knowledgeMap(in: window))
+    }
+
+    private func putSlides(
+        _ tops: [KnowledgeMapFigureCard], of slides: [KnowledgeMapFigureCard], on map: KnowledgeMapModel,
+        at point: KnowledgeMapArranging.Spot?, deeper: Bool
+    ) {
+        guard !map.isReadOnly else {
+            showToast("This canvas can only be looked at")
+            return
+        }
+        let refs = tops.map(\.ref).filter { map.nodesByRef[$0] != nil }
+        guard !refs.isEmpty else {
+            showToast("That slide cannot be placed on this canvas")
+            return
+        }
+        let joins = map.isEditGroupOpen
+        if !joins { map.beginEditGroup() }
+        defer { if !joins { map.endEditGroup() } }
+        let fresh = refs.filter { map.layout.placements[$0] == nil }
+        if !fresh.isEmpty {
+            map.placeBlock(fresh, near: point ?? map.arrivalCenter(), style: KnowledgeMapCardStyle(w: KnowledgeMap.cardWidthRange.upperBound))
+        }
+        if deeper {
+            for step in ConceptStorySlide.steps(under: tops, of: slides) {
+                let below = step.below.filter { map.nodesByRef[$0] != nil && map.layout.placements[$0] == nil }
+                if !below.isEmpty { _ = map.putSlides(below, under: step.slide) }
+            }
+        }
+        map.send(.focus(refs: refs, regionID: nil))
     }
 
     /// A figure card's double-click: its site in the Browser pane, at the

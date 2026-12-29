@@ -7087,6 +7087,30 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.12 (build 412) — 2026-12-29
+
+**Highlights:**
+- **Search your slides from a canvas:** the Slides button beside a canvas's tools finds any slide in your library and puts it on the canvas.
+- **Put a concept card's slide on a canvas,** with the slides that go deeper nested under it.
+
+- **Search your slides from a canvas on the Mac.** The new **Slides** button beside a canvas's tools opens a search over every slide in your library: by title, by the words on it, or by the source it was made from, each with its picture. Click one and it goes on the canvas with the slides nested under it; one that is already there is shown to you where it stands. Nothing is put on a canvas until you choose it.
+- **Put a concept card's slide on a canvas.** An open concept card that is a story of slides has **Put Slide on Canvas** in its ⋯ menu: choose a canvas and the slide on screen is set down there, with the slides that go deeper nested under it. **Lay Out on Canvas** now sets a whole story down the same way. Nothing goes on a canvas unless you put it there.
+- **Explainers of new sources are slides:** one summary slide for each source, mostly picture, with slides under it that go deeper.
+
+## 1.7.11 (build 411) — 2026-12-29
+
+**Highlights:**
+- **Choose which displays a canvas runs across:** pick any two in View › Canvas Displays, and ForeverLM remembers it for those displays.
+
+- **Choose which displays a canvas runs across.** With more than two connected, **Canvas Displays** (in the View menu and the canvas's own menu) lists every two of them; pick one and the canvas goes there. Your pick is remembered for that set of displays. Until you pick, it takes two external displays, and the Mac's own screen only when there is just one other.
+
+## 1.7.10 (build 410) — 2026-12-29
+
+**Highlights:**
+- **One canvas over two external displays:** with both connected, choose Show Canvas Across Both Displays in the View menu.
+
+- **A canvas runs across two external displays, side by side.** With two connected, **Show Canvas Across Both Displays** (in the View menu and the canvas's own menu) fills them both with one canvas, wherever the window was: a pan or zoom on either moves both, a card can be dragged from one to the other, and **0** shows the whole canvas over the two. It used to go to whichever display was nearest, which could be the Mac's own. Stop, and the window goes back to where it was.
+
 ## 1.7.9 (build 409) — 2026-12-29
 
 **Highlights:**
