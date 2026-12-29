@@ -1027,6 +1027,24 @@ struct RealtimeVoiceCardLibraryTests {
 
 @Suite("Voice on GPT-Live")
 struct OpenAILiveConversationTests {
+    /// A call held by reference: `#expect` cannot call a mutating method.
+    private final class Call {
+        private var state = OpenAILiveConversation()
+        var isDelegating: Bool { state.isDelegating }
+        var isInterrupted: Bool { state.isInterrupted }
+
+        func receive(_ json: [String: Any], at now: ContinuousClock.Instant) -> OpenAILiveConversation.Step {
+            state.receive(json, at: now)
+        }
+
+        func heard(level: Float, at now: ContinuousClock.Instant) -> [RealtimeVoiceServerEvent] {
+            state.heard(level: level, at: now)
+        }
+
+        func answered(_ callID: String) -> Bool { state.answered(callID) }
+        func interrupt(at now: ContinuousClock.Instant) -> [RealtimeVoiceServerEvent] { state.interrupt(at: now) }
+    }
+
     private let start = ContinuousClock.now
 
     private func words(_ side: String, _ delta: String) -> [String: Any] {
@@ -1046,7 +1064,7 @@ struct OpenAILiveConversationTests {
 
     @Test("Each side's words make one turn until the other side speaks")
     func turns() {
-        var live = OpenAILiveConversation()
+        let live = Call()
         #expect(live.receive(words("input", "Hello"), at: start).events == [.inputTranscriptDelta(itemID: "live-1", delta: "Hello")])
         #expect(live.receive(words("input", " there"), at: start).events == [.inputTranscriptDelta(itemID: "live-1", delta: " there")])
         #expect(live.receive(words("output", "Hi"), at: start).events == [
@@ -1059,7 +1077,7 @@ struct OpenAILiveConversationTests {
 
     @Test("A reply ends after a silence, not at a breath between words")
     func silence() {
-        var live = OpenAILiveConversation()
+        let live = Call()
         _ = live.receive(words("output", "Hi"), at: start)
         #expect(live.heard(level: 0.2, at: start).last == .outputAudioStarted)
         #expect(live.heard(level: 0, at: start + .milliseconds(300)).isEmpty)
@@ -1071,7 +1089,7 @@ struct OpenAILiveConversationTests {
 
     @Test("Words that are never heard still end their reply, so the microphone comes back")
     func unheard() {
-        var live = OpenAILiveConversation()
+        let live = Call()
         _ = live.receive(words("output", "Hi"), at: start)
         #expect(live.heard(level: 0, at: start + .seconds(2)).isEmpty)
         #expect(live.heard(level: 0, at: start + .seconds(3)).last == .outputAudioStopped)
@@ -1079,7 +1097,7 @@ struct OpenAILiveConversationTests {
 
     @Test("The tool model goes on once its response is done and every tool has answered")
     func delegation() {
-        var live = OpenAILiveConversation()
+        let live = Call()
         #expect(live.receive(delegated(["type": "response.created"]), at: start).events == [.delegationStarted])
         #expect(live.receive(toolCall("a"), at: start).events == [.functionCallDone(callID: "a", name: "get_plan", argumentsJSON: "{}")])
         _ = live.receive(toolCall("b"), at: start)
@@ -1101,7 +1119,7 @@ struct OpenAILiveConversationTests {
 
     @Test("Interrupt ends the reply, and the rest of its words are not shown")
     func interrupt() {
-        var live = OpenAILiveConversation()
+        let live = Call()
         #expect(live.interrupt(at: start).isEmpty, "nothing to stop")
         _ = live.receive(words("output", "A long"), at: start)
         _ = live.heard(level: 0.2, at: start)
