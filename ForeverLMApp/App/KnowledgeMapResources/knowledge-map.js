@@ -168,6 +168,7 @@
       scale: 0.2, ox: 0, oy: 0,
       // The box whose slide's foot the pointer is at, and how far each has slid out.
       footHover: null, footOut: new Map(), footAt: 0,
+      covers: new Map(), coverAt: 0, uncovered: new Map(),
       // Until the first cards of the layout are here (`awaitingCards`).
       awaiting: true,
       tool: 'select', selection: new Set(), selectedRegion: null, selectedEdge: null,
@@ -1032,6 +1033,7 @@
       drawGrid(W, H)
       if (awaitingCards()) return
       stepFeet(now)
+      stepCovers(now)
       copiesLeft = state.exporting ? Infinity : 6
       const L = level()
       const s = state.scale
@@ -2943,7 +2945,11 @@
     function drawNode(node, L, W, H, allowShadow, ghost) {
       // A site's figure is drawn as a clip is: its photograph, whole, over a
       // foot with the question it answers and its site.
-      if (node.kind === 'clip' || node.kind === 'page' || node.kind === 'picture' || node.kind === 'figure') return drawClip(node, L, W, H, allowShadow, ghost)
+      if (node.kind === 'clip' || node.kind === 'page' || node.kind === 'picture' || node.kind === 'figure') {
+        drawClip(node, L, W, H, allowShadow, ghost)
+        if (!ghost) drawCover(node, W, H)
+        return
+      }
       // A mind map's node (or a proposed one) and a paper shown as a page have their own faces.
       if (ghost && ghost.tree) return drawTreeNode(node, L, W, H, { role: ghost.tree.role, tint: ghost.tree.tint, w: ghost.tree.w, h: ghost.tree.h, ghost })
       const mind = ghost ? null : mindInfo(node)
@@ -4741,6 +4747,81 @@
       }
       if (moving) redraw(); else state.footAt = 0
     }
+    // ---- A slide's cover
+    //
+    // The picture the learner gave a slide (`placement.cover`, an image of the
+    // Images library) lies over it at every zoom, so a stack says at a glance
+    // what is in it. A click takes it off and the slide is there (product owner,
+    // 2026-12-29: "just let me click to unmask the front slide"); the
+    // right-click menu puts it back, so nothing is drawn for that. Which slides
+    // are uncovered is this page's alone, never the layout's: a canvas opens
+    // with its covers on, and a new cover starts on.
+    const COVER_MS = 180, COVER_PAD = 0.12
+    function coverImage(node) {
+      const p = state.placements[node.ref]
+      const img = node.slide && p && p.cover && state.thumbs.get('picture:' + p.cover)
+      return img && img.complete && img.naturalWidth ? img : null
+    }
+    function isCovered(node) {
+      if (state.lens || state.review || !coverImage(node)) return false
+      return state.uncovered.get(node.ref) !== state.placements[node.ref].cover
+    }
+    function setCovered(ref, on) {
+      const p = state.placements[ref]
+      if (!p || !p.cover) return
+      if (on) state.uncovered.delete(ref); else state.uncovered.set(ref, p.cover)
+      if (on && state.playing === ref) state.playing = null
+      host.post('covers', { uncovered: Object.fromEntries(state.uncovered) })
+      redraw()
+    }
+    // How much of each cover shows, 0 to 1, a step nearer to where it goes.
+    function stepCovers(now) {
+      if (state.exporting) return
+      const dt = Math.max(8, Math.min(40, now - (state.coverAt || now)))
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches
+      state.coverAt = now
+      let moving = false
+      for (const [ref, p] of Object.entries(state.placements)) {
+        const node = (p.cover || state.covers.has(ref)) && state.byRef.get(ref)
+        if (!node) continue
+        if (!coverImage(node)) { state.covers.delete(ref); continue }
+        const k = state.covers.get(ref), to = isCovered(node) ? 1 : 0
+        // The first time it is drawn it is simply there, with no fade.
+        const next = still || k == null || k === to ? to : to > k ? Math.min(1, k + dt / COVER_MS) : Math.max(0, k - dt / COVER_MS)
+        state.covers.set(ref, next)
+        if (next !== to) moving = true
+      }
+      for (const ref of state.covers.keys()) if (!state.placements[ref]) state.covers.delete(ref)
+      if (moving) redraw(); else state.coverAt = 0
+    }
+    function coverK(node) {
+      return state.exporting ? (isCovered(node) ? 1 : 0) : state.covers.get(node.ref) || 0
+    }
+    function drawCover(node, W, H) {
+      const k = coverK(node), img = k > 0 && coverImage(node), p = img && pos(node)
+      if (!p) return
+      // The slide's page does not play under its cover.
+      state.liveSpots.delete(node.ref)
+      const s = state.scale, [x, y] = toScreen(p[0], p[1])
+      const w = cardW(node) * s, h = ownH(node) * s
+      if (x > W || y > H || x + w < 0 || y + h < 0 || w < 2 || h < 2) return
+      const radius = Math.max(2, 10 * s), aspect = img.naturalWidth / img.naturalHeight
+      ctx.save()
+      ctx.globalAlpha *= k * presence(node) * (state.highlight.size && !state.highlight.has(node.ref) ? 0.3 : 1)
+      roundRect(x, y, w, h, radius); ctx.fillStyle = '#ffffff'; ctx.fill()
+      // A picture shaped as a slide fills it; a logo stands in the middle.
+      const pad = Math.abs(aspect - w / h) < 0.05 ? 0 : h * COVER_PAD
+      const fit = Math.min((w - pad * 2) / img.naturalWidth, (h - pad * 2) / img.naturalHeight)
+      const iw = img.naturalWidth * fit, ih = img.naturalHeight * fit
+      ctx.save(); roundRect(x, y, w, h, radius); ctx.clip()
+      ctx.drawImage(fitted(img, iw), x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
+      ctx.restore()
+      const tc = cardColor(node)
+      ctx.strokeStyle = tc ? withAlpha(tc, 0.7) : state.colors.hairline; ctx.lineWidth = tc ? 1.6 : 1
+      roundRect(x, y, w, h, radius); ctx.stroke()
+      ctx.restore()
+    }
+
     // How many slides are in a folded box, once its edges alone don't say it:
     // a small number on the last sheet. It has no name: the slide over it says
     // what is in it.
@@ -7638,7 +7719,10 @@
         // A plain click on a slide's Sources, chosen before or not.
         const sources = tool === 'select' && !st && !e.shiftKey && !e.metaKey && state.selection.size === 1 && onSourcesCorner(node.ref, px, py)
         state.drag = {
-          kind: 'cards', px, py, moved: false, sources: sources ? node.ref : null, again: again ? node.ref : null, foot: foot ? foot.id : null, wasSelected, ideaTarget: null, base: stackLayout(), preview: null, carrying: null,
+          kind: 'cards', px, py, moved: false, sources: sources ? node.ref : null, again: again ? node.ref : null, foot: foot ? foot.id : null, wasSelected,
+          // A plain click on a covered slide only takes its cover off.
+          covered: tool === 'select' && !foot && !st && !e.shiftKey && !e.metaKey && isCovered(node) ? node.ref : null,
+          ideaTarget: null, base: stackLayout(), preview: null, carrying: null,
           guides: [], overRegion: null, snapOff: false,
           // A card in a locked region is not carried: the press only selects.
           locked: moving.some(n => lockedRegionOf(n.ref)),
@@ -7947,6 +8031,10 @@
           else delete state.placements[st.ref]
         }
         host.post('linkEvidence', { idea: d.ideaTarget, refs: d.starts.map(st => st.ref) })
+      } else if (d.kind === 'cards' && !d.moved && d.covered) {
+        setSelection(d.wasSelected.filter(ref => state.byRef.has(ref)))
+        state.uncoveredAt = performance.now()
+        setCovered(d.covered, false)
       } else if (d.kind === 'cards' && !d.moved && (d.sources || (d.foot && state.regions[d.foot]) || d.again)) {
         const fold = d.foot && (() => {
           if (!state.regions[d.foot]) return
@@ -8095,6 +8183,8 @@
     canvas.addEventListener('dblclick', (e) => {
       // The second click of two on a slide's Sources is not a double-click on the slide.
       if (justPressed()) return
+      // Nor is one that began by taking a slide's cover off.
+      if (performance.now() - (state.uncoveredAt || -1e9) < 600) return
       clearTimeout(state.playTimer)
       const [px, py] = localPoint(e)
       if (state.tool !== 'select' || state.spaceHeld || state.review) return
@@ -8634,6 +8724,8 @@
           if (typeof p.annotation === 'string' && p.annotation) q.annotation = p.annotation
           if (p.plain) q.plain = true
           if (p.answered) q.answered = true
+          // The picture that lies over a slide.
+          if (typeof p.cover === 'string' && p.cover) q.cover = p.cover
           state.placements[ref] = q
         }
         state.regions = {}
@@ -8905,6 +8997,8 @@
         state.previewRegion = preview.region || null
         invalidate()
       },
+      // Puts a slide's cover on, or takes it off (the right-click menu).
+      setCovered,
       // The other members of a shared canvas, and what they see of this one.
       setPeers,
       presence: presenceNow,
@@ -8915,6 +9009,7 @@
         if (m.selection) state.selection = new Set(m.selection.filter(ref => state.byRef.has(ref)))
         if ('region' in m) { state.selectedRegion = m.region || null; if (m.region) { state.selectedEdge = null; state.selection = new Set() } }
         if ('edge' in m) { state.selectedEdge = m.edge || null; if (m.edge) { state.selectedRegion = null; state.selection = new Set() } }
+        if (m.uncovered) state.uncovered = new Map(Object.entries(m.uncovered))
         if (m.tool) { state.tool = m.tool; canvas.style.cursor = m.tool === 'select' ? 'grab' : 'crosshair' }
         invalidate()
       },
@@ -8960,7 +9055,7 @@
           const [w, h] = sizeOf(node)
           // Its face ('page', 'node', 'plain', 'card'), the page a page face shows, and the lines its annotation is drawn in.
           const face = isPageFace(node) ? 'page' : mindInfo(node) ? 'node' : isPlain(node) ? 'plain' : 'card'
-          cards[node.ref] = { x: p[0], y: p[1], w, h, face, page: face === 'page' ? pageOf(node) : null, annotationLines: annotationLinesOf(node) }
+          cards[node.ref] = { x: p[0], y: p[1], w, h, face, cover: coverK(node), page: face === 'page' ? pageOf(node) : null, annotationLines: annotationLinesOf(node) }
         }
         const ghosts = {}
         for (const g of state.ghosts.values()) ghosts[g.id] = g.kind === 'card' ? { kind: g.kind, x: g.x, y: g.y } : { kind: g.kind }

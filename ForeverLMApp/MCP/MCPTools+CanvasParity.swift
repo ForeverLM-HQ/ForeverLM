@@ -30,7 +30,7 @@ extension MCPToolRegistry {
         return [
             MCPToolDef(
                 name: "update_canvas_card",
-                description: "Change how cards already on the learner's Canvas look, as their right-click menu and handles do: tint them (color), fold them to their title line (folded true; false opens them), give them a width or height of their own (w from 160 to 720 and h from 56 to 2000, in the Canvas's own units; a card is 240 by 120 unless its kind says otherwise), or give them back the size their kind has (fit_to_content true: the width and height they were given are cleared). Beyond the look: show a source as a page of its PDF (page, one-based, drawn as the card with its title and authors under it, as a paper placed for the first time is; 0 shows the usual card again; a page past the PDF's end is its last; sources only), write the learner's words about why a card is on this canvas under it (annotation, at most 600 characters, an empty string takes it off; any card but an Idea, whose own note holds its words, so change an Idea's with update_idea), draw an Idea as plain words with no sticky note (plain true; false brings the note back; Ideas only) and mark a question, an Idea whose title ends with ?, answered or open again (answered; questions only). One call changes every card named; a region that holds a card made wider or taller than it is grows to hold it. Cards not on the Canvas are listed and left alone (place_on_canvas sets them down first). get_knowledge_map gives each card's rect and what it has been given. \(onTheirWord) Returns the cards as they now are.",
+                description: "Change how cards already on the learner's Canvas look, as their right-click menu and handles do: tint them (color), fold them to their title line (folded true; false opens them), give them a width or height of their own (w from 160 to 720 and h from 56 to 2000, in the Canvas's own units; a card is 240 by 120 unless its kind says otherwise), or give them back the size their kind has (fit_to_content true: the width and height they were given are cleared). Beyond the look: show a source as a page of its PDF (page, one-based, drawn as the card with its title and authors under it, as a paper placed for the first time is; 0 shows the usual card again; a page past the PDF's end is its last; sources only), write the learner's words about why a card is on this canvas under it (annotation, at most 600 characters, an empty string takes it off; any card but an Idea, whose own note holds its words, so change an Idea's with update_idea), draw an Idea as plain words with no sticky note (plain true; false brings the note back; Ideas only) and mark a question, an Idea whose title ends with ?, answered or open again (answered; questions only), and give a slide with slides under it a cover (cover: an image_id; an empty string takes it off): that picture lies over the slide at every zoom, so the stack says what is in it, until the learner clicks it off. One call changes every card named; a region that holds a card made wider or taller than it is grows to hold it. Cards not on the Canvas are listed and left alone (place_on_canvas sets them down first). get_knowledge_map gives each card's rect and what it has been given. \(onTheirWord) Returns the cards as they now are.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -70,6 +70,10 @@ extension MCPToolRegistry {
                         "answered": [
                             "type": "boolean",
                             "description": "Mark these questions (Ideas whose title ends with ?) answered (true) or open again (false). Questions only.",
+                        ],
+                        "cover": [
+                            "type": "string",
+                            "description": "An image of the Images library, by image_id (list_images; save_image keeps a new one), that lies over a slide with slides under it: one simple picture or logo that says what the stack is about. The learner clicks it to see the slide. A 16:9 picture fills the slide's shape, any other stands in the middle on white. An empty string takes it off. Only for a slide that has slides under it.",
                         ],
                     ] as [String: Any],
                     "required": ["item_ids"],
@@ -362,6 +366,7 @@ extension MCPDataStore {
                 if let pages = map.pageFaces[item.id]?.pageCount, pages > 0 { card["pages"] = pages }
             }
             if let annotation = placement.annotation { card["annotation"] = annotation }
+            if let cover = placement.cover { card["cover"] = cover }
             if placement.isPlain { card["plain"] = true }
             if placement.isAnswered, KnowledgeMap.isQuestion(map.title(of: ref)) { card["answered"] = true }
         }
@@ -802,6 +807,21 @@ extension MCPDataStore {
 
     // MARK: update_canvas_card
 
+    /// `cover`: an image of the Images library by its image id (its `picture:`
+    /// item_id is taken too), or an empty string to take the cover off.
+    @MainActor
+    static func cardCoverChange(_ value: Any?, in map: KnowledgeMapModel) throws -> KnowledgeMapFieldChange<String> {
+        guard let value, !(value is NSNull) else { return .keep }
+        guard let raw = value as? String else { throw MCPError.invalidInput("cover is an image_id from list_images, or an empty string to take the cover off.") }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return .clear }
+        let item = KnowledgeMap.ItemRef(trimmed).flatMap { $0.kind == .picture ? $0 : nil } ?? KnowledgeMap.ItemRef(kind: .picture, id: trimmed)
+        guard map.nodesByRef[item.description] != nil else {
+            throw MCPError.notFound("No image in the Images library is \(trimmed); list_images gives each image_id, and save_image keeps a new one.")
+        }
+        return .set(item.id)
+    }
+
     @MainActor
     static func updateCanvasCard(_ arguments: [String: Any], map: KnowledgeMapModel) throws -> [String: Any] {
         let raw = arguments["item_ids"] as? [String] ?? []
@@ -821,12 +841,13 @@ extension MCPDataStore {
         let annotation = try cardAnnotationChange(arguments["annotation"])
         let plain: KnowledgeMapFieldChange<Bool> = (arguments["plain"] as? Bool).map { .set($0) } ?? .keep
         let answered: KnowledgeMapFieldChange<Bool> = (arguments["answered"] as? Bool).map { .set($0) } ?? .keep
+        let cover = try cardCoverChange(arguments["cover"], in: map)
         let fit = arguments["fit_to_content"] as? Bool ?? false
         if fit, w != nil || h != nil {
             throw MCPError.invalidInput("fit_to_content gives the cards the size their kind has; do not pass w or h with it.")
         }
-        guard fit || w != nil || h != nil || !folded.isKeep || !color.isKeep || !page.isKeep || !annotation.isKeep || !plain.isKeep || !answered.isKeep else {
-            throw MCPError.invalidInput("update_canvas_card needs color, folded, w, h or fit_to_content (or page, annotation, plain or answered).")
+        guard fit || w != nil || h != nil || !folded.isKeep || !color.isKeep || !page.isKeep || !annotation.isKeep || !plain.isKeep || !answered.isKeep || !cover.isKeep else {
+            throw MCPError.invalidInput("update_canvas_card needs color, folded, w, h or fit_to_content (or page, annotation, plain or answered, or cover).")
         }
         // What a field is for is refused before anything is written.
         func names(_ refs: [String]) -> String {
@@ -849,6 +870,10 @@ extension MCPDataStore {
         if !answered.isKeep, !notQuestions.isEmpty {
             throw MCPError.invalidInput("answered marks a question, an Idea whose title ends with ?; \(names(notQuestions)) \(notQuestions.count == 1 ? "is" : "are") not one.")
         }
+        let notStacks = placed.filter { !map.isSlideStack($0) }
+        if case .set = cover, !notStacks.isEmpty {
+            throw MCPError.invalidInput("cover is for a slide with slides under it; \(names(notStacks)) \(notStacks.count == 1 ? "is" : "are") not one.")
+        }
         let edits = placed.map { ref -> KnowledgeMapPlacementStyle in
             var shown = page
             if case .set(let number) = page { shown = .set(map.clampedPage(number, for: ref)) }
@@ -861,7 +886,8 @@ extension MCPDataStore {
                 page: shown,
                 annotation: annotation,
                 plain: plain,
-                answered: answered
+                answered: answered,
+                cover: cover
             )
         }
         let changed = map.setPlacementStyle(edits)

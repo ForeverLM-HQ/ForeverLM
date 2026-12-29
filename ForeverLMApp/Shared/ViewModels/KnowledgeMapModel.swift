@@ -185,6 +185,9 @@ final class KnowledgeMapModel {
     /// as the Library rows do (`SourceArtwork`). Not observed: the canvas
     /// reads it when it pushes new content.
     @ObservationIgnored var artworkOrigins: [String: SourceArtwork.Origin] = [:]
+    /// The slides whose cover the learner clicked off, each with that cover's
+    /// image id, as the page last said: for the right-click menu.
+    @ObservationIgnored var uncoveredSlides: [String: String] = [:]
     /// Each figure clip's printed caption by highlight id, read from the
     /// paper's figure index when the cards are rebuilt: a captioned clip's
     /// card is taller (`KnowledgeMap.clipCaptionHeight`).
@@ -950,6 +953,11 @@ final class KnowledgeMapModel {
     /// Whether `ref` is a site's slide (`KnowledgeMapFigureCard.isSlide`).
     func isSlideCard(_ ref: String) -> Bool {
         figureCards[ref]?.isSlide(aspect: figureAspects[ref].flatMap { $0 > 0 ? $0 : nil }) ?? false
+    }
+
+    /// Whether `ref` is a slide with slides under it, which can have a cover.
+    func isSlideStack(_ ref: String) -> Bool {
+        isSlideCard(ref) && layout.regions.values.contains { $0.slide == ref }
     }
 
     /// What kind of card `ref` is makes it: the height of its picture, its page
