@@ -45,6 +45,23 @@ struct ConceptStoryViewTests {
         }
     }
 
+    @Test("The canvas's slide search gets a story's small pictures, also when its library is read again")
+    func slideSearchPictures() async throws {
+        try await withSample { site in
+            let slides = KnowledgeMapSlideSearch.slides(of: site.map, artifactID: site.cardID)
+            let library = KnowledgeMapSlideLibrary(slides: slides, stories: [site.cardID: site])
+            let pictures = KnowledgeMapSlidePictures()
+            defer { pictures.close() }
+            for _ in 1...2 {
+                pictures.use(library)
+                for slide in slides where ["chapter-1", "fig-1"].contains(slide.storyCard) {
+                    let picture = await pictures.picture(of: slide)
+                    #expect(picture != nil, "\(slide.title)")
+                }
+            }
+        }
+    }
+
     @Test("A story's own page holds every card's words, and draws its picture over them")
     func ownPage() async throws {
         try await withSample { site in
