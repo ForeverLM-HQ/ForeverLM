@@ -13,7 +13,7 @@ extension StudioSidebar {
     }
 
     private var sourceSearchHelp: String {
-        "Search \(sidebar.showsRecent ? "" : "\(windowVM.totalFilteredCount) ")\(sidebar.searchNoun). "
+        "Search \(sidebar.showsRecent || sidebar.showsSlideDecks ? "" : "\(windowVM.totalFilteredCount) ")\(sidebar.searchNoun). "
             + "Start with title:, author:, journal:, year:, doi: or site: to search one field only."
     }
 
@@ -35,7 +35,7 @@ extension StudioSidebar {
                 },
                 onClear: { hideSourceSearch(clearingText: true) }
             )
-            if sidebar.sidebarTab == .meetings {
+            if sidebar.sidebarTab == .meetings, !sidebar.showsSlideDecks {
                 meetingsByDateToggle
             }
             // With the No Cards filter on (the card's Choose Sources turns it
@@ -43,7 +43,7 @@ extension StudioSidebar {
             // (`requestWriteCards`): the Library's head, not the
             // notebook column's, whose own kinds row is its head ("one head
             // for every list").
-            if sourcesListLayout == .wide, sidebar.sourceCardFilter == .withoutCards,
+            if sourcesListLayout == .wide, !sidebar.showsSlideDecks, sidebar.sourceCardFilter == .withoutCards,
                let batch = StudioViewModel.sourceCardBatch(windowVM.filteredActiveItems) {
                 SpaceDarkPillButton(title: "Write Cards for \(batch.count)", systemImage: nil, image: nil) {
                     windowVM.inWindow { $0.requestWriteCards(notebookID: sidebarNotebook?.notebookID, sourceIDs: batch) }

@@ -368,6 +368,8 @@ struct StudioSidebar: View, Equatable {
                 libraryLoadFailureView
             } else if showFullAccessPrompt {
                 fullAccessPrompt
+            } else if sidebar.showsSlideDecks, sourcesListLayout != .compact {
+                SlideDeckShelfView(query: sidebar.searchText)
             } else {
                 sidebarList
             }
