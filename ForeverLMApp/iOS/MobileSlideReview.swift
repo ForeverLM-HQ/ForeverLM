@@ -39,6 +39,7 @@ enum MobileSlideReview {
                 try await MobileModelPreferenceStore.shared.recordConceptGrade(MobileConceptGrade(
                     artifactID: cardID, page: SiteFilePath.entryFile, figureID: item.scheduleID, grade: grade, at: Date()
                 ))
+                NotificationCenter.default.post(name: graded, object: nil)
             },
             address: { ConceptCardLink.address(cardID, part: $0.isEmpty ? nil : $0) },
             schedule: { await schedule(cardID) }
@@ -55,6 +56,20 @@ enum MobileSlideReview {
     }
 
     // MARK: What is due, for the Memory screen
+
+    /// Posted once a slide's next review is saved.
+    static let graded = Notification.Name("MobileSlideReview.graded")
+
+    /// A story's stop in a memory session.
+    static func stop(_ due: Due) -> SlideSittingView.Stop {
+        SlideSittingView.Stop(count: due.count) {
+            guard let card = MobileSpaceStore.shared.pages.first(where: { $0.id == due.id }),
+                  let page = try? await MobileAnimationSiteStore.shared.page(forArtifactID: card.id, isAnimation: true),
+                  let site = await page.story(cardID: card.id, revision: card.bodyRevision),
+                  let state = await schedule(card.id) else { return nil }
+            return .story(site, items: SlideReview.due(in: site.map, state: state, at: Date()), host: host(cardID: card.id, title: due.title))
+        }
+    }
 
     struct Due: Identifiable, Equatable, Sendable {
         let id: String
@@ -100,7 +115,8 @@ enum MobileSlideReview {
                 MobileReviewRecordedExchange(
                     question: exchange.turn.question, userAnswer: exchange.turn.answer, evaluation: exchange.turn.said,
                     score: exchange.turn.verdict?.score, answeredAt: exchange.turn.at,
-                    grading: exchange.explainsSource ? MorningPickRule.explanationGrading(sourceCount: 1) : nil
+                    grading: exchange.explainsSource ? MorningPickRule.explanationGrading(sourceCount: 1) : nil,
+                    note: exchange.note
                 )
             },
             gaps: [], knowledgeNote: record.topic, modelProvider: provider ?? "", modelID: model ?? "",

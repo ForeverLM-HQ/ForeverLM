@@ -60,7 +60,7 @@ struct ConceptStoryView: View {
         _explaining = State(initialValue: startsExplaining && reviewHost != nil ? Explaining(items: [SlideReview.Item(card: start)]) : nil)
         _depth = State(initialValue: place.depth ?? 0)
         _seen = State(initialValue: place.seen.union([start]))
-        _pictures = State(initialValue: ConceptStoryPictures(site: site, ground: ConceptStoryGround(site.map.story.ground).css(level: 4)))
+        _pictures = State(initialValue: site.pictures())
     }
 
     private var map: ConceptStoryMap { site.map }

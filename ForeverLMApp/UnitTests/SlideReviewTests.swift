@@ -200,7 +200,8 @@ struct SlideReviewTests {
             #"{"verdict":"held","said":"S4","question":"Why?","card":"a","show_words":false}"#,
         ]
         let session = SlideReviewSession(map: Self.map, items: [SlideReview.Item(card: "a")], depth: 1, host: SlideReviewHost(
-            ask: { _, _, _ in kept.replies.removeFirst() }, save: { kept.records.append($0) }))
+            ask: { _, _, _ in kept.replies.removeFirst() }, save: { kept.records.append($0) },
+            address: { "https://foreverlm.com/open/site/x#\($0)" }))
         #expect(!session.canSend)
         var seen: [String] = []
         for number in 1...4 {
@@ -219,6 +220,19 @@ struct SlideReviewTests {
         #expect(record.exchanges[0].note == "Card: A\nhttps://foreverlm.com/open/site/x#a\nDetail: One Level Deeper\nMissing: the pump")
         #expect(record.exchanges.map(\.turn.question) == [SlideReview.opening, "What moves?", "Say it back.", "And the whole?"])
         #expect(record.exchanges.map(\.explainsSource) == [true, false, false, true])
+    }
+
+    @Test("Memory counts slides with the cards, and says which they are")
+    func dayCounts() {
+        let cards = MemoryCardDayCounts(due: 6, new: 4, practice: 2)
+        #expect(cards.with(slides: 0) == cards)
+        let both = cards.with(slides: 3)
+        #expect(both.today == 13 && both.cardsToday == 10)
+        #expect(both.todayCaption == "to review today")
+        #expect(both.todayLine == "3 slides · 6 due · 4 new")
+        let slides = MemoryCardDayCounts.zero.with(slides: 1)
+        #expect(slides.todayCaption == "slide today" && slides.todayLine == nil)
+        #expect(MemoryPane.primaryTitle(state: .open, counts: slides) == "Start Review")
     }
 
     @Test("An answer that got no reply stays in the box, and nothing is counted")

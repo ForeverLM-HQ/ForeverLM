@@ -69,8 +69,48 @@ extension StudioViewModel {
 
     /// Slides explained before from a canvas, due again: over the window Memory's Review is in.
     func explainSlides(_ due: SiteRecallDue) async {
+        guard let review = await slideReview(due) else { return }
+        CanvasSheetPresenter.present(self, size: Self.slideSheetSize) { close in
+            review.view { _ in close() }
+        }
+    }
+
+    private static var slideSheetSize: NSSize { NSSize(width: 1000, height: 680) }
+
+    /// Memory's Start Review: the slides due, one after another, then today's cards.
+    func startSlideSitting(_ due: [SiteRecallDue], cardsFollow: Bool, scope: MemoryReviewScope, in window: StudioWindowState) {
+        let stops = due.map { due in
+            SlideSittingView.Stop(count: due.figureIDs.count) { [weak self] in await self?.sittingReview(due) }
+        }
+        CanvasSheetPresenter.present(self, size: Self.slideSheetSize) { [weak self] close in
+            SlideSittingView(stops: stops, cardsFollow: cardsFollow) { toCards in
+                close()
+                guard toCards, let self else { return }
+                self.inWindow(window) { self.startCardReview(scope: scope) }
+            }
+            .modifier(SlideSittingClock(storage: self?.storage))
+        }
+    }
+
+    private func sittingReview(_ due: SiteRecallDue) async -> SlideSittingView.Review? {
+        guard due.kind == .story else {
+            guard let review = await slideReview(due) else { return nil }
+            return SlideSittingView.Review(map: review.deck.map, pictures: review.pictures, items: review.items, placeID: review.placeID, host: review.host)
+        }
+        guard let card = artifacts.first(where: { $0.id == due.artifactID }), let siteID = LinkedPage.localSiteID(fromURLString: card.linkedURL),
+              let address = card.linkedURL.flatMap(URL.init(string:)) else { return nil }
+        let folder = LocalSiteSchemeHandler.siteDirectory(
+            artifactID: siteID, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        )
+        guard let site = await ConceptStorySite.read(cardID: card.id, address: address, directory: folder, revision: "\(card.updatedAt.timeIntervalSince1970)") else { return nil }
+        let host = slideReviewHost(card: card)
+        guard let state = await host.schedule() else { return nil }
+        return .story(site, items: SlideReview.due(in: site.map, state: state, at: Date()), host: host)
+    }
+
+    private func slideReview(_ due: SiteRecallDue) async -> KnowledgeMapSlideReview? {
         guard let site = artifacts.first(where: { $0.id == due.artifactID }),
-              let siteID = LinkedPage.localSiteID(fromURLString: site.linkedURL) else { return }
+              let siteID = LinkedPage.localSiteID(fromURLString: site.linkedURL) else { return nil }
         let folder = LocalSiteSchemeHandler.siteDirectory(
             artifactID: siteID, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
         )
@@ -84,14 +124,11 @@ extension StudioViewModel {
                 page: due.page, figureID: figure.id, question: figure.question, recalls: figure.recalls
             ), level: 0)
         }
-        guard !slides.isEmpty else { return }
+        guard !slides.isEmpty else { return nil }
         let deck = await slideDeck(title: site.title, slides: slides)
-        let review = KnowledgeMapSlideReview(
+        return KnowledgeMapSlideReview(
             deck: deck, items: deck.map.order.map { SlideReview.Item(card: $0) }, placeID: site.id, host: slideReviewHost(deck, subjectID: site.id)
         )
-        CanvasSheetPresenter.present(self, size: NSSize(width: 1000, height: 680)) { close in
-            review.view { _ in close() }
-        }
     }
 
     /// Each slide comes back on its site's own schedule, wherever it was explained. A line told on a
@@ -154,22 +191,52 @@ struct KnowledgeMapSlideReview: Identifiable {
     let placeID: String
     let host: SlideReviewHost
 
+    @MainActor
+    var pictures: SlideReviewPictures {
+        let deck = deck
+        return SlideReviewPictures(still: { id in
+            guard let figure = deck.figures[id] else { return nil }
+            return await KnowledgeMapFigurePictures.shared.pictures(for: [figure])[figure.ref]?
+                .cgImage(forProposedRect: nil, context: nil, hints: nil)
+        })
+    }
+
     /// `close` is given the ref of the slide the review was left at.
     @MainActor
     func view(close: @escaping (String) -> Void) -> some View {
         let deck = deck, placeID = placeID
         return SlideReviewView(
             map: deck.map,
-            pictures: SlideReviewPictures(still: { id in
-                guard let figure = deck.figures[id] else { return nil }
-                return await KnowledgeMapFigurePictures.shared.pictures(for: [figure])[figure.ref]?
-                    .cgImage(forProposedRect: nil, context: nil, hints: nil)
-            }),
+            pictures: pictures,
             items: items, depth: ConceptStoryPlace.held(for: placeID).depth ?? 0, host: host,
             onDepth: { ConceptStoryPlace.keepDepth($0, for: placeID) }
         ) { id in
             close(deck.figures[id]?.ref ?? deck.map.order.first.flatMap { deck.figures[$0]?.ref } ?? "")
         }
+    }
+}
+
+/// Slides explained in a memory session count toward the day's minutes, as cards do.
+private struct SlideSittingClock: ViewModifier {
+    private final class Owner {}
+    let storage: StorageService?
+    @State private var owner = Owner()
+    @State private var panel = UUID()
+
+    private var sittingID: String { "slides-\(panel.uuidString)" }
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard let storage else { return }
+                MemoryReviewEngagementTracker.shared.present(owner: owner, panel: panel, sessionID: sittingID, storage: storage)
+            }
+            .onDisappear {
+                let tracker = MemoryReviewEngagementTracker.shared
+                tracker.dismiss(panel: panel)
+                // The deck says the day is done; the cards after it do not say it again.
+                if let celebration = tracker.celebration, celebration.sessionID == sittingID { tracker.acknowledgeCelebration(celebration.id) }
+            }
     }
 }
 

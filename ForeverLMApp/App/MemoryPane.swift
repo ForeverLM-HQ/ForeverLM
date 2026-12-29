@@ -53,6 +53,8 @@ struct MemoryPane: View {
     @State private var hoveredCard: String?
     /// The pages of sites with figures due today (`SiteRecallDue`).
     @State private var siteRecallDue: [SiteRecallDue] = []
+    /// Slides were dealt here: once none is left, and no card, the day is done.
+    @State private var hasDealtSlides = false
 
     private var goalTracker: MemoryReviewEngagementTracker { MemoryReviewEngagementTracker.shared }
 
@@ -68,7 +70,15 @@ struct MemoryPane: View {
             .studioCenterTabCloseChrome(for: .memory)
             .onAppear { goalTracker.configure(storage: vm.storage) }
             .task(id: loadKey) { await load() }
-            .task(id: siteRecallKey) { siteRecallDue = await vm.siteRecallDue() }
+            .task(id: siteRecallKey) {
+                let due = await vm.siteRecallDue()
+                guard !Task.isCancelled else { return }
+                siteRecallDue = due
+                if hasDealtSlides, hasLoaded, loadError == nil, slidesDue.isEmpty, snapshot.counts.today == 0 {
+                    hasDealtSlides = false
+                    goalTracker.finishDayByCards()
+                }
+            }
             // Kept behind another tab (`StudioKeptPaneTabs`), it loads again
             // when shown, catching a new day or cards written since.
             .studioReloadsWhenShown { await load() }
@@ -99,6 +109,19 @@ struct MemoryPane: View {
     /// The notebooks the pane counts and deals: the window's, or every
     /// notebook once that notebook is gone.
     private var scope: MemoryReviewScope { vm.memoryPaneScope(in: windowState) }
+
+    /// The slides a session deals: every notebook's, so none while the pane is narrowed to one.
+    private var slidesDue: [SiteRecallDue] {
+        scope == .allNotebooks ? siteRecallDue.filter { $0.kind != .page } : []
+    }
+
+    private func startReview(cardsToday: Int) {
+        vm.inWindow(windowState) {
+            guard !slidesDue.isEmpty else { return vm.startCardReview(scope: scope) }
+            hasDealtSlides = true
+            vm.startSlideSitting(slidesDue, cardsFollow: cardsToday > 0, scope: scope, in: windowState)
+        }
+    }
 
     private var section: MemoryPaneSection { windowState.memoryPaneSection }
 
@@ -241,14 +264,15 @@ struct MemoryPane: View {
     /// one dark pill — the review's own Start Review — with Practice a quiet
     /// word beside it. The history grid sits under them.
     private var reviewSection: some View {
-        let counts = snapshot.counts
+        let counts = snapshot.counts.with(slides: slidesDue.reduce(0) { $0 + $1.figureIDs.count })
         let state = goalTracker.state
         return ScrollView {
             VStack(spacing: 0) {
                 todayDeck(counts: counts, state: state)
                     .padding(.bottom, MemoryDeckEdges.depth)
 
-                if hasLoaded, Self.showsPromise(state: state, counts: counts) {
+                // Leaving the slides ends nothing, so what the cards promise waits until they are next.
+                if hasLoaded, counts.slides == 0, Self.showsPromise(state: state, counts: counts) {
                     Text(Self.promise(state: state, budgetMinutes: MemoryReviewBudget.minutes))
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -274,7 +298,7 @@ struct MemoryPane: View {
                         // chat, whose composer Return belongs to.
                         if let primaryTitle {
                             MemoryReviewButton(title: primaryTitle, kind: .primary, minWidth: 200) {
-                                vm.inWindow(windowState) { vm.startCardReview(scope: scope) }
+                                startReview(cardsToday: counts.cardsToday)
                             }
                             .accessibilityIdentifier("memory.pane.start")
                         }
@@ -406,7 +430,7 @@ struct MemoryPane: View {
                 Text("\(today)")
                     .font(.system(size: 56, weight: .regular))
                     .monospacedDigit()
-                Text(today == 1 ? "card today" : "cards today")
+                Text(counts.todayCaption)
                     .font(.callout.weight(.medium))
                     .foregroundStyle(.secondary)
                 if let line = counts.todayLine {

@@ -25,6 +25,16 @@ struct SlideReviewView: View {
     let pictures: SlideReviewPictures
     /// Leaves the review, at the card named.
     let close: (String) -> Void
+    /// In a memory session: what comes after this review.
+    let onward: Onward?
+    let onActivity: () -> Void
+
+    struct Onward {
+        /// How many slides are still to come after this review's own.
+        let left: Int
+        let title: String
+        let go: () -> Void
+    }
 
     @State private var session: SlideReviewSession
     /// In a line: the card looked at large.
@@ -39,10 +49,12 @@ struct SlideReviewView: View {
 
     /// `items` holds at least one. `onDepth` keeps the detail the learner chooses for next time.
     init(map: ConceptStoryMap, pictures: SlideReviewPictures, items: [SlideReview.Item], depth: Int, host: SlideReviewHost,
-         onDepth: @escaping (Int) -> Void = { _ in }, close: @escaping (String) -> Void) {
+         onward: Onward? = nil, onActivity: @escaping () -> Void = {}, onDepth: @escaping (Int) -> Void = { _ in }, close: @escaping (String) -> Void) {
         self.map = map
         self.pictures = pictures
         self.close = close
+        self.onward = onward
+        self.onActivity = onActivity
         _session = State(initialValue: SlideReviewSession(map: map, items: items, depth: depth, host: host, onDepth: onDepth))
     }
 
@@ -52,6 +64,8 @@ struct SlideReviewView: View {
         map = session.map
         self.pictures = pictures
         close = { _ in }
+        onward = nil
+        onActivity = {}
         _session = State(initialValue: session)
     }
     #endif
@@ -80,6 +94,8 @@ struct SlideReviewView: View {
         // Left without Finish, what was explained is still scheduled.
         .onDisappear { session.finish() }
         .onChange(of: session.index) { _, _ in looked = nil }
+        .onChange(of: session.draft) { _, _ in onActivity() }
+        .onChange(of: session.turns.count) { _, _ in onActivity() }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("slide.review")
     }
@@ -95,11 +111,16 @@ struct SlideReviewView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             if session.phase != .finished {
                 if session.levels > 0 { detail }
-                if session.left > 0 {
-                    Button { session.next() } label: { capsule("Next (\(session.left) Left)") }
+                let left = session.left + (onward?.left ?? 0)
+                if left > 0 {
+                    Button { if session.left > 0 { session.next() } else { onward?.go() } } label: { capsule("Next (\(left) Left)") }
                         .conceptStoryButtonStyle()
                         .accessibilityIdentifier("slide.review.next")
                 }
+            } else if let onward {
+                Button(action: onward.go) { capsule(onward.title) }
+                    .conceptStoryButtonStyle()
+                    .accessibilityIdentifier("slide.review.onward")
             }
             Button {
                 // Nothing said yet, or the result is already up: there is nothing to show first.
