@@ -11,40 +11,59 @@ import Observation
 // (`KnowledgeMapRows.update`), as two windows on one canvas do. What the
 // learner sees of it is a pointer with its name (`CanvasAgentPresence`).
 
-/// Who is calling a Canvas tool: one MCP session, or one chat of the app.
+/// Who is calling a Canvas tool: a chat of the app, or an AI app.
 struct CanvasAgentCaller: Sendable, Equatable {
+    /// Whose desks and pointer these are: one chat, or one connected AI app.
+    /// Not a conversation of that app, since some apps open a new MCP session
+    /// for every call and nothing else tells their conversations apart.
     let key: String
+    /// The MCP session of the call, which may last for only this one.
+    let session: String
     let name: String
+    /// Whether several conversations may be calling under this one key.
+    let isShared: Bool
 }
 
-/// The agent a Canvas tool is running for, carried by the call's task:
+/// The Canvas tool an agent is running, carried by the call's task:
 /// `StudioViewModel.activeWindowState` answers with its desk meanwhile. Nil for
 /// what the learner does, speaking to the canvas included.
 enum CanvasAgentScope {
-    @TaskLocal static var current: CanvasAgent?
+    @TaskLocal static var current: CanvasAgentCall?
 }
 
-/// One agent's desk.
+/// One call, at the desk of the canvas it works on: another once it opens another.
+@MainActor
+final class CanvasAgentCall {
+    let caller: CanvasAgentCaller
+    fileprivate(set) var agent: CanvasAgent
+
+    init(caller: CanvasAgentCaller, agent: CanvasAgent) {
+        self.caller = caller
+        self.agent = agent
+    }
+}
+
+/// An agent's desk for one canvas. It never turns to another, so two
+/// conversations of one app on two canvases never move each other.
 @MainActor
 final class CanvasAgent {
     /// Names its pointer to the page; never shown.
     let id = UUID().uuidString
+    let key: String
     let name: String
     let color: String
+    let canvasID: String
     let window = StudioWindowState()
-    /// Whether it opened a canvas itself. Until it does it works on the one
-    /// the learner has open.
-    fileprivate(set) var hasChosenCanvas = false
     /// What its cards were last read for (`knowledgeMapContentSignature`).
     var contentSignature: String?
     fileprivate(set) var lastUsed = Date()
 
-    fileprivate init(name: String, color: String) {
+    fileprivate init(key: String, name: String, color: String, canvasID: String) {
+        self.key = key
         self.name = name
         self.color = color
+        self.canvasID = canvasID
     }
-
-    var canvasID: String? { window.canvasIfMade?.mapID }
 }
 
 /// Where an agent is at work, as the page draws it.
@@ -65,7 +84,9 @@ struct CanvasAgentPresence: Equatable, Encodable, Identifiable {
 final class CanvasAgents {
     /// Those whose pointers show now.
     private(set) var present: [CanvasAgentPresence] = []
-    @ObservationIgnored private var agents: [String: CanvasAgent] = [:]
+    @ObservationIgnored private var agents: [CanvasAgent] = []
+    /// The canvas each session opened or named last.
+    @ObservationIgnored private var choices: [String: (canvasID: String, at: Date)] = [:]
     @ObservationIgnored private var leaving: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private var acts = 0
 
@@ -77,42 +98,64 @@ final class CanvasAgents {
     /// 1), and none the blue of the learner's own selection.
     static let colors = ["#6B4FC8", "#0F766E", "#B4431F", "#A3286A", "#4D6B16"]
 
-    var windows: [StudioWindowState] { agents.values.map(\.window) }
+    var windows: [StudioWindowState] { agents.map(\.window) }
 
-    func owns(_ window: StudioWindowState) -> Bool {
-        agents.values.contains { $0.window === window }
-    }
+    func owns(_ window: StudioWindowState) -> Bool { agent(owning: window) != nil }
 
     func agent(owning window: StudioWindowState) -> CanvasAgent? {
-        agents.values.first { $0.window === window }
+        agents.first { $0.window === window }
     }
 
-    func agent(for caller: CanvasAgentCaller) -> CanvasAgent {
-        let now = Date()
-        agents = agents.filter { $0.key == caller.key || now.timeIntervalSince($0.value.lastUsed) < Self.deskLife }
-        if let known = agents[caller.key] {
-            known.lastUsed = now
+    /// `caller`'s desk for a canvas.
+    func agent(for caller: CanvasAgentCaller, on canvasID: String) -> CanvasAgent {
+        forgetOld()
+        let own = agents.filter { $0.key == caller.key }
+        if let known = own.first(where: { $0.canvasID == canvasID }) {
+            known.lastUsed = Date()
             return known
         }
-        // Two of one name are told apart by a number, and each has the first free color.
-        let names = Set(agents.values.map(\.name))
-        var name = caller.name, number = 2
-        while names.contains(name) {
+        // One name and color for a caller on every canvas. Two callers of one
+        // name are told apart by a number, and each has the first free color.
+        let names = Set(agents.map(\.name))
+        var name = own.first?.name ?? caller.name, number = 2
+        while own.isEmpty, names.contains(name) {
             name = "\(caller.name) \(number)"
             number += 1
         }
-        let taken = Set(agents.values.map(\.color))
-        let color = Self.colors.first { !taken.contains($0) } ?? Self.colors[agents.count % Self.colors.count]
-        let agent = CanvasAgent(name: name, color: color)
-        agents[caller.key] = agent
+        let taken = Set(agents.map(\.color))
+        let color = own.first?.color ?? Self.colors.first { !taken.contains($0) } ?? Self.colors[agents.count % Self.colors.count]
+        let agent = CanvasAgent(key: caller.key, name: name, color: color, canvasID: canvasID)
+        agents.append(agent)
         return agent
+    }
+
+    /// The canvas `caller`'s session opened or named last.
+    func choice(of caller: CanvasAgentCaller) -> String? {
+        forgetOld()
+        return choices[caller.session]?.canvasID
+    }
+
+    func chose(_ canvasID: String, by caller: CanvasAgentCaller) {
+        choices[caller.session] = (canvasID, Date())
+    }
+
+    /// Whether `caller` lately worked on a canvas other than `canvasID`.
+    func worked(_ caller: CanvasAgentCaller, elsewhereThan canvasID: String) -> Bool {
+        forgetOld()
+        return agents.contains { $0.key == caller.key && $0.canvasID != canvasID }
+    }
+
+    private func forgetOld() {
+        let now = Date()
+        agents.removeAll { now.timeIntervalSince($0.lastUsed) >= Self.deskLife }
+        choices = choices.filter { now.timeIntervalSince($0.value.at) < Self.deskLife }
     }
 
     /// `agent` touched `refs` on its canvas: its pointer goes there.
     func touched(_ refs: [String], by agent: CanvasAgent) {
-        guard !refs.isEmpty, let canvasID = agent.canvasID else { return }
+        guard !refs.isEmpty else { return }
         acts += 1
-        let at = CanvasAgentPresence(id: agent.id, name: agent.name, color: agent.color, canvasID: canvasID, refs: Array(refs.suffix(200)), act: acts)
+        let at = CanvasAgentPresence(id: agent.id, name: agent.name, color: agent.color, canvasID: agent.canvasID, refs: Array(refs.suffix(200)), act: acts)
         if let index = present.firstIndex(where: { $0.id == agent.id }) { present[index] = at } else { present.append(at) }
         leaving[agent.id]?.cancel()
         leaving[agent.id] = Task { [weak self, id = agent.id] in
@@ -122,15 +165,6 @@ final class CanvasAgents {
             self?.leaving[id] = nil
         }
     }
-
-    /// Its pointer goes at once, as when it turns to another canvas.
-    func left(_ agent: CanvasAgent) {
-        leaving[agent.id]?.cancel()
-        leaving[agent.id] = nil
-        if present.contains(where: { $0.id == agent.id }) { present.removeAll { $0.id == agent.id } }
-    }
-
-    func chose(_ agent: CanvasAgent) { agent.hasChosenCanvas = true }
 }
 
 extension StudioViewModel {
@@ -145,43 +179,47 @@ extension StudioViewModel {
         return open.first { knowledgeMapIsOnScreen($0) } ?? open.first
     }
 
-    /// Puts `agent` at its desk before a call: on the canvas the call names
-    /// (`canvasID`), else the one it opened, else the one the learner has open.
-    /// Throws when there is no such canvas any more, so nothing lands on
-    /// another; a call that only lists or opens canvases (`forWork` false) goes on.
-    func seat(_ agent: CanvasAgent, onCanvas canvasID: String?, forWork: Bool = true) throws {
-        if canvasID != nil || agent.hasChosenCanvas { refreshCanvasesFromRows() }
+    /// Puts a call at its desk: for the canvas it names (`canvasID`), else the
+    /// one its session opened, else the one the learner has open. Throws when
+    /// that canvas is gone, and when an app that worked on another canvas
+    /// lately names none: it may be that conversation, whose session did not
+    /// last, and its edit would land on the learner's canvas instead. A call
+    /// that only lists or opens canvases (`forWork` false) goes on.
+    func seat(_ caller: CanvasAgentCaller, onCanvas canvasID: String?, forWork: Bool = true) throws -> CanvasAgentCall {
+        let choice = canvasAgents.choice(of: caller)
+        let learners = knowledgeMap(in: keyWindowState).mapID
+        if canvasID != nil || choice != nil { refreshCanvasesFromRows() }
         if let canvasID {
-            guard canvases.canvas(canvasID) != nil else {
-                throw CanvasAgentError.noSuchCanvas(canvasID)
-            }
-            showCanvas(canvasID, in: agent.window)
-        } else if agent.hasChosenCanvas {
-            guard !forWork || agent.canvasID.map({ canvases.canvas($0) != nil }) == true else {
-                throw CanvasAgentError.canvasGone
-            }
-        } else {
-            let learners = knowledgeMap(in: keyWindowState).mapID
-            if agent.canvasID != learners { turn(agent, to: learners) }
+            guard canvases.canvas(canvasID) != nil else { throw CanvasAgentError.noSuchCanvas(canvasID) }
+            canvasAgents.chose(canvasID, by: caller)
+        } else if let choice {
+            guard !forWork || canvases.canvas(choice) != nil else { throw CanvasAgentError.canvasGone }
+        } else if forWork, caller.isShared, canvasAgents.worked(caller, elsewhereThan: learners) {
+            throw CanvasAgentError.whichCanvas(learners: learners, name: canvasDisplayName(learners))
         }
+        let agent = desk(of: caller, on: canvasID ?? choice ?? learners)
         // What is set down in no place of its own lands where the learner is looking.
-        guard let map = agent.window.canvasIfMade else { return }
-        map.viewport = learnerKnowledgeMap(showing: map.mapID)?.viewport ?? KnowledgeMapViewport()
+        knowledgeMap(in: agent.window).viewport = learnerKnowledgeMap(showing: agent.canvasID)?.viewport ?? KnowledgeMapViewport()
+        return CanvasAgentCall(caller: caller, agent: agent)
     }
 
-    /// A model of `canvasID` at `agent`'s desk, with its Undo empty.
-    private func turn(_ agent: CanvasAgent, to canvasID: String) {
-        canvasAgents.left(agent)
-        agent.contentSignature = nil
-        setKnowledgeMap(KnowledgeMapModel(mapID: canvasID), in: agent.window)
+    private func desk(of caller: CanvasAgentCaller, on canvasID: String) -> CanvasAgent {
+        let agent = canvasAgents.agent(for: caller, on: canvasID)
+        if agent.window.canvasIfMade?.mapID != canvasID {
+            setKnowledgeMap(KnowledgeMapModel(mapID: canvasID), in: agent.window)
+        }
+        return agent
     }
 
-    /// `showCanvas` for an agent's window: nothing of it is remembered for the
-    /// learner's windows. False when `window` is no agent's.
+    /// `showCanvas` for an agent's window: its call moves to the canvas's
+    /// desk, and nothing is remembered for the learner's windows. False when
+    /// `window` is no agent's.
     func showCanvasAtDesk(_ canvasID: String, in window: StudioWindowState) -> Bool {
-        guard let agent = canvasAgents.agent(owning: window) else { return false }
-        canvasAgents.chose(agent)
-        if agent.canvasID != canvasID { turn(agent, to: canvasID) }
+        guard canvasAgents.owns(window) else { return false }
+        if let call = CanvasAgentScope.current, call.agent.window === window {
+            canvasAgents.chose(canvasID, by: call.caller)
+            call.agent = desk(of: call.caller, on: canvasID)
+        }
         return true
     }
 
@@ -193,8 +231,7 @@ extension StudioViewModel {
         case .mark(let refs), .focus(let refs, _), .select(let refs):
             canvasAgents.touched(refs, by: agent)
         case .coverOn:
-            guard let canvasID = agent.canvasID else { return }
-            for map in windowKnowledgeMaps where map.mapID == canvasID && knowledgeMapIsOnScreen(map) { map.send(action) }
+            for map in windowKnowledgeMaps where map.mapID == agent.canvasID && knowledgeMapIsOnScreen(map) { map.send(action) }
         default:
             break
         }
@@ -225,11 +262,13 @@ extension StudioViewModel {
 enum CanvasAgentError: LocalizedError {
     case noSuchCanvas(String)
     case canvasGone
+    case whichCanvas(learners: String, name: String)
 
     var errorDescription: String? {
         switch self {
         case .noSuchCanvas(let id): "No canvas has canvas_id \(id); list_canvases lists them."
-        case .canvasGone: "The canvas you had open was deleted, so nothing was changed. list_canvases lists the others; open_canvas opens one."
+        case .canvasGone: "The canvas you had open was deleted, so nothing was changed. list_canvases lists the others; pass one's canvas_id."
+        case .whichCanvas(let id, let name): "Nothing was done: this call names no canvas, and your app worked on another one lately than the learner has open. Pass canvas_id, in this call and every one after it. The learner has ‘\(name)’ open (canvas_id \(id)); list_canvases lists the others."
         }
     }
 }
