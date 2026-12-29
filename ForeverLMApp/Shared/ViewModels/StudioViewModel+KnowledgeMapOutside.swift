@@ -228,66 +228,6 @@ extension StudioViewModel {
         opened.send(.focus(refs: [ref], regionID: nil))
     }
 
-    /// Follows a canvas link (`CanvasCardLink`): the canvas opens where the
-    /// learner is, and flies to the card when the link names one. A canvas or
-    /// a card made a moment ago, on another Mac or by an assistant with this
-    /// one asleep, may still be on its way: a sync is asked for and the link
-    /// goes on when it lands. Another link followed meanwhile ends this one.
-    func openCanvasLink(_ canvasID: String, card: String?, attempts: Int = 20, pause: Duration = .seconds(1.5)) async {
-        let window = activeWindowState
-        guard listsCanvases else {
-            showToast("That canvas is in My Library. Switch to it to open the link.")
-            return
-        }
-        let token = "canvas:" + canvasID + "#" + (card ?? "")
-        awaitedArtifactID = token
-        defer { if awaitedArtifactID == token { awaitedArtifactID = nil } }
-
-        /// Whether `isHere` came true, now or once a sync brought it.
-        func arrives(_ words: String, _ isHere: () -> Bool) async -> Bool {
-            if isHere() { return true }
-            showToast(words)
-            let storage = storage
-            Task { await storage.syncCloudKitNow() }
-            for _ in 0..<attempts {
-                try? await Task.sleep(for: pause)
-                guard awaitedArtifactID == token, !Task.isCancelled else { return false }
-                if isHere() { return true }
-            }
-            return false
-        }
-
-        let hasCanvas = await arrives("Getting that canvas from iCloud\u{2026}") {
-            refreshCanvasesFromRows()
-            return canvases.canvas(canvasID) != nil
-        }
-        guard awaitedArtifactID == token else { return }
-        guard hasCanvas else {
-            showToast("That canvas isn\u{2019}t in your library")
-            return
-        }
-        guard canvases.isInUse(canvasID) else {
-            showToast("That canvas is in Trash")
-            return
-        }
-        guard listedCanvases.contains(where: { $0.id == canvasID }) else { return }
-        openCanvas(canvasID, in: window)
-        guard let card else { return }
-        let ref = canonicalKnowledgeMapRef(card)
-        var placed: String?
-        let hasCard = await arrives("Getting that card from iCloud\u{2026}") {
-            placed = KnowledgeMapRows.layout(mapID: canvasID).placedRef(for: ref)
-            return placed != nil
-        }
-        // The learner may have opened another canvas while the card was on its way.
-        guard awaitedArtifactID == token, knowledgeMap(in: window).mapID == canvasID else { return }
-        guard hasCard, let placed else {
-            showToast("That card is no longer on this canvas")
-            return
-        }
-        await showCardOnCanvas(placed, canvasID: canvasID, in: window)
-    }
-
     // MARK: Move to Canvas ▸
 
     /// Takes the placed cards `refs` off the open canvas, with the regions

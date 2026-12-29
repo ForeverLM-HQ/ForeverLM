@@ -74,7 +74,7 @@ enum SyncSchema {
         "ChatKind": ["chat", "review", "memory", "quizSitting", "walkthrough", "voice", "transcript"],
         "ChatStatus": ["active", "ended", "archived"],
         "ChatContextMode": ["notebook", "explicit", "library", "none"],
-        "ArtifactKind": ["doc", "notes", "site", "animation", "audioOverview", "report", "file", "picture", "linkedDoc", "skill", "explainer", "lesson", "slide"],
+        "ArtifactKind": ["doc", "notes", "site", "animation", "audioOverview", "report", "file", "picture", "linkedDoc", "skill", "explainer", "lesson"],
         "ArtifactBodyFormat": ["markdownPackage", "markdown", "siteBundle", "animationPackage", "audio", "binary", "json"],
         "PublishKind": ["doc", "site"],
         "MarkKind": ["hidden", "dismissed", "visibleOverride", "importBlocked", "wantIdea", "citedDecision", "rated", "liked", "following", "provenance"],

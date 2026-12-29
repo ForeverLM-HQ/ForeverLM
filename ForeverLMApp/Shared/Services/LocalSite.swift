@@ -585,12 +585,9 @@ enum SiteSourceEdit {
     /// The element's whole source, from the `<` of its start tag to the `>`
     /// of its end tag.
     static func elementRange(id rawID: String, in html: String) throws -> Range<String.Index> {
-        let span = try elementSpan(id: rawID, in: scanTags(Array(html)))
-        return html.index(html.startIndex, offsetBy: span.lowerBound)..<html.index(html.startIndex, offsetBy: span.upperBound)
-    }
-
-    private static func elementSpan(id rawID: String, in tags: [Tag]) throws -> Range<Int> {
         let id = rawID.trimmingCharacters(in: .whitespacesAndNewlines)
+        let chars = Array(html)
+        let tags = scanTags(chars)
         let holders = tags.indices.filter { !tags[$0].isClosing && tags[$0].id == id }
         guard let holder = holders.first, !id.isEmpty else { throw Failure.noElement(rawID) }
         guard holders.count == 1 else { throw Failure.severalElements(id, holders.count) }
@@ -613,24 +610,9 @@ enum SiteSourceEdit {
             }
             guard closed else { throw Failure.unclosedElement(id) }
         }
-        return open.start..<end
-    }
-
-    /// The source without the elements of these ids. One that holds the element
-    /// `keeping`, or lies in it, stays, and so does one the file has twice or
-    /// never closes. The file is read once, however many go.
-    static func removingElements(ids: [String], keeping kept: String, from html: String) -> String {
-        let chars = Array(html)
-        let tags = scanTags(chars)
-        guard let own = try? elementSpan(id: kept, in: tags) else { return html }
-        let gone = ids.compactMap { try? elementSpan(id: $0, in: tags) }.filter { !$0.overlaps(own) }.sorted { $0.lowerBound < $1.lowerBound }
-        var out: [Character] = []
-        var from = 0
-        for span in gone where span.upperBound > from {
-            if span.lowerBound > from { out += chars[from..<span.lowerBound] }
-            from = span.upperBound
-        }
-        return String(out + chars[from...])
+        let lower = html.index(html.startIndex, offsetBy: open.start)
+        let upper = html.index(html.startIndex, offsetBy: end)
+        return lower..<upper
     }
 
     /// Every tag of the source in order, comments and the contents of

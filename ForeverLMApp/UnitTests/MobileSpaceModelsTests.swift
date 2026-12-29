@@ -25,12 +25,12 @@ struct MobileSpaceModelsTests {
 
     // MARK: - Which records are pages
 
-    @Test("Every record the Mac's Space lists is a page here; a Notes Doc, a file, an overview, a deck, a slide and a member's draft are not")
+    @Test("Every record the Mac's Space lists is a page here; a Notes Doc, a file, an overview, a deck and a member's draft are not")
     func spaceRecords() {
         for kind in ["doc", "linkedDoc", "site", "animation", "picture", "report", "explainer", "lesson", "skill", "mnemonic_reading", "kindNoBuildKnows"] {
             #expect(MobileSpaceListing.isSpaceRecord(id: "a1", kind: kind), "\(kind)")
         }
-        for kind in ["notes", "file", "audioOverview", "audio_overview", "flashcards", "slide"] {
+        for kind in ["notes", "file", "audioOverview", "audio_overview", "flashcards"] {
             #expect(!MobileSpaceListing.isSpaceRecord(id: "a1", kind: kind), "\(kind)")
         }
         for id in ["draft:a1", "draft_a1", "notes:nb1", "file:nb1:abc", "picture:img1", MemoryCard.draftDeckID(sourceID: "src1"), ""] {

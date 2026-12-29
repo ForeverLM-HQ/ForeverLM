@@ -97,6 +97,18 @@ try {
   assert.match(await typing(), / and mass$/, 'the words stay in the field')
   await page.keyboard.press('Escape')
 
+  // Among cards drawn small, the name shows only while the mouse is at the pointer.
+  const small = { scale: 0.2, ox: 300, oy: 250 }
+  await page.mouse.move(5, 5)
+  await call('setCamera', small); await rest(600)
+  const far = (await drawn()).agents[0]
+  assert.equal(far.named, false, 'no name over small cards')
+  if (pictures) await page.screenshot({ path: join(pictures, 'agent-far-out.png') })
+  await page.mouse.move(far.x * small.scale + small.ox + 3, far.y * small.scale + small.oy + 5); await rest()
+  assert.equal((await drawn()).agents[0].named, true, 'its name, with the mouse at it')
+  await page.mouse.move(5, 5); await rest()
+  assert.equal((await drawn()).agents[0].named, false)
+
   // The agent leaves; a picture never has its pointer.
   await call('setAgents', [])
   assert.equal((await drawn()).agents.length, 0)

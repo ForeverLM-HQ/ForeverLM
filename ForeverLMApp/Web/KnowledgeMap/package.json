@@ -7,7 +7,6 @@
     "build": "node build.mjs",
     "test": "node --test test/*.test.mjs",
     "e2e": "node e2e/live-canvas.mjs",
-    "e2e:agents": "node e2e/agents.mjs",
-    "e2e:card-link": "node e2e/card-link.mjs"
+    "e2e:agents": "node e2e/agents.mjs"
   }
 }

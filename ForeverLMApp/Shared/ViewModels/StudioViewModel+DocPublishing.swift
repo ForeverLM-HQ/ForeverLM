@@ -183,11 +183,11 @@ extension StudioViewModel {
     }
 
     /// The pages of the library's sites with figures due today, for Memory's
-    /// Review: every ForeverLM site, animation or slide not archived whose pages
-    /// mark figures with `data-recall`. The files are read off the main actor.
+    /// Review: every ForeverLM site or animation not archived whose pages mark
+    /// figures with `data-recall`. The files are read off the main actor.
     func siteRecallDue(at now: Date = Date()) async -> [SiteRecallDue] {
         let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
-        let sites: [(artifactID: String, title: String, folder: URL, state: SiteRecallState, isSlide: Bool)] = (artifacts + slides.map(\.record)).compactMap { artifact in
+        let sites: [(artifactID: String, title: String, folder: URL, state: SiteRecallState)] = artifacts.compactMap { artifact in
             guard artifact.archivedAt == nil, artifact.linkedKind == .foreverlmSite,
                   let siteID = LinkedPage.localSiteID(fromURLString: artifact.linkedURL) else { return nil }
             let folder = root
@@ -195,11 +195,11 @@ extension StudioViewModel {
                 .appendingPathComponent(siteID, isDirectory: true)
                 .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
             let state = SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key(artifact.id)))
-            return (artifact.id, artifact.title, folder, state, artifact.kind == .slide)
+            return (artifact.id, artifact.title, folder, state)
         }
         return await Task.detached(priority: .utility) {
             sites.flatMap { site in
-                SiteRecallFigures.due(artifactID: site.artifactID, title: site.title, siteDirectory: site.folder, state: site.state, isSlide: site.isSlide, at: now)
+                SiteRecallFigures.due(artifactID: site.artifactID, title: site.title, siteDirectory: site.folder, state: site.state, at: now)
             }
         }.value
     }

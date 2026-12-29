@@ -81,16 +81,14 @@
     book: '#BA7517', meeting: '#888780', course: '#639922', xPost: '#5F5E5A',
     idea: '#EF9F27', other: '#888780', clip: '#D4537E', page: '#5B6B7F',
     doc: '#5F5E5A', site: '#0F6E56', animation: '#7F77DD', audio: '#993556', reading: '#BA7517',
-    picture: '#8E6BBF', chat: '#5AC8FA', canvas: '#7F77DD', figure: '#0F6E56', slide: '#0F6E56',
+    picture: '#8E6BBF', chat: '#5AC8FA', canvas: '#7F77DD', figure: '#0F6E56',
   }
   const TYPE_NAMES = {
     paper: 'Paper', article: 'Article', podcast: 'Podcast', video: 'Video', book: 'Book',
     meeting: 'Meeting', course: 'Course', xPost: 'Post', other: 'Source',
     doc: 'Page', site: 'Site', animation: 'Animation', audio: 'Audio overview', reading: 'Reading', clip: 'Clip', page: 'Page',
-    picture: 'Picture', chat: 'Chat', canvas: 'Canvas', figure: 'Figure', slide: 'Slide',
+    picture: 'Picture', chat: 'Chat', canvas: 'Canvas', figure: 'Figure',
   }
-  // The kinds a card is drawn as its picture for.
-  const PICTURED = new Set(['figure', 'slide', 'picture', 'clip', 'page'])
   const TOOL_KEYS = { v: 'select', h: 'hand', c: 'circle', r: 'region', a: 'connect', n: 'note' }
   const REGION_TINTS = ['#7F77DD', '#1D9E75', '#D85A30', '#D4537E', '#BA7517', '#378ADD', '#639922', '#888780']
 
@@ -1600,7 +1598,7 @@
       const node = state.byRef.get(h.id)
       const p = state.placements[h.id]
       const [w0, h0] = [cardW(node), cardH(node)]
-      const aspect = PICTURED.has(node.kind) || isPageFace(node)
+      const aspect = node.kind === 'clip' || node.kind === 'page' || node.kind === 'picture' || node.kind === 'figure' || isPageFace(node)
       state.drag = { kind: 'resizeCard', ref: h.id, dir: h.dir, px, py, x: p.x, y: p.y, w: w0, h: h0, was: Object.assign({}, p), aspect, ratio: node.slide ? node.h / CARD_W : aspect ? (h0 - footOf(node)) / w0 : 0, moved: false }
     }
     // The resize under way, for the pointer at world offset (dx, dy).
@@ -1970,9 +1968,10 @@
       if (going) redraw()
     }
     // Someone else's pointer, with their name under it.
-    function drawPointer(x, y, color, said) {
+    function drawPointer(x, y, color, said, size = 1) {
       ctx.save()
       ctx.translate(x, y)
+      ctx.scale(size, size)
       ctx.lineJoin = 'round'
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 15); ctx.lineTo(4.2, 11.2); ctx.lineTo(10.6, 11.2); ctx.closePath()
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke()
@@ -1992,7 +1991,11 @@
     // with its name, at the last card it touched, and for a moment a line
     // around the cards it changed (`setAgents`). It glides from card to card,
     // and nothing it does moves this page's view, selection or pointer.
+    //
+    // Among cards drawn small it is small too, and says its name only while
+    // the mouse is at it: over a whole deck the names covered the slides.
     const AGENT_GLIDE_MS = 420, AGENT_MARK_MS = 2600, AGENT_FADE_MS = 400
+    const AGENT_SMALL_W = 120, AGENT_NEAR = 18
     function setAgents(list) {
       const now = performance.now()
       const had = new Map(state.agents.map(a => [a.id, a]))
@@ -2032,24 +2035,31 @@
       if (over) { const [x, y] = pos(over), [w, h] = sizeOf(over); return { x, y, w, h } }
       return { x: p.x, y: p.y, w: p.w || CARD_W, h: p.h || CARD_H }
     }
+    // The agent whose pointer the mouse is at.
+    function agentAt(p) {
+      return p && state.agents.findLast(a => a.seen && Math.hypot(a.seen[0] + 4 - p[0], a.seen[1] + 6 - p[1]) < AGENT_NEAR) || null
+    }
     function drawAgents(now) {
+      for (const a of state.agents) a.seen = null
       if (!state.agents.length || state.lens || state.review) return
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches
       let going = false
       for (const a of state.agents) {
         const age = now - a.at
         if (age >= AGENT_MARK_MS) continue
+        const gap = b => b.w * state.scale < AGENT_SMALL_W ? 1 : 3
         going = true
         ctx.save()
         ctx.globalAlpha = Math.min(1, (AGENT_MARK_MS - age) / AGENT_FADE_MS)
-        ctx.strokeStyle = a.color; ctx.lineWidth = 2
+        ctx.strokeStyle = a.color
         const drawn = new Set()
         for (const ref of a.refs) {
           const b = agentBox(ref), key = b && b.x + ' ' + b.y
           if (!b || drawn.has(key)) continue
           drawn.add(key)
-          const [x, y] = toScreen(b.x, b.y)
-          roundRect(x - 3, y - 3, b.w * state.scale + 6, b.h * state.scale + 6, Math.max(5, 9 * state.scale)); ctx.stroke()
+          const [x, y] = toScreen(b.x, b.y), by = gap(b)
+          ctx.lineWidth = by === 1 ? 1 : 2
+          roundRect(x - by, y - by, b.w * state.scale + by * 2, b.h * state.scale + by * 2, Math.max(by + 2, 9 * state.scale)); ctx.stroke()
         }
         ctx.restore()
       }
@@ -2064,7 +2074,9 @@
         if (a.from && now - a.t0 < AGENT_GLIDE_MS) going = true
         const [x, y] = toScreen(...agentPoint(a, now))
         if (x < -20 || y < -20 || x > viewW() + 4 || y > viewH() + 4) continue
-        drawPointer(x, y, a.color, a.name)
+        a.seen = [x, y]
+        a.named = b.w * state.scale >= AGENT_SMALL_W || a === agentAt(state.pointer)
+        drawPointer(x, y, a.color, a.named ? a.name : '', b.w * state.scale < AGENT_SMALL_W ? 0.7 : 1)
       }
       if (going) redraw()
     }
@@ -3049,7 +3061,7 @@
     function drawNode(node, L, W, H, allowShadow, ghost) {
       // A site's figure is drawn as a clip is: its photograph, whole, over a
       // foot with the question it answers and its site.
-      if (PICTURED.has(node.kind)) {
+      if (node.kind === 'clip' || node.kind === 'page' || node.kind === 'picture' || node.kind === 'figure') {
         drawClip(node, L, W, H, allowShadow, ghost)
         if (!ghost) drawCover(node, W, H)
         return
@@ -4008,6 +4020,7 @@
     // around it): small, its cards still say what they are. `r` left out is
     // any other region.
     function foldK(r) { return state.lens || (r && keepsPictures(r)) ? 0 : clamp((130 - CARD_W * state.scale) / 30, 0, 1) }
+    const PICTURED = new Set(['figure', 'picture', 'clip', 'page'])
     function keepsPictures(r) {
       const cards = refsInRegion(r).map(ref => state.byRef.get(ref)).filter(Boolean)
       return cards.some(n => n.slide) || cards.filter(n => PICTURED.has(n.kind)).length * 2 > cards.length
@@ -7686,7 +7699,7 @@
       const el = document.createElement('div')
       el.className = 'map-editor map-note-editor'
       // A page, a clip, a site's figure and a page face are white in either theme.
-      const white = node.kind === 'clip' || node.kind === 'page' || node.kind === 'figure' || node.kind === 'slide' || isPageFace(node)
+      const white = node.kind === 'clip' || node.kind === 'page' || node.kind === 'figure' || isPageFace(node)
       el.style.background = white ? '#ffffff' : c.card
       el.style.color = white ? '#1d1d1f' : c.text
       el.style.fontFamily = state.font
@@ -8081,7 +8094,9 @@
 
     canvas.addEventListener('pointermove', (e) => {
       const [px, py] = localPoint(e)
+      const near = agentAt(state.pointer)
       state.pointer = [px, py]
+      if (near !== agentAt(state.pointer)) redraw()
       if (state.lasso) { state.lasso.push([px, py]); redraw(); return }
       const d = state.drag
       if (state.spaceTap && !state.spaceTap.moved) {
@@ -8491,6 +8506,7 @@
     })
 
     canvas.addEventListener('pointerleave', () => {
+      if (agentAt(state.pointer)) redraw()
       state.pointer = null
       if (state.hover) { state.hover = null; redraw() }
       if (state.ghostHover) { state.ghostHover = null; state.ghostPart = null; redraw() }
@@ -8970,42 +8986,6 @@
       fitAll(true)
     }
 
-    // Opens what a card is folded away in, so it can be shown: the folded
-    // regions around it and the cards above it that are shut.
-    function openTo(ref) {
-      if (state.lens || !hiddenByFoldNow(ref)) return
-      const { parent } = treeIndex(), seen = new Set()
-      for (let up = parent.get(ref); up && !seen.has(up); up = parent.get(up)) { seen.add(up); setCardClosed(up, false) }
-      const [cx, cy] = midOf(ref, state.placements[ref])
-      for (const r of Object.values(state.regions)) {
-        if (!r.collapsed || cx < r.x || cx > r.x + r.w || cy < r.y || cy > r.y + r.h) continue
-        r.collapsed = false
-        host.post('regionCollapsed', { id: r.id, collapsed: false })
-      }
-      dropCaches()
-    }
-
-    // Flies to cards or a region the host asks for. A canvas opened to show
-    // one card (a link to it) is asked before its cards are here: the flight
-    // waits for them, half a minute at most.
-    function showCards(refs, regionID, since) {
-      state.pendingFocus = null
-      const waits = state.firstContent || awaitingCards()
-      if (!waits) for (const ref of refs) if (state.placements[ref] && state.byRef.has(ref)) openTo(ref)
-      let b = waits || !refs.length ? null : worldBounds(refs)
-      if (!waits && regionID && state.regions[regionID]) b = union(b, state.regions[regionID])
-      if (!b) { state.pendingFocus = { refs, regionID, since }; return }
-      fitTo(paddedBounds(b))
-      if (refs.length) ringCards(refs)
-      invalidate()
-    }
-    function tryPendingFocus() {
-      const pf = state.pendingFocus
-      if (!pf) return
-      if (performance.now() - pf.since > 30000) { state.pendingFocus = null; return }
-      showCards(pf.refs, pf.regionID, pf.since)
-    }
-
     // An edit the host asked for before its Idea arrived opens when it has
     // (it is forgotten after ten seconds).
     function tryPendingEdit() {
@@ -9047,7 +9027,6 @@
         state.gotContent = true
         firstFit()
         invalidate(); scheduleViewReport()
-        tryPendingFocus()
         tryPendingEdit()
       },
       setLayout(layout) {
@@ -9105,7 +9084,6 @@
         state.gotLayout = true
         firstFit()
         invalidate(); scheduleViewReport()
-        tryPendingFocus()
         tryPendingEdit()
       },
       setTool,
@@ -9133,7 +9111,11 @@
       },
       fit() { fitAll() },
       focus(refs, regionID) {
-        showCards(refs || [], regionID, performance.now())
+        let b = refs && refs.length ? worldBounds(refs) : null
+        if (regionID && state.regions[regionID]) b = union(b, state.regions[regionID])
+        if (b) fitTo(paddedBounds(b))
+        if (refs && refs.length) ringCards(refs)
+        invalidate()
       },
       // What an assistant's edit touched: ringed where it is, the camera left alone.
       mark(refs) { if (refs && refs.length) markCards(refs) },
@@ -9418,7 +9400,7 @@
         const ghosts = {}
         for (const g of state.ghosts.values()) ghosts[g.id] = g.kind === 'card' ? { kind: g.kind, x: g.x, y: g.y } : { kind: g.kind }
         return {
-          agents: state.agents.map(a => ({ name: a.name, x: a.to && a.to[0], y: a.to && a.to[1] })),
+          agents: state.agents.map(a => ({ name: a.name, named: !!a.named, x: a.to && a.to[0], y: a.to && a.to[1] })),
           cards, regions: shownRegions().map(r => ({ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h, cards: refsInRegion(r).length, parent: regionTree().parent.get(r.id) || null, tile: tileK(r), lines: faceLines(r) })),
           path: viewRegionPath().map(r => r.id),
           labels: state.labelHits.slice(), fold: foldK(), camera: { scale: state.scale, ox: state.ox, oy: state.oy },

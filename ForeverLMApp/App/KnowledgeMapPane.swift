@@ -584,6 +584,7 @@ struct KnowledgeMapPane: View {
                 .accessibilityIdentifier("knowledgeMap.show.memory")
             Toggle("Describe the View", systemImage: "text.bubble", isOn: $map.describesView)
                 .accessibilityIdentifier("knowledgeMap.show.describeView")
+            CanvasAgentsToggle(agents: vm.canvasAgents)
         }
     }
 

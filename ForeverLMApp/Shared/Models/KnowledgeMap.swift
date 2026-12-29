@@ -187,11 +187,6 @@ enum KnowledgeMap {
         ItemRef(kind: .figure, id: "\(artifactID)/\(page)#\(figureID)").description
     }
 
-    /// The ref of a slide: `slide:<slideID>` (`Slide`).
-    static func slideRef(_ slideID: String) -> String {
-        ItemRef(kind: .slide, id: slideID).description
-    }
-
     /// The pages `spec` names within `pageCount`: "3", "2-5", "1,4,7-9" or
     /// "all", one-based, in order, each once, clamped to the document. Nil
     /// for a spec that names no page of it.
@@ -289,8 +284,6 @@ enum KnowledgeMap {
         /// (`KnowledgeMapFigureCard`). The page marks it with `data-recall`, so
         /// the figure is a unit of the site's own recall too (`SiteRecall`).
         case figure
-        /// A slide of the library's own (`Slide`): `slide:<slideID>`.
-        case slide
     }
 
     struct ItemRef: Hashable, Codable, Sendable, CustomStringConvertible {
@@ -303,8 +296,8 @@ enum KnowledgeMap {
         }
 
         /// Parses `source:<id>`, `doc:<id>`, `idea:<id>`, `clip:<id>`,
-        /// `page:<sourceID>:<n>`, `canvas:<id>`, `chat:<id>`, `picture:<id>`,
-        /// `slide:<id>` or `figure:<artifactID>/<page>#<elementID>`;
+        /// `page:<sourceID>:<n>`, `canvas:<id>`, `chat:<id>`, `picture:<id>` or
+        /// `figure:<artifactID>/<page>#<elementID>`;
         /// anything else is nil (a `region:<id>` is an arrow's end, not a card).
         init?(_ raw: String) {
             let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -340,10 +333,6 @@ enum KnowledgeMap {
             guard !artifactID.isEmpty, !page.isEmpty, !figureID.isEmpty else { return nil }
             return (artifactID, page, figureID)
         }
-
-        /// The record a slide or a site's figure is kept in; nil for every
-        /// other kind.
-        var pictureRecordID: String? { kind == .slide ? id : figureParts?.artifactID }
 
         init(from decoder: Decoder) throws {
             let raw = try decoder.singleValueContainer().decode(String.self)
@@ -431,10 +420,6 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         /// trimmed, never empty. A slide has one cover, so setting either
         /// clears the other.
         var coverText: String? = nil
-        /// The ref this card had before it was given its own (`rename`): a
-        /// slide that was a site's figure. A link given out then still finds it
-        /// (`placedRef(for:)`).
-        var was: String? = nil
 
         /// Which cover this is, as the page names it when it is clicked off.
         var coverKey: String? { cover ?? coverText.map { "text:" + $0 } }
@@ -589,12 +574,6 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         let stamps = placements.values.map(\.at) + regions.values.map(\.at) + edges.values.map(\.at)
             + removed.values + [name?.at, trash?.at, notebook?.at].compactMap { $0 }
         return stamps.min()
-    }
-
-    /// The placed card a link names: by its ref, or by the one it had before.
-    func placedRef(for ref: String) -> String? {
-        if placements[ref] != nil { return ref }
-        return placements.filter { $0.value.was == ref }.keys.min()
     }
 
     // MARK: Edits
@@ -1330,9 +1309,6 @@ struct KnowledgeMapFigureCard: Codable, Equatable, Sendable {
     /// as a slide, and the card it stands under there.
     var story: Bool? = nil
     var under: String? = nil
-    /// Whether it is a slide of its own (`Slide`) and not a part of a site:
-    /// its record holds this one slide, and `ref` names the record.
-    var own: Bool? = nil
 
     /// Names the picture the figure has now: it changes when the page does.
     var version: String { contentStamp ?? String(revision) }
@@ -1345,14 +1321,12 @@ struct KnowledgeMapFigureCard: Codable, Equatable, Sendable {
     /// foot, which holds its name.
     func isSlide(aspect: Double?) -> Bool {
         guard !isWholePage else { return false }
-        if story == true || own == true { return true }
+        if story == true { return true }
         guard aspect != nil else { return !recalls }
         return KnowledgeMap.isSlideShape(aspect)
     }
 
-    var ref: String {
-        own == true ? KnowledgeMap.slideRef(artifactID) : KnowledgeMap.figureRef(artifactID: artifactID, page: page, figureID: figureID)
-    }
+    var ref: String { KnowledgeMap.figureRef(artifactID: artifactID, page: page, figureID: figureID) }
     var isWholePage: Bool { figureID == KnowledgeMap.wholePageFigureID }
     /// Where the Canvas plays it in place (`KnowledgeMapNode.live`): the
     /// page from this Mac's site server with only this element shown

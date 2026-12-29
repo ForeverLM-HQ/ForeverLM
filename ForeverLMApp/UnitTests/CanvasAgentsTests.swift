@@ -96,21 +96,6 @@ struct CanvasAgentsTests {
         }
     }
 
-    @Test("An edit's answer carries the link that opens the canvas at each card it put there")
-    func answersWithLinks() async throws {
-        try await withLearner { vm, registry, first in
-            let made = try #require(await vm.createIdea(title: "Energy per heartbeat"))
-            let ref = "idea:" + made.id
-            let answer = try await call(registry, "place_on_canvas", ["item_ids": [ref]])
-            let canvas = try #require(answer["canvas"] as? [String: Any])
-            #expect(canvas["link"] as? String == "https://foreverlm.com/open/canvas/\(first)")
-            #expect(canvas["card_link"] as? String == "https://foreverlm.com/open/canvas/\(first)#<item_id>")
-            let placed = try #require((answer["placed"] as? [[String: Any]])?.first)
-            #expect(placed["link"] as? String == CanvasCardLink.address(canvasID: first, card: ref))
-            #expect((answer["give_the_learner"] as? String)?.contains(CanvasCardLink.address(canvasID: first, card: ref)) == true)
-        }
-    }
-
     @Test("A session stays on the canvas it opened when the learner turns to another")
     func staysWhereItChose() async throws {
         try await withLearner { vm, registry, first in
@@ -202,6 +187,22 @@ struct CanvasAgentsTests {
             try mark(["idea:c"], on: second.id, session: "s3")
             #expect(agents.present.filter { $0.canvasID == first }.count == 1)
             #expect(Set(agents.present.map(\.name)) == ["Claude"] && Set(agents.present.map(\.color)).count == 1)
+        }
+    }
+
+    @Test("Assistants' pointers can be hidden: every canvas shows none, the choice is kept, and the agent works on")
+    func hidden() async throws {
+        try await withLearner { vm, _, first in
+            let agents = vm.canvasAgents
+            #expect(agents.areShown, "shown until hidden")
+            let agent = agents.agent(for: CanvasAgentCaller(key: "k", session: "s", name: "Claude", isShared: true), on: first)
+            agents.touched(["idea:a"], by: agent)
+            #expect(agents.shown.count == 1)
+            agents.areShown = false
+            #expect(agents.shown.isEmpty && agents.present.count == 1)
+            #expect(!CanvasAgents().areShown, "the choice is this Mac's, also after a restart")
+            agents.areShown = true
+            #expect(agents.shown.count == 1 && CanvasAgents().areShown)
         }
     }
 
