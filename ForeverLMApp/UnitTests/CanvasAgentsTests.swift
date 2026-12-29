@@ -184,7 +184,7 @@ struct CanvasAgentsTests {
             let agents = vm.canvasAgents
             let mine = vm.knowledgeMap
             _ = mine.takeCommands(for: vm.keyWindowState.id)
-            func mark(_ refs: [String], on canvasID: String, session: String) throws {
+            @MainActor func mark(_ refs: [String], on canvasID: String, session: String) throws {
                 let caller = CanvasAgentCaller(key: "mcp|a|Claude", session: session, name: "Claude", isShared: true)
                 let call = try vm.seat(caller, onCanvas: canvasID)
                 CanvasAgentScope.$current.withValue(call) {
