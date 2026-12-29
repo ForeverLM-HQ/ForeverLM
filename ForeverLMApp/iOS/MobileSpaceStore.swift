@@ -100,7 +100,7 @@ final class MobileSpaceStore {
     /// the card's screen; a link that names none leaves nothing for a later screen to take.
     func notePart(of link: MobileDeepLink, from url: URL) {
         conceptPart = nil
-        guard case .doc(let id) = link, let part = ConceptCardLink.part(from: url) else { return }
+        guard case .doc(let id) = link, let part = ConceptCardLink.part(from: url) ?? MobileDeepLink.canvasCard(url)?.part else { return }
         conceptPart = ConceptPartRequest(cardID: id, part: part)
     }
 

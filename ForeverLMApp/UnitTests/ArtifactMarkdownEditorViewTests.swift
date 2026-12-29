@@ -735,6 +735,22 @@ struct StudioEntityLinkTests {
         #expect(StudioEntityLink.parse(destination: "foreverlm://chat/") == nil)
     }
 
+    @Test("A link to a card on a canvas names both, in the browser's form and the app's, a figure's # encoded or not")
+    func canvasCardLinks() throws {
+        for card in ["slide:0A1B", "source:src 12", "page:src:3", "figure:site-1/pages/one.html#fig-1", "picture:im(1)"] {
+            let address = CanvasCardLink.address(canvasID: "cnv-1", card: card)
+            #expect(StudioEntityLink.parse(destination: address) == .canvas("cnv-1", card: card), "\(address)")
+            #expect(!address.contains(")") && !address.contains(" ") && address.filter { $0 == "#" }.count == 1)
+            let link = StudioEntityLink.canvas("cnv-1", card: card)
+            #expect(StudioEntityLink.parse(destination: link.markdownDestination) == link)
+        }
+        #expect(CanvasCardLink.address(canvasID: "cnv-1", card: "figure:s/index.html#a") == "https://foreverlm.com/open/canvas/cnv-1#figure:s/index.html%23a")
+        #expect(StudioEntityLink.parse(destination: "https://foreverlm.com/open/canvas/cnv-1#figure:s/index.html#a") == .canvas("cnv-1", card: "figure:s/index.html#a"),
+                "as an assistant that puts the link together itself writes it")
+        #expect(StudioEntityLink.parse(destination: "https://foreverlm.com/open/canvas/cnv-1") == .canvas("cnv-1", card: nil))
+        #expect(StudioEntityLink.parse(destination: "https://foreverlm.com/open/canvas/cnv-1#nonsense") == .canvas("cnv-1", card: nil))
+    }
+
     @Test("A course quiz's link parses back to the quiz")
     func quizLinkRoundTrips() throws {
         let link = StudioEntityLink.quiz("cq-3f2a")
