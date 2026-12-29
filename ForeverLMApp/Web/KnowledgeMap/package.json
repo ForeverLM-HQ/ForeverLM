@@ -8,6 +8,7 @@
     "test": "node --test test/*.test.mjs",
     "e2e": "node e2e/live-canvas.mjs",
     "e2e:agents": "node e2e/agents.mjs",
-    "e2e:card-link": "node e2e/card-link.mjs"
+    "e2e:card-link": "node e2e/card-link.mjs",
+    "e2e:slide-deck": "node e2e/slide-deck.mjs"
   }
 }

@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slides</title>
+<!--
+  Slides exported from a ForeverLM canvas, in one file: nothing to install, and
+  no network. Each slide is its own page, so what moves or can be clicked on a
+  canvas does so here. KnowledgeMapSlides.swift fills this in (`htmlDeck`): the
+  deck as JSON in #deck, and each file the slides use, once, as base64 in #f<n>.
+-->
+<style>
+  :root { color-scheme: dark; font: 15px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", sans-serif }
+  * { box-sizing: border-box }
+  html, body { height: 100%; margin: 0; background: #000; color: #f5f5f7; overflow: hidden }
+  [hidden] { display: none !important }
+  #stage { position: fixed; inset: 0; overflow: hidden }
+  .page { position: absolute; left: 0; top: 0; border: 0; background: #fff; transform-origin: 0 0 }
+  .page.coming { visibility: hidden }
+  .card { display: flex; flex-direction: column; gap: 24px; width: 1120px; height: 630px; padding: 56px; color: #1d1d1f; color-scheme: light }
+  .card h1 { margin: 0; font-size: 38px; line-height: 1.15; text-wrap: balance }
+  .card .inside { flex: 1; min-height: 0; display: flex; gap: 40px }
+  .card img { flex: 1; min-width: 0; min-height: 0; object-fit: contain }
+  .card .words { flex: 1; overflow: auto; font-size: 24px }
+  .card .words p { margin: 0 0 12px }
+  .card footer { font-size: 16px; color: #6e6e73 }
+  .card.alone { justify-content: center; text-align: center }
+  .card.alone .inside { display: none }
+  .card.whole { padding: 0 }
+  #bar { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px;
+    border-radius: 24px; background: rgba(40, 40, 43, .92); box-shadow: 0 2px 16px #0006; transition: opacity .2s }
+  #bar.away { opacity: 0; pointer-events: none }
+  #bar:focus-within { opacity: 1; pointer-events: auto }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer }
+  #bar button { min-width: 40px; height: 40px; border-radius: 20px; display: grid; place-items: center }
+  #bar button:hover { background: #ffffff24 }
+  #bar button:disabled { opacity: .35; cursor: default; background: none }
+  #bar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+  #count { min-width: 64px; padding: 0 6px; text-align: center; font-variant-numeric: tabular-nums }
+  :focus-visible { outline: 3px solid #64a8ff; outline-offset: 1px }
+  #all { position: fixed; inset: 0; overflow: auto; padding: 32px; background: #1c1c1e }
+  #all ol { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 24px 20px; margin: 0; padding: 0; list-style: none }
+  #all button { display: block; width: 100%; padding: 0; text-align: left; border-radius: 8px }
+  #all .small { display: block; aspect-ratio: 16 / 9; border-radius: 8px; overflow: hidden; background: #fff; color: #1d1d1f }
+  #all .small img { display: block; width: 100%; height: 100%; object-fit: contain }
+  #all .small b { display: grid; place-items: center; height: 100%; padding: 12px; text-align: center }
+  #all .now .small { box-shadow: 0 0 0 3px #64a8ff }
+  #all .name { display: block; margin-top: 8px; font-size: 13px }
+  #all .off .small { opacity: .45 }
+  #all .off .name::after { content: " (hidden)"; color: #a1a1a6 }
+  @media (prefers-reduced-motion: reduce) { #bar { transition: none } }
+</style>
+</head>
+<body>
+<main id="stage" aria-live="polite"></main>
+<nav id="bar" aria-label="Slides">
+  <button id="back" aria-label="Previous slide" title="Previous slide (←)"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+  <span id="count"></span>
+  <button id="next" aria-label="Next slide" title="Next slide (→)"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+  <button id="grid" aria-label="All slides" title="All slides (O)"><svg viewBox="0 0 24 24"><path d="M4 5h6v5H4zM14 5h6v5h-6zM4 14h6v5H4zM14 14h6v5h-6z"/></svg></button>
+  <button id="full" aria-label="Full screen" title="Full screen (F)"><svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
+</nav>
+<div id="all" hidden></div>
+<!--DECK-->
+<script>
+(() => {
+  const WIDTH = 1120, HEIGHT = 630
+  const $ = (id) => document.getElementById(id)
+  const deck = JSON.parse($('deck').textContent)
+  const { slides } = deck
+  document.title = deck.title
+
+  // MARK: Files
+
+  const TYPES = {
+    html: 'text/html', htm: 'text/html', css: 'text/css', js: 'text/javascript', mjs: 'text/javascript', json: 'application/json', svg: 'image/svg+xml',
+    csv: 'text/csv', tsv: 'text/tab-separated-values', txt: 'text/plain', xml: 'application/xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg',
+    gif: 'image/gif', webp: 'image/webp', avif: 'image/avif', woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf',
+    mp4: 'video/mp4', webm: 'video/webm', mov: 'video/quicktime', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', wasm: 'application/wasm',
+  }
+  const typeOf = (path) => TYPES[path.split('.').pop().toLowerCase()] || 'application/octet-stream'
+  const base64 = (n) => $('f' + n).textContent
+  const text = (n) => new TextDecoder().decode(Uint8Array.from(atob(base64(n)), (c) => c.charCodeAt(0)))
+  const encoded = (words) => {
+    const bytes = new TextEncoder().encode(words)
+    let out = ''
+    for (let i = 0; i < bytes.length; i += 32768) out += String.fromCharCode(...bytes.subarray(i, i + 32768))
+    return btoa(out)
+  }
+
+  // MARK: One slide's page
+
+  // `../a/b.png?v=2` in `folder` as a path among `files`, or null.
+  function locate(files, address, folder) {
+    if (/^\s*(data|blob):/i.test(address)) return null
+    let plain = String(address ?? '').trim().replace(/[?#].*$/s, '')
+    if (!plain || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(plain)) return null
+    try { plain = decodeURIComponent(plain) } catch { /* It is as written. */ }
+    const parts = plain.startsWith('/') ? [] : folder.split('/').filter(Boolean)
+    for (const part of plain.split('/')) {
+      if (part === '..') parts.pop()
+      else if (part && part !== '.') parts.push(part)
+    }
+    const path = parts.join('/')
+    return Object.hasOwn(files, path) ? path : null
+  }
+
+  // A page alone in a frame has no address, so nothing it names beside itself
+  // would be found: each name becomes the file's own bytes.
+  function compose(slide, entry = slide.entry, depth = 0) {
+    const files = slide.files
+    const find = (address, folder) => locate(files, address, folder)
+    const folderOf = (path) => path.split('/').slice(0, -1).join('/')
+    // The question an address asks (`?figure=`) is read from here instead.
+    const code = (words) => words.replace(/(?:\b(?:window|document|self)\s*\.\s*)?\blocation\s*\.\s*search\b/g, 'window.__deckSearch')
+    const made = {}
+    const data = (path) => made[path] ||= 'data:' + typeOf(path) + ';base64,' +
+      (/^text\/javascript/.test(typeOf(path)) ? encoded(code(text(files[path]))) : /^text\/css/.test(typeOf(path)) ? encoded(sheet(path)) : base64(files[path]))
+    const addresses = (css, folder) => css.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (whole, _, address) => {
+      const path = find(address, folder)
+      return path ? `url("${data(path)}")` : whole
+    })
+    const reading = new Set()
+    function sheet(path) {
+      if (reading.has(path)) return ''
+      reading.add(path)
+      const css = text(files[path]).replace(/@import\s+(["'])([^"']+)\1/g, '@import url("$2")')
+      const out = addresses(css, folderOf(path))
+      reading.delete(path)
+      return out
+    }
+
+    const folder = folderOf(entry)
+    const source = text(files[entry])
+    const page = new DOMParser().parseFromString(source, 'text/html')
+    for (const style of page.querySelectorAll('style')) style.textContent = addresses(style.textContent, folder)
+    for (const el of page.querySelectorAll('[style*="url("]')) el.setAttribute('style', addresses(el.getAttribute('style'), folder))
+    for (const el of page.querySelectorAll('script:not([src])')) if (el.textContent.includes('location')) el.textContent = code(el.textContent)
+    for (const el of page.querySelectorAll('[src], [poster], link[href], image, use')) {
+      for (const name of ['src', 'poster', 'href', 'xlink:href']) {
+        const path = find(el.getAttribute(name), folder)
+        if (!path) continue
+        if (el.localName === 'iframe' && typeOf(path) === 'text/html') {
+          el.removeAttribute('src')
+          if (depth < 3) el.setAttribute('srcdoc', compose({ files }, path, depth + 1))
+        } else el.setAttribute(name, data(path))
+      }
+    }
+    page.querySelectorAll('base, [srcset]').forEach((el) => el.localName === 'base' ? el.remove() : el.removeAttribute('srcset'))
+
+    // What a script may ask for later: everything but the pages and what the
+    // page named itself.
+    const later = Object.fromEntries(Object.keys(files).filter((path) => typeOf(path) !== 'text/html' && !made[path]).map((path) => [path, data(path)]))
+    const start = page.createElement('script')
+    start.textContent = `(${helper})(${JSON.stringify({ files: { ...later, ...made }, folder, search: slide.figure ? '?figure=' + slide.figure : '' })
+      .replace(/</g, '\\u003c')}, ${locate}, ${depth === 0})`
+    page.head.prepend(start)
+    if (slide.figure) {
+      const focus = page.createElement('script')
+      focus.textContent = code(deck.focus) + ';document.body.style.setProperty("padding","0","important");window.dispatchEvent(new Event("resize"))'
+      page.body.append(focus)
+    }
+    return (/^\s*<!doctype/i.test(source) ? '<!doctype html>' : '') + page.documentElement.outerHTML
+  }
+
+  // Runs first on a slide's page, in its own frame: finds the files its scripts
+  // name, and hands the deck's keys back to the deck.
+  function helper(own, locate, isSlide) {
+    window.__deckSearch = own.search
+    const at = (address) => {
+      const path = typeof address === 'string' || address instanceof URL ? locate(own.files, address, own.folder) : null
+      return path && own.files[path]
+    }
+    for (const type of [HTMLImageElement, HTMLScriptElement, HTMLMediaElement, HTMLSourceElement]) {
+      const was = Object.getOwnPropertyDescriptor(type.prototype, 'src')
+      Object.defineProperty(type.prototype, 'src', { ...was, set(value) { was.set.call(this, at(value) || value) } })
+    }
+    const get = window.fetch
+    window.fetch = (address, options) => get.call(window, at(address) || address, options)
+    // A picture used by many pieces is written once, as a property of the page.
+    const named = {}
+    const css = (words) => words.replace(/url\(\s*(["']?)([^"')]+)\1\s*\)/g, (whole, _, address) => {
+      const found = at(address)
+      if (!found) return whole
+      if (!named[found]) {
+        named[found] = '--deck-file-' + Object.keys(named).length
+        document.documentElement.style.setProperty(named[found], `url("${found}")`)
+      }
+      return `var(${named[found]})`
+    })
+    const mend = (el) => {
+      if (el.nodeType !== 1) return
+      for (const name of ['src', 'poster', 'href', 'xlink:href']) {
+        if (el.localName === 'a') break
+        const found = el.hasAttribute(name) && at(el.getAttribute(name))
+        if (found) el.setAttribute(name, found)
+      }
+      const style = el.getAttribute('style')
+      if (style && style.includes('url(')) { const now = css(style); if (now !== style) el.setAttribute('style', now) }
+    }
+    new MutationObserver((changes) => {
+      for (const change of changes) {
+        if (change.type === 'attributes') { mend(change.target); continue }
+        for (const node of change.addedNodes) { mend(node); if (node.querySelectorAll) node.querySelectorAll('[src],[poster],[href],[*|href],[style*="url("]').forEach(mend) }
+      }
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['src', 'poster', 'href', 'style'] })
+    if (!isSlide) return
+
+    const tell = (message) => window.parent.postMessage({ deck: message }, '*')
+    window.addEventListener('keydown', (event) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return
+      const el = event.composedPath()[0]
+      if (el && el.closest && el.closest('input, textarea, select, [contenteditable], [role="slider"], dialog[open]')) return
+      if ((event.key === ' ' || event.key === 'Enter') && el && el.closest && el.closest('button, a, summary, video, audio')) return
+      tell({ key: event.key, shift: event.shiftKey })
+      if (/^(Arrow|Page| |Home|End)/.test(event.key)) event.preventDefault()
+    })
+    let moved = 0
+    window.addEventListener('mousemove', (event) => {
+      if (event.timeStamp - moved < 100) return
+      moved = event.timeStamp
+      tell({ foot: event.clientY / window.innerHeight })
+    })
+    // A link leaves the slide where it is.
+    window.addEventListener('click', (event) => {
+      const link = event.composedPath().find((el) => el.localName === 'a' && el.hasAttribute('href'))
+      if (!link || event.defaultPrevented) return
+      const address = link.getAttribute('href')
+      if (address.startsWith('#')) return
+      event.preventDefault()
+      if (/^(https?|mailto):/i.test(address)) window.open(address, '_blank', 'noopener')
+    })
+    const size = () => {
+      const id = new URLSearchParams(own.search).get('figure')
+      const el = id && (document.getElementById(id) || document.querySelector(`[data-recall-id="${id}"]`))
+      const box = el && el.getBoundingClientRect()
+      if (!box || !box.height) return 0
+      // A margin of something in the slide can push it down its page.
+      const top = box.top + window.scrollY
+      if (Math.abs(top) > .5) document.body.style.setProperty('margin-top', (parseFloat(getComputedStyle(document.body).marginTop) || 0) - top + 'px', 'important')
+      return Math.ceil(box.height)
+    }
+    window.addEventListener('load', async () => {
+      const until = Date.now() + 3000
+      while (document.querySelector('[data-foreverlm-drawing]') && Date.now() < until) await new Promise((done) => setTimeout(done, 40))
+      await Promise.race([
+        Promise.all([...document.images].map((image) => image.decode().catch(() => {}))),
+        new Promise((done) => setTimeout(done, 1500)),
+      ])
+      tell({ ready: size() })
+      if (window.ResizeObserver) new ResizeObserver(() => tell({ height: size() })).observe(document.body)
+    })
+  }
+
+  // MARK: Going through them
+
+  const stage = $('stage'), all = $('all'), bar = $('bar')
+  const shownCount = slides.filter((slide) => !slide.hidden).length
+  let at = -1, page = null, coming = null
+
+  function fit(el) {
+    if (!el) return
+    const height = el.deckHeight || HEIGHT
+    const scale = Math.min(innerWidth / WIDTH, innerHeight / height)
+    el.style.width = WIDTH + 'px'
+    el.style.height = height + 'px'
+    el.style.transform = `translate(${(innerWidth - WIDTH * scale) / 2}px, ${(innerHeight - height * scale) / 2}px) scale(${scale})`
+  }
+
+  function show(el) {
+    if (coming !== el) return
+    coming = null
+    fit(el)
+    el.classList.remove('coming')
+    if (page) page.remove()
+    page = el
+    if (el.localName === 'iframe' && all.hidden) el.focus({ preventScroll: true })
+  }
+
+  function card(slide) {
+    const make = (tag, name, words) => { const el = document.createElement(tag); if (name) el.className = name; if (words) el.textContent = words; return el }
+    const el = make('section', 'page card')
+    const picture = slide.picture == null ? null : Object.assign(new Image(), { src: `data:${slide.pictureType};base64,${base64(slide.picture)}`, alt: slide.title })
+    if (slide.whole && picture) { el.classList.add('whole'); el.append(picture); return el }
+    el.append(make('h1', '', slide.title))
+    const inside = make('div', 'inside')
+    if (picture) inside.append(picture)
+    if (slide.body.length) { const words = make('div', 'words'); words.append(...slide.body.map((line) => make('p', '', line))); inside.append(words) }
+    if (!inside.childNodes.length) el.classList.add('alone')
+    el.append(inside)
+    if (slide.source) el.append(make('footer', '', slide.source))
+    return el
+  }
+
+  function go(to) {
+    const i = Math.max(0, Math.min(slides.length - 1, to))
+    if (!slides.length || i === at) return
+    at = i
+    const slide = slides[i]
+    if (coming) coming.remove()
+    let el
+    if (slide.files) {
+      el = document.createElement('iframe')
+      // As on the canvas: its scripts run, and reach nothing outside it.
+      el.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock allow-popups allow-popups-to-escape-sandbox')
+      el.setAttribute('allowfullscreen', '')
+      el.title = slide.title
+      el.srcdoc = compose(slide)
+      el.className = 'page coming'
+      setTimeout(() => show(el), 4000)
+    } else {
+      el = card(slide)
+      el.classList.add('coming')
+    }
+    coming = el
+    fit(el)
+    stage.append(el)
+    if (!slide.files) show(el)
+    const number = slides.slice(0, i + 1).filter((other) => !other.hidden).length
+    $('count').textContent = slide.hidden ? 'Hidden' : `${number} / ${shownCount}`
+    $('back').disabled = beside(-1) < 0
+    $('next').disabled = beside(1) < 0
+    try { history.replaceState(null, '', '#' + (i + 1)) } catch { /* A page in a viewer may not. */ }
+  }
+
+  // The next slide that is not hidden, or with `any` the next at all; -1 for none.
+  function beside(step, any = false) {
+    for (let i = at + step; i >= 0 && i < slides.length; i += step) if (any || !slides[i].hidden) return i
+    return -1
+  }
+  const move = (step, any) => { const to = beside(step, any); if (to >= 0) go(to) }
+
+  function showAll(on) {
+    all.hidden = !on
+    bar.hidden = on
+    if (!on) { (page || bar).focus?.({ preventScroll: true }); return }
+    if (!all.firstChild) {
+      const list = document.createElement('ol')
+      slides.forEach((slide, i) => {
+        const row = document.createElement('li'), button = document.createElement('button'), small = document.createElement('span'), name = document.createElement('span')
+        small.className = 'small'; name.className = 'name'; name.textContent = slide.title
+        if (slide.small != null) small.append(Object.assign(new Image(), { src: `data:image/jpeg;base64,${base64(slide.small)}`, alt: '' }))
+        else small.append(Object.assign(document.createElement('b'), { textContent: slide.title }))
+        row.classList.toggle('off', slide.hidden)
+        button.append(small, name)
+        button.onclick = () => { go(i); showAll(false) }
+        row.append(button); list.append(row)
+      })
+      all.append(list)
+    }
+    const rows = all.querySelectorAll('li')
+    rows.forEach((row, i) => row.classList.toggle('now', i === at))
+    rows[at]?.querySelector('button').focus()
+    rows[at]?.scrollIntoView({ block: 'nearest' })
+  }
+
+  const fullScreen = () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.() }
+
+  function press(key, shift) {
+    if (!all.hidden) {
+      if (key === 'Escape' || key === 'o' || key === 'O') showAll(false)
+      return /^(Escape|o|O)$/.test(key)
+    }
+    switch (key) {
+      case 'ArrowRight': case 'PageDown': move(1); break
+      case 'ArrowLeft': case 'PageUp': move(-1); break
+      case ' ': move(shift ? -1 : 1); break
+      // Down and up stop at the hidden ones too.
+      case 'ArrowDown': move(1, true); break
+      case 'ArrowUp': move(-1, true); break
+      case 'Home': go(slides.findIndex((slide) => !slide.hidden)); break
+      case 'End': go(slides.findLastIndex((slide) => !slide.hidden)); break
+      case 'o': case 'O': showAll(true); break
+      case 'f': case 'F': fullScreen(); break
+      default: return false
+    }
+    return true
+  }
+
+  addEventListener('keydown', (event) => {
+    if (event.metaKey || event.ctrlKey || event.altKey) return
+    if ((event.key === ' ' || event.key === 'Enter') && event.target.closest?.('button')) return
+    if (press(event.key, event.shiftKey)) event.preventDefault()
+  })
+
+  // The bar is there when the deck opens, and when the pointer is at the foot.
+  let leaving = 0
+  function showBar(ms) {
+    bar.classList.remove('away')
+    clearTimeout(leaving)
+    leaving = setTimeout(() => { if (!bar.matches(':hover')) bar.classList.add('away') }, ms)
+  }
+  addEventListener('mousemove', (event) => { if (event.clientY > innerHeight * .85) showBar(1500) })
+  bar.addEventListener('mouseleave', () => showBar(600))
+
+  addEventListener('message', (event) => {
+    const message = event.data && event.data.deck, live = [page, coming].find((el) => el && el.contentWindow === event.source)
+    if (!message || !live) return
+    if ('ready' in message || 'height' in message) {
+      const height = message.ready || message.height
+      if (height && slides[at].figure) { live.deckHeight = Math.abs(height - HEIGHT) <= 2 ? HEIGHT : Math.min(height, 2400); fit(live) }
+      if ('ready' in message) show(live)
+    } else if (message.key) press(message.key, message.shift)
+    else if (message.foot > .85) showBar(1500)
+  })
+
+  let touch = null
+  stage.addEventListener('touchstart', (event) => { touch = event.touches[0].clientX }, { passive: true })
+  stage.addEventListener('touchend', (event) => {
+    const by = event.changedTouches[0].clientX - touch
+    if (Math.abs(by) > 50) move(by < 0 ? 1 : -1)
+  })
+  $('back').onclick = () => move(-1)
+  $('next').onclick = () => move(1)
+  $('grid').onclick = () => showAll(true)
+  $('full').onclick = fullScreen
+  $('full').hidden = !document.fullscreenEnabled
+  addEventListener('resize', () => { fit(page); fit(coming) })
+  addEventListener('hashchange', () => { const n = parseInt(location.hash.slice(1), 10); if (n) go(n - 1) })
+
+  const asked = parseInt(location.hash.slice(1), 10)
+  go(asked ? asked - 1 : Math.max(0, slides.findIndex((slide) => !slide.hidden)))
+  showBar(4000)
+})()
+</script>
+</body>
+</html>

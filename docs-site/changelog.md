@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Export the slides you right-click, as PowerPoint or as HTML slides.** Right-click a slide on a canvas and choose **Export ▸**: the slide goes into a deck with the slides under it, in the canvas's order. Choose several to export just those, or right-click the empty canvas for all of it. **PowerPoint…** makes each slide a picture that fills its page. **HTML Slides…** is new: one file that opens in any browser, offline, with the slides live, so what moves or can be clicked still does. The canvas's own **Export** menu has it too.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.

@@ -13,6 +13,10 @@ import Foundation
 // XML, ECMA-376). Titles and words are the layout's own placeholders, so the
 // deck is edited, restyled and outlined as one made in PowerPoint is.
 // Foundation only and pure; the zip and the pictures are the caller's.
+//
+// Export as HTML Slides: the same deck as one HTML file (`htmlDeck`), where a
+// slide stays the page it is, so what moves or can be clicked still does. The
+// page that shows it is Web/KnowledgeMap/slide-deck.html.
 
 /// One card as a slide.
 struct KnowledgeMapSlide: Equatable, Sendable {
@@ -22,6 +26,15 @@ struct KnowledgeMapSlide: Equatable, Sendable {
         var format: String
         var width: Double
         var height: Double
+    }
+
+    /// A slide's own page and the files it is drawn from, for the HTML deck.
+    struct Page: Equatable, Sendable {
+        var files: [SiteFile]
+        /// The page among them.
+        var entry: String
+        /// The element that is the slide; nil for the whole page.
+        var figureID: String?
     }
 
     var ref: String
@@ -35,6 +48,9 @@ struct KnowledgeMapSlide: Equatable, Sendable {
     /// The picture is a slide already, its own title in it: it fills this one,
     /// and the title is kept off the slide, for the outline and VoiceOver.
     var isWhole = false
+    var page: Page?
+    /// Its picture small, as a JPEG, for the HTML deck's list of all slides.
+    var thumbnail: Data?
 }
 
 enum KnowledgeMapSlides {
@@ -119,6 +135,27 @@ enum KnowledgeMapSlides {
         return out
     }
 
+    /// The places of `order` that an export of the cards `chosen` takes, in the
+    /// deck's order. A chosen card brings the cards under it, unless some of
+    /// those are chosen too: then the learner picked which. A chosen card is
+    /// never hidden; one that came along is when the canvas hides it.
+    static func places(_ order: [Place], chosen: Set<String>) -> [Place] {
+        var taken: [Place] = []
+        var index = 0
+        while index < order.count {
+            var place = order[index]
+            index += 1
+            guard chosen.contains(place.ref) else { continue }
+            place.isHidden = false
+            taken.append(place)
+            let under = order[index...].prefix { $0.level > place.level }
+            guard !under.contains(where: { chosen.contains($0.ref) }) else { continue }
+            taken += under
+            index += under.count
+        }
+        return taken
+    }
+
     /// Each slide's box, by the slide. A box says whose it is
     /// (`Region.slide`), wherever the two stand. A region that says nothing,
     /// set down by hand or by an assistant, is a slide's box when it stands
@@ -192,14 +229,17 @@ enum KnowledgeMapSlides {
     }
 
     /// The deck: `order`, with each card's words as Copy as Markdown reads
-    /// them and its picture, when it has one.
+    /// them and its picture, when it has one. With `chosen`, only those cards
+    /// and what is under them (`places(_:chosen:)`).
     static func slides(
         layout: KnowledgeMapLayout,
         nodes: [String: KnowledgeMapNode],
         cardSize: (String) -> (w: Double, h: Double),
+        chosen: Set<String>? = nil,
         pictures: [String: KnowledgeMapSlide.Picture] = [:]
     ) -> [KnowledgeMapSlide] {
-        order(layout: layout, isKnown: { nodes[$0] != nil }, isSlide: { nodes[$0]?.slide == true }, cardSize: cardSize).compactMap { place in
+        let order = order(layout: layout, isKnown: { nodes[$0] != nil }, isSlide: { nodes[$0]?.slide == true }, cardSize: cardSize)
+        return (chosen.map { places(order, chosen: $0) } ?? order).compactMap { place in
             guard let node = nodes[place.ref] else { return nil }
             let entry = KnowledgeMapMarkdown.entry(for: node, link: nil, placement: layout.placements[place.ref])
             var body = entry.quote.map { ["“\($0)”"] } ?? []
@@ -219,8 +259,70 @@ enum KnowledgeMapSlides {
     // MARK: The file
 
     /// The deck's file name: the canvas's name, as Export as Image names its.
-    static func fileName(for canvasName: String) -> String {
-        (CanvasExport.fileName(for: canvasName) as NSString).deletingPathExtension + ".pptx"
+    static func fileName(for canvasName: String, fileExtension: String = "pptx") -> String {
+        (CanvasExport.fileName(for: canvasName) as NSString).deletingPathExtension + "." + fileExtension
+    }
+
+    // MARK: One HTML file
+
+    /// What stands in slide-deck.html where the deck goes.
+    static let htmlDeckMark = "<!--DECK-->"
+
+    /// The deck as one HTML file that needs no other and no network: `template`
+    /// (slide-deck.html) with the slides as JSON, and each file they are drawn
+    /// from once, however many slides share it. `focus` is the script that
+    /// shows one element of a page alone (`LocalSiteServing.figureFocusScript`).
+    static func htmlDeck(_ slides: [KnowledgeMapSlide], title: String, template: String, focus: String) throws -> Data {
+        struct Entry: Encodable {
+            var title: String
+            var hidden: Bool
+            var entry: String?
+            var figure: String?
+            var files: [String: Int]?
+            var small: Int?
+            var body: [String]
+            var source: String?
+            var picture: Int?
+            var pictureType: String?
+            var whole: Bool
+        }
+        struct Deck: Encodable {
+            var title: String
+            var focus: String
+            var slides: [Entry]
+        }
+        guard let mark = template.range(of: htmlDeckMark) else { throw CocoaError(.fileReadCorruptFile) }
+        var files: [Data] = []
+        var numbers: [String: Int] = [:]
+        func number(_ data: Data) -> Int {
+            let key = data.sha256Hex
+            if let known = numbers[key] { return known }
+            files.append(data)
+            numbers[key] = files.count - 1
+            return files.count - 1
+        }
+        let entries = slides.map { slide in
+            // A slide with its page is that page; its picture is only in the list.
+            let picture = slide.page == nil ? slide.picture : nil
+            return Entry(
+                title: slide.title, hidden: slide.isHidden, entry: slide.page?.entry, figure: slide.page?.figureID,
+                files: slide.page.map { page in Dictionary(page.files.map { ($0.path, number($0.data)) }, uniquingKeysWith: { first, _ in first }) },
+                small: slide.thumbnail.map(number), body: slide.body, source: slide.source,
+                picture: picture.map { number($0.data) }, pictureType: picture.map { "image/" + $0.format }, whole: slide.isWhole
+            )
+        }
+        // "<" is only ever inside a string of the JSON, where this is the same letter.
+        let json = String(decoding: try JSONEncoder().encode(Deck(title: title, focus: focus, slides: entries)), as: UTF8.self)
+            .replacingOccurrences(of: "<", with: "\\u003c")
+        var out = Data(template[..<mark.lowerBound].utf8)
+        out.append(Data("<script type=\"application/json\" id=\"deck\">\(json)</script>".utf8))
+        for (index, file) in files.enumerated() {
+            out.append(Data("\n<script type=\"text/plain\" id=\"f\(index)\">".utf8))
+            out.append(file.base64EncodedData())
+            out.append(Data("</script>".utf8))
+        }
+        out.append(Data(template[mark.upperBound...].utf8))
+        return out
     }
 
     /// The parts of the .pptx, by their path in the archive.

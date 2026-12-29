@@ -10,16 +10,16 @@ import UniformTypeIdentifiers
 // calls the model's or the view model's own action, so the menu and the
 // inspector share their code.
 //
-//   plane:  Add Here…, New Idea Here, New Region Here, Paste, Fit All
+//   plane:  Add Here…, New Idea Here, New Region Here, Paste, Export ▸, Fit All
 //   cards:  Open, Open Beside, Edit (an Idea), Explain ▸ (slides), Ask in Chat, Add to Chat, Ask ▸,
 //           Show Page / Show as Card, Next Page, Previous Page, Annotate… /
 //           Edit Annotation…, Show as Words / Show as Note, Mark Answered /
 //           Mark Open (each only where it applies to every card selected, as
 //           `KnowledgeMapCardActions` says), Group and Name…, Colour ▸, Fold, Fit to Content,
-//           Tidy Up ▸, Align ▸, Copy as Markdown, Copy Link, Move to Canvas ▸,
+//           Tidy Up ▸, Align ▸, Export ▸, Copy as Markdown, Copy Link, Move to Canvas ▸,
 //           Take Off Canvas, Delete (an Idea); Cover ▸ (a slide)
 //   region: Rename, Colour ▸, Fold Up, Fit to Content, Lock, Layout ▸, Turn
-//           into Cards and Arrows, Ask in Chat, Delete Region (with what is
+//           into Cards and Arrows, Ask in Chat, Export ▸, Delete Region (with what is
 //           inside it), Delete Region, Keep Cards
 //   arrow:  Route ▸, Stance ▸, Heads ▸, Dashed, Colour ▸, Edit Label, Delete Arrow
 
@@ -84,6 +84,7 @@ struct KnowledgeMapCanvasMenu {
             (canvas.webView as? KnowledgeMapWebView)?.paste(nil)
         })
         menu.addItem(.separator())
+        menu.addItem(exportItem(enabled: !model.layout.placements.isEmpty))
         menu.addItem(item("Fit All") { model.send(.fit) })
         return menu
     }
@@ -194,6 +195,7 @@ struct KnowledgeMapCanvasMenu {
         ]))
         menu.addItem(.separator())
 
+        menu.addItem(exportItem(placed, enabled: !placed.isEmpty))
         menu.addItem(item("Copy as Markdown") { vm.copyKnowledgeMapMarkdown(refs) })
         // A placed card's link opens this canvas at the card, from any app.
         let links = items.compactMap { item in
@@ -221,6 +223,14 @@ struct KnowledgeMapCanvasMenu {
             })
         }
         return menu
+    }
+
+    /// **Export ▸**: the cards as slides, those under them with them; the whole
+    /// canvas with no `refs`.
+    private func exportItem(_ refs: [String]? = nil, enabled: Bool) -> NSMenuItem {
+        submenu("Export", CanvasSlideFormat.allCases.map { format in
+            item(format.menuTitle, enabled: enabled) { vm.exportCanvasSlides(canvasID: model.mapID, refs: refs, as: format) }
+        })
     }
 
     private func chooseCover(for ref: String) {
@@ -303,6 +313,8 @@ struct KnowledgeMapCanvasMenu {
         menu.addItem(.separator())
         menu.addItem(item("Show Details") { model.showsDetails = true })
         menu.addItem(item("Ask in Chat") { vm.requestChatAboutKnowledgeMapSelection(model.refsInRegion(id)) })
+        let inside = model.refsInRegion(id)
+        menu.addItem(exportItem(inside, enabled: !inside.isEmpty))
         menu.addItem(.separator())
         // The region and everything inside it; Keep Cards takes only the frame.
         menu.addItem(item("Delete Region") { model.deleteRegion(id, takingCardsOff: true) })
