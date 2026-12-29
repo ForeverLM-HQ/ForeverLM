@@ -185,14 +185,45 @@ enum SourceArtwork {
     /// accessors answer from their memoization tables instead, so a render path
     /// can call this without risking a cold iCloud stat.
     static func filePath(for article: StudioArticle) -> String? {
+        if let path = documentPath(for: article) { return path }
+        return storedArtwork(of: article).flatMap(MeetingIconService.localArtworkPath)
+    }
+
+    /// The document whose first page is the source's picture.
+    private static func documentPath(for article: StudioArticle) -> String? {
         // A book chapter's picture is its first page of the book's file.
         if let pdfPath = article.resolvedPDFPath { return SourcePDFPages.stored(path: pdfPath, pages: article.bookPages) }
-        if article.isEPUBChapter, let path = article.resolvedLocalPath { return path }
-        // Only a bare relative path names stored content. Anything carrying a
-        // scheme is a URL, and a `file:` one is not this app's to open on a
-        // source's say-so.
-        guard let artwork = nonempty(article.artworkURL), !artwork.contains("://") else { return nil }
-        return MeetingIconService.localArtworkPath(for: artwork)
+        return article.isEPUBChapter ? article.resolvedLocalPath : nil
+    }
+
+    /// The stored path of a source's artwork, when that is a file.
+    ///
+    /// Only a bare relative path names stored content. Anything carrying a
+    /// scheme is a URL, and a `file:` one is not this app's to open on a
+    /// source's say-so.
+    private static func storedArtwork(of article: StudioArticle) -> String? {
+        nonempty(article.artworkURL).flatMap { $0.contains("://") ? nil : $0 }
+    }
+
+    /// The pictures of many sources, by source id. Finding a stored artwork's
+    /// file asks the filesystem and has no cache, so those are looked up off
+    /// the main actor: a canvas reads the whole library each time it changes.
+    @MainActor
+    static func origins(for articles: [StudioArticle]) async -> [String: Origin] {
+        var origins: [String: Origin] = [:], stored: [String: String] = [:]
+        for article in articles {
+            if let path = documentPath(for: article) {
+                origins[article.id] = .file(path)
+            } else {
+                if let url = remoteURL(for: article) { origins[article.id] = .remote(url) }
+                stored[article.id] = storedArtwork(of: article)
+            }
+        }
+        guard !stored.isEmpty else { return origins }
+        let found = await Task.detached(priority: .userInitiated) { [stored] in
+            stored.compactMapValues { MeetingIconService.localArtworkPath(for: $0) }
+        }.value
+        return origins.merging(found.mapValues(Origin.file)) { _, file in file }
     }
 
     /// The picture a source carries as a URL to load. Stored artwork wins, but

@@ -548,10 +548,9 @@ extension StudioViewModel {
             if let group = source.parentGroup, groupTitles[group] == nil, let title = groupDisplayTitle(group) {
                 groupTitles[group] = title
             }
-            // Cached-only lookups on the main actor, as the Library rows make them.
-            if let origin = SourceArtwork.origin(for: source) {
-                origins[KnowledgeMap.ItemRef(kind: .source, id: source.id).description] = origin
-            }
+        }
+        for (id, origin) in await SourceArtwork.origins(for: sources) {
+            origins[KnowledgeMap.ItemRef(kind: .source, id: id).description] = origin
         }
         // Pictures of the Images library: drawn from their own files.
         let pictures = await knowledgeMapPictureCards(for: knowledgeMap)
