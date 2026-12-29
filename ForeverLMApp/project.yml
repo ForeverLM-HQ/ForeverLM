@@ -540,6 +540,7 @@ targets:
       # conversation and its tutor prompt are shared with the Mac; the phone
       # brings its audio session and its entry points.
       - Shared/Services/AI/RealtimeVoiceProtocol.swift
+      - Shared/Services/AI/RealtimeVoiceLive.swift
       - Shared/Services/AI/RealtimeVoiceSession.swift
       - Shared/Services/AI/RealtimeVoiceTutor.swift
       - Shared/Services/AI/RealtimeVoiceController.swift
