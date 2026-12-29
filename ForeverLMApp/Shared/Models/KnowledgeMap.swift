@@ -1550,6 +1550,9 @@ enum KnowledgeMapDisplays {
         var camera: Camera?
         /// Where the Studio window goes back to when the extension ends.
         var windowFrame: CGRect?
+        /// Whether the second window was in full screen. Nil in a session
+        /// written before this was kept.
+        var secondIsFullScreen: Bool?
 
         /// How the two displays join now. Nil unless both are connected: a
         /// Canvas comes back where it was or not at all, never on another
