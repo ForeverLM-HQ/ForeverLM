@@ -1284,6 +1284,9 @@ extension MCPDataStore {
             "canvas": canvasNamed(map.mapID, studio.openCanvasName),
             "notes": made, "regions": regions, "arrows": drawn, "cards_placed": setDown.count,
         ]
+        let first = setDown.compactMap { ref in map.layout.placements[ref].map { (ref: ref, x: $0.x, y: $0.y) } }
+            .min { ($0.y, $0.x, $0.ref) < ($1.y, $1.x, $1.ref) }
+        if let first { result["give_the_learner"] = learnerLink(CanvasCardLink.address(canvasID: map.mapID, card: first.ref)) }
         if !alreadyOn.isEmpty { result["already_on_canvas"] = alreadyOn.map { card($0, in: map) } }
         if annotationsWritten > 0 { result["annotated"] = annotationsWritten }
         if !pdfResults.isEmpty { result["pdf_pages"] = pdfResults }

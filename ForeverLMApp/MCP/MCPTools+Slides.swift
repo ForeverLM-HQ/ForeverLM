@@ -431,6 +431,7 @@ extension MCPDataStore {
         }
         var answer: [String: Any] = canvasNamed(map.mapID, studio.openCanvasName)
         answer["placed"] = steps.count
+        if let first = steps.first { answer["give_the_learner"] = learnerLink(CanvasCardLink.address(canvasID: map.mapID, card: first.ref)) }
         return answer
     }
 

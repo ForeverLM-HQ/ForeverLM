@@ -149,13 +149,23 @@ extension MCPDataStore {
         if answer["canvas"] == nil { answer["canvas"] = canvas }
         guard let id = canvas["canvas_id"] else { return answer }
         for key in ["placed", "cards"] {
-            guard let rows = answer[key] as? [[String: Any]], rows.count <= maxLinkedCards else { continue }
-            answer[key] = rows.map { row -> [String: Any] in
-                guard row["rect"] != nil, let ref = row["item_id"] as? String else { return row }
+            guard let rows = answer[key] as? [[String: Any]] else { continue }
+            answer[key] = rows.enumerated().map { index, row -> [String: Any] in
+                guard index < maxLinkedCards, row["rect"] != nil, let ref = row["item_id"] as? String else { return row }
                 return row.merging(["link": CanvasCardLink.address(canvasID: id, card: ref)]) { _, new in new }
             }
         }
+        if let first = ((answer["placed"] ?? answer["cards"]) as? [[String: Any]])?.first?["link"] as? String {
+            answer["give_the_learner"] = learnerLink(first)
+        }
         return answer
+    }
+
+    /// The words that ask an assistant to end with a link to the first card it
+    /// put on a canvas. Said in the answer itself: a site or slide saved just
+    /// before said to give its own link, and an app may keep old instructions.
+    static func learnerLink(_ link: String) -> String {
+        "End your reply with this link, which opens the canvas at the first of these cards: \(link). Give it instead of any site's or slide's own link (foreverlm.com/open/site/…), which opens the page away from the canvas."
     }
 
     /// What a save of a site's files adds to its answer when canvases show

@@ -107,6 +107,7 @@ struct CanvasAgentsTests {
             #expect(canvas["card_link"] as? String == "https://foreverlm.com/open/canvas/\(first)#<item_id>")
             let placed = try #require((answer["placed"] as? [[String: Any]])?.first)
             #expect(placed["link"] as? String == CanvasCardLink.address(canvasID: first, card: ref))
+            #expect((answer["give_the_learner"] as? String)?.contains(CanvasCardLink.address(canvasID: first, card: ref)) == true)
         }
     }
 
