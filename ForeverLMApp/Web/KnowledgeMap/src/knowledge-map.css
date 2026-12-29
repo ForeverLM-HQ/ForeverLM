@@ -167,6 +167,14 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: var(--map-bg
 .km-live { position: absolute; left: 0; top: 0; overflow: hidden; background: #fff; opacity: 0; transition: opacity 0.18s ease; transform-origin: 0 0; }
 .km-live.ready, .km-live.covered { opacity: 1; }
 .km-live.covered { transition: none; }
+/* Puts a slide's cover back: the slide's top right corner, while the pointer is over the slide. */
+.km-cover-spot { position: absolute; z-index: 1; display: none; box-sizing: border-box; margin: 0; padding: 0; border: 0; border-radius: 24%; background: rgba(255, 255, 255, 0.94); color: #6e6e73; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.12); cursor: pointer; transform-origin: 0 0; }
+/* It answers a little around itself too. */
+.km-cover-spot::before { content: ''; position: absolute; inset: -5px; }
+.km-cover-spot:hover { color: #1d1d1f; }
+.km-cover-spot:active { background: #ececee; }
+.km-cover-spot svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
+.km-cover-spot .top { fill: currentColor; }
 /* Not quite opaque, so the page under it is painted while it is covered. */
 .km-live-cover { position: absolute; left: 0; top: 0; width: 100%; height: 100%; opacity: 0.999; transition: opacity 0.18s ease; pointer-events: none; }
 .km-live.ready .km-live-cover { opacity: 0; }
