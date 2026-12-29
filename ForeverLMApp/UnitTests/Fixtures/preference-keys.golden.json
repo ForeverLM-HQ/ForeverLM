@@ -749,6 +749,12 @@
       "synced": false
     },
     {
+      "name": "knowledgeMap.extendedCanvas.v1",
+      "reason": "the canvas across this Mac's displays, brought back at the next launch",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "knowledgeMap.memoryLayer.v1",
       "reason": "whether this Mac's canvas shows the Memory layer; a view choice",
       "scope": "device",

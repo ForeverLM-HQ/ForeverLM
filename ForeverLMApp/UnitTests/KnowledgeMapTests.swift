@@ -881,6 +881,21 @@ struct KnowledgeMapDisplaysTests {
         #expect(Displays.key(["b", "a"]) == Displays.key(["a", "b"]))
     }
 
+    @Test("A canvas the app was quit with comes back on its own two displays, or not at all")
+    func sessionComesBack() throws {
+        let (mac, pad, left, right) = workplace
+        let session = Displays.Session(
+            canvasID: "c1", displays: ["right", "left"],
+            camera: .init(scale: 0.5, ox: -120, oy: 40.25), windowFrame: CGRect(x: 10, y: 20, width: 900, height: 700)
+        )
+        let kept = try JSONDecoder().decode(Displays.Session.self, from: JSONEncoder().encode(session))
+        #expect(kept == session)
+        #expect(kept.pair(among: [mac, pad, left, right], window: mac.frame) == .init(first: left, second: right, side: .right))
+        // One monitor gone: not the Mac's own display in its place.
+        #expect(kept.pair(among: [mac, pad, left], window: left.frame) == nil)
+        #expect(kept.pair(among: [mac], window: mac.frame) == nil)
+    }
+
     @Test("Two monitors macOS has corner to corner are side by side and level")
     func cornerToCorner() throws {
         let upperLeft = screen("a", .monitor, -1627, 1440, 2560, 1440)

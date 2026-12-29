@@ -8968,12 +8968,14 @@
       // first fit and a lens's flight (the window extended to). `peer` is the
       // other view's rectangle in this one's points, and `spread` (once, as
       // the extension starts) shows the whole canvas over both when the other
-      // view would open on bare plane.
+      // view would open on bare plane. `keepsView` skips the first fit alone:
+      // the host has a view to put back (the extension the app was quit with).
       setLink(link) {
         const peer = link && link.peer && link.peer.w > 1 && link.peer.h > 1 ? link.peer : null
         state.link = link && link.edge ? { edge: link.edge, gap: Math.max(0, Number(link.gap) || 0), peer } : null
         if (!state.link) { state.follows = false; state.lastCam = null; clearPreview(); return }
         if (link.follows) { state.follows = true; state.firstContent = false }
+        if (link.keepsView) state.firstContent = false
         state.lastCam = link.announce ? null : { scale: state.scale, ox: state.ox, oy: state.oy }
         if (link.announce) reportCamera()
         if (link.spread && peer && !peerShowsContent()) fitAll()
