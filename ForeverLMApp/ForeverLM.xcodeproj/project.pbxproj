@@ -1138,7 +1138,6 @@
 		71907E1595FC36547ADCD103 /* HoldsMyLibraryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67011F988549CCEB18E0BB19 /* HoldsMyLibraryTests.swift */; };
 		719C647F5B024D299937543B /* ConsumptionHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C67B2E0D7CCB45657E3FE7FA /* ConsumptionHistoryView.swift */; };
 		71E076697009D640881DBA86 /* ConceptStoryPlace.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91B50153ADFADEF4CDE4D627 /* ConceptStoryPlace.swift */; };
-		FE337BC8BE2057C3B31DB5CF /* ConceptStorySlides.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6B0B8ACF5BD01BFD6DB62E3 /* ConceptStorySlides.swift */; };
 		719E4B1B6F19DF42B84A2943 /* MobileRealtimeAssistant.swift in Sources */ = {isa = PBXBuildFile; fileRef = 025A5BB7333C48B28AD2BA7B /* MobileRealtimeAssistant.swift */; };
 		71B349DE3A24E60ADF816F7E /* AccountKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44A3EF38162A475434F0F648 /* AccountKey.swift */; };
 		71B7AB75A99E0EB66FC7E0B9 /* YouTubeTranscriptServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FA4E41BF88C74CD048EA282 /* YouTubeTranscriptServiceTests.swift */; };
@@ -8674,7 +8673,6 @@
 				DE577245815B26D2C30C95DF /* ConceptLinks.swift in Sources */,
 				8EEA6303AB904321CC8C6343 /* ConceptStory.swift in Sources */,
 				71E076697009D640881DBA86 /* ConceptStoryPlace.swift in Sources */,
-				FE337BC8BE2057C3B31DB5CF /* ConceptStorySlides.swift in Sources */,
 				8D48FF43CC8098003413FE7A /* ConceptStorySample.swift in Sources */,
 				288F4492F4AE7A7AFFC4D7D3 /* ConceptStoryStage.swift in Sources */,
 				282B57EF96281FFD2DB4ECE6 /* ConceptStoryStageView.swift in Sources */,
