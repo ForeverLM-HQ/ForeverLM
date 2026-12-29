@@ -824,7 +824,7 @@ struct KnowledgeMapSapienceMCPTests {
         }
         func tool(_ name: String) throws -> MCPToolDef { try #require(MCPToolRegistry.shared.tools.first { $0.name == name }) }
         let card = try properties("update_canvas_card")
-        #expect(Set(card.keys) == ["item_ids", "color", "folded", "w", "h", "fit_to_content", "page", "annotation", "plain", "answered", "cover", "cover_text"])
+        #expect(Set(card.keys) == ["item_ids", "canvas_id", "color", "folded", "w", "h", "fit_to_content", "page", "annotation", "plain", "answered", "cover", "cover_text"])
         #expect((card["page"] as? [String: Any])?["type"] as? String == "integer")
         #expect((card["annotation"] as? [String: Any])?["type"] as? String == "string")
         #expect((card["plain"] as? [String: Any])?["type"] as? String == "boolean")
