@@ -7048,12 +7048,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A canvas across two displays is still there after an update or a restart.** Quit or update ForeverLM while a canvas runs across two displays, and it opens again across the same two, with the same view. If one of them isn't connected, the canvas opens in its window as usual. **Stop Extending Canvas** ends it for good.
-- **The rows over a concept card are never cut through.** Deep in a story, the rows of cards scrolled up under its title and the top one was sliced through its name. Now only whole rows show, and the ones above are a scroll away.
 - **Lectures filmed mostly on their speaker get their slides too.** ForeverLM took a talk for an interview when the camera kept cutting between the speaker and the slides, and left it alone. It now looks at more of such a video, keeps the slides and leaves out the shots of the speaker. Videos it passed over before are looked at again.
-- **A stack's cover can be just words.** Right-click a slide that has slides under it, choose **Cover ▸ Type Words…** and type them on the slide: they are drawn as large as the slide holds, so you can read them when you zoom out. A click shows the slide, as with a picture. You can also ask for it in chat.
-- **Every slide on a canvas has the same right-click menu.** A slide drawn large and clicked twice plays its page, and a right-click there brought up the Mac's text menu (**Look Up**, **Translate**) in place of the canvas's own, so **Add to Chat**, **Explain** and **Cover** were out of reach. The canvas's menu now comes up on every slide and figure, playing or not, at every size.
-- **Clear everything attached to a chat at once.** With a canvas and its cards over the message box, **Clear All** after them takes out the canvas, every card (also those behind **+8**) and whatever else is in context. What you typed stays.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
@@ -7091,6 +7086,20 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.15 (build 415) — 2026-12-29
+
+**Highlights:**
+- **The canvas's right-click menu on every slide,** also when the slide is playing, so Add to Chat, Explain and Cover are always there.
+- **Words as a cover:** right-click the front slide of a stack and choose Cover, then Type Words.
+- **Clear All in chat** takes out everything attached at once.
+- **A canvas across two displays comes back** after an update or a restart, from the next restart on.
+
+- **A canvas across two displays is still there after an update or a restart.** Quit or update ForeverLM while a canvas runs across two displays, and it opens again across the same two, with the same view. If one of them isn't connected, the canvas opens in its window as usual. **Stop Extending Canvas** ends it for good.
+- **The rows over a concept card are never cut through.** Deep in a story, the rows of cards scrolled up under its title and the top one was sliced through its name. Now only whole rows show, and the ones above are a scroll away.
+- **A stack's cover can be just words.** Right-click a slide that has slides under it, choose **Cover ▸ Type Words…** and type them on the slide: they are drawn as large as the slide holds, so you can read them when you zoom out. A click shows the slide, as with a picture. You can also ask for it in chat.
+- **Every slide on a canvas has the same right-click menu.** A slide drawn large and clicked twice plays its page, and a right-click there brought up the Mac's text menu (**Look Up**, **Translate**) in place of the canvas's own, so **Add to Chat**, **Explain** and **Cover** were out of reach. The canvas's menu now comes up on every slide and figure, playing or not, at every size.
+- **Clear everything attached to a chat at once.** With a canvas and its cards over the message box, **Clear All** after them takes out the canvas, every card (also those behind **+8**) and whatever else is in context. What you typed stays.
 
 ## 1.7.14 (build 414) — 2026-12-29
 
