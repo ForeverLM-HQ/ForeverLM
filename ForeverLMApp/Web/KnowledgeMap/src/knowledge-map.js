@@ -4033,12 +4033,11 @@
     // Asked for every card of every region in each frame from afar, so the
     // answer is kept with the cards it was read from (`refsInRegion`).
     function keepsPictures(r) {
-      const refs = refsInRegion(r), held = regionsSteady() ? state.regionRefs.pictures : null
-      const key = refsKey(r)
-      if (held && held.has(key)) return held.get(key)
-      const cards = refs.map(ref => state.byRef.get(ref)).filter(Boolean)
+      const key = refsKey(r), held = heldRefs().pictures
+      if (held.has(key)) return held.get(key)
+      const cards = refsInRegion(r).map(ref => state.byRef.get(ref)).filter(Boolean)
       const out = cards.some(n => n.slide) || cards.filter(n => PICTURED.has(n.kind)).length * 2 > cards.length
-      if (held) held.set(key, out)
+      held.set(key, out)
       return out
     }
     // A card in a region (or drawn unplaced in a notebook's frame) folds away
@@ -4056,37 +4055,46 @@
     // can differ (a folded series closes the region up), so membership is
     // never read from the drawn spot: a card drawn at the edge stays in.
     // Which cards a region holds is read many times a frame (its label, its
-    // header, its face, its memory); kept until the layout changes
-    // (`invalidate`), and worked out afresh while anything moves.
-    function regionsSteady() { return !state.preview && !state.peerMoves.size && !state.drag && state.moves.size === 0 }
+    // header, its face, its memory), and for every card in each frame from
+    // afar; kept, with where each card's middle is, until the layout changes
+    // (`invalidate`). A drag changes it with every move of the pointer, and lets
+    // go of what is kept as it sets the cards down (`placeAt`), so that a large
+    // canvas is read once for a move and not once for each of its cards.
+    function heldRefs() {
+      if (!state.regionRefs) { state.regionRefs = new Map(); state.regionRefs.pictures = new Map(); state.regionRefs.mids = new Map() }
+      return state.regionRefs
+    }
     function refsH(r) { const stored = state.regions[r.id]; return stored ? Math.max(r.h, stored.h) : r.h }
     function refsKey(r) { return r.id + '|' + r.x + '|' + r.y + '|' + r.w + '|' + refsH(r) + '|' + (state.lens ? 1 : 0) }
     function refsInRegion(r) {
-      const steady = regionsSteady(), key = refsKey(r)
-      if (steady && state.regionRefs) {
-        const held = state.regionRefs.get(key)
-        if (held) return held.slice()
-      }
+      const kept = heldRefs(), key = refsKey(r), held = kept.get(key)
+      if (held) return held.slice()
       const out = regionRefsNow(r, refsH(r))
-      if (steady) {
-        if (!state.regionRefs) { state.regionRefs = new Map(); state.regionRefs.pictures = new Map() }
-        state.regionRefs.set(key, out.slice())
-      }
+      kept.set(key, out.slice())
       return out
     }
-    function regionRefsNow(r, h) {
-      const out = []
-      const prev = state.preview
-      // The placed cards only (a fifth of a big library): read where each one's middle is.
+    // The placed cards (a fifth of a big library), each with its middle.
+    function cardMids() {
+      const kept = heldRefs().mids, key = !!state.lens
+      if (kept.has(key)) return kept.get(key)
+      const out = [], prev = state.preview
       for (const ref in state.placements) {
         const node = state.byRef.get(ref)
         if (!node) continue
         const q = state.placements[ref]
         const p = (prev && prev.get(ref)) || peerSpot(ref) || q
-        const cx = p.x + (q.w > 0 && !state.lens ? clamp(q.w, MIN_CARD_W, MAX_CARD_W) : CARD_W) / 2
-        const cy = p.y + (q.h > 0 || q.folded ? cardH(node) : CARD_H) / 2
-        if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + h) out.push(ref)
+        out.push({
+          ref,
+          x: p.x + (q.w > 0 && !state.lens ? clamp(q.w, MIN_CARD_W, MAX_CARD_W) : CARD_W) / 2,
+          y: p.y + (q.h > 0 || q.folded ? cardH(node) : CARD_H) / 2,
+        })
       }
+      kept.set(key, out)
+      return out
+    }
+    function regionRefsNow(r, h) {
+      const out = []
+      for (const m of cardMids()) if (m.x >= r.x && m.x <= r.x + r.w && m.y >= r.y && m.y <= r.y + h) out.push(m.ref)
       // A notebook's frame also holds the notebook's cards it draws unplaced.
       for (const [ref, id] of stackLayout().frameOf) if (id === r.id && !state.placements[ref] && !out.includes(ref)) out.push(ref)
       return out
@@ -4158,15 +4166,16 @@
         return g ? Math.max(base, g.h) : base
       }
       const widthOf = (r) => { const g = grow && grow.get(r.id); return g ? Math.max(r.w, g.w) : r.w }
-      for (const node of state.nodes) {
-        const p = placements[node.ref]
-        if (!p) continue
-        const [cx, cy] = midOf(node.ref, p)
-        let best = null
-        for (const r of regions) {
-          if (cx >= r.x && cx <= r.x + widthOf(r) && cy >= r.y && cy <= r.y + heightOf(r, node.ref) && (!best || r.w * r.h < best.w * best.h)) best = r
-        }
-        if (best) out.innermost.set(node.ref, best.id)
+      // Smallest first, so the first region around a card is its innermost.
+      // Measured once: this runs on every move of a drag.
+      const frames = regions.map(r => ({ id: r.id, area: r.w * r.h, x: r.x, y: r.y, x1: r.x + widthOf(r), y1: r.y + heightOf(r, null) })).sort((a, b) => a.area - b.area)
+      const drawn = carried && drawnH ? new Map(regions.map(r => [r.id, r.y + heightOf(r, carried.values().next().value)])) : null
+      const placed = state.nodes.filter(node => placements[node.ref])
+      for (const node of placed) {
+        const [cx, cy] = midOf(node.ref, placements[node.ref])
+        const lifted = drawn && carried.has(node.ref)
+        const f = frames.find(f => cx >= f.x && cx <= f.x1 && cy >= f.y && cy <= (lifted ? drawn.get(f.id) : f.y1))
+        if (f) out.innermost.set(node.ref, f.id)
       }
       // The region being resized keeps the cards it held when the drag began,
       // so shrinking it re-flows them into more rows instead of leaving them
@@ -4181,16 +4190,16 @@
         if (id === null) out.innermost.delete(ref)
         else if (placements[ref] && state.regions[id]) out.innermost.set(ref, id)
       }
+      // A card in a region inside another is that region's, not the outer one's.
+      const inside = new Map(regions.map(r => [r.id, []]))
+      for (const node of placed) {
+        const list = inside.get(out.innermost.get(node.ref)), p = placements[node.ref]
+        if (list) list.push({ node, x: p.x, y: p.y })
+      }
       const claimed = new Set()
       for (const r of regions) {
         const nb = notebookOf(r)
-        const members = []
-        // A card in a region inside this one is that region's, not this one's.
-        for (const node of state.nodes) {
-          const p = placements[node.ref]
-          if (!p || out.innermost.get(node.ref) !== r.id) continue
-          members.push({ node, x: p.x, y: p.y })
-        }
+        const members = inside.get(r.id)
         // The notebook's cards the learner has not placed anywhere come after
         // the ones placed in the frame, in the notebook's order.
         const loose = []
@@ -4694,8 +4703,9 @@
       const all = Object.values(state.regions).sort((a, b) => b.w * b.h - a.w * a.h)
       for (const ref in state.placements) {
         if (!state.byRef.has(ref)) continue
+        const [cx, cy] = midOf(ref, state.placements[ref])
         let best = null
-        for (const r of all) if (centerIn(state.placements[ref], r, ref) && (!best || r.w * r.h < best.w * best.h)) best = r
+        for (const r of all) if (cx >= r.x && cx <= r.x + r.w && cy >= r.y && cy <= r.y + r.h && (!best || r.w * r.h < best.w * best.h)) best = r
         home.set(ref, best ? best.id : null)
         if (best) { if (!held.has(best.id)) held.set(best.id, []); held.get(best.id).push(ref) }
       }
@@ -5207,7 +5217,7 @@
       const b = d.branch
       if (state.lens || b.tied || !b.roots.length) return
       if (!b.roots.every(ref => isSlide(ref) && state.placements[ref] && inTheOpen(ref, d.base) && !openKids(ref).length)) return
-      const boxes = slideBoxes(), regions = new Map()
+      const boxes = drawnBoxes(), regions = new Map()
       const inner = new Set()
       for (const ref of b.roots) {
         const all = boxContents(ref, boxes)
@@ -7138,12 +7148,11 @@
         const node = state.nodes[i]
         if (state.lens && !inLens(node)) continue
         if (except && except.has(node.ref)) continue
-        if (hiddenInStack(node)) continue
-        if (folded(node) > 0.5) continue
+        // Where it is comes first: asked of every card, it is the quick question.
         const p = pos(node)
-        if (!p) continue
+        if (!p || x < p[0] || y < p[1]) continue
         const [w, h] = sizeOf(node)
-        if (x >= p[0] && x <= p[0] + w && y >= p[1] && y <= p[1] + h) {
+        if (x <= p[0] + w && y <= p[1] + h && !hiddenInStack(node) && folded(node) <= 0.5) {
           if (!isFanned(node)) return node
           fanHit = fanHit || node
         }
@@ -8236,6 +8245,7 @@
         if (d.moved) {
           const lead = d.starts[0]
           const placeAt = (ddx, ddy) => {
+            state.regionRefs = null
             for (const st of d.starts) state.placements[st.ref] = spotAt(st.ref, st.p[0] + ddx, st.p[1] + ddy)
             // A slide's box goes with it.
             for (const c of d.nest ? d.nest.regions : []) { const r = state.regions[c.id]; if (r) { r.x = c.x + ddx; r.y = c.y + ddy } }
@@ -8253,12 +8263,13 @@
             d.preview = computeLayout(carriedPlacements(d), d.carrying, d.base.regionH, undefined, pinnedTrees(d))
           }
           placeAt(dx, dy)
+          state.regionRefs = null
           d.guides = []
           // Free cards line up with their neighbours; cards going into a region
           // laid out in rows take a slot there instead.
           if (lead && !state.lens && !e.metaKey && !d.branch.target && !d.branch.blocked && !d.preview.pos.has(lead.ref)) {
             const [sx, sy] = snapCarried(d, dx, dy)
-            if (sx !== dx || sy !== dy) placeAt(sx, sy)
+            if (sx !== dx || sy !== dy) { placeAt(sx, sy); state.regionRefs = null }
           }
           d.overRegion = d.branch.target ? d.branch.target.regionID || null : lead ? regionAt(state.placements[lead.ref], lead.ref) : null
           canvas.style.cursor = d.branch.tied && d.branch.blocked ? 'not-allowed' : ''
@@ -8404,6 +8415,7 @@
       }
       const d = state.drag
       state.drag = null
+      state.regionRefs = null
       canvas.style.cursor = cursorFor(hitNode(px, py), false)
       if (!d) return
       if (d.kind === 'marquee') {
@@ -9335,6 +9347,7 @@
           state.ghostSelected = null; state.ghostHover = null; state.highlight = new Set(); state.marks = new Set(); state.review = null
           state.proposals = null; state.lasso = null; state.pendingIdeas = []
           state.bundleCache = null
+          state.regionRefs = null
           draw()
           url = off.toDataURL('image/png')
         } finally {
@@ -9342,6 +9355,7 @@
           state.exporting = false
           Object.assign(state, keep)
           state.bundleCache = null
+          state.regionRefs = null
           redraw()
         }
         return url
