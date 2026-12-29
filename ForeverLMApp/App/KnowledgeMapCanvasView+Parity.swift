@@ -189,6 +189,7 @@ extension KnowledgeMapCanvasView.Coordinator {
         style.annotation = change(item, "annotation", String.self)
         style.plain = change(item, "plain", Bool.self)
         style.answered = change(item, "answered", Bool.self)
+        style.coverText = change(item, "coverText", String.self)
         return style
     }
 
@@ -214,6 +215,13 @@ extension KnowledgeMapCanvasView.Coordinator {
     /// The page answers with `placementChanged {annotation}`.
     func editAnnotation(_ ref: String) {
         call("editAnnotation", Self.jsString(ref))
+    }
+
+    /// Opens a field on a slide for the words of its cover: the native menu's
+    /// Type Words… and Edit Words…. The page answers with `placementChanged
+    /// {coverText}`.
+    func editCover(_ ref: String) {
+        call("editCover", Self.jsString(ref))
     }
 
     /// Turns a page face's page by `delta` (the native menu's Next Page and

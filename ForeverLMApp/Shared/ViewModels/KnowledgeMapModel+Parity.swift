@@ -45,10 +45,11 @@ extension KnowledgeMapModel {
         setPlacementStyle(refs.map { .init(ref: $0, color: color.map { .set($0) } ?? .clear) })
     }
 
-    /// Gives a slide the image that lies over it, or with nil removes it.
+    /// Gives a slide the image that lies over it, or with nil removes its
+    /// cover, a picture or words.
     @discardableResult
     func setSlideCover(_ ref: String, imageID: String?) -> Bool {
-        setPlacementStyle([.init(ref: ref, cover: imageID.map { .set($0) } ?? .clear)]) > 0
+        setPlacementStyle([.init(ref: ref, cover: imageID.map { .set($0) } ?? .clear, coverText: .clear)]) > 0
     }
 
     /// Folds cards to their title line, or opens them again.
