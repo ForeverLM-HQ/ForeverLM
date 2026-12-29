@@ -28,7 +28,23 @@ extension MCPDataStore {
         OpenRouterAudioDirectory.warm(.transcription)
         return speechToTextSettingEntries()
             + textToSpeechSettingEntries()
-            + [voiceModeVoiceEntry()]
+            + [
+                voiceModeVoiceEntry(),
+                voiceModeModelEntry(
+                    id: "voice_mode.model",
+                    key: Prefs.ReadAloud.voiceModeModel,
+                    title: "Voice model",
+                    standard: AIModelDefaults.liveVoiceModel,
+                    detail: "The OpenAI model the voice assistant talks with on the iPhone and in CarPlay, on the learner's own OpenAI key: a GPT-Live model (gpt-live-…) or a Realtime one (gpt-realtime-…). Empty is ForeverLM's default, \(AIModelDefaults.liveVoiceModel). Applies from the next conversation. Models differ in price; tell the learner before changing it."
+                ),
+                voiceModeModelEntry(
+                    id: "voice_mode.tool_model",
+                    key: Prefs.ReadAloud.voiceModeToolModel,
+                    title: "Voice tool model",
+                    standard: AIModelDefaults.liveVoiceToolModel,
+                    detail: "The OpenAI model that runs ForeverLM's tools behind a GPT-Live voice conversation, billed by OpenAI on the learner's own key beside the voice model. Empty is ForeverLM's default, \(AIModelDefaults.liveVoiceToolModel). Applies from the next conversation. Models differ in price; tell the learner before changing it."
+                ),
+            ]
     }
 
     // MARK: Voice mode
@@ -39,24 +55,52 @@ extension MCPDataStore {
             id: "voice_mode.voice",
             pane: "Voice › Voice Mode",
             title: "Voice",
-            detail: "The voice ForeverLM speaks in during a voice mode conversation, on the Mac, the iPhone and CarPlay. Applies from the next conversation. Voice mode runs on ForeverLM's own credits, so no voice costs the learner anything.",
+            detail: "The voice ForeverLM speaks in during a voice mode conversation, on the Mac, the iPhone and CarPlay. Some voices are the iPhone assistant's alone and others Realtime's alone; where a conversation cannot speak in the picked one it speaks in Marin. Applies from the next conversation. Every voice costs the same.",
             reach: .account,
             kind: .choice,
             preferenceKeys: [key.name],
             options: {
-                RealtimeVoiceDefaults.voices.map { id -> [String: Any] in
+                RealtimeVoiceDefaults.allVoices.map { id -> [String: Any] in
                     ["value": id, "label": RealtimeVoiceDefaults.voiceLabel(id)]
                 }
             },
             read: {
-                RealtimeVoiceDefaults.resolvedVoice(Preferences.value(key))
+                RealtimeVoiceDefaults.resolvedVoice(Preferences.value(key), among: RealtimeVoiceDefaults.allVoices)
             },
             write: { value in
                 let voice = try AppSettingEntry.string(value, "voice_mode.voice")
-                guard RealtimeVoiceDefaults.voices.contains(voice) else {
-                    throw MCPError.invalidInput("voice_mode.voice takes one of: \(RealtimeVoiceDefaults.voices.joined(separator: ", ")).")
+                guard RealtimeVoiceDefaults.allVoices.contains(voice) else {
+                    throw MCPError.invalidInput("voice_mode.voice takes one of: \(RealtimeVoiceDefaults.allVoices.joined(separator: ", ")).")
                 }
                 Preferences.set(voice, for: key)
+            }
+        )
+    }
+
+    /// A model id typed by hand: OpenAI lists the voice models nowhere the app
+    /// reads, so only its shape is checked.
+    private static func voiceModeModelEntry(
+        id: String,
+        key: AccountKey<String?>,
+        title: String,
+        standard: String,
+        detail: String
+    ) -> AppSettingEntry {
+        AppSettingEntry(
+            id: id,
+            pane: "Voice › Voice Mode (no pane)",
+            title: title,
+            detail: detail,
+            reach: .account,
+            kind: .text,
+            preferenceKeys: [key.name],
+            read: { Preferences.value(key) ?? "" },
+            write: { value in
+                let model = try AppSettingEntry.string(value, id).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard model.count <= 100, !model.contains(where: \.isWhitespace) else {
+                    throw MCPError.invalidInput("\(id) takes one model id, such as \(standard), or an empty string for the default.")
+                }
+                Preferences.set(model.isEmpty ? nil : model, for: key)
             }
         )
     }

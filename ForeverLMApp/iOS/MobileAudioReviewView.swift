@@ -495,8 +495,9 @@ struct MobileMemoryReviewChatScreen: View {
 /// The voice session as a full-screen cover over wherever it was started —
 /// Home, a notebook, the Reader, the card review — so ending it returns there.
 /// Voice is one conversation on OpenAI Realtime (`MobileRealtimeVoice`): a
-/// source, the assistant, or Review by Voice. It shows no transcript when it
-/// ends (product owner, 2026-11-07); the chat is saved. A start that needs
+/// source, the assistant, or Review by Voice. What is said shows as text while
+/// it is said, as in ChatGPT (product owner, 2026-12-29); ending it goes back
+/// to where it was started, and the chat is saved. A start that needs
 /// Sign in with Apple asks here, inside the same cover, so no sheet races the
 /// cover's own dismissal.
 struct MobileVoiceSessionCover: View {
@@ -533,9 +534,10 @@ struct MobileVoiceSessionCover: View {
             // type my answers if I want to").
             accessory: AnyView(MobileVoiceTypeField(controller: realtime)),
             additionalControl: AnyView(
-                MobileVoicePicker(voice: realtime.voice, onPick: changeVoice)
+                MobileVoicePicker(voice: realtime.voice, voices: realtime.offeredVoices, onPick: changeVoice)
                     .disabled(realtime.phase != .live || realtime.isChangingVoice)
-            )
+            ),
+            conversation: AnyView(MobileVoiceConversation(feed: realtime.transcriptFeed))
         )
     }
 
@@ -575,13 +577,59 @@ struct MobileVoiceSessionCover: View {
     }
 }
 
+/// The conversation as it is said, in the chat's own shapes: the learner's
+/// words in a bubble, ForeverLM's as plain text. It stays at the newest line
+/// unless the learner scrolls back.
+private struct MobileVoiceConversation: View {
+    @ObservedObject var feed: RealtimeVoiceTranscriptFeed
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 14) {
+                ForEach(feed.shown) { turn in
+                    line(turn)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(MobileDesign.Spacing.large)
+            .mobileReadableWidth()
+        }
+        .defaultScrollAnchor(.bottom)
+        .scrollDismissesKeyboard(.interactively)
+        .accessibilityIdentifier("voice.conversation")
+    }
+
+    @ViewBuilder
+    private func line(_ turn: RealtimeVoiceTurn) -> some View {
+        switch turn.role {
+        case .learner:
+            HStack(spacing: 0) {
+                Spacer(minLength: 48)
+                Text(turn.text.trimmingCharacters(in: .whitespacesAndNewlines))
+                    .padding(.horizontal, MobileDesign.Spacing.medium)
+                    .padding(.vertical, MobileDesign.Spacing.small)
+                    .background(
+                        Color.accentColor.opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    )
+                    // The bubble is what says whose words these are.
+                    .accessibilityLabel("You said: \(turn.text)")
+            }
+        case .tutor:
+            Text(ChatRecordIDLinks.withoutAddresses(turn.text.trimmingCharacters(in: .whitespacesAndNewlines)))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 struct MobileVoicePicker: View {
     let voice: String
+    var voices = RealtimeVoiceDefaults.voices
     let onPick: (String) -> Void
 
     var body: some View {
         Menu {
-            ForEach(RealtimeVoiceDefaults.voices, id: \.self) { choice in
+            ForEach(voices, id: \.self) { choice in
                 Button {
                     onPick(choice)
                 } label: {

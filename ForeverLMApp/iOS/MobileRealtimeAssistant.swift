@@ -75,7 +75,8 @@ enum MobileRealtimeAssistant {
             ),
             toolbox: toolbox,
             source: nil,
-            pace: .assistant
+            pace: .assistant,
+            live: RealtimeVoiceAssistant.liveBrief(sections: sections, setting: setting, now: now)
         )
     }
 
@@ -150,7 +151,7 @@ enum MobileRealtimeAssistant {
                 ),
                 RealtimeVoiceCardsToCheck.decideTool,
                 RealtimeVoiceListen.toolDefinition,
-                RealtimeVoiceChange.toolDefinition,
+                RealtimeVoiceChange.toolDefinition(voices: RealtimeVoiceDefaults.liveVoices),
             ] + RealtimeVoiceReach.toolDefinitions
         }
 
@@ -258,8 +259,9 @@ enum MobileRealtimeAssistant {
         /// next conversation reads that row, so a pick that did not reach it
         /// would start the new conversation in the old voice.
         private func changeVoice(_ requested: String?) async -> String {
-            let current = RealtimeVoiceDefaults.resolvedVoice(MobileRealtimeVoicePick.lastSeen)
-            let answer = RealtimeVoiceChange.pick(requested: requested, current: current)
+            let voices = RealtimeVoiceDefaults.liveVoices
+            let current = RealtimeVoiceDefaults.resolvedVoice(MobileRealtimeVoicePick.lastSeen, among: voices)
+            let answer = RealtimeVoiceChange.pick(requested: requested, current: current, voices: voices)
             guard case .changing(let voice) = answer else { return RealtimeVoiceChange.output(answer) }
             do {
                 try await MobileRealtimeVoicePick.save(voice)

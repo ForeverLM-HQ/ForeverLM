@@ -33,7 +33,7 @@ extension MobileSettingCatalog {
         ArticleSpeechSelection.syncedVoiceKey: Entry(type: "string"),
         ArticleSpeechSelection.syncedProviderKey: Entry(type: "string"),
         SharingRightsAffirmation.preferenceKey: Entry(type: "string"),
-        Prefs.ReadAloud.voiceModeVoice.name: Entry(type: "string", values: RealtimeVoiceDefaults.voices),
+        Prefs.ReadAloud.voiceModeVoice.name: Entry(type: "string", values: RealtimeVoiceDefaults.allVoices),
     ]
 
     /// The key families the phone writes, by prefix (a family's pattern is its prefix and a name).
