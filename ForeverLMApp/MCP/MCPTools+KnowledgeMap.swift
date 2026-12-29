@@ -580,7 +580,7 @@ extension MCPDataStore {
         case _ where MCPToolRegistry.canvasEditToolNames.contains(name):
             var answer = try await Self.editCanvas(name, arguments: arguments)
             // Which canvas was changed, so an agent sees when it was not the one it meant.
-            if answer["canvas"] == nil, let canvas = await Self.canvasInHand() { answer["canvas"] = canvas }
+            if let canvas = await Self.canvasInHand() { answer = Self.linked(answer, on: canvas) }
             return try jsonString(answer)
         default:
             return nil
@@ -667,10 +667,10 @@ extension MCPDataStore {
 
     // MARK: Main-actor work
 
-    /// The canvas the call works on, by id and name.
+    /// The canvas the call works on, by id, name and link.
     @MainActor
     private static func canvasInHand() -> [String: String]? {
-        AppModelBridge.studio.map { ["canvas_id": $0.knowledgeMap.mapID, "name": $0.openCanvasName] }
+        AppModelBridge.studio.map { canvasNamed($0.knowledgeMap.mapID, $0.openCanvasName) }
     }
 
     @MainActor
@@ -766,7 +766,7 @@ extension MCPDataStore {
             .map { layout.regionTitle($0, title: map.title(of:)) }
         var result: [String: Any] = [
             // Which of the learner's canvases this is: the caller's own, else the one open on the Mac.
-            "canvas": ["canvas_id": map.mapID, "name": studio.openCanvasName],
+            "canvas": canvasNamed(map.mapID, studio.openCanvasName),
             "map_open": seen.map(studio.knowledgeMapIsOnScreen) ?? false,
             "placed_card_count": placedRefs.count,
             "unplaced_card_count": unplaced.count,
@@ -1281,7 +1281,7 @@ extension MCPDataStore {
         let arrived = setDown.isEmpty ? pageFocus : Array(setDown)
         map.send(keepsView ? .mark(refs: arrived) : .focus(refs: arrived, regionID: nil))
         var result: [String: Any] = [
-            "canvas": ["canvas_id": map.mapID, "name": studio.openCanvasName],
+            "canvas": canvasNamed(map.mapID, studio.openCanvasName),
             "notes": made, "regions": regions, "arrows": drawn, "cards_placed": setDown.count,
         ]
         if !alreadyOn.isEmpty { result["already_on_canvas"] = alreadyOn.map { card($0, in: map) } }

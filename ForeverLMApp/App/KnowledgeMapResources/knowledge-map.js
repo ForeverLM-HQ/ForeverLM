@@ -8969,6 +8969,42 @@
       fitAll(true)
     }
 
+    // Opens what a card is folded away in, so it can be shown: the folded
+    // regions around it and the cards above it that are shut.
+    function openTo(ref) {
+      if (state.lens || !hiddenByFoldNow(ref)) return
+      const { parent } = treeIndex(), seen = new Set()
+      for (let up = parent.get(ref); up && !seen.has(up); up = parent.get(up)) { seen.add(up); setCardClosed(up, false) }
+      const [cx, cy] = midOf(ref, state.placements[ref])
+      for (const r of Object.values(state.regions)) {
+        if (!r.collapsed || cx < r.x || cx > r.x + r.w || cy < r.y || cy > r.y + r.h) continue
+        r.collapsed = false
+        host.post('regionCollapsed', { id: r.id, collapsed: false })
+      }
+      dropCaches()
+    }
+
+    // Flies to cards or a region the host asks for. A canvas opened to show
+    // one card (a link to it) is asked before its cards are here: the flight
+    // waits for them, half a minute at most.
+    function showCards(refs, regionID, since) {
+      state.pendingFocus = null
+      const waits = state.firstContent || awaitingCards()
+      if (!waits) for (const ref of refs) if (state.placements[ref] && state.byRef.has(ref)) openTo(ref)
+      let b = waits || !refs.length ? null : worldBounds(refs)
+      if (!waits && regionID && state.regions[regionID]) b = union(b, state.regions[regionID])
+      if (!b) { state.pendingFocus = { refs, regionID, since }; return }
+      fitTo(paddedBounds(b))
+      if (refs.length) ringCards(refs)
+      invalidate()
+    }
+    function tryPendingFocus() {
+      const pf = state.pendingFocus
+      if (!pf) return
+      if (performance.now() - pf.since > 30000) { state.pendingFocus = null; return }
+      showCards(pf.refs, pf.regionID, pf.since)
+    }
+
     // An edit the host asked for before its Idea arrived opens when it has
     // (it is forgotten after ten seconds).
     function tryPendingEdit() {
@@ -9010,6 +9046,7 @@
         state.gotContent = true
         firstFit()
         invalidate(); scheduleViewReport()
+        tryPendingFocus()
         tryPendingEdit()
       },
       setLayout(layout) {
@@ -9067,6 +9104,7 @@
         state.gotLayout = true
         firstFit()
         invalidate(); scheduleViewReport()
+        tryPendingFocus()
         tryPendingEdit()
       },
       setTool,
@@ -9094,11 +9132,7 @@
       },
       fit() { fitAll() },
       focus(refs, regionID) {
-        let b = refs && refs.length ? worldBounds(refs) : null
-        if (regionID && state.regions[regionID]) b = union(b, state.regions[regionID])
-        if (b) fitTo(paddedBounds(b))
-        if (refs && refs.length) ringCards(refs)
-        invalidate()
+        showCards(refs || [], regionID, performance.now())
       },
       // What an assistant's edit touched: ringed where it is, the camera left alone.
       mark(refs) { if (refs && refs.length) markCards(refs) },

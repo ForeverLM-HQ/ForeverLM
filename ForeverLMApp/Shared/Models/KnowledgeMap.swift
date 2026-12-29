@@ -431,6 +431,10 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         /// trimmed, never empty. A slide has one cover, so setting either
         /// clears the other.
         var coverText: String? = nil
+        /// The ref this card had before it was given its own (`rename`): a
+        /// slide that was a site's figure. A link given out then still finds it
+        /// (`placedRef(for:)`).
+        var was: String? = nil
 
         /// Which cover this is, as the page names it when it is clicked off.
         var coverKey: String? { cover ?? coverText.map { "text:" + $0 } }
@@ -585,6 +589,12 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         let stamps = placements.values.map(\.at) + regions.values.map(\.at) + edges.values.map(\.at)
             + removed.values + [name?.at, trash?.at, notebook?.at].compactMap { $0 }
         return stamps.min()
+    }
+
+    /// The placed card a link names: by its ref, or by the one it had before.
+    func placedRef(for ref: String) -> String? {
+        if placements[ref] != nil { return ref }
+        return placements.filter { $0.value.was == ref }.keys.min()
     }
 
     // MARK: Edits

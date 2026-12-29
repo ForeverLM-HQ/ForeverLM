@@ -529,6 +529,15 @@ to be shown something: `focus_map`, or `show` on `open_canvas` and
 `create_canvas`. A lens and `ask_canvas` draw on the canvas the learner has
 open.
 
+`https://foreverlm.com/open/canvas/<canvas_id>#<item_id>` opens ForeverLM on that
+canvas at that card; without the `#` part it opens the canvas. A `#` inside an
+`item_id` (`figure:<site_id>/<page>#<figure_id>`) is written `%23`. Answers carry the
+link: `link` on a canvas and on each card an edit put there or changed (up to 20),
+and `card_link`, the form to put any other `item_id` in. `save_site`,
+`edit_site_file` and `replace_site_text` list the `canvases` that show slides of
+the site, with a link to each card. Give the learner that link rather than the
+site's, which opens the page away from its canvas.
+
 An assistant edits the Canvas only on the learner's word; to suggest an
 arrangement it shows a lens or asks the Canvas. Every Canvas tool needs the Mac
 open and connected.

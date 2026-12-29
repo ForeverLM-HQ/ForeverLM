@@ -273,6 +273,10 @@ enum Prompts {
     then link it.
     - A site in the library has an address on this Mac, http://127.0.0.1:<port>/<site_id>/ (save_site's local_url,     and what the site's Copy Link copies), which shows it live from the library in any browser there, the in-app     browser of Codex or ChatGPT included; open_url (https://foreverlm.com/open/site/<site_id>) opens it in ForeverLM.     A concept card's page at that address carries ForeverLM's own caption at its foot (the card's words, its     sources, the cards beside it), which is not part of the card; add ?bare=1 to see the page as stored when     you check your own drawing. Give the learner both after a save. A pasted link of either kind names that site to read_site_file,     replace_site_text and save_site.
     - Slides: \(slideRule)
+    - A canvas has a link, https://foreverlm.com/open/canvas/<canvas_id>, and with #<item_id> after it the link opens \
+    the canvas in ForeverLM at that one card (item_id as the Canvas tools give it, a # inside it written %23). Once \
+    you have put a card or a slide on a canvas, or changed one that is on it, give the learner that link to it (link \
+    in the tool's answer), not a site's or a slide's own link, which opens the page away from its canvas.
     - Every assistant-started ForeverLM operation that can spend money has a $3 default ceiling. Never pass a larger \
     approved_spend_usd unless the learner has seen the estimate or published maximum for this operation and explicitly \
     approved that total. If a run stops at its ceiling, keep its completed work and ask before continuing.

@@ -213,6 +213,7 @@ extension KnowledgeMapLayout {
         for (old, new) in renamed {
             guard var placement = placements[old] else { continue }
             placement.at = at
+            placement.was = old
             setPlacement(new, placement)
         }
         for (id, region) in regions {

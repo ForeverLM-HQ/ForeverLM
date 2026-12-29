@@ -135,7 +135,13 @@ struct SlideTests {
         #expect(Set(layout.placements.keys) == ["slide:a", "slide:b", "idea:i"])
         var expected = top
         expected.at = 5
+        expected.was = "figure:s/index.html#a"
         #expect(layout.placements["slide:a"] == expected)
+        // A link given out before still finds the card, also once it is moved and saved.
+        layout.place("slide:a", x: 70, y: 80, at: 6)
+        let read = try #require(KnowledgeMapLayout(preferenceValue: layout.preferenceValue))
+        #expect(read.placedRef(for: "figure:s/index.html#a") == "slide:a")
+        #expect(read.placedRef(for: "slide:b") == "slide:b" && read.placedRef(for: "figure:s/index.html#gone") == nil)
         #expect(layout.regions["r"]?.slide == "slide:a")
         #expect(layout.edges["e"]?.to == "slide:a" && layout.edges["e"]?.from == "idea:i" && layout.edges["e"]?.label == "why")
 

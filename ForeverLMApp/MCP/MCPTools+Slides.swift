@@ -275,6 +275,18 @@ extension MCPDataStore {
         } else {
             message += " Not on a canvas: place_on_canvas puts one there by its item_id."
         }
+        // Each slide with its link on every canvas that holds it now, a slide
+        // saved again included.
+        if var rows = payload["slides"] as? [[String: Any]] {
+            for index in rows.indices {
+                let canvases = await Self.canvases(holding: saved[index].slide.id)
+                if !canvases.isEmpty { rows[index]["canvases"] = canvases }
+            }
+            if rows.contains(where: { $0["canvases"] != nil }) {
+                payload["slides"] = rows
+                message += " Give the learner a slide's link on its canvas (canvases, link), which opens the canvas at that slide, not its open_url."
+            }
+        }
         payload["slide_rule"] = Prompts.oneSlideRule
         let findings = saved.flatMap { entry -> [SlideCheck.Finding] in
             SlideCheck.findings(in: entry.files).map { SlideCheck.Finding(path: "‘\(entry.slide.title)’ \($0.path)", signs: $0.signs) }
@@ -417,7 +429,9 @@ extension MCPDataStore {
         for parent in parents {
             _ = try putCanvasSlides(["under": parent, "item_ids": below[parent] ?? []], map: map)
         }
-        return ["canvas_id": map.mapID, "name": studio.openCanvasName, "placed": steps.count]
+        var answer: [String: Any] = canvasNamed(map.mapID, studio.openCanvasName)
+        answer["placed"] = steps.count
+        return answer
     }
 
     // MARK: list_slides, get_slide, delete_slide
@@ -454,18 +468,21 @@ extension MCPDataStore {
         row["slide_rule"] = Prompts.oneSlideRule
         row["file_paths"] = paths
         if html == nil { row["note"] = "The slide's page has not reached this Mac from iCloud yet." }
-        row["canvases"] = await Self.canvases(holding: slide)
+        row["canvases"] = await Self.canvases(holding: slide.id)
         return try jsonString(row)
     }
 
     @MainActor
-    private static func canvases(holding slide: Slide) -> [[String: Any]] {
-        (AppModelBridge.studio?.canvasesHolding(ref: slide.ref) ?? []).map { ["canvas_id": $0.id, "name": $0.name] }
+    private static func canvases(holding slideID: String) -> [[String: Any]] {
+        let ref = KnowledgeMap.slideRef(slideID)
+        return (AppModelBridge.studio?.canvasesHolding(ref: ref) ?? []).map {
+            ["canvas_id": $0.id, "name": $0.name, "link": CanvasCardLink.address(canvasID: $0.id, card: ref)]
+        }
     }
 
     func deleteSlide(_ raw: String?) async throws -> String {
         let slide = try await librarySlide(raw)
-        let canvases = await Self.canvases(holding: slide)
+        let canvases = await Self.canvases(holding: slide.id)
         try await notebookFileStorage.deleteArtifact(slide.id)
         return try jsonString([
             "status": "deleted", "slide_id": slide.id, "was_on": canvases,

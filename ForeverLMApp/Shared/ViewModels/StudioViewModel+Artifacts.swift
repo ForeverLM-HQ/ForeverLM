@@ -340,6 +340,8 @@ extension StudioViewModel {
             takeCourseQuiz(id)
         case .idea(let id):
             await openIdea(id)
+        case .canvas(let id, let card):
+            await openCanvasLink(id, card: card)
         }
     }
 

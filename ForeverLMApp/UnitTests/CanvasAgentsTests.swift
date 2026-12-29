@@ -96,6 +96,20 @@ struct CanvasAgentsTests {
         }
     }
 
+    @Test("An edit's answer carries the link that opens the canvas at each card it put there")
+    func answersWithLinks() async throws {
+        try await withLearner { vm, registry, first in
+            let made = try #require(await vm.createIdea(title: "Energy per heartbeat"))
+            let ref = "idea:" + made.id
+            let answer = try await call(registry, "place_on_canvas", ["item_ids": [ref]])
+            let canvas = try #require(answer["canvas"] as? [String: Any])
+            #expect(canvas["link"] as? String == "https://foreverlm.com/open/canvas/\(first)")
+            #expect(canvas["card_link"] as? String == "https://foreverlm.com/open/canvas/\(first)#<item_id>")
+            let placed = try #require((answer["placed"] as? [[String: Any]])?.first)
+            #expect(placed["link"] as? String == CanvasCardLink.address(canvasID: first, card: ref))
+        }
+    }
+
     @Test("An agent that opened no canvas works on the learner's; one that did stays on its own when the learner turns to another")
     func followsUntilItChooses() async throws {
         try await withLearner { vm, registry, first in

@@ -83,7 +83,9 @@ extension MCPDataStore {
             readRepository: readRepository
         )
         var payload = savePayload(saved)
-        payload["message"] = saveMessage(saved, noun: "site", section: "Sites", tool: "save_site") + SlideCheck.sentence(for: saved)
+        let links = await canvasLinks(for: saved)
+        payload["message"] = saveMessage(saved, noun: "site", section: "Sites", tool: "save_site") + links.sentence + SlideCheck.sentence(for: saved)
+        payload.merge(links.fields) { _, new in new }
         return try jsonString(payload)
     }
 
@@ -363,6 +365,7 @@ extension MCPDataStore {
         let message = "Changed one passage of \(path) on ‘\(artifact.title)’: “\(before)” is now “\(after)”. Every other file is as it was."
         let base = saved.artifact.linkedURL.flatMap(URL.init(string:)) ?? LinkedPage.localSiteURL(artifactID: saved.artifact.id)
         let pageURL = path == LocalSite.entryFile ? base : base.appendingPathComponent(path)
+        let links = await canvasLinks(for: saved)
         var payload: [String: Any] = [
             "status": "changed",
             "site": saved.artifact.id,
@@ -371,8 +374,9 @@ extension MCPDataStore {
             "found": change.found,
             "replacement": change.replacement,
             "diff": "- \(before)\n+ \(after)",
-            "message": message + SlideCheck.sentence(for: saved),
+            "message": message + links.sentence + SlideCheck.sentence(for: saved),
         ]
+        payload.merge(links.fields) { _, new in new }
         payload.merge(SlideCheck.fields(for: saved)) { _, new in new }
         return try jsonString(payload)
     }
@@ -465,6 +469,7 @@ extension MCPDataStore {
         message += kept == nil
             ? " No earlier version could be kept on this Mac."
             : " The files as they stood are kept: restore_site_version with site \"\(saved.artifact.id)\" undoes this."
+        let links = await canvasLinks(for: saved)
         var payload: [String: Any] = [
             "status": "changed",
             "site": saved.artifact.id,
@@ -484,8 +489,9 @@ extension MCPDataStore {
                 return row
             },
             "replaced_version_id": kept.map { $0.id as Any } ?? NSNull(),
-            "message": message + SlideCheck.sentence(for: saved),
+            "message": message + links.sentence + SlideCheck.sentence(for: saved),
         ]
+        payload.merge(links.fields) { _, new in new }
         payload.merge(SlideCheck.fields(for: saved)) { _, new in new }
         if !saved.sourceCards.unresolved.isEmpty { payload["unresolved_page_links"] = saved.sourceCards.unresolved }
         return try jsonString(payload)
