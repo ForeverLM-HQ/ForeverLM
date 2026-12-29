@@ -1024,3 +1024,141 @@ struct RealtimeVoiceCardLibraryTests {
         #expect(topics.map(\.title).contains("Other cards"))
     }
 }
+
+@Suite("Voice on GPT-Live")
+struct OpenAILiveConversationTests {
+    /// A call held by reference: `#expect` cannot call a mutating method.
+    private final class Call {
+        private var state = OpenAILiveConversation()
+        var isDelegating: Bool { state.isDelegating }
+        var isInterrupted: Bool { state.isInterrupted }
+
+        func receive(_ json: [String: Any], at now: ContinuousClock.Instant) -> OpenAILiveConversation.Step {
+            state.receive(json, at: now)
+        }
+
+        func heard(level: Float, at now: ContinuousClock.Instant) -> [RealtimeVoiceServerEvent] {
+            state.heard(level: level, at: now)
+        }
+
+        func answered(_ callID: String) -> Bool { state.answered(callID) }
+        func interrupt(at now: ContinuousClock.Instant) -> [RealtimeVoiceServerEvent] { state.interrupt(at: now) }
+    }
+
+    private let start = ContinuousClock.now
+
+    private func words(_ side: String, _ delta: String) -> [String: Any] {
+        ["type": "session.\(side)_transcript.delta", "delta": delta, "start_ms": 0, "end_ms": 100]
+    }
+
+    private func delegated(_ event: [String: Any]) -> [String: Any] {
+        ["type": "response.event", "delegation_id": "d1", "event": event]
+    }
+
+    private func toolCall(_ id: String) -> [String: Any] {
+        delegated([
+            "type": "response.output_item.done",
+            "item": ["type": "function_call", "call_id": id, "name": "get_plan", "arguments": "{}"],
+        ])
+    }
+
+    @Test("Each side's words make one turn until the other side speaks")
+    func turns() {
+        let live = Call()
+        #expect(live.receive(words("input", "Hello"), at: start).events == [.inputTranscriptDelta(itemID: "live-1", delta: "Hello")])
+        #expect(live.receive(words("input", " there"), at: start).events == [.inputTranscriptDelta(itemID: "live-1", delta: " there")])
+        #expect(live.receive(words("output", "Hi"), at: start).events == [
+            .responseCreated(responseID: "live-2"),
+            .outputItemAdded(itemID: "live-2"),
+            .outputTranscriptDelta(itemID: "live-2", delta: "Hi"),
+        ])
+        #expect(live.receive(words("output", "."), at: start).events == [.outputTranscriptDelta(itemID: "live-2", delta: ".")])
+    }
+
+    @Test("A reply ends after a silence, not at a breath between words")
+    func silence() {
+        let live = Call()
+        _ = live.receive(words("output", "Hi"), at: start)
+        #expect(live.heard(level: 0.2, at: start).last == .outputAudioStarted)
+        #expect(live.heard(level: 0, at: start + .milliseconds(300)).isEmpty)
+        #expect(live.heard(level: 0.2, at: start + .milliseconds(400)).isEmpty)
+        #expect(live.heard(level: 0, at: start + .milliseconds(1_000)).isEmpty)
+        #expect(live.heard(level: 0, at: start + .milliseconds(1_100)).last == .outputAudioStopped)
+        #expect(live.heard(level: 0, at: start + .seconds(9)).isEmpty)
+    }
+
+    @Test("Words that are never heard still end their reply, so the microphone comes back")
+    func unheard() {
+        let live = Call()
+        _ = live.receive(words("output", "Hi"), at: start)
+        #expect(live.heard(level: 0, at: start + .seconds(2)).isEmpty)
+        #expect(live.heard(level: 0, at: start + .seconds(3)).last == .outputAudioStopped)
+    }
+
+    @Test("The tool model goes on once its response is done and every tool has answered")
+    func delegation() {
+        let live = Call()
+        #expect(live.receive(delegated(["type": "response.created"]), at: start).events == [.delegationStarted])
+        #expect(live.receive(toolCall("a"), at: start).events == [.functionCallDone(callID: "a", name: "get_plan", argumentsJSON: "{}")])
+        _ = live.receive(toolCall("b"), at: start)
+        #expect(live.receive(toolCall("b"), at: start).events.isEmpty, "a call is run once")
+        #expect(!live.answered("a"))
+        #expect(!live.receive(delegated(["type": "response.completed"]), at: start).continuesDelegation)
+        #expect(live.answered("b"))
+        #expect(live.isDelegating)
+        // The next response has no calls: the work is done.
+        _ = live.receive(delegated(["type": "response.created"]), at: start)
+        #expect(!live.receive(delegated(["type": "response.completed"]), at: start).continuesDelegation)
+        #expect(!live.isDelegating)
+        // A tool faster than the end of its own response waits for it.
+        _ = live.receive(delegated(["type": "response.created"]), at: start)
+        _ = live.receive(toolCall("c"), at: start)
+        #expect(!live.answered("c"))
+        #expect(live.receive(delegated(["type": "response.completed"]), at: start).continuesDelegation)
+    }
+
+    @Test("Interrupt ends the reply, and the rest of its words are not shown")
+    func interrupt() {
+        let live = Call()
+        #expect(live.interrupt(at: start).isEmpty, "nothing to stop")
+        _ = live.receive(words("output", "A long"), at: start)
+        _ = live.heard(level: 0.2, at: start)
+        #expect(live.interrupt(at: start).last == .outputAudioCleared)
+        #expect(live.receive(words("output", " answer"), at: start + .milliseconds(500)).events.isEmpty)
+        #expect(live.heard(level: 0.2, at: start + .milliseconds(1_000)).isEmpty)
+        #expect(live.isInterrupted)
+        _ = live.heard(level: 0, at: start + .milliseconds(1_500))
+        #expect(!live.isInterrupted)
+        #expect(live.receive(words("output", "Yes?"), at: start + .seconds(2)).events.contains(.outputItemAdded(itemID: "live-2")))
+    }
+
+    @Test("The session names both models, keeps the instructions within OpenAI's limit, and opens last")
+    func session() throws {
+        let brief = RealtimeVoiceAssistant.liveBrief(
+            sections: (1...6).map { .init(title: "Part \($0)", text: String(repeating: "word ", count: 5_000)) },
+            setting: .phone
+        )
+        #expect(brief.instructions.count <= RealtimeVoiceLiveBrief.instructionBudget)
+        let history = (0..<100).map { (role: $0.isMultiple(of: 2) ? "assistant" : "user", text: "Turn \($0)") }
+        let session = OpenAILiveWire.session(
+            models: RealtimeVoiceModels(voice: " ", tools: "gpt-6-luna"),
+            brief: brief,
+            voice: "marin",
+            tools: [RealtimeVoiceTutor.endTool],
+            history: history,
+            opening: "Say hello."
+        )
+        #expect(session["model"] as? String == AIModelDefaults.liveVoiceModel)
+        let responses = (session["delegation"] as? [String: Any])?["responses"] as? [String: Any]
+        #expect(responses?["model"] as? String == "gpt-6-luna")
+        let input = try #require(session["input"] as? [[String: Any]])
+        #expect(input.count == OpenAILiveWire.historyMessages + 1)
+        #expect(input.last?["role"] as? String == "developer")
+        #expect(JSONSerialization.isValidJSONObject(session))
+        #expect(OpenAILiveWire.instructionPayloads(String(repeating: "a", count: 3_000)).count == 3)
+        #expect(OpenAILiveWire.answerSDP(from: Data(#"{"session":{"id":"live_1"},"transport":{"type":"webrtc","sdp":"v=0"}}"#.utf8)) == "v=0")
+        #expect(RealtimeVoiceEngine.engine(forModel: "gpt-realtime-2.1") == .realtime)
+        #expect(RealtimeVoiceDefaults.resolvedVoice("quartz") == "marin")
+        #expect(RealtimeVoiceDefaults.resolvedVoice("quartz", among: RealtimeVoiceDefaults.liveVoices) == "quartz")
+    }
+}

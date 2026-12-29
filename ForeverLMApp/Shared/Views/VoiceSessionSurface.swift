@@ -103,17 +103,31 @@ private struct VoiceStatusLabel: View {
     let activity: VoiceOrbActivity
     let status: String
     @ObservedObject var level: VoiceMicrophoneLevel
+    /// One line, under a conversation shown as text.
+    var isCompact = false
 
     var body: some View {
-        VStack(spacing: 14) {
-            Image(systemName: symbol, variableValue: activity == .listening ? heardLevel : 1)
-                .font(.system(size: 44, weight: .medium))
-                .foregroundStyle(activity == .muted ? Color.secondary : Color.primary)
-                .frame(height: 56)
-            Text(status)
-                .font(.title3.weight(.semibold))
-                .multilineTextAlignment(.center)
+        if isCompact {
+            HStack(spacing: 8) {
+                mark.font(.body.weight(.medium))
+                Text(status).font(.subheadline.weight(.medium))
+            }
+            .foregroundStyle(.secondary)
+        } else {
+            VStack(spacing: 14) {
+                mark
+                    .font(.system(size: 44, weight: .medium))
+                    .foregroundStyle(activity == .muted ? Color.secondary : Color.primary)
+                    .frame(height: 56)
+                Text(status)
+                    .font(.title3.weight(.semibold))
+                    .multilineTextAlignment(.center)
+            }
         }
+    }
+
+    private var mark: some View {
+        Image(systemName: symbol, variableValue: activity == .listening ? heardLevel : 1)
     }
 
     private var symbol: String {
@@ -216,6 +230,10 @@ struct VoiceSessionSurface: View {
     /// the typing field on the iPhone.
     let accessory: AnyView?
     let additionalControl: AnyView?
+    /// What has been said, as text, filling the screen above the controls as
+    /// ChatGPT's voice does (product owner, 2026-12-29). Nil shows the state
+    /// alone, in the middle.
+    let conversation: AnyView?
 
     init(
         state: VoiceSessionPresentationState,
@@ -227,7 +245,8 @@ struct VoiceSessionSurface: View {
         onEnd: @escaping () -> Void,
         onDismissError: (() -> Void)? = nil,
         accessory: AnyView? = nil,
-        additionalControl: AnyView? = nil
+        additionalControl: AnyView? = nil,
+        conversation: AnyView? = nil
     ) {
         self.state = state
         self.identifierPrefix = identifierPrefix
@@ -239,6 +258,7 @@ struct VoiceSessionSurface: View {
         self.onDismissError = onDismissError
         self.accessory = accessory
         self.additionalControl = additionalControl
+        self.conversation = conversation
     }
 
     var body: some View {
@@ -249,43 +269,44 @@ struct VoiceSessionSurface: View {
                 VStack(spacing: 0) {
                     topBar
 
-                    Spacer(minLength: 20)
-
-                    if state.phase == .failed {
-                        failureState
-                    } else {
-                        VoiceStatusLabel(
-                            activity: state.voiceActivity,
-                            status: state.displayedStatus,
-                            level: state.microphoneLevel
-                        )
-                        .padding(.horizontal, 24)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Voice status")
-                        .accessibilityValue(state.displayedStatus)
-                        .accessibilityIdentifier("\(identifierPrefix).status")
-
-                        if let onInterrupt {
-                            interruptButton(onInterrupt)
-                                .padding(.top, 14)
-                        }
-
-                        if !state.contextItems.isEmpty {
-                            VoiceContextSources(
-                                items: state.contextItems,
-                                identifierPrefix: identifierPrefix
-                            )
-                            .padding(.top, 14)
-                            .transition(.edgeSlide(.bottom))
-                        }
-
+                    if let conversation, state.phase != .failed {
+                        conversation
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
                         if let message = state.inlineErrorMessage {
                             inlineError(message)
-                                .padding(.top, 14)
+                                .padding(.vertical, 10)
                         }
-                    }
+                    } else {
+                        Spacer(minLength: 20)
 
-                    Spacer(minLength: 20)
+                        if state.phase == .failed {
+                            failureState
+                        } else {
+                            statusLabel(isCompact: false)
+                                .padding(.horizontal, 24)
+
+                            if let onInterrupt {
+                                interruptButton(onInterrupt)
+                                    .padding(.top, 14)
+                            }
+
+                            if !state.contextItems.isEmpty {
+                                VoiceContextSources(
+                                    items: state.contextItems,
+                                    identifierPrefix: identifierPrefix
+                                )
+                                .padding(.top, 14)
+                                .transition(.edgeSlide(.bottom))
+                            }
+
+                            if let message = state.inlineErrorMessage {
+                                inlineError(message)
+                                    .padding(.top, 14)
+                            }
+                        }
+
+                        Spacer(minLength: 20)
+                    }
                 }
             }
         }
@@ -295,6 +316,19 @@ struct VoiceSessionSurface: View {
         // region instead of making them compete for space in the content stack.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: 14) {
+                if conversation != nil, state.phase != .failed {
+                    HStack(spacing: 12) {
+                        statusLabel(isCompact: true)
+                        Spacer(minLength: 0)
+                        if let onInterrupt {
+                            // At large text the status wraps, not the button.
+                            interruptButton(onInterrupt)
+                                .lineLimit(1)
+                                .layoutPriority(1)
+                        }
+                    }
+                    .frame(maxWidth: 640, minHeight: 44)
+                }
                 if let accessory, state.phase != .failed {
                     accessory
                 }
@@ -306,6 +340,19 @@ struct VoiceSessionSurface: View {
         }
         .clipped()
         .animation(.easeOut(duration: 0.2), value: state.contextItems.map(\.id))
+    }
+
+    private func statusLabel(isCompact: Bool) -> some View {
+        VoiceStatusLabel(
+            activity: state.voiceActivity,
+            status: state.displayedStatus,
+            level: state.microphoneLevel,
+            isCompact: isCompact
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Voice status")
+        .accessibilityValue(state.displayedStatus)
+        .accessibilityIdentifier("\(identifierPrefix).status")
     }
 
     /// Keeps its room while ForeverLM is quiet, so nothing jumps.
@@ -333,12 +380,14 @@ struct VoiceSessionSurface: View {
 #else
             Color(uiColor: .systemBackground)
 #endif
-            RadialGradient(
-                colors: [Color.accentColor.opacity(0.15), Color.clear],
-                center: .center,
-                startRadius: 24,
-                endRadius: 430
-            )
+            if conversation == nil {
+                RadialGradient(
+                    colors: [Color.accentColor.opacity(0.15), Color.clear],
+                    center: .center,
+                    startRadius: 24,
+                    endRadius: 430
+                )
+            }
         }
         .ignoresSafeArea()
     }
