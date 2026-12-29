@@ -1059,6 +1059,7 @@ struct ForeverLMApp: App {
                     KnowledgeMapDisplayMenuItems(canStart: canExtendMapToOtherDisplay) {
                         postToActiveStudioWindow(.extendKnowledgeMapToOtherDisplay)
                     }
+                    CanvasAgentsToggle(agents: studioViewModel.canvasAgents)
 
                     Divider()
                 }
