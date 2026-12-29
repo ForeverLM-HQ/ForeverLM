@@ -48,7 +48,7 @@ extension MCPToolRegistry {
         return [
             MCPToolDef(
                 name: "save_slides",
-                description: "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown on a canvas. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. \(Prompts.slideRule) Pass on_canvas true to put the new slides on the open canvas, together where there is room, and under to put one below another slide: the slide_id or item_id of a slide on the open canvas, or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave both out when the learner did not ask for the slides on a canvas. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
+                description: "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown on a canvas. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. \(Prompts.slideRule) Pass on_canvas true to put the new slides on the open canvas, together where there is room, and under to put one below another slide: the slide_id or item_id of a slide on the open canvas, or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave both out when the learner did not ask for the slides on a canvas. For many slides at once, write them to a folder on the Mac that answers and pass folder instead of slides: it holds slides.json, {\"shared\": \"shared\", \"slides\": [{\"key\", \"title\", \"folder\", \"sources\", \"under\"}]}, where each slide's folder holds its index.html and what that loads, shared (optional) names a folder whose files every slide gets, key is that slide's own name and under the key of an earlier one, used with on_canvas. One call saves up to limit of them in order and answers how many remain; call it again with the same folder until none do. The keys already saved are kept in slides.saved.json there and are skipped. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -72,9 +72,11 @@ extension MCPToolRegistry {
                             ] as [String: Any],
                         ] as [String: Any],
                         "shared_files": fileList("Files every slide of the call loads."),
+                        "folder": ["type": "string", "description": "Instead of slides: a folder on the Mac that answers, inside Desktop, Documents, Downloads or the library, that holds slides.json and a folder for each slide."],
+                        "limit": ["type": "integer", "description": "With folder: how many to save in this call (default 100, at most 200)."],
                         "on_canvas": ["type": "boolean", "description": "Put the new slides on the open canvas. Default false; a slide with under is put there anyway."],
                     ] as [String: Any],
-                    "required": ["slides"],
+                    "required": [] as [String],
                 ]
             ),
             MCPToolDef(
@@ -162,6 +164,16 @@ extension MCPDataStore {
     func executeSlideTool(name: String, arguments: [String: Any]) async throws -> String? {
         switch name {
         case "save_slides":
+            if let folder = Self.trimmedOrNil(arguments["folder"] as? String) {
+                guard arguments["slides"] == nil, arguments["shared_files"] == nil else {
+                    throw MCPError.invalidInput("Pass the slides one way: a folder, or slides with their files.")
+                }
+                return try await saveSlides(
+                    inFolder: try validateClientProvidedPath(folder),
+                    onCanvas: try Self.strictBoolArgument(arguments["on_canvas"], "on_canvas") ?? false,
+                    limit: try Self.intArgument(arguments, "limit")
+                )
+            }
             return try await saveSlides(
                 arguments["slides"] as? [Any], sharedFiles: arguments["shared_files"] as? [Any],
                 onCanvas: try Self.strictBoolArgument(arguments["on_canvas"], "on_canvas") ?? false
@@ -307,14 +319,144 @@ extension MCPDataStore {
         return try jsonString(payload)
     }
 
-    private func slideDraft(_ fields: [String: Any], shared: [SiteFile]) async throws -> SlideDraft {
+    // MARK: A folder of slides
+
+    /// The list a folder of slides carries, and the file that says which of
+    /// them are saved, so a call goes on where the one before it stopped.
+    static let slideListFile = "slides.json", savedSlidesFile = "slides.saved.json"
+
+    private struct SlideList: Decodable {
+        struct Entry: Decodable {
+            let key: String
+            let title: String
+            let folder: String
+            var sources: [String]?
+            var under: String?
+        }
+
+        var shared: String?
+        let slides: [Entry]
+    }
+
+    /// Saves the next slides of a folder on this Mac, up to `limit`, each
+    /// noted as saved at once.
+    func saveSlides(inFolder folder: URL, onCanvas: Bool, limit rawLimit: Int?) async throws -> String {
+        let limit = min(max(rawLimit ?? 100, 1), 200)
+        let list: SlideList
+        do {
+            list = try JSONDecoder().decode(SlideList.self, from: Data(contentsOf: folder.appendingPathComponent(Self.slideListFile)))
+        } catch {
+            throw MCPError.invalidInput("\(folder.path) needs a \(Self.slideListFile) with slides, each with key, title and folder: \(error.localizedDescription)")
+        }
+        var earlier: Set<String> = []
+        for entry in list.slides {
+            guard !entry.key.isEmpty, !earlier.contains(entry.key) else {
+                throw MCPError.invalidInput("Nothing was saved. Every slide needs a key of its own; ‘\(entry.key)’ is empty or used twice.")
+            }
+            if let under = entry.under, !earlier.contains(under) {
+                throw MCPError.invalidInput("Nothing was saved. \(entry.key) goes under \(under), which is not the key of a slide before it.")
+            }
+            earlier.insert(entry.key)
+        }
+
+        let savedFile = folder.appendingPathComponent(Self.savedSlidesFile)
+        var ids: [String: String] = [:]
+        if FileManager.default.fileExists(atPath: savedFile.path) {
+            do { ids = try JSONDecoder().decode([String: String].self, from: Data(contentsOf: savedFile)) } catch {
+                throw MCPError.invalidInput("Nothing was saved: \(savedFile.path), which says what is saved already, could not be read: \(error.localizedDescription)")
+            }
+        }
+        // One deleted from the library since is saved again.
+        let stored = Set(try await notebookFileStorage.loadSlides().map(\.id))
+        ids = ids.filter { stored.contains($0.value) }
+
+        let waiting = list.slides.filter { ids[$0.key] == nil }
+        let batch = Array(waiting.prefix(limit))
+        guard !batch.isEmpty else {
+            return try jsonString(["saved": 0, "remaining": 0, "slides": [] as [Any], "message": "Every slide of the folder is saved already."])
+        }
+        let shared = try list.shared.map { try slideFiles(in: $0, of: folder) } ?? []
+        guard !shared.contains(where: { $0.path == LocalSite.entryFile }) else {
+            throw MCPError.invalidInput("Nothing was saved. The shared folder cannot hold an \(LocalSite.entryFile): each slide has its own page.")
+        }
+        var drafts: [SlideDraft] = []
+        for entry in batch {
+            do {
+                let fields: [String: Any] = ["title": entry.title, "sources": entry.sources ?? []]
+                var draft = try await slideDraft(fields, shared: shared, files: try slideFiles(in: entry.folder, of: folder))
+                draft.key = entry.key
+                draft.under = onCanvas ? entry.under.map { ids[$0].map(KnowledgeMap.slideRef) ?? $0 } : nil
+                drafts.append(draft)
+            } catch {
+                throw MCPError.invalidInput("Nothing was saved. \(entry.key): \(error.localizedDescription)")
+            }
+        }
+        if onCanvas {
+            let keys = Set(batch.map(\.key))
+            try await Self.checkSlideCanvas(under: Array(Set(drafts.compactMap(\.under).filter { !keys.contains($0) })))
+        }
+
+        var refs: [String: String] = [:]
+        var steps: [(ref: String, under: String?)] = []
+        var findings: [SlideCheck.Finding] = []
+        var failure: String?
+        for draft in drafts {
+            guard let key = draft.key else { continue }
+            do {
+                let slide = try await saveSlide(draft)
+                ids[key] = slide.record.id
+                try JSONEncoder().encode(ids).write(to: savedFile, options: .atomic)
+                refs[key] = KnowledgeMap.slideRef(slide.record.id)
+                steps.append((KnowledgeMap.slideRef(slide.record.id), draft.under.map { refs[$0] ?? $0 }))
+                findings += SlideCheck.findings(in: slide.files).map { SlideCheck.Finding(path: "‘\(draft.title)’ \($0.path)", signs: $0.signs) }
+            } catch {
+                // What is saved still goes on the canvas; the rest waits for the next call.
+                failure = "\(key) stopped it: \(error.localizedDescription)"
+                break
+            }
+        }
+
+        var answer: [String: Any] = [
+            "saved": steps.count, "remaining": waiting.count - steps.count,
+            "slides": batch.prefix(steps.count).map { ["key": $0.key, "slide_id": ids[$0.key] ?? ""] },
+        ]
+        var message = "Saved \(steps.count) of the folder's slides; \(waiting.count - steps.count) remain."
+        if let failure { message += " " + failure }
+        if onCanvas, !steps.isEmpty {
+            do {
+                answer["canvas"] = try await Self.placeSlides(steps)
+            } catch {
+                message += " They are in the library, but not on the canvas: \(error.localizedDescription) Put them there with place_on_canvas or canvas_region; the folder's next call does not."
+            }
+        }
+        if !findings.isEmpty {
+            answer["slide_check"] = findings.prefix(12).map { ["path": $0.path, "found": $0.signs.joined(separator: ", ")] }
+            message += " " + SlideCheck.sentence(findings)
+        }
+        answer["message"] = message
+        return try jsonString(answer)
+    }
+
+    /// The files of a folder inside the folder of slides. Whatever would be
+    /// left out refuses it: a slide without one of its files is not that slide.
+    private func slideFiles(in name: String, of folder: URL) throws -> [SiteFile] {
+        guard let root = Self.realFilePath(folder.path), let path = Self.realFilePath(folder.appendingPathComponent(name).path),
+              path.hasPrefix(root + "/") else {
+            throw MCPError.invalidInput("\(name) is not a folder inside \(folder.path).")
+        }
+        let read = try Self.filesInFolder(at: URL(fileURLWithPath: path))
+        guard read.skipped.isEmpty else { throw MCPError.invalidInput("\(name) holds what cannot be saved: \(read.skipped.joined(separator: "; ")).") }
+        return read.files
+    }
+
+    private func slideDraft(_ fields: [String: Any], shared: [SiteFile], files read: [SiteFile]? = nil) async throws -> SlideDraft {
         var existing: Slide?
         if let handle = Self.trimmedOrNil(fields["slide"] as? String) { existing = try await librarySlide(handle) }
         let given = Self.trimmedOrNil((fields["title"] as? String)?.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression))
         guard let title = given ?? existing?.title else { throw MCPError.invalidInput("title is required for a new slide.") }
 
         let html = (fields["html"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        var files = try Self.inlineSiteFiles(html: html, files: fields["files"] as? [Any], requireEntry: false)
+        var files = try read ?? Self.inlineSiteFiles(html: html, files: fields["files"] as? [Any], requireEntry: false)
         let own = Set(files.map { $0.path.lowercased() })
         files += shared.filter { !own.contains($0.path.lowercased()) }
         if let existing {

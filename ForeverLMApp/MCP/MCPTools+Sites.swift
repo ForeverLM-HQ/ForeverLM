@@ -890,6 +890,19 @@ extension MCPDataStore {
     /// collection: coral/index.html, models/index.html) gets a start page
     /// listing them; a folder with no page at all is refused.
     static func folderSiteFiles(at folder: URL) throws -> FolderSiteRead {
+        var read = try filesInFolder(at: folder)
+        if read.files.contains(where: { $0.path == LocalSite.entryFile }) { return read }
+        let pages = read.files.filter { ($0.path as NSString).lastPathComponent == LocalSite.entryFile }
+        guard !pages.isEmpty else {
+            throw MCPError.invalidInput("folder \(folder.path) has no index.html, at its root or below it: a site needs a page to open on.")
+        }
+        read.files.insert(SiteFile(path: LocalSite.entryFile, data: Data(folderStartPage(title: folder.lastPathComponent, pages: pages).utf8)), at: 0)
+        read.wroteStartPage = true
+        return read
+    }
+
+    /// Every file under `folder` that a page could load, and what was left out.
+    static func filesInFolder(at folder: URL) throws -> FolderSiteRead {
         let fm = FileManager.default
         var isDirectory: ObjCBool = false
         guard let root = realFilePath(folder.path), fm.fileExists(atPath: root, isDirectory: &isDirectory) else {
@@ -940,15 +953,7 @@ extension MCPDataStore {
             files.append(SiteFile(path: path, data: data))
         }
         files.sort { $0.path < $1.path }
-        if files.contains(where: { $0.path == LocalSite.entryFile }) {
-            return FolderSiteRead(files: files, skipped: skipped)
-        }
-        let pages = files.filter { ($0.path as NSString).lastPathComponent == LocalSite.entryFile }
-        guard !pages.isEmpty else {
-            throw MCPError.invalidInput("folder \(folder.path) has no index.html, at its root or below it: a site needs a page to open on.")
-        }
-        files.insert(SiteFile(path: LocalSite.entryFile, data: Data(folderStartPage(title: folder.lastPathComponent, pages: pages).utf8)), at: 0)
-        return FolderSiteRead(files: files, skipped: skipped, wroteStartPage: true)
+        return FolderSiteRead(files: files, skipped: skipped)
     }
 
     /// The canonical path of a file or folder, every link followed; nil when
