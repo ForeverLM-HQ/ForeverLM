@@ -6,7 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Choose which displays a canvas runs across.** With more than two connected, **Canvas Displays** (in the View menu and the canvas's own menu) lists every two of them; pick one and the canvas goes there. Your pick is remembered for that set of displays. Until you pick, it takes two external displays, and the Mac's own screen only when there is just one other.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
@@ -43,6 +42,13 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.11 (build 411) — 2026-12-29
+
+**Highlights:**
+- **Choose which displays a canvas runs across:** pick any two in View › Canvas Displays, and ForeverLM remembers it for those displays.
+
+- **Choose which displays a canvas runs across.** With more than two connected, **Canvas Displays** (in the View menu and the canvas's own menu) lists every two of them; pick one and the canvas goes there. Your pick is remembered for that set of displays. Until you pick, it takes two external displays, and the Mac's own screen only when there is just one other.
 
 ## 1.7.10 (build 410) — 2026-12-29
 
