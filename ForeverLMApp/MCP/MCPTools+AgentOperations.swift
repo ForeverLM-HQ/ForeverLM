@@ -161,7 +161,7 @@ extension MCPToolRegistry {
                     "type": "object",
                     "properties": [
                         "version_id": ["type": "string", "description": "Version ID from list_canvas_versions."],
-                        "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases. Defaults to the canvas open on the Mac."],
+                        "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases. Defaults to the canvas you have open, else the learner's."],
                     ] as [String: Any],
                     "required": ["version_id"],
                 ]
