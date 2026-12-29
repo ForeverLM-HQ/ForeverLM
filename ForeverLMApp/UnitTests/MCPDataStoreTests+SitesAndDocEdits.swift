@@ -358,12 +358,51 @@ extension MCPDataStoreTests {
 
     }
 
+    @Test("A folder of slides is saved in parts, each slide once")
+    func slidesFromFolder() async throws {
+        let (store, tmpPath) = try TestStores.mcp()
+        defer { cleanup(tmpPath) }
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("slides-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        func write(_ path: String, _ text: String) throws {
+            let file = folder.appendingPathComponent(path)
+            try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try Data(text.utf8).write(to: file)
+        }
+        try write("shared/deck.css", "h1{color:teal}")
+        for key in ["a", "b", "c"] { try write("\(key)/index.html", "<h1>Slide \(key)</h1>") }
+        try write("slides.json", """
+        {"shared": "shared", "slides": [{"key": "a", "title": "A", "folder": "a"},
+          {"key": "b", "title": "B", "folder": "b", "under": "a"}, {"key": "c", "title": "C", "folder": "c", "under": "b"}]}
+        """)
+
+        let first = try parseJSON(try await store.saveSlides(inFolder: folder, onCanvas: false, limit: 2))
+        #expect(first["saved"] as? Int == 2 && first["remaining"] as? Int == 1)
+        let rows = try #require(first["slides"] as? [[String: Any]])
+        #expect(rows.map { $0["key"] as? String } == ["a", "b"])
+        let one = try await store.librarySlide(rows[0]["slide_id"] as? String)
+        #expect(one.title == "A")
+        #expect(try await store.notebookFileStorage.localSiteFiles(artifactID: one.id)?.contains { $0.path == "deck.css" } == true)
+
+        let second = try parseJSON(try await store.saveSlides(inFolder: folder, onCanvas: false, limit: nil))
+        #expect(second["saved"] as? Int == 1 && second["remaining"] as? Int == 0)
+        let third = try parseJSON(try await store.saveSlides(inFolder: folder, onCanvas: false, limit: nil))
+        #expect(third["saved"] as? Int == 0)
+        #expect(try await store.notebookFileStorage.loadSlides().count == 3)
+
+        // Under names a slide before it.
+        try write("slides.json", "{\"slides\": [{\"key\": \"d\", \"title\": \"D\", \"folder\": \"a\", \"under\": \"z\"}]}")
+        await #expect(throws: MCPError.self) { _ = try await store.saveSlides(inFolder: folder, onCanvas: false, limit: nil) }
+    }
+
     @Test("Saving slides asks for a canvas only when one of them goes on it")
     func slidesOffCanvas() {
         func off(_ tool: String, _ arguments: [String: Any]) -> Bool { MCPToolRegistry.savesSlidesOffCanvas(tool, arguments) }
         #expect(off("save_slides", ["slides": [["title": "A"]]]))
         #expect(!off("save_slides", ["slides": [["title": "A"]], "on_canvas": true]))
         #expect(!off("save_slides", ["slides": [["title": "A"], ["title": "B", "under": "a"]]]))
+        #expect(off("save_slides", ["folder": "~/Documents/deck"]))
+        #expect(!off("save_slides", ["folder": "~/Documents/deck", "on_canvas": true]))
         #expect(!off("move_site_slides", [:]))
     }
 
