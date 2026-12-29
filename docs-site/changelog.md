@@ -6,10 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Putting slides under a slide leaves every other stack on the canvas whole.** When an assistant did it, everything lower on the canvas moved down to make room, in other columns too, so rows slid out of the stacks they were in and seemed to be gone. A slide now moves with all the slides under it or not at all, and only what stands in the same place makes room.
-- **An assistant works on a canvas beside you, not through your window.** It has its own view, selection and Undo, and you see it as a pointer with its name at the cards it last changed. Your view, selection, tool and the canvas you have open stay as you left them, and **⌘Z** takes back only what you did. Your view moves only when you ask to be shown something.
-- **Less happens under the mouse while an assistant edits a canvas.** A hidden window that photographs slides came and went for every slide, the whole library was read again after each edit, and your own canvas drew the assistant's screenshots. None of that happens now.
-- **The second display's canvas comes back in full screen.** After an update or a restart it opened below the menu bar, also when it had been in full screen.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
@@ -47,6 +43,18 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.19 (build 419) — 2026-12-29
+
+**Highlights:**
+- **Slides stay where you put them:** when an assistant adds slides under a slide, every other stack on the canvas stays whole.
+- **Assistants work beside you on a canvas:** each has its own view, selection and Undo, and shows as a pointer with its name.
+- **A canvas across two displays comes back in full screen** after an update or a restart.
+
+- **Putting slides under a slide leaves every other stack on the canvas whole.** When an assistant did it, everything lower on the canvas moved down to make room, in other columns too, so rows slid out of the stacks they were in and seemed to be gone. A slide now moves with all the slides under it or not at all, and only what stands in the same place makes room.
+- **An assistant works on a canvas beside you, not through your window.** It has its own view, selection and Undo, and you see it as a pointer with its name at the cards it last changed. Your view, selection, tool and the canvas you have open stay as you left them, and **⌘Z** takes back only what you did. Your view moves only when you ask to be shown something.
+- **Less happens under the mouse while an assistant edits a canvas.** A hidden window that photographs slides came and went for every slide, the whole library was read again after each edit, and your own canvas drew the assistant's screenshots. None of that happens now.
+- **The second display's canvas comes back in full screen.** After an update or a restart it opened below the menu bar, also when it had been in full screen.
 
 ## 1.7.18 (build 418) — 2026-12-29
 
