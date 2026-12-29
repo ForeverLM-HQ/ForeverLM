@@ -386,6 +386,7 @@
 		26AFB2CB72567A7F779055A4 /* AIModelQualificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FD8292360996E0AFD16C9D2 /* AIModelQualificationTests.swift */; };
 		26B4753F4E3F4389672F2334 /* ArticleSpeechService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79ECC5892F02E3262B0D056A /* ArticleSpeechService.swift */; };
 		26C6768E43058F61320E72AD /* KnowledgeMapAddSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 174201A4309039500A2FA24A /* KnowledgeMapAddSearch.swift */; };
+		F0140D0E9A93840C71A39592 /* KnowledgeMapSlideSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0966EAAB82610335E65E0D5 /* KnowledgeMapSlideSearch.swift */; };
 		26CEFE87FC0C785001B3F8EB /* NarrationNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54998AD8BFAE72F7BCBCA32F /* NarrationNavigation.swift */; };
 		26ECDAFB6219D814B4D6151B /* StudioViewModel+NotebookNaming.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79F87FCF54647344DA612DEE /* StudioViewModel+NotebookNaming.swift */; };
 		271523A34EF78CDDEDD82BBE /* SQLiteConnection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B11BBAE395A79ECB026408E /* SQLiteConnection.swift */; };
@@ -1124,6 +1125,7 @@
 		705C83A8F7CF4DBA83D8D1C4 /* ForeverLMMacUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CEF683F7C35D373489817BE4 /* ForeverLMMacUITests.swift */; };
 		7080803C0232B974BCB22C69 /* String+HTMLEscaped.swift in Sources */ = {isa = PBXBuildFile; fileRef = 87E66755BC6DC42E90588AE7 /* String+HTMLEscaped.swift */; };
 		70B7D5F3C2B479EC4EEEE35F /* KnowledgeMapAddSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C7F0F867F584E58E97DB323 /* KnowledgeMapAddSearchTests.swift */; };
+		87CC55B4348960BCB2DDE9A5 /* KnowledgeMapSlideSearchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABF8227C50A4FF04E8B51A40 /* KnowledgeMapSlideSearchTests.swift */; };
 		70D84565CE3AC94B7D611620 /* KnowledgeStore+OutboxTriggers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CF943D49913D67D396ABE65 /* KnowledgeStore+OutboxTriggers.swift */; };
 		70F02EC00D39FA494EA5725E /* StudioViewModel+MeetingImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A7D998AFE7641BCEFB067447 /* StudioViewModel+MeetingImport.swift */; };
 		71165EA65B7089F1FCE99CB3 /* KeychainService+ProviderModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4F72DE5CE0547DFAC998E3B /* KeychainService+ProviderModels.swift */; };
@@ -1810,6 +1812,7 @@
 		BBF940FC472BE5F373D38F9A /* Artifacts.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1A27773A71336D0BDE4581F /* Artifacts.swift */; };
 		BC57D3EF66862F9F567F9C29 /* LegacyIdentityAdoption.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE5942F8BE5893717E33DE02 /* LegacyIdentityAdoption.swift */; };
 		BC6086E587C003DE6A84BEB7 /* KnowledgeMapAddBox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E54CAFA31C4E2D40B814D19 /* KnowledgeMapAddBox.swift */; };
+		84FA885F3E754234A501FD85 /* KnowledgeMapSlidePicker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93E7662833C4FDA3D87D1FB2 /* KnowledgeMapSlidePicker.swift */; };
 		BC8D537A8F2070FA9A9F2DD8 /* NotebooksHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38757F2F71E71BF5DE408610 /* NotebooksHome.swift */; };
 		BC8FD7D42ED9F542C3EE0075 /* MemoryCardQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD1F884A4B86D59892697B92 /* MemoryCardQueueTests.swift */; };
 		BC9F6B0A0AE3358D5E0CABC8 /* MobileMemoryGoalModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B43EC630787D291F16ADF09F /* MobileMemoryGoalModel.swift */; };
@@ -2748,6 +2751,7 @@
 		171A0B2F16B0C20FCDA17D10 /* Prefs+Families.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Prefs+Families.swift"; sourceTree = "<group>"; };
 		173F4F1AA182327CF39FBFC1 /* CourseGenerationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseGenerationTests.swift; sourceTree = "<group>"; };
 		174201A4309039500A2FA24A /* KnowledgeMapAddSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapAddSearch.swift; sourceTree = "<group>"; };
+		B0966EAAB82610335E65E0D5 /* KnowledgeMapSlideSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapSlideSearch.swift; sourceTree = "<group>"; };
 		174E8ECCE4BA6D1C8FFB60E6 /* NotebookIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookIndex.swift; sourceTree = "<group>"; };
 		17812FE8CB43F384DC59A5CA /* PreferenceStore+TypedKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PreferenceStore+TypedKeys.swift"; sourceTree = "<group>"; };
 		17CE5B3CB67DF8BDC7ACAE48 /* NavigationRailToggle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationRailToggle.swift; sourceTree = "<group>"; };
@@ -2795,6 +2799,7 @@
 		1C6795D0166E09C19A6040D9 /* MemoryCardQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryCardQueue.swift; sourceTree = "<group>"; };
 		1C6D16086F9D994D783CAF52 /* ReplicaStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplicaStore.swift; sourceTree = "<group>"; };
 		1C7F0F867F584E58E97DB323 /* KnowledgeMapAddSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapAddSearchTests.swift; sourceTree = "<group>"; };
+		ABF8227C50A4FF04E8B51A40 /* KnowledgeMapSlideSearchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapSlideSearchTests.swift; sourceTree = "<group>"; };
 		1C80E175EFB75B77C9FE5A21 /* DocPassageEditTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocPassageEditTests.swift; sourceTree = "<group>"; };
 		1C9AEFF3A8615672302C9FE7 /* FractionalIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FractionalIndexTests.swift; sourceTree = "<group>"; };
 		1CB90197723FE781730BD4F3 /* MCPTools+KnowledgeMap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+KnowledgeMap.swift"; sourceTree = "<group>"; };
@@ -3507,6 +3512,7 @@
 		6E456B380040EA785FF17D6E /* StudioWorkChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioWorkChip.swift; sourceTree = "<group>"; };
 		6E5265CA678FB26120F479E6 /* KnowledgeStore+CourseSchema.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeStore+CourseSchema.swift"; sourceTree = "<group>"; };
 		6E54CAFA31C4E2D40B814D19 /* KnowledgeMapAddBox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapAddBox.swift; sourceTree = "<group>"; };
+		93E7662833C4FDA3D87D1FB2 /* KnowledgeMapSlidePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapSlidePicker.swift; sourceTree = "<group>"; };
 		6E7C915729759F5B5E40929C /* ReviewSessionManager+Sending.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ReviewSessionManager+Sending.swift"; sourceTree = "<group>"; };
 		6E85C9E7E25D731581566B43 /* MCPDataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPDataStore.swift; sourceTree = "<group>"; };
 		6E891BAFE05F4623461A7C3C /* MCPToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPToolsTests.swift; sourceTree = "<group>"; };
@@ -5156,6 +5162,7 @@
 				757BACB8CD3FC6EE22D107A8 /* JournalWatch.swift */,
 				0D3E7CD6E8D2EE5A78B2E7E5 /* KnowledgeMap.swift */,
 				174201A4309039500A2FA24A /* KnowledgeMapAddSearch.swift */,
+				B0966EAAB82610335E65E0D5 /* KnowledgeMapSlideSearch.swift */,
 				B6364D3508382BE7AFB36603 /* KnowledgeMapCanvases.swift */,
 				6B4B151AAEB98235EC12BBB7 /* KnowledgeMapChatContext.swift */,
 				83C06982C14BF2A59237B4FD /* KnowledgeMapMarkdown.swift */,
@@ -5564,6 +5571,7 @@
 				A173CDC8793FA88846377EAB /* JournalWatchStoreTests.swift */,
 				E330590A9CA6B659BC790848 /* KeychainVaultTests.swift */,
 				1C7F0F867F584E58E97DB323 /* KnowledgeMapAddSearchTests.swift */,
+				ABF8227C50A4FF04E8B51A40 /* KnowledgeMapSlideSearchTests.swift */,
 				99117E501731D3A8EB7F43FF /* KnowledgeMapCanvasesTests.swift */,
 				808022F800B52AC95BAA658B /* KnowledgeMapChatContextTests.swift */,
 				AA6F7AD2AE9429F80A6B7A0B /* KnowledgeMapMarkdownTests.swift */,
@@ -6464,6 +6472,7 @@
 				7EFFCD28F7E47C88095EF99E /* InternalReviewPanel+Transcript.swift */,
 				5E2E1CE4EA6DC5AACFE11CC8 /* JournalWatchRunner.swift */,
 				6E54CAFA31C4E2D40B814D19 /* KnowledgeMapAddBox.swift */,
+				93E7662833C4FDA3D87D1FB2 /* KnowledgeMapSlidePicker.swift */,
 				6B6D38870E6AFF0DA33B95C3 /* KnowledgeMapAddToCanvasMenu.swift */,
 				CA4A596A02C34C28C2CD93E1 /* KnowledgeMapAskSection.swift */,
 				AD083089287BFEBCD10A6594 /* KnowledgeMapCanvasMenu.swift */,
@@ -8221,6 +8230,7 @@
 				1705B4254F0DD2C724B2C486 /* JournalWatchStoreTests.swift in Sources */,
 				C4E3CA7E9ECA1BDD6CE034B4 /* KeychainVaultTests.swift in Sources */,
 				70B7D5F3C2B479EC4EEEE35F /* KnowledgeMapAddSearchTests.swift in Sources */,
+				87CC55B4348960BCB2DDE9A5 /* KnowledgeMapSlideSearchTests.swift in Sources */,
 				2B2B5588B95BA747F0DA507E /* KnowledgeMapCanvasesTests.swift in Sources */,
 				2A87346C8CE9928523B6447A /* KnowledgeMapChatContextTests.swift in Sources */,
 				BFD7B873FE51113E9D01F203 /* KnowledgeMapMarkdownTests.swift in Sources */,
@@ -9418,7 +9428,9 @@
 				617E18FF2AFA8C150FFC675F /* KeychainService.swift in Sources */,
 				386880B3D955ACB1D3BD5694 /* KnowledgeMap.swift in Sources */,
 				BC6086E587C003DE6A84BEB7 /* KnowledgeMapAddBox.swift in Sources */,
+				84FA885F3E754234A501FD85 /* KnowledgeMapSlidePicker.swift in Sources */,
 				26C6768E43058F61320E72AD /* KnowledgeMapAddSearch.swift in Sources */,
+				F0140D0E9A93840C71A39592 /* KnowledgeMapSlideSearch.swift in Sources */,
 				4084EDDB3A68C31490B6DF40 /* KnowledgeMapAddToCanvasMenu.swift in Sources */,
 				E9361C300879FBA73435DB9A /* KnowledgeMapAskSection.swift in Sources */,
 				B3D43CD206C6AE33FCE0B652 /* KnowledgeMapCanvasHistory.swift in Sources */,
