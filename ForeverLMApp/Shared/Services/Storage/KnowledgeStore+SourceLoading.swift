@@ -160,6 +160,21 @@ extension KnowledgeStore {
         return sourceIDs.filter(lacking.contains)
     }
 
+    /// The slide block of each of `sourceIDs` that has one, by id: the text from
+    /// its heading on, without the transcript before it.
+    func slideSections(ofSources sourceIDs: [String]) throws -> [String: String] {
+        guard !sourceIDs.isEmpty else { return [:] }
+        var sections: [String: String] = [:]
+        let placeholders = sourceIDs.map { _ in "?" }.joined(separator: ", ")
+        try query(
+            "SELECT source_id, substr(content, instr(content, ?)) FROM source_content WHERE instr(content, ?) > 0 AND source_id IN (\(placeholders))",
+            [.text(StoredSlideFrames.header), .text(StoredSlideFrames.header)] + sourceIDs.map { .text($0) }
+        ) { row in
+            if let id = row.text(0), let section = row.text(1) { sections[id] = section }
+        }
+        return sections
+    }
+
     func loadSourceContent(_ sourceId: String) throws -> String? {
         var result: String?
         try queryBind("SELECT content FROM source_content WHERE source_id = ?", bind: { stmt in
