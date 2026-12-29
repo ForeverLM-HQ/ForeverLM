@@ -50,10 +50,12 @@ struct KnowledgeMapPlacementStyle: Equatable, Sendable {
     var answered: KnowledgeMapFieldChange<Bool> = .keep
     /// The image that lies over a slide (`Placement.cover`).
     var cover: KnowledgeMapFieldChange<String> = .keep
+    /// The words that lie over a slide (`Placement.coverText`).
+    var coverText: KnowledgeMapFieldChange<String> = .keep
 
     /// Whether the edit changes nothing.
     var isKeep: Bool {
-        w.isKeep && h.isKeep && folded.isKeep && closed.isKeep && color.isKeep && page.isKeep && annotation.isKeep && plain.isKeep && answered.isKeep && cover.isKeep
+        w.isKeep && h.isKeep && folded.isKeep && closed.isKeep && color.isKeep && page.isKeep && annotation.isKeep && plain.isKeep && answered.isKeep && cover.isKeep && coverText.isKeep
     }
 }
 
@@ -82,7 +84,13 @@ extension KnowledgeMapLayout.Placement {
             copy.answered = style.answered.applied(to: answered).flatMap { $0 ? true : nil }
         case .doc, .clip, .page, .canvas, .chat, .picture, .figure:
             copy.annotation = style.annotation.applied(to: annotation).flatMap(KnowledgeMap.annotation(from:))
-            if kind == .figure { copy.cover = style.cover.applied(to: cover).flatMap { $0.isEmpty ? nil : $0 } }
+            if kind == .figure {
+                copy.cover = style.cover.applied(to: cover).flatMap { $0.isEmpty ? nil : $0 }
+                copy.coverText = style.coverText.applied(to: coverText).flatMap(KnowledgeMap.coverText(from:))
+                // One cover: the picture or the words just given take the other's place.
+                if case .set = style.cover, copy.cover != nil { copy.coverText = nil }
+                else if case .set = style.coverText, copy.coverText != nil { copy.cover = nil }
+            }
         }
         return copy
     }

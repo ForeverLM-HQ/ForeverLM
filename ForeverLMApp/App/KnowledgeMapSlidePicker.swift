@@ -102,6 +102,9 @@ struct KnowledgeMapSlidePicker: View {
 
     @State private var library: KnowledgeMapSlideLibrary?
     @State private var pictures = KnowledgeMapSlidePictures()
+    /// Counts the reads of the library: a slide asks for its picture again after each, as a
+    /// read ends the requests of the one before.
+    @State private var reads = 0
     @State private var found: [KnowledgeMapFoundSlide] = []
     @State private var query = ""
     @State private var highlighted = 0
@@ -139,6 +142,7 @@ struct KnowledgeMapSlidePicker: View {
             guard !Task.isCancelled else { return }
             pictures.use(read)
             library = read
+            reads += 1
             search()
         }
         .onChange(of: query) { search() }
@@ -171,7 +175,7 @@ struct KnowledgeMapSlidePicker: View {
                     ) {
                         ForEach(Array(listed.enumerated()), id: \.element.id) { index, slide in
                             KnowledgeMapSlideCell(
-                                slide: slide, pictures: pictures,
+                                slide: slide, pictures: pictures, read: reads,
                                 isOnCanvas: map.layout.placements[slide.ref] != nil,
                                 isHighlighted: index == highlighted
                             ) { onChoose(slide) }
@@ -210,6 +214,7 @@ struct KnowledgeMapSlidePicker: View {
 private struct KnowledgeMapSlideCell: View {
     let slide: KnowledgeMapFoundSlide
     let pictures: KnowledgeMapSlidePictures
+    let read: Int
     let isOnCanvas: Bool
     let isHighlighted: Bool
     let choose: () -> Void
@@ -267,6 +272,8 @@ private struct KnowledgeMapSlideCell: View {
         .accessibilityValue([slide.origin, status].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint(isOnCanvas ? "Shows it on the canvas" : "Puts it on the canvas")
         .accessibilityIdentifier("knowledgeMap.slides.\(slide.ref)")
-        .task(id: slide.ref) { picture = await pictures.picture(of: slide) }
+        .task(id: "\(read)|\(slide.ref)") {
+            if let made = await pictures.picture(of: slide) { picture = made }
+        }
     }
 }

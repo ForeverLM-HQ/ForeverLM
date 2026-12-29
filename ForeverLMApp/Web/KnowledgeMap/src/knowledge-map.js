@@ -1476,8 +1476,20 @@
       } else if (press.otherwise && alone) press.otherwise()
     }
 
-    // A live page tells its frame how tall its figure is, and when all of it
-    // can be seen.
+    // A right-click on a live page, at `x`, `y` of the page: the card's own
+    // menu, the same as on its picture (product owner, 2026-12-29: "all those
+    // slides should have the same right click capabilities"). Only the page
+    // that has the pointer can ask for it.
+    function menuFromPage(v, x, y) {
+      const ref = [...state.live.keys()].find(k => state.live.get(k) === v)
+      const r = state.liveSpots.get(ref), node = state.byRef.get(ref)
+      if (!r || !node || !v.lay || v.wrap.style.pointerEvents !== 'auto' || !Number.isFinite(x) || !Number.isFinite(y)) return
+      const { dx, dy, k } = v.lay
+      openMenu(r.x + clamp(dx + x * k, 0, r.w), r.y + clamp(dy + y * k, 0, r.h), node)
+    }
+
+    // A live page tells its frame how tall its figure is, when all of it can
+    // be seen, and where it was right-clicked.
     window.addEventListener('message', event => {
       const d = event.data && event.data.foreverlmLive
       if (!d) return
@@ -1485,6 +1497,7 @@
         if (v.frame.contentWindow !== event.source) continue
         if (d.ready === true) showLive(v)
         if (typeof d.pressed === 'boolean' && state.press && state.press.asked === event.source) endPress(state.press, d.pressed)
+        if (d.menu) menuFromPage(v, d.menu.x, d.menu.y)
         if (typeof d.h !== 'number') continue
         const h = Math.max(20, Math.min(4000, Math.ceil(d.h)))
         if (h !== v.h) { v.h = h; redraw() }
@@ -4750,8 +4763,8 @@
     // ---- A slide's cover
     //
     // The picture the learner gave a slide (`placement.cover`, an image of the
-    // Images library) lies over it at every zoom, so a stack says at a glance
-    // what is in it. A click takes it off and the slide is there (product owner,
+    // Images library) or the few words they typed (`placement.coverText`) lie
+    // over it at every zoom, so a stack says at a glance what is in it. A click takes it off and the slide is there (product owner,
     // 2026-12-29: "just let me click to unmask the front slide"); the
     // right-click menu puts it back, so nothing is drawn for that. Which slides
     // are uncovered is this page's alone, never the layout's: a canvas opens
@@ -4762,14 +4775,21 @@
       const img = node.slide && p && p.cover && state.thumbs.get('picture:' + p.cover)
       return img && img.complete && img.naturalWidth ? img : null
     }
+    function coverText(node) {
+      const p = state.placements[node.ref]
+      return node.slide && p && !p.cover && p.coverText || ''
+    }
+    function hasCover(node) { return !!(coverImage(node) || coverText(node)) }
+    // Which cover a slide has, as `Placement.coverKey` on the Mac says it.
+    function coverKey(p) { return p.cover || (p.coverText ? 'text:' + p.coverText : '') }
     function isCovered(node) {
-      if (state.lens || state.review || !coverImage(node)) return false
-      return state.uncovered.get(node.ref) !== state.placements[node.ref].cover
+      if (state.lens || state.review || !hasCover(node)) return false
+      return state.uncovered.get(node.ref) !== coverKey(state.placements[node.ref])
     }
     function setCovered(ref, on) {
       const p = state.placements[ref]
-      if (!p || !p.cover) return
-      if (on) state.uncovered.delete(ref); else state.uncovered.set(ref, p.cover)
+      if (!p || !coverKey(p)) return
+      if (on) state.uncovered.delete(ref); else state.uncovered.set(ref, coverKey(p))
       if (on && state.playing === ref) state.playing = null
       host.post('covers', { uncovered: Object.fromEntries(state.uncovered) })
       redraw()
@@ -4782,9 +4802,9 @@
       state.coverAt = now
       let moving = false
       for (const [ref, p] of Object.entries(state.placements)) {
-        const node = (p.cover || state.covers.has(ref)) && state.byRef.get(ref)
+        const node = (coverKey(p) || state.covers.has(ref)) && state.byRef.get(ref)
         if (!node) continue
-        if (!coverImage(node)) { state.covers.delete(ref); continue }
+        if (!hasCover(node)) { state.covers.delete(ref); continue }
         const k = state.covers.get(ref), to = isCovered(node) ? 1 : 0
         // The first time it is drawn it is simply there, with no fade.
         const next = still || k == null || k === to ? to : to > k ? Math.min(1, k + dt / COVER_MS) : Math.max(0, k - dt / COVER_MS)
@@ -4797,25 +4817,65 @@
     function coverK(node) {
       return state.exporting ? (isCovered(node) ? 1 : 0) : state.covers.get(node.ref) || 0
     }
+    // A cover's words as large as the slide holds them, in world units: the
+    // largest size at which no word is broken and every line fits. Lines the
+    // learner broke stay broken.
+    const COVER_TEXT_MAX = 80, COVER_LINE = 1.15, coverFits = new Map()
+    function coverFit(text, w, h) {
+      const key = w + '|' + h + '|' + text
+      let fit = coverFits.get(key)
+      if (fit) return fit
+      const maxW = w - h * COVER_PAD * 2, maxH = h - h * COVER_PAD * 2
+      ctx.save()
+      ctx.font = '600 100px ' + state.font
+      const wide = (t) => ctx.measureText(t).width / 100
+      for (let size = h * 0.3; ; size *= 0.96) {
+        const lines = []
+        let fits = true
+        for (const part of text.split('\n')) {
+          let line = ''
+          for (const word of part.split(/\s+/).filter(Boolean)) {
+            const longer = line ? line + ' ' + word : word
+            if (line && wide(longer) * size > maxW) { lines.push(line); line = word } else line = longer
+            if (wide(line) * size > maxW) fits = false
+          }
+          lines.push(line)
+        }
+        fit = { size, lines }
+        if ((fits && lines.length * size * COVER_LINE <= maxH) || size < 4) break
+      }
+      ctx.restore()
+      if (coverFits.size > 500) coverFits.clear()
+      coverFits.set(key, fit)
+      return fit
+    }
     function drawCover(node, W, H) {
-      const k = coverK(node), img = k > 0 && coverImage(node), p = img && pos(node)
+      const k = coverK(node), img = k > 0 && coverImage(node), text = k > 0 && !img && coverText(node), p = (img || text) && pos(node)
       if (!p) return
       // The slide's page does not play under its cover.
       state.liveSpots.delete(node.ref)
       const s = state.scale, [x, y] = toScreen(p[0], p[1])
       const w = cardW(node) * s, h = ownH(node) * s
       if (x > W || y > H || x + w < 0 || y + h < 0 || w < 2 || h < 2) return
-      const radius = Math.max(2, 10 * s), aspect = img.naturalWidth / img.naturalHeight
+      const radius = Math.max(2, 10 * s)
       ctx.save()
       ctx.globalAlpha *= k * presence(node) * (state.highlight.size && !state.highlight.has(node.ref) ? 0.3 : 1)
       roundRect(x, y, w, h, radius); ctx.fillStyle = '#ffffff'; ctx.fill()
-      // A picture shaped as a slide fills it; a logo stands in the middle.
-      const pad = Math.abs(aspect - w / h) < 0.05 ? 0 : h * COVER_PAD
-      const fit = Math.min((w - pad * 2) / img.naturalWidth, (h - pad * 2) / img.naturalHeight)
-      const iw = img.naturalWidth * fit, ih = img.naturalHeight * fit
-      ctx.save(); roundRect(x, y, w, h, radius); ctx.clip()
-      ctx.drawImage(fitted(img, iw), x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
-      ctx.restore()
+      if (img) {
+        // A picture shaped as a slide fills it; a logo stands in the middle.
+        const aspect = img.naturalWidth / img.naturalHeight
+        const pad = Math.abs(aspect - w / h) < 0.05 ? 0 : h * COVER_PAD
+        const fit = Math.min((w - pad * 2) / img.naturalWidth, (h - pad * 2) / img.naturalHeight)
+        const iw = img.naturalWidth * fit, ih = img.naturalHeight * fit
+        ctx.save(); roundRect(x, y, w, h, radius); ctx.clip()
+        ctx.drawImage(fitted(img, iw), x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
+        ctx.restore()
+      } else {
+        const { size, lines } = coverFit(text, cardW(node), ownH(node)), lh = size * COVER_LINE * s
+        ctx.font = '600 ' + size * s + 'px ' + state.font
+        ctx.fillStyle = '#1d1d1f'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
+        lines.forEach((line, i) => ctx.fillText(line, x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * lh))
+      }
       const tc = cardColor(node)
       ctx.strokeStyle = tc ? withAlpha(tc, 0.7) : state.colors.hairline; ctx.lineWidth = tc ? 1.6 : 1
       roundRect(x, y, w, h, radius); ctx.stroke()
@@ -7168,6 +7228,7 @@
       if (!ed || ed.closing) return
       if (ed.kind === 'idea') return positionIdeaEditor(ed)
       if (ed.kind === 'annotation') return positionAnnotationEditor(ed)
+      if (ed.kind === 'cover') return positionCoverEditor(ed)
       const r = ed.place()
       if (r) ed.last = r
       const q = ed.last
@@ -7472,6 +7533,71 @@
       openAnnotationEditor(node, p.annotation || '')
       return true
     }
+    // ---- Typing a slide's cover
+    //
+    // Opened by the host's `editCover(ref)` (right-click, Cover, Type Words…):
+    // the words are typed on the slide itself, as large as the cover draws
+    // them. Return or a click elsewhere keeps them (`placementChanged
+    // {coverText}`, null when emptied), Shift-Return starts a line, Esc leaves
+    // the cover as it was. Words take the place of a picture.
+    function positionCoverEditor(ed) {
+      const node = state.byRef.get(ed.ref), p = node && pos(node)
+      if (!p) return
+      const [sx, sy] = toScreen(p[0], p[1]), w = cardW(node), h = ownH(node)
+      const { size, lines } = coverFit(ed.ta.value.trim() || ed.ta.placeholder, w, h)
+      // A line just begun has no words yet, and still takes its room.
+      const open = (ed.ta.value.match(/\n\s*$/) || [''])[0].split('\n').length - 1
+      ed.el.style.width = w + 'px'
+      ed.el.style.height = h + 'px'
+      ed.el.style.padding = '0 ' + h * COVER_PAD * 0.9 + 'px'
+      ed.ta.style.fontSize = size + 'px'
+      ed.ta.style.lineHeight = size * COVER_LINE + 'px'
+      ed.ta.style.height = (lines.length + open) * size * COVER_LINE + 'px'
+      ed.el.style.transform = 'translate(' + (Math.round(sx * 100) / 100) + 'px,' + (Math.round(sy * 100) / 100) + 'px) scale(' + state.scale + ')'
+    }
+    function commitCover(ed) {
+      const p = state.placements[ed.ref]
+      if (!p) return
+      const text = ed.ta.value.split('\n').map(line => line.trim()).join('\n').trim().slice(0, COVER_TEXT_MAX).trim()
+      if (text === (p.coverText || '')) { if (text) setCovered(ed.ref, true); return }
+      if (text) { p.coverText = text; delete p.cover } else delete p.coverText
+      // The words are already there: they do not fade in.
+      if (text) { setCovered(ed.ref, true); state.covers.set(ed.ref, 1) }
+      host.post('placementChanged', { items: [{ ref: ed.ref, coverText: text || null }] })
+    }
+    function startCoverEdit(ref) {
+      const node = state.byRef.get(ref), p = state.placements[ref]
+      if (!node || !p || !node.slide || !pos(node) || state.lens || state.review) return false
+      closeEditor(true)
+      const el = document.createElement('div')
+      el.className = 'map-editor map-cover-editor'
+      el.style.fontFamily = state.font
+      const ta = document.createElement('textarea')
+      ta.placeholder = 'What is in this stack?'; ta.maxLength = COVER_TEXT_MAX; ta.value = p.coverText || ''
+      ta.setAttribute('aria-label', 'Words on the cover')
+      ta.spellcheck = false; ta.setAttribute('autocomplete', 'off')
+      el.appendChild(ta)
+      document.body.appendChild(el)
+      const ed = state.editor = { kind: 'cover', ref, el, ta, closing: false, commit: () => commitCover(ed), cancel: () => {} }
+      ta.addEventListener('input', () => positionCoverEditor(ed))
+      el.addEventListener('keydown', (e) => {
+        e.stopPropagation()
+        if (e.isComposing || e.keyCode === 229) return
+        if (e.key === 'Escape') { e.preventDefault(); closeEditor(false) }
+        else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); closeEditor(true) }
+      })
+      // A press on the slide beside the words keeps the field.
+      el.addEventListener('mousedown', (e) => { if (e.target !== ta) { e.preventDefault(); ta.focus() } })
+      ta.addEventListener('blur', () => closeEditor(true))
+      el.addEventListener('wheel', onWheel, { passive: false })
+      positionCoverEditor(ed)
+      const at = pos(node), w = cardW(node), h = ownH(node), [sx, sy] = toScreen(at[0], at[1]), s = state.scale
+      // Large words are read from further out than a card's: the camera stays
+      // unless the slide is tiny or off the view.
+      if (w * s < 240 || sx < 0 || sy < 0 || sx + w * s > viewW() || sy + h * s > viewH()) revealForEdit(at[0], at[1], w, h)
+      ta.focus(); ta.select()
+      return true
+    }
     // A blank editor for a new Idea whose middle is the world point (wx, wy).
     function newIdeaAt(wx, wy) {
       if (state.lens || state.review) return
@@ -7569,17 +7695,20 @@
     canvas.addEventListener('lostpointercapture', dropStrandedPan)
     canvas.addEventListener('contextmenu', (e) => {
       e.preventDefault()
+      openMenu(...localPoint(e))
+    })
+    // `over` is the card whose live page the click was on (`menuFromPage`).
+    function openMenu(px, py, over) {
       dropStrandedPan()
       if (state.editor) closeEditor(true)
       if (state.review) return
-      const [px, py] = localPoint(e)
       const [wx, wy] = toWorld(px, py)
       const at = { x: round(px), y: round(py), wx: round(wx), wy: round(wy) }
       // A proposal is kept or dismissed with its own buttons.
-      const ghost = state.tool === 'select' ? hitGhost(px, py) : null
+      const ghost = !over && state.tool === 'select' ? hitGhost(px, py) : null
       if (ghost) { pickGhost(ghost.id); return }
       if (state.lens) return
-      const node = hitNode(px, py)
+      const node = over || hitNode(px, py)
       if (node) {
         const st = stackOf(node)
         let refs
@@ -7594,7 +7723,7 @@
       if (region) { selectRegion(region.region.id); host.post('contextMenu', Object.assign({ kind: 'region', id: region.region.id }, at)); return }
       setSelection([]); selectRegion(null); selectEdge(null)
       host.post('contextMenu', Object.assign({ kind: 'plane' }, at))
-    })
+    }
 
     canvas.addEventListener('pointerdown', (e) => {
       if (e.ctrlKey && e.button === 0) return
@@ -8724,8 +8853,9 @@
           if (typeof p.annotation === 'string' && p.annotation) q.annotation = p.annotation
           if (p.plain) q.plain = true
           if (p.answered) q.answered = true
-          // The picture that lies over a slide.
+          // The picture or the words that lie over a slide.
           if (typeof p.cover === 'string' && p.cover) q.cover = p.cover
+          if (typeof p.coverText === 'string' && p.coverText) q.coverText = p.coverText
           state.placements[ref] = q
         }
         state.regions = {}
@@ -8955,6 +9085,7 @@
       // The words about a card for writing in place (the menu's Annotate… and
       // Edit Annotation…): the editor opens over the card's room for them.
       editAnnotation(ref) { startAnnotationEdit(ref) },
+      editCover(ref) { startCoverEdit(ref) },
       // Turns a page face's page by `delta` (the menu's Next Page and Previous Page).
       turnPage(ref, delta) { return turnPage(ref, Math.round(Number(delta)) || 0) },
       // Escape from the host: an open editor is left without writing (or kept
@@ -8968,12 +9099,14 @@
       // first fit and a lens's flight (the window extended to). `peer` is the
       // other view's rectangle in this one's points, and `spread` (once, as
       // the extension starts) shows the whole canvas over both when the other
-      // view would open on bare plane.
+      // view would open on bare plane. `keepsView` skips the first fit alone:
+      // the host has a view to put back (the extension the app was quit with).
       setLink(link) {
         const peer = link && link.peer && link.peer.w > 1 && link.peer.h > 1 ? link.peer : null
         state.link = link && link.edge ? { edge: link.edge, gap: Math.max(0, Number(link.gap) || 0), peer } : null
         if (!state.link) { state.follows = false; state.lastCam = null; clearPreview(); return }
         if (link.follows) { state.follows = true; state.firstContent = false }
+        if (link.keepsView) state.firstContent = false
         state.lastCam = link.announce ? null : { scale: state.scale, ox: state.ox, oy: state.oy }
         if (link.announce) reportCamera()
         if (link.spread && peer && !peerShowsContent()) fitAll()

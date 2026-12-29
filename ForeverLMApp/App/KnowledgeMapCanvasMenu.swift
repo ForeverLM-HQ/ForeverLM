@@ -157,8 +157,8 @@ struct KnowledgeMapCanvasMenu {
         for entry in faceItems { menu.addItem(entry) }
         if !faceItems.isEmpty { menu.addItem(.separator()) }
 
-        // The picture that lies over the slide a stack starts with.
-        let cover = refs.first.flatMap { model.layout.placements[$0]?.cover }
+        // The picture or the words over the slide a stack starts with.
+        let cover = refs.first.flatMap { model.layout.placements[$0]?.coverKey }
         if refs.count == 1, let ref = refs.first, model.isSlideStack(ref) || cover != nil {
             if let cover, model.uncoveredSlides[ref] == cover {
                 menu.addItem(item("Put Cover Back On") {
@@ -167,6 +167,7 @@ struct KnowledgeMapCanvasMenu {
             }
             menu.addItem(submenu("Cover", [
                 item("Choose Picture…") { chooseCover(for: ref) },
+                item(model.layout.placements[ref]?.coverText == nil ? "Type Words…" : "Edit Words…") { canvas.editCover(ref) },
                 item("Remove Cover", enabled: cover != nil) { model.setSlideCover(ref, imageID: nil) },
             ]))
         }

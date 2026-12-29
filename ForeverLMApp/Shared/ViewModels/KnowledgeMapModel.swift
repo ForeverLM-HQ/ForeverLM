@@ -186,7 +186,7 @@ final class KnowledgeMapModel {
     /// reads it when it pushes new content.
     @ObservationIgnored var artworkOrigins: [String: SourceArtwork.Origin] = [:]
     /// The slides whose cover the learner clicked off, each with that cover's
-    /// image id, as the page last said: for the right-click menu.
+    /// `Placement.coverKey`, as the page last said: for the right-click menu.
     @ObservationIgnored var uncoveredSlides: [String: String] = [:]
     /// Each figure clip's printed caption by highlight id, read from the
     /// paper's figure index when the cards are rebuilt: a captioned clip's

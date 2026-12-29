@@ -94,6 +94,18 @@ enum KnowledgeMap {
         return capped.isEmpty ? nil : capped
     }
 
+    /// The most characters of a slide's cover, when it is words.
+    static let coverTextLimit = 80
+
+    /// A cover's words as a placement stores them: each line trimmed, at most
+    /// `coverTextLimit` characters, and nothing for an empty text.
+    static func coverText(from text: String) -> String? {
+        let lines = text.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }
+        let trimmed = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        let capped = String(trimmed.prefix(coverTextLimit)).trimmingCharacters(in: .whitespacesAndNewlines)
+        return capped.isEmpty ? nil : capped
+    }
+
     /// The room a card's annotation takes at the bottom of the card: nothing
     /// for no words, else each paragraph (a line of the text) takes the lines
     /// its characters fill at 6.5 points apiece across the card less its 28
@@ -403,6 +415,14 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         /// says at a glance what is in it. It means something only for a
         /// slide; a Mac without the image draws the slide.
         var cover: String? = nil
+        /// A cover of a few words instead of a picture, drawn as large as the
+        /// slide holds them: at most `KnowledgeMap.coverTextLimit` characters,
+        /// trimmed, never empty. A slide has one cover, so setting either
+        /// clears the other.
+        var coverText: String? = nil
+
+        /// Which cover this is, as the page names it when it is clicked off.
+        var coverKey: String? { cover ?? coverText.map { "text:" + $0 } }
 
         var isFolded: Bool { folded == true }
         var isClosed: Bool { closed == true }
@@ -1460,7 +1480,7 @@ enum KnowledgeMapDisplays {
 
     /// The renderer's camera: a point at world (x, y) draws at
     /// (x·scale + ox, y·scale + oy) in its view, in points from the top left.
-    struct Camera: Equatable, Sendable {
+    struct Camera: Equatable, Codable, Sendable {
         var scale: Double
         var ox: Double
         var oy: Double
@@ -1492,6 +1512,27 @@ enum KnowledgeMapDisplays {
         var shift: CGVector = .zero
 
         var ids: Set<String> { [first.id, second.id] }
+    }
+
+    /// A Canvas across two displays as the app was quit, for the next launch
+    /// to bring back (`Prefs.KnowledgeMap.extendedCanvas`).
+    struct Session: Equatable, Codable, Sendable {
+        var canvasID: String
+        /// The two displays' ids.
+        var displays: [String]
+        /// The Studio window's camera, once it has reported one.
+        var camera: Camera?
+        /// Where the Studio window goes back to when the extension ends.
+        var windowFrame: CGRect?
+
+        /// How the two displays join now. Nil unless both are connected: a
+        /// Canvas comes back where it was or not at all, never on another
+        /// display in place of one that is gone.
+        func pair(among screens: [Screen], window: CGRect) -> Pair? {
+            let found = displays.compactMap { id in screens.first { $0.id == id } }
+            guard displays.count == 2, found.count == 2, found[0].id != found[1].id else { return nil }
+            return join(found[0], found[1], window: window)
+        }
     }
 
     /// The two displays the Canvas runs across until the learner picks

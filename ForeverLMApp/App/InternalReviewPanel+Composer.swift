@@ -532,6 +532,9 @@ extension InternalReviewPanelContent {
                 if chips.context {
                     attachedSourcesChip
                 }
+                if offersClearAllChip {
+                    clearAllChip
+                }
                 if let plan = manager.reviewPlan, manager.offersReviewPlanTool {
                     ReviewPlanChip(
                         plan: plan,
@@ -855,7 +858,8 @@ extension InternalReviewPanelContent {
         if contextPillCount > 0 {
             HStack(spacing: 0) {
                 contextPillButton
-                clearAllContextButton
+                // Beside a canvas's chips Clear All does the same; one is enough.
+                if !offersClearAllChip { clearAllContextButton }
             }
         }
     }
@@ -881,12 +885,35 @@ extension InternalReviewPanelContent {
         .accessibilityIdentifier("chat.clearAllContext")
     }
 
+    /// Whether the tray ends in Clear All: it holds a canvas and something
+    /// more. A canvas alone goes with its own chip's ×.
+    private var offersClearAllChip: Bool {
+        KnowledgeMapChatChips.offersClearAll(manager.canvasContext, pillCount: contextPillCount)
+    }
+
+    /// Clear All, after the canvas's chips (product owner, 2026-12-29: "let me
+    /// easily clear all"). In words, because an × beside "+8" would read as
+    /// taking out those eight. The notebook and the draft stay.
+    private var clearAllChip: some View {
+        Button {
+            clearAllContext()
+        } label: {
+            Text("Clear All")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .frame(minHeight: 14) // 20 pt with the chip's padding, the least a Mac target takes
+        }
+        .buttonStyle(ComposerChipButtonStyle())
+        .help("Take the canvas, its cards and everything else in context out of this chat")
+        .accessibilityLabel("Clear All in Context")
+        .accessibilityIdentifier("chat.clearAllContext")
+    }
+
     func clearAllContext() {
         isContextSourcesPopoverPresented = false
-        let chips = composerContextChips
-        for source in chips.onScreen { manager.leaveOutOnScreenSource(source.id) }
-        if let card = chips.card { manager.leaveOutOnScreenSource(card.id) }
-        for item in chips.open { manager.leaveOutOnScreenSource(item.key) }
+        // Everything open beside the chat, also what a chip or the read-in
+        // list stood for until now: it would come back as "in context".
+        for key in openKeysBesideChat { manager.leaveOutOnScreenSource(key) }
         for doc in manager.contextDocs { manager.removeContextDoc(doc.id) }
         manager.removeCanvasContext()
         let sourceIDs = loadedSources.map(\.id)
