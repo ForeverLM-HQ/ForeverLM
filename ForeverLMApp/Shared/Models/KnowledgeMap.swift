@@ -398,6 +398,11 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
         /// canvas, as a colour is the canvas's: the Idea itself is not
         /// touched. Nil and false are the same.
         var answered: Bool? = nil
+        /// A slide's cover: an image of the Images library, by its image id,
+        /// that lies over the slide until a click takes it off, so a stack
+        /// says at a glance what is in it. It means something only for a
+        /// slide; a Mac without the image draws the slide.
+        var cover: String? = nil
 
         var isFolded: Bool { folded == true }
         var isClosed: Bool { closed == true }

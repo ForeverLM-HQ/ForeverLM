@@ -1289,6 +1289,7 @@ final class KnowledgeMapVoice {
             if arguments["annotation"] != nil { return "Wrote under \(named)" }
             if let answered = arguments["answered"] as? Bool { return (answered ? "Marked answered: " : "Marked open: ") + named }
             if arguments["page"] != nil { return "Turned the page of \(named)" }
+            if let cover = arguments["cover"] as? String { return cover.isEmpty ? "Took the cover off \(named)" : "Put a cover on \(named)" }
             if arguments["w"] != nil || arguments["h"] != nil || arguments["fit_to_content"] != nil { return "Resized \(named)" }
             return "Restyled \(named)"
         case "arrange_on_canvas":
