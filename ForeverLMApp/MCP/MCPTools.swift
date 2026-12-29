@@ -423,7 +423,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         // the learner's window (MCPTools+CanvasAgents.swift).
         let desk: CanvasAgentCall?
         do {
-            desk = try await Self.canvasDesk(for: name, canvasID: normalizedArguments["canvas_id"] as? String, caller: canvasCaller)
+            desk = try await Self.savesSlidesOffCanvas(name, normalizedArguments) ? nil : Self.canvasDesk(for: name, canvasID: normalizedArguments["canvas_id"] as? String, caller: canvasCaller)
         } catch {
             if holdsStoreGate { await store.releaseToolOperation() }
             return ToolCallOutcome(text: "Error: \(error.localizedDescription)", isError: true)

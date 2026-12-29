@@ -7840,7 +7840,7 @@
           "type" : "boolean"
         },
         "canvas_id" : {
-          "description" : "The canvas to work on, from list_canvases; you stay on it for the calls after. Defaults to the one you opened, else the one the learner has open.",
+          "description" : "The canvas to work on, from list_canvases. Pass it in every call. Without it a call works on the one the learner has open, and is refused when your app worked on another lately.",
           "type" : "string"
         },
         "item_ids" : {
@@ -10290,7 +10290,7 @@
     "inputSchema" : {
       "properties" : {
         "canvas_id" : {
-          "description" : "The canvas to work on, from list_canvases; you stay on it for the calls after. Defaults to the one you opened, else the one the learner has open.",
+          "description" : "The canvas to work on, from list_canvases. Pass it in every call. Without it a call works on the one the learner has open, and is refused when your app worked on another lately.",
           "type" : "string"
         },
         "on_canvas" : {
