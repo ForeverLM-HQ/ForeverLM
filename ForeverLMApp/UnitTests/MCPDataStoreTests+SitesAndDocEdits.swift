@@ -390,6 +390,17 @@ extension MCPDataStoreTests {
         #expect(third["saved"] as? Int == 0)
         #expect(try await store.notebookFileStorage.loadSlides().count == 3)
 
+        // An entry with slide changes that one: its folder is the whole slide.
+        try write("a2/index.html", "<h1>Slide a, again</h1>")
+        try write("slides.json", """
+        {"slides": [{"key": "a again", "title": "A2", "folder": "a2", "slide": "\(one.id)"}]}
+        """)
+        let fourth = try parseJSON(try await store.saveSlides(inFolder: folder, onCanvas: false, limit: nil))
+        #expect(fourth["saved"] as? Int == 1 && (fourth["slides"] as? [[String: Any]])?.first?["slide_id"] as? String == one.id)
+        #expect(try await store.librarySlide(one.id).title == "A2")
+        #expect(try await store.notebookFileStorage.localSiteFiles(artifactID: one.id)?.contains { $0.path == "deck.css" } == false)
+        #expect(try await store.notebookFileStorage.loadSlides().count == 3)
+
         // Under names a slide before it.
         try write("slides.json", "{\"slides\": [{\"key\": \"d\", \"title\": \"D\", \"folder\": \"a\", \"under\": \"z\"}]}")
         await #expect(throws: MCPError.self) { _ = try await store.saveSlides(inFolder: folder, onCanvas: false, limit: nil) }
