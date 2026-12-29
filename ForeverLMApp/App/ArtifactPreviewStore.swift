@@ -549,13 +549,14 @@ extension ArtifactPagePhotographer {
         if (!el) return [];
         el.scrollIntoView({ block: 'start', inline: 'nearest' });
         window.scrollBy(0, -margin);
+        for (let tries = 0; tries < 80 && el.hasAttribute(drawing); tries++) await new Promise(done => setTimeout(done, 50));
         await new Promise(done => setTimeout(done, ms));
         const r = el.getBoundingClientRect();
         return [r.left, r.top, r.width, r.height];
         """
         guard let numbers = (try? await webView.callAsyncJavaScript(
             body,
-            arguments: ["id": id, "ms": Self.figureSettleMilliseconds, "margin": Double(Self.figureMargin), "whole": KnowledgeMap.wholePageFigureID],
+            arguments: ["id": id, "ms": Self.figureSettleMilliseconds, "margin": Double(Self.figureMargin), "whole": KnowledgeMap.wholePageFigureID, "drawing": ConceptStoryStage.drawingMark],
             in: nil,
             contentWorld: .defaultClient
         )) as? [NSNumber], numbers.count == 4 else { return nil }
@@ -586,8 +587,8 @@ final class KnowledgeMapFigurePictures {
     private init() {}
 
     nonisolated static func cacheKey(_ figure: KnowledgeMapFigureCard) -> String {
-        // v2: a slide without the margin its first photographs had.
-        "site-figure:\(figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.version):\(figure.page)#\(figure.figureID)"
+        // v2: a slide without the margin its first photographs had. v3: a story's card as a slide.
+        "site-figure:\(figure.story == true ? "v3" : figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.version):\(figure.page)#\(figure.figureID)"
     }
 
     /// The photograph of `figure` as its page is now, when it was made before.
@@ -640,7 +641,8 @@ final class KnowledgeMapFigurePictures {
 
     private func photograph(_ group: [KnowledgeMapFigureCard]) async {
         guard let first = group.first,
-              let url = URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)?v=\(first.version)") else { return }
+              let url = URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)?v=\(first.version)"
+                + (first.story == true ? "&slides=" + group.map(\.figureID).joined(separator: ",") : "")) else { return }
         let shot = await ArtifactPagePhotographer.shared.figures(url: url, elementIDs: group.map(\.figureID))
         // Saved again meanwhile: the photograph may be of either page.
         if let stamp = first.contentStamp {
