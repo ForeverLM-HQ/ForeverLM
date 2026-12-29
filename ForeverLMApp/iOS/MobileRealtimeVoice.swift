@@ -15,9 +15,11 @@ import os
 enum MobileRealtimeVoice {
     private static let logger = Logger(subsystem: "com.foreverlm.mobile", category: "RealtimeVoice")
 
+    private static let platformAudio = MobileRealtimeVoicePlatformAudio()
+
     static let controller: RealtimeVoiceController = {
         let controller = RealtimeVoiceController(
-            platformAudio: MobileRealtimeVoicePlatformAudio(),
+            platformAudio: platformAudio,
             readVoice: { await MobileRealtimeVoicePick.read() },
             readQuizStyle: { await MobileQuizStyle.read() }
         )
@@ -123,6 +125,7 @@ enum MobileRealtimeVoice {
         // Saved as CarPlay's only when CarPlay is on: a drive started from
         // Talk in the Car (a Tesla) is the phone's.
         guard prepareToTalk(inCar: setting == .car && isCarConnected) else { return }
+        platformAudio.isInCar = setting == .car || isCarConnected
         currentSource = nil
         currentNotebookID = nil
         await controller.start(
@@ -242,6 +245,7 @@ enum MobileRealtimeVoice {
         // A conversation takes the audio back from a narration voice started.
         player.voiceListen = nil
         startedInCar = inCar
+        platformAudio.isInCar = inCar || isCarConnected
         RealtimeVoiceResume.pending = nil
         return true
     }
@@ -459,6 +463,25 @@ final class MobileRealtimeVoicePlatformAudio: RealtimeVoicePlatformAudio, @unche
 
     func finish() async {
         await MobileAudioSessionArbiter.shared.release(.realtimeVoice)
+    }
+
+    private let inCar = OSAllocatedUnfairLock(initialState: false)
+    /// Talking in a car. One connected by Bluetooth alone reads as a headset,
+    /// but plays through the car's speakers.
+    var isInCar: Bool {
+        get { inCar.withLock { $0 } }
+        set { inCar.withLock { $0 = newValue } }
+    }
+
+    /// Everything but headphones and the earpiece plays into the room.
+    private static let privatePorts: Set<AVAudioSession.Port> = [
+        .headphones, .bluetoothHFP, .bluetoothA2DP, .bluetoothLE, .builtInReceiver,
+    ]
+
+    var microphoneHearsReplies: Bool {
+        if isInCar { return true }
+        return AVAudioSession.sharedInstance().currentRoute.outputs
+            .contains { !Self.privatePorts.contains($0.portType) }
     }
 }
 
