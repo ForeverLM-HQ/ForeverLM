@@ -271,6 +271,14 @@ extension MCPDataStore {
         } else {
             message += " Not on a canvas: place_on_canvas puts one there by its item_id."
         }
+        payload["slide_rule"] = Prompts.oneSlideRule
+        let findings = saved.flatMap { entry -> [SlideCheck.Finding] in
+            SlideCheck.findings(in: entry.files).map { SlideCheck.Finding(path: "‘\(entry.slide.title)’ \($0.path)", signs: $0.signs) }
+        }
+        if !findings.isEmpty {
+            payload["slide_check"] = findings.prefix(12).map { ["path": $0.path, "found": $0.signs.joined(separator: ", ")] }
+            message += " " + SlideCheck.sentence(findings)
+        }
         payload["message"] = message
         return try jsonString(payload)
     }
@@ -429,6 +437,7 @@ extension MCPDataStore {
         row["updated_at"] = KnowledgeStore.iso8601Formatter.string(from: slide.updatedAt)
         row["open_url"] = ConceptCardLink.address(slide.id)
         row["html"] = html
+        row["slide_rule"] = Prompts.oneSlideRule
         row["file_paths"] = paths
         if html == nil { row["note"] = "The slide's page has not reached this Mac from iCloud yet." }
         row["canvases"] = await Self.canvases(holding: slide)

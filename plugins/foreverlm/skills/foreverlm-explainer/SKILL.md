@@ -91,7 +91,9 @@ no script runs.
 ForeverLM draws nothing over a page. The page owns hiding and revealing; the app keeps the schedule.
 
 - Every figure worth remembering carries a unique `id` and `data-recall="<the question it answers>"`.
-- Something to see rather than recall (an animation, a stepper, a simulation) carries a unique `id` and `data-canvas="<a short caption>"`: it becomes a card the learner can lay out on the Canvas, where it plays in place, and recall never asks about it. A slide or a deck is not an explainer page: make slides with `save_slides`.
+- Something to see rather than recall (an animation, a simulation) carries a unique `id` and `data-canvas="<a short caption>"`: it becomes a card the learner can lay out on the Canvas, where it plays in place, and recall never asks about it.
+  On the Canvas it is a slide, and one slide shows one thing: no tabs, named parts, steps or Next and Back that swap in other content; each part is a figure of its own.
+  Slides of a deck are not an explainer page: make them with `save_slides`.
   Write the question as something to be said out loud — "Draw the three-link chain and say what the
   barcode is for" — not "What does Figure 1 show?".
 - The page reads `?recall=<id>,<id>` from its own URL and hides exactly those figures behind their

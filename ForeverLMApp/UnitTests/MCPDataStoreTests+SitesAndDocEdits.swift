@@ -1543,3 +1543,76 @@ struct SiteSourceEditTests {
         #expect(history.versions(of: "site-a").isEmpty)
     }
 }
+
+/// One slide shows one thing (product owner, 2026-12-29): every save of a slide
+/// answers with the rule, and names what looks like several slides in one.
+struct SlideCheckTests {
+    static let tabbed = """
+    <section id="s" data-canvas="Muscle"><nav role="tablist"><button role="tab" aria-selected="true">Analogy</button>\
+    <button role="tab">Measurements</button></nav><svg></svg></section>
+    """
+
+    @Test("Tabs, named parts, steps and Next and Back are found", arguments: [
+        (SlideCheckTests.tabbed, "tabs"),
+        (#"<button data-to="part-claim" aria-current="step">Claim</button><button data-to="part-test">Test</button>"#, "numbered steps"),
+        (#"<button aria-controls="n-1">Tumor samples</button><button aria-controls="n-2">Model</button>"#, "buttons that open different parts"),
+        (#"<button onclick="showStep(1)">1</button><button onclick="showStep(2)">2</button>"#, "buttons that open different parts"),
+        (#"button.setAttribute('role', 'tab')"#, "tabs"),
+        (#"<button>‹ Back</button><button id="n">Next ›</button>"#, "Next and Back"),
+    ])
+    func finds(_ text: String, _ sign: String) {
+        #expect(SlideCheck.signs(in: text).contains(sign))
+    }
+
+    @Test("Interaction that brings one picture to life passes", arguments: [
+        #"<input type="range" min="0" max="9"><button aria-pressed="false">Play</button>"#,
+        #"<button aria-pressed="true">With the drug</button><table role="table"></table>"#,
+        #"<button aria-haspopup="dialog" aria-controls="sources">Sources</button>"#,
+        #"<button data-to="aging-theory-1">Open the slide under this one</button>"#,
+        #"<g id="cell" onclick="grow()"></g><p>Next to the nucleus</p>"#,
+    ])
+    func passes(_ text: String) {
+        #expect(SlideCheck.signs(in: text).isEmpty)
+    }
+
+    @Test("Only what a save wrote is looked at, and only beside a slide")
+    func scope() {
+        let slide = (path: "a.html", text: Self.tabbed)
+        #expect(SlideCheck.findings(files: [slide], written: ["a.html"]) == [SlideCheck.Finding(path: "a.html", signs: ["tabs"])])
+        #expect(SlideCheck.findings(files: [slide], written: ["style.css"]) == nil)
+        #expect(SlideCheck.findings(files: [("page.html", "<nav role=\"tablist\"></nav>")], written: ["page.html"]) == nil)
+    }
+
+    @Test("A slide saved with tabs is kept, and the answer says so and gives the rule; reading it gives the rule too")
+    func savedSlide() async throws {
+        let (store, tmpPath) = try TestStores.mcp()
+        defer { try? FileManager.default.removeItem(atPath: tmpPath) }
+        func parsed(_ text: String) throws -> [String: Any] {
+            try #require(JSONSerialization.jsonObject(with: Data(text.utf8)) as? [String: Any])
+        }
+        let saved = try parsed(try await store.saveSite(
+            site: nil, title: "Deck", html: "<html><body>\(Self.tabbed)</body></html>", files: nil,
+            repository: nil, repositoryPath: nil, ref: nil, removeFiles: [], replaceAll: false,
+            homeNotebookID: nil, notebookIDs: [], readRepository: nil
+        ))
+        #expect(saved["slide_rule"] as? String == Prompts.oneSlideRule)
+        #expect((saved["slide_check"] as? [[String: Any]])?.first?["found"] as? String == "tabs")
+        #expect((saved["message"] as? String)?.contains("several slides in one") == true)
+        let site = try #require(saved["site_id"] as? String)
+        #expect(try parsed(try await store.readSiteFile(site: site, path: "index.html"))["slide_rule"] as? String == Prompts.oneSlideRule)
+        let edited = try parsed(try await store.editSiteFile(site: site, path: nil, edits: [
+            ["find": Self.tabbed, "replace": "<section id=\"s\" data-canvas=\"Muscle\"><svg></svg></section>"],
+        ]))
+        #expect(edited["slide_rule"] != nil)
+        #expect(edited["slide_check"] == nil)
+    }
+
+    @Test("Every tool that makes or changes a slide states the rule")
+    func toolTexts() throws {
+        let tools = Dictionary(MCPToolRegistry().tools.map { ($0.name, $0.description) }, uniquingKeysWith: { first, _ in first })
+        for name in ["save_site", "edit_site_file", "replace_site_text", "save_animation", "edit_card_story"] {
+            #expect(try #require(tools[name]).contains(Prompts.oneSlideRule), "\(name)")
+        }
+        #expect(Prompts.mcpServerInstructions.contains(Prompts.oneSlideRule))
+    }
+}
