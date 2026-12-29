@@ -1034,8 +1034,10 @@ final class KnowledgeMapCanvasHandle {
 /// and it goes back to where it was when the extension ends. One window can't do this: with "Displays
 /// have separate Spaces" on, macOS draws a window on one display only.
 ///
-/// Closing the second window, closing the Map pane, a display going away, or
-/// Stop Extending ends it. Quitting the app, an update and closing the Studio
+/// Closing the second window, closing the Map pane or Stop Extending ends it.
+/// While one of the two displays is away (unplugged, asleep, or not there yet
+/// as the app starts) the second window closes, and it comes back with the
+/// display: it is never left on another one. Quitting the app, an update and closing the Studio
 /// window do not: the same canvas comes back across the same displays, with
 /// the same view, when it next opens (`KnowledgeMapDisplays.Session`; product
 /// owner, 2026-12-29).
@@ -1053,6 +1055,9 @@ final class KnowledgeMapDisplayExtension {
     private var picks = Preferences.value(Prefs.KnowledgeMap.displayPairs) as? [String: String] ?? [:]
     /// The displays the Canvas is on while it is extended.
     private var activeIDs: Set<String>?
+    /// The first window's display and the second's.
+    @ObservationIgnored private var firstID: String?
+    @ObservationIgnored private var secondID: String?
 
     /// How many displays are connected; two are needed.
     var displayCount: Int { screens.count }
@@ -1106,8 +1111,15 @@ final class KnowledgeMapDisplayExtension {
     /// Waits for the Studio window to leave full screen before it is moved.
     @ObservationIgnored private var fullScreenExit: NSObjectProtocol?
     /// Whether a canvas opening now may bring back the extension it had: from
-    /// launch until one has, or has found a display missing.
+    /// launch until one has.
     @ObservationIgnored private var mayResume = true
+    /// The canvas that goes across its two displays again when both are here.
+    @ObservationIgnored private weak var awaitingDisplays: KnowledgeMapCanvasView.Coordinator?
+    /// Runs `displaysSettled` a second after the last change.
+    @ObservationIgnored private var settling: Task<Void, Never>?
+    /// Whether the displays themselves changed since they last settled, so a
+    /// window on the wrong one was put there by macOS.
+    @ObservationIgnored private var displaysChanged = false
     /// The view to give the first window again once the second is there.
     @ObservationIgnored private var resumedCamera: KnowledgeMapDisplays.Camera?
     /// The second window goes into full screen once its canvas is there, as
@@ -1185,6 +1197,9 @@ final class KnowledgeMapDisplayExtension {
         self.viewModel = viewModel
         self.windowState = windowState
         activeIDs = pair.ids
+        firstID = pair.first.id
+        secondID = pair.second.id
+        awaitingDisplays = nil
         hasSpread = session?.camera != nil
         primary = canvas
         camera = session?.camera
@@ -1229,6 +1244,11 @@ final class KnowledgeMapDisplayExtension {
                 })
             }
         }
+        for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification] {
+            observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.saveSessionSoon() }
+            })
+        }
         // The pane resizing inside its window (the rail, a pane beside it).
         if let webView = canvas.webView {
             webView.postsFrameChangedNotifications = true
@@ -1241,6 +1261,10 @@ final class KnowledgeMapDisplayExtension {
         link(canvas, facing: side, announce: camera == nil)
         if let camera { canvas.callRenderer("setCamera", jsonObject: cameraObject(camera)) }
         saveSession()
+        // Both windows are where they were put, also when macOS had its own
+        // idea of it (an app that has just started, displays still waking).
+        displaysChanged = true
+        settleSoon()
     }
 
     // MARK: Across launches
@@ -1278,7 +1302,7 @@ final class KnowledgeMapDisplayExtension {
     /// A canvas has opened in a Studio window: when it is the one that was
     /// across two displays as the app was quit, and both are connected, it
     /// goes across them again. With one missing it opens as any canvas does,
-    /// and what was kept waits for the next launch.
+    /// and goes across them once that display is there (`screensChanged`).
     private func resume(from canvas: KnowledgeMapCanvasView.Coordinator, attempt: Int = 0) {
         guard mayResume, !isActive,
               let data = Preferences.value(Prefs.KnowledgeMap.extendedCanvas),
@@ -1295,8 +1319,12 @@ final class KnowledgeMapDisplayExtension {
             }
             return
         }
+        guard session.pair(among: Self.connectedScreens(), window: screen.frame) != nil else {
+            awaitingDisplays = canvas
+            return
+        }
         mayResume = false
-        guard session.pair(among: Self.connectedScreens(), window: screen.frame) != nil else { return }
+        awaitingDisplays = nil
         start(from: canvas, viewModel: actions.vm, windowState: actions.windowState, resuming: session)
     }
 
@@ -1370,9 +1398,11 @@ final class KnowledgeMapDisplayExtension {
         case asked
         /// The Studio window closed: it comes back with its canvas.
         case windowClosed
-        /// The second window, the pane or a display went: over, unless that
-        /// is the app quitting, which takes them down as well.
+        /// The second window or the pane went: over, unless that is the app
+        /// quitting, which takes them down as well.
         case lost
+        /// One of the two displays went: it comes back with the display.
+        case displayGone
     }
 
     func stop(_ ending: Ending = .asked) {
@@ -1380,7 +1410,14 @@ final class KnowledgeMapDisplayExtension {
         guard isActive, !isStopping else { return }
         isStopping = true
         defer { isStopping = false }
-        saveSession()
+        if ending == .displayGone {
+            // What macOS made of the windows as the display went is not the
+            // learner's arrangement: the session stays as it was written.
+            saving?.cancel()
+            saving = nil
+        } else {
+            saveSession()
+        }
         forgetting?.cancel()
         forgetting = nil
         switch ending {
@@ -1394,6 +1431,9 @@ final class KnowledgeMapDisplayExtension {
                 guard !Task.isCancelled, let self, !self.isActive else { return }
                 self.forgetSession()
             }
+        case .displayGone:
+            mayResume = true
+            awaitingDisplays = primary
         }
         resumedCamera = nil
         resumesFullScreen = false
@@ -1407,6 +1447,8 @@ final class KnowledgeMapDisplayExtension {
         window = nil
         isActive = false
         activeIDs = nil
+        firstID = nil
+        secondID = nil
         closing?.close()
         putWindowBack()
     }
@@ -1519,8 +1561,9 @@ final class KnowledgeMapDisplayExtension {
     private func geometryChanged() {
         guard isActive else { return }
         if let first = primary?.webView?.window?.screen, let second = window?.screen, first == second {
-            // Both windows on one display: there is nothing to extend onto.
-            stop(.lost)
+            // Both windows on one display: the learner carried one over, or
+            // macOS did as a display went. Which it is shows in a moment.
+            if isMissingDisplay { stop(.displayGone) } else { settleSoon() }
             return
         }
         if let primary { link(primary, facing: side, announce: false) }
@@ -1528,14 +1571,62 @@ final class KnowledgeMapDisplayExtension {
         pushSecondaryCamera()
     }
 
+    /// Whether one of the two displays the Canvas is on is not connected.
+    private var isMissingDisplay: Bool {
+        guard let activeIDs else { return false }
+        return !activeIDs.isSubset(of: Self.connectedScreens().map(\.id))
+    }
+
     private func screensChanged() {
         screens = Self.connectedScreens()
-        guard isActive else { return }
-        if displayCount < 2 || window?.screen == nil {
+        if isActive, isMissingDisplay || displayCount < 2 {
+            stop(.displayGone)
+        }
+        guard isActive || awaitingDisplays != nil else { return }
+        displaysChanged = true
+        settleSoon()
+        if isActive { geometryChanged() }
+    }
+
+    /// Displays come and go in several steps as they wake or are plugged in:
+    /// the windows are placed once those are over.
+    private func settleSoon() {
+        settling?.cancel()
+        settling = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.displaysSettled()
+        }
+    }
+
+    private func displaysSettled() {
+        let changed = displaysChanged
+        displaysChanged = false
+        guard isActive else {
+            if let awaitingDisplays { resume(from: awaitingDisplays) }
+            return
+        }
+        if changed {
+            // macOS moves a window off a display that goes away, however
+            // briefly, and leaves it there when the display is back.
+            if let first = moved?.window, let firstID, put(first, on: firstID) { moved?.to = first.frame }
+            if let window, let secondID { put(window, on: secondID) }
+        }
+        if let first = primary?.webView?.window?.screen, first == window?.screen {
+            // Nothing to extend onto.
             stop(.lost)
         } else {
             geometryChanged()
         }
+    }
+
+    /// Fills the display with the window, unless it is on it already.
+    @discardableResult
+    private func put(_ window: NSWindow, on id: String) -> Bool {
+        guard let display = Self.screen(id), window.screen != display,
+              !window.styleMask.contains(.fullScreen) else { return false }
+        window.setFrame(display.visibleFrame, display: true)
+        return true
     }
 }
 
