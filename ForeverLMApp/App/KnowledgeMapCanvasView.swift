@@ -1017,8 +1017,11 @@ final class KnowledgeMapCanvasHandle {
 /// and it goes back to where it was when the extension ends. One window can't do this: with "Displays
 /// have separate Spaces" on, macOS draws a window on one display only.
 ///
-/// Closing either window, closing the Map pane, a display going away, or
-/// Stop Extending ends it. Nothing about it is remembered across launches.
+/// Closing the second window, closing the Map pane, a display going away, or
+/// Stop Extending ends it. Quitting the app, an update and closing the Studio
+/// window do not: the same canvas comes back across the same displays, with
+/// the same view, when it next opens (`KnowledgeMapDisplays.Session`; product
+/// owner, 2026-12-29).
 @MainActor
 @Observable
 final class KnowledgeMapDisplayExtension {
@@ -1085,6 +1088,15 @@ final class KnowledgeMapDisplayExtension {
     @ObservationIgnored private var moved: (window: NSWindow, from: NSRect, to: NSRect)?
     /// Waits for the Studio window to leave full screen before it is moved.
     @ObservationIgnored private var fullScreenExit: NSObjectProtocol?
+    /// Whether a canvas opening now may bring back the extension it had: from
+    /// launch until one has, or has found a display missing.
+    @ObservationIgnored private var mayResume = true
+    /// The view to give the first window again once the second is there.
+    @ObservationIgnored private var resumedCamera: KnowledgeMapDisplays.Camera?
+    /// Writes the session a moment after the camera settles.
+    @ObservationIgnored private var saving: Task<Void, Never>?
+    /// Forgets the session unless the app is quitting (`stop`).
+    @ObservationIgnored private var forgetting: Task<Void, Never>?
     /// The first link that knows both views spreads the canvas over them.
     @ObservationIgnored private var hasSpread = false
 
@@ -1096,6 +1108,16 @@ final class KnowledgeMapDisplayExtension {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.screensChanged() }
         }
+        NotificationCenter.default.addObserver(
+            forName: NSApplication.willTerminateNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.forgetting?.cancel()
+                self?.saveSession()
+            }
+        }
     }
 
     /// Whether `canvas` is the window the Map is extended from.
@@ -1106,12 +1128,21 @@ final class KnowledgeMapDisplayExtension {
     /// Opens the second Map window on the other display, continuing the plane
     /// from `canvas`'s window. Opens, Docs and notes from it go to
     /// `windowState`, the window extended from.
-    func start(from canvas: KnowledgeMapCanvasView.Coordinator, viewModel: StudioViewModel, windowState: StudioWindowState) {
+    ///
+    /// `session` brings back an extension the app was quit with, on its own
+    /// displays and at its own view.
+    func start(
+        from canvas: KnowledgeMapCanvasView.Coordinator,
+        viewModel: StudioViewModel,
+        windowState: StudioWindowState,
+        resuming session: KnowledgeMapDisplays.Session? = nil
+    ) {
         stop()
         guard let primaryWindow = canvas.webView?.window,
               let primaryScreen = primaryWindow.screen ?? NSScreen.main else { return }
         screens = Self.connectedScreens()
-        guard let pair = self.pair(from: primaryScreen.frame),
+        let found = session.map { $0.pair(among: screens, window: primaryScreen.frame) } ?? self.pair(from: primaryScreen.frame)
+        guard let pair = found,
               let first = Self.screen(pair.first.id), let other = Self.screen(pair.second.id) else {
             viewModel.showToast("Connect another display to extend the Canvas")
             return
@@ -1120,22 +1151,24 @@ final class KnowledgeMapDisplayExtension {
             // Full screen on its own display already is what is wanted;
             // elsewhere the window has to come out of it to be moved.
             if first != primaryScreen {
-                startAfterFullScreen(primaryWindow, from: canvas, viewModel: viewModel, windowState: windowState)
+                startAfterFullScreen(primaryWindow, from: canvas, viewModel: viewModel, windowState: windowState, resuming: session)
                 return
             }
         } else {
             let from = primaryWindow.frame
             primaryWindow.setFrame(first.visibleFrame, display: true)
-            moved = (primaryWindow, from, primaryWindow.frame)
+            // Quit while extended, the window opens as it filled the display.
+            moved = (primaryWindow, session?.windowFrame ?? from, primaryWindow.frame)
         }
         side = pair.side
         secondShift = pair.shift
         self.viewModel = viewModel
         self.windowState = windowState
         activeIDs = pair.ids
-        hasSpread = false
+        hasSpread = session?.camera != nil
         primary = canvas
-        camera = nil
+        camera = session?.camera
+        resumedCamera = camera
 
         let handle = KnowledgeMapCanvasHandle()
         let root = KnowledgeMapExtensionView(handle: handle, primaryWindow: primaryWindow)
@@ -1162,10 +1195,10 @@ final class KnowledgeMapDisplayExtension {
         let center = NotificationCenter.default
         observers = [
             center.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.stop() }
+                MainActor.assumeIsolated { self?.stop(.lost) }
             },
             center.addObserver(forName: NSWindow.willCloseNotification, object: primaryWindow, queue: .main) { [weak self] _ in
-                MainActor.assumeIsolated { self?.stop() }
+                MainActor.assumeIsolated { self?.stop(.windowClosed) }
             },
         ]
         for observed in [window, primaryWindow] {
@@ -1184,7 +1217,64 @@ final class KnowledgeMapDisplayExtension {
         }
         // The first window sends its camera now; the second takes it once
         // its page is ready.
-        link(canvas, facing: side, announce: true)
+        link(canvas, facing: side, announce: camera == nil)
+        if let camera { canvas.callRenderer("setCamera", jsonObject: cameraObject(camera)) }
+        saveSession()
+    }
+
+    // MARK: Across launches
+
+    /// The session as it is now, written for the next launch.
+    private func saveSession() {
+        saving?.cancel()
+        saving = nil
+        guard isActive, let primary, let activeIDs else { return }
+        let session = KnowledgeMapDisplays.Session(
+            canvasID: primary.model.mapID,
+            displays: activeIDs.sorted(),
+            camera: camera,
+            windowFrame: moved?.from
+        )
+        Preferences.set(try? JSONEncoder().encode(session), for: Prefs.KnowledgeMap.extendedCanvas)
+    }
+
+    /// Writes it once the view has been still for a second.
+    private func saveSessionSoon() {
+        saving?.cancel()
+        saving = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { return }
+            self?.saveSession()
+        }
+    }
+
+    private func forgetSession() {
+        Preferences.set(nil, for: Prefs.KnowledgeMap.extendedCanvas)
+    }
+
+    /// A canvas has opened in a Studio window: when it is the one that was
+    /// across two displays as the app was quit, and both are connected, it
+    /// goes across them again. With one missing it opens as any canvas does,
+    /// and what was kept waits for the next launch.
+    private func resume(from canvas: KnowledgeMapCanvasView.Coordinator, attempt: Int = 0) {
+        guard mayResume, !isActive,
+              let data = Preferences.value(Prefs.KnowledgeMap.extendedCanvas),
+              let session = try? JSONDecoder().decode(KnowledgeMapDisplays.Session.self, from: data),
+              session.canvasID == canvas.model.mapID,
+              let actions = canvas.actions else { return }
+        guard let screen = canvas.webView?.window?.screen else {
+            // The page can be ready before its window is on screen.
+            guard attempt < 20 else { return }
+            Task { [weak self, weak canvas] in
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let canvas else { return }
+                self?.resume(from: canvas, attempt: attempt + 1)
+            }
+            return
+        }
+        mayResume = false
+        guard session.pair(among: Self.connectedScreens(), window: screen.frame) != nil else { return }
+        start(from: canvas, viewModel: actions.vm, windowState: actions.windowState, resuming: session)
     }
 
     /// Leaves full screen, then starts again with a window that can be moved.
@@ -1192,7 +1282,8 @@ final class KnowledgeMapDisplayExtension {
         _ window: NSWindow,
         from canvas: KnowledgeMapCanvasView.Coordinator,
         viewModel: StudioViewModel,
-        windowState: StudioWindowState
+        windowState: StudioWindowState,
+        resuming session: KnowledgeMapDisplays.Session?
     ) {
         fullScreenExit = NotificationCenter.default.addObserver(
             forName: NSWindow.didExitFullScreenNotification, object: window, queue: .main
@@ -1201,7 +1292,7 @@ final class KnowledgeMapDisplayExtension {
                 guard let self else { return }
                 self.forgetFullScreenExit()
                 guard let canvas, let viewModel, let windowState else { return }
-                self.start(from: canvas, viewModel: viewModel, windowState: windowState)
+                self.start(from: canvas, viewModel: viewModel, windowState: windowState, resuming: session)
             }
         }
         window.toggleFullScreen(nil)
@@ -1251,11 +1342,37 @@ final class KnowledgeMapDisplayExtension {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 
-    func stop() {
+    enum Ending {
+        /// Stop Extending Canvas, or another pair picked: over.
+        case asked
+        /// The Studio window closed: it comes back with its canvas.
+        case windowClosed
+        /// The second window, the pane or a display went: over, unless that
+        /// is the app quitting, which takes them down as well.
+        case lost
+    }
+
+    func stop(_ ending: Ending = .asked) {
         forgetFullScreenExit()
         guard isActive, !isStopping else { return }
         isStopping = true
         defer { isStopping = false }
+        saveSession()
+        forgetting?.cancel()
+        forgetting = nil
+        switch ending {
+        case .asked:
+            forgetSession()
+        case .windowClosed:
+            mayResume = true
+        case .lost:
+            forgetting = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(2))
+                guard !Task.isCancelled, let self, !self.isActive else { return }
+                self.forgetSession()
+            }
+        }
+        resumedCamera = nil
         for observer in observers { NotificationCenter.default.removeObserver(observer) }
         observers = []
         primary?.callRenderer("setLink", jsonObject: nil)
@@ -1273,12 +1390,21 @@ final class KnowledgeMapDisplayExtension {
     // MARK: From the canvases
 
     func canvasReady(_ canvas: KnowledgeMapCanvasView.Coordinator) {
-        guard isActive else { return }
+        guard isActive else {
+            if canvas.role == .pane { resume(from: canvas) }
+            return
+        }
         if canvas.role == .extensionWindow {
             secondary = canvas
             // Both frames are known now, so both pages get the gap between them.
             if let primary { link(primary, facing: side, announce: false) }
             link(canvas, facing: side.opposite, announce: false)
+            // The window may have settled its size since it was given its view.
+            if let resumedCamera {
+                camera = resumedCamera
+                self.resumedCamera = nil
+                primary?.callRenderer("setCamera", jsonObject: cameraObject(resumedCamera))
+            }
             pushSecondaryCamera()
         } else if canvas === primary {
             // The pane's page loaded again (its web content restarted).
@@ -1288,12 +1414,13 @@ final class KnowledgeMapDisplayExtension {
 
     func canvasWentAway(_ canvas: KnowledgeMapCanvasView.Coordinator) {
         guard isActive, canvas === primary || canvas === secondary else { return }
-        stop()
+        stop(.lost)
     }
 
     /// A pan or zoom in one window: it leads, and the other follows.
     func cameraMoved(by canvas: KnowledgeMapCanvasView.Coordinator, to moved: KnowledgeMapDisplays.Camera) {
         guard isActive else { return }
+        saveSessionSoon()
         if canvas === primary {
             camera = moved
             pushSecondaryCamera()
@@ -1333,6 +1460,8 @@ final class KnowledgeMapDisplayExtension {
             "gap": 0,
             "announce": announce,
             "follows": canvas.role == .extensionWindow,
+            // A view brought back is not replaced by the first fit.
+            "keepsView": canvas.role == .pane && camera != nil,
         ]
         if let frames = frames() {
             let isSecond = canvas.role == .extensionWindow
@@ -1363,7 +1492,7 @@ final class KnowledgeMapDisplayExtension {
         guard isActive else { return }
         if let first = primary?.webView?.window?.screen, let second = window?.screen, first == second {
             // Both windows on one display: there is nothing to extend onto.
-            stop()
+            stop(.lost)
             return
         }
         if let primary { link(primary, facing: side, announce: false) }
@@ -1375,7 +1504,7 @@ final class KnowledgeMapDisplayExtension {
         screens = Self.connectedScreens()
         guard isActive else { return }
         if displayCount < 2 || window?.screen == nil {
-            stop()
+            stop(.lost)
         } else {
             geometryChanged()
         }

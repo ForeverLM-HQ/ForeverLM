@@ -14,6 +14,9 @@ extension Prefs {
         /// Which two displays the canvas runs across, for each set of displays
         /// connected: ids of this Mac's displays (`KnowledgeMapDisplays.key`).
         static let displayPairs = DeviceKey<[String: Any]?>("knowledgeMap.displayPairs.v1", coding: .dictionary, reason: "the displays connected to this Mac")
+        /// The canvas that was across two displays when the app quit
+        /// (`KnowledgeMapDisplays.Session`, as JSON). Nil when none was.
+        static let extendedCanvas = DeviceKey<Data?>("knowledgeMap.extendedCanvas.v1", reason: "the canvas across this Mac's displays, brought back at the next launch")
 
         static let all: [AnyPreferenceKey] = [
             showsMinimap.erased,
@@ -22,6 +25,7 @@ extension Prefs {
             writtenFacesEnabled.erased,
             memoryLayer.erased,
             displayPairs.erased,
+            extendedCanvas.erased,
         ]
     }
 }
