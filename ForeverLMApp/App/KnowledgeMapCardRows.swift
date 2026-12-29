@@ -246,6 +246,7 @@ enum KnowledgeMapCardGlyph {
         case "canvas": return KnowledgeMap.symbolName
         case "picture", "clip": return "photo"
         case "figure": return "chart.bar.xaxis"
+        case "slide": return Slide.symbolName
         case "page": return "doc.plaintext"
         default: return "doc"
         }
@@ -258,7 +259,7 @@ enum KnowledgeMapCardGlyph {
         "book": "#BA7517", "meeting": "#888780", "course": "#639922", "xPost": "#5F5E5A",
         "idea": "#EF9F27", "clip": "#D4537E", "page": "#5B6B7F",
         "doc": "#5F5E5A", "site": "#0F6E56", "animation": "#7F77DD", "audio": "#993556", "reading": "#BA7517",
-        "picture": "#8E6BBF", "chat": "#5AC8FA", "canvas": "#7F77DD", "figure": "#0F6E56",
+        "picture": "#8E6BBF", "chat": "#5AC8FA", "canvas": "#7F77DD", "figure": "#0F6E56", "slide": "#0F6E56",
     ]
     private static let neutral = "#888780"
 

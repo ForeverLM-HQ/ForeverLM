@@ -22,7 +22,7 @@ extension MCPToolRegistry {
             [
                 "type": "array",
                 "items": ["type": "string"],
-                "description": "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id>, idea:<idea_id>, canvas:<canvas_id>, chat:<session_id>, picture:<image_id>, clip:<id>, page:<source_id>:<n> or figure:<site_id>/<page>#<element_id>. A bare source, Doc or Idea id is accepted too.",
+                "description": "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id>, idea:<idea_id>, canvas:<canvas_id>, chat:<session_id>, picture:<image_id>, clip:<id>, page:<source_id>:<n>, slide:<slide_id> or figure:<site_id>/<page>#<element_id>. A bare source, Doc or Idea id is accepted too.",
                 "minItems": minimum,
                 "maxItems": maximum,
             ]
@@ -326,7 +326,7 @@ extension MCPDataStore {
     @MainActor
     static func resolved(_ ref: KnowledgeMap.ItemRef, in map: KnowledgeMapModel) -> KnowledgeMap.ItemRef {
         if map.nodesByRef[ref.description] != nil { return ref }
-        for kind in [KnowledgeMap.ItemKind.doc, .idea] {
+        for kind in [KnowledgeMap.ItemKind.doc, .idea, .slide] {
             let other = KnowledgeMap.ItemRef(kind: kind, id: ref.id)
             if map.nodesByRef[other.description] != nil { return other }
         }
@@ -351,6 +351,7 @@ extension MCPDataStore {
                     card["page"] = parts.page
                     card["figure_id"] = parts.figureID
                 }
+            case .slide: card["slide_id"] = item.id
             case .source, .doc, .idea, .clip, .page: break
             }
         }

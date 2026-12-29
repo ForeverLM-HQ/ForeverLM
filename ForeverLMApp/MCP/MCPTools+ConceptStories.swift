@@ -124,6 +124,9 @@ extension MCPDataStore {
 
     func storyCard(_ handle: String) async throws -> ArtifactRecord {
         let artifact = try await librarySite(handle)
+        guard artifact.kind != .slide else {
+            throw MCPError.invalidInput("‘\(artifact.title)’ is a slide of its own, not a story made of cards. Read it with get_slide and change it with edit_slide.")
+        }
         guard artifact.isAnimation else {
             let slide = KnowledgeMap.ItemRef(handle.trimmingCharacters(in: .whitespacesAndNewlines))?.figureParts
             let file = slide.map { "path \"\($0.page)\", where this slide is the element with id \"\($0.figureID)\"" } ?? "the path of the page"

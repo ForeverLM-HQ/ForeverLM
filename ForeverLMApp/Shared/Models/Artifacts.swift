@@ -49,6 +49,14 @@ enum ArtifactKind: String, CaseIterable, Sendable {
     /// without the kind is still one (`ArtifactRecord.isMnemonicReading`).
     case mnemonicReading = "mnemonic_reading"
 
+    /// One slide (Slide.swift): a 16:9 picture that stays HTML, so it can be
+    /// clicked, with the files it is drawn from. Its own item, never a Site: a
+    /// listing leaves it out (`ArtifactListing.listed`), and it is found on the
+    /// canvases that hold it and in their Slides search. Its files are kept and
+    /// served as a site's are, so a build that does not know the kind lists the
+    /// record by its link, under Sites, and loses nothing.
+    case slide
+
     /// The row's and the caption's word for one of these.
     var label: String {
         switch self {
@@ -56,6 +64,7 @@ enum ArtifactKind: String, CaseIterable, Sendable {
         case .audioOverview: return AudioOverviewScript.kindLabel
         case .flashcards: return "Cards to check"
         case .mnemonicReading: return MnemonicReading.kindLabel
+        case .slide: return Slide.kindName
         }
     }
 
@@ -66,6 +75,7 @@ enum ArtifactKind: String, CaseIterable, Sendable {
         case .audioOverview: return "waveform"
         case .flashcards: return MemoryReviewSession.sidebarIcon
         case .mnemonicReading: return Self.mnemonicReadingSymbolName
+        case .slide: return Slide.symbolName
         }
     }
 

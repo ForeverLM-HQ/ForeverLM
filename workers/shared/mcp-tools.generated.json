@@ -455,7 +455,7 @@
           "items" : {
             "properties" : {
               "item_ids" : {
-                "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+                "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images), slide:<slide_id> (a slide, from save_slides or list_slides) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
                 "items" : {
                   "type" : "string"
                 },
@@ -482,7 +482,7 @@
           "items" : {
             "properties" : {
               "item_ids" : {
-                "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+                "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images), slide:<slide_id> (a slide, from save_slides or list_slides) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
                 "items" : {
                   "type" : "string"
                 },
@@ -655,7 +655,7 @@
           "type" : "string"
         },
         "item_ids" : {
-          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id>, idea:<idea_id>, canvas:<canvas_id>, chat:<session_id>, picture:<image_id>, clip:<id>, page:<source_id>:<n> or figure:<site_id>/<page>#<element_id>. A bare source, Doc or Idea id is accepted too.",
+          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id>, idea:<idea_id>, canvas:<canvas_id>, chat:<session_id>, picture:<image_id>, clip:<id>, page:<source_id>:<n>, slide:<slide_id> or figure:<site_id>/<page>#<element_id>. A bare source, Doc or Idea id is accepted too.",
           "items" : {
             "type" : "string"
           },
@@ -1331,7 +1331,7 @@
           "type" : "number"
         },
         "item_ids" : {
-          "description" : "create: the cards to draw it around or set down inside it. Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+          "description" : "create: the cards to draw it around or set down inside it. Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images), slide:<slide_id> (a slide, from save_slides or list_slides) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
           "items" : {
             "type" : "string"
           },
@@ -2804,6 +2804,23 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Delete a slide from the library for good, on the learner's word: it goes from every canvas that holds it. To only take it off a canvas, use take_off_canvas.",
+    "inputSchema" : {
+      "properties" : {
+        "slide" : {
+          "description" : "The slide: its slide_id, or its card on a canvas (slide:<slide_id>).",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "slide"
+      ],
+      "type" : "object"
+    },
+    "name" : "delete_slide",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Permanently delete a source from the knowledge base by ID. For the Studio row's normal Remove behavior, use remove_source instead.",
     "inputSchema" : {
       "properties" : {
@@ -3316,7 +3333,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Change one part of a site's or concept card's file in place — the edit to make when the learner says \"change this piece\" of an explainer they have open. Pass site (a site_id or animation_id) and edits, each naming its place one of two ways: element_id, the id of an element in the file, whose whole source (start tag to end tag) is replaced by replace; or find, a piece of the file's own text exactly as read_site_file returns it (markup, CSS or script, character for character), replaced by replace. Each place must be found exactly once; the edits apply in order and all of them or none, in one save; every other character of the file and every other file is kept. Much smaller and faster than passing the page again to save_animation or save_site, and unlike replace_site_text it changes markup, styles and scripts. get_app_context names the card the learner has open, the part their pointer rests on, and that part's source from the file, ready to edit by its id. Where the learner has the card open it redraws in place, keeping their tab and position, with the changed part briefly marked. The files as they stood are kept as a version on this Mac: restore_site_version undoes the change. For an animation, pass change_note with what the learner asked for, in their words: it is kept as feedback the next explainers start from. A quiz's question or answer on a recall part is changed with save_animation's picture_parts, not here. A slide keeps to the slide rules in save_site's description.",
+    "description" : "Change one part of a site's or concept card's file in place — the edit to make when the learner says \"change this piece\" of an explainer they have open. Pass site (a site_id or animation_id) and edits, each naming its place one of two ways: element_id, the id of an element in the file, whose whole source (start tag to end tag) is replaced by replace; or find, a piece of the file's own text exactly as read_site_file returns it (markup, CSS or script, character for character), replaced by replace. Each place must be found exactly once; the edits apply in order and all of them or none, in one save; every other character of the file and every other file is kept. Much smaller and faster than passing the page again to save_animation or save_site, and unlike replace_site_text it changes markup, styles and scripts. get_app_context names the card the learner has open, the part their pointer rests on, and that part's source from the file, ready to edit by its id. Where the learner has the card open it redraws in place, keeping their tab and position, with the changed part briefly marked. The files as they stood are kept as a version on this Mac: restore_site_version undoes the change. For an animation, pass change_note with what the learner asked for, in their words: it is kept as feedback the next explainers start from. A quiz's question or answer on a recall part is changed with save_animation's picture_parts, not here. A slide is changed with edit_slide.",
     "inputSchema" : {
       "properties" : {
         "change_note" : {
@@ -3365,6 +3382,54 @@
       "type" : "object"
     },
     "name" : "edit_site_file",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Change part of a slide in place. Each edit names its place by element_id, the id of an element whose whole source is replaced, or by find, a piece of the file's own text exactly as get_slide returns it; each must be found exactly once, and all edits are made or none. Everything else on the slide is kept, and it redraws where it is shown. The files as they stood are kept as a version on this Mac: restore_site_version with the slide_id undoes the change. For its title or sources, use save_slides.",
+    "inputSchema" : {
+      "properties" : {
+        "edits" : {
+          "description" : "The changes, applied in order. Each has replace and exactly one of element_id or find.",
+          "items" : {
+            "properties" : {
+              "element_id" : {
+                "description" : "The id of the element to replace whole.",
+                "type" : "string"
+              },
+              "find" : {
+                "description" : "A piece of the file's own text, occurring once.",
+                "type" : "string"
+              },
+              "replace" : {
+                "description" : "What takes its place. An empty string removes it.",
+                "type" : "string"
+              }
+            },
+            "required" : [
+              "replace"
+            ],
+            "type" : "object"
+          },
+          "maxItems" : 20,
+          "minItems" : 1,
+          "type" : "array"
+        },
+        "path" : {
+          "description" : "Optional: the file to change. Defaults to the slide's page.",
+          "type" : "string"
+        },
+        "slide" : {
+          "description" : "The slide: its slide_id, or its card on a canvas (slide:<slide_id>).",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "slide",
+        "edits"
+      ],
+      "type" : "object"
+    },
+    "name" : "edit_slide",
     "readOnlyHint" : false
   },
   {
@@ -3904,7 +3969,7 @@
     "inputSchema" : {
       "properties" : {
         "item_ids" : {
-          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images), slide:<slide_id> (a slide, from save_slides or list_slides) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
           "items" : {
             "type" : "string"
           },
@@ -5096,7 +5161,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "Read the learner's Canvas: a zoomable plane for what they think, holding the Ideas (questions, claims, hunches) and other cards they placed, the regions they drew around them and the arrows between them; a source not placed is not on the plane unless it is an Idea's evidence. Returns the regions they drew (by name, with region_id and rect, and collapsed when folded up, its cards then placed but not drawn) with the cards placed in each, the cards placed outside any region, each placed Idea's evidence (the sources and Docs linked to it), the arrows they drew between cards with their labels and edge_id, what is in view right now (the zoom level, the regions and up to 60 cards on screen), the cards they selected or circled, the lens showing if any, and how many cards are not placed yet, by notebook. Every card has an item_id (source:<source_id>, doc:<doc_id> for a Doc or anything else a notebook made, idea:<idea_id>, page:<source_id>:<n> for one page of a PDF source laid out on the Canvas, drawn from the PDF, canvas:<canvas_id> for a shortcut to another canvas, chat:<session_id> for a chat, picture:<image_id> for an image of the Images library, or figure:<site_id>/<page>#<element_id> for a figure a site marks with an id and data-recall, which also gives its site_id, page and figure_id) to pass to apply_map_lens, focus_map and the tools that edit the Canvas on the learner's word (place_on_canvas and the rest); a source's id works with every source tool and a Doc's with read_doc. A placed card also gives its rect (x, y and the width and height it is drawn at) and what the learner gave it (w, h, folded, color); a source drawn as a page of its PDF says which (page) and how many the PDF has (pages), and a card says the learner's words about why it is on this canvas (annotation), an Idea drawn as plain words (plain), an Idea whose title is a question (question) and a question marked answered (answered); a slide says the image or the words that lie over it (cover or cover_text); a region with under holds the smaller slides under that slide and has no name; a region says when it is locked and when its layout is a tree (a mind map); an arrow says its route (curve, straight or elbow), dashed, heads (end, both or none), color, its stance (supports or contradicts) and whether it is a tree branch, and an arrow's end may be a region (region:<region_id>); what is left out is the default. Call it when the learner talks about the canvas, the area they are looking at, a region, or what they circled, before answering about it. The learner may have several canvases in their Space; this reads the one open on the Mac, named in canvas (list_canvases lists them, open_canvas opens another).",
+    "description" : "Read the learner's Canvas: a zoomable plane for what they think, holding the Ideas (questions, claims, hunches) and other cards they placed, the regions they drew around them and the arrows between them; a source not placed is not on the plane unless it is an Idea's evidence. Returns the regions they drew (by name, with region_id and rect, and collapsed when folded up, its cards then placed but not drawn) with the cards placed in each, the cards placed outside any region, each placed Idea's evidence (the sources and Docs linked to it), the arrows they drew between cards with their labels and edge_id, what is in view right now (the zoom level, the regions and up to 60 cards on screen), the cards they selected or circled, the lens showing if any, and how many cards are not placed yet, by notebook. Every card has an item_id (source:<source_id>, doc:<doc_id> for a Doc or anything else a notebook made, idea:<idea_id>, page:<source_id>:<n> for one page of a PDF source laid out on the Canvas, drawn from the PDF, canvas:<canvas_id> for a shortcut to another canvas, chat:<session_id> for a chat, picture:<image_id> for an image of the Images library, slide:<slide_id> for a slide, or figure:<site_id>/<page>#<element_id> for a figure a site marks with an id and data-recall, which also gives its site_id, page and figure_id) to pass to apply_map_lens, focus_map and the tools that edit the Canvas on the learner's word (place_on_canvas and the rest); a source's id works with every source tool and a Doc's with read_doc. A placed card also gives its rect (x, y and the width and height it is drawn at) and what the learner gave it (w, h, folded, color); a source drawn as a page of its PDF says which (page) and how many the PDF has (pages), and a card says the learner's words about why it is on this canvas (annotation), an Idea drawn as plain words (plain), an Idea whose title is a question (question) and a question marked answered (answered); a slide says the image or the words that lie over it (cover or cover_text); a region with under holds the smaller slides under that slide and has no name; a region says when it is locked and when its layout is a tree (a mind map); an arrow says its route (curve, straight or elbow), dashed, heads (end, both or none), color, its stance (supports or contradicts) and whether it is a tree branch, and an arrow's end may be a region (region:<region_id>); what is left out is the default. Call it when the learner talks about the canvas, the area they are looking at, a region, or what they circled, before answering about it. The learner may have several canvases in their Space; this reads the one open on the Mac, named in canvas (list_canvases lists them, open_canvas opens another).",
     "inputSchema" : {
       "properties" : {
         "include_unplaced" : {
@@ -5510,6 +5575,27 @@
       "type" : "object"
     },
     "name" : "get_scheduled_task",
+    "readOnlyHint" : true
+  },
+  {
+    "description" : "Read one slide: its title, sources, page (html), the paths of its other files, and the canvases that hold it. Pass path to read one of the other files. Read a slide already in the deck before making another, so they look and work the same.",
+    "inputSchema" : {
+      "properties" : {
+        "path" : {
+          "description" : "Optional: one of its files, such as deck.css.",
+          "type" : "string"
+        },
+        "slide" : {
+          "description" : "The slide: its slide_id, or its card on a canvas (slide:<slide_id>).",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "slide"
+      ],
+      "type" : "object"
+    },
+    "name" : "get_slide",
     "readOnlyHint" : true
   },
   {
@@ -7207,6 +7293,35 @@
     "readOnlyHint" : true
   },
   {
+    "description" : "List the slides in the library, the one changed last first: slide_id, item_id (its card on a canvas), title and source ids. Slides are not listed by list_docs or under Sites. The cards of a card story are parts of their story: get_card_story lists those.",
+    "inputSchema" : {
+      "properties" : {
+        "limit" : {
+          "description" : "At most this many (default 100, at most 500).",
+          "type" : "integer"
+        },
+        "offset" : {
+          "description" : "Skip this many, for the next part of a long list.",
+          "type" : "integer"
+        },
+        "query" : {
+          "description" : "Only slides whose title holds every one of these words.",
+          "type" : "string"
+        },
+        "source_id" : {
+          "description" : "Only slides drawn from this source.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "list_slides",
+    "readOnlyHint" : true
+  },
+  {
     "description" : "List durable actions available for a source, matching the source row context menu where possible. UI-only actions such as opening Finder, Safari, or file pickers are reported as unavailable to MCP.",
     "inputSchema" : {
       "properties" : {
@@ -7681,6 +7796,34 @@
     "readOnlyHint" : false
   },
   {
+    "description" : "Turn the slides the open canvas shows out of sites into slides of their own, each exactly where it is, with the slides under it, its cover, size and arrows, and its review schedule. By default nothing is changed: the answer says how many there are, how large they get, which link to other pages of their site, and which cannot be moved. With apply true, on the learner's word, at most limit of them are moved: the canvas is kept as a version first, and the move is one step of undo_canvas. The sites are not changed. Call it again while remaining is above 0.",
+    "inputSchema" : {
+      "properties" : {
+        "apply" : {
+          "description" : "Move them. Default false: only report.",
+          "type" : "boolean"
+        },
+        "item_ids" : {
+          "description" : "Only these cards (figure:…). Left out, every slide of a site on the canvas.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        },
+        "limit" : {
+          "description" : "How many to move in this call (default 40, at most 100).",
+          "type" : "integer"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "move_site_slides",
+    "readOnlyHint" : false
+  },
+  {
     "description" : "Change a source's type (e.g. reclassify an article as a paper).",
     "inputSchema" : {
       "properties" : {
@@ -7860,7 +8003,7 @@
           "type" : "number"
         },
         "item_ids" : {
-          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images), slide:<slide_id> (a slide, from save_slides or list_slides) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
           "items" : {
             "type" : "string"
           },
@@ -10011,7 +10154,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Save a website — HTML, CSS, JavaScript and images you wrote — in the learner's ForeverLM library, or change one saved before. This is how a chat makes an actual site rather than a Doc. The site is kept in the library and syncs through the learner's own iCloud; it opens in the app's Sites section as itself, and chat can read its text. Nothing is put on the web: ForeverLM keeps sites in the library and never hosts one. A page the learner published elsewhere can be linked with link_page. Pass html for a one-page site, or files for several (index.html at the root is required; paths are relative, e.g. css/site.css, and are referenced from the HTML with relative links); or pass repository (owner/repo, read through the learner's GitHub plugin, text files only) with repository_path and ref to save a folder of a repo — the commit is recorded. Or pass folder, a folder on the Mac that answers (get_mcp_status names it; in Desktop, Documents, Downloads or the library), to save everything in it as the whole site in one call — the way a walkthrough or explainer built in Claude or Codex comes in, however many files it has. Saving the same folder again with site replaces every file, so a re-export never leaves a stale one. A folder with no index.html at its root but pages below it gets a start page listing them. Links between its files must be relative to the folder (../shared.css, not /assets/shared.css or a path above the folder). For recall, give each figure an id and a data-recall attribute holding the question it answers (data-recall=\"Draw the 2,048 positions for a small cell\"). ForeverLM schedules every marked figure and lists the due ones under Figures to recall in Memory's Review, which opens the page with them named in its address (?recall=<id>,<id>). ForeverLM covers those figures itself, asks each one's question and uncovers it on a tap, so the page needs no recall mode of its own; a page that has one keeps it when it is marked data-recall-mode=\"page\" on its body or hides the named figures itself, and reports each grade with window.postMessage({foreverlmRecall: {figure: '<id>', grade: 'got' | 'partly' | 'missed'}}, '*'). A card can also show one figure alone, given foreverlm-site://<id>/?figure=<element-id> in front_images or back_images. Every page runs in a sandbox: its own files and https resources load, scripts run, forms and links work, but localStorage, cookies and same-origin storage throw, so write pages that work without them (wrap storage in try/catch). To show a source from the learner's library, write a link to foreverlm://source/<source-id> (the id from list_sources or search_sources) with the source's title as its text, standing alone as the only content of its p, li, td or div. ForeverLM draws it as the library's banner card — the source's own thumbnail, its title, and author · venue · year: the Mac renders each source's thumbnail and stores it with the site under foreverlm/, together with the card script the pages load, so the cards are part of the site; in the app a card opens Reader beside the site. A source the library holds can equally be linked by its own web address — its DOI, arXiv, publisher, YouTube or podcast page — as an ordinary https link: ForeverLM matches every address the pages link against the library (by URL, DOI or arXiv id) and draws the same card for a match; an address the library does not hold is simply the page it names. Prefer that form for a paper or page with a web address, and foreverlm://source/<id> for a source with no web address (a local PDF, a book chapter, notes). The result's linked_addresses lists the addresses that matched. Never draw your own source cards, thumbnails or Open in Reader buttons, leave the foreverlm/ files alone (they are regenerated on every save), and check unresolved_sources in the result for ids no source answers to. To change a saved site, pass site (its site_id) and only the files that change: every other file is kept as it is, so never read back or re-send files you are not changing. read_site_file without a path lists the site's files; with a path it returns one file's current text. Pass remove_files to drop files, or replace_all true to make the passed files the whole site. A new site needs index.html; an update keeps the stored one unless a new one is passed. A site kept in the library can be up to 45 MB in all, so it syncs with the record. For a slide or a deck: A slide is one 16:9 element with a unique id and data-canvas=\"<its title>\", on a page of a site; the Canvas shows that element and nothing else. Before making or changing one, read a slide already in the deck and the shared style and script files it loads, and reuse them, so every slide looks and works the same. Give it a plain title that says what it shows, never a catchy one, and one sentence or one short paragraph to take in at a time; more detail is another slide put under it, with canvas_region (action create) and under. When a slide has more than one part, show that on the slide: every part named in a row of tabs, always visible, in the same place on every slide, with the open one marked. Never hide a part behind a lone link such as Show example. Sources sit behind one small icon in the bottom right corner, a button with no word on it (its accessible name is Sources), which opens a small window in that corner and closes again on a click outside it or Escape; list each source there as its library link, not along the foot of the slide. Keep the corners and edges clear of all other small text: no back link or section name such as < Trade-offs, since the Canvas already shows where the slide sits, and no tag such as Schematic. A limit the learner needs in order to read the picture goes in the slide's sentence; credits and methods go in the Sources window. Nothing opens or appears on hover. Never add a title, subtitle, dot or caption under a slide on the Canvas, or a title or a colored region around the slides under it. Returns the site_id and the site's library address.",
+    "description" : "Save a website — HTML, CSS, JavaScript and images you wrote — in the learner's ForeverLM library, or change one saved before. This is how a chat makes an actual site rather than a Doc. The site is kept in the library and syncs through the learner's own iCloud; it opens in the app's Sites section as itself, and chat can read its text. Nothing is put on the web: ForeverLM keeps sites in the library and never hosts one. A page the learner published elsewhere can be linked with link_page. Pass html for a one-page site, or files for several (index.html at the root is required; paths are relative, e.g. css/site.css, and are referenced from the HTML with relative links); or pass repository (owner/repo, read through the learner's GitHub plugin, text files only) with repository_path and ref to save a folder of a repo — the commit is recorded. Or pass folder, a folder on the Mac that answers (get_mcp_status names it; in Desktop, Documents, Downloads or the library), to save everything in it as the whole site in one call — the way a walkthrough or explainer built in Claude or Codex comes in, however many files it has. Saving the same folder again with site replaces every file, so a re-export never leaves a stale one. A folder with no index.html at its root but pages below it gets a start page listing them. Links between its files must be relative to the folder (../shared.css, not /assets/shared.css or a path above the folder). For recall, give each figure an id and a data-recall attribute holding the question it answers (data-recall=\"Draw the 2,048 positions for a small cell\"). ForeverLM schedules every marked figure and lists the due ones under Figures to recall in Memory's Review, which opens the page with them named in its address (?recall=<id>,<id>). ForeverLM covers those figures itself, asks each one's question and uncovers it on a tap, so the page needs no recall mode of its own; a page that has one keeps it when it is marked data-recall-mode=\"page\" on its body or hides the named figures itself, and reports each grade with window.postMessage({foreverlmRecall: {figure: '<id>', grade: 'got' | 'partly' | 'missed'}}, '*'). A card can also show one figure alone, given foreverlm-site://<id>/?figure=<element-id> in front_images or back_images. Every page runs in a sandbox: its own files and https resources load, scripts run, forms and links work, but localStorage, cookies and same-origin storage throw, so write pages that work without them (wrap storage in try/catch). To show a source from the learner's library, write a link to foreverlm://source/<source-id> (the id from list_sources or search_sources) with the source's title as its text, standing alone as the only content of its p, li, td or div. ForeverLM draws it as the library's banner card — the source's own thumbnail, its title, and author · venue · year: the Mac renders each source's thumbnail and stores it with the site under foreverlm/, together with the card script the pages load, so the cards are part of the site; in the app a card opens Reader beside the site. A source the library holds can equally be linked by its own web address — its DOI, arXiv, publisher, YouTube or podcast page — as an ordinary https link: ForeverLM matches every address the pages link against the library (by URL, DOI or arXiv id) and draws the same card for a match; an address the library does not hold is simply the page it names. Prefer that form for a paper or page with a web address, and foreverlm://source/<id> for a source with no web address (a local PDF, a book chapter, notes). The result's linked_addresses lists the addresses that matched. Never draw your own source cards, thumbnails or Open in Reader buttons, leave the foreverlm/ files alone (they are regenerated on every save), and check unresolved_sources in the result for ids no source answers to. To change a saved site, pass site (its site_id) and only the files that change: every other file is kept as it is, so never read back or re-send files you are not changing. read_site_file without a path lists the site's files; with a path it returns one file's current text. Pass remove_files to drop files, or replace_all true to make the passed files the whole site. A new site needs index.html; an update keeps the stored one unless a new one is passed. A site kept in the library can be up to 45 MB in all, so it syncs with the record. A slide or a deck is not a site: make it with save_slides. Returns the site_id and the site's library address.",
     "inputSchema" : {
       "properties" : {
         "files" : {
@@ -10092,6 +10235,116 @@
       "type" : "object"
     },
     "name" : "save_site",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown on a canvas. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. A slide is an item of its own, made with save_slides and never as a site or a page of one: a single 16:9 element with an id and data-canvas=\"<its title>\"; the Canvas shows that element and nothing else. Before making or changing one, read a slide already in the deck (get_slide) and the shared style and script files it loads, and reuse them, so every slide looks and works the same. Give it a plain title that says what it shows, never a catchy one, and one sentence or one short paragraph to take in at a time; more detail is another slide put under it, with under in save_slides, or canvas_region (action create) and under for one already saved. When a slide has more than one part, show that on the slide: every part named in a row of tabs, always visible, in the same place on every slide, with the open one marked. Never hide a part behind a lone link such as Show example. Sources sit behind one small icon in the bottom right corner, a button with no word on it (its accessible name is Sources), which opens a small window in that corner and closes again on a click outside it or Escape; list each source there as its library link, not along the foot of the slide. Keep the corners and edges clear of all other small text: no back link or section name such as < Trade-offs, since the Canvas already shows where the slide sits, and no tag such as Schematic. A limit the learner needs in order to read the picture goes in the slide's sentence; credits and methods go in the Sources window. Nothing opens or appears on hover. Never add a title, subtitle, dot or caption under a slide on the Canvas, or a title or a colored region around the slides under it. Pass on_canvas true to put the new slides on the open canvas, together where there is room, and under to put one below another slide: the slide_id or item_id of a slide on the open canvas, or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave both out when the learner did not ask for the slides on a canvas. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
+    "inputSchema" : {
+      "properties" : {
+        "on_canvas" : {
+          "description" : "Put the new slides on the open canvas. Default false; a slide with under is put there anyway.",
+          "type" : "boolean"
+        },
+        "shared_files" : {
+          "description" : "Files every slide of the call loads.",
+          "items" : {
+            "properties" : {
+              "content" : {
+                "description" : "The file's text. Pass exactly one of content and content_base64.",
+                "type" : "string"
+              },
+              "content_base64" : {
+                "description" : "The file's bytes as base64, for a picture or font (at most 2 MB).",
+                "type" : "string"
+              },
+              "path" : {
+                "description" : "The file's path beside the slide's page, such as deck.css or images/map.jpg.",
+                "type" : "string"
+              }
+            },
+            "required" : [
+              "path"
+            ],
+            "type" : "object"
+          },
+          "type" : "array"
+        },
+        "slides" : {
+          "description" : "The slides, in order.",
+          "items" : {
+            "properties" : {
+              "files" : {
+                "description" : "Files only this slide loads.",
+                "items" : {
+                  "properties" : {
+                    "content" : {
+                      "description" : "The file's text. Pass exactly one of content and content_base64.",
+                      "type" : "string"
+                    },
+                    "content_base64" : {
+                      "description" : "The file's bytes as base64, for a picture or font (at most 2 MB).",
+                      "type" : "string"
+                    },
+                    "path" : {
+                      "description" : "The file's path beside the slide's page, such as deck.css or images/map.jpg.",
+                      "type" : "string"
+                    }
+                  },
+                  "required" : [
+                    "path"
+                  ],
+                  "type" : "object"
+                },
+                "type" : "array"
+              },
+              "html" : {
+                "description" : "The slide's markup, or its whole page. Required for a new slide, unless files has an index.html.",
+                "type" : "string"
+              },
+              "key" : {
+                "description" : "A name for this slide within the call, for the under of a later one.",
+                "type" : "string"
+              },
+              "remove_files" : {
+                "description" : "Stored files of a saved slide to drop.",
+                "items" : {
+                  "type" : "string"
+                },
+                "type" : "array"
+              },
+              "slide" : {
+                "description" : "To change a saved slide: its slide_id or item_id. Leave it out for a new one.",
+                "type" : "string"
+              },
+              "sources" : {
+                "description" : "The library sources it is drawn from, by id. A source its page links is added by itself.",
+                "items" : {
+                  "type" : "string"
+                },
+                "type" : "array"
+              },
+              "title" : {
+                "description" : "What the slide shows, in plain words. Required for a new slide.",
+                "type" : "string"
+              },
+              "under" : {
+                "description" : "The slide it goes under on the open canvas: a slide_id or item_id there, or the key of an earlier slide in this call.",
+                "type" : "string"
+              }
+            },
+            "type" : "object"
+          },
+          "maxItems" : 40,
+          "minItems" : 1,
+          "type" : "array"
+        }
+      },
+      "required" : [
+        "slides"
+      ],
+      "type" : "object"
+    },
+    "name" : "save_slides",
     "readOnlyHint" : false
   },
   {
@@ -12143,7 +12396,7 @@
     "inputSchema" : {
       "properties" : {
         "item_ids" : {
-          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images), slide:<slide_id> (a slide, from save_slides or list_slides) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
           "items" : {
             "type" : "string"
           },
@@ -12782,7 +13035,7 @@
           "type" : "number"
         },
         "item_ids" : {
-          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id>, idea:<idea_id>, canvas:<canvas_id>, chat:<session_id>, picture:<image_id>, clip:<id>, page:<source_id>:<n> or figure:<site_id>/<page>#<element_id>. A bare source, Doc or Idea id is accepted too.",
+          "description" : "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id>, idea:<idea_id>, canvas:<canvas_id>, chat:<session_id>, picture:<image_id>, clip:<id>, page:<source_id>:<n>, slide:<slide_id> or figure:<site_id>/<page>#<element_id>. A bare source, Doc or Idea id is accepted too.",
           "items" : {
             "type" : "string"
           },

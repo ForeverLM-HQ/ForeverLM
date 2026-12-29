@@ -113,6 +113,9 @@ extension MCPDataStore {
             guard allowAnimation || !found.isAnimation else {
                 throw MCPError.invalidInput("‘\(found.title)’ is an animation, not a Site. Change it with save_animation.")
             }
+            guard allowAnimation || found.kind != .slide else {
+                throw MCPError.invalidInput("‘\(found.title)’ is a slide, not a Site. Change it with save_slides or edit_slide.")
+            }
             existing = found
         }
 
@@ -192,6 +195,8 @@ extension MCPDataStore {
             }
         }
 
+        if existing?.kind == .slide { try Self.checkSlide(siteFiles) }
+
         let filing = try await pageFiling(existing: existing, homeNotebookID: homeNotebookID, notebookIDs: notebookIDs)
         var teamID = existing?.teamID
         if teamID == nil, let existing {
@@ -264,8 +269,8 @@ extension MCPDataStore {
     ) async throws -> String {
         let artifact = try await librarySite(site)
         let stored = (try await notebookFileStorage.localSiteFilePaths(artifactID: artifact.id) ?? []).filter { !SiteSourceCards.isGenerated($0) }
-        let saveTool = artifact.isAnimation ? "save_animation" : "save_site"
-        let handleKey = artifact.isAnimation ? "animation" : "site"
+        let saveTool = artifact.isAnimation ? "save_animation" : artifact.kind == .slide ? "save_slides" : "save_site"
+        let handleKey = artifact.isAnimation ? "animation" : artifact.kind == .slide ? "slide" : "site"
         guard let rawPath = Self.trimmedOrNil(rawPath) else {
             guard byteOffset == nil else { throw MCPError.invalidInput("byte_offset requires a file path.") }
             return try jsonString([
@@ -448,7 +453,7 @@ extension MCPDataStore {
         if artifact.isAnimation, Self.trimmedOrNil(changeNote) != nil {
             await recordExplainerChange(changeNote, on: saved.artifact)
         }
-        let handleKey = artifact.isAnimation ? "animation_id" : "site_id"
+        let handleKey = artifact.isAnimation ? "animation_id" : artifact.kind == .slide ? "slide_id" : "site_id"
         let base = saved.artifact.linkedURL.flatMap(URL.init(string:)) ?? LinkedPage.localSiteURL(artifactID: saved.artifact.id)
         let pageURL = path == LocalSite.entryFile ? base : base.appendingPathComponent(path)
         var message = "Changed \(applied.changes.count) part\(applied.changes.count == 1 ? "" : "s") of \(path) on ‘\(saved.artifact.title)’; every other character of the file, and every other file, is as it was. Where the learner has it open, it has redrawn in place."
@@ -619,6 +624,7 @@ extension MCPDataStore {
         func name(_ artifact: ArtifactRecord) -> String {
             artifact.isAnimation
                 ? "Concept card ‘\(artifact.title)’ (animation_id: \(artifact.id))"
+                : artifact.kind == .slide ? "Slide ‘\(artifact.title)’ (slide_id: \(artifact.id))"
                 : "Site ‘\(artifact.title)’ (site_id: \(artifact.id))"
         }
         var lines = [
@@ -732,7 +738,10 @@ extension MCPDataStore {
         guard let handle = handle.flatMap(Self.siteHandle)?.lowercased() else { return nil }
         let artifacts = try await notebookFileStorage.loadArtifacts(notebookID: nil)
             .filter { $0.linkedKind == .foreverlmSite }
-        guard let match = artifacts.first(where: { $0.id.lowercased() == handle }) else { return nil }
+        guard let match = artifacts.first(where: { $0.id.lowercased() == handle }) else {
+            // A slide's files are read and changed as a site's are.
+            return try await notebookFileStorage.loadSlides().first { $0.id.lowercased() == handle }?.record
+        }
         guard let teamID = match.teamID else { return match }
         return artifacts.first(where: { original in
             original.teamID == nil
@@ -747,7 +756,7 @@ extension MCPDataStore {
             throw MCPError.invalidInput("site is required: the site's site_id from save_site or the Sites list, or its address.")
         }
         guard let found = try await existingSiteArtifact(handle: text) else {
-            throw MCPError.invalidInput("No site or animation of yours is named \(text).")
+            throw MCPError.invalidInput("No site, animation or slide of yours is named \(text).")
         }
         return found
     }
@@ -764,7 +773,8 @@ extension MCPDataStore {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
         // A slide or figure as the Canvas names it: figure:<site_id>/<page>#<element_id>.
-        if let figure = KnowledgeMap.ItemRef(text)?.figureParts { return figure.artifactID }
+        // A slide of its own is slide:<slide_id>.
+        if let id = KnowledgeMap.ItemRef(text)?.pictureRecordID { return id }
         if let url = URL(string: text), let id = LinkedPage.localSiteID(from: url) { return id }
         if let url = URL(string: text), let id = LocalSiteWebAddress.siteID(from: url) { return id }
         if let url = URL(string: text), case .doc(let id)? = StudioEntityLink.parse(url) { return id }

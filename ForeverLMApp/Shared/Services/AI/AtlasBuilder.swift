@@ -311,6 +311,8 @@ enum AtlasBuilder {
                 if let parts = ref.figureParts, let artifact = studio.artifacts.first(where: { $0.id == parts.artifactID }) {
                     artifact.sourceIDs.forEach(add)
                 }
+            case .slide:
+                studio.slide(id: ref.id)?.sourceIDs.forEach(add)
             case .canvas, .picture:
                 // A shortcut to another canvas and a picture hold no source.
                 break

@@ -22,6 +22,7 @@ extension MCPToolRegistry {
             Self.mnemonicReadingToolDefs,
             Self.knowledgeMapToolDefs,
             Self.canvasCatalogToolDefs,
+            Self.slideToolDefs,
             Self.spaceListToolDefs,
             Self.canvasAskToolDefs,
             Self.sourceLevelsToolDefs,

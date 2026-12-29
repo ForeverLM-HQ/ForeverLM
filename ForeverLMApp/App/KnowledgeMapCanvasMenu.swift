@@ -260,12 +260,13 @@ struct KnowledgeMapCanvasMenu {
         return items
     }
 
-    /// The address a card has outside the Canvas: a source, a Doc, an Idea or a chat.
+    /// The address a card has outside the Canvas: a source, a Doc, an Idea or a slide.
     private static func link(for item: KnowledgeMap.ItemRef) -> String? {
         switch item.kind {
         case .source: return "foreverlm://source/" + StudioEntityLink.encode(item.id)
         case .doc: return StudioEntityLink.doc(item.id).markdownDestination
         case .idea: return StudioEntityLink.idea(item.id).markdownDestination
+        case .slide: return ConceptCardLink.address(item.id)
         default: return nil
         }
     }

@@ -572,6 +572,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         // A check of the layout and a picture of it change nothing on the Canvas.
         "lint_canvas", "screenshot_canvas",
         "list_canvases",
+        // The library's slides, listed and read.
+        "list_slides", "get_slide",
         // The versions of one canvas kept on this Mac, listed.
         "list_canvas_versions",
         "get_canvas_memory",
@@ -939,6 +941,9 @@ final class MCPToolRegistry: @unchecked Sendable {
         "delete_source_audio",
         "delete_share_request",
         "delete_source_review_guide",
+        // A slide goes for good, from every canvas that holds it, and a saved
+        // one can be written over.
+        "delete_slide", "save_slides", "edit_slide",
     ]
 
     private static let openWorldToolNames: Set<String> = [
