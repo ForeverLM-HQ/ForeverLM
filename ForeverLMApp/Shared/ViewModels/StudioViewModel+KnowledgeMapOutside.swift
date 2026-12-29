@@ -221,11 +221,28 @@ extension StudioViewModel {
         let ref = canonicalKnowledgeMapRef(ref)
         let window = windowState ?? activeWindowState
         openCanvas(canvasID, in: window)
-        // The canvas that just opened has no cards until the library has been
-        // read for it; the focus waits for them or would find nothing.
+        // Asked for at once, in this window: the page waits for a card it does
+        // not have yet. Reading the library first left the learner at the
+        // canvas's last view, on other cards, for as long as that took.
         let opened = knowledgeMap(in: window)
+        opened.send(.focus(refs: [ref], regionID: nil), in: window.id)
         await refreshKnowledgeMapContent(for: opened)
-        opened.send(.focus(refs: [ref], regionID: nil))
+    }
+
+    /// The window a link to canvas `canvasID` from outside the app opens in,
+    /// when that is not the one used last: the window that shows the canvas
+    /// across two displays, else the one used last if the canvas is seen
+    /// there, else another it is seen in (`isSeen`: in front of the learner).
+    func windowForCanvasLink(
+        _ canvasID: String, extended: StudioWindowState?, isSeen: (StudioWindowState) -> Bool
+    ) -> StudioWindowState? {
+        func shows(_ window: StudioWindowState) -> Bool {
+            window.canvasIfMade?.mapID == canvasID && visibleCenterTabs(in: window).contains(.knowledgeMap)
+        }
+        if let extended, shows(extended) { return extended }
+        let last = keyWindowState
+        if shows(last), isSeen(last) { return nil }
+        return allWindowStates.first { $0 !== last && shows($0) && isSeen($0) }
     }
 
     /// Follows a canvas link (`CanvasCardLink`): the canvas opens where the

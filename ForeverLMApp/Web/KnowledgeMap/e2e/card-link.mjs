@@ -58,6 +58,54 @@ try {
     assert.deepEqual((await map.call('drawn')).camera, camera, 'the view stays')
   }
 
+  // The window takes its size after the flight has begun, or after it landed.
+  for (const wait of [100, 900]) {
+    map = await open()
+    await map.page.setViewportSize({ width: 520, height: 400 })
+    await map.call('setContent', content); await map.call('setLayout', layout())
+    await map.page.waitForTimeout(300)
+    await map.call('focus', ['idea:7'], null); await map.page.waitForTimeout(wait)
+    await map.page.setViewportSize({ width: 1000, height: 700 })
+    await map.shown('idea:7')
+  }
+
+  // The canvas comes back over two displays: the view it was left at does not
+  // take the place of the card, and the host is told the view as it is.
+  for (const wait of [100, 900]) {
+    map = await open()
+    await map.call('setContent', content); await map.call('setLayout', layout())
+    await map.page.waitForTimeout(300)
+    await map.call('focus', ['idea:7'], null); await map.page.waitForTimeout(wait)
+    await map.call('setLink', { edge: 'right', gap: 0, keepsView: true, peer: { x: 1000, y: 0, w: 1000, h: 700 } })
+    await map.call('setCamera', { scale: 0.2, ox: 0, oy: 0, restores: true })
+    await map.shown('idea:7')
+    const { camera } = await map.call('drawn')
+    const told = map.posts.filter((post) => post.type === 'camera').at(-1)
+    assert.ok(told && told.scale === camera.scale && told.ox === camera.ox && told.oy === camera.oy, 'the host has the view')
+    // The other window's own pan still leads.
+    await map.call('setCamera', { scale: 0.2, ox: 5, oy: 6 }); await map.page.waitForTimeout(300)
+    assert.deepEqual((await map.call('drawn')).camera, { scale: 0.2, ox: 5, oy: 6 })
+  }
+
+  // The card moves as its layout settles: the view goes with it, until the
+  // learner moves the view.
+  map = await open()
+  await map.call('setContent', content); await map.call('setLayout', layout())
+  await map.page.waitForTimeout(300)
+  await map.call('focus', ['idea:7'], null); await map.page.waitForTimeout(900)
+  const moved = layout(); moved.placements['idea:7'].x += 4000
+  await map.call('setLayout', moved); await map.page.waitForTimeout(600)
+  await map.shown('idea:7')
+  await map.page.mouse.click(200, 200)
+  const pressed = (await map.call('drawn')).camera
+  await map.call('setLayout', layout()); await map.page.waitForTimeout(700)
+  assert.deepEqual((await map.call('drawn')).camera, pressed, 'a press ends it')
+  await map.call('focus', ['idea:7'], null); await map.page.waitForTimeout(900)
+  await map.call('pinch', 0.5, 300, 300); await map.page.waitForTimeout(100)
+  const own = (await map.call('drawn')).camera
+  await map.call('setLayout', layout()); await map.page.waitForTimeout(700)
+  assert.deepEqual((await map.call('drawn')).camera, own, 'the view is the learner\u2019s')
+
   // In a folded region: the region opens.
   map = await open()
   const folded = layout()
