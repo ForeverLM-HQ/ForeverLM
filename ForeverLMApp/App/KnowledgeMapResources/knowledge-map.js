@@ -5444,9 +5444,10 @@
       }
     }
     function clearAround(key, grown, old, level, boxes, cards) {
-      const lap = (o, r) => o.rects.some(q => overlaps(r, q, 16))
-      // What it ran over before is where the learner wants it.
-      const known = new Set(old ? levelThings(level, boxes, cards).filter(o => lap(o, old)).map(o => o.key) : [])
+      const lap = (o, r, gap = 16) => o.rects.some(q => overlaps(r, q, gap))
+      // What it ran over before is where the learner wants it; what only stood
+      // close to it still makes room.
+      const known = new Set(old ? levelThings(level, boxes, cards).filter(o => lap(o, old, 0)).map(o => o.key) : [])
       for (let turn = 0; turn < 60; turn++) {
         const all = levelThings(level, boxes, cards), me = all.find(o => o.key === key)
         if (!me) return
