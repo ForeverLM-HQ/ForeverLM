@@ -168,7 +168,7 @@
       scale: 0.2, ox: 0, oy: 0,
       // The box whose slide's foot the pointer is at, and how far each has slid out.
       footHover: null, footOut: new Map(), footAt: 0,
-      covers: new Map(), coverAt: 0, uncovered: new Map(),
+      covers: new Map(), coverAt: 0, uncovered: new Map(), liveHover: null, spotHover: null,
       // Until the first cards of the layout are here (`awaitingCards`).
       awaiting: true,
       tool: 'select', selection: new Set(), selectedRegion: null, selectedEdge: null,
@@ -1281,6 +1281,7 @@
       drawPeers(now)
       drawAgents(now)
       positionLive()
+      positionCoverSpot()
       drawMinimap()
       positionEditor()
       positionEdgeBar()
@@ -1374,6 +1375,7 @@
       for (const [ref, v] of state.live) {
         if (keep.has(ref)) continue
         v.wrap.remove()
+        if (state.liveHover === ref) state.liveHover = null
         state.live.delete(ref)
       }
       if (!want.length) return
@@ -1391,6 +1393,9 @@
         if (!v) {
           const wrap = document.createElement('div')
           wrap.className = 'km-live'
+          // A page that has the pointer keeps it from the plane.
+          wrap.addEventListener('pointerenter', () => { state.liveHover = ref; redraw() })
+          wrap.addEventListener('pointerleave', () => { if (state.liveHover === ref) { state.liveHover = null; redraw() } })
           const frame = document.createElement('iframe')
           // Popups, so that a link made for a new window reaches the Mac, which opens it.
           frame.setAttribute('sandbox', 'allow-scripts allow-forms allow-pointer-lock allow-popups')
@@ -4856,7 +4861,8 @@
     // over it at every zoom, so it says at a glance what it, or the stack it
     // starts, is about. Any slide can have one, at any depth. A click takes it off and the slide is there (product owner,
     // 2026-12-29: "just let me click to unmask the front slide"); the
-    // right-click menu puts it back, so nothing is drawn for that. Which slides
+    // slide's top right corner puts it back (`positionCoverSpot`), as the
+    // right-click menu does. Which slides
     // are uncovered is this page's alone, never the layout's: a canvas opens
     // with its covers on, and a new cover starts on. Whatever a cover is, it
     // takes up almost the whole slide, to be seen from far out (product owner,
@@ -4974,8 +4980,60 @@
       if (!p || !coverKey(p)) return
       if (on) state.uncovered.delete(ref); else state.uncovered.set(ref, coverKey(p))
       if (on && state.playing === ref) state.playing = null
+      if (on) { state.liveHover = null; state.spotHover = null }
       host.post('covers', { uncovered: Object.fromEntries(state.uncovered) })
       redraw()
+    }
+    // The one place that puts a cover back (product owner, 2026-12-29: "just let
+    // me click to cover (one particular place) and click to uncover"): the top
+    // right corner of a slide whose cover is off, on every such slide, while
+    // the pointer is over the slide. The same spot takes the cover off again,
+    // as all of the cover does. It is an element over the plane, so that it
+    // answers over a page that is playing too.
+    const SPOT_MIN_W = 40
+    let spotEl = null
+    function coverSpotOf(ref) {
+      const node = ref && state.byRef.get(ref), p = node && state.placements[ref] && pos(node)
+      if (!p || state.lens || state.review || state.view || state.editor || state.tool !== 'select' || state.spaceHeld) return null
+      if (state.drag && state.drag.kind !== 'pan' || !hasCover(node) || isCovered(node)) return null
+      const s = state.scale, [x, y] = toScreen(p[0], p[1]), w = cardW(node) * s
+      if (w < SPOT_MIN_W) return null
+      // Small enough to stand beside a slide's title, not on it.
+      const size = clamp(w * 0.05, 16, 28), inset = size * 0.2
+      return { ref, x: x + w - size - inset, y: y + inset, size }
+    }
+    function positionCoverSpot() {
+      const at = coverSpotOf(state.spotHover || state.liveHover || state.hover)
+      if (!at) {
+        state.spotHover = null
+        if (spotEl) spotEl.style.display = 'none'
+        return
+      }
+      if (!spotEl) {
+        spotEl = document.createElement('button')
+        spotEl.type = 'button'; spotEl.className = 'km-cover-spot'; spotEl.tabIndex = -1
+        spotEl.setAttribute('aria-label', 'Put Cover Back On')
+        // A card laid over a card.
+        spotEl.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5V6.6C8 5.7 8.7 5 9.6 5h8.8c.9 0 1.6.7 1.6 1.6v5.8c0 .9-.7 1.6-1.6 1.6h-.9"/><rect class="top" x="4" y="9" width="12" height="9" rx="1.6"/></svg>'
+        const own = (e) => { e.preventDefault(); e.stopPropagation() }
+        spotEl.addEventListener('pointerenter', () => { state.spotHover = spotEl.dataset.ref; redraw() })
+        spotEl.addEventListener('pointerleave', () => { state.spotHover = null; redraw() })
+        // The plane keeps the keys, and starts no drag.
+        for (const kind of ['pointerdown', 'mousedown', 'dblclick']) spotEl.addEventListener(kind, own)
+        spotEl.addEventListener('click', (e) => {
+          own(e)
+          // The second click of two that took the cover off here is not one that puts it back.
+          if (performance.now() - (state.uncoveredAt || -1e9) >= 600) setCovered(spotEl.dataset.ref, true)
+        })
+        spotEl.addEventListener('contextmenu', (e) => { own(e); openMenu(...localPoint(e), state.byRef.get(spotEl.dataset.ref)) })
+        spotEl.addEventListener('wheel', onWheel, { passive: false })
+        canvas.after(spotEl)
+      }
+      spotEl.dataset.ref = at.ref
+      spotEl.style.display = 'block'
+      spotEl.style.width = spotEl.style.height = at.size + 'px'
+      spotEl.style.left = canvas.offsetLeft + 'px'; spotEl.style.top = canvas.offsetTop + 'px'
+      spotEl.style.transform = 'translate(' + at.x + 'px,' + at.y + 'px)'
     }
     // How much of each cover shows, 0 to 1, a step nearer to where it goes.
     function stepCovers(now) {
