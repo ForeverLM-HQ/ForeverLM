@@ -1312,6 +1312,7 @@
       drawGhosts(L, W, H)
       drawPendingIdeas(L, W, H)
       drawCarriedCopy(L, W, H)
+      drawVisitors()
       drawReviewRing(now)
       drawHandles()
       drawConnectHandle()
@@ -1949,6 +1950,140 @@
       if (k.edge === 'bottom' && py > H) return [px, py <= H + k.gap ? H : py - k.gap]
       if (k.edge === 'top' && py < 0) return [px, py >= -k.gap ? 0 : py + k.gap]
       return [px, py]
+    }
+
+    // `paint` drawn once onto another canvas, `b` of the plane at `s` times the
+    // world's size, with the selection, hover, handles and overlays left out.
+    function drawnOffscreen(b, s, paint) {
+      const off = document.createElement('canvas')
+      off.width = Math.max(1, Math.ceil(b.w * s)); off.height = Math.max(1, Math.ceil(b.h * s))
+      const keep = {
+        ctx, view: state.view, scale: state.scale, ox: state.ox, oy: state.oy, selection: state.selection,
+        selectedRegion: state.selectedRegion, selectedEdge: state.selectedEdge, hover: state.hover, drag: state.drag,
+        ghostSelected: state.ghostSelected, ghostHover: state.ghostHover, highlight: state.highlight, marks: state.marks, review: state.review,
+        proposals: state.proposals, lasso: state.lasso, pendingIdeas: state.pendingIdeas, fan: state.fan,
+        labelHits: state.labelHits, chevronHits: state.chevronHits, lockHits: state.lockHits, stackPills: state.stackPills,
+        ghostHits: state.ghostHits, ghostButtons: state.ghostButtons, badgeHits: state.badgeHits, edgePills: state.edgePills, handles: state.handles,
+        pageHits: state.pageHits, questionHits: state.questionHits, lifting: state.lifting,
+      }
+      let url = null
+      try {
+        ctx = off.getContext('2d')
+        state.exporting = true
+        state.view = { w: off.width, h: off.height }
+        state.scale = s; state.ox = -b.x * s; state.oy = -b.y * s
+        state.selection = new Set(); state.selectedRegion = null; state.selectedEdge = null; state.hover = null; state.drag = null
+        state.ghostSelected = null; state.ghostHover = null; state.highlight = new Set(); state.marks = new Set(); state.review = null
+        state.proposals = null; state.lasso = null; state.pendingIdeas = []
+        state.bundleCache = null
+        state.regionRefs = null
+        paint(off.width, off.height)
+        url = off.toDataURL('image/png')
+      } finally {
+        ctx = keep.ctx
+        state.exporting = false
+        Object.assign(state, keep)
+        state.bundleCache = null
+        state.regionRefs = null
+        redraw()
+      }
+      return url
+    }
+
+    // ---- Cards carried to another canvas
+    //
+    // Past the edge of the view a drag of cards or a region may be over another
+    // canvas in another window (the usual two monitors). Only the host sees all
+    // windows: it is told of each move out there (`carryMoved`) and answers with
+    // `carriedAway` when another canvas is under the pointer. Everything carried
+    // then goes back to where it was here, that canvas draws a picture of it
+    // under the pointer (`carriedOver`), and letting go sets it down there
+    // (`carryDropped`): a copy, or the cards themselves with ⌘, as between two
+    // disks in the Finder.
+    function carriesElsewhere(d, e, px, py) {
+      if (px >= 0 && py >= 0 && px <= viewW() && py <= viewH()) {
+        if (d.outside) host.post('carryEnded', {})
+        d.outside = d.away = false
+        return false
+      }
+      d.outside = true
+      host.post('carryMoved', {})
+      if (d.away) canvas.style.cursor = e.metaKey ? 'grabbing' : 'copy'
+      return !!d.away
+    }
+    function putBackCarried(d) {
+      if (d.kind === 'moveRegion') {
+        const r = state.regions[d.id]
+        if (r) { r.x = d.x; r.y = d.y }
+        for (const st of d.cards) if (state.placements[st.ref]) state.placements[st.ref] = spotAt(st.ref, st.p[0], st.p[1])
+        for (const c of d.regions || []) { const cr = state.regions[c.id]; if (cr) { cr.x = c.x; cr.y = c.y } }
+      } else {
+        if (d.nest) {
+          clearTimeout(d.nest.timer)
+          d.nest.over = null
+          for (const id of d.nest.sprung) if (state.regions[id]) state.regions[id].collapsed = true
+          d.nest.sprung.clear()
+          for (const c of d.nest.regions) { const r = state.regions[c.id]; if (r) { r.x = c.x; r.y = c.y } }
+        }
+        for (const st of d.starts) { if (st.was) state.placements[st.ref] = Object.assign({}, st.was); else delete state.placements[st.ref] }
+        d.branch.target = null
+        d.ideaTarget = null
+        d.overRegion = null
+        d.preview = null
+        d.guides = []
+      }
+      state.regionRefs = null
+      dropCaches()
+    }
+    // What is carried, for the canvas it is let go on. `grab` is the point on
+    // this plane the pointer holds it by, among the stored spots.
+    function carriedCards(d) {
+      const x = (d.px - d.cam.ox) / d.cam.scale, y = (d.py - d.cam.oy) / d.cam.scale
+      if (d.kind === 'moveRegion') return { refs: [], chosen: [], region: d.id, grab: { x, y } }
+      const lead = d.starts[0], at = lead.was || { x: lead.p[0], y: lead.p[1] }
+      return {
+        refs: d.starts.filter(st => st.was).map(st => st.ref), chosen: [...state.selection], region: null,
+        grab: { x: x + at.x - lead.p[0], y: y + at.y - lead.p[1] },
+      }
+    }
+    // A picture of it as it is drawn here, on nothing: {picture, w, h, gx, gy},
+    // in world units, (gx, gy) being where in it the pointer is.
+    function carriedPicture(d) {
+      const region = d.kind === 'moveRegion' ? state.regions[d.id] : null
+      const refs = new Set((region ? d.cards : d.starts).map(st => st.ref))
+      const ids = new Set(region ? [d.id, ...(d.regions || []).map(c => c.id)] : (d.nest ? d.nest.regions : []).map(c => c.id))
+      const nodes = state.nodes.filter(n => refs.has(n.ref) && shown(n) && pos(n) && folded(n) < 0.5)
+      const boxes = shownRegions().filter(r => ids.has(r.id))
+      const rects = nodes.map(n => { const p = pos(n), [w, h] = sizeOf(n); return { x: p[0], y: p[1], w, h } }).concat(boxes.filter(r => !isBox(r)))
+      if (!rects.length) return null
+      const x0 = Math.min(...rects.map(r => r.x)), y0 = Math.min(...rects.map(r => r.y))
+      const b = paddedBounds({ x: x0, y: y0, w: Math.max(...rects.map(r => r.x + r.w)) - x0, h: Math.max(...rects.map(r => r.y + r.h)) - y0 })
+      const s = Math.min(1.5, 1600 / Math.max(b.w, b.h))
+      const picture = drawnOffscreen(b, s, (W, H) => {
+        const L = level()
+        ctx.textBaseline = 'top'
+        for (const r of boxes) {
+          if (isBox(r)) { drawBox(r); continue }
+          const [x, y] = toScreen(r.x, r.y), tint = r.color || REGION_TINTS[0]
+          ctx.fillStyle = withAlpha(tint, state.dark ? 0.12 : 0.07); ctx.strokeStyle = withAlpha(tint, 0.5); ctx.lineWidth = 1
+          roundRect(x, y, r.w * s, r.h * s, Math.max(8, 28 * s)); ctx.fill(); ctx.stroke()
+        }
+        for (const node of nodes) {
+          const st = stackOf(node)
+          if (st) { if (st.leader.ref === node.ref) drawStack(st, L, W, H) } else drawNode(node, L, W, H, false)
+        }
+      })
+      return { picture, w: b.w, h: b.h, gx: (d.px - d.cam.ox) / d.cam.scale - b.x, gy: (d.py - d.cam.oy) / d.cam.scale - b.y }
+    }
+    // Cards from another canvas, under the pointer that carries them.
+    function drawVisitors() {
+      const v = state.visitors
+      if (!v || !v.img || !v.img.naturalWidth || state.exporting) return
+      const s = state.scale
+      ctx.save()
+      ctx.globalAlpha = 0.85
+      ctx.drawImage(v.img, v.x - v.gx * s, v.y - v.gy * s, v.w * s, v.h * s)
+      ctx.restore()
     }
 
     // What a drag carries and where it has it: null for one that moves nothing.
@@ -8077,6 +8212,7 @@
     // A press the system takes away (a menu, the window losing the pointer)
     // ends what it started, so nothing keeps following the pointer.
     function dropStrandedPan() {
+      if (state.drag && state.drag.away) { state.drag = null; canvas.style.cursor = ''; host.post('carryEnded', {}); invalidate(); return }
       if (state.drag && state.drag.kind === 'pan') { state.drag = null; canvas.style.cursor = '' }
     }
     canvas.addEventListener('pointercancel', dropStrandedPan)
@@ -8292,6 +8428,7 @@
       }
       if (!d) { hoverAt(px, py); return }
       const carried = d.kind === 'cards' || d.kind === 'moveRegion'
+      if (carried && d.moved && carriesElsewhere(d, e, px, py)) return
       const [lx, ly] = carried ? linkedPoint(px, py) : [px, py]
       // How far the pointer has gone on the plane since the press, read in the
       // view of the press for where it began and the view now for where it is.
@@ -8545,7 +8682,10 @@
         invalidate()
         return
       }
-      if (d.kind === 'cards' && d.moved && d.ideaTarget) {
+      if (d.away) {
+        // Let go on another canvas: here everything is where it was.
+        host.post('carryDropped', Object.assign(carriedCards(d), { move: e.metaKey }))
+      } else if (d.kind === 'cards' && d.moved && d.ideaTarget) {
         // Linked, not placed: a placed card goes back where it was, and a
         // card that was not placed leaves the plane again.
         for (const st of d.starts) {
@@ -8680,6 +8820,7 @@
         const to = connectTarget(px, py, d.from)
         if (to) host.post('edgeRequested', { from: d.from, to })
       }
+      if (d.outside && !d.away) host.post('carryEnded', {})
       if (d.previewed && state.link) host.post('dragPreview', { done: true })
       invalidate()
       // A layout that came while the drag went on (another Mac, an assistant)
@@ -9467,39 +9608,7 @@
         let s = Number(scale) > 0 ? Number(scale) : 1
         const MAX_SIDE = 8192
         if (b.w * s > MAX_SIDE || b.h * s > MAX_SIDE) s = Math.min(MAX_SIDE / b.w, MAX_SIDE / b.h)
-        const off = document.createElement('canvas')
-        off.width = Math.max(1, Math.ceil(b.w * s)); off.height = Math.max(1, Math.ceil(b.h * s))
-        const keep = {
-          ctx, view: state.view, scale: state.scale, ox: state.ox, oy: state.oy, selection: state.selection,
-          selectedRegion: state.selectedRegion, selectedEdge: state.selectedEdge, hover: state.hover, drag: state.drag,
-          ghostSelected: state.ghostSelected, ghostHover: state.ghostHover, highlight: state.highlight, marks: state.marks, review: state.review,
-          proposals: state.proposals, lasso: state.lasso, pendingIdeas: state.pendingIdeas, fan: state.fan,
-          labelHits: state.labelHits, chevronHits: state.chevronHits, lockHits: state.lockHits, stackPills: state.stackPills,
-          ghostHits: state.ghostHits, ghostButtons: state.ghostButtons, badgeHits: state.badgeHits, edgePills: state.edgePills, handles: state.handles,
-          pageHits: state.pageHits, questionHits: state.questionHits, lifting: state.lifting,
-        }
-        let url = null
-        try {
-          ctx = off.getContext('2d')
-          state.exporting = true
-          state.view = { w: off.width, h: off.height }
-          state.scale = s; state.ox = -b.x * s; state.oy = -b.y * s
-          state.selection = new Set(); state.selectedRegion = null; state.selectedEdge = null; state.hover = null; state.drag = null
-          state.ghostSelected = null; state.ghostHover = null; state.highlight = new Set(); state.marks = new Set(); state.review = null
-          state.proposals = null; state.lasso = null; state.pendingIdeas = []
-          state.bundleCache = null
-          state.regionRefs = null
-          draw()
-          url = off.toDataURL('image/png')
-        } finally {
-          ctx = keep.ctx
-          state.exporting = false
-          Object.assign(state, keep)
-          state.bundleCache = null
-          state.regionRefs = null
-          redraw()
-        }
-        return url
+        return drawnOffscreen(b, s, draw)
       },
       // This Mac's display switches: {minimap, focus}. A missing key is left as it is.
       setDisplay(display) {
@@ -9594,6 +9703,31 @@
       },
       // The other window's drag as it goes: {items, region}, then {done}.
       // The new layout replaces it when the drop is written.
+      // The drag that left this view is over another canvas (or no longer is).
+      carriedAway(on) {
+        const d = state.drag
+        if (!d || !d.outside || !!d.away === !!on) return
+        d.away = !!on
+        // Off it again, the next move has the cards under the pointer here.
+        if (!on) { canvas.style.cursor = ''; return }
+        putBackCarried(d)
+        postDragPreview(d)
+        host.post('carryPicture', carriedPicture(d) || {})
+        invalidate()
+      },
+      // Cards from another canvas are carried over this one: {x, y} in the view,
+      // with the picture once ({picture, w, h, gx, gy}); null when they are gone.
+      carriedOver(c) {
+        if (!c) { state.visitors = null; redraw(); return }
+        const v = state.visitors = Object.assign(state.visitors || { gx: 0, gy: 0 }, c)
+        if (c.picture) {
+          v.img = new Image()
+          v.img.onload = () => redraw()
+          v.img.src = c.picture
+        }
+        redraw()
+      },
+      worldAt(px, py) { return toWorld(px, py) },
       previewDrag(preview) {
         clearTimeout(state.previewTimer)
         if (!preview || preview.done) { state.previewTimer = setTimeout(clearPreview, 800); return }

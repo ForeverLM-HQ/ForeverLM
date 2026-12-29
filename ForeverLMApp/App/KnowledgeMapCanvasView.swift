@@ -102,6 +102,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         context.coordinator.webView = webView
         webView.navigationDelegate = context.coordinator
         webView.uiDelegate = context.coordinator
+        KnowledgeMapCarriedCards.shared.add(context.coordinator)
         context.coordinator.actions = KnowledgeMapCanvasActions(vm: viewModel, windowState: windowState)
         handle?.coordinator = context.coordinator
         guard let page = Bundle.main.url(
@@ -137,6 +138,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             coordinator.model.showingWindowIDs.remove(window)
         }
         coordinator.leaveLive()
+        KnowledgeMapCarriedCards.shared.remove(coordinator)
         webView.configuration.userContentController.removeScriptMessageHandler(forName: messageHandlerName)
         coordinator.removeRendererHooks()
         coordinator.webView = nil
@@ -674,6 +676,15 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 var preview = body
                 preview.removeValue(forKey: "type")
                 KnowledgeMapDisplayExtension.shared.relay(from: self, method: "previewDrag", preview)
+            // Cards dragged out of this canvas, maybe over another one.
+            case "carryMoved":
+                KnowledgeMapCarriedCards.shared.moved(from: self)
+            case "carryPicture":
+                KnowledgeMapCarriedCards.shared.show(body.filter { $0.key != "type" }, from: self)
+            case "carryEnded":
+                KnowledgeMapCarriedCards.shared.end(from: self)
+            case "carryDropped":
+                KnowledgeMapCarriedCards.shared.dropped(body, from: self)
             case "placed":
                 let items = (body["items"] as? [[String: Any]] ?? []).compactMap { item -> (ref: String, x: Double, y: Double)? in
                     guard let ref = item["ref"] as? String, let x = KnowledgeMapModel.proposalNumber(item["x"]), let y = KnowledgeMapModel.proposalNumber(item["y"]) else { return nil }
@@ -1006,7 +1017,7 @@ final class KnowledgeMapWebView: WKWebView {
     }
 
     /// A point in the window as the page measures it: from the view's top left.
-    private func pagePoint(_ windowPoint: NSPoint) -> CGPoint {
+    fileprivate func pagePoint(_ windowPoint: NSPoint) -> CGPoint {
         let local = convert(windowPoint, from: nil)
         return CGPoint(x: local.x, y: isFlipped ? local.y : bounds.height - local.y)
     }
@@ -1045,6 +1056,113 @@ final class KnowledgeMapWebView: WKWebView {
 @MainActor
 final class KnowledgeMapCanvasHandle {
     weak var coordinator: KnowledgeMapCanvasView.Coordinator?
+}
+
+/// Cards dragged from one canvas to another in another window, as on two
+/// monitors. The page under the press keeps the pointer for the whole drag and
+/// can't see other windows, so it says when it moves outside its view; the
+/// canvas in front there draws a picture of what is carried, and what is let go
+/// is set down as a paste would, where it was let go. The cards stay on the
+/// first canvas too, unless ⌘ is held as they are let go.
+@MainActor
+final class KnowledgeMapCarriedCards {
+    static let shared = KnowledgeMapCarriedCards()
+
+    private let canvases = NSHashTable<KnowledgeMapCanvasView.Coordinator>.weakObjects()
+    private weak var source: KnowledgeMapCanvasView.Coordinator?
+    private weak var target: KnowledgeMapCanvasView.Coordinator?
+
+    func add(_ canvas: KnowledgeMapCanvasView.Coordinator) {
+        if canvas.role != .agent { canvases.add(canvas) }
+    }
+
+    func remove(_ canvas: KnowledgeMapCanvasView.Coordinator) {
+        canvases.remove(canvas)
+        if canvas === source { end(from: canvas) }
+        if canvas === target { target = nil }
+    }
+
+    func moved(from canvas: KnowledgeMapCanvasView.Coordinator) {
+        if canvas !== source {
+            leaveTarget()
+            source = canvas
+        }
+        let over = self.canvas(under: NSEvent.mouseLocation, besides: canvas)
+        if over !== target {
+            leaveTarget()
+            target = over
+            // Off and on again, so the page sends its picture to each canvas.
+            canvas.call("carriedAway", "false")
+            if over != nil { canvas.call("carriedAway", "true") }
+        }
+        guard let over, let point = pagePoint(in: over) else { return }
+        over.callRenderer("carriedOver", jsonObject: ["x": Double(point.x), "y": Double(point.y)])
+    }
+
+    func show(_ picture: [String: Any], from canvas: KnowledgeMapCanvasView.Coordinator) {
+        guard canvas === source, !picture.isEmpty else { return }
+        target?.callRenderer("carriedOver", jsonObject: picture)
+    }
+
+    func end(from canvas: KnowledgeMapCanvasView.Coordinator) {
+        guard canvas === source else { return }
+        leaveTarget()
+        source = nil
+    }
+
+    func dropped(_ body: [String: Any], from canvas: KnowledgeMapCanvasView.Coordinator) {
+        guard canvas === source, let over = target, let point = pagePoint(in: over), let page = over.webView, let actions = over.actions,
+              let grab = body["grab"] as? [String: Any],
+              let x = KnowledgeMapModel.proposalNumber(grab["x"]), let y = KnowledgeMapModel.proposalNumber(grab["y"]) else { return end(from: canvas) }
+        // The picture stays where it was let go until the cards are there.
+        source = nil
+        target = nil
+        let from = canvas.model, to = over.model
+        let moves = body["move"] as? Bool ?? false
+        guard var copied = from.copied(body["refs"] as? [String] ?? [], regionID: body["region"] as? String) else {
+            over.callRenderer("carriedOver", jsonObject: nil)
+            return
+        }
+        // Only what was chosen is chosen there, not all that lies under it.
+        let chosen = Set(body["chosen"] as? [String] ?? [])
+        let kept = copied.refs.filter(chosen.contains)
+        if !kept.isEmpty { copied.refs = kept }
+        let cards = copied
+        // ⌘Z next takes back what was just set down.
+        page.window?.makeKeyAndOrderFront(nil)
+        page.window?.makeFirstResponder(page)
+        actions.vm.task(in: actions.windowState) { [weak over] in
+            defer { over?.callRenderer("carriedOver", jsonObject: nil) }
+            let world = try? await page.evaluateJavaScript("window.knowledgeMap.worldAt(\(Double(point.x)), \(Double(point.y)))") as? [Double]
+            guard let world, world.count == 2 else { return }
+            let landed = await actions.vm.pasteKnowledgeMapCards(
+                cards, near: .init(x: world[0], y: world[1]), holding: .init(x: x, y: y), on: to, windowID: actions.windowState.id
+            )
+            if moves, landed, !from.isReadOnly { from.takeOff(cards) }
+        }
+    }
+
+    private func leaveTarget() {
+        target?.callRenderer("carriedOver", jsonObject: nil)
+        target = nil
+    }
+
+    /// The canvas in the frontmost window at `point` on the screen, when it is
+    /// another canvas than the one the cards are on.
+    private func canvas(under point: NSPoint, besides source: KnowledgeMapCanvasView.Coordinator) -> KnowledgeMapCanvasView.Coordinator? {
+        let front = NSWindow.windowNumber(at: point, belowWindowWithWindowNumber: 0)
+        return canvases.allObjects.first { canvas in
+            guard canvas !== source, canvas.isReady, canvas.model.mapID != source.model.mapID,
+                  let view = canvas.webView, let window = view.window, window.windowNumber == front,
+                  !view.isHiddenOrHasHiddenAncestor else { return false }
+            return window.convertToScreen(view.convert(view.bounds, to: nil)).contains(point)
+        }
+    }
+
+    private func pagePoint(in canvas: KnowledgeMapCanvasView.Coordinator) -> CGPoint? {
+        guard let view = canvas.webView as? KnowledgeMapWebView, let window = view.window else { return nil }
+        return view.pagePoint(window.convertPoint(fromScreen: NSEvent.mouseLocation))
+    }
 }
 
 /// The Map extended to a second display (docs/knowledge-map-design.md,

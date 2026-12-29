@@ -331,6 +331,18 @@ struct KnowledgeMapWindowsTests {
             #expect(from.layout.placements.isEmpty)
             await vm.pasteKnowledgeMapCards(copied, near: nil, on: from, windowID: left.id)
             #expect(Array(from.layout.placements.keys) == [ref] && vm.slides.count == 2)
+
+            // Carried to another canvas: exactly where it is let go.
+            let talk = vm.createCanvas(named: "Talk")
+            vm.openCanvas(talk.id, in: right)
+            let other = vm.knowledgeMap(in: right)
+            let stood = try #require(from.layout.placements[ref])
+            let carried = try #require(from.copied([ref]))
+            let landed = await vm.pasteKnowledgeMapCards(
+                carried, near: .init(x: 700, y: 300), holding: .init(x: stood.x + 40, y: stood.y + 30), on: other, windowID: right.id
+            )
+            #expect(landed && other.layout.placements[ref]?.x == 660 && other.layout.placements[ref]?.y == 270)
+            #expect(from.layout.placements[ref] == stood, "the first canvas keeps it")
         }
     }
 }
