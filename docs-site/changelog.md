@@ -6,9 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Link straight to a card on a canvas.** A card's **Copy Link**, in its right-click menu, now copies a link such as `https://foreverlm.com/open/canvas/<canvas>#slide:<slide>` that opens ForeverLM on that canvas and flies to the card, from a chat, an email or a browser. If the card is folded away, what hides it opens. Every kind of card has the link, slides included, and pasted on another canvas it is still the card. An assistant that puts a card on a canvas, or changes one there, gives you this link instead of one that opens the slide's page by itself. The iPhone has no canvases, so there the link opens the slide, page, source or chat the card stands for.
-- **Slides are items of their own.** A slide made by a chat or an assistant used to be a page of a site, so a deck sat among your sites as one huge site. Now each slide is kept by itself, with its own title, sources and earlier versions: you find it on the canvases that hold it and in their **Slides** search, and Sites lists only sites. A slide can still be clicked and can move. Assistants make, read, change and delete them with `save_slides`, `list_slides`, `get_slide`, `edit_slide` and `delete_slide`, and `move_site_slides` turns the slides a canvas shows out of a site into slides of their own where they are, with the slides under them, their covers and their review schedule; the site stays as it was.
-- **A slide an assistant puts under another brings the slides under it.** They used to stay behind where the slide had been.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
@@ -46,6 +43,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.21 (build 421) — 2026-12-29
+
+**Highlights:**
+- **Slides are items of their own,** no longer pages of one huge site. You find them on your canvases and in their **Slides** search.
+- **Every card on a canvas has a link:** **Copy Link** opens ForeverLM on that canvas, at that card.
+
+- **Link straight to a card on a canvas.** A card's **Copy Link**, in its right-click menu, now copies a link such as `https://foreverlm.com/open/canvas/<canvas>#slide:<slide>` that opens ForeverLM on that canvas and flies to the card, from a chat, an email or a browser. If the card is folded away, what hides it opens. Every kind of card has the link, slides included, and pasted on another canvas it is still the card. An assistant that puts a card on a canvas, or changes one there, gives you this link instead of one that opens the slide's page by itself. The iPhone has no canvases, so there the link opens the slide, page, source or chat the card stands for.
+- **Slides are items of their own.** A slide made by a chat or an assistant used to be a page of a site, so a deck sat among your sites as one huge site. Now each slide is kept by itself, with its own title, sources and earlier versions: you find it on the canvases that hold it and in their **Slides** search, and Sites lists only sites. A slide can still be clicked and can move. Assistants make, read, change and delete them with `save_slides`, `list_slides`, `get_slide`, `edit_slide` and `delete_slide`, and `move_site_slides` turns the slides a canvas shows out of a site into slides of their own where they are, with the slides under them, their covers and their review schedule; the site stays as it was.
+- **A slide an assistant puts under another brings the slides under it.** They used to stay behind where the slide had been.
 
 ## 1.7.20 (build 420) — 2026-12-29
 
