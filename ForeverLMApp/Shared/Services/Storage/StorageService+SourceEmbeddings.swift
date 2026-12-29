@@ -469,6 +469,11 @@ extension StorageService {
         return (try? ks.loadSourceContents(for: sourceIDs)) ?? [:]
     }
 
+    /// See `KnowledgeStore.sourceIDs(_:withTextLacking:)`.
+    func sourceIDs(_ sourceIDs: [String], withTextLacking marker: String) async throws -> [String] {
+        try knowledgeStore().sourceIDs(sourceIDs, withTextLacking: marker)
+    }
+
     func loadSourceContent(_ sourceId: String) async -> String? {
         guard let ks = try? knowledgeStore() else { return nil }
 

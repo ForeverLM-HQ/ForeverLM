@@ -1481,6 +1481,12 @@
       "synced": false
     },
     {
+      "name": "reader.slideCaptureFailures",
+      "reason": "cache: which videos YouTube did not let this Mac read",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "reader.videoQuizCheckpoints",
       "reason": "retired with the video checkpoint quiz; never read",
       "scope": "device",

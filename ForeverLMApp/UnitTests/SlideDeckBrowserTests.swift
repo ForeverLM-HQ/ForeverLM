@@ -108,6 +108,76 @@ struct SlideDeckBrowserTests {
         #expect(stored.contains(SlideFrameExtraction.slideSectionHeader))
     }
 
+    @Test("The library's talks get their slides unopened, and each video is read once", .timeLimit(.minutes(1)))
+    func goesThroughTheLibrary() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("slides-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = StorageService(storeRoot: root)
+        var stored: [String: StudioArticle] = [:]
+        for name in ["talk", "interview", "refused", "hidden", "done"] {
+            var video = StudioArticle(url: "https://www.youtube.com/watch?v=\(name)-\(UUID().uuidString.prefix(6))", title: name, sourceType: .video)
+            video.content = "[0:00] Hello from \(name)."
+            if name == "done" { video.content? += "\n\n\(SlideFrameExtraction.slideSectionHeader)\n" }
+            video.state = .ready
+            video.isHidden = name == "hidden"
+            try await service.saveSource(video)
+            // As the library lists it: without its text.
+            video.content = nil
+            stored[name] = video
+        }
+        let talk = try #require(stored["talk"])
+        let without = Preferences.value(Prefs.Readers.videosWithoutSlides)
+        let failures = Preferences.value(Prefs.Readers.slideCaptureFailures)
+        defer {
+            Preferences.set(without, for: Prefs.Readers.videosWithoutSlides)
+            Preferences.set(failures, for: Prefs.Readers.slideCaptureFailures)
+        }
+        // Ideas already made from the talk stay the ones for its text.
+        let oldHash = SourceIdeaDrafting.contentHash("[0:00] Hello from talk.")
+        try await service.replaceSourceIdeas(sourceID: talk.id, contentHash: oldHash, ideas: [
+            SourceIdea(id: SourceIdea.id(sourceID: talk.id, contentHash: oldHash, index: 0), sourceID: talk.id, statement: "It says hello.", recallNote: "Hello.", contentHash: oldHash, sortIndex: 0),
+        ])
+
+        let vm = StudioViewModel(storageService: service, observeCloudKitChanges: false)
+        vm.articles = Array(stored.values)
+        vm.hasCompletedInitialQueueLoad = true
+        let capture = vm.automaticSlideCapture
+        capture.pause = .zero
+        capture.mayReadStoredTalks = { true }
+        var read: [String] = []
+        capture.readSlides = { video in
+            read.append(video.title)
+            switch video.title {
+            case "talk":
+                return [SlideFrameExtraction.SlideFrame(index: 1, timeSeconds: 5, windows: [SlideTimeWindow(start: 0, end: 10)], localImagePath: "slide.jpg")]
+            case "interview":
+                throw SlideExtractionError.videoShowsNoSlides
+            default:
+                throw SlideExtractionError.noVideoStream
+            }
+        }
+
+        await vm.captureSlidesOfStoredTalks()
+        #expect(read.sorted() == ["interview", "refused", "talk"])
+        let text = try #require(await service.loadSourceContent(talk.id))
+        #expect(text.hasPrefix("[0:00] Hello from talk."))
+        #expect(text.contains(SlideFrameExtraction.slideSectionHeader))
+        let listed = try #require(vm.articles.first(where: { $0.id == talk.id }))
+        #expect(listed.content == nil)
+        #expect(try await service.sourceIdeaContentHash(sourceID: talk.id) == SourceIdeaDrafting.contentHash(text))
+
+        // Not again within the hour; after it, only the one that could not be
+        // read, three times in all.
+        await vm.captureSlidesOfStoredTalks()
+        #expect(read.count == 3)
+        for _ in 0..<3 {
+            capture.nextSweep = .distantPast
+            await vm.captureSlidesOfStoredTalks()
+        }
+        #expect(read.filter { $0 == "refused" }.count == 3)
+        #expect(read.count == 5)
+    }
+
     @Test("Slides join the text as it stands when they are done, once")
     func slidesJoinTheCurrentText() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("slides-\(UUID().uuidString)")

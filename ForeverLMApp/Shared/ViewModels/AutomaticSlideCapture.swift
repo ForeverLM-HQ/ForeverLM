@@ -23,6 +23,18 @@ final class AutomaticSlideCapture {
             onlyIfTalkHasSlides: true
         )
     }
+    /// How the last look at each video ended, until the library sweep has read it.
+    @ObservationIgnored var outcomes: [String: Outcome] = [:]
+    /// Whether the library is being gone through (`StudioViewModel.captureSlidesOfStoredTalks()`),
+    /// and the earliest time to do so again.
+    @ObservationIgnored var isSweeping = false
+    @ObservationIgnored var nextSweep = Date.distantPast
+    /// Between two videos of the library, so YouTube is asked at an easy pace.
+    @ObservationIgnored var pause: Duration = .seconds(15)
+    /// Before asking again whether it may go on.
+    static let waitForRoom: Duration = .seconds(600)
+    /// Whether this Mac has the network, power and room for it, and is plugged in. A test puts its own here.
+    @ObservationIgnored var mayReadStoredTalks: @MainActor () async -> Bool = AutomaticSlideCapture.thisMacHasRoom
     @ObservationIgnored private var waiting: [String] = []
     @ObservationIgnored private var worker: Task<Void, Never>?
 
@@ -41,6 +53,25 @@ final class AutomaticSlideCapture {
                 await work(next)
             }
         }
+    }
+
+    enum Outcome { case done, failed, offline }
+
+    /// Returns once no video is being read or waiting.
+    func finish() async {
+        while let worker { await worker.value }
+    }
+
+    /// A talk's slides take 5 to 15 MB, so a library of them waits for room.
+    static let roomNeeded: Int64 = 5_000_000_000
+
+    private static func thisMacHasRoom() async -> Bool {
+        guard !ForeverLMRuntimeIdentity.isTestHost, ScheduledTaskWakeKeeper.isOnPower,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
+        let room = try? URL.homeDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForOpportunisticUsageKey])
+            .volumeAvailableCapacityForOpportunisticUsage
+        guard let room, room >= roomNeeded else { return false }
+        return await NetworkPathAvailability.shared.allowsBackgroundDownloads()
     }
 
     private func takeNext() -> String? {

@@ -156,7 +156,7 @@ enum SlideFrameExtraction {
 
     // MARK: - Tuning
 
-    static let slideSectionHeader = "## Extracted video slide frames"
+    static let slideSectionHeader = StoredSlideFrames.header
     /// Upper bound on stored slides. Generous, because the count is now driven by how
     /// many distinct slides a talk actually has rather than by a sampling budget.
     static let maxStoredFrames = 120

@@ -143,6 +143,23 @@ extension KnowledgeStore {
         return ids
     }
 
+    /// Of `sourceIDs`, in their order, the ones that have text without `marker` in
+    /// it. Reads no text into memory.
+    func sourceIDs(_ sourceIDs: [String], withTextLacking marker: String) throws -> [String] {
+        var lacking: Set<String> = []
+        for start in stride(from: 0, to: sourceIDs.count, by: 400) {
+            let chunk = Array(sourceIDs[start..<min(start + 400, sourceIDs.count)])
+            let placeholders = chunk.map { _ in "?" }.joined(separator: ", ")
+            try query(
+                "SELECT source_id FROM source_content WHERE instr(content, ?) = 0 AND trim(content) != '' AND source_id IN (\(placeholders))",
+                [.text(marker)] + chunk.map { .text($0) }
+            ) { row in
+                if let id = row.text(0) { lacking.insert(id) }
+            }
+        }
+        return sourceIDs.filter(lacking.contains)
+    }
+
     func loadSourceContent(_ sourceId: String) throws -> String? {
         var result: String?
         try queryBind("SELECT content FROM source_content WHERE source_id = ?", bind: { stmt in

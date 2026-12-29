@@ -678,7 +678,7 @@ final class ScheduledTaskWakeKeeper {
 
     /// On the power adapter, or on a Mac with no battery. A snapshot that
     /// cannot be read counts as power: every desktop Mac reads as power.
-    private static var isOnPower: Bool {
+    static var isOnPower: Bool {
         guard let snapshot = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
               let type = IOPSGetProvidingPowerSourceType(snapshot)?.takeUnretainedValue() else { return true }
         return (type as String) == kIOPMACPowerKey

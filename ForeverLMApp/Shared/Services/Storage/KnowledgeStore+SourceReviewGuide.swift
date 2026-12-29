@@ -6,6 +6,27 @@ extension KnowledgeStore {
 
     // MARK: - Source review guide preparation
 
+    /// Points what was made from a source's text (its review guide, ideas and
+    /// reading levels) at the hash the text has now. For a change that leaves what
+    /// they were made from as it was, such as slides added after a transcript. A
+    /// walkthrough needs nothing: a video's is stamped with its transcript alone.
+    func moveDerivedData(of sourceID: String, from oldHash: String, to newHash: String) throws {
+        try exec("BEGIN IMMEDIATE")
+        do {
+            let move: [SQLiteValue] = [.text(newHash), .text(sourceID), .text(oldHash)]
+            try execute("UPDATE source_review_guides SET source_sha256 = ? WHERE source_id = ? AND source_sha256 = ?", move)
+            if changedRowCount > 0 {
+                try execute("DELETE FROM source_review_guide_queue WHERE source_id = ?", [.text(sourceID)])
+            }
+            try execute("UPDATE source_ideas SET content_hash = ? WHERE source_id = ? AND content_hash = ?", move)
+            try execute("UPDATE source_levels SET content_sha256 = ? WHERE source_id = ? AND content_sha256 = ?", move)
+            try exec("COMMIT")
+        } catch {
+            try? exec("ROLLBACK")
+            throw error
+        }
+    }
+
     /// Keeps review-guide work transactionally coupled to canonical source text.
     /// Re-saving metadata does not reset a failed attempt unless the text changed.
     func enqueueSourceReviewGuidePreparation(sourceID: String, content: String) throws {

@@ -4,6 +4,21 @@ import Testing
 
 @Suite("Mobile Reader Text")
 struct MobileReaderTextTests {
+    @Test("A talk's transcript is read without the list of its slide pictures")
+    func leavesOutSlideFrames() {
+        let transcript = "## Opening\n[0:00] Hello, and welcome."
+        let block = SlideFrameExtraction.formatSlideMarkdown([
+            SlideFrameExtraction.SlideFrame(index: 1, timeSeconds: 5, windows: [SlideTimeWindow(start: 0, end: 10)], localImagePath: "Videos/x/Slides/slide_001.jpg"),
+        ])
+        let stored = transcript + "\n\n" + block
+        #expect(MobileReaderText.reflowed(stored, sourceType: "video") == transcript)
+        #expect(MacArticleSpeechText.narrationText(from: stored) == transcript)
+        #expect(StoredSlideFrames.removed(from: transcript) == transcript)
+        // Words about the block are not the block.
+        let mention = "It writes ## Extracted video slide frames at the end."
+        #expect(StoredSlideFrames.removed(from: mention) == mention)
+    }
+
     @Test("Preserves back matter in the main reading text")
     func preservesBackMatter() throws {
         let chapter = Array(

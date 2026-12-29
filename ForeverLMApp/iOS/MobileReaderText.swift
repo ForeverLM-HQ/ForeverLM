@@ -35,7 +35,8 @@ enum MobileReaderText {
     /// `CloudArticleTTS.reflowedForSpeech` so the reader lays out extracted
     /// text exactly as the narrator reads it. Unlike the narration pipeline this does
     /// *not* strip markdown or citations — the reader must show the real text.
-    static func reflowed(_ raw: String, sourceType: String) -> String {
+    static func reflowed(_ stored: String, sourceType: String) -> String {
+        let raw = StoredSlideFrames.removed(from: stored)
         guard reflowableSourceTypes.contains(normalizedSourceType(sourceType)) else { return raw }
 
         let lines = raw
