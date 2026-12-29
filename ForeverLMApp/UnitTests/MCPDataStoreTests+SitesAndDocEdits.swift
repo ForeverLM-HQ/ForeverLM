@@ -816,7 +816,7 @@ extension MCPDataStoreTests {
             _ = try await store.readSiteFile(site: "gone", path: "  ")
             Issue.record("a site the library does not hold was listed")
         } catch {
-            #expect(error.localizedDescription.contains("No site or animation of yours is named gone"))
+            #expect(error.localizedDescription.contains("No site, animation or slide of yours is named gone"))
         }
     }
 
