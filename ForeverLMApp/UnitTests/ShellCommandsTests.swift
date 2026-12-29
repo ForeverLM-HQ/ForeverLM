@@ -159,7 +159,7 @@ struct ShellCommandsTests {
         #expect(ShellAction.addSources.key == ShellKey("i", [.command, .shift]))
         #expect(ShellAction.sideChat.key == ShellKey("s", [.command, .option]))
         #expect(ShellAction.nextUnreadChat.key == ShellKey("a", [.command, .option]))
-        let others = ShellKeyboardShortcuts.atlas + ShellKeyboardShortcuts.notebookSources + ShellKeyboardShortcuts.saveCanvasVersion
+        let others = ShellKeyboardShortcuts.atlas + ShellKeyboardShortcuts.notebookSources + ShellKeyboardShortcuts.saveCanvasVersion + ShellKeyboardShortcuts.zoomDisplaysSeparately
         #expect(Set(others).isDisjoint(with: ShellAction.allCases.flatMap(\.keys)))
         #expect(Set(others).count == others.count)
     }

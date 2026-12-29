@@ -1571,6 +1571,9 @@ enum KnowledgeMapDisplays {
         /// Whether the second window was in full screen. Nil in a session
         /// written before this was kept.
         var secondIsFullScreen: Bool?
+        /// The second window's own camera, when the displays zoomed
+        /// separately. Nil when they were one plane.
+        var secondCamera: Camera?
 
         /// How the two displays join now. Nil unless both are connected: a
         /// Canvas comes back where it was or not at all, never on another

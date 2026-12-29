@@ -1056,7 +1056,7 @@ struct ForeverLMApp: App {
                 // (docs/knowledge-map-design.md, "Extending to another display").
                 // Kept while an extension is running, so it can always be stopped.
                 if showsCanvas || KnowledgeMapDisplayExtension.shared.isActive {
-                    KnowledgeMapDisplayMenuItems(canStart: canExtendMapToOtherDisplay) {
+                    KnowledgeMapDisplayMenuItems(canStart: canExtendMapToOtherDisplay, isMenuBar: true) {
                         postToActiveStudioWindow(.extendKnowledgeMapToOtherDisplay)
                     }
                     CanvasAgentsToggle(agents: studioViewModel.canvasAgents)
