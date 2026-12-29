@@ -64,6 +64,8 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
         var sequencer = OpenAIRealtimeResponseSequencer()
         var levelTask: Task<Void, Never>?
         var disconnectTask: Task<Void, Never>?
+        /// Set for a GPT-Live call: what turns its events into Realtime's.
+        var live: OpenAILiveConversation?
     }
 
     private let lock = AppLock()
@@ -89,6 +91,7 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
     /// or the channel does not open.
     func connect(
         call: ManagedAI.RealtimeVoiceCall,
+        engine: RealtimeVoiceEngine = .realtime,
         session: [String: Any],
         includesMicrophone: Bool,
         microphoneMuted: Bool
@@ -144,12 +147,19 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
             $0.dataChannel = dataChannel
             $0.microphone = microphone
             $0.continuation = continuation
+            $0.live = engine == .live ? OpenAILiveConversation() : nil
         }
 
         do {
             let offer = try await Self.offer(peerConnection)
             try await Self.setLocalDescription(offer, on: peerConnection)
-            let answer = try await Self.exchange(offer: offer.sdp, session: session, apiKey: call.apiKey)
+            let answer: String
+            switch engine {
+            case .realtime:
+                answer = try await Self.exchange(offer: offer.sdp, session: session, apiKey: call.apiKey)
+            case .live:
+                answer = try await Self.exchangeLive(offer: offer.sdp, session: session, apiKey: call.apiKey)
+            }
             try await Self.setRemoteDescription(RTCSessionDescription(type: .answer, sdp: answer), on: peerConnection)
             try await waitUntilOpen(timeout: .seconds(20))
         } catch {
@@ -184,6 +194,23 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
         return body
     }
 
+    /// The SDP answer from GPT-Live's sessions endpoint. Throws
+    /// `OpenAILiveRefusal` when OpenAI answers with anything but a session.
+    private static func exchangeLive(offer sdp: String, session: [String: Any], apiKey: String) async throws -> String {
+        var request = URLRequest(url: OpenAILiveWire.sessionsURL, timeoutInterval: 20)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try OpenAILiveWire.requestBody(sdp: sdp, session: session)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        if (200..<300).contains(status), let answer = OpenAILiveWire.answerSDP(from: data) { return answer }
+        let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])
+            .flatMap { ($0["error"] as? [String: Any])?["message"] as? String }
+        logger.error("Live sessions endpoint answered \(status): \(message ?? "no message", privacy: .public)")
+        throw OpenAILiveRefusal(status: status, message: message)
+    }
+
     private func waitUntilOpen(timeout: Duration) async throws {
         let timer = Task { [weak self] in
             try? await Task.sleep(for: timeout)
@@ -214,6 +241,16 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
 
     /// Hangs up. The event stream finishes; nothing is reported as a drop.
     func close() {
+        let hangsUpLive = withState { state -> (RTCPeerConnection, RTCDataChannel)? in
+            guard !state.isClosed, state.isOpen, state.live != nil,
+                  let connection = state.peerConnection, let channel = state.dataChannel else { return nil }
+            state.microphone?.isEnabled = false
+            // Taken out of the state, so the hang-up below leaves them up.
+            state.peerConnection = nil
+            state.dataChannel = nil
+            return (connection, channel)
+        }
+        if let (connection, channel) = hangsUpLive { Self.closeLive(connection, channel: channel) }
         let ended = withState { state -> (RTCPeerConnection?, AsyncStream<RealtimeVoiceServerEvent>.Continuation?)? in
             guard !state.isClosed else { return nil }
             state.isClosed = true
@@ -236,6 +273,22 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
         ended.0?.close()
     }
 
+    /// A Live session is billed by the minute until it is told to close, so it
+    /// is told, silently, and the line goes down once that has been sent.
+    private static func closeLive(_ connection: RTCPeerConnection, channel: RTCDataChannel) {
+        connection.delegate = nil
+        channel.delegate = nil
+        for receiver in connection.receivers { receiver.track?.isEnabled = false }
+        if let text = try? OpenAIRealtimeWire.encodedText(OpenAILiveWire.closePayload) {
+            _ = channel.sendData(RTCDataBuffer(data: Data(text.utf8), isBinary: false))
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(500))
+            channel.close()
+            connection.close()
+        }
+    }
+
     /// The call ended on its own: the stream says why, then finishes, which is
     /// how the controller learns to open another.
     private func drop(_ reason: String) {
@@ -255,15 +308,31 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
         withState { $0.microphone?.isEnabled = !muted }
     }
 
+    private var isLive: Bool { withState { $0.live != nil } }
+
     func createMessage(role: String, text: String) throws {
+        if isLive {
+            // Live takes no messages during a call, only instructions.
+            for payload in OpenAILiveWire.instructionPayloads(text) { try send(payload) }
+            return
+        }
         try send(OpenAIRealtimeWire.messagePayload(role: role, text: text))
     }
 
     func updatePace(_ pace: RealtimeVoicePace) throws {
+        // Live judges a pause itself, and its pace is fixed for the call.
+        guard !isLive else { return }
         try send(OpenAIRealtimeWire.paceUpdatePayload(pace))
     }
 
     func createFunctionOutput(callID: String, output: String) throws {
+        if isLive {
+            try send(OpenAILiveWire.functionOutputPayload(callID: callID, output: output))
+            if withState({ $0.live?.answered(callID) ?? false }) {
+                try send(OpenAILiveWire.responseCreatePayload)
+            }
+            return
+        }
         try send(OpenAIRealtimeWire.functionOutputPayload(callID: callID, output: output))
     }
 
@@ -271,6 +340,8 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
     /// one response at a time, and a tool's answer arrives before its call's
     /// response is done.
     func createResponse() throws {
+        // Live answers by itself, and goes on once every tool has.
+        guard !isLive else { return }
         if let action = withState({ $0.sequencer.requestCreate() }) {
             try sendResponseControl(action)
         }
@@ -278,6 +349,14 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
 
     /// Stops the reply under way and throws away what has not been heard yet.
     func interruptReply() throws {
+        if isLive {
+            let events = withState { $0.live?.interrupt(at: .now) ?? [] }
+            guard !events.isEmpty else { return }
+            setReplyAudible(false)
+            yield(events)
+            for payload in OpenAILiveWire.instructionPayloads(OpenAILiveWire.interruptInstruction) { try send(payload) }
+            return
+        }
         if let action = withState({ $0.sequencer.requestCancel() }) {
             try sendResponseControl(action)
         }
@@ -306,7 +385,50 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
 
     // MARK: - Receiving
 
+    private func yield(_ events: [RealtimeVoiceServerEvent]) {
+        let continuation = withState { $0.continuation }
+        for event in events { continuation?.yield(event) }
+    }
+
+    private func setReplyAudible(_ audible: Bool) {
+        for receiver in withState({ $0.peerConnection })?.receivers ?? [] {
+            receiver.track?.isEnabled = audible
+        }
+    }
+
+    private func receiveLive(_ data: Data) {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        let type = json["type"] as? String
+        if type == "session.closed" {
+            drop("The voice session ended.")
+            return
+        }
+        let step = withState { $0.live?.receive(json, at: .now) } ?? OpenAILiveConversation.Step()
+        if type == "session.started" {
+            // The channel opens before the session takes anything.
+            withState { $0.isOpen = true }
+            resolveOpenWaiter(.success(()))
+        }
+        yield(step.events)
+        if step.continuesDelegation { try? send(OpenAILiveWire.responseCreatePayload) }
+    }
+
+    /// A tick of the incoming sound's level.
+    private func hearLive(_ level: Float) {
+        let (events, resumes) = withState { state -> ([RealtimeVoiceServerEvent], Bool) in
+            let wasInterrupted = state.live?.isInterrupted ?? false
+            let events = state.live?.heard(level: level, at: .now) ?? []
+            return (events, wasInterrupted && state.live?.isInterrupted == false)
+        }
+        if resumes { setReplyAudible(true) }
+        yield(events)
+    }
+
     private func receive(_ data: Data) {
+        if isLive {
+            receiveLive(data)
+            return
+        }
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let event = OpenAIRealtimeWire.decodeServerEvent(json) else { return }
         let action: OpenAIRealtimeResponseSequencer.Action? = withState { state in
@@ -345,6 +467,12 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
                     .first { $0.type == "media-source" && ($0.values["kind"] as? String) == "audio" }
                     .flatMap { ($0.values["audioLevel"] as? NSNumber)?.floatValue }
                 if let level { self.onMicrophoneLevel(level) }
+                if self.isLive {
+                    let incoming = report.statistics.values
+                        .first { $0.type == "inbound-rtp" && ($0.values["kind"] as? String) == "audio" }
+                        .flatMap { ($0.values["audioLevel"] as? NSNumber)?.floatValue }
+                    self.hearLive(incoming ?? 0)
+                }
             }
         }
         withState { $0.levelTask = task }
@@ -391,6 +519,8 @@ extension RealtimeVoiceSession: RTCDataChannelDelegate {
     func dataChannelDidChangeState(_ dataChannel: RTCDataChannel) {
         switch dataChannel.readyState {
         case .open:
+            // A Live call is open once it says `session.started`.
+            guard !isLive else { return }
             withState { $0.isOpen = true }
             resolveOpenWaiter(.success(()))
         case .closed:

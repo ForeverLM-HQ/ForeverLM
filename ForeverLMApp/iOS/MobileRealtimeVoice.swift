@@ -21,7 +21,8 @@ enum MobileRealtimeVoice {
         let controller = RealtimeVoiceController(
             platformAudio: platformAudio,
             readVoice: { await MobileRealtimeVoicePick.read() },
-            readQuizStyle: { await MobileQuizStyle.read() }
+            readQuizStyle: { await MobileQuizStyle.read() },
+            readModels: { await MobileRealtimeVoicePick.readModels() }
         )
         controller.onFinished = { finished in
             await save(finished)
@@ -330,7 +331,7 @@ enum MobileRealtimeVoice {
             gaps: [],
             knowledgeNote: "Recorded from voice mode \(place).",
             modelProvider: "OpenAI",
-            modelID: RealtimeVoiceDefaults.model
+            modelID: controller.activeModel
         )
         result.kind = .voice
         result.additionalSourceIDs = Array(finished.sourceIDs.dropFirst())
@@ -377,6 +378,14 @@ enum MobileRealtimeVoicePick {
 
     static func read() async -> String? {
         await MobileAccountStringCopy.read(key, wait: wait)
+    }
+
+    static func readModels() async -> RealtimeVoiceModels {
+        async let voice = MobileAccountStringCopy.read(Prefs.ReadAloud.voiceModeModel, wait: wait)
+        async let tools = MobileAccountStringCopy.read(Prefs.ReadAloud.voiceModeToolModel, wait: wait)
+        let voiceModel = await voice
+        let toolModel = await tools
+        return RealtimeVoiceModels(voice: voiceModel, tools: toolModel)
     }
 }
 

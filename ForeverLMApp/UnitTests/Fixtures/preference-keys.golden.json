@@ -2385,10 +2385,22 @@
       "traits": []
     },
     {
+      "name": "voiceMode.model",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
       "name": "voiceMode.resume",
       "reason": "which saved voice chat this device offers to resume",
       "scope": "device",
       "synced": false
+    },
+    {
+      "name": "voiceMode.toolModel",
+      "scope": "account",
+      "synced": true,
+      "traits": []
     },
     {
       "name": "voiceMode.voice",

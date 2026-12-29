@@ -26,7 +26,7 @@ struct MobileSettingsView: View {
     @State private var dataPolicyError: String?
     // Voice mode's voice, the account's row (the Mac sets it too); shown from
     // the last pick this phone saw until the row answers.
-    @State private var voiceModeVoice = RealtimeVoiceDefaults.resolvedVoice(MobileRealtimeVoicePick.lastSeen)
+    @State private var voiceModeVoice = RealtimeVoiceDefaults.resolvedVoice(MobileRealtimeVoicePick.lastSeen, among: RealtimeVoiceDefaults.allVoices)
     @State private var voiceModeError: String?
     @AppStorage(Prefs.Memory.dailyPreparationHour, default: DailyReviewPreparationKeys.defaultHour)
     private var prepareDailyReviewHour: Int
@@ -83,7 +83,7 @@ struct MobileSettingsView: View {
 
             Section {
                 Picker("Voice", selection: voiceModeVoiceBinding) {
-                    ForEach(RealtimeVoiceDefaults.voices, id: \.self) { id in
+                    ForEach(RealtimeVoiceDefaults.allVoices, id: \.self) { id in
                         Text(RealtimeVoiceDefaults.voiceLabel(id)).tag(id)
                     }
                 }
@@ -294,7 +294,7 @@ struct MobileSettingsView: View {
                 let stored = try await MobileModelPreferenceStore.shared
                     .valueOrDefault(for: Prefs.ReadAloud.voiceModeVoice)
                 MobileRealtimeVoicePick.remember(stored)
-                voiceModeVoice = RealtimeVoiceDefaults.resolvedVoice(stored)
+                voiceModeVoice = RealtimeVoiceDefaults.resolvedVoice(stored, among: RealtimeVoiceDefaults.allVoices)
             } catch {
                 voiceModeError = error.localizedDescription
             }
@@ -444,7 +444,7 @@ struct MobileVoiceModeVoiceChoiceSheet: View {
             List {
                 Section {
                     Picker("Voice", selection: $voice) {
-                        ForEach(RealtimeVoiceDefaults.voices, id: \.self) { id in
+                        ForEach(RealtimeVoiceDefaults.liveVoices, id: \.self) { id in
                             Text(RealtimeVoiceDefaults.voiceLabel(id)).tag(id)
                         }
                     }

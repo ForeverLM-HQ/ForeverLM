@@ -347,6 +347,8 @@ struct RealtimeVoiceBrief: @unchecked Sendable {
     let source: RealtimeVoiceSource?
     /// How quickly turns go and how hard the model thinks before speaking.
     var pace: RealtimeVoicePace = .discussion
+    /// Set when the conversation can run on GPT-Live.
+    var live: RealtimeVoiceLiveBrief? = nil
 
     func resuming(with context: String, opening: RealtimeVoiceOpening) throws -> Self {
         guard !context.isEmpty else { throw RealtimeVoiceResume.Unavailable.chat }
@@ -359,7 +361,8 @@ struct RealtimeVoiceBrief: @unchecked Sendable {
             kickoff: kickoff,
             toolbox: toolbox,
             source: source,
-            pace: pace
+            pace: pace,
+            live: live?.adding("Previous voice conversation for context:\n" + context)
         )
     }
 
@@ -711,7 +714,8 @@ enum RealtimeVoiceTutor {
             .map { turn in
                 turn.role == .tutor
                     ? (role: "assistant", text: turn.text)
-                    : (role: "user", text: typedQuestionMessage(turn.text))
+                    // A Live call hears words; elsewhere only typing has any.
+                    : (role: "user", text: turn.id.hasPrefix("live-") ? turn.text : typedQuestionMessage(turn.text))
             }
     }
 
@@ -721,6 +725,9 @@ enum RealtimeVoiceTutor {
     /// Gym mode's resume: the learner cannot answer, so the walk-through just
     /// carries on.
     static let gymResumeNote = "(The call dropped and has just reconnected. Above is what you said before it dropped. Say in a few words that you're back, then carry on with the walk-through exactly where you left off; if a typed question above is still unanswered, answer it first.)"
+
+    /// Live's own: the learner's words are above too.
+    static let liveResumeNote = "The call dropped and has just reconnected. Above is the conversation so far. In a few words, say you're back and carry on where it stopped. If the learner's last question is unanswered, answer it."
 
     static let voiceChangeResumeNote = "(The learner picked a new voice. Continue the same conversation where you left off, keeping the current topic, card, or question. If a learner question above is unanswered, answer it first. Keep any acknowledgment of the voice change brief.)"
 

@@ -39,10 +39,23 @@ enum RealtimeVoiceDefaults {
         "coral", "echo", "sage", "shimmer", "verse",
     ]
 
-    /// The voice a conversation speaks in: the stored pick when the realtime
-    /// models still offer it, else the default.
-    static func resolvedVoice(_ stored: String?) -> String {
-        guard let stored, voices.contains(stored) else { return voice }
+    /// The voices GPT-Live speaks in, of the many OpenAI lists for it: the
+    /// default, then the ones whose names do not mark another language.
+    static let liveVoices = [
+        "marin", "quartz", "ripple", "halo", "vesper", "willow", "stone",
+        "gleam", "meridian", "tempo", "beacon", "delta", "cinder",
+    ]
+    /// Every voice a pick may name, for the setting the two share.
+    static let allVoices = liveVoices + voices.filter { !liveVoices.contains($0) }
+
+    static func voices(for engine: RealtimeVoiceEngine) -> [String] {
+        engine == .live ? liveVoices : voices
+    }
+
+    /// The voice a conversation speaks in: the stored pick when its models
+    /// offer it, else the default.
+    static func resolvedVoice(_ stored: String?, among offered: [String] = voices) -> String {
+        guard let stored, offered.contains(stored) else { return voice }
         return stored
     }
 
@@ -56,7 +69,7 @@ enum RealtimeVoiceDefaults {
     /// ForeverLM's credits rather than the learner's key.
     static func isVoiceModeModel(_ model: String) -> Bool {
         let id = model.lowercased().split(separator: "/").last.map(String.init) ?? ""
-        return id.hasPrefix("gpt-realtime")
+        return id.hasPrefix("gpt-realtime") || id.hasPrefix("gpt-live")
     }
 }
 
@@ -83,6 +96,10 @@ enum RealtimeVoiceServerEvent: Equatable {
     case outputTranscriptDone(itemID: String, transcript: String)
     case functionCallDone(callID: String, name: String, argumentsJSON: String)
     case responseDone(responseID: String, status: String, usage: RealtimeVoiceUsage?)
+    /// GPT-Live: a few more of the learner's own words, as they are heard.
+    case inputTranscriptDelta(itemID: String, delta: String)
+    /// GPT-Live: the model behind the voice began looking something up.
+    case delegationStarted
     case serverError(message: String)
     case ignored(type: String)
 }

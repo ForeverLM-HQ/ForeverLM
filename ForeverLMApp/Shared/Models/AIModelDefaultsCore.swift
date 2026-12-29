@@ -47,6 +47,12 @@ enum AIModelDefaults {
     /// (product owner, 2026-11-15).
     static let realtimeVoiceModel = "gpt-realtime-2.1"
 
+    /// The voice assistant on the iPhone and in the car: OpenAI's GPT-Live,
+    /// on the same key, and the model that runs ForeverLM's tools behind it
+    /// (product owner, 2026-12-29: "Use the best model").
+    static let liveVoiceModel = "gpt-live-1.2"
+    static let liveVoiceToolModel = "gpt-6-sol"
+
     /// Stable fixture used only by the opt-in live API test. Production read-
     /// aloud preparation resolves its `AITask` route from synced Settings.
     static let paperTextToSpeechPreparation = "openai/gpt-5.6-luna"
