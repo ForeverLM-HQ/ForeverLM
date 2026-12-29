@@ -52,6 +52,9 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
     enum Role {
         case pane
         case extensionWindow
+        /// The page an agent's pictures are drawn by, on no screen
+        /// (`CanvasAgentScreen`): nobody points at it, and it moves nothing.
+        case agent
     }
 
     static let messageHandlerName = "knowledgeMap"
@@ -182,6 +185,13 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         var memoryWindowID: UUID?
         // MARK: Shared, live (KnowledgeMapCanvasView+Live.swift)
         var live = KnowledgeMapLiveState()
+        // MARK: Agents (KnowledgeMapCanvasView+Agents.swift)
+        var pushedAgents: [CanvasAgentPresence] = []
+        var observingAgents = false
+        /// When pictures last went to the page, and whether slides are being
+        /// photographed for it: what a picture of the canvas waits for.
+        private(set) var lastPicturesAt: ContinuousClock.Instant?
+        var isPhotographing: Bool { photographing }
 
         init(
             model: KnowledgeMapModel,
@@ -605,6 +615,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         }
 
         func call(_ method: String, _ arguments: String...) {
+            if method == "setThumbnails" { lastPicturesAt = .now }
             let script = "window.knowledgeMap && window.knowledgeMap.\(method)(\(arguments.joined(separator: ",")));"
             webView?.evaluateJavaScript(script) { [weak self] _, error in
                 if let error {
@@ -617,6 +628,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             // Only the Canvas page itself (`ScriptMessageSender`).
             guard message.isFrom(.appFile),
                   let body = message.body as? [String: Any], let type = body["type"] as? String else { return }
+            // Nothing an agent's page says is anyone's act.
+            if role == .agent, type != "ready", type != "error" { return }
             switch type {
             case "ready":
                 isReady = true
@@ -630,12 +643,14 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 memoryPushes = KnowledgeMapMemoryPushes() // Memory (WP-B2)
                 displayPush = nil
                 live = KnowledgeMapLiveState()
+                pushedAgents = []
                 model.rendererError = nil
                 // Linked first, so the window extended to never fits to the
                 // whole map on its own.
-                KnowledgeMapDisplayExtension.shared.canvasReady(self)
+                if role != .agent { KnowledgeMapDisplayExtension.shared.canvasReady(self) }
                 sync()
                 installRendererHooks()
+                followAgents()
             case "camera":
                 guard let scale = KnowledgeMapModel.proposalNumber(body["scale"]), let ox = KnowledgeMapModel.proposalNumber(body["ox"]), let oy = KnowledgeMapModel.proposalNumber(body["oy"]) else { return }
                 KnowledgeMapDisplayExtension.shared.cameraMoved(by: self, to: .init(scale: scale, ox: ox, oy: oy))

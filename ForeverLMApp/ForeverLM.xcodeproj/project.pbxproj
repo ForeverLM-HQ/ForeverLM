@@ -1085,6 +1085,8 @@
 		6C29B3B0F249C24B451159A6 /* StorageService+SourceFaces.swift in Sources */ = {isa = PBXBuildFile; fileRef = EBECFAC0E037DD91788278D4 /* StorageService+SourceFaces.swift */; };
 		6C47C5849B892BF1FA056AB1 /* DailyReviewPreparationCore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D8AB3E781B3169C0032B32E /* DailyReviewPreparationCore.swift */; };
 		6C47FBD5EE0CB76F3CC65C18 /* PodcastTranscriptCompleteness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 435B3EFDE4BC130DAB7F324D /* PodcastTranscriptCompleteness.swift */; };
+		83FB307766593D6F6408BAAF /* CanvasAgentScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7CFAA5CEFA4132E3C118213 /* CanvasAgentScreen.swift */; };
+		E7774151E1988040AB4A91C4 /* KnowledgeMapCanvasView+Agents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10F248316837323D4F36B55C /* KnowledgeMapCanvasView+Agents.swift */; };
 		6C49697CD4997D672F72C5D7 /* KnowledgeMapCanvasView+Parity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68FC040AC4136531CA9FE3EE /* KnowledgeMapCanvasView+Parity.swift */; };
 		6C4E961BAC52EF77388DD318 /* ArticleSpeechService+Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A1C08A9ADE623136DF1DBBD /* ArticleSpeechService+Sections.swift */; };
 		6C69B7ABD1B96BC25DBF796E /* PaperService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A0C67DA40C8273CB5F94519 /* PaperService.swift */; };
@@ -1257,6 +1259,7 @@
 		7CAEF1B53182634720D3FC29 /* RealtimeVoiceController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80DE0C4F9A617F9316267229 /* RealtimeVoiceController.swift */; };
 		7CB809DE4760CFCD0B46B660 /* LibraryFollowUp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B30F47D08D13B4DCEF0ED43 /* LibraryFollowUp.swift */; };
 		7CBAD1E622ABBF8B539F01D2 /* preference-keys.golden.json in Resources */ = {isa = PBXBuildFile; fileRef = DA708852ED98E750C14A46AC /* preference-keys.golden.json */; };
+		3955CEEF57326167FBB6F358 /* MCPTools+CanvasAgents.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB4B4E09417098AE1894458A /* MCPTools+CanvasAgents.swift */; };
 		7CC5EBE35659896C2C06EBC3 /* MCPTools+CanvasVersions.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD43FF55F897678BF18D07F3 /* MCPTools+CanvasVersions.swift */; };
 		7CCA2389C66AE1A163C0EB54 /* GenerationActivationLauncher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 62C7EBD32CE9D7ED83AF4800 /* GenerationActivationLauncher.swift */; };
 		7CE44228CFF520EEC3478852 /* ChatLocalComputer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D25FBA44C0A5AAB4A9E98D6 /* ChatLocalComputer.swift */; };
@@ -1687,6 +1690,7 @@
 		AC30BE3A8AB4FC3D9A691D8A /* PaperIngestionDiagnostics.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC7C3ED1C4812ACB5532815A /* PaperIngestionDiagnostics.swift */; };
 		AC5C8513CE67FD2DA74D5638 /* StudioViewModel+SpaceLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B388A6C15389C1F47BAD98D /* StudioViewModel+SpaceLists.swift */; };
 		AC6317126B83AA0992872672 /* TestRequirements.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1659FBFED996D8365B8A9855 /* TestRequirements.swift */; };
+		8DB0759B9629544E55DBA4E6 /* CanvasAgentsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2790D834330B7EB19FEAD32 /* CanvasAgentsTests.swift */; };
 		AC8CA1588B100A703777CCA0 /* KnowledgeMapWindowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 419D1939D6C62CAAA3864509 /* KnowledgeMapWindowsTests.swift */; };
 		AC90EF10B2953DFB7BE6A239 /* SyncedPreferenceKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 525C6DB276BAFB9339F28173 /* SyncedPreferenceKeys.swift */; };
 		ACA7B0F6F6AB39AA2374C279 /* CloudKitRecordMapper.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76B1E248533816396B718454 /* CloudKitRecordMapper.swift */; };
@@ -2359,6 +2363,7 @@
 		F5A500B63CBBD741FCEA055B /* SyncSchema.generated.swift in Sources */ = {isa = PBXBuildFile; fileRef = 978A6AD27B0A07DEC9F37041 /* SyncSchema.generated.swift */; };
 		F5BD1FE46B0169964277C24B /* CloudTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B0DB6BADA64B6B179D80C01 /* CloudTransport.swift */; };
 		F5C81D0A43C1D1457D659AFA /* ReaderFindSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 556B2E511B4EEA25638CC7C5 /* ReaderFindSupport.swift */; };
+		523B86AC01CCE7E6D5E7A1AA /* StudioViewModel+CanvasAgents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96C0ACEF3EE6990FA3583BC6 /* StudioViewModel+CanvasAgents.swift */; };
 		F5DA7FF724FA432E6C3FBB74 /* StudioViewModel+CanvasVersions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C8D65A3A2FA5285970102D4 /* StudioViewModel+CanvasVersions.swift */; };
 		F5DD5B4A56F1BC4AED9B29FB /* FieldMerge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 220A69669E3BFA334A3D577B /* FieldMerge.swift */; };
 		F5E3CC519A7DA3FD69D6CF22 /* MCPLearnerConfirmation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2F400B496E7BF2AC648EF538 /* MCPLearnerConfirmation.swift */; };
@@ -3159,6 +3164,7 @@
 		4169B7A555B0D553DC89DB08 /* PlanTheDayNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlanTheDayNotifications.swift; sourceTree = "<group>"; };
 		417822F8580DEFA22E536B90 /* MobileWatchBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileWatchBridge.swift; sourceTree = "<group>"; };
 		418AB1E23C0670E1BABBBE1D /* AIUsageTrackingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIUsageTrackingTests.swift; sourceTree = "<group>"; };
+		F2790D834330B7EB19FEAD32 /* CanvasAgentsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasAgentsTests.swift; sourceTree = "<group>"; };
 		419D1939D6C62CAAA3864509 /* KnowledgeMapWindowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KnowledgeMapWindowsTests.swift; sourceTree = "<group>"; };
 		41AA6D34C80EC0DDF011569C /* KnowledgeStore+CourseFollows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeStore+CourseFollows.swift"; sourceTree = "<group>"; };
 		41ABE566435035B05786B066 /* MemoryCardAnswerCheck.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryCardAnswerCheck.swift; sourceTree = "<group>"; };
@@ -3475,6 +3481,8 @@
 		683B4B4A801921DAD7F65883 /* MacRealtimeVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MacRealtimeVoice.swift; sourceTree = "<group>"; };
 		68529FA774F718D627057C7C /* JobProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobProjection.swift; sourceTree = "<group>"; };
 		6898ABE3F9378F3717FCC3F5 /* CardDraftingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CardDraftingService.swift; sourceTree = "<group>"; };
+		E7CFAA5CEFA4132E3C118213 /* CanvasAgentScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasAgentScreen.swift; sourceTree = "<group>"; };
+		10F248316837323D4F36B55C /* KnowledgeMapCanvasView+Agents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeMapCanvasView+Agents.swift"; sourceTree = "<group>"; };
 		68FC040AC4136531CA9FE3EE /* KnowledgeMapCanvasView+Parity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeMapCanvasView+Parity.swift"; sourceTree = "<group>"; };
 		68FD973A8D6006B957CFD6E6 /* MobileNotebookSharing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileNotebookSharing.swift; sourceTree = "<group>"; };
 		69348E7962D31EE49000CB55 /* JobSyncFixture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = JobSyncFixture.swift; sourceTree = "<group>"; };
@@ -3965,6 +3973,7 @@
 		9C749A41ACD548CD36EC8ADE /* EntryProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EntryProjection.swift; sourceTree = "<group>"; };
 		9C77095A785B5C9D15F1B093 /* MobileLibraryManagementViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileLibraryManagementViews.swift; sourceTree = "<group>"; };
 		9C89FD38430C92E47B7D2B0E /* FollowUpListTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowUpListTests.swift; sourceTree = "<group>"; };
+		96C0ACEF3EE6990FA3583BC6 /* StudioViewModel+CanvasAgents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+CanvasAgents.swift"; sourceTree = "<group>"; };
 		9C8D65A3A2FA5285970102D4 /* StudioViewModel+CanvasVersions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+CanvasVersions.swift"; sourceTree = "<group>"; };
 		9C93F6A00A773AEB5F4C9C70 /* TextbookReadingService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextbookReadingService.swift; sourceTree = "<group>"; };
 		9CACDA26EE065B998E2E08D9 /* NotificationRetirement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationRetirement.swift; sourceTree = "<group>"; };
@@ -4532,6 +4541,7 @@
 		F07C31144B38E4FEE0C0568C /* SlideSittingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SlideSittingView.swift; sourceTree = "<group>"; };
 		DD040D060291E1B8294B9B15 /* StudioViewModel+CloudKitRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+CloudKitRefresh.swift"; sourceTree = "<group>"; };
 		DD1F884A4B86D59892697B92 /* MemoryCardQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryCardQueueTests.swift; sourceTree = "<group>"; };
+		DB4B4E09417098AE1894458A /* MCPTools+CanvasAgents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+CanvasAgents.swift"; sourceTree = "<group>"; };
 		DD43FF55F897678BF18D07F3 /* MCPTools+CanvasVersions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+CanvasVersions.swift"; sourceTree = "<group>"; };
 		DD58805246105D9705BC019C /* SourceDeleteKeepsPersonalStateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceDeleteKeepsPersonalStateTests.swift; sourceTree = "<group>"; };
 		DD711DCE89344672C162D337 /* SpaceListViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SpaceListViews.swift; sourceTree = "<group>"; };
@@ -5611,6 +5621,7 @@
 				42B5AF3D0B3D2CDDFBCDF267 /* KnowledgeMapSummaryCacheTests.swift */,
 				70EB0F73D347487F25E06146 /* KnowledgeMapTests.swift */,
 				05E38D35A7D30BD66B1062FA /* KnowledgeMapVersionsTests.swift */,
+				F2790D834330B7EB19FEAD32 /* CanvasAgentsTests.swift */,
 				419D1939D6C62CAAA3864509 /* KnowledgeMapWindowsTests.swift */,
 				E02C9F11BF19F1D50DA8A404 /* LearningBoutTests.swift */,
 				58B593000DF957063458B849 /* LearningCohortTests.swift */,
@@ -6510,6 +6521,8 @@
 				F731CF5D64AE35690854B2A5 /* KnowledgeMapCanvasView.swift */,
 				DBC3FBB0E6ABB6D6B7DF7DC6 /* KnowledgeMapCanvasView+Live.swift */,
 				36B394612FB36F3F80DF852D /* KnowledgeMapCanvasView+Memory.swift */,
+				E7CFAA5CEFA4132E3C118213 /* CanvasAgentScreen.swift */,
+				10F248316837323D4F36B55C /* KnowledgeMapCanvasView+Agents.swift */,
 				68FC040AC4136531CA9FE3EE /* KnowledgeMapCanvasView+Parity.swift */,
 				0E8BDBA447ACFAE41830A0D8 /* KnowledgeMapChatChips.swift */,
 				E43011892EB3227E60F7C55A /* KnowledgeMapClipInspector.swift */,
@@ -6930,6 +6943,7 @@
 				B1BC529ADC539C86438C3807 /* StudioViewModel+CanvasMemory.swift */,
 				32E83C71BC1ACA6FC7D4D325 /* StudioViewModel+CanvasOpen.swift */,
 				9283BFF96C67C716D6C5CCC8 /* StudioViewModel+CanvasTalks.swift */,
+				96C0ACEF3EE6990FA3583BC6 /* StudioViewModel+CanvasAgents.swift */,
 				9C8D65A3A2FA5285970102D4 /* StudioViewModel+CanvasVersions.swift */,
 				90C1F327D22D6586A1187F1C /* StudioViewModel+CardDetails.swift */,
 				C7307D83074E4BBAB2633AE3 /* StudioViewModel+CardReviewEntry.swift */,
@@ -7183,6 +7197,7 @@
 				27CCB029D7B759AA002457FA /* MCPTools+Canvases.swift */,
 				80DE2AF228648271598BBC23 /* MCPTools+CanvasMemory.swift */,
 				1A079DA34DF70C992AE542BD /* MCPTools+CanvasParity.swift */,
+				DB4B4E09417098AE1894458A /* MCPTools+CanvasAgents.swift */,
 				DD43FF55F897678BF18D07F3 /* MCPTools+CanvasVersions.swift */,
 				45F642D6FBD92F1E360332D6 /* MCPTools+CardDetails.swift */,
 				C58B6B9126EAA04BBE247248 /* MCPTools+CardToSlide.swift */,
@@ -8278,6 +8293,7 @@
 				DA2E68A27E2E6364037CCE41 /* KnowledgeMapSummaryCacheTests.swift in Sources */,
 				DA8732A33CE97927D740728E /* KnowledgeMapTests.swift in Sources */,
 				7212BA2E4BF854FEC16CF0F1 /* KnowledgeMapVersionsTests.swift in Sources */,
+				8DB0759B9629544E55DBA4E6 /* CanvasAgentsTests.swift in Sources */,
 				AC8CA1588B100A703777CCA0 /* KnowledgeMapWindowsTests.swift in Sources */,
 				32A255E803C60FE52403C542 /* LearningBoutSittingTests.swift in Sources */,
 				7B8DF4925349A5DCDE10D52A /* LearningBoutTests.swift in Sources */,
@@ -9481,6 +9497,8 @@
 				3D0823780BB2E5C5B3E650A0 /* KnowledgeMapCanvasMenu.swift in Sources */,
 				948E9D600DF16247446A340F /* KnowledgeMapCanvasView+Live.swift in Sources */,
 				C858186F3A85E33033658C5D /* KnowledgeMapCanvasView+Memory.swift in Sources */,
+				83FB307766593D6F6408BAAF /* CanvasAgentScreen.swift in Sources */,
+				E7774151E1988040AB4A91C4 /* KnowledgeMapCanvasView+Agents.swift in Sources */,
 				6C49697CD4997D672F72C5D7 /* KnowledgeMapCanvasView+Parity.swift in Sources */,
 				F979A0B97E32C739456AD515 /* KnowledgeMapCanvasView.swift in Sources */,
 				F8C93B614501ACB82E118850 /* KnowledgeMapCanvases.swift in Sources */,
@@ -9689,6 +9707,7 @@
 				5C303F0BA17C7F28425F4F5F /* MCPTools+CanvasAsk.swift in Sources */,
 				D966BB48AB95B3A7809F4958 /* MCPTools+CanvasMemory.swift in Sources */,
 				57938EC18E029482F96E900F /* MCPTools+CanvasParity.swift in Sources */,
+				3955CEEF57326167FBB6F358 /* MCPTools+CanvasAgents.swift in Sources */,
 				7CC5EBE35659896C2C06EBC3 /* MCPTools+CanvasVersions.swift in Sources */,
 				BE8F91A68374EFE784908513 /* MCPTools+Canvases.swift in Sources */,
 				98094E93C475120483522FDC /* MCPTools+CardDetails.swift in Sources */,
@@ -10324,6 +10343,7 @@
 				EBFF73266E76B72995EC63E5 /* StudioViewModel+CanvasMemory.swift in Sources */,
 				309982FF0D24772E13FD8D54 /* StudioViewModel+CanvasOpen.swift in Sources */,
 				E51AE86C0910C45CF4A4C426 /* StudioViewModel+CanvasTalks.swift in Sources */,
+				523B86AC01CCE7E6D5E7A1AA /* StudioViewModel+CanvasAgents.swift in Sources */,
 				F5DA7FF724FA432E6C3FBB74 /* StudioViewModel+CanvasVersions.swift in Sources */,
 				18740BB825CDE5304AC6BB38 /* StudioViewModel+Canvases.swift in Sources */,
 				7E89816B0459C0A3951938FA /* StudioViewModel+CardDetails.swift in Sources */,
@@ -10764,7 +10784,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 415;
+				CURRENT_PROJECT_VERSION = 417;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = "ForeverLM (Dev)";
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -10777,7 +10797,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.7.15;
+				MARKETING_VERSION = 1.7.17;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm.dev;
 				PRODUCT_MODULE_NAME = ForeverLM;
@@ -10800,7 +10820,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 415;
+				CURRENT_PROJECT_VERSION = 417;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = ForeverLM;
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -10813,7 +10833,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.7.15;
+				MARKETING_VERSION = 1.7.17;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm;
 				PRODUCT_MODULE_NAME = ForeverLM;
@@ -11011,7 +11031,7 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 415;
+				CURRENT_PROJECT_VERSION = 417;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = "ForeverLM (First Run)";
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -11024,7 +11044,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.7.15;
+				MARKETING_VERSION = 1.7.17;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm.dev.firstrun;
 				PRODUCT_MODULE_NAME = ForeverLM;
