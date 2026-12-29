@@ -291,6 +291,9 @@ const destructive = new Set([
   "update_course",
   "add_course_quiz_pictures",
   "cancel_ai_work",
+  "delete_slide",
+  "save_slides",
+  "edit_slide",
   "delete_animation",
   "delete_doc",
   "delete_team",
@@ -859,6 +862,12 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   "read_site_file",
   "save_animation",
   "list_animations",
+  "save_slides",
+  "list_slides",
+  "get_slide",
+  "edit_slide",
+  "delete_slide",
+  "move_site_slides",
   "delete_animation",
   // The order of a source's concept cards is a Setting of the learner's the
   // Mac writes, checked against the cards in its library.
