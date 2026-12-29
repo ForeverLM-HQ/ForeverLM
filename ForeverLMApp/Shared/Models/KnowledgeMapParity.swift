@@ -390,6 +390,8 @@ struct KnowledgeMapBranchMove: Equatable, Sendable {
         /// A new size, for a slide that went into or out of a box under another.
         var w: Double?
         var h: Double?
+        /// The slide's box it stands in now, "" for none; nil leaves it.
+        var box: String?
     }
 
     struct Frame: Equatable, Sendable {
@@ -405,6 +407,8 @@ struct KnowledgeMapBranchMove: Equatable, Sendable {
         var layout: String?
         /// The slide a new box is under.
         var slide: String?
+        /// The slide's box it stands in now, "" for none; nil leaves it.
+        var box: String?
     }
 
     var branches: [Branch] = []
@@ -448,6 +452,7 @@ struct KnowledgeMapBranchMove: Equatable, Sendable {
             placement.y = spot.y
             if let w = spot.w { placement.w = w }
             if let h = spot.h { placement.h = h }
+            if let box = spot.box { placement.box = box.isEmpty ? nil : box }
             placement.at = at
             row.setPlacement(spot.ref, placement)
         }
@@ -462,6 +467,7 @@ struct KnowledgeMapBranchMove: Equatable, Sendable {
             region.y = frame.y
             region.w = frame.w
             region.h = frame.h
+            if let box = frame.box { region.box = box.isEmpty ? nil : box }
             region.at = at
             row.setRegion(frame.id, region)
         }
@@ -488,7 +494,7 @@ extension KnowledgeMapBranchMove {
         removed = message["removed"] as? [String] ?? []
         for item in message["items"] as? [[String: Any]] ?? [] {
             guard let ref = item["ref"] as? String, let x = number(item, "x"), let y = number(item, "y") else { return nil }
-            spots.append(.init(ref: ref, x: x, y: y, w: number(item, "w"), h: number(item, "h")))
+            spots.append(.init(ref: ref, x: x, y: y, w: number(item, "w"), h: number(item, "h"), box: item["box"] as? String))
         }
         for item in message["regions"] as? [[String: Any]] ?? [] {
             guard let id = item["id"] as? String, let x = number(item, "x"), let y = number(item, "y"),
@@ -496,7 +502,7 @@ extension KnowledgeMapBranchMove {
             frames.append(.init(
                 id: id, x: x, y: y, w: w, h: h,
                 name: item["name"] as? String ?? "", color: item["color"] as? String, layout: item["layout"] as? String,
-                slide: item["slide"] as? String
+                slide: item["slide"] as? String, box: item["box"] as? String
             ))
         }
         opened = message["opened"] as? [String] ?? []
@@ -543,9 +549,9 @@ enum KnowledgeMapLint {
         typealias Rect = KnowledgeMapArranging.Rect
         let regions = layout.regions.sorted { ($0.value.y, $0.value.x, $0.key) < ($1.value.y, $1.value.x, $1.key) }
         func rect(_ region: KnowledgeMapLayout.Region) -> Rect { Rect(x: region.x, y: region.y, w: region.w, h: region.h) }
-        let folded = regions.filter { $0.value.isCollapsed }.map { rect($0.value) }
+        let standing = KnowledgeMapMembership(layout, middle: { cards[$0].map { (x: $0.midX, y: $0.midY) } })
         let visible = cards
-            .filter { entry in !folded.contains { $0.holds(x: entry.value.midX, y: entry.value.midY) } }
+            .filter { !standing.isFoldedAway($0.key) }
             .sorted { ($0.value.x, $0.value.y, $0.key) < ($1.value.x, $1.value.y, $1.key) }
         var issues: [KnowledgeMapLintIssue] = []
 
@@ -566,7 +572,7 @@ enum KnowledgeMapLint {
         for (ref, card) in visible.sorted(by: { $0.key < $1.key }) {
             for (id, region) in regions where !region.isCollapsed {
                 let frame = rect(region)
-                guard frame.holds(x: card.midX, y: card.midY), !frame.holds(card) else { continue }
+                guard standing.region(id, holds: ref), !frame.holds(card) else { continue }
                 issues.append(.init(
                     kind: .cardOutsideRegion, refs: [ref], regionID: id,
                     message: "“\(title(ref))” sits half outside the region “\(layout.regionTitle(id, title: title))”."
@@ -622,7 +628,7 @@ enum KnowledgeMapLint {
         // notebook's frame draws the notebook's own cards, so it is not empty.
         for (id, region) in regions where region.notebookID == nil {
             let frame = rect(region)
-            let holdsCard = cards.values.contains { frame.holds(x: $0.midX, y: $0.midY) }
+            let holdsCard = cards.keys.contains { standing.region(id, holds: $0) }
             let holdsRegion = regions.contains { $0.key != id && frame.holds(rect($0.value)) && rect($0.value) != frame }
             guard !holdsCard, !holdsRegion else { continue }
             issues.append(.init(
