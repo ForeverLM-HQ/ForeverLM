@@ -32,7 +32,7 @@ extension MCPToolRegistry {
             Self.explainLaterToolDefs,
             Self.agentOperationToolDefs,
         ].flatMap { $0 }
-        return definitions.map(Self.addSpendApprovalArgument)
+        return definitions.map(Self.addSpendApprovalArgument).map(Self.addCanvasArgument)
     }
 
     /// Every assistant-started paid operation has a $3 default ceiling. A

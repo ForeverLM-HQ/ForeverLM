@@ -847,7 +847,7 @@ struct KnowledgeMapSapienceMCPTests {
         for word in ["page", "pages", "annotation", "plain", "question", "answered", "cover", "cover_text", "stance"] { #expect(reading.contains(word), "\(word)") }
         for name in ["update_canvas_card", "place_on_canvas", "build_canvas", "canvas_arrow"] {
             #expect(MCPToolRegistry.canvasEditToolNames.contains(name), "\(name)")
-            #expect(try tool(name).description.contains("Undo"), "\(name)")
+            #expect(try tool(name).description.localizedCaseInsensitiveContains("undo"), "\(name)")
         }
         for name in ["update_canvas_card", "place_on_canvas", "canvas_arrow"] {
             #expect(MCPToolRegistry.storeGateExemptToolNames.contains(name), "\(name)")

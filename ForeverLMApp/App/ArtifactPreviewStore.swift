@@ -685,10 +685,16 @@ final class ArtifactPreviewHostWindow {
     static let shared = ArtifactPreviewHostWindow()
 
     private var window: NSWindow?
+    private var leaving: Task<Void, Never>?
+    /// How long the empty window stays. A deck being edited is photographed
+    /// slide after slide; taken away and put back for each, the window made
+    /// macOS look again at what is under the mouse every second or two.
+    private static let linger: Duration = .seconds(30)
 
     private init() {}
 
     func host(_ webView: WKWebView) {
+        leaving?.cancel()
         let window = window ?? makeWindow()
         guard let content = window.contentView else { return }
         webView.frame = CGRect(origin: .zero, size: ArtifactPagePhotographer.viewportSize)
@@ -716,7 +722,11 @@ final class ArtifactPreviewHostWindow {
         webView.uiDelegate = nil
         webView.stopLoading()
         webView.removeFromSuperview()
-        if let window, window.contentView?.subviews.isEmpty ?? true {
+        guard let window, window.contentView?.subviews.isEmpty ?? true else { return }
+        leaving?.cancel()
+        leaving = Task {
+            try? await Task.sleep(for: Self.linger)
+            guard !Task.isCancelled, window.contentView?.subviews.isEmpty ?? true else { return }
             window.orderOut(nil)
         }
     }
