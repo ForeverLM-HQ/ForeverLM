@@ -73,8 +73,9 @@ enum KnowledgeMapSlides {
 
         // The smallest region holding a card's middle, and each region's own.
         var above: [String: String] = [:]
-        for id in layout.regions.keys { above[id] = layout.parentRegionID(of: id) }
-        func home(of ref: String) -> String? { Self.home(of: ref, in: layout, cardSize: cardSize) }
+        let standing = KnowledgeMapMembership(layout, cardSize: cardSize)
+        for id in layout.regions.keys { above[id] = standing.parent(of: id) }
+        func home(of ref: String) -> String? { standing.home(of: ref) }
         func isFoldedUp(_ region: String?) -> Bool {
             var id = region
             var seen: Set<String> = []
@@ -181,14 +182,10 @@ enum KnowledgeMapSlides {
         return boxes
     }
 
-    /// The smallest region holding a card's middle.
+    /// The region a card stands in (`KnowledgeMapMembership`). To ask for many
+    /// cards, make one membership.
     static func home(of ref: String, in layout: KnowledgeMapLayout, cardSize: (String) -> (w: Double, h: Double)) -> String? {
-        guard let spot = layout.placements[ref] else { return nil }
-        let size = cardSize(ref)
-        let x = spot.x + size.w / 2, y = spot.y + size.h / 2
-        return layout.regions
-            .filter { x >= $0.value.x && x <= $0.value.x + $0.value.w && y >= $0.value.y && y <= $0.value.y + $0.value.h }
-            .min { ($0.value.w * $0.value.h, $0.key) < ($1.value.w * $1.value.h, $1.key) }?.key
+        KnowledgeMapMembership(layout, cardSize: cardSize).home(of: ref)
     }
 
     /// The deck: `order`, with each card's words as Copy as Markdown reads
@@ -488,9 +485,10 @@ extension KnowledgeMapLayout {
 
         let slides = placements.keys.filter(isSlide).sorted()
         var homes: [String: String] = [:]
-        for ref in placements.keys { homes[ref] = KnowledgeMapSlides.home(of: ref, in: self, cardSize: cardSize) }
+        let standing = KnowledgeMapMembership(self, cardSize: cardSize)
+        for ref in placements.keys { homes[ref] = standing.home(of: ref) }
         var above: [String: String] = [:]
-        for id in regions.keys { above[id] = parentRegionID(of: id) }
+        for id in regions.keys { above[id] = standing.parent(of: id) }
         let boxes = KnowledgeMapSlides.slideBoxes(layout: self, refs: slides, home: { homes[$0] }, above: above, cardSize: cardSize)
         var owners = Dictionary(uniqueKeysWithValues: boxes.map { ($0.value, $0.key) })
         var taken = Set(boxes.keys)
@@ -538,12 +536,14 @@ extension KnowledgeMapLayout {
         at: Double
     ) -> String? {
         guard let top = placements[slide] else { return nil }
+        settleSlideBoxes()
+        let standing = KnowledgeMapMembership(self, cardSize: cardSize)
         let owner = cardSize(slide)
         let inset = 50.0, gap = 30.0, under = 60.0
         let moving = Set(refs)
         let id = regions.filter { $0.value.slide == slide }.keys.min() ?? newID()
         let held = regions[id] == nil ? [] : placements.keys.filter {
-            !moving.contains($0) && KnowledgeMapSlides.home(of: $0, in: self, cardSize: cardSize) == id
+            !moving.contains($0) && standing.home(of: $0) == id
         }
         var box = regions[id] ?? .init(
             name: "", x: top.x, y: top.y + owner.h + under, w: owner.w, h: 0,
@@ -594,6 +594,7 @@ extension KnowledgeMapLayout {
             placement.y = y
             placement.w = width
             placement.h = height
+            placement.box = id
             placement.at = at
             setPlacement(ref, placement)
             box.w = max(box.w, x + across + inset - box.x)
@@ -625,13 +626,11 @@ extension KnowledgeMapLayout {
         moving: Set<String>,
         cardSize: (String) -> (w: Double, h: Double)
     ) -> [Surrounding] {
-        guard let home = KnowledgeMapSlides.home(of: slide, in: self, cardSize: cardSize), home != id else { return [] }
+        let standing = KnowledgeMapMembership(self, cardSize: cardSize)
+        guard let home = standing.home(of: slide), home != id else { return [] }
         return ([home] + regionPath(of: home).reversed().filter { $0 != id }).map { outer in
-            guard let region = regions[outer] else { return Surrounding(id: outer, cards: [], regions: []) }
-            let cards = placements.filter { ref, spot in
-                let size = cardSize(ref)
-                return !moving.contains(ref) && region.holds(x: spot.x + size.w / 2, y: spot.y + size.h / 2)
-            }.map(\.key)
+            guard regions[outer] != nil else { return Surrounding(id: outer, cards: [], regions: []) }
+            let cards = placements.keys.filter { !moving.contains($0) && standing.region(outer, holds: $0) }
             return Surrounding(id: outer, cards: cards, regions: Set(regionIDsInside(outer) + [id]))
         }
     }
@@ -694,9 +693,11 @@ extension KnowledgeMapLayout {
         at: Double
     ) -> Bool {
         guard let old = regions[id], let slide = old.slide, let top = placements[slide] else { return false }
+        settleSlideBoxes()
+        let standing = KnowledgeMapMembership(self, cardSize: cardSize)
         var held: [String: [String]] = [:]
         for ref in placements.keys {
-            if let home = KnowledgeMapSlides.home(of: ref, in: self, cardSize: cardSize) { held[home, default: []].append(ref) }
+            if let home = standing.home(of: ref) { held[home, default: []].append(ref) }
         }
         var boxes: [String: String] = [:]
         for (box, region) in regions.sorted(by: { $0.key < $1.key }) {
@@ -890,11 +891,10 @@ extension KnowledgeMapLayout {
             of slide: String,
             cardSize: (String) -> (w: Double, h: Double)
         ) {
-            for ref in layout.placements.keys {
-                homes[ref] = KnowledgeMapSlides.home(of: ref, in: layout, cardSize: cardSize)
-            }
+            let standing = KnowledgeMapMembership(layout, cardSize: cardSize)
+            for ref in layout.placements.keys { homes[ref] = standing.home(of: ref) }
             for (id, region) in layout.regions {
-                if let owner = region.slide, layout.placements[owner] != nil { owners[id] = owner } else { parents[id] = layout.parentRegionID(of: id) }
+                if let owner = region.slide, layout.placements[owner] != nil { owners[id] = owner } else { parents[id] = standing.parent(of: id) }
             }
             owners[box] = slide
             for ref in moving { homes[ref] = box }
@@ -938,4 +938,249 @@ extension KnowledgeMapLayout {
 
 private extension KnowledgeMapLayout.Region {
     func holds(x px: Double, y py: Double) -> Bool { px >= x && px <= x + w && py >= y && py <= y + h }
+}
+
+// MARK: - What stands in what
+
+/// Which region each card stands in. What is under a slide says so itself
+/// (`Placement.box`, `Region.box`), so a stack keeps its own slides wherever it
+/// is dropped: a folded one still covers all the room it takes when open, and
+/// going by place alone it took in the slides it was let go over, and lost its
+/// own to an open stack there (product owner, 2026-12-29). Everything else goes
+/// by place: a card stands in the smallest region that holds its middle. So do
+/// the slides in a box none of whose cards says so, one from before `box`.
+/// The canvas page reads it the same way (`standing` in knowledge-map.js).
+///
+/// Read once for a layout; make another after a change.
+final class KnowledgeMapMembership {
+    private let layout: KnowledgeMapLayout
+    private let middles: [String: (x: Double, y: Double)]
+    /// The boxes whose cards say they stand in them.
+    private let filled: Set<String>
+    /// The other regions, by the box they stand in (nil: the plane), the
+    /// smallest first.
+    private let loose: [String?: [(id: String, region: KnowledgeMapLayout.Region)]]
+    private var parents: [String: String?] = [:]
+
+    /// `middle` says where a card's middle is; left out, or nil for a card,
+    /// it is the point the renderer goes by.
+    init(_ layout: KnowledgeMapLayout, middle: (String) -> (x: Double, y: Double)? = { _ in nil }) {
+        self.layout = layout
+        var middles: [String: (x: Double, y: Double)] = [:]
+        middles.reserveCapacity(layout.placements.count)
+        for (ref, spot) in layout.placements { middles[ref] = middle(ref) ?? KnowledgeMapModel.regionMiddle(of: spot) }
+        self.middles = middles
+        let filled = Set(layout.placements.values.compactMap { Self.box($0.box, in: layout) })
+        self.filled = filled
+        var loose: [String?: [(id: String, region: KnowledgeMapLayout.Region)]] = [:]
+        for (id, region) in layout.regions where !filled.contains(id) {
+            loose[Self.box(ofRegion: region, in: layout), default: []].append((id, region))
+        }
+        self.loose = loose.mapValues { $0.sorted { ($0.region.w * $0.region.h, $0.id) < ($1.region.w * $1.region.h, $1.id) } }
+    }
+
+    convenience init(_ layout: KnowledgeMapLayout, cardSize: (String) -> (w: Double, h: Double)) {
+        self.init(layout, middle: { ref in
+            let size = cardSize(ref)
+            return layout.placements[ref].map { (x: $0.x + size.w / 2, y: $0.y + size.h / 2) }
+        })
+    }
+
+    /// `id`, when it is the box of a slide on the canvas.
+    private static func box(_ id: String?, in layout: KnowledgeMapLayout) -> String? {
+        guard let id, let slide = layout.regions[id]?.slide, layout.placements[slide] != nil else { return nil }
+        return id
+    }
+
+    private static func box(ofRegion region: KnowledgeMapLayout.Region, in layout: KnowledgeMapLayout) -> String? {
+        region.slide == nil ? box(region.box, in: layout) : nil
+    }
+
+    /// The box a card says it stands in.
+    func box(of ref: String) -> String? { Self.box(layout.placements[ref]?.box, in: layout) }
+
+    /// Whether a box's cards say they stand in it.
+    func isFilled(_ id: String) -> Bool { filled.contains(id) }
+
+    /// The region a card stands in, or nil on the plane itself.
+    func home(of ref: String) -> String? {
+        guard let at = middles[ref] else { return nil }
+        let box = self.box(of: ref)
+        return loose[box]?.first { $0.region.holds(x: at.x, y: at.y) }?.id ?? box
+    }
+
+    /// The region another stands in, or nil: a slide's box where its slide is.
+    func parent(of id: String) -> String? {
+        if let known = parents[id] { return known }
+        let found = findParent(of: id)
+        parents[id] = .some(found)
+        return found
+    }
+
+    private func findParent(of id: String) -> String? {
+        guard let region = layout.regions[id] else { return nil }
+        if filled.contains(id), let slide = region.slide {
+            // A slide among its own small slides would be in its own box.
+            return isUnder(slide, box: id) ? nil : home(of: slide)
+        }
+        let box = Self.box(ofRegion: region, in: layout)
+        return loose[box]?.first { $0.id != id && KnowledgeMapLayout.rect(region, isInside: $0.region) }?.id ?? box
+    }
+
+    /// The card, the slide whose box it is in, the slide whose box that one is
+    /// in, and so on up.
+    private func above(_ ref: String) -> [(ref: String, box: String?)] {
+        var out: [(ref: String, box: String?)] = [], seen: Set<String> = [], next: String? = ref
+        while let card = next, seen.insert(card).inserted {
+            let box = self.box(of: card)
+            out.append((card, box))
+            next = box.flatMap { layout.regions[$0]?.slide }
+        }
+        return out
+    }
+
+    /// Whether a card is in a box, or in one under it.
+    func isUnder(_ ref: String, box: String) -> Bool { above(ref).contains { $0.box == box } }
+
+    /// Whether a region holds a card, itself or in what stands in it.
+    func region(_ id: String, holds ref: String) -> Bool {
+        guard let region = layout.regions[id] else { return false }
+        let around = Self.box(ofRegion: region, in: layout), isLoose = !filled.contains(id)
+        return above(ref).contains { step in
+            if step.box == id { return true }
+            guard isLoose, step.box == around, let at = middles[step.ref] else { return false }
+            return region.holds(x: at.x, y: at.y)
+        }
+    }
+
+    /// Whether a card is not drawn, for a folded region that holds it.
+    func isFoldedAway(_ ref: String) -> Bool {
+        above(ref).contains { step in
+            if let box = step.box, layout.regions[box]?.isCollapsed == true { return true }
+            guard let at = middles[step.ref] else { return false }
+            return loose[step.box]?.contains { $0.region.isCollapsed && $0.region.holds(x: at.x, y: at.y) } == true
+        }
+    }
+
+    /// The smallest region that `takes` something set down, but no box that is
+    /// folded, or folded away.
+    func openRegion(where takes: (String, KnowledgeMapLayout.Region) -> Bool) -> String? {
+        layout.regions.filter { id, region in
+            guard takes(id, region) else { return false }
+            return region.slide == nil ? Self.box(ofRegion: region, in: layout).map(isOpen) ?? true : isOpen(id)
+        }.min { ($0.value.w * $0.value.h, $0.key) < ($1.value.w * $1.value.h, $1.key) }?.key
+    }
+
+    private func isOpen(_ box: String) -> Bool {
+        guard let region = layout.regions[box], !region.isCollapsed else { return false }
+        return region.slide.map { !isFoldedAway($0) } ?? true
+    }
+}
+
+extension KnowledgeMapLayout {
+    /// Writes down which slide's box each card and region stands in, where it
+    /// does not say so yet: everything in a box none of whose cards says it,
+    /// and, after a write (`before` is the canvas before it), what that write
+    /// moved out of its box or set down in an open one. What the write did not
+    /// move stays in its box, whatever was put over it.
+    mutating func settleSlideBoxes(since before: KnowledgeMapLayout? = nil, at: Double? = nil) {
+        guard regions.values.contains(where: { $0.slide != nil }) else { return }
+        fillSlideBoxes(at: at)
+        guard let before else { return }
+
+        var standing = KnowledgeMapMembership(self)
+        /// The box that a region just set down stands in, itself or in a region in it.
+        func boxAt(_ id: String?) -> String? {
+            guard let id, let region = regions[id] else { return nil }
+            return region.slide != nil ? id : region.box
+        }
+        func boxOfRegion(_ id: String, _ region: Region) -> String? {
+            boxAt(standing.openRegion { $0 != id && Self.rect(region, isInside: $1) })
+        }
+        func boxOfCard(_ spot: Placement) -> String? {
+            let middle = KnowledgeMapModel.regionMiddle(of: spot)
+            return boxAt(standing.openRegion { $1.holds(x: middle.x, y: middle.y) })
+        }
+        /// The box around the box `gone` was, when its slide is off the canvas.
+        func outer(_ gone: String) -> String? {
+            guard let slide = before.regions[gone]?.slide, let around = before.placements[slide]?.box, regions[around]?.slide != nil else { return nil }
+            return around
+        }
+
+        for (id, region) in regions where region.slide == nil {
+            let was = before.regions[id]
+            var found: String?
+            if let said = region.box, regions[said]?.slide == nil {
+                found = outer(said) ?? boxOfRegion(id, region)
+            } else if was == nil || was?.box == region.box, was.map({ ($0.x, $0.y, $0.w, $0.h) != (region.x, region.y, region.w, region.h) }) ?? true {
+                if let said = region.box, regions[said]?.holds(x: region.x + region.w / 2, y: region.y + region.h / 2) == true { continue }
+                found = boxOfRegion(id, region)
+            } else {
+                continue
+            }
+            guard found != region.box else { continue }
+            regions[id]?.box = found
+            if let at { regions[id]?.at = at }
+        }
+        standing = KnowledgeMapMembership(self)
+
+        for (ref, spot) in placements {
+            let was = before.placements[ref]
+            var found: String?
+            if let said = spot.box, regions[said]?.slide == nil {
+                found = outer(said) ?? boxOfCard(spot)
+            } else if was == nil || was?.box == spot.box, was.map({ ($0.x, $0.y) != (spot.x, spot.y) }) ?? true {
+                let middle = KnowledgeMapModel.regionMiddle(of: spot)
+                if let said = spot.box, regions[said]?.holds(x: middle.x, y: middle.y) == true { continue }
+                found = boxOfCard(spot)
+            } else {
+                continue
+            }
+            // Never in a box that is under the card itself.
+            if let box = found, let slide = regions[box]?.slide, isUnder(slide, ref) { found = nil }
+            guard found != spot.box else { continue }
+            placements[ref]?.box = found
+            if let at { placements[ref]?.at = at }
+        }
+    }
+
+    /// Everything in a box none of whose cards says it stands there.
+    private mutating func fillSlideBoxes(at: Double?) {
+        let standing = KnowledgeMapMembership(self)
+        let empty = Set(regions.filter { id, region in region.slide.map { placements[$0] != nil } == true && !standing.isFilled(id) }.keys)
+        guard !empty.isEmpty else { return }
+        var cards: [String: String] = [:], within: [String: String] = [:]
+        for ref in placements.keys where standing.box(of: ref) == nil {
+            var home = standing.home(of: ref)
+            // In a region that stands in the box: the card is in the box too.
+            var seen: Set<String> = []
+            while let id = home, !empty.contains(id), seen.insert(id).inserted { home = standing.parent(of: id) }
+            if let home, empty.contains(home) { cards[ref] = home }
+        }
+        for (id, region) in regions where region.slide == nil && region.box == nil {
+            var home = standing.parent(of: id)
+            var seen: Set<String> = []
+            while let up = home, !empty.contains(up), seen.insert(up).inserted { home = standing.parent(of: up) }
+            if let home, empty.contains(home) { within[id] = home }
+        }
+        for (ref, box) in cards.sorted(by: { $0.key < $1.key }) {
+            guard let slide = regions[box]?.slide, !isUnder(slide, ref) else { continue }
+            placements[ref]?.box = box
+            if let at { placements[ref]?.at = at }
+        }
+        for (id, box) in within {
+            regions[id]?.box = box
+            if let at { regions[id]?.at = at }
+        }
+    }
+
+    /// Whether a card is `top`, or in a box under it at any depth.
+    private func isUnder(_ ref: String, _ top: String) -> Bool {
+        var next: String? = ref, seen: Set<String> = []
+        while let card = next, seen.insert(card).inserted {
+            if card == top { return true }
+            next = placements[card]?.box.flatMap { regions[$0]?.slide }
+        }
+        return false
+    }
 }

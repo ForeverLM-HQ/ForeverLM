@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A stack of slides keeps its own slides wherever you drop it.** A folded stack dropped near other slides could take some of them in and lose some of its own, because it still counted the room it needs when open. Each slide now knows which stack it is in, so a folded stack can lie anywhere, and nothing it covers goes with it.
 - **Dragging a slide with its stack follows the pointer.** On a canvas of about 600 slides each move of the pointer took a third of a second, and longer the more slides there were, so a stack followed in jumps. It now takes a few milliseconds.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.

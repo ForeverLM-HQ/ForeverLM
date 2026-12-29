@@ -13,15 +13,16 @@ const url = new URL('../../../App/KnowledgeMapResources/knowledge-map.html', imp
 const LIMIT = 60
 
 const nodes = [], placements = {}, regions = {}
-const put = (ref, x, y, w) => { nodes.push({ ref, kind: 'figure', type: 'figure', slide: true, title: ref, sub: '', detail: [], shore: '', h: 135 }); placements[ref] = { x, y, w, h: w * 9 / 16, at: 1 } }
+// `within`: the slide whose box it stands in, as the app writes it down.
+const put = (ref, x, y, w, within) => { nodes.push({ ref, kind: 'figure', type: 'figure', slide: true, title: ref, sub: '', detail: [], shore: '', h: 135 }); placements[ref] = { x, y, w, h: w * 9 / 16, at: 1, ...(within ? { box: 'r' + within } : {}) } }
 const box = (slide, x, y, w, h, collapsed) => { regions['r' + slide] = { id: 'r' + slide, name: '', color: '#888780', slide, x, y, w, h, ...(collapsed ? { collapsed } : {}) } }
 for (let t = 0; t < 20; t++) {
   const X = (t % 5) * 2400, Y = Math.floor(t / 5) * 2600
   put('s' + t, X, Y, 720); box('s' + t, X, Y + 465, 2200, 1500, t % 3 === 2)
   for (let i = 0; i < 6; i++) {
     const x = X + 50 + i * 355, y = Y + 525, ref = 's' + t + '-' + i
-    put(ref, x, y, 295); box(ref, x, y + 226, 330, 1000, i % 2 === 1)
-    for (let j = 0; j < 4; j++) put(ref + '-' + j, x + 20, y + 286 + j * 190, 295)
+    put(ref, x, y, 295, 's' + t); box(ref, x, y + 226, 330, 1000, i % 2 === 1)
+    for (let j = 0; j < 4; j++) put(ref + '-' + j, x + 20, y + 286 + j * 190, 295, ref)
   }
 }
 

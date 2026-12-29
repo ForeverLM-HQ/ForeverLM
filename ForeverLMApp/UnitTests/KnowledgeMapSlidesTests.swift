@@ -282,6 +282,64 @@ struct KnowledgeMapSlidesTests {
         #expect(last.y >= foot.y + foot.h)
     }
 
+    /// An open stack under `a` and a folded one under `b`, whose room when open is far wider, and a slide of its own.
+    private static func twoStacks() -> KnowledgeMapLayout {
+        var layout = place([("a", 0, 0, 720), ("a1", 50, 525, 295), ("a2", 375, 525, 295), ("b", 6000, 0, 720), ("b1", 6050, 525, 295), ("b2", 8000, 525, 295), ("c1", 6100, 811, 295), ("free", 2600, 900, 720)])
+        layout.setRegion("under-a", .init(name: "", x: 0, y: 465, w: 1400, h: 700, color: "#888780", at: 1, slide: "a"))
+        layout.setRegion("under-b", .init(name: "", x: 6000, y: 465, w: 3000, h: 1600, color: "#888780", at: 1, collapsed: true, slide: "b"))
+        layout.setRegion("under-b1", .init(name: "", x: 6050, y: 751, w: 450, h: 1000, color: "#888780", at: 1, collapsed: true, slide: "b1"))
+        return layout
+    }
+
+    @Test("A folded stack put down over an open one takes none of its slides and loses none of its own")
+    func foldedStackOverAnother() throws {
+        var layout = Self.twoStacks()
+        layout.settleSlideBoxes()
+        #expect(["a1", "a2", "b1", "b2", "c1"].map { layout.placements[$0]?.box } == ["under-a", "under-a", "under-b", "under-b", "under-b1"])
+        #expect(["a", "b", "free"].allSatisfy { layout.placements[$0]?.box == nil })
+
+        let before = layout
+        let stack = ["b", "b1", "b2", "c1"], boxes = ["under-b", "under-b1"]
+        var move = KnowledgeMapBranchMove()
+        move.spots = stack.compactMap { ref in before.placements[ref].map { KnowledgeMapBranchMove.Spot(ref: ref, x: $0.x - 7000, y: $0.y + 300) } }
+        move.frames = boxes.compactMap { id in before.regions[id].map { KnowledgeMapBranchMove.Frame(id: id, x: $0.x - 7000, y: $0.y + 300, w: $0.w, h: $0.h) } }
+        let moved = move.apply(to: &layout, at: 2)
+        #expect(moved)
+        layout.settleSlideBoxes(since: before, at: 2)
+        for ref in before.placements.keys { #expect(layout.placements[ref]?.box == before.placements[ref]?.box, "\(ref)") }
+
+        let standing = KnowledgeMapMembership(layout)
+        #expect(standing.home(of: "a1") == "under-a" && standing.home(of: "b2") == "under-b" && standing.home(of: "c1") == "under-b1" && standing.home(of: "free") == nil)
+        #expect(standing.parent(of: "under-a") == nil && standing.parent(of: "under-b1") == "under-b")
+        #expect(before.placements.keys.filter { standing.isFoldedAway($0) }.sorted() == ["b1", "b2", "c1"])
+        #expect(before.placements.keys.filter { standing.region("under-b", holds: $0) }.sorted() == ["b1", "b2", "c1"])
+        #expect(before.placements.keys.filter { standing.region("under-a", holds: $0) }.sorted() == ["a1", "a2"])
+        let places = KnowledgeMapSlides.order(layout: layout, isKnown: { _ in true }, isSlide: { _ in true }, cardSize: Self.size(in: layout))
+        let read = Dictionary(uniqueKeysWithValues: places.map { ($0.ref, "\($0.level)\($0.isHidden ? " hidden" : "")") })
+        #expect(read == ["a": "1", "a1": "2", "a2": "2", "b": "1", "b1": "2 hidden", "b2": "2 hidden", "c1": "3 hidden", "free": "1"])
+    }
+
+    @Test("A slide moved out of its stack is under it no more, one set down in an open stack is in it, and a folded stack takes none")
+    func slidesInAndOutOfStacks() {
+        var layout = Self.twoStacks()
+        layout.settleSlideBoxes()
+        let before = layout
+        layout.place("a2", x: 3000, y: 3000, at: 2)
+        layout.place("free", x: 700, y: 700, at: 2)
+        layout.setPlacement("new", .init(x: 7000, y: 1500, at: 2, w: 295))
+        layout.settleSlideBoxes(since: before, at: 2)
+        #expect(layout.placements["a2"]?.box == nil)
+        #expect(layout.placements["free"]?.box == "under-a")
+        #expect(layout.placements["new"]?.box == nil)
+        #expect(layout.placements["a1"] == before.placements["a1"])
+
+        // With the slide off the canvas, what was under it is in the stack around it.
+        let next = layout
+        layout.unplace("b1", at: 3)
+        layout.settleSlideBoxes(since: next, at: 3)
+        #expect(layout.regions["under-b1"] == nil && layout.placements["c1"]?.box == "under-b")
+    }
+
     @Test("The file marks a hidden slide as hidden, and holds the words escaped and the picture")
     func package() throws {
         let parts = KnowledgeMapSlides.package([
