@@ -533,6 +533,7 @@ extension ArtifactRecord {
         if kind == .animation { return ArtifactKind.animation.label }
         if kind == .audioOverview { return ArtifactKind.audioOverview.label }
         if kind == .mnemonicReading { return ArtifactKind.mnemonicReading.label }
+        if kind == .slide { return ArtifactKind.slide.label }
         return linkedKind?.label
     }
 }

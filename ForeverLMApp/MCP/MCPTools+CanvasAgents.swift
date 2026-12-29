@@ -16,6 +16,7 @@ extension MCPToolRegistry {
         .union(canvasCatalogToolNames)
         .union(canvasVersionToolNames)
         .union(canvasMemoryToolNames)
+        .union(canvasSlideToolNames)
         .subtracting(learnerCanvasToolNames)
 
     /// Tools that work on the open canvas and take another's canvas_id, which

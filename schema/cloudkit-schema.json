@@ -139,7 +139,7 @@
     "ChatKind": {"values": ["chat", "review", "memory", "quizSitting", "walkthrough", "voice", "transcript"], "doc": "Chat.kind; review, memory, quizSitting, walkthrough and voice are private kinds (D19)"},
     "ChatStatus": {"values": ["active", "ended", "archived"], "doc": "Chat.status"},
     "ChatContextMode": {"values": ["notebook", "explicit", "library", "none"], "doc": "Chat.contextMode"},
-    "ArtifactKind": {"values": ["doc", "notes", "site", "animation", "audioOverview", "report", "file", "picture", "linkedDoc", "skill", "explainer", "lesson"], "doc": "Artifact.kind"},
+    "ArtifactKind": {"values": ["doc", "notes", "site", "animation", "audioOverview", "report", "file", "picture", "linkedDoc", "skill", "explainer", "lesson", "slide"], "doc": "Artifact.kind"},
     "ArtifactBodyFormat": {"values": ["markdownPackage", "markdown", "siteBundle", "animationPackage", "audio", "binary", "json"], "doc": "Artifact.bodyFormat"},
     "PublishKind": {"values": ["doc", "site"], "doc": "Artifact.publish.kind"},
     "MarkKind": {"values": ["hidden", "dismissed", "visibleOverride", "importBlocked", "wantIdea", "citedDecision", "rated", "liked", "following", "provenance"], "doc": "Mark.kind"},

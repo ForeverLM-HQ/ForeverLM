@@ -74,7 +74,8 @@ enum KnowledgeMapOutside {
     /// (`StudioEntityLink`, a chat's citation). The running build's own
     /// scheme (`foreverlm-dev`) names the same card.
     struct CardLink: Equatable, Sendable {
-        /// `source`, `doc`, `idea`, `canvas`, `chat` or `notebook`.
+        /// `source`, `doc`, `idea`, `canvas`, `chat` or `notebook`, or the kind
+        /// of any card a canvas link names.
         let kind: String
         let id: String
 
@@ -90,8 +91,16 @@ enum KnowledgeMapOutside {
         init?(_ text: String, schemes: Set<String> = ["foreverlm"]) {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace),
-                  let url = URL(string: trimmed),
-                  let scheme = url.scheme?.lowercased(), schemes.contains(scheme),
+                  let url = URL(string: trimmed) else { return nil }
+            // What Copy Link gives a card: its place on a canvas. Pasted on
+            // another canvas it is that card.
+            if case .canvas(let canvasID, let card)? = StudioEntityLink.parse(url) {
+                let item = card.flatMap(KnowledgeMap.ItemRef.init) ?? KnowledgeMap.ItemRef(kind: .canvas, id: canvasID)
+                self.kind = item.kind.rawValue
+                self.id = item.id
+                return
+            }
+            guard let scheme = url.scheme?.lowercased(), schemes.contains(scheme),
                   let host = url.host?.lowercased() else { return nil }
             // `project` is the address a notebook had before the word changed.
             let kind = host == "project" ? "notebook" : host
