@@ -507,42 +507,52 @@ the app's own store toward a Goal, notebook or Idea there.
 
 The Canvas is a zoomable plane where the learner thinks: the Ideas and other
 cards they placed, the regions they drew around them, and the arrows between
-them. A learner may have several canvases in their Space; the reading and edit
-tools act on the one open on the Mac. Cards are named by `item_id`:
+them. A learner may have several canvases in their Space. Cards are named by `item_id`:
 `source:<id>`, `doc:<id>`, `idea:<id>`, `page:<source_id>:<n>` for one page of
 a PDF, `canvas:<id>`, `chat:<session_id>` and `picture:<image_id>`.
 
+An assistant works on a canvas beside the learner, as another person on a
+shared document does. It has a canvas open of its own: the one it opened with
+`open_canvas` or named in a tool's `canvas_id`, else the one the learner has
+open. The learner's window, view, selection and Undo stay theirs, and they see
+the assistant as a pointer with its name at the cards it last changed. ⌘Z takes
+back only the learner's edits, and `undo_canvas` only the assistant's.
+
+The learner's window turns to a canvas, or their view moves, only when they ask
+to be shown something: `focus_map`, or `show` on `open_canvas` and
+`create_canvas`. A lens and `ask_canvas` draw on the canvas the learner has
+open.
+
 An assistant edits the Canvas only on the learner's word; to suggest an
-arrangement it shows a lens or asks the Canvas. Each edit is one of theirs,
-which Undo (⌘Z, or `undo_canvas`) takes back. Every Canvas tool needs the Mac
+arrangement it shows a lens or asks the Canvas. Every Canvas tool needs the Mac
 open and connected.
 
 | Tool | Parameters | Description |
 |---|---|---|
-| `list_canvases` | `notebook_id?`, `include_trash?` | The learner's canvases, listed under Canvases in the Space: each one's `canvas_id`, name, dates, space, pin, Trash mark, notebook, and which one is open on the Mac. |
-| `open_canvas` | `canvas_id` | Open a canvas on the Mac, beside the chat; the tools below then act on it. |
-| `create_canvas` | `name?`, `space_id?`, `notebook_id?`, `frame_notebook?`, `open?` | Make a canvas, filed in a space or a notebook, and open it. `frame_notebook` draws the notebook's sources on it in a frame; otherwise it starts empty. |
+| `list_canvases` | `notebook_id?`, `include_trash?` | The learner's canvases, listed under Canvases in the Space: each one's `canvas_id`, name, dates, space, pin, Trash mark, notebook, which one the assistant has open, and which one the learner has (`learner_canvas`). |
+| `open_canvas` | `canvas_id`, `show?` | Open a canvas for the assistant; the tools below then act on it. With `show`, the learner's window turns to it too. |
+| `create_canvas` | `name?`, `space_id?`, `notebook_id?`, `frame_notebook?`, `open?`, `show?` | Make a canvas, filed in a space or a notebook, and open it for the assistant. `frame_notebook` draws the notebook's sources on it in a frame; otherwise it starts empty. |
 | `update_canvas` | `canvas_id`, `name?`, `space_id?`, `notebook_id?`, `pinned?`, `in_trash?` | Rename a canvas, file it in a space or a notebook (`""` takes it out), pin it in the Space sidebar, or move it to Trash and back. Nothing on it moves. |
 | `delete_canvas` | `canvas_id` | Delete a canvas already in Trash forever, with what is placed on it, on every device. The sources, Pages and Ideas that were on it are untouched. Not undoable. |
-| `get_knowledge_map` | `include_unplaced?`, `limit?` | Read the open canvas: its regions and the cards in each, the cards outside any region, each Idea's evidence, the arrows with their labels and `edge_id`, what is in view, what the learner selected or circled, the lens showing, and each card's `item_id` and rect. Call it before answering about the canvas. |
-| `get_canvas_memory` | `item_ids?` | How the learner's kept Memory cards stand behind each card and region on the canvas (due, fading, solid, dusty), and the arrows `make_cards_from_canvas` can draft from. |
+| `get_knowledge_map` | `include_unplaced?`, `limit?`, `canvas_id?` | Read the canvas: its regions and the cards in each, the cards outside any region, each Idea's evidence, the arrows with their labels and `edge_id`, what is in the learner's view, what they selected or circled and the lens showing when they have it open, and each card's `item_id` and rect. Call it before answering about the canvas. |
+| `get_canvas_memory` | `item_ids?`, `canvas_id?` | How the learner's kept Memory cards stand behind each card and region on the canvas (due, fading, solid, dusty), and the arrows `make_cards_from_canvas` can draft from. |
 | `apply_map_lens` | `title`, `layout`, `groups?`, `x_axis?`, `y_axis?`, `points?`, `concepts?`, `links?`, `hide_others?` | Show a lens: the cards you name laid out in labelled groups, on two axes, or beside the concepts of a topic in the order they connect, and the rest faded. Nothing the learner placed moves and nothing is saved; the banner offers **Keep** and **Back to My Canvas**. |
 | `keep_map_lens` | — | Keep the lens, on the learner's word, as the banner's **Keep** does: its cards are placed and its groups or concepts become regions. |
 | `clear_map_lens` | — | Remove the temporary lens on the Mac and return to the saved Canvas layout. `cleared` is true if a lens was active. |
-| `focus_map` | `item_ids?`, `region?`, `select?` | Fly the canvas to cards or a region and ring or select them. Moves the view only. |
+| `focus_map` | `item_ids?`, `region?`, `select?` | Fly the canvas to cards or a region and ring or select them. Moves the learner's view, never a card. |
 | `build_canvas` | `canvas_id?`, `notes?`, `groups?`, `ungrouped?`, `arrows?`, `trees?`, `pdf_pages?`, `talks?`, `annotations?` | Lay a whole picture out in one call: note cards (each an Idea of the learner's, or a passage card quoting a source), library cards in labelled regions, arrows, mind maps (`trees`), a PDF's pages as cards (`pdf_pages`), a talk's slides as a storyboard with the papers each cites under it (`talks`), and the learner's reason under a card (`annotations`). Nothing already placed moves. |
-| `place_on_canvas` | `item_ids`, `region?`, `beside?`, `new_region?`, `color?`, `folded?`, `w?`, `h?`, `face?`, `annotations?` | Set cards down, or move ones already placed: into a region or a notebook's frame, beside a card, in a new region, or in free space in view. A paper whose PDF is on the Mac is set down as its first page. |
-| `take_off_canvas` | `item_ids` | **Take Off Canvas**: each card can be added again from the find field or with **/**, and its arrows go with it. Nothing is deleted. |
-| `arrange_on_canvas` | `item_ids`, `arrangement?`, `align?` | **Tidy Up** (a row, a column or a grid) and **Align** for cards on the canvas. |
-| `update_canvas_card` | `item_ids`, `color?`, `folded?`, `w?`, `h?`, `fit_to_content?`, `page?`, `annotation?`, `plain?`, `answered?` | Change how cards look: tint, fold, size, a source shown as a page of its PDF, the learner's words under a card, an Idea drawn as plain words, a question marked answered. |
-| `canvas_region` | `action`, `region?`, `name?`, `item_ids?`, `notebook_id?`, `color?`, `locked?`, `x?`, `y?`, `w?`, `h?`, `collapsed?`, `layout?`, `fit_to_content?`, `grow_to_hold?`, `take_cards_off?` | `action: create` draws a region around cards or in free space (with `notebook_id`, that notebook's frame); `update` renames, recolours, moves, resizes, folds up or locks it, links it to a notebook, lays it out as a mind map (`layout: tree`) or fits it to what it holds; `delete` deletes it, and its cards stay unless `take_cards_off`. |
-| `canvas_arrow` | `action`, `edge_id?`, `from?`, `to?`, `label?`, `stance?`, `route?`, `dashed?`, `heads?`, `color?`, `tree?` | `action: draw` draws an arrow between two cards (an end may be a region) with a short label; `stance: supports` draws it green and `contradicts` red, and `tree` makes it a mind-map branch. `update` changes an arrow named by its `edge_id` or its ends; `delete` deletes it, and the cards stay. |
-| `undo_canvas` | `redo?` | Undo the learner's last canvas edit on this Mac, or redo. |
+| `place_on_canvas` | `item_ids`, `region?`, `beside?`, `new_region?`, `color?`, `folded?`, `w?`, `h?`, `face?`, `annotations?`, `canvas_id?` | Set cards down, or move ones already placed: into a region or a notebook's frame, beside a card, in a new region, or in free space in view. A paper whose PDF is on the Mac is set down as its first page. |
+| `take_off_canvas` | `item_ids`, `canvas_id?` | **Take Off Canvas**: each card can be added again from the find field or with **/**, and its arrows go with it. Nothing is deleted. |
+| `arrange_on_canvas` | `item_ids`, `arrangement?`, `align?`, `canvas_id?` | **Tidy Up** (a row, a column or a grid) and **Align** for cards on the canvas. |
+| `update_canvas_card` | `item_ids`, `color?`, `folded?`, `w?`, `h?`, `fit_to_content?`, `page?`, `annotation?`, `plain?`, `answered?`, `canvas_id?` | Change how cards look: tint, fold, size, a source shown as a page of its PDF, the learner's words under a card, an Idea drawn as plain words, a question marked answered. |
+| `canvas_region` | `action`, `region?`, `name?`, `item_ids?`, `notebook_id?`, `color?`, `locked?`, `x?`, `y?`, `w?`, `h?`, `collapsed?`, `layout?`, `fit_to_content?`, `grow_to_hold?`, `take_cards_off?`, `canvas_id?` | `action: create` draws a region around cards or in free space (with `notebook_id`, that notebook's frame); `update` renames, recolours, moves, resizes, folds up or locks it, links it to a notebook, lays it out as a mind map (`layout: tree`) or fits it to what it holds; `delete` deletes it, and its cards stay unless `take_cards_off`. |
+| `canvas_arrow` | `action`, `edge_id?`, `from?`, `to?`, `label?`, `stance?`, `route?`, `dashed?`, `heads?`, `color?`, `tree?`, `canvas_id?` | `action: draw` draws an arrow between two cards (an end may be a region) with a short label; `stance: supports` draws it green and `contradicts` red, and `tree` makes it a mind-map branch. `update` changes an arrow named by its `edge_id` or its ends; `delete` deletes it, and the cards stay. |
+| `undo_canvas` | `redo?`, `canvas_id?` | Undo the assistant's own last canvas edit, or redo it. Never the learner's. |
 | `ask_canvas` | `tool`, `item_ids`, `approved_spend_usd?` | The inspector's **Ask**: `bridge` finds library sources that connect the cards, `connect` proposes typed arrows between them, `gaps` names questions they leave open. Proposals are drawn dotted, and only the learner's ✓ or **Keep All** keeps one. |
-| `make_cards_from_canvas` | `item_ids`, `edge_ids?`, `approved_spend_usd?` | The Canvas's **Make Cards**: Memory cards from the learner's Ideas and arrows, each standing on a passage quoted from the sources behind it, waiting in To Check. |
+| `make_cards_from_canvas` | `item_ids`, `edge_ids?`, `approved_spend_usd?`, `canvas_id?` | The Canvas's **Make Cards**: Memory cards from the learner's Ideas and arrows, each standing on a passage quoted from the sources behind it, waiting in To Check. |
 | `set_canvas_display` | `memory_layer?`, `written_faces?`, `view_captions?` | The canvas's display switches on this Mac. `view_captions` calls your Canvas Summaries model each time the learner pauses, so it is turned on only when asked. |
-| `lint_canvas` | `limit?` | Check the layout for overlapping cards, cards crossing a region's edge, arrows across cards, and empty regions. Changes nothing. |
-| `screenshot_canvas` | `item_ids?`, `scale?` | A PNG of the canvas as it is drawn, saved under Exports/ in the library folder and attached when small enough. |
+| `lint_canvas` | `limit?`, `canvas_id?` | Check the layout for overlapping cards, cards crossing a region's edge, arrows across cards, and empty regions. Changes nothing. |
+| `screenshot_canvas` | `item_ids?`, `scale?`, `canvas_id?` | A PNG of the canvas as it is drawn, saved under Exports/ in the library folder and attached when small enough. |
 | `list_canvas_versions` | `canvas_id?` | A canvas's versions kept on this Mac, newest first: those the learner saved with **Save Version…** and those kept on their own after a burst of edits, at most 30. |
 | `save_canvas_version` | `canvas_id?`, `name?` | Keep the canvas as it is now as a named version. |
 | `restore_canvas_version` | `version_id`, `canvas_id?` | Put a version back, as one edit Undo takes back; what the canvas held is kept as a version first. |

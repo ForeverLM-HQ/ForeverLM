@@ -16,7 +16,7 @@ extension MCPToolRegistry {
         [
             MCPToolDef(
                 name: "list_canvases",
-                description: "List the learner's canvases: each a zoomable plane for what they think, an item in their Space beside their pages and sites, listed under Canvases. Returns each canvas's canvas_id, name, created_at, last_activity_at, the space it is filed in (space_id and name) if any, whether it is pinned in the Space sidebar, whether it is in Trash, and whether it is the one open on the Mac; and open_canvas, the canvas open now, which get_knowledge_map reads and apply_map_lens, focus_map and the Canvas edit tools act on. Each canvas that belongs to a notebook also has its notebook_id; pass notebook_id to list only that notebook's canvases. Pass include_trash to list the canvases in Trash too. Call it before open_canvas or update_canvas when the learner names a canvas.",
+                description: "List the learner's canvases: each a zoomable plane for what they think, an item in their Space beside their pages and sites, listed under Canvases. Returns each canvas's canvas_id, name, created_at, last_activity_at, the space it is filed in (space_id and name) if any, whether it is pinned in the Space sidebar, whether it is in Trash, and whether it is the one you have open; open_canvas, the canvas you have open, which get_knowledge_map reads and the Canvas edit tools act on (the learner's, until you open one yourself); and learner_canvas, the one the learner has open on the Mac, with on_screen when it shows. Each canvas that belongs to a notebook also has its notebook_id; pass notebook_id to list only that notebook's canvases. Pass include_trash to list the canvases in Trash too. Call it before open_canvas or update_canvas when the learner names a canvas.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -31,13 +31,14 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "create_canvas",
-                description: "Make a new canvas in the learner's Space, on their word (\"start a canvas for the PINK1 work\"): named as they say, filed in one of their spaces when they name one (space_id from list_spaces), and opened on the Mac unless open is false, so the Canvas tools then act on it. Pass notebook_id (list_notebooks) to make it a canvas of that notebook: it is listed in the notebook's menu, and any note written on it by build_canvas is linked to the notebook; with frame_notebook true the notebook's sources are drawn on it in a frame, ready to arrange. It starts empty otherwise: nothing is placed on it until the learner places it, or asks you to (build_canvas lays out a whole picture in one call). Returns the canvas.",
+                description: "Make a new canvas in the learner's Space, on their word (\"start a canvas for the PINK1 work\"): named as they say, filed in one of their spaces when they name one (space_id from list_spaces), and opened for you unless open is false, so the Canvas tools then act on it. The learner's window stays as it is unless show is true. Pass notebook_id (list_notebooks) to make it a canvas of that notebook: it is listed in the notebook's menu, and any note written on it by build_canvas is linked to the notebook; with frame_notebook true the notebook's sources are drawn on it in a frame, ready to arrange. It starts empty otherwise: nothing is placed on it until the learner places it, or asks you to (build_canvas lays out a whole picture in one call). Returns the canvas.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
                         "name": ["type": "string", "description": "The canvas's name. Defaults to Untitled canvas."],
                         "space_id": ["type": "string", "description": "Optional space ID from list_spaces to file the canvas in."],
-                        "open": ["type": "boolean", "description": "Open it on the Mac, where the Canvas tools act on it. Defaults to true."],
+                        "open": ["type": "boolean", "description": "Make it the canvas your Canvas tools act on. Defaults to true."],
+                        "show": ["type": "boolean", "description": "Also show it to the learner, turning their window to it. Only when they asked to see it. Defaults to false."],
                         "notebook_id": ["type": "string", "description": "Optional notebook ID from list_notebooks: the canvas belongs to this notebook."],
                         "frame_notebook": ["type": "boolean", "description": "With notebook_id: draw the notebook's sources on the canvas in a frame. Defaults to false. Needs the canvas open."],
                     ],
@@ -46,11 +47,12 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "open_canvas",
-                description: "Open one of the learner's canvases on the Mac, by canvas_id from list_canvases: it becomes the canvas get_knowledge_map reads and apply_map_lens, focus_map and the Canvas edit tools act on, and it shows beside the chat. A lens showing on the canvas open before is put away with it. A canvas in Trash opens too, marked as in Trash.",
+                description: "Open one of the learner's canvases for you to work on, by canvas_id from list_canvases: it becomes the canvas get_knowledge_map reads and your Canvas tools act on. You work beside the learner, who sees you as a pointer with your name: what they have open, their view, selection and Undo stay theirs. Only when they ask to see the canvas (\"open the PINK1 canvas\") pass show true, which opens it on their Mac beside the chat. A canvas in Trash opens too, marked as in Trash.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
                         "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases."],
+                        "show": ["type": "boolean", "description": "Also show it to the learner, turning their window to it. Only when they asked to see it. Defaults to false."],
                     ],
                     "required": ["canvas_id"],
                 ]
@@ -104,11 +106,12 @@ extension MCPDataStore {
                 name: Self.nilIfBlank(arguments["name"] as? String ?? ""),
                 spaceID: Self.nilIfBlank(arguments["space_id"] as? String ?? ""),
                 open: arguments["open"] as? Bool ?? true,
+                show: arguments["show"] as? Bool ?? false,
                 notebookID: Self.nilIfBlank(arguments["notebook_id"] as? String ?? ""),
                 frameNotebook: arguments["frame_notebook"] as? Bool ?? false
             ))
         case "open_canvas":
-            return try jsonString(try await Self.openCanvas(id: try Self.canvasID(arguments)))
+            return try jsonString(try await Self.openCanvas(id: try Self.canvasID(arguments), show: arguments["show"] as? Bool ?? false))
         case "update_canvas":
             return try jsonString(try await Self.updateCanvas(id: try Self.canvasID(arguments), arguments: arguments))
         case "delete_canvas":
@@ -173,11 +176,19 @@ extension MCPDataStore {
             // The canvas the Canvas tools act on, named even before anything
             // is written to it.
             "open_canvas": ["canvas_id": studio.knowledgeMap.mapID, "name": studio.openCanvasName],
+            // The one the learner has open, which may be another than an agent's.
+            "learner_canvas": learnerCanvas(in: studio),
         ]
     }
 
     @MainActor
-    static func createCanvas(name: String?, spaceID: String?, open: Bool, notebookID: String?, frameNotebook: Bool) async throws -> [String: Any] {
+    private static func learnerCanvas(in studio: StudioViewModel) -> [String: Any] {
+        let map = studio.knowledgeMap(in: studio.keyWindowState)
+        return ["canvas_id": map.mapID, "name": studio.canvasName(of: map), "on_screen": studio.knowledgeMapIsOnScreen(map)]
+    }
+
+    @MainActor
+    static func createCanvas(name: String?, spaceID: String?, open: Bool, show: Bool = false, notebookID: String?, frameNotebook: Bool) async throws -> [String: Any] {
         let studio = try AppModelBridge.requireStudio()
         if frameNotebook, notebookID == nil {
             throw MCPError.invalidInput("frame_notebook draws a notebook's sources in a frame, so it needs the notebook_id.")
@@ -194,10 +205,10 @@ extension MCPDataStore {
             }
         }
         let canvas = studio.createCanvas(named: name ?? KnowledgeMap.newCanvasName, inPageSpace: spaceID, notebookID: notebookID)
-        if open { showCanvasBesideChat(canvas.id, in: studio) }
+        if open || show { showCanvasBesideChat(canvas.id, show: show, in: studio) }
         var note: String?
         if frameNotebook, let notebookID {
-            if open {
+            if open || show {
                 _ = try await editCanvas("canvas_region", arguments: ["action": "create", "notebook_id": notebookID])
             } else {
                 note = "frame_notebook needs the canvas open; open_canvas it and canvas_region (action create) with notebook_id."
@@ -210,18 +221,24 @@ extension MCPDataStore {
     }
 
     @MainActor
-    static func openCanvas(id: String) async throws -> [String: Any] {
+    static func openCanvas(id: String, show: Bool = false) async throws -> [String: Any] {
         let studio = try AppModelBridge.requireStudio()
         let canvas = try existingCanvas(id, in: studio)
-        showCanvasBesideChat(canvas.id, in: studio)
+        showCanvasBesideChat(canvas.id, show: show, in: studio)
         return ["canvas": canvasEntry(canvas, in: studio)]
     }
 
-    /// Makes the canvas the open one and shows the Canvas beside the chat
-    /// when no window shows it, as a lens does.
+    /// Makes the canvas the open one: at an agent's own desk, and in the
+    /// learner's window too only when they asked to see it (`show`). For the
+    /// learner's own calls it shows beside the chat when no window shows the
+    /// Canvas, as a lens does.
     @MainActor
-    private static func showCanvasBesideChat(_ id: String, in studio: StudioViewModel) {
+    private static func showCanvasBesideChat(_ id: String, show: Bool, in studio: StudioViewModel) {
         studio.showCanvas(id)
+        if CanvasAgentScope.current != nil {
+            if show { studio.showCanvasToLearner(id) }
+            return
+        }
         if !studio.knowledgeMapIsOnScreen {
             studio.openCenterTabBeside(.knowledgeMap)
         }

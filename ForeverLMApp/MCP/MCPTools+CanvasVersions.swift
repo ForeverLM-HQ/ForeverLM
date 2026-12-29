@@ -18,35 +18,35 @@ extension MCPToolRegistry {
         [
             MCPToolDef(
                 name: "list_canvas_versions",
-                description: "List the versions of one of the learner's canvases kept on this Mac, newest first: each a snapshot of the canvas's layout (what is placed where, its regions and its arrows) that the learner saved by name (Save Version…, Cmd-Opt-S) or that ForeverLM kept on its own after a burst of edits, at most one every ten minutes. Returns each version's version_id, name, kind (manual or auto), saved_at, and how many cards, regions and arrows it holds, then the same counts for the canvas now (current) and how many cards, regions and arrows differ between it and the newest version. A canvas keeps at most 30 versions, the oldest automatic ones going first. Versions are this Mac's only: another Mac, the iPhone and the web keep none. Defaults to the canvas open on the Mac; pass canvas_id (list_canvases) for another. restore_canvas_version puts one back.",
+                description: "List the versions of one of the learner's canvases kept on this Mac, newest first: each a snapshot of the canvas's layout (what is placed where, its regions and its arrows) that the learner saved by name (Save Version…, Cmd-Opt-S) or that ForeverLM kept on its own after a burst of edits, at most one every ten minutes. Returns each version's version_id, name, kind (manual or auto), saved_at, and how many cards, regions and arrows it holds, then the same counts for the canvas now (current) and how many cards, regions and arrows differ between it and the newest version. A canvas keeps at most 30 versions, the oldest automatic ones going first. Versions are this Mac's only: another Mac, the iPhone and the web keep none. Defaults to the canvas you have open, else the learner's; pass canvas_id (list_canvases) for another. restore_canvas_version puts one back.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
-                        "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases. Defaults to the canvas open on the Mac."],
+                        "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases. Defaults to the canvas you have open, else the learner's."],
                     ],
                     "required": [] as [String],
                 ]
             ),
             MCPToolDef(
                 name: "save_canvas_version",
-                description: "Keep one of the learner's canvases as it is now as a named version, on their word (\"save a version before you rearrange this\"), as Save Version… in the canvas menu does. Nothing on the canvas changes. name is what the learner would call it; without one the date names it. The version stays on this Mac and is listed by list_canvas_versions, and restore_canvas_version puts it back. A canvas keeps at most 30 versions, the oldest automatic ones going first, so the learner's own are the last to go. Defaults to the canvas open on the Mac; pass canvas_id (list_canvases) for another. Returns the version.",
+                description: "Keep one of the learner's canvases as it is now as a named version, on their word (\"save a version before you rearrange this\"), as Save Version… in the canvas menu does. Nothing on the canvas changes. name is what the learner would call it; without one the date names it. The version stays on this Mac and is listed by list_canvas_versions, and restore_canvas_version puts it back. A canvas keeps at most 30 versions, the oldest automatic ones going first, so the learner's own are the last to go. Defaults to the canvas you have open, else the learner's; pass canvas_id (list_canvases) for another. Returns the version.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
                         "name": ["type": "string", "description": "The version's name, on one line of at most 80 characters. Defaults to the date."],
-                        "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases. Defaults to the canvas open on the Mac."],
+                        "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases. Defaults to the canvas you have open, else the learner's."],
                     ],
                     "required": [] as [String],
                 ]
             ),
             MCPToolDef(
                 name: "restore_canvas_version",
-                description: "Put one of a canvas's versions back, on the learner's explicit word, as Restore in the canvas's Versions… does: its cards, regions and arrows become the version's, written as one edit that undo_canvas takes back. A card, region or arrow the canvas holds now and the version lacks is taken off (the sources, pages and Ideas themselves are untouched), and one the version holds is put back where it was; the canvas's name, Trash mark and notebook stay as they are. What the canvas held before is kept as an automatic version first, so a restore can be undone from list_canvas_versions too. The canvas is opened on the Mac, since Undo lives there. Get version_id from list_canvas_versions. Returns the version, whether anything changed, and the version kept before the restore.",
+                description: "Put one of a canvas's versions back, on the learner's explicit word, as Restore in the canvas's Versions… does: its cards, regions and arrows become the version's, written as one edit that undo_canvas takes back. A card, region or arrow the canvas holds now and the version lacks is taken off (the sources, pages and Ideas themselves are untouched), and one the version holds is put back where it was; the canvas's name, Trash mark and notebook stay as they are. What the canvas held before is kept as an automatic version first, so a restore can be undone from list_canvas_versions too. Get version_id from list_canvas_versions. Returns the version, whether anything changed, and the version kept before the restore.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
                         "version_id": ["type": "string", "description": "Version ID from list_canvas_versions."],
-                        "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases. Defaults to the canvas open on the Mac."],
+                        "canvas_id": ["type": "string", "description": "Canvas ID from list_canvases. Defaults to the canvas you have open, else the learner's."],
                     ],
                     "required": ["version_id"],
                 ]
@@ -158,7 +158,7 @@ extension MCPDataStore {
             throw MCPError.notFound("Version not found: \(versionID). list_canvas_versions lists the versions of ‘\(canvas.name)’ this Mac keeps.")
         }
         let changed = try await studio.restoreCanvasVersion(version, canvasID: canvas.id)
-        if !studio.knowledgeMapIsOnScreen { studio.openCenterTabBeside(.knowledgeMap) }
+        if CanvasAgentScope.current == nil, !studio.knowledgeMapIsOnScreen { studio.openCenterTabBeside(.knowledgeMap) }
         let known = Set(before.map(\.id))
         let kept = try await studio.canvasVersions(of: canvas.id).first { !known.contains($0.id) && $0.kind == .auto }
         var payload: [String: Any] = [
