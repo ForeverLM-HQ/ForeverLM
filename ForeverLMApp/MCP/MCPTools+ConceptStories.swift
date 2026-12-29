@@ -16,7 +16,9 @@ extension MCPDataStore {
             "card_count": map.order.count,
             "url": ConceptCardLink.address(artifact.id),
         ]
-        guard let name = Self.trimmedOrNil(card) else {
+        // A slide of the story as the Canvas names it is that card.
+        let slide = KnowledgeMap.ItemRef(handle.trimmingCharacters(in: .whitespacesAndNewlines))?.figureParts?.figureID
+        guard let name = Self.trimmedOrNil(card) ?? slide.flatMap({ map.card(named: $0) }) else {
             payload["story"] = story.filter { ConceptStoryEdit.storyFields.contains($0.key) && $0.key != "codes" }
             payload["outline"] = Self.storyOutline(map, under: nil, depth: depth)
             return try jsonString(payload)
@@ -122,7 +124,11 @@ extension MCPDataStore {
 
     func storyCard(_ handle: String) async throws -> ArtifactRecord {
         let artifact = try await librarySite(handle)
-        guard artifact.isAnimation else { throw MCPError.invalidInput("‘\(artifact.title)’ is a Site, not a concept card.") }
+        guard artifact.isAnimation else {
+            let slide = KnowledgeMap.ItemRef(handle.trimmingCharacters(in: .whitespacesAndNewlines))?.figureParts
+            let file = slide.map { "path \"\($0.page)\", where this slide is the element with id \"\($0.figureID)\"" } ?? "the path of the page"
+            throw MCPError.invalidInput("‘\(artifact.title)’ is a Site, not a story made of cards. Read it with read_site_file (site \"\(artifact.id)\", \(file)) and change it with edit_site_file.")
+        }
         return artifact
     }
 
