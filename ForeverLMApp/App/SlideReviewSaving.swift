@@ -108,7 +108,7 @@ extension StudioViewModel {
     }
 
     private func slideReview(_ due: SiteRecallDue) async -> KnowledgeMapSlideReview? {
-        guard let site = artifacts.first(where: { $0.id == due.artifactID }),
+        guard let site = pageRecord(id: due.artifactID),
               let siteID = LinkedPage.localSiteID(fromURLString: site.linkedURL) else { return nil }
         let folder = LocalSiteSchemeHandler.siteDirectory(
             artifactID: siteID, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)

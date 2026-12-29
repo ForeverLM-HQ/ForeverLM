@@ -2124,6 +2124,9 @@ private extension ArtifactEditor {
             let title = vm.ideas.first { $0.id == id }?.title ?? transfer.title
             guard let title, !title.isEmpty else { return nil }
             return ArtifactPageLink(title: title, link: transfer.link)
+        case .canvas(let id, _):
+            guard let name = vm.canvases.canvas(id)?.name ?? transfer.title, !name.isEmpty else { return nil }
+            return ArtifactPageLink(title: name, link: transfer.link)
         }
     }
 

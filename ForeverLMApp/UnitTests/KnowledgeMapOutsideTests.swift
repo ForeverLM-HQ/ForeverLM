@@ -46,6 +46,10 @@ struct KnowledgeMapOutsideTests {
         // The running build's own scheme names the same card.
         #expect(KnowledgeMapOutside.CardLink("foreverlm-dev://doc/abc", schemes: ["foreverlm", "foreverlm-dev"])?.id == "abc")
         #expect(KnowledgeMapOutside.CardLink("foreverlm-dev://doc/abc") == nil)
+        // A card's Copy Link names its place on a canvas: pasted, it is that card.
+        #expect(KnowledgeMapOutside.CardLink("https://foreverlm.com/open/canvas/cnv-1#slide:s1") == .init(kind: "slide", id: "s1"))
+        #expect(KnowledgeMapOutside.CardLink("https://foreverlm.com/open/canvas/cnv-1#figure:s/a.html%23f") == .init(kind: "figure", id: "s/a.html#f"))
+        #expect(KnowledgeMapOutside.CardLink("https://foreverlm.com/open/canvas/cnv-1") == .init(kind: "canvas", id: "cnv-1"))
     }
 
     @Test("A paste is addresses to import, cards, or words")
