@@ -684,6 +684,8 @@ enum ShellKeyboardShortcuts {
     static let atlas = [ShellKey("a", [.command, .control])]
     static let notebookSources = [ShellKey("s", [.command, .option, .control])]
     static let saveCanvasVersion = [ShellKey("s", [.command, .option, .shift])]
+    /// For a canvas across two displays.
+    static let zoomDisplaysSeparately = [ShellKey("z", [.command, .option])]
 
     static var sections: [(title: String, entries: [ShellShortcutEntry])] {
         [
@@ -738,6 +740,7 @@ enum ShellKeyboardShortcuts {
                 ShellShortcutEntry("Show Pages", [ShellKey("e", [.command, .shift])]),
                 ShellShortcutEntry("Block Menu in a Page", [ShellKey("/", [.command, .option])]),
                 ShellShortcutEntry("Save Canvas Version (beta)", ShellKeyboardShortcuts.saveCanvasVersion),
+                ShellShortcutEntry("Zoom Canvas Displays Separately (beta)", ShellKeyboardShortcuts.zoomDisplaysSeparately),
             ]),
             ("Reading", [
                 ShellShortcutEntry("Find", [.command("f")]),

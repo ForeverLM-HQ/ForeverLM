@@ -208,7 +208,7 @@
       peers: [], peerMoves: new Map(), peerRegions: new Map(), peerTimer: 0,
       // The agents at work here (`setAgents`).
       agents: [],
-      link: null, follows: false, lastCam: null, preview: null, previewRegion: null, previewTimer: 0,
+      link: null, follows: false, lastCam: null, joining: false, preview: null, previewRegion: null, previewTimer: 0,
       // Motion: the slides in progress and where each card and frame was drawn
       // last frame, the cards fading in, and whether the plane has been drawn
       // with its cards once (the first ones do not fade in).
@@ -731,7 +731,7 @@
     // Both views as one, in this view's points: as long as the two together,
     // and across that what they share, so nothing falls beside the shorter one.
     function joinedArea() {
-      const p = state.link && state.link.peer
+      const p = state.link && !state.link.separate && state.link.peer
       if (!p) return null
       const W = viewW(), H = viewH(), beside = state.link.edge === 'left' || state.link.edge === 'right'
       const x0 = beside ? Math.min(0, p.x) : Math.max(0, p.x), x1 = beside ? Math.max(W, p.x + p.w) : Math.min(W, p.x + p.w)
@@ -749,7 +749,7 @@
     // under way starts from where the camera is and aims for the new target.
     // `onDone` runs when it lands (not when it is cut short).
     function flyCamera(s, ox, oy, ms, onDone) {
-      cancelAnimationFrame(camAnim)
+      stopCamera()
       const s0 = state.scale, x0 = state.ox, y0 = state.oy, t0 = performance.now()
       state.camTarget = { scale: s, ox, oy }
       const step = (t) => {
@@ -767,7 +767,7 @@
       }
       camAnim = requestAnimationFrame(step)
     }
-    function stopCamera() { cancelAnimationFrame(camAnim); camAnim = 0; state.camTarget = null }
+    function stopCamera() { cancelAnimationFrame(camAnim); camAnim = 0; state.camTarget = null; state.joining = false }
     // A zoom about a point that follows the hand: a pinch, ⌘-scroll.
     function zoomAt(factor, px, py) {
       stopCamera()
@@ -1933,6 +1933,8 @@
       const cam = { scale: state.scale, ox: state.ox, oy: state.oy }
       if (sameCamera(cam, state.lastCam)) return
       state.lastCam = cam
+      // On its way to the other window's view, which is not to follow it.
+      if (state.joining) return
       host.post('camera', cam)
     }
 
@@ -1941,6 +1943,14 @@
     // crosses it the card waits at the edge, so a card carried across lands
     // under the pointer in the other window.
     function linkedPoint(px, py) {
+      const [x, y] = acrossDesk(px, py)
+      // Each display at its own zoom: past the edge, the point is the one the
+      // other window shows under the pointer.
+      const k = state.link, p = k && k.separate && k.peer, cam = p && k.peerCamera
+      if (!cam || (k.edge === 'right' ? x <= viewW() : k.edge === 'left' ? x >= 0 : k.edge === 'bottom' ? y <= viewH() : y >= 0)) return [x, y]
+      return toScreen((x - p.x - cam.ox) / cam.scale, (y - p.y - cam.oy) / cam.scale)
+    }
+    function acrossDesk(px, py) {
       const k = state.link
       if (!k) return [px, py]
       const W = viewW(), H = viewH()
@@ -9569,9 +9579,11 @@
       // the extension starts) shows the whole canvas over both when the other
       // view would open on bare plane. `keepsView` skips the first fit alone:
       // the host has a view to put back (the extension the app was quit with).
+      // `separate` lets each window zoom and move on its own; `peerCamera` is
+      // then the other's (`setPeerCamera`, as it moves).
       setLink(link) {
         const peer = link && link.peer && link.peer.w > 1 && link.peer.h > 1 ? link.peer : null
-        state.link = link && link.edge ? { edge: link.edge, gap: Math.max(0, Number(link.gap) || 0), peer } : null
+        state.link = link && link.edge ? { edge: link.edge, gap: Math.max(0, Number(link.gap) || 0), peer, separate: !!link.separate, peerCamera: link.peerCamera || null } : null
         if (!state.link) { state.follows = false; state.lastCam = null; clearPreview(); return }
         if (link.follows) { state.follows = true; state.firstContent = false }
         if (link.keepsView) state.firstContent = false
@@ -9579,14 +9591,24 @@
         if (link.announce) reportCamera()
         if (link.spread && peer && !peerShowsContent()) fitAll()
       },
+      setPeerCamera(cam) { if (state.link) state.link.peerCamera = cam && cam.scale > 0 ? cam : null },
       // The camera the host derived from the other window's. One it `restores`
       // (the view the app was quit with) gives way to a card asked for since:
-      // the host is told the view as it is.
+      // the host is told the view as it is. `eases` as the two
+      // views join again: this one flies to its place beside the other.
       setCamera(cam) {
         if (!cam || !(cam.scale > 0)) return
         if (cam.restores && holdsAim()) { state.lastCam = null; keepAim(); reportCamera(); return }
         stopCamera()
         pendingFit = null
+        if (cam.eases && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+          flyCamera(clamp(cam.scale, MIN_SCALE, MAX_SCALE), cam.ox, cam.oy, 320, () => {
+            state.joining = false
+            state.lastCam = { scale: state.scale, ox: state.ox, oy: state.oy }
+          })
+          state.joining = true
+          return
+        }
         state.scale = clamp(cam.scale, MIN_SCALE, MAX_SCALE)
         state.ox = cam.ox; state.oy = cam.oy
         state.lastCam = { scale: state.scale, ox: state.ox, oy: state.oy }
