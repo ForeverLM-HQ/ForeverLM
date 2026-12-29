@@ -7,6 +7,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 ## Unreleased
 
 - **Lectures filmed mostly on their speaker get their slides too.** ForeverLM took a talk for an interview when the camera kept cutting between the speaker and the slides, and left it alone. It now looks at more of such a video, keeps the slides and leaves out the shots of the speaker. Videos it passed over before are looked at again.
+- **Any slide on a canvas can have a cover,** also one under another slide or with nothing under it. Right-click it and choose **Cover**.
 - **A stack's cover fills the slide.** A picture or logo is drawn without its empty edges, as large as the slide holds, and its background goes on to the slide's edges, so you can see it from far out.
 - **A chat can put a changed picture on the canvas.** Asked to change a slide's cover ("make the background white"), the chat drew the new version and then could not put it on the slide. It now can, and the cover shows again if you had clicked it off. A chat with slides of a canvas attached can now always read and change that canvas, also a chat about a source, and reading a card story works for a slide that lies on a canvas.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
