@@ -74,11 +74,7 @@ extension MCPDataStore {
 
     @MainActor
     private static func canvasMemoryStudio() async throws -> StudioViewModel {
-        let studio = try AppModelBridge.requireStudio()
-        if studio.knowledgeMap.content.nodes.isEmpty {
-            await studio.refreshKnowledgeMapContent()
-        }
-        return studio
+        try await preparedMap(opening: false).0
     }
 
     /// A ref as the Canvas knows it: a bare id is a source when the Canvas

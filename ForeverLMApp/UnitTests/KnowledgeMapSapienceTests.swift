@@ -824,7 +824,7 @@ struct KnowledgeMapSapienceMCPTests {
         }
         func tool(_ name: String) throws -> MCPToolDef { try #require(MCPToolRegistry.shared.tools.first { $0.name == name }) }
         let card = try properties("update_canvas_card")
-        #expect(Set(card.keys) == ["item_ids", "color", "folded", "w", "h", "fit_to_content", "page", "annotation", "plain", "answered", "cover", "cover_text"])
+        #expect(Set(card.keys) == ["item_ids", "canvas_id", "color", "folded", "w", "h", "fit_to_content", "page", "annotation", "plain", "answered", "cover", "cover_text"])
         #expect((card["page"] as? [String: Any])?["type"] as? String == "integer")
         #expect((card["annotation"] as? [String: Any])?["type"] as? String == "string")
         #expect((card["plain"] as? [String: Any])?["type"] as? String == "boolean")
@@ -847,7 +847,7 @@ struct KnowledgeMapSapienceMCPTests {
         for word in ["page", "pages", "annotation", "plain", "question", "answered", "cover", "cover_text", "stance"] { #expect(reading.contains(word), "\(word)") }
         for name in ["update_canvas_card", "place_on_canvas", "build_canvas", "canvas_arrow"] {
             #expect(MCPToolRegistry.canvasEditToolNames.contains(name), "\(name)")
-            #expect(try tool(name).description.contains("Undo"), "\(name)")
+            #expect(try tool(name).description.localizedCaseInsensitiveContains("undo"), "\(name)")
         }
         for name in ["update_canvas_card", "place_on_canvas", "canvas_arrow"] {
             #expect(MCPToolRegistry.storeGateExemptToolNames.contains(name), "\(name)")

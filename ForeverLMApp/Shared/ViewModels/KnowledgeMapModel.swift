@@ -468,6 +468,9 @@ final class KnowledgeMapModel {
     func passagePage(_ highlightID: String) -> Int? {
         passagePages[highlightID].flatMap { $0 > 0 ? $0 : nil }
     }
+    /// Set on an agent's model, which no page draws: what it asks of one goes
+    /// here instead (`StudioViewModel.perform(_:for:)`).
+    @ObservationIgnored var onCommand: ((KnowledgeMapCommand.Action) -> Void)?
     @ObservationIgnored var onLayoutWritten: ((String, KnowledgeMapLayout) -> Void)?
     /// Sources the learner set down inside a notebook's frame, by notebook:
     /// the frame is the notebook on the plane, so they join it.
@@ -1447,6 +1450,7 @@ final class KnowledgeMapModel {
     @ObservationIgnored var showingWindowIDs: Set<UUID> = []
 
     func send(_ action: KnowledgeMapCommand.Action, in windowID: UUID? = nil) {
+        if let onCommand { return onCommand(action) }
         commands.append(KnowledgeMapCommand(action: action, windowID: windowID ?? activeWindowID()))
     }
 
