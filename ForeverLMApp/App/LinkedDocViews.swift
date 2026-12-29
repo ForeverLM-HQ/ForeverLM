@@ -262,7 +262,8 @@ struct LinkedDocView: View {
                     tabID: sitePageID, siteID: story.cardID,
                     address: ConceptCardLink.page(page, at: card.id).absoluteString
                 ) { $0.place = "Card \(card.id) (\(code)) of the story: \(card.title)" }
-            }
+            },
+            reviewHost: vm.slideReviewHost(card: artifact)
         ) { link in
             if let source = ChatMarkdownView.sourceLink(from: link) {
                 openSource(source)

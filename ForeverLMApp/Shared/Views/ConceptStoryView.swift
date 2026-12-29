@@ -14,6 +14,8 @@ struct ConceptStoryView: View {
     var footRoom: CGFloat = 0
     /// Tells which card is open, for an assistant asked about "this card".
     var onOpenCard: ((ConceptStory.Card) -> Void)?
+    /// Lets the cards be explained back (`SlideReviewView`); nil where they are only shown.
+    var reviewHost: SlideReviewHost?
     /// Opens a source, or any other address a card links.
     let openLink: (URL) -> Void
 
@@ -21,6 +23,7 @@ struct ConceptStoryView: View {
     @State private var part = 0
     @State private var seen: Set<String>
     @State private var showsMap = false
+    @State private var isExplaining = false
     @State private var pictures: ConceptStoryPictures
     /// Which way the card is changing: its words come in from that side.
     @State private var direction = 1
@@ -29,17 +32,20 @@ struct ConceptStoryView: View {
     private typealias Metrics = ConceptStoryMetrics
 
     init(site: ConceptStorySite, asked: String? = nil, askedToken: UUID? = nil, footRoom: CGFloat = 0,
-         startsAtMap: Bool = false, onOpenCard: ((ConceptStory.Card) -> Void)? = nil, openLink: @escaping (URL) -> Void) {
+         startsAtMap: Bool = false, startsExplaining: Bool = false, onOpenCard: ((ConceptStory.Card) -> Void)? = nil,
+         reviewHost: SlideReviewHost? = nil, openLink: @escaping (URL) -> Void) {
         self.site = site
         self.asked = asked
         self.askedToken = askedToken
         self.footRoom = footRoom
         self.onOpenCard = onOpenCard
+        self.reviewHost = reviewHost
         self.openLink = openLink
         let place = ConceptStoryPlace.held(for: site.cardID)
         let start = asked.flatMap { site.map.card(named: $0) } ?? place.card.flatMap { site.map[$0] == nil ? nil : $0 } ?? site.map.order[0]
         _open = State(initialValue: start)
         _showsMap = State(initialValue: startsAtMap)
+        _isExplaining = State(initialValue: startsExplaining && reviewHost != nil)
         _seen = State(initialValue: place.seen.union([start]))
         _pictures = State(initialValue: ConceptStoryPictures(site: site, ground: ConceptStoryGround(site.map.story.ground).css(level: 4)))
     }
@@ -55,7 +61,7 @@ struct ConceptStoryView: View {
                         .ignoresSafeArea()
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: place.level)
                     story(place, in: proxy.size)
-                        .accessibilityHidden(showsMap)
+                        .accessibilityHidden(showsMap || isExplaining)
                     if showsMap {
                         ConceptStoryMapView(map: map, open: open, seen: seen, ground: ground, pictures: pictures,
                                             close: { showsMap = false }) { id in
@@ -64,14 +70,25 @@ struct ConceptStoryView: View {
                         }
                         .transition(.opacity)
                     }
+                    #if os(macOS)
+                    if isExplaining, let reviewHost {
+                        explaining(reviewHost).transition(.opacity)
+                    }
+                    #endif
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showsMap)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: isExplaining)
             }
             .environment(\.colorScheme, .dark)
             .foregroundStyle(.white)
             #if os(macOS)
             .background {
-                ConceptStepKeys(isEnabled: !showsMap) { key, _ in arrow(key) }
+                ConceptStepKeys(isEnabled: !showsMap && !isExplaining) { key, _ in arrow(key) }
+            }
+            #else
+            // Over the whole screen, whose own box to type in would stand beside the answer's.
+            .fullScreenCover(isPresented: $isExplaining) {
+                if let reviewHost { explaining(reviewHost) }
             }
             #endif
             .onChange(of: askedToken) { _, _ in
@@ -85,6 +102,13 @@ struct ConceptStoryView: View {
             .onDisappear { pictures.close() }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("concept.story")
+        }
+    }
+
+    private func explaining(_ host: SlideReviewHost) -> some View {
+        SlideReviewView(site: site, card: open, host: host) { id in
+            isExplaining = false
+            go(to: id)
         }
     }
 
@@ -191,6 +215,19 @@ struct ConceptStoryView: View {
             .textSelection(.disabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
+            if reviewHost != nil {
+                Button { isExplaining = true } label: {
+                    Label(SlideReview.title, systemImage: "person.bubble")
+                        .font(Metrics.buttonFont)
+                        .padding(.horizontal, 12)
+                        .frame(minHeight: Metrics.control)
+                        .background(Capsule().fill(.white.opacity(0.16)))
+                        .contentShape(Capsule())
+                }
+                .conceptStoryButtonStyle()
+                .help("Explain this card in your own words, and be asked about the gaps")
+                .accessibilityIdentifier("concept.story.explain")
+            }
             Button { showsMap = true } label: {
                 Label("Map", systemImage: "square.grid.3x2")
                     .font(Metrics.buttonFont)
@@ -868,7 +905,7 @@ enum ConceptStoryMetrics {
     #endif
 }
 
-private extension View {
+extension View {
     /// As the rows of a web of cards, light on the story's dark ground.
     @ViewBuilder
     func conceptStoryButtonStyle() -> some View {

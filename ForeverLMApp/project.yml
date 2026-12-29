@@ -481,6 +481,10 @@ targets:
       # A story made of cards inside one concept card: its file, the way through it, and its player.
       - Shared/Models/ConceptStory.swift
       - Shared/Models/ConceptStoryPlace.swift
+      # A story's cards explained back, one question at a time: the review, its screen and the phone's model.
+      - Shared/Models/SlideReview.swift
+      - Shared/Views/SlideReviewView.swift
+      - iOS/MobileSlideReview.swift
       - Shared/Models/ConceptStorySample.swift
       - Shared/Utilities/ConceptStoryStage.swift
       - Shared/Views/ConceptStoryStageView.swift
