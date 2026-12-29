@@ -635,6 +635,22 @@ final class KnowledgeMapModel {
         return id
     }
 
+    /// Lays out the slides in a box under a slide afresh, with the slides under
+    /// them, as one edit; `collapsed` folds or opens every box in it. False when
+    /// it holds more than slides, or a box in it is locked.
+    func tidySlides(inBox id: String, collapsed: Bool? = nil) -> Bool {
+        var done = false
+        updateLayout { row, at in
+            let placements = row.placements
+            done = row.tidySlides(
+                inBox: id, collapsed: collapsed, isSlide: { self.isSlideCard($0) },
+                cardSize: { self.cardSize(of: $0, in: placements) }, at: at
+            )
+        }
+        if done, collapsed == true { selection.removeAll { refsInRegion(id).contains($0) } }
+        return done
+    }
+
     // MARK: Undo
 
     /// The learner's edits, newest last, and the ones undone since.

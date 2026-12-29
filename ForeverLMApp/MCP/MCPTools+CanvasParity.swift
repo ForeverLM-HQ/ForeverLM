@@ -721,6 +721,18 @@ extension MCPDataStore {
             }
         }
         let collapsed = arguments["collapsed"] as? Bool
+        if arguments["tidy_slides"] as? Bool == true {
+            guard region.slide != nil else {
+                throw MCPError.invalidInput("tidy_slides lays out the slides under a slide; for other cards, use arrange_on_canvas.")
+            }
+            guard !["x", "y", "w", "h", "locked", "fit_to_content", "grow_to_hold"].contains(where: { arguments[$0] != nil }) else {
+                throw MCPError.invalidInput("tidy_slides sets the places and sizes itself: pass only region, collapsed and canvas_id with it.")
+            }
+            guard map.tidySlides(inBox: id, collapsed: collapsed) else {
+                throw MCPError.invalidInput("Nothing moved: a region in it is locked, or it holds something that is not a slide.")
+            }
+            return ["region": regionEntry(id, in: map)]
+        }
         let wantsLock = arguments["locked"] as? Bool
         let layoutName = (arguments["layout"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if let layoutName, !layoutName.isEmpty, !["free", "tree"].contains(layoutName) {

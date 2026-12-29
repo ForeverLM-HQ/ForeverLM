@@ -1377,6 +1377,10 @@
           "description" : "delete: take the cards inside it off the Canvas and delete the regions inside it as well. Defaults to false.",
           "type" : "boolean"
         },
+        "tidy_slides" : {
+          "description" : "update: with region the slides under a slide, lay them all out afresh at every depth, in the order they are read now, so a large stack is about as wide as it is tall; collapsed with it folds or opens every level.",
+          "type" : "boolean"
+        },
         "under" : {
           "description" : "create: a slide on the Canvas, by item_id, to put the slides in item_ids under. Pass it without name, color or notebook_id.",
           "type" : "string"
