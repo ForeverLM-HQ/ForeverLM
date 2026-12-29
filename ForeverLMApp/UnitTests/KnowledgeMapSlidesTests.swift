@@ -174,6 +174,44 @@ struct KnowledgeMapSlidesTests {
         #expect(last.y >= first.y + first.h)
     }
 
+    @Test("Tidying a large stack makes it about as wide as it is tall, keeps every slide in its box and in its order, and folds every level")
+    func tidySlides() throws {
+        var layout = Self.place([("a", 0, 0, 720), ("z", 0, 500, 720)])
+        var at = 2.0
+        func put(_ refs: [String], under slide: String) {
+            for ref in refs { layout.setPlacement(ref, .init(x: 90000, y: 0, at: 1, w: 720)) }
+            _ = layout.putSlides(refs, under: slide, cardSize: Self.size(in: layout), newID: { "under-" + slide }, at: at)
+            at += 1
+        }
+        var below = ["a": (10...21).map { "a\($0)" }]
+        put(below["a"] ?? [], under: "a")
+        for slide in below["a"] ?? [] {
+            below[slide] = (10...19).map { "\(slide)-\($0)" }
+            put(below[slide] ?? [], under: slide)
+        }
+        let before = try #require(layout.regions["under-a"])
+        #expect(before.h > before.w * 5)
+        #expect(layout.tidySlides(inBox: "under-a", collapsed: true, isSlide: { _ in true }, cardSize: Self.size(in: layout), at: at))
+        let box = try #require(layout.regions["under-a"]), size = Self.size(in: layout)
+        #expect(box.w < box.h * 3 && box.h < box.w * 3)
+        for (slide, refs) in below {
+            let region = try #require(layout.regions["under-" + slide])
+            #expect(region.isCollapsed)
+            #expect(refs.allSatisfy { KnowledgeMapSlides.home(of: $0, in: layout, cardSize: size) == "under-" + slide }, "\(slide)")
+            let read = try refs.map { ref in (ref, try #require(layout.placements[ref])) }.sorted { ($0.1.y, $0.1.x) < ($1.1.y, $1.1.x) }.map(\.0)
+            #expect(read == refs, "\(slide)")
+        }
+        #expect(layout.placements["a"]?.x == 0 && layout.placements["a"]?.y == 0)
+        let last = try #require(layout.placements["z"])
+        #expect(last.y >= box.y + box.h || last.x >= box.x + box.w)
+        // A locked box in it, or a card that is no slide, and nothing changes.
+        let tidy = layout
+        #expect(!layout.tidySlides(inBox: "under-a", collapsed: nil, isSlide: { $0 != "a10" }, cardSize: size, at: at + 1))
+        layout.regions["under-a10"]?.locked = true
+        #expect(!layout.tidySlides(inBox: "under-a", collapsed: nil, isSlide: { _ in true }, cardSize: size, at: at + 1))
+        #expect(layout.placements == tidy.placements)
+    }
+
     @Test("Making room under one slide leaves every other stack whole, in its rows")
     func putSlidesBesideTallStacks() throws {
         // Two stacks side by side, each a slide with slides under it that have
