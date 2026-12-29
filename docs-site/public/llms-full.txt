@@ -7110,6 +7110,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 - **A canvas with thousands of slides stays quick.** Zooming and moving on a canvas of about 2,700 slides, most of them folded under others, took up to three times as long for each frame as on a canvas of 600; it now takes about the same.
 - **An assistant can lay a large stack of slides out as a map.** `canvas_region` takes `tidy_slides`: everything under a slide is laid out afresh, at every depth and in its order, about as wide as it is tall, and folded or opened with it. A book of 600 slides under one slide had become a single column.
+- **ForeverLM on the Mac uses far less memory while sources are added or change.** Each source saved made a full copy of the search index, over a gigabyte in a large library, so the app could grow to 5 GB while your talks got their slides. The index is now changed in place.
+- **A few videos that can't be read no longer hold up the slides of the others.** They are tried last.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.

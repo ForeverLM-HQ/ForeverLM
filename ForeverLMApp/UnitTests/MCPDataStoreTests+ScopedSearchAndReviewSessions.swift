@@ -41,6 +41,49 @@ extension MCPDataStoreTests {
         #expect(unscoped.allSatisfy { $0.id.hasPrefix("loud-") })
     }
 
+    @Test("replacing a source's vectors keeps every other row, and the matrix does not double")
+    func vectorIndexReplacesInPlace() {
+        let index = SourceVectorIndex(dimensions: 3)
+        // Far more rows than are kept spare, so doubling would show.
+        var vectors: [String: [Float]] = [:]
+        for position in 0..<40_000 {
+            vectors["filler-\(position)::chunk::0000"] = [0, 0, 1]
+        }
+        for part in 0..<3 { vectors["talk::chunk::000\(part)"] = [1, 0, 0] }
+        vectors["other::chunk::0000"] = [0, 1, 0]
+        index.load(vectors, sourceIDForChunk: Self.sourceIDForChunk)
+        let reserved = index.reservedRows
+
+        // It grows, as a talk does when its slides are added.
+        for _ in 0..<5 {
+            index.replace(
+                sourceID: "talk",
+                chunks: (0..<6).map { (chunkId: "talk::chunk::000\($0)", vector: [1, 1, 0]) },
+                sourceIDForChunk: Self.sourceIDForChunk
+            )
+        }
+        #expect(index.rowCount == 40_007)
+        #expect(index.reservedRows == reserved)
+        let talk = index.search(queryVector: [1, 1, 0], topK: 10, threshold: 0.9)
+        #expect(talk.map(\.id) == (0..<6).map { "talk::chunk::000\($0)" })
+        let other = index.search(queryVector: [0, 1, 0], topK: 1, threshold: 0.9)
+        #expect(other.map(\.id) == ["other::chunk::0000"])
+
+        // Past the spare rows it makes room for what is needed, not for twice as much.
+        index.replace(
+            sourceID: "book",
+            chunks: (0..<20_000).map { (chunkId: "book::chunk::\($0)", vector: [0, 1, 1]) },
+            sourceIDForChunk: Self.sourceIDForChunk
+        )
+        #expect(index.rowCount == 60_007)
+        #expect(index.reservedRows < 80_000)
+
+        // Taking a source out, as an archive does.
+        index.replace(sourceID: "talk", chunks: [], sourceIDForChunk: Self.sourceIDForChunk)
+        #expect(index.rowCount == 60_001)
+        #expect(index.search(queryVector: [1, 0, 0], topK: 5, threshold: 0.5).isEmpty)
+    }
+
     @Test("unscoped vector search excludes opted-out source families before selection")
     func vectorIndexExcludesSourcesBeforeSelection() {
         let index = SourceVectorIndex(dimensions: 3)
