@@ -1200,6 +1200,9 @@ final class KnowledgeMapDisplayExtension {
     /// connected (`Prefs.KnowledgeMap.displayPairs`): a pick made with one
     /// monitor at hand says nothing about a desk with two.
     private var picks = Preferences.value(Prefs.KnowledgeMap.displayPairs) as? [String: String] ?? [:]
+    /// Whether each display zooms and moves on its own. Joined again, the two
+    /// are one plane (product owner, 2026-12-29).
+    private(set) var zoomsSeparately = false
     /// The displays the Canvas is on while it is extended.
     private var activeIDs: Set<String>?
     /// The first window's display and the second's.
@@ -1250,6 +1253,8 @@ final class KnowledgeMapDisplayExtension {
     @ObservationIgnored private var secondShift = CGVector.zero
     /// The first window's camera, the one both are derived from.
     @ObservationIgnored private var camera: KnowledgeMapDisplays.Camera?
+    /// The second window's own camera while the displays zoom separately.
+    @ObservationIgnored private var secondCamera: KnowledgeMapDisplays.Camera?
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
     @ObservationIgnored private var isStopping = false
     /// Where the Studio window was before it filled an external display, and
@@ -1358,6 +1363,8 @@ final class KnowledgeMapDisplayExtension {
         hasSpread = session?.camera != nil
         primary = canvas
         camera = session?.camera
+        secondCamera = camera == nil ? nil : session?.secondCamera
+        zoomsSeparately = secondCamera != nil
         resumedCamera = camera
         resumesFullScreen = session?.secondIsFullScreen == true
 
@@ -1435,7 +1442,8 @@ final class KnowledgeMapDisplayExtension {
             camera: camera,
             windowFrame: moved?.from,
             // Not in it yet while it is being brought back.
-            secondIsFullScreen: resumesFullScreen || window?.styleMask.contains(.fullScreen) == true
+            secondIsFullScreen: resumesFullScreen || window?.styleMask.contains(.fullScreen) == true,
+            secondCamera: zoomsSeparately ? secondCamera : nil
         )
         Preferences.set(try? JSONEncoder().encode(session), for: Prefs.KnowledgeMap.extendedCanvas)
     }
@@ -1598,6 +1606,8 @@ final class KnowledgeMapDisplayExtension {
         primary = nil
         secondary = nil
         camera = nil
+        secondCamera = nil
+        zoomsSeparately = false
         let closing = window
         window = nil
         isActive = false
@@ -1626,7 +1636,11 @@ final class KnowledgeMapDisplayExtension {
                 self.resumedCamera = nil
                 primary?.callRenderer("setCamera", jsonObject: cameraObject(resumedCamera, restores: true))
             }
-            pushSecondaryCamera()
+            if zoomsSeparately, let secondCamera {
+                canvas.callRenderer("setCamera", jsonObject: cameraObject(secondCamera))
+            } else {
+                pushSecondaryCamera()
+            }
             if resumesFullScreen, let window {
                 if !window.styleMask.contains(.fullScreen) { window.toggleFullScreen(nil) }
                 resumesFullScreen = false
@@ -1646,6 +1660,18 @@ final class KnowledgeMapDisplayExtension {
     func cameraMoved(by canvas: KnowledgeMapCanvasView.Coordinator, to moved: KnowledgeMapDisplays.Camera) {
         guard isActive else { return }
         saveSessionSoon()
+        if zoomsSeparately {
+            // Neither follows; each knows where the other is, for a card
+            // carried across.
+            if canvas === primary {
+                camera = moved
+                secondary?.callRenderer("setPeerCamera", jsonObject: cameraObject(moved))
+            } else if canvas === secondary {
+                secondCamera = moved
+                primary?.callRenderer("setPeerCamera", jsonObject: cameraObject(moved))
+            }
+            return
+        }
         if canvas === primary {
             camera = moved
             pushSecondaryCamera()
@@ -1654,6 +1680,32 @@ final class KnowledgeMapDisplayExtension {
             camera = derived
             primary?.callRenderer("setCamera", jsonObject: cameraObject(derived))
         }
+    }
+
+    /// Lets each display zoom and move on its own, from the views they have,
+    /// or joins them again: the display in use keeps its view, and the other
+    /// goes to its place beside it.
+    func setZoomsSeparately(_ separate: Bool) {
+        guard isActive, separate != zoomsSeparately, let primary, let secondary, let frames = frames(), let camera else { return }
+        if separate {
+            secondCamera = KnowledgeMapDisplays.secondaryCamera(following: camera, side: side, primary: frames.primary, secondary: frames.secondary)
+            zoomsSeparately = true
+            linkBoth()
+        } else {
+            let second = secondCamera
+            zoomsSeparately = false
+            secondCamera = nil
+            linkBoth()
+            if window?.isKeyWindow == true, let second {
+                let derived = KnowledgeMapDisplays.primaryCamera(following: second, side: side, primary: frames.primary, secondary: frames.secondary)
+                self.camera = derived
+                primary.callRenderer("setCamera", jsonObject: cameraObject(derived, eases: true))
+            } else {
+                let derived = KnowledgeMapDisplays.secondaryCamera(following: camera, side: side, primary: frames.primary, secondary: frames.secondary)
+                secondary.callRenderer("setCamera", jsonObject: cameraObject(derived, eases: true))
+            }
+        }
+        saveSession()
     }
 
     /// Hands what one window's page reported (its drag in progress, what it
@@ -1687,7 +1739,11 @@ final class KnowledgeMapDisplayExtension {
             "follows": canvas.role == .extensionWindow,
             // A view brought back is not replaced by the first fit.
             "keepsView": canvas.role == .pane && camera != nil,
+            "separate": zoomsSeparately,
         ]
+        if zoomsSeparately, let peer = canvas.role == .extensionWindow ? camera : secondCamera {
+            link["peerCamera"] = cameraObject(peer)
+        }
         if let frames = frames() {
             let isSecond = canvas.role == .extensionWindow
             let peer = KnowledgeMapDisplays.peerRect(side: side, primary: frames.primary, secondary: frames.secondary, seenFromSecondary: isSecond)
@@ -1701,16 +1757,24 @@ final class KnowledgeMapDisplayExtension {
         canvas.callRenderer("setLink", jsonObject: link)
     }
 
+    private func linkBoth() {
+        if let primary { link(primary, facing: side, announce: false) }
+        if let secondary { link(secondary, facing: side.opposite, announce: false) }
+    }
+
+    /// The second window beside the first; its own view stays while the
+    /// displays zoom separately.
     private func pushSecondaryCamera() {
-        guard let camera, let frames = frames() else { return }
+        guard !zoomsSeparately, let camera, let frames = frames() else { return }
         let derived = KnowledgeMapDisplays.secondaryCamera(following: camera, side: side, primary: frames.primary, secondary: frames.secondary)
         secondary?.callRenderer("setCamera", jsonObject: cameraObject(derived))
     }
 
     /// `restores` marks the view the app was quit with: the page leaves it
-    /// when the learner has followed a link to a card meanwhile.
-    private func cameraObject(_ camera: KnowledgeMapDisplays.Camera, restores: Bool = false) -> [String: Any] {
-        ["scale": camera.scale, "ox": camera.ox, "oy": camera.oy, "restores": restores]
+    /// when the learner has followed a link to a card meanwhile. `eases` flies
+    /// there, as the two displays join again.
+    private func cameraObject(_ camera: KnowledgeMapDisplays.Camera, restores: Bool = false, eases: Bool = false) -> [String: Any] {
+        ["scale": camera.scale, "ox": camera.ox, "oy": camera.oy, "restores": restores, "eases": eases]
     }
 
     /// A window moved or resized: the first window stays where it is on the
@@ -1723,8 +1787,7 @@ final class KnowledgeMapDisplayExtension {
             if isMissingDisplay { stop(.displayGone) } else { settleSoon() }
             return
         }
-        if let primary { link(primary, facing: side, announce: false) }
-        if let secondary { link(secondary, facing: side.opposite, announce: false) }
+        linkBoth()
         pushSecondaryCamera()
     }
 
@@ -1788,9 +1851,12 @@ final class KnowledgeMapDisplayExtension {
 }
 
 /// Showing the canvas across two displays, in the View menu and the canvas's
-/// own menu: start or stop, and which two once there is a choice.
+/// own menu: start or stop, whether the two zoom as one, and which two once
+/// there is a choice.
 struct KnowledgeMapDisplayMenuItems: View {
     var canStart = true
+    /// The View menu's, which holds the key.
+    var isMenuBar = false
     /// Starts it, or stops it, from the canvas the menu belongs to.
     let toggle: () -> Void
 
@@ -1803,6 +1869,14 @@ struct KnowledgeMapDisplayMenuItems: View {
         }
         .disabled(!displays.isActive && !canStart)
         .accessibilityIdentifier("knowledgeMap.extendDisplay")
+        if displays.isActive {
+            Toggle("Zoom Displays Separately", isOn: Binding(
+                get: { displays.zoomsSeparately },
+                set: { displays.setZoomsSeparately($0) }
+            ))
+            .keyboardShortcut(isMenuBar ? ShellKeyboardShortcuts.zoomDisplaysSeparately.first?.keyboardShortcut : nil)
+            .accessibilityIdentifier("knowledgeMap.zoomDisplaysSeparately")
+        }
         if choices.count > 1 {
             Menu("Canvas Displays", systemImage: "display") {
                 ForEach(choices, id: \.pairID) { choice in
