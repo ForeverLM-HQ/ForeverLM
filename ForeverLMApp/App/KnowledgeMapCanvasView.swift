@@ -325,7 +325,9 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
 
         private func sendPlacedPictures() {
             var pending: [(ref: String, origin: SourceArtwork.Origin)] = []
-            for ref in model.layout.placements.keys where KnowledgeMap.ItemRef(ref)?.kind == .picture {
+            // A slide's cover is a picture of the library too, placed or not.
+            let covers = Set(model.layout.placements.values.compactMap(\.cover).map { KnowledgeMap.ItemRef(kind: .picture, id: $0).description })
+            for ref in covers.union(model.layout.placements.keys) where KnowledgeMap.ItemRef(ref)?.kind == .picture {
                 guard let origin = model.artworkOrigins[ref], sentPictures[ref] != origin else { continue }
                 pending.append((ref, origin))
             }
@@ -337,7 +339,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 for item in pending {
                     if Task.isCancelled { return }
                     guard let image = await SourceArtwork.thumbnail(for: item.origin, maxPixelSize: Self.pictureSize),
-                          let dataURL = SourceArtwork.jpegDataURL(from: image, quality: 0.9) else { continue }
+                          let dataURL = (covers.contains(item.ref) ? SourceArtwork.transparentDataURL(from: image) : nil)
+                              ?? SourceArtwork.jpegDataURL(from: image, quality: 0.9) else { continue }
                     batch[item.ref] = dataURL
                     if batch.count >= 4 {
                         self?.pushThumbnails(batch)
@@ -701,6 +704,11 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 model.selection = body["refs"] as? [String] ?? []
                 if !model.selection.isEmpty { model.selectedRegionID = nil; model.selectedEdgeID = nil }
                 KnowledgeMapDisplayExtension.shared.relay(from: self, method: "mirror", ["selection": model.selection])
+            case "covers":
+                // Which slides have their cover off: the page's own, the same in both windows.
+                if let uncovered = body["uncovered"] as? [String: String] {
+                    KnowledgeMapDisplayExtension.shared.relay(from: self, method: "mirror", ["uncovered": uncovered])
+                }
             case "view":
                 // What the chat reads as the learner's view is the pane's.
                 guard role == .pane else { return }

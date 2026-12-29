@@ -426,6 +426,29 @@ extension StudioViewModel {
         return refs
     }
 
+    /// **Cover ▸ Choose Picture…** on a slide with slides under it: the file is
+    /// kept in the Images library and lies over the slide.
+    func setKnowledgeMapCover(_ ref: String, fromFileAt url: URL) async {
+        let map = knowledgeMap, canvasID = map.mapID
+        do {
+            let imageID = try await whileShowing("Keeping the picture…") {
+                let data = try await Task.detached(priority: .userInitiated) {
+                    try Data(contentsOf: url, options: .mappedIfSafe)
+                }.value
+                return try await keepPictureFromCanvas(data, named: url.deletingPathExtension().lastPathComponent, from: url.lastPathComponent)
+            }
+            // The page is given only pictures the model has read from the library.
+            await refreshKnowledgeMapContent(for: map)
+            guard map.mapID == canvasID, map.setSlideCover(ref, imageID: imageID) else {
+                showToast("The canvas changed; the picture is in Images, and the cover was not set")
+                return
+            }
+            dismissToast()
+        } catch {
+            showToast("The cover was not set: \(error.localizedDescription)")
+        }
+    }
+
     /// Runs `work` with `message` in the toast the whole while: a toast closes
     /// itself after a few seconds, and an import can take much longer.
     private func whileShowing<T>(_ message: String, _ work: () async throws -> T) async rethrows -> T {

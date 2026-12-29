@@ -317,4 +317,13 @@ enum SourceArtwork {
               ) else { return nil }
         return "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
     }
+
+    /// A picture that can be seen through in places, as a logo often is, as a
+    /// PNG: a JPEG would fill those places in black. Nil for any other picture.
+    nonisolated static func transparentDataURL(from image: NSImage) -> String? {
+        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              [.first, .last, .premultipliedFirst, .premultipliedLast].contains(cgImage.alphaInfo),
+              let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else { return nil }
+        return "data:image/png;base64,\(png.base64EncodedString())"
+    }
 }

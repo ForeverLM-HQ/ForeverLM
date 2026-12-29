@@ -95,7 +95,7 @@ struct MCPCanvasParityContractTests {
             #expect(try tool(name).inputSchema["required"] as? [String] == ["item_ids"])
         }
         let card = try properties("update_canvas_card")
-        #expect(Set(card.keys) == ["item_ids", "color", "folded", "w", "h", "fit_to_content", "page", "annotation", "plain", "answered"])
+        #expect(Set(card.keys) == ["item_ids", "color", "folded", "w", "h", "fit_to_content", "page", "annotation", "plain", "answered", "cover"])
         #expect((card["item_ids"] as? [String: Any])?["maxItems"] as? Int == 200)
         #expect(try property("update_canvas_card", "w")["type"] as? String == "number")
         #expect(try property("update_canvas_card", "folded")["type"] as? String == "boolean")
