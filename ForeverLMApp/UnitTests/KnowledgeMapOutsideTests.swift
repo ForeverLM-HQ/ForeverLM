@@ -422,6 +422,28 @@ struct KnowledgeMapOutsideAnswerMenuTests {
         #expect(Set(again.regions.values.compactMap(\.slide)) == ["slide:top", "slide:a", "slide:top2", "slide:a2"])
     }
 
+    @Test("What is under a pasted slide belongs to the pasted slide, also when the stack lands folded over another")
+    func pasteKeepsWhatIsUnderASlide() throws {
+        var layout = stack()
+        layout.settleSlideBoxes()
+        #expect(layout.placements["slide:a"]?.box == "box" && layout.placements["slide:deep"]?.box == "inner")
+        let copied = try #require(KnowledgeMapOutside.copying(["slide:top"], from: layout, canvasID: "c", cardSize: size(layout)))
+        let names = ["slide:top": "slide:top2", "slide:a": "slide:a2", "slide:b": "slide:b2", "slide:deep": "slide:deep2"]
+        let before = layout
+        var count = 0
+        KnowledgeMapOutside.paste(copied, as: names, into: &layout, at: .init(x: 10, y: 10), newID: { count += 1; return "\($0)-new\(count)" }, stamp: 9)
+        layout.settleSlideBoxes(since: before, at: 9)
+        func slideAbove(_ ref: String) -> String? { layout.placements[ref]?.box.flatMap { layout.regions[$0]?.slide } }
+        #expect(slideAbove("slide:a2") == "slide:top2" && slideAbove("slide:b2") == "slide:top2" && slideAbove("slide:deep2") == "slide:a2")
+        #expect(slideAbove("slide:a") == "slide:top" && slideAbove("slide:deep") == "slide:a")
+
+        // One taken from under its slide is under none where it is pasted.
+        let one = try #require(KnowledgeMapOutside.copying(["slide:b"], from: before, canvasID: "c", cardSize: size(before)))
+        var other = KnowledgeMapLayout()
+        KnowledgeMapOutside.paste(one, as: ["slide:b": "slide:b"], into: &other, at: .init(x: 0, y: 0), newID: { $0 }, stamp: 9)
+        #expect(other.placements["slide:b"]?.box == nil)
+    }
+
     @Test("Copied cards go over the pasteboard for a canvas, and as links for anywhere else")
     func copiedOnThePasteboard() throws {
         let layout = stack()

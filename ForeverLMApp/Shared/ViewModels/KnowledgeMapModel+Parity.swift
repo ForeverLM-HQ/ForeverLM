@@ -231,9 +231,7 @@ extension KnowledgeMapModel {
 
     /// Whether region `id` holds a placed card by its middle.
     private func regionHolds(_ id: String, card ref: String) -> Bool {
-        guard let region = layout.regions[id], let placement = layout.placements[ref] else { return false }
-        let middle = Self.regionMiddle(of: placement)
-        return Rect(x: region.x, y: region.y, w: region.w, h: region.h).holds(x: middle.x, y: middle.y)
+        standing.region(id, holds: ref)
     }
 
     // MARK: Mind maps
@@ -339,13 +337,13 @@ extension KnowledgeMapModel {
     /// Grows every region (not a locked one) whose middle holds a card, to
     /// hold it, as a drop does.
     private func growRegions(toHold refs: [String], in row: inout KnowledgeMapLayout, at: Double) {
+        let standing = KnowledgeMapMembership(row)
         for ref in refs {
             guard let placement = row.placements[ref] else { continue }
             let card = Rect(x: placement.x, y: placement.y, w: cardWidth(of: ref), h: cardHeight(of: ref))
-            let middle = Self.regionMiddle(of: placement)
             for (id, var region) in row.regions where !region.isLocked {
                 let frame = Rect(x: region.x, y: region.y, w: region.w, h: region.h)
-                guard frame.holds(x: middle.x, y: middle.y), !frame.holds(card) else { continue }
+                guard standing.region(id, holds: ref), !frame.holds(card) else { continue }
                 let grown = frame.union(card.inset(by: -KnowledgeMapArranging.growMargin))
                 region.x = grown.x; region.y = grown.y; region.w = grown.w; region.h = grown.h
                 region.at = at
@@ -660,11 +658,7 @@ extension KnowledgeMapModel {
     /// The smallest region holding the card by its middle, as the renderer
     /// counts a card in a region; nil for a card on the open plane.
     private func innermostRegionID(holding ref: String) -> String? {
-        guard let placement = layout.placements[ref] else { return nil }
-        let middle = Self.regionMiddle(of: placement)
-        return layout.regions
-            .filter { Rect(x: $0.value.x, y: $0.value.y, w: $0.value.w, h: $0.value.h).holds(x: middle.x, y: middle.y) }
-            .min { $0.value.w * $0.value.h < $1.value.w * $1.value.h }?.key
+        standing.home(of: ref)
     }
 
     /// The cards an arrangement now covers, moved down out from under it,
@@ -672,10 +666,10 @@ extension KnowledgeMapModel {
     /// canvas would otherwise hide the cards in its way. A card in a folded region (not drawn) or a locked one stays.
     private func roomUnder(_ arranged: [KnowledgeMapArranging.PlacedRect]) -> [String: Spot] {
         let refs = Set(arranged.map(\.ref))
-        let folded = layout.regions.values.filter(\.isCollapsed).map { Rect(x: $0.x, y: $0.y, w: $0.w, h: $0.h) }
+        let standing = self.standing
         let covered = layout.placements.keys.sorted().compactMap { ref -> KnowledgeMapArranging.PlacedRect? in
             guard !refs.contains(ref), lockedRegionID(holding: ref) == nil, let card = drawnRect(of: ref) else { return nil }
-            guard !folded.contains(where: { $0.holds(x: card.rect.midX, y: card.rect.midY) }) else { return nil }
+            guard !standing.isFoldedAway(ref) else { return nil }
             return arranged.contains { $0.rect.inset(by: 2).intersects(card.rect) } ? card : nil
         }
         guard let top = covered.map(\.rect.y).min(), let bottom = arranged.map(\.rect.maxY).max() else { return [:] }
@@ -715,11 +709,10 @@ extension KnowledgeMapModel {
     /// The region, if any, that is locked and holds the card by its middle:
     /// the learner locked it so its cards stay where they are.
     func lockedRegionID(holding ref: String) -> String? {
-        guard let placement = layout.placements[ref] else { return nil }
-        let middle = Self.regionMiddle(of: placement)
-        return layout.regions.first { _, region in
-            region.isLocked && Rect(x: region.x, y: region.y, w: region.w, h: region.h).holds(x: middle.x, y: middle.y)
-        }?.key
+        let locked = layout.regions.filter(\.value.isLocked).keys.sorted()
+        guard !locked.isEmpty else { return nil }
+        let standing = self.standing
+        return locked.first { standing.region($0, holds: ref) }
     }
 
     // MARK: Chats, canvases and pictures as cards

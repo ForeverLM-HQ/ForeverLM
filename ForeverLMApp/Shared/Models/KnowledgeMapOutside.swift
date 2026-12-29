@@ -329,14 +329,15 @@ enum KnowledgeMapOutside {
         canvasID: String,
         cardSize: (String) -> (w: Double, h: Double)
     ) -> Copied? {
+        let standing = KnowledgeMapMembership(layout, cardSize: cardSize)
         var cardsIn: [String: [String]] = [:]
         for ref in layout.placements.keys {
-            if let home = KnowledgeMapSlides.home(of: ref, in: layout, cardSize: cardSize) { cardsIn[home, default: []].append(ref) }
+            if let home = standing.home(of: ref) { cardsIn[home, default: []].append(ref) }
         }
         var regionsIn: [String: [String]] = [:]
         var boxes: [String: [String]] = [:]
         for (id, region) in layout.regions {
-            if let parent = layout.parentRegionID(of: id) { regionsIn[parent, default: []].append(id) }
+            if let parent = standing.parent(of: id) { regionsIn[parent, default: []].append(id) }
             if let slide = region.slide { boxes[slide, default: []].append(id) }
         }
         var branches: [String: [String]] = [:]
@@ -410,7 +411,7 @@ enum KnowledgeMapOutside {
         stamp: Double
     ) {
         let dx = origin.x - copied.frame.x, dy = origin.y - copied.frame.y
-        var ends: [String: String] = [:]
+        var ends: [String: String] = [:], boxes: [String: String] = [:], placed: [String] = []
         for (ref, was) in copied.layout.placements {
             guard let name = names[ref], destination.placements[name] == nil else { continue }
             var placement = was
@@ -421,6 +422,7 @@ enum KnowledgeMapOutside {
             if name != ref { placement.was = nil }
             destination.setPlacement(name, placement)
             ends[ref] = name
+            placed.append(name)
         }
         guard !ends.isEmpty else { return }
         for (id, was) in copied.layout.regions {
@@ -440,7 +442,12 @@ enum KnowledgeMapOutside {
             let new = newID("r")
             destination.setRegion(new, region)
             ends[KnowledgeMap.regionRef(id)] = KnowledgeMap.regionRef(new)
+            boxes[id] = new
         }
+        // What was in a slide's box is in the pasted box; one whose box did not
+        // come stands wherever it was set down.
+        for name in placed { destination.placements[name]?.box = destination.placements[name]?.box.flatMap { boxes[$0] } }
+        for id in boxes.values { destination.regions[id]?.box = destination.regions[id]?.box.flatMap { boxes[$0] } }
         for edge in copied.layout.edges.values {
             guard let from = ends[edge.from], let to = ends[edge.to] else { continue }
             var edge = edge

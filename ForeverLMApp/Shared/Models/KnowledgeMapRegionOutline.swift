@@ -27,15 +27,18 @@ extension KnowledgeMapLayout {
             }
             return ids.sorted { key($0) < key($1) }
         }
+        var inside: [String?: [String]] = [:]
+        let standing = KnowledgeMapMembership(self)
+        for id in regions.keys { inside[standing.parent(of: id), default: []].append(id) }
         var rows: [RegionOutlineRow] = []
         var seen: Set<String> = []
         func visit(_ id: String, depth: Int) {
             guard seen.insert(id).inserted else { return }
             let isListed = regions[id]?.slide == nil
             if isListed { rows.append(RegionOutlineRow(id: id, depth: depth)) }
-            for child in ordered(nestedRegionIDs(in: id)) { visit(child, depth: isListed ? depth + 1 : depth) }
+            for child in ordered(inside[id] ?? []) { visit(child, depth: isListed ? depth + 1 : depth) }
         }
-        for id in ordered(regions.keys.filter { parentRegionID(of: $0) == nil }) { visit(id, depth: 0) }
+        for id in ordered(inside[nil] ?? []) { visit(id, depth: 0) }
         return rows
     }
 }
