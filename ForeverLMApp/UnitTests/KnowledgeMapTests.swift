@@ -886,11 +886,15 @@ struct KnowledgeMapDisplaysTests {
         let (mac, pad, left, right) = workplace
         let session = Displays.Session(
             canvasID: "c1", displays: ["right", "left"],
-            camera: .init(scale: 0.5, ox: -120, oy: 40.25), windowFrame: CGRect(x: 10, y: 20, width: 900, height: 700)
+            camera: .init(scale: 0.5, ox: -120, oy: 40.25), windowFrame: CGRect(x: 10, y: 20, width: 900, height: 700),
+            secondIsFullScreen: true
         )
         let kept = try JSONDecoder().decode(Displays.Session.self, from: JSONEncoder().encode(session))
         #expect(kept == session)
         #expect(kept.pair(among: [mac, pad, left, right], window: mac.frame) == .init(first: left, second: right, side: .right))
+        // Kept by a version that did not write full screen.
+        let older = Data(#"{"canvasID":"c1","displays":["left","right"]}"#.utf8)
+        #expect(try JSONDecoder().decode(Displays.Session.self, from: older).secondIsFullScreen == nil)
         // One monitor gone: not the Mac's own display in its place.
         #expect(kept.pair(among: [mac, pad, left], window: left.frame) == nil)
         #expect(kept.pair(among: [mac], window: mac.frame) == nil)
