@@ -82,9 +82,9 @@ extension KnowledgeMapLayout.Placement {
         case .idea:
             copy.plain = style.plain.applied(to: plain).flatMap { $0 ? true : nil }
             copy.answered = style.answered.applied(to: answered).flatMap { $0 ? true : nil }
-        case .doc, .clip, .page, .canvas, .chat, .picture, .figure, .slide:
+        case .doc, .clip, .page, .canvas, .chat, .picture, .figure:
             copy.annotation = style.annotation.applied(to: annotation).flatMap(KnowledgeMap.annotation(from:))
-            if kind == .figure || kind == .slide {
+            if kind == .figure {
                 copy.cover = style.cover.applied(to: cover).flatMap { $0.isEmpty ? nil : $0 }
                 copy.coverText = style.coverText.applied(to: coverText).flatMap(KnowledgeMap.coverText(from:))
                 // One cover: the picture or the words just given take the other's place.

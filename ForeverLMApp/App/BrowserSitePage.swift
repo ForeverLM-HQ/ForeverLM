@@ -489,7 +489,7 @@ enum BrowserSitePage {
             let siteID = (library["href"] as? String).flatMap(URL.init(string:)).flatMap(LocalSiteServing.siteID(from:))
             guard let artifact = vm.artifacts.first(where: {
                 $0.teamID == nil && LinkedPage.localSiteID(fromURLString: $0.linkedURL) == siteID
-            }) ?? siteID.flatMap({ vm.slide(id: $0)?.record }) else {
+            }) else {
                 vm.showToast("This site is not in your library")
                 return
             }

@@ -1083,17 +1083,6 @@ class StudioViewModel {
             #endif
         }
     }
-    /// The library's slides (`Slide`), which no list of pages or sites holds:
-    /// they are on canvases. Read with `artifacts`; empty in a team's library.
-    var slides: [Slide] = []
-
-    func slide(id: String) -> Slide? { slides.first { $0.id == id } }
-
-    /// The record of a page, a site, a concept card or a slide.
-    func pageRecord(id: String) -> ArtifactRecord? {
-        artifacts.first { $0.id == id } ?? slide(id: id)?.record
-    }
-
     /// A site to open at the page for recalling its due figures
     /// (`openSiteRecall`); the site's pane takes it and clears it.
     var siteRecallRequest: SiteRecallRequest?
@@ -2307,7 +2296,7 @@ class StudioViewModel {
         if let scopedWindowState { return scopedWindowState }
         if let taskWindowState = Self.taskWindowState { return taskWindowState }
         // A Canvas tool an agent called acts at the agent's desk.
-        if let agent = CanvasAgentScope.current, canvasAgents.owns(agent.window) { return agent.window }
+        if let call = CanvasAgentScope.current, canvasAgents.owns(call.agent.window) { return call.agent.window }
         return keyWindowState
     }
 

@@ -826,7 +826,7 @@ Unknown values are kept and written back verbatim.
 | `ChatKind` | chat, review, memory, quizSitting, walkthrough, voice, transcript | Chat.kind; review, memory, quizSitting, walkthrough and voice are private kinds (D19) |
 | `ChatStatus` | active, ended, archived | Chat.status |
 | `ChatContextMode` | notebook, explicit, library, none | Chat.contextMode |
-| `ArtifactKind` | doc, notes, site, animation, audioOverview, report, file, picture, linkedDoc, skill, explainer, lesson, slide | Artifact.kind |
+| `ArtifactKind` | doc, notes, site, animation, audioOverview, report, file, picture, linkedDoc, skill, explainer, lesson | Artifact.kind |
 | `ArtifactBodyFormat` | markdownPackage, markdown, siteBundle, animationPackage, audio, binary, json | Artifact.bodyFormat |
 | `PublishKind` | doc, site | Artifact.publish.kind |
 | `MarkKind` | hidden, dismissed, visibleOverride, importBlocked, wantIdea, citedDecision, rated, liked, following, provenance | Mark.kind |

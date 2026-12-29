@@ -31,7 +31,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "create_canvas",
-                description: "Make a new canvas in the learner's Space, on their word (\"start a canvas for the PINK1 work\"): named as they say, filed in one of their spaces when they name one (space_id from list_spaces), and opened for you unless open is false, so the Canvas tools then act on it. The learner's window stays as it is unless show is true. Pass notebook_id (list_notebooks) to make it a canvas of that notebook: it is listed in the notebook's menu, and any note written on it by build_canvas is linked to the notebook; with frame_notebook true the notebook's sources are drawn on it in a frame, ready to arrange. It starts empty otherwise: nothing is placed on it until the learner places it, or asks you to (build_canvas lays out a whole picture in one call). Returns the canvas.",
+                description: "Make a new canvas in the learner's Space, on their word (\"start a canvas for the PINK1 work\"): named as they say, filed in one of their spaces when they name one (space_id from list_spaces), and opened for you unless open is false, so the Canvas tools then act on it; pass its canvas_id in every call after this one too. The learner's window stays as it is unless show is true. Pass notebook_id (list_notebooks) to make it a canvas of that notebook: it is listed in the notebook's menu, and any note written on it by build_canvas is linked to the notebook; with frame_notebook true the notebook's sources are drawn on it in a frame, ready to arrange. It starts empty otherwise: nothing is placed on it until the learner places it, or asks you to (build_canvas lays out a whole picture in one call). Returns the canvas.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -47,7 +47,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "open_canvas",
-                description: "Open one of the learner's canvases for you to work on, by canvas_id from list_canvases: it becomes the canvas get_knowledge_map reads and your Canvas tools act on. You work beside the learner, who sees you as a pointer with your name: what they have open, their view, selection and Undo stay theirs. Only when they ask to see the canvas (\"open the PINK1 canvas\") pass show true, which opens it on their Mac beside the chat. A canvas in Trash opens too, marked as in Trash.",
+                description: "Open one of the learner's canvases for you to work on, by canvas_id from list_canvases: it becomes the canvas get_knowledge_map reads and your Canvas tools act on. Pass its canvas_id in every call after this one too. You work beside the learner, who sees you as a pointer with your name: what they have open, their view, selection and Undo stay theirs. Only when they ask to see the canvas (\"open the PINK1 canvas\") pass show true, which opens it on their Mac beside the chat. A canvas in Trash opens too, marked as in Trash.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -128,76 +128,12 @@ extension MCPDataStore {
         return id
     }
 
-    // MARK: Links
-
-    /// How many cards of an answer carry their link, so a long one stays short.
-    private static let maxLinkedCards = 20
-
-    /// A canvas as an answer names it: with the link that opens it, and the
-    /// form of the link that opens it at one card (`CanvasCardLink`).
-    static func canvasNamed(_ id: String, _ name: String?) -> [String: String] {
-        let link = CanvasCardLink.address(canvasID: id)
-        var entry = ["canvas_id": id, "link": link, "card_link": link + "#<item_id>"]
-        if let name { entry["name"] = name }
-        return entry
-    }
-
-    /// An edit's answer with the canvas it changed, and with a link on each
-    /// card it put there or changed.
-    static func linked(_ answer: [String: Any], on canvas: [String: String]) -> [String: Any] {
-        var answer = answer
-        if answer["canvas"] == nil { answer["canvas"] = canvas }
-        guard let id = canvas["canvas_id"] else { return answer }
-        for key in ["placed", "cards"] {
-            guard let rows = answer[key] as? [[String: Any]], rows.count <= maxLinkedCards else { continue }
-            answer[key] = rows.map { row -> [String: Any] in
-                guard row["rect"] != nil, let ref = row["item_id"] as? String else { return row }
-                return row.merging(["link": CanvasCardLink.address(canvasID: id, card: ref)]) { _, new in new }
-            }
-        }
-        return answer
-    }
-
-    /// What a save of a site's files adds to its answer when canvases show
-    /// slides or figures of it: those canvases with links to the cards from
-    /// the pages it changed, and the words that ask for those links. An
-    /// assistant that changed a slide on a canvas otherwise hands out the
-    /// site's link, which opens the page away from its canvas.
-    func canvasLinks(for saved: SiteSave) async -> (fields: [String: Any], sentence: String) {
-        let changed = Set(saved.files.map(\.path)).subtracting(saved.kept)
-        let canvases = await Self.canvases(showing: saved.artifact.id, changed: changed)
-        guard !canvases.isEmpty else { return ([:], "") }
-        return (["canvases": canvases], " Slides of it are on a canvas (canvases): give the learner the link there of the card you changed, or of the canvas, not the site's own link, so they see it in its place.")
-    }
-
-    @MainActor
-    private static func canvases(showing siteID: String, changed: Set<String>) -> [[String: Any]] {
-        guard let studio = AppModelBridge.studio, studio.listsCanvases else { return [] }
-        studio.refreshCanvasesFromRows()
-        return studio.canvases.inUse.sorted { $0.updatedAt > $1.updatedAt }.compactMap { canvas in
-            let cards = KnowledgeMapRows.layout(mapID: canvas.id).placements.keys.sorted().compactMap { ref -> (ref: String, page: String)? in
-                guard let parts = KnowledgeMap.ItemRef(ref)?.figureParts, parts.artifactID == siteID else { return nil }
-                return (ref, parts.page)
-            }
-            guard !cards.isEmpty else { return nil }
-            // A shared style or script changes every slide: then any of them.
-            let touched = cards.filter { changed.contains($0.page) }
-            var entry: [String: Any] = canvasNamed(canvas.id, canvas.name)
-            entry["card_count"] = cards.count
-            entry["cards"] = (touched.isEmpty ? cards : touched).prefix(maxLinkedCards).map {
-                ["item_id": $0.ref, "link": CanvasCardLink.address(canvasID: canvas.id, card: $0.ref)]
-            }
-            return entry
-        }
-    }
-
     /// One canvas as the tools answer it.
     @MainActor
     static func canvasEntry(_ canvas: KnowledgeMapCanvas, in studio: StudioViewModel) -> [String: Any] {
         var entry: [String: Any] = [
             "canvas_id": canvas.id,
             "name": canvas.name,
-            "link": CanvasCardLink.address(canvasID: canvas.id),
             "created_at": iso8601String(canvas.createdAt),
             "last_activity_at": iso8601String(canvas.updatedAt),
             "in_trash": canvas.isTrashed,
@@ -270,7 +206,7 @@ extension MCPDataStore {
         }
         let canvas = studio.createCanvas(named: name ?? KnowledgeMap.newCanvasName, inPageSpace: spaceID, notebookID: notebookID)
         if open || show { showCanvasBesideChat(canvas.id, show: show, in: studio) }
-        var note: String?
+        var note = open || show ? passItOn : nil
         if frameNotebook, let notebookID {
             if open || show {
                 _ = try await editCanvas("canvas_region", arguments: ["action": "create", "notebook_id": notebookID])
@@ -289,7 +225,15 @@ extension MCPDataStore {
         let studio = try AppModelBridge.requireStudio()
         let canvas = try existingCanvas(id, in: studio)
         showCanvasBesideChat(canvas.id, show: show, in: studio)
-        return ["canvas": canvasEntry(canvas, in: studio)]
+        var answer: [String: Any] = ["canvas": canvasEntry(canvas, in: studio)]
+        if let passItOn { answer["note"] = passItOn }
+        return answer
+    }
+
+    /// Said to an agent that opened a canvas: an app that opens a session for
+    /// each call is not known again in the next one.
+    private static var passItOn: String? {
+        CanvasAgentScope.current == nil ? nil : "Pass this canvas_id in every Canvas call after this one, so each works on this canvas."
     }
 
     /// Makes the canvas the open one: at an agent's own desk, and in the

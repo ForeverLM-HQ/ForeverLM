@@ -13,11 +13,6 @@ extension StorageService {
         try notebookFilesKnowledgeStore().loadArtifacts(notebookID: notebookID)
     }
 
-    /// The library's slides, the one changed last first.
-    func loadSlides() throws -> [Slide] {
-        try notebookFilesKnowledgeStore().loadArtifacts(listing: .slidesOnly).compactMap(Slide.init)
-    }
-
     /// A new Markdown Doc. `artifactID` is one the caller reserved, so a
     /// report's pending row and its MCP answer can name the Doc before it
     /// exists; nil makes a fresh one. `sourceIDs` are the sources the Doc is
