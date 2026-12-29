@@ -506,6 +506,21 @@ extension MCPDataStoreTests {
         let one = try parseJSON(try await store.getCardStory(animation: animationID, card: "1.2", depth: nil))
         #expect((one["card"] as? [String: Any])?["id"] as? String == "voltage")
         #expect((one["rows_under_it"] as? String)?.contains("dyes: Dyes that follow the voltage") == true)
+        // A slide of the story on the Canvas is named by its card there.
+        let slide = try parseJSON(try await store.getCardStory(animation: "figure:\(animationID)/index.html#voltage", card: nil, depth: nil))
+        #expect((slide["card"] as? [String: Any])?["id"] as? String == "voltage")
+        // A slide of a site is no story; the refusal says how it is read.
+        let site = try parseJSON(try await store.saveSite(
+            site: nil, title: "Talk", html: "<div id=\"aging\">Aging</div>", files: nil,
+            repository: nil, repositoryPath: nil, ref: nil, homeNotebookID: nil, notebookIDs: []
+        ))
+        let siteID = try #require(site["site_id"] as? String)
+        do {
+            _ = try await store.getCardStory(animation: "figure:\(siteID)/aging.html#aging", card: nil, depth: nil)
+            Issue.record("a site was read as a story")
+        } catch {
+            #expect(error.localizedDescription.contains("read_site_file") && error.localizedDescription.contains("aging.html"), "\(error.localizedDescription)")
+        }
 
         let changes: [Any] = [
             ["action": "change_card", "id": "voltage", "set": ["words": ["The inside is negative by about 170 millivolts."]]],

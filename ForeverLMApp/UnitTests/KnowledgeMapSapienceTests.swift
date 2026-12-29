@@ -643,6 +643,9 @@ struct KnowledgeMapSapienceMCPTests {
             #expect(refusal { try Store.updateCanvasCard(["item_ids": [top], "cover": "gone"], map: map) }?.contains("No image") == true)
             #expect(refusal { try Store.updateCanvasCard(["item_ids": ["idea:a"], "cover": "logo"], map: map) }?.contains("slides under it") == true)
             apart()
+            _ = map.takeCommands(for: nil)
+            let again = try Store.updateCanvasCard(["item_ids": [top], "cover": "logo"], map: map)
+            #expect(again["updated"] as? Int == 0 && map.takeCommands(for: nil).map(\.action).contains(.coverOn(refs: [top])), "the same image shows again where it was clicked off")
             let off = try Store.updateCanvasCard(["item_ids": [top], "cover": ""], map: map)
             #expect(cards(off)[0]["cover"] == nil && map.layout.placements[top]?.cover == nil)
 
@@ -665,6 +668,28 @@ struct KnowledgeMapSapienceMCPTests {
             #expect(map.setPlacementStyle([typed]) == 1 && map.layout.placements[top]?.coverKey == "text:Muscle")
             #expect(map.setSlideCover(top, imageID: nil) && map.layout.placements[top]?.coverKey == nil)
         }
+    }
+
+    @Test("A picture's version id, its address or its Markdown line names the image the Canvas knows, in a cover and in picture cards")
+    func namesImagesByID() throws {
+        let first = "d2e38e8f-5a82-49e5-bfd9-9da045907893", second = "e409e7f9-190c-4e84-8325-91e7a4203130"
+        let images = [first: first, second: first]
+        for cover in [second, second.uppercased(), "picture:" + second, "foreverlm://image/generated/" + second, "![mtDNA](foreverlm://image/generated/\(second))"] {
+            #expect(Store.imageIDs(namedIn: ["cover": cover]) == [second], "\(cover)")
+            #expect(Store.namingImages(in: ["cover": cover], by: images)["cover"] as? String == first, "\(cover)")
+        }
+        #expect(Store.namingImages(in: ["cover": ""], by: images)["cover"] as? String == "", "an empty string still takes the cover off")
+        #expect(Store.namingImages(in: ["cover": "gone"], by: images)["cover"] as? String == "gone")
+
+        let call: [String: Any] = [
+            "item_ids": ["picture:" + second, "idea:a"],
+            "annotations": ["picture:" + second: "See picture:\(second) for why"],
+            "arrows": [["from": "picture:" + second, "to": "idea:a"]],
+        ]
+        let named = Store.namingImages(in: call, by: images)
+        #expect(named["item_ids"] as? [String] == ["picture:" + first, "idea:a"])
+        #expect(named["annotations"] as? [String: String] == ["picture:" + first: "See picture:\(second) for why"], "the learner's words stay as written")
+        #expect((named["arrows"] as? [[String: Any]])?.first?["from"] as? String == "picture:" + first)
     }
 
     @Test("update_canvas_card draws Ideas as words and marks questions answered; get_knowledge_map's card says question and answered")

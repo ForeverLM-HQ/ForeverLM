@@ -203,6 +203,30 @@ struct KnowledgeMapChatInstructionTests {
         #expect(ReviewSessionManager.canvasContextPromptForTesting(context: nil).isEmpty)
     }
 
+    @Test("A study chat with a canvas attached can read and change it; without one it carries no canvas tool")
+    func studyChatCanvasTools() {
+        let names = ReviewSessionManager.canvasToolNames
+        #expect(names.isSubset(of: Set(MCPToolRegistry.shared.tools.map(\.name))), "every name is a tool")
+        #expect(names.isSuperset(of: MCPToolRegistry.knowledgeMapToolNames), "a new Canvas tool belongs here too")
+        #expect(names.isDisjoint(with: ReviewSessionManager.chatExcludedToolNames))
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("KnowledgeMapChatTools_\(UUID().uuidString)", isDirectory: true)
+        let tools = names.sorted().map { ReviewSessionManager.AppToolDefinition(name: $0, description: "x", inputSchemaJSON: "{}") }
+        let manager = ReviewSessionManager(
+            storage: StorageService(storeRoot: root), appToolDefinitions: { tools },
+            appToolExecutor: { _, _, _ in ReviewSessionManager.AppToolResult(text: "", isError: false) }
+        )
+        manager.sessionPromptKind = .study
+        #expect(!manager.sessionAppToolDefinitions().contains { $0.name == "update_canvas_card" })
+        manager.addCanvasCards(canvasID: "cnv-1", name: "Norn", cards: [card("idea:a")], replacing: true)
+        #expect(Set(manager.sessionAppToolDefinitions().map(\.name)) == names)
+        #expect(manager.canvasContextInstruction().contains("Call get_knowledge_map"))
+        manager.sessionPromptKind = .agent
+        #expect(manager.sessionAppToolDefinitions().count == tools.count, "an agent chat has each once")
+        manager.sessionPromptKind = .study
+        manager.removeCanvasContext()
+        #expect(!manager.sessionAppToolDefinitions().contains { $0.name == "update_canvas_card" })
+    }
+
     @Test("Cards added to a chat follow its own, replace them for another canvas, and come out one at a time")
     func manager() {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent("KnowledgeMapChatManager_\(UUID().uuidString)", isDirectory: true)
