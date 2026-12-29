@@ -1666,7 +1666,7 @@ final class StudioWorkspaceWindowCoordinator {
             let saved = pendingWindows.removeFirst()
             state.workspaceRestoreOverridesSceneSnapshot = true
             state.applyWorkspaceSnapshot(saved.snapshot)
-            apply(saved.placement, to: window)
+            place(window, at: saved.placement)
             // Only a relaunch the app asked for queues windows with content
             // (see `seedLastSessionIfNeeded`); a named workspace never has any.
             if let content = saved.content, !content.isEmpty {
@@ -2026,6 +2026,33 @@ final class StudioWorkspaceWindowCoordinator {
             normalizedHeight: Double(frame.height / visible.height)
         )
     }
+
+    /// Puts a window that has just been made where it was saved, and sees to it
+    /// that it stays there while SwiftUI finishes making it. A window registers
+    /// as its content enters it, before it is on screen, and may be given
+    /// another frame after that (the one macOS kept under the scene's name):
+    /// after an update a window saved on an external display could open on the
+    /// Mac's own (2026-12-29). A window the learner is moving, or one the
+    /// Canvas has taken across two displays, is left alone.
+    private func place(_ window: NSWindow, at placement: StudioWindowPlacement?) {
+        guard let placement else { return }
+        apply(placement, to: window)
+        let placed = window.frame
+        Task { [weak self, weak window] in
+            for pause in Self.placementChecks {
+                try? await Task.sleep(for: pause)
+                guard let self, let window, NSEvent.pressedMouseButtons == 0,
+                      !window.styleMask.contains(.fullScreen),
+                      !KnowledgeMapDisplayExtension.shared.isUsing(window) else { return }
+                guard window.frame != placed else { continue }
+                self.logger.notice("Window placement: moved after it was placed, from \(NSStringFromRect(placed), privacy: .public) to \(NSStringFromRect(window.frame), privacy: .public); putting it back")
+                self.apply(placement, to: window)
+            }
+        }
+    }
+
+    /// The pauses between looks at a window's place: about two seconds in all.
+    static let placementChecks: [Duration] = [.milliseconds(100), .milliseconds(300), .milliseconds(600), .seconds(1)]
 
     private func apply(_ placement: StudioWindowPlacement?, to window: NSWindow) {
         guard let placement else { return }

@@ -1157,6 +1157,11 @@ final class KnowledgeMapDisplayExtension {
         isActive && canvas != nil && primary === canvas
     }
 
+    /// Whether `window` is the Studio window the Canvas goes on from.
+    func isUsing(_ window: NSWindow) -> Bool {
+        isActive && primary?.webView?.window === window
+    }
+
     /// Opens the second Map window on the other display, continuing the plane
     /// from `canvas`'s window. Opens, Docs and notes from it go to
     /// `windowState`, the window extended from.
