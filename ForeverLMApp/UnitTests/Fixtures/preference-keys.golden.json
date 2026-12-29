@@ -1494,6 +1494,12 @@
     },
     {
       "name": "reader.videosWithoutSlides",
+      "reason": "cache of an older rule; never read",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "reader.videosWithoutSlides.2",
       "reason": "cache: which videos this Mac already looked at for slides",
       "scope": "device",
       "synced": false
