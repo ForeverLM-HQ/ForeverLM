@@ -1607,9 +1607,10 @@ struct KnowledgeMapPane: View {
 
 /// The window the Map is extended to on another display
 /// (`KnowledgeMapDisplayExtension`): the same plane, continuing from the
-/// first window's, with Stop Extending floating at its top. Its tools,
+/// first window's, and nothing over it (product owner, 2026-12-29). Its tools,
 /// inspector and composer are the first window's: what is selected here
-/// shows there, and a card opened here opens there.
+/// shows there, and a card opened here opens there. The View menu, the
+/// canvas's own menu and closing either window end it.
 struct KnowledgeMapExtensionView: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState
@@ -1619,7 +1620,7 @@ struct KnowledgeMapExtensionView: View {
 
     var body: some View {
         let map = vm.knowledgeMap(in: windowState)
-        ZStack(alignment: .top) {
+        ZStack {
             KnowledgeMapCanvasView(
                 model: map,
                 layoutRevision: map.layoutRevision,
@@ -1654,21 +1655,6 @@ struct KnowledgeMapExtensionView: View {
                 memorySync: map.memory.syncToken // Memory (WP-B2)
             )
             .ignoresSafeArea()
-            HStack(spacing: 10) {
-                Image(systemName: "display.2")
-                    .foregroundStyle(.secondary)
-                Text("Canvas, extended")
-                    .zoomedSystemFont(size: 12, weight: .semibold)
-                    .lineLimit(1)
-                    .textSelection(.disabled)
-                Button("Stop Extending") { KnowledgeMapDisplayExtension.shared.stop() }
-                    .buttonStyle(.hoverWash(cornerRadius: 6, inset: -4, opacity: 0.10))
-                    .accessibilityIdentifier("knowledgeMap.stopExtending")
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .mapFloatingChrome(cornerRadius: 12)
-            .padding(.top, 14)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
