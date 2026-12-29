@@ -426,7 +426,7 @@ extension StudioViewModel {
         return refs
     }
 
-    /// **Cover ▸ Choose Picture…** on a slide with slides under it: the file is
+    /// **Cover ▸ Choose Picture…** on a slide: the file is
     /// kept in the Images library and lies over the slide.
     func setKnowledgeMapCover(_ ref: String, fromFileAt url: URL) async {
         let map = knowledgeMap, canvasID = map.mapID
