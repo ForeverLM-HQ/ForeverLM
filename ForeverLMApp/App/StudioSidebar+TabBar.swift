@@ -39,7 +39,6 @@ extension StudioSidebar {
                     )
                 HStack(spacing: 2) {
                     recentTabButton(showLabel: showLabels, isChip: false, inTitlebarBand: true)
-                    slideDecksTabButton(showLabel: showLabels, isChip: false, inTitlebarBand: true)
                     ForEach(presentation.visible, id: \.self) { tab in
                         sidebarTabButton(
                             tab: tab,
@@ -87,7 +86,6 @@ extension StudioSidebar {
                         )
                     HStack(spacing: 0) {
                         recentTabButton(showLabel: showLabels, isChip: false)
-                        slideDecksTabButton(showLabel: showLabels, isChip: false)
                         ForEach(presentation.visible, id: \.self) { tab in
                             sidebarTabButton(
                                 tab: tab,
@@ -116,7 +114,6 @@ extension StudioSidebar {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 2) {
                 recentTabButton(showLabel: true, isChip: true)
-                slideDecksTabButton(showLabel: true, isChip: true)
                 ForEach(vm.visibleTabs, id: \.self) { tab in
                     sidebarTabButton(
                         tab: tab,
@@ -197,8 +194,8 @@ extension StudioSidebar {
     ) -> (visible: [StudioSidebarTab], overflow: [StudioSidebarTab]) {
         let all = vm.visibleTabs
         let comfortable = max(StudioDesign.Metrics.comfortableSourceTabWidth, 30)
-        // Recent and Slides lead the row and take a tab's room each.
-        let collapseWidth = StudioDesign.Metrics.chromeButtonWidth + 4 + 2 * comfortable
+        // Recent leads the row and takes one tab's room.
+        let collapseWidth = StudioDesign.Metrics.chromeButtonWidth + 4 + comfortable
         // The ⋯ menu appears only when some type has no room, so its width is
         // reserved only once every pinned type no longer fits without it.
         let capacityWithoutMenu = max(1, Int((availableWidth - collapseWidth) / comfortable))
@@ -290,7 +287,7 @@ extension StudioSidebar {
         fitScale: CGFloat = 1
     ) -> some View {
         let cornerRadius: CGFloat = isChip ? 7 : 6
-        let isSelected = sidebar.sidebarTab == tab && !sidebar.showsRecent && !sidebar.showsSlideDecks
+        let isSelected = sidebar.sidebarTab == tab && !sidebar.showsRecent
         Button {
             activateSidebarTab(tab)
         } label: {
@@ -410,55 +407,29 @@ extension StudioSidebar {
     /// podcast, book, etc., but basically by date added"). Drawn as the kinds'
     /// own tabs are, a clock for a glyph.
     private func recentTabButton(showLabel: Bool, isChip: Bool, inTitlebarBand: Bool = false) -> some View {
-        let isSelected = sidebar.showsRecent && !sidebar.showsSlideDecks
-        return leadingListButton(
-            title: "Recent", systemImage: "clock", help: "Recent: everything you've added, newest first", identifier: "library.tab.recent",
-            isSelected: isSelected, showLabel: showLabel, isChip: isChip, inTitlebarBand: inTitlebarBand
-        ) {
-            guard !isSelected else { return }
+        let cornerRadius: CGFloat = isChip ? 7 : 6
+        let isSelected = sidebar.showsRecent
+        return Button {
+            guard !sidebar.showsRecent else { return }
             sidebar.recentDisplayLimit = 60
             windowState.sidebarSelectedSourceIDs = []
             sidebar.showsRecent = true
             SourceSearchShortcutRouter.shared.noteSourcesInteraction()
-        }
-    }
-
-    /// The library's slide decks (`SlideDeckShelfView`): a list of its own beside
-    /// Recent, since a deck is a talk, a recording or a PDF and is listed under
-    /// its kind too.
-    private func slideDecksTabButton(showLabel: Bool, isChip: Bool, inTitlebarBand: Bool = false) -> some View {
-        leadingListButton(
-            title: "Slides", systemImage: "rectangle.on.rectangle", help: "Slides: the decks of your talks, recordings and PDFs",
-            identifier: "library.tab.slides", isSelected: sidebar.showsSlideDecks,
-            showLabel: showLabel, isChip: isChip, inTitlebarBand: inTitlebarBand
-        ) {
-            guard !sidebar.showsSlideDecks else { return }
-            windowState.sidebarSelectedSourceIDs = []
-            sidebar.showsSlideDecks = true
-            SourceSearchShortcutRouter.shared.noteSourcesInteraction()
-        }
-    }
-
-    private func leadingListButton(
-        title: String, systemImage: String, help: String, identifier: String,
-        isSelected: Bool, showLabel: Bool, isChip: Bool, inTitlebarBand: Bool, action: @escaping () -> Void
-    ) -> some View {
-        let cornerRadius: CGFloat = isChip ? 7 : 6
-        return Button(action: action) {
+        } label: {
             Group {
                 if isChip {
                     HStack(spacing: 5) {
-                        Image(systemName: systemImage)
+                        Image(systemName: "clock")
                             .zoomedSystemFont(size: 12)
-                        Text(title)
+                        Text("Recent")
                             .zoomedSystemFont(size: 12, weight: isSelected ? .medium : .regular)
                     }
                 } else {
                     VStack(spacing: 2) {
-                        Image(systemName: systemImage)
+                        Image(systemName: "clock")
                             .zoomedSystemFont(size: 14 * sourceTabIconSize.scale)
                         if showLabel {
-                            Text(title)
+                            Text("Recent")
                                 .zoomedSystemFont(size: 10)
                                 .lineLimit(1)
                         }
@@ -476,16 +447,15 @@ extension StudioSidebar {
             .contentShape(Rectangle())
         }
         .buttonStyle(.hoverWash(cornerRadius: cornerRadius, inset: 0))
-        .help(help)
-        .accessibilityLabel(title)
+        .help("Recent: everything you've added, newest first")
+        .accessibilityLabel("Recent")
         .accessibilityValue(isSelected ? "Selected" : "Not selected")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .accessibilityIdentifier(identifier)
+        .accessibilityIdentifier("library.tab.recent")
     }
 
     private func activateSidebarTab(_ tab: StudioSidebarTab) {
         sidebar.showsRecent = false
-        sidebar.showsSlideDecks = false
         windowVM.inWindow { $0.switchTab(to: tab) }
         SourceSearchShortcutRouter.shared.noteSourcesInteraction()
     }

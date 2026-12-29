@@ -745,10 +745,6 @@ struct KnowledgeMapPane: View {
                 showsSlides = false
                 focusPlane()
                 vm.task(in: windowState) { await vm.putKnowledgeMapSlide(slide, on: map) }
-            } onPutDeckSlides: { slides in
-                showsSlides = false
-                focusPlane()
-                vm.task(in: windowState) { await vm.putDeckSlides(slides, on: map) }
             }
             .environment(vm)
         }

@@ -436,10 +436,6 @@ struct YouTubeVideoReaderView: View {
             slideExtractionAttempted = false
             isTranscriptHidden = false
             exitTheaterMode()
-            openRequestedSlideDeck()
-        }
-        .onChange(of: windowState.slideDeckToOpen, initial: true) { _, _ in
-            openRequestedSlideDeck()
         }
         .onChange(of: chatTimeTarget?.presentationKey) { _, _ in
             applyChatTimeTarget()
@@ -525,14 +521,6 @@ struct YouTubeVideoReaderView: View {
     private func browseSlides(at seconds: Double? = nil) {
         if isPlayerPaused != true { pauseRequest = YouTubePauseRequest() }
         slideDeckOpening = SlideDeckOpening(seconds: seconds ?? playbackTime)
-    }
-
-    /// The Library's Slides list asked for this video's slides. They come up
-    /// once its text is read.
-    private func openRequestedSlideDeck() {
-        guard let request = windowState.slideDeckToOpen, request.sourceID == article.id else { return }
-        windowState.slideDeckToOpen = nil
-        browseSlides(at: request.seconds)
     }
 
     // MARK: Theater mode

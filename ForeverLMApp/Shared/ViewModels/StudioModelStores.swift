@@ -195,19 +195,15 @@ final class StudioSidebarStore {
             Preferences.set(meetingListOrder.rawValue, for: Prefs.Studio.meetingListOrder)
         }
     }
-    /// The Library shows its slide decks (`SlideDeckShelfView`) in place of
-    /// Recent or `sidebarTab`'s list. For as long as the window is open.
-    var showsSlideDecks = false
     var showsRecent: Bool = Preferences.value(Prefs.Studio.libraryShowsRecent) ?? false {
         didSet {
-            if showsRecent { showsSlideDecks = false }
             guard showsRecent != oldValue else { return }
             Preferences.set(showsRecent, for: Prefs.Studio.libraryShowsRecent)
         }
     }
     /// What the search field names: Recent mixes every kind, so it is the library,
     /// not whichever tab was last open underneath it.
-    var searchNoun: String { showsSlideDecks ? "slides" : showsRecent ? "library" : sidebarTab.itemNoun }
+    var searchNoun: String { showsRecent ? "library" : sidebarTab.itemNoun }
     /// How many rows Recent draws before its Show More.
     var recentDisplayLimit: Int = 60
     /// The query every source list filters on. While the learner types it trails

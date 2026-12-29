@@ -48,7 +48,7 @@ extension MCPToolRegistry {
         return [
             MCPToolDef(
                 name: "save_slides",
-                description: "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown on a canvas. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. \(Prompts.slideRule) Pass on_canvas true to put the new slides on the open canvas, together where there is room, and under to put one below another slide: the slide_id or item_id of a slide on the open canvas, or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave both out when the learner did not ask for the slides on a canvas. For many slides at once, write them to a folder on the Mac that answers and pass folder instead of slides: it holds slides.json, {\"shared\": \"shared\", \"slides\": [{\"key\", \"title\", \"folder\", \"sources\", \"under\"}]}, where each slide's folder holds its index.html and what that loads, shared (optional) names a folder whose files every slide gets, key is that slide's own name and under the key of an earlier one, used with on_canvas; an entry with slide, a slide_id or item_id, changes that saved slide where it is, its folder replacing all its files. One call saves up to limit of them in order and answers how many remain; call it again with the same folder until none do. The keys already saved are kept in slides.saved.json there and are skipped. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
+                description: "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown on a canvas. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. \(Prompts.slideRule) Pass on_canvas true to put the new slides on the open canvas, together where there is room, and under to put one below another slide: the slide_id or item_id of a slide on the open canvas, or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave both out when the learner did not ask for the slides on a canvas. For many slides at once, write them to a folder on the Mac that answers and pass folder instead of slides: it holds slides.json, {\"shared\": \"shared\", \"slides\": [{\"key\", \"title\", \"folder\", \"sources\", \"under\"}]}, where each slide's folder holds its index.html and what that loads, shared (optional) names a folder whose files every slide gets, key is that slide's own name and under the key of an earlier one, used with on_canvas. One call saves up to limit of them in order and answers how many remain; call it again with the same folder until none do. The keys already saved are kept in slides.saved.json there and are skipped. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -332,8 +332,6 @@ extension MCPDataStore {
             let folder: String
             var sources: [String]?
             var under: String?
-            /// A slide saved before, which the folder's page and files replace.
-            var slide: String?
         }
 
         var shared: String?
@@ -384,10 +382,7 @@ extension MCPDataStore {
         var drafts: [SlideDraft] = []
         for entry in batch {
             do {
-                var fields: [String: Any] = ["title": entry.title]
-                if let slide = Self.trimmedOrNil(entry.slide) { fields["slide"] = slide }
-                // A changed slide keeps the sources it has unless the list names others.
-                if let sources = entry.sources { fields["sources"] = sources } else if entry.slide == nil { fields["sources"] = [String]() }
+                let fields: [String: Any] = ["title": entry.title, "sources": entry.sources ?? []]
                 var draft = try await slideDraft(fields, shared: shared, files: try slideFiles(in: entry.folder, of: folder))
                 draft.key = entry.key
                 draft.under = onCanvas ? entry.under.map { ids[$0].map(KnowledgeMap.slideRef) ?? $0 } : nil
@@ -404,7 +399,6 @@ extension MCPDataStore {
         var refs: [String: String] = [:]
         var steps: [(ref: String, under: String?)] = []
         var findings: [SlideCheck.Finding] = []
-        var saved = 0
         var failure: String?
         for draft in drafts {
             guard let key = draft.key else { continue }
@@ -413,11 +407,7 @@ extension MCPDataStore {
                 ids[key] = slide.record.id
                 try JSONEncoder().encode(ids).write(to: savedFile, options: .atomic)
                 refs[key] = KnowledgeMap.slideRef(slide.record.id)
-                saved += 1
-                // A changed slide stays where it is on its canvases.
-                if draft.existing == nil || draft.under != nil {
-                    steps.append((KnowledgeMap.slideRef(slide.record.id), draft.under.map { refs[$0] ?? $0 }))
-                }
+                steps.append((KnowledgeMap.slideRef(slide.record.id), draft.under.map { refs[$0] ?? $0 }))
                 findings += SlideCheck.findings(in: slide.files).map { SlideCheck.Finding(path: "‘\(draft.title)’ \($0.path)", signs: $0.signs) }
             } catch {
                 // What is saved still goes on the canvas; the rest waits for the next call.
@@ -427,10 +417,10 @@ extension MCPDataStore {
         }
 
         var answer: [String: Any] = [
-            "saved": saved, "remaining": waiting.count - saved,
-            "slides": batch.prefix(saved).map { ["key": $0.key, "slide_id": ids[$0.key] ?? ""] },
+            "saved": steps.count, "remaining": waiting.count - steps.count,
+            "slides": batch.prefix(steps.count).map { ["key": $0.key, "slide_id": ids[$0.key] ?? ""] },
         ]
-        var message = "Saved \(saved) of the folder's slides; \(waiting.count - saved) remain."
+        var message = "Saved \(steps.count) of the folder's slides; \(waiting.count - steps.count) remain."
         if let failure { message += " " + failure }
         if onCanvas, !steps.isEmpty {
             do {
@@ -469,8 +459,7 @@ extension MCPDataStore {
         var files = try read ?? Self.inlineSiteFiles(html: html, files: fields["files"] as? [Any], requireEntry: false)
         let own = Set(files.map { $0.path.lowercased() })
         files += shared.filter { !own.contains($0.path.lowercased()) }
-        // A folder holds the whole slide; a call names only the files that change.
-        if let existing, read == nil {
+        if let existing {
             let stored = try await notebookFileStorage.localSiteFiles(artifactID: existing.id) ?? []
             _ = try Self.mergeStoredSiteFiles(into: &files, stored: stored, removeFiles: fields["remove_files"] as? [String] ?? [])
         }
