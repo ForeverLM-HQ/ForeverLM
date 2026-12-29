@@ -1002,10 +1002,10 @@ final class KnowledgeMapCanvasHandle {
 /// so a card placed in either shows in both, and a card dragged past the
 /// shared edge goes on into the other window.
 ///
-/// With two monitors connected the Canvas runs across those two, wherever the
-/// Studio window was: the window fills the first of them, the second window
-/// the other (`KnowledgeMapDisplays.monitorPair`), and it goes back to where
-/// it was when the extension ends. One window can't do this: with "Displays
+/// The Canvas runs across the two displays the learner picked, or two monitors
+/// when they picked none, wherever the Studio window was: the window fills the
+/// first of them, the second window the other (`KnowledgeMapDisplays.Pair`),
+/// and it goes back to where it was when the extension ends. One window can't do this: with "Displays
 /// have separate Spaces" on, macOS draws a window on one display only.
 ///
 /// Closing either window, closing the Map pane, a display going away, or
@@ -1016,17 +1016,51 @@ final class KnowledgeMapDisplayExtension {
     static let shared = KnowledgeMapDisplayExtension()
 
     private(set) var isActive = false
-    /// How many displays are connected; Extend to Other Display needs two.
-    private(set) var displayCount = NSScreen.screens.count
-    /// Two or more monitors, besides the Mac's own display and an iPad.
-    private(set) var hasMonitorPair = KnowledgeMapDisplayExtension.monitorCount() > 1
+    /// The displays connected now.
+    private(set) var screens = KnowledgeMapDisplayExtension.connectedScreens()
+    /// The learner's own picks, one for each set of displays they have had
+    /// connected (`Prefs.KnowledgeMap.displayPairs`): a pick made with one
+    /// monitor at hand says nothing about a desk with two.
+    private var picks = Preferences.value(Prefs.KnowledgeMap.displayPairs) as? [String: String] ?? [:]
+    /// The displays the Canvas is on while it is extended.
+    private var activeIDs: Set<String>?
+
+    /// How many displays are connected; two are needed.
+    var displayCount: Int { screens.count }
 
     /// What the View menu and the canvas's own menu call it.
     var commandTitle: String {
-        if isActive { return "Stop Extending Canvas" }
-        return hasMonitorPair ? "Show Canvas Across Both Displays" : "Extend Canvas to Other Display"
+        isActive ? "Stop Extending Canvas" : "Show Canvas Across Two Displays"
     }
 
+    /// The displays the Canvas goes to from a window on `window`: the
+    /// learner's pick for the displays connected now, else the default.
+    private func pair(from window: CGRect) -> KnowledgeMapDisplays.Pair? {
+        if let pick = picks[KnowledgeMapDisplays.key(screens.map(\.id))],
+           let chosen = KnowledgeMapDisplays.choices(among: screens).first(where: { KnowledgeMapDisplays.key($0.map(\.id)) == pick }) {
+            return KnowledgeMapDisplays.join(chosen[0], chosen[1], window: window)
+        }
+        return KnowledgeMapDisplays.defaultPair(from: window, among: screens)
+    }
+
+    /// Whether `choice` is what the Canvas is on, or would go to.
+    func isCurrent(_ choice: [KnowledgeMapDisplays.Screen]) -> Bool {
+        let window = NSApp.mainWindow?.screen ?? NSScreen.main
+        return (activeIDs ?? pair(from: window?.frame ?? .zero)?.ids) == Set(choice.map(\.id))
+    }
+
+    /// Remembers the learner's pick. A Canvas already extended moves to it;
+    /// returns false when there is none, for the caller to start one.
+    func pick(_ choice: [KnowledgeMapDisplays.Screen]) -> Bool {
+        picks[KnowledgeMapDisplays.key(screens.map(\.id))] = KnowledgeMapDisplays.key(choice.map(\.id))
+        Preferences.set(picks, for: Prefs.KnowledgeMap.displayPairs)
+        guard isActive, let primary, let viewModel, let windowState else { return false }
+        start(from: primary, viewModel: viewModel, windowState: windowState)
+        return true
+    }
+
+    @ObservationIgnored private weak var viewModel: StudioViewModel?
+    @ObservationIgnored private weak var windowState: StudioWindowState?
     @ObservationIgnored private weak var primary: KnowledgeMapCanvasView.Coordinator?
     @ObservationIgnored private weak var secondary: KnowledgeMapCanvasView.Coordinator?
     @ObservationIgnored private var window: NSWindow?
@@ -1067,32 +1101,29 @@ final class KnowledgeMapDisplayExtension {
         stop()
         guard let primaryWindow = canvas.webView?.window,
               let primaryScreen = primaryWindow.screen ?? NSScreen.main else { return }
-        let screens = NSScreen.screens
-        let pair = KnowledgeMapDisplays.monitorPair(
-            from: primaryScreen.frame,
-            among: screens.map { .init(frame: $0.frame, isMonitor: Self.isMonitor($0)) }
-        )
-        guard let otherFrame = pair?.second ?? KnowledgeMapDisplays.otherScreen(from: primaryScreen.frame, among: screens.map(\.frame)),
-              let other = screens.first(where: { $0.frame == otherFrame }) else {
+        screens = Self.connectedScreens()
+        guard let pair = self.pair(from: primaryScreen.frame),
+              let first = Self.screen(pair.first.id), let other = Self.screen(pair.second.id) else {
             viewModel.showToast("Connect another display to extend the Canvas")
             return
         }
-        if let pair, let first = screens.first(where: { $0.frame == pair.first }) {
-            if primaryWindow.styleMask.contains(.fullScreen) {
-                // Full screen on its own display already is what is wanted;
-                // elsewhere the window has to come out of it to be moved.
-                if first != primaryScreen {
-                    startAfterFullScreen(primaryWindow, from: canvas, viewModel: viewModel, windowState: windowState)
-                    return
-                }
-            } else {
-                let from = primaryWindow.frame
-                primaryWindow.setFrame(first.visibleFrame, display: true)
-                moved = (primaryWindow, from, primaryWindow.frame)
+        if primaryWindow.styleMask.contains(.fullScreen) {
+            // Full screen on its own display already is what is wanted;
+            // elsewhere the window has to come out of it to be moved.
+            if first != primaryScreen {
+                startAfterFullScreen(primaryWindow, from: canvas, viewModel: viewModel, windowState: windowState)
+                return
             }
+        } else {
+            let from = primaryWindow.frame
+            primaryWindow.setFrame(first.visibleFrame, display: true)
+            moved = (primaryWindow, from, primaryWindow.frame)
         }
-        side = pair?.side ?? KnowledgeMapDisplays.side(of: other.frame, from: primaryScreen.frame)
-        secondShift = pair?.shift ?? .zero
+        side = pair.side
+        secondShift = pair.shift
+        self.viewModel = viewModel
+        self.windowState = windowState
+        activeIDs = pair.ids
         hasSpread = false
         primary = canvas
         camera = nil
@@ -1182,16 +1213,33 @@ final class KnowledgeMapDisplayExtension {
         moved.window.setFrame(moved.from, display: true)
     }
 
-    /// Not the Mac's own display, and not an iPad: macOS gives no public way
-    /// to tell a Sidecar display but its name, a brand in every language.
-    private static func isMonitor(_ screen: NSScreen) -> Bool {
-        guard !screen.localizedName.contains("Sidecar") else { return false }
-        let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
-        return number.map { CGDisplayIsBuiltin($0.uint32Value) == 0 } ?? true
+    /// The displays connected now. macOS gives no public way to tell an
+    /// iPad over Sidecar but its name, a brand in every language.
+    private static func connectedScreens() -> [KnowledgeMapDisplays.Screen] {
+        NSScreen.screens.map { screen in
+            let isBuiltIn = number(of: screen).map { CGDisplayIsBuiltin($0) != 0 } ?? false
+            return KnowledgeMapDisplays.Screen(
+                id: id(of: screen),
+                name: screen.localizedName,
+                frame: screen.frame,
+                kind: isBuiltIn ? .builtIn : screen.localizedName.contains("Sidecar") ? .tablet : .monitor
+            )
+        }
     }
 
-    private static func monitorCount() -> Int {
-        NSScreen.screens.filter { isMonitor($0) }.count
+    private static func screen(_ id: String) -> NSScreen? {
+        NSScreen.screens.first { self.id(of: $0) == id }
+    }
+
+    /// The display's own id, the same after it is plugged in again.
+    private static func id(of screen: NSScreen) -> String {
+        guard let number = Self.number(of: screen) else { return screen.localizedName }
+        guard let uuid = CGDisplayCreateUUIDFromDisplayID(number)?.takeRetainedValue() else { return String(number) }
+        return CFUUIDCreateString(nil, uuid) as String
+    }
+
+    private static func number(of screen: NSScreen) -> CGDirectDisplayID? {
+        (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value
     }
 
     func stop() {
@@ -1208,6 +1256,7 @@ final class KnowledgeMapDisplayExtension {
         let closing = window
         window = nil
         isActive = false
+        activeIDs = nil
         closing?.close()
         putWindowBack()
     }
@@ -1314,8 +1363,7 @@ final class KnowledgeMapDisplayExtension {
     }
 
     private func screensChanged() {
-        displayCount = NSScreen.screens.count
-        hasMonitorPair = Self.monitorCount() > 1
+        screens = Self.connectedScreens()
         guard isActive else { return }
         if displayCount < 2 || window?.screen == nil {
             stop()
@@ -1323,4 +1371,39 @@ final class KnowledgeMapDisplayExtension {
             geometryChanged()
         }
     }
+}
+
+/// Showing the canvas across two displays, in the View menu and the canvas's
+/// own menu: start or stop, and which two once there is a choice.
+struct KnowledgeMapDisplayMenuItems: View {
+    var canStart = true
+    /// Starts it, or stops it, from the canvas the menu belongs to.
+    let toggle: () -> Void
+
+    var body: some View {
+        let displays = KnowledgeMapDisplayExtension.shared
+        let choices = KnowledgeMapDisplays.choices(among: displays.screens)
+        let names = KnowledgeMapDisplays.names(of: displays.screens)
+        Button(displays.commandTitle, systemImage: "display.2") {
+            if displays.isActive { displays.stop() } else { toggle() }
+        }
+        .disabled(!displays.isActive && !canStart)
+        .accessibilityIdentifier("knowledgeMap.extendDisplay")
+        if choices.count > 1 {
+            Menu("Canvas Displays", systemImage: "display") {
+                ForEach(choices, id: \.pairID) { choice in
+                    Toggle(choice.compactMap { names[$0.id] }.joined(separator: " and "), isOn: Binding(
+                        get: { displays.isCurrent(choice) },
+                        set: { _ in if !displays.pick(choice) { toggle() } }
+                    ))
+                }
+            }
+            .disabled(!displays.isActive && !canStart)
+            .accessibilityIdentifier("knowledgeMap.displays")
+        }
+    }
+}
+
+private extension [KnowledgeMapDisplays.Screen] {
+    var pairID: String { KnowledgeMapDisplays.key(map(\.id)) }
 }
