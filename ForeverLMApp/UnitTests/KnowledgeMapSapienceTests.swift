@@ -645,6 +645,25 @@ struct KnowledgeMapSapienceMCPTests {
             apart()
             let off = try Store.updateCanvasCard(["item_ids": [top], "cover": ""], map: map)
             #expect(cards(off)[0]["cover"] == nil && map.layout.placements[top]?.cover == nil)
+
+            // Words instead of a picture: one cover, so each takes the other's place.
+            _ = try Store.updateCanvasCard(["item_ids": [top], "cover": "logo"], map: map)
+            let words = try Store.updateCanvasCard(["item_ids": [top], "cover_text": " Muscle \n power "], map: map)
+            #expect(cards(words)[0]["cover_text"] as? String == "Muscle\npower" && cards(words)[0]["cover"] == nil)
+            #expect(map.layout.placements[top]?.coverKey == "text:Muscle\npower")
+            #expect(refusal { try Store.updateCanvasCard(["item_ids": [top], "cover": "logo", "cover_text": "Muscle"], map: map) }?.contains("one cover") == true)
+            #expect(refusal { try Store.updateCanvasCard(["item_ids": [top], "cover_text": String(repeating: "a", count: 81)], map: map) }?.contains("80") == true)
+            #expect(refusal { try Store.updateCanvasCard(["item_ids": ["idea:a"], "cover_text": "Muscle"], map: map) }?.contains("slides under it") == true)
+            _ = try Store.updateCanvasCard(["item_ids": [top], "cover": "logo"], map: map)
+            #expect(map.layout.placements[top]?.cover == "logo" && map.layout.placements[top]?.coverText == nil)
+            _ = try Store.updateCanvasCard(["item_ids": [top], "cover_text": "Muscle"], map: map)
+            _ = try Store.updateCanvasCard(["item_ids": [top], "cover": ""], map: map)
+            #expect(map.layout.placements[top]?.coverKey == nil, "an empty string in either takes it off")
+            // What the page sends when words are typed on the slide.
+            #expect(map.setSlideCover(top, imageID: "logo"))
+            let typed = try #require(KnowledgeMapCanvasView.Coordinator.placementStyle(from: ["ref": top, "coverText": "Muscle"]))
+            #expect(map.setPlacementStyle([typed]) == 1 && map.layout.placements[top]?.coverKey == "text:Muscle")
+            #expect(map.setSlideCover(top, imageID: nil) && map.layout.placements[top]?.coverKey == nil)
         }
     }
 
@@ -776,7 +795,7 @@ struct KnowledgeMapSapienceMCPTests {
         }
         func tool(_ name: String) throws -> MCPToolDef { try #require(MCPToolRegistry.shared.tools.first { $0.name == name }) }
         let card = try properties("update_canvas_card")
-        #expect(Set(card.keys) == ["item_ids", "color", "folded", "w", "h", "fit_to_content", "page", "annotation", "plain", "answered", "cover"])
+        #expect(Set(card.keys) == ["item_ids", "color", "folded", "w", "h", "fit_to_content", "page", "annotation", "plain", "answered", "cover", "cover_text"])
         #expect((card["page"] as? [String: Any])?["type"] as? String == "integer")
         #expect((card["annotation"] as? [String: Any])?["type"] as? String == "string")
         #expect((card["plain"] as? [String: Any])?["type"] as? String == "boolean")
@@ -796,7 +815,7 @@ struct KnowledgeMapSapienceMCPTests {
         #expect(try tool("canvas_arrow").inputSchema["required"] as? [String] == ["action"])
 
         let reading = try tool("get_knowledge_map").description
-        for word in ["page", "pages", "annotation", "plain", "question", "answered", "cover", "stance"] { #expect(reading.contains(word), "\(word)") }
+        for word in ["page", "pages", "annotation", "plain", "question", "answered", "cover", "cover_text", "stance"] { #expect(reading.contains(word), "\(word)") }
         for name in ["update_canvas_card", "place_on_canvas", "build_canvas", "canvas_arrow"] {
             #expect(MCPToolRegistry.canvasEditToolNames.contains(name), "\(name)")
             #expect(try tool(name).description.contains("Undo"), "\(name)")
