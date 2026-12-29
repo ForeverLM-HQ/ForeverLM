@@ -403,4 +403,22 @@ struct SiteRecallTests {
         #expect(LocalSiteServing.canvasLiveScript.contains("foreverlmLive"))
         #expect(LocalSiteServing.canvasLiveScript.contains("foreverlmPress"), "A slide's Sources answers the Canvas's first click")
     }
+
+    @Test("A card's schedule goes on at its slide: the same day, reviews and lapses; two cards add up and the sooner day wins")
+    func carriesACardsSchedule() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try #require(TimeZone(identifier: "UTC"))
+        func day(_ number: Int) -> Date { Date(timeIntervalSince1970: Double(1_800_057_600 + number * 86_400)) }
+        func schedule(last: Int, due: Int, reviews: Int, lapses: Int) -> MemorySchedule {
+            MemorySchedule(memoryItemID: "m", dueAt: day(due).addingTimeInterval(3600), lastAttemptAt: day(last), repetitionCount: reviews, lapseCount: lapses)
+        }
+        let key = SiteRecallState.entryKey(page: "index.html", figureID: "liver")
+        let one = SiteRecallState().carrying(schedule(last: 0, due: 20, reviews: 4, lapses: 1), lastGrade: .got, to: key, calendar: calendar)
+        #expect(one.entries[key] == SiteRecallState.Entry(intervalDays: 20, due: day(20), reviews: 4, lapses: 1, lastReviewed: day(0), lastGrade: .got))
+        let two = one.carrying(schedule(last: 5, due: 6, reviews: 2, lapses: 2), lastGrade: .missed, to: key, calendar: calendar)
+        #expect(two.entries[key] == SiteRecallState.Entry(intervalDays: 1, due: day(6), reviews: 6, lapses: 3, lastReviewed: day(5), lastGrade: .missed))
+        #expect(SiteRecallState(storedValue: two.storedValue) == two)
+        let new = MemorySchedule(memoryItemID: "n", dueAt: day(1), repetitionCount: 0, lapseCount: 0)
+        #expect(two.carrying(new, lastGrade: .got, to: key, calendar: calendar) == two, "a card never reviewed carries nothing")
+    }
 }

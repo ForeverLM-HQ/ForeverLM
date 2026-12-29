@@ -10,7 +10,7 @@ import Foundation
 // inspector share their code.
 //
 //   plane:  Add Here…, New Idea Here, New Region Here, Paste, Fit All
-//   cards:  Open, Open Beside, Edit (an Idea), Ask in Chat, Add to Chat, Ask ▸,
+//   cards:  Open, Open Beside, Edit (an Idea), Explain ▸ (slides), Ask in Chat, Add to Chat, Ask ▸,
 //           Show Page / Show as Card, Next Page, Previous Page, Annotate… /
 //           Edit Annotation…, Show as Words / Show as Note, Mark Answered /
 //           Mark Open (each only where it applies to every card selected, as
@@ -128,6 +128,18 @@ struct KnowledgeMapCanvasMenu {
             menu.addItem(.separator())
         }
 
+        // Slides said back from memory, one or as an argument (`SlideReview`).
+        let slides = placed.filter { model.figureCards[$0] != nil }
+        if slides.count == refs.count, !slides.isEmpty {
+            menu.addItem(submenu(SlideReview.title, [
+                item(slides.count == 1 ? "This Slide" : "These Slides, One by One") {
+                    vm.task(in: windowState) { await vm.explainSlides(slides, asLine: false, on: model) }
+                },
+                item("How the Slides Fit Together") {
+                    vm.task(in: windowState) { await vm.explainSlides(slides, asLine: true, on: model) }
+                },
+            ]))
+        }
         menu.addItem(item("Show Details") { model.showsDetails = true })
         menu.addItem(item("Ask in Chat") { vm.requestChatAboutKnowledgeMapSelection(refs) })
         menu.addItem(item("Add to Chat") { vm.addKnowledgeMapCardsToChat(refs, in: windowState) })

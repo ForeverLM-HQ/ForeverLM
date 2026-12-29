@@ -204,12 +204,26 @@ extension StudioViewModel {
         }.value
     }
 
+    /// When the sources behind never-explained slides were added: the newest are asked first.
+    func sourcesAdded(for due: [SiteRecallDue]) -> [String: Date] {
+        let wanted = Set(due.lazy.flatMap(\.waiting).filter { $0.due == nil }.flatMap(\.sourceIDs))
+        guard !wanted.isEmpty else { return [:] }
+        return Dictionary(articles.lazy.filter { wanted.contains($0.id) }.map { ($0.id, $0.dateAdded) }, uniquingKeysWith: { first, _ in first })
+    }
+
     /// Opens a site at the page with its due figures named in the address,
     /// `?recall=<id>,<id>`, so the page's own recall mode hides those.
+    /// A story opens at the review of what is due in it, and slides are explained over the window.
     func openSiteRecall(_ due: SiteRecallDue, in windowState: StudioWindowState?) {
+        #if os(macOS)
+        if due.kind == .slides {
+            Task { await explainSlides(due) }
+            return
+        }
+        #endif
         guard let siteID = artifacts.first(where: { $0.id == due.artifactID }).flatMap({ LinkedPage.localSiteID(fromURLString: $0.linkedURL) }),
               let url = SiteRecallFigures.recallURL(artifactID: siteID, page: due.page, figureIDs: due.figureIDs) else { return }
-        siteRecallRequest = SiteRecallRequest(artifactID: due.artifactID, url: url)
+        siteRecallRequest = SiteRecallRequest(artifactID: due.artifactID, url: url, kind: due.kind)
         revealArtifact(due.artifactID, in: windowState)
     }
 }

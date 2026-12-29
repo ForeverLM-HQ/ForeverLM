@@ -51,8 +51,10 @@ struct MemoryPane: View {
     /// The All Cards groups folded away, by group id; this pane's only.
     @State private var collapsedGroups: Set<String> = []
     @State private var hoveredCard: String?
-    /// The pages of sites with figures due today (`SiteRecallDue`).
-    @State private var siteRecallDue: [SiteRecallDue] = []
+    /// Today's slides, and the pages of sites with figures due (`SiteRecallDue`).
+    @State private var slides = SlideReview.Today()
+    /// Slides were dealt here: once none is left, and no card, the day is done.
+    @State private var hasDealtSlides = false
 
     private var goalTracker: MemoryReviewEngagementTracker { MemoryReviewEngagementTracker.shared }
 
@@ -68,7 +70,15 @@ struct MemoryPane: View {
             .studioCenterTabCloseChrome(for: .memory)
             .onAppear { goalTracker.configure(storage: vm.storage) }
             .task(id: loadKey) { await load() }
-            .task(id: siteRecallKey) { siteRecallDue = await vm.siteRecallDue() }
+            .task(id: siteRecallKey) {
+                let due = await vm.siteRecallDue()
+                guard !Task.isCancelled else { return }
+                slides = SlideReview.today(due, minutes: MemoryReviewBudget.minutes, added: vm.sourcesAdded(for: due))
+                if hasDealtSlides, hasLoaded, loadError == nil, slides.count == 0, snapshot.counts.today == 0 {
+                    hasDealtSlides = false
+                    goalTracker.finishDayByCards()
+                }
+            }
             // Kept behind another tab (`StudioKeptPaneTabs`), it loads again
             // when shown, catching a new day or cards written since.
             .studioReloadsWhenShown { await load() }
@@ -100,6 +110,14 @@ struct MemoryPane: View {
     /// notebook once that notebook is gone.
     private var scope: MemoryReviewScope { vm.memoryPaneScope(in: windowState) }
 
+    private func startReview(cardsToday: Int) {
+        vm.inWindow(windowState) {
+            guard scope == .allNotebooks, slides.count > 0 else { return vm.startCardReview(scope: scope) }
+            hasDealtSlides = true
+            vm.startSlideSitting(slides.dealt, cardsFollow: cardsToday > 0, scope: scope, in: windowState)
+        }
+    }
+
     private var section: MemoryPaneSection { windowState.memoryPaneSection }
 
     private var loadKey: String {
@@ -107,7 +125,7 @@ struct MemoryPane: View {
     }
 
     private var siteRecallKey: String {
-        "\(vm.siteRecallGeneration)#\(vm.artifacts.count)#\(MemoryReviewGoal.dayKey(for: Date()))"
+        "\(vm.siteRecallGeneration)#\(vm.artifacts.count)#\(MemoryReviewBudget.minutes)#\(MemoryReviewGoal.dayKey(for: Date()))"
     }
 
     private func load() async {
@@ -241,14 +259,15 @@ struct MemoryPane: View {
     /// one dark pill — the review's own Start Review — with Practice a quiet
     /// word beside it. The history grid sits under them.
     private var reviewSection: some View {
-        let counts = snapshot.counts
+        let counts = snapshot.counts.with(slides: scope == .allNotebooks ? slides.count : 0)
         let state = goalTracker.state
         return ScrollView {
             VStack(spacing: 0) {
                 todayDeck(counts: counts, state: state)
                     .padding(.bottom, MemoryDeckEdges.depth)
 
-                if hasLoaded, Self.showsPromise(state: state, counts: counts) {
+                // Leaving the slides ends nothing, so what the cards promise waits until they are next.
+                if hasLoaded, counts.slides == 0, Self.showsPromise(state: state, counts: counts) {
                     Text(Self.promise(state: state, budgetMinutes: MemoryReviewBudget.minutes))
                         .font(.callout)
                         .foregroundStyle(.secondary)
@@ -274,7 +293,7 @@ struct MemoryPane: View {
                         // chat, whose composer Return belongs to.
                         if let primaryTitle {
                             MemoryReviewButton(title: primaryTitle, kind: .primary, minWidth: 200) {
-                                vm.inWindow(windowState) { vm.startCardReview(scope: scope) }
+                                startReview(cardsToday: counts.cardsToday)
                             }
                             .accessibilityIdentifier("memory.pane.start")
                         }
@@ -308,7 +327,7 @@ struct MemoryPane: View {
                     }
                     .padding(.top, 20)
 
-                if !siteRecallDue.isEmpty {
+                if !slides.listed.isEmpty {
                     siteRecallList
                         .padding(.top, 32)
                 }
@@ -344,14 +363,15 @@ struct MemoryPane: View {
 
     /// Walkthroughs and explainers with figures due: each opens at its page
     /// with the due figures in the address, and the page's own recall mode
-    /// asks them (`SiteRecallState`). No card is made.
+    /// asks them (`SiteRecallState`). No card is made. Stories and slides are
+    /// in the same list, and are explained (`SlideReview`).
     private var siteRecallList: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("Figures to recall")
+            Text("Slides and figures to recall")
                 .font(.subheadline.weight(.semibold))
                 .foregroundStyle(.secondary)
                 .textSelection(.disabled)
-            ForEach(siteRecallDue) { due in
+            ForEach(slides.listed) { due in
                 Button {
                     vm.openSiteRecall(due, in: windowState)
                 } label: {
@@ -377,7 +397,7 @@ struct MemoryPane: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.hoverWash)
-                .help("Open the page with these figures hidden for you to recall")
+                .help(due.kind == .page ? "Open the page with these figures hidden for you to recall" : "Explain these in your own words, one after another")
                 .accessibilityIdentifier("memory.pane.siteRecall")
             }
         }
@@ -385,7 +405,9 @@ struct MemoryPane: View {
     }
 
     /// "3 of 8 figures due", with the page when it is not the site's first.
+    /// "3 to explain" for a story's cards and for slides.
     static func siteRecallDetail(_ due: SiteRecallDue) -> String {
+        if due.kind != .page { return "\(due.figureIDs.count) to explain" }
         let count = due.figureIDs.count == due.figureCount
             ? (due.figureCount == 1 ? "1 figure due" : "\(due.figureCount) figures due")
             : "\(due.figureIDs.count) of \(due.figureCount) figures due"
@@ -403,7 +425,7 @@ struct MemoryPane: View {
                 Text("\(today)")
                     .font(.system(size: 56, weight: .regular))
                     .monospacedDigit()
-                Text(today == 1 ? "card today" : "cards today")
+                Text(counts.todayCaption)
                     .font(.callout.weight(.medium))
                     .foregroundStyle(.secondary)
                 if let line = counts.todayLine {

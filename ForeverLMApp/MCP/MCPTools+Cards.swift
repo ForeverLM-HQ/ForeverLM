@@ -833,7 +833,8 @@ extension MCPDataStore {
                 guard let studio = AppModelBridge.studio else { return nil }
                 return Task { await studio.siteRecallDue(at: now) }
             }
-            let due = await figures?.value ?? []
+            // A story's cards and slides are explained in the app, at no page of theirs.
+            let due = (await figures?.value ?? []).filter { $0.kind == .page }
             if !due.isEmpty {
                 payload["figures_due"] = due.map { item -> [String: Any] in
                     [
@@ -974,7 +975,7 @@ extension MCPDataStore {
     /// id, two ids naming two cards, an id no card answers to (a card still to check among them), an item that
     /// is no card (a first-review target, recorded with end_review_session),
     /// and a card anchored on a source the library no longer shows.
-    private func keptCard(
+    func keptCard(
         cardID rawCardID: String?,
         itemID rawItemID: String?,
         store: KnowledgeStore

@@ -81,14 +81,27 @@ private struct MobileSpaceLocalSiteScreen: View {
     @State private var height: CGFloat = 0
     /// The story the card's files hold, shown in place of its page.
     @State private var story: ConceptStorySite?
+    /// Memory opened the story for what is due in it.
+    @State private var dueToken: UUID?
 
     private var isAnimation: Bool { item.spaceKind == .animation }
+    /// For a screenshot of the review (`-foreverlm-uitest-space-explain`).
+    private var startsExplaining: Bool {
+        #if DEBUG
+        MobileSpaceHarness.isEnabled && ProcessInfo.processInfo.arguments.contains(MobileSpaceHarness.explainArgument)
+        #else
+        false
+        #endif
+    }
     private var card: ConceptReview.Card { ConceptReview.Card(id: item.id, title: MobileSpacePageTitle.display(item)) }
 
     var body: some View {
         Group {
             if let story {
-                ConceptStoryView(site: story, asked: openedPart?.part, askedToken: openedPart?.token) { follow($0) }
+                ConceptStoryView(site: story, asked: openedPart?.part, askedToken: openedPart?.token,
+                                 startsExplaining: startsExplaining,
+                                 reviewHost: MobileSlideReview.host(cardID: item.id, title: card.title),
+                                 dueToken: dueToken) { follow($0) }
                     .id(story.revision)
             } else if let page, isAnimation {
                 let strips = MobileSpaceListing.conceptWeb(in: store.pages, sets: store.conceptSets).strips(of: item.id)
@@ -159,6 +172,7 @@ private struct MobileSpaceLocalSiteScreen: View {
                 let read = isAnimation ? await opened.story(cardID: item.id, revision: item.bodyRevision) : nil
                 guard !Task.isCancelled else { return }
                 pageRevision = item.bodyRevision
+                if read != nil, MobileSlideReview.takeAsked(item.id) { dueToken = UUID() }
                 story = read
                 page = opened
             }
@@ -1106,7 +1120,7 @@ private struct MobileConceptCardPage: View {
             if let page, let onRecall, case .local(let url) = page {
                 MobileAnimationPageWebView(page: .local(LocalSiteServing.quizURL(url)), onRecall: onRecall, scrolls: true)
             } else if let story {
-                ConceptStoryView(site: story) { url in
+                ConceptStoryView(site: story, reviewHost: MobileSlideReview.host(cardID: cardID, title: story.map.story.title)) { url in
                     if let openStoryLink { openStoryLink(url) } else { openURL(url) }
                 }
                 .id(story.revision)

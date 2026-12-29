@@ -295,13 +295,6 @@ extension MobileCardReviewDealing {
 
 /// The Memory screen's words, the Mac's Memory pane's.
 enum MobileMemoryScreenCopy {
-    /// What the card on Review's deck says under how many cards wait today:
-    /// the Mac's `MemoryPane.todayDeck`, "cards today" ("6 due · 4 new"
-    /// under it is `MemoryCardDayCounts.todayLine`).
-    static func deckCaption(today: Int) -> String {
-        today == 1 ? "card today" : "cards today"
-    }
-
     /// What the card on the deck says when no card waits today: that today's
     /// review is done, or that nothing is due.
     static func emptyDeckTitle(state: MemoryReviewCommitment.State) -> String {

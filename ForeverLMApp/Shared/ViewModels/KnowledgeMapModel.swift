@@ -370,6 +370,9 @@ final class KnowledgeMapModel {
     /// the folder's stamp and `picturesRevision` it was read at, and the cards.
     @ObservationIgnored var pictureLibrary: (stamp: Int, revision: Int, cards: [KnowledgeMapPictureCard])?
 
+    /// Slides of this canvas being explained (`SlideReview`), over the canvas.
+    var slideReview: KnowledgeMapSlideReview?
+
     // MARK: Site figures
 
     /// The figures the library's ForeverLM sites mark, by ref

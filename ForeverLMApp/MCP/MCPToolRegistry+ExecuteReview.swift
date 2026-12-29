@@ -72,6 +72,13 @@ extension MCPToolRegistry {
                 alwaysAsk: arguments["always_ask"],
                 retire: arguments["retire"]
             )
+        case "move_card_to_slide":
+            return try await store.moveCardToSlide(
+                cardID: arguments["card_id"] as? String,
+                animation: arguments["animation"] as? String,
+                slide: arguments["slide"] as? String,
+                apply: arguments["apply"]
+            )
         case "set_card_details":
             return try await store.setCardDetails(
                 cardID: arguments["card_id"] as? String,

@@ -14,6 +14,10 @@ struct ConceptStoryView: View {
     var footRoom: CGFloat = 0
     /// Tells which card is open, for an assistant asked about "this card".
     var onOpenCard: ((ConceptStory.Card) -> Void)?
+    /// Lets the cards be explained back (`SlideReviewView`); nil where they are only shown.
+    var reviewHost: SlideReviewHost?
+    /// Asks for the review of what is due, each time it changes: Memory's Review opened the story.
+    var dueToken: UUID?
     /// Opens a source, or any other address a card links.
     let openLink: (URL) -> Void
 
@@ -21,6 +25,10 @@ struct ConceptStoryView: View {
     @State private var part = 0
     @State private var seen: Set<String>
     @State private var showsMap = false
+    @State private var explaining: Explaining?
+    /// What the review asks today, and how much detail it goes into.
+    @State private var due: [SlideReview.Item] = []
+    @State private var depth: Int
     @State private var pictures: ConceptStoryPictures
     /// Which way the card is changing: its words come in from that side.
     @State private var direction = 1
@@ -28,20 +36,31 @@ struct ConceptStoryView: View {
 
     private typealias Metrics = ConceptStoryMetrics
 
+    /// A review under way, from its first question to Close.
+    private struct Explaining: Identifiable {
+        let id = UUID()
+        let items: [SlideReview.Item]
+    }
+
     init(site: ConceptStorySite, asked: String? = nil, askedToken: UUID? = nil, footRoom: CGFloat = 0,
-         startsAtMap: Bool = false, onOpenCard: ((ConceptStory.Card) -> Void)? = nil, openLink: @escaping (URL) -> Void) {
+         startsAtMap: Bool = false, startsExplaining: Bool = false, onOpenCard: ((ConceptStory.Card) -> Void)? = nil,
+         reviewHost: SlideReviewHost? = nil, dueToken: UUID? = nil, openLink: @escaping (URL) -> Void) {
         self.site = site
         self.asked = asked
         self.askedToken = askedToken
         self.footRoom = footRoom
         self.onOpenCard = onOpenCard
+        self.reviewHost = reviewHost
+        self.dueToken = dueToken
         self.openLink = openLink
         let place = ConceptStoryPlace.held(for: site.cardID)
         let start = asked.flatMap { site.map.card(named: $0) } ?? place.card.flatMap { site.map[$0] == nil ? nil : $0 } ?? site.map.order[0]
         _open = State(initialValue: start)
         _showsMap = State(initialValue: startsAtMap)
+        _explaining = State(initialValue: startsExplaining && reviewHost != nil ? Explaining(items: [SlideReview.Item(card: start)]) : nil)
+        _depth = State(initialValue: place.depth ?? 0)
         _seen = State(initialValue: place.seen.union([start]))
-        _pictures = State(initialValue: ConceptStoryPictures(site: site, ground: ConceptStoryGround(site.map.story.ground).css(level: 4)))
+        _pictures = State(initialValue: site.pictures())
     }
 
     private var map: ConceptStoryMap { site.map }
@@ -55,7 +74,7 @@ struct ConceptStoryView: View {
                         .ignoresSafeArea()
                         .animation(reduceMotion ? nil : .easeOut(duration: 0.35), value: place.level)
                     story(place, in: proxy.size)
-                        .accessibilityHidden(showsMap)
+                        .accessibilityHidden(showsMap || explaining != nil)
                     if showsMap {
                         ConceptStoryMapView(map: map, open: open, seen: seen, ground: ground, pictures: pictures,
                                             close: { showsMap = false }) { id in
@@ -64,14 +83,25 @@ struct ConceptStoryView: View {
                         }
                         .transition(.opacity)
                     }
+                    #if os(macOS)
+                    if let explaining, let reviewHost {
+                        review(explaining, reviewHost).id(explaining.id).transition(.opacity)
+                    }
+                    #endif
                 }
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: showsMap)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.18), value: explaining?.id)
             }
             .environment(\.colorScheme, .dark)
             .foregroundStyle(.white)
             #if os(macOS)
             .background {
-                ConceptStepKeys(isEnabled: !showsMap) { key, _ in arrow(key) }
+                ConceptStepKeys(isEnabled: !showsMap && explaining == nil) { key, _ in arrow(key) }
+            }
+            #else
+            // Over the whole screen, whose own box to type in would stand beside the answer's.
+            .fullScreenCover(item: $explaining) { explaining in
+                if let reviewHost { review(explaining, reviewHost) }
             }
             #endif
             .onChange(of: askedToken) { _, _ in
@@ -79,13 +109,78 @@ struct ConceptStoryView: View {
             }
             .onChange(of: open, initial: true) { _, id in
                 seen.insert(id)
-                ConceptStoryPlace(card: id, seen: seen).keep(for: site.cardID)
+                ConceptStoryPlace(card: id, seen: seen, depth: depth).keep(for: site.cardID)
                 if let card = map[id]?.card { onOpenCard?(card) }
             }
             .onDisappear { pictures.close() }
+            .task(id: dueToken) {
+                await readDue()
+                if dueToken != nil, explaining == nil, !due.isEmpty, !Task.isCancelled { explaining = Explaining(items: due) }
+            }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("concept.story")
         }
+    }
+
+    private func review(_ review: Explaining, _ host: SlideReviewHost) -> some View {
+        var graded = host
+        graded.grade = { item, grade in
+            try await host.grade(item, grade)
+            due.removeAll { $0 == item }
+        }
+        return SlideReviewView(
+            map: map, pictures: .story(site, pictures), items: review.items, depth: depth, host: graded,
+            onDepth: { chosen in
+                depth = chosen
+                ConceptStoryPlace.keepDepth(chosen, for: site.cardID)
+            }
+        ) { id in
+            explaining = nil
+            go(to: id)
+        }
+    }
+
+    private func readDue() async {
+        guard let state = await reviewHost?.schedule() else { return }
+        due = SlideReview.due(in: map, state: state, at: Date())
+    }
+
+    /// What can be explained from here, and in how much detail.
+    private var explainMenu: some View {
+        let line = SlideReview.line(at: open, in: map)
+        let levels = max(SlideReview.levels(under: SlideReview.Item(card: open), in: map), line.map { SlideReview.levels(under: $0, in: map) } ?? 0)
+        return Menu {
+            Button("This Card") { explaining = Explaining(items: [SlideReview.Item(card: open)]) }
+                .accessibilityIdentifier("concept.story.explain.card")
+            if let line {
+                Button("How the Cards Fit Together") { explaining = Explaining(items: [line]) }
+                    .accessibilityIdentifier("concept.story.explain.line")
+            }
+            if !due.isEmpty {
+                Button("Due Today (\(due.count))") { explaining = Explaining(items: due) }
+                    .accessibilityIdentifier("concept.story.explain.due")
+            }
+            if levels > 0 {
+                Divider()
+                SlideReviewDetailPicker(levels: levels, depth: Binding(get: { depth }, set: { chosen in
+                    depth = chosen
+                    ConceptStoryPlace.keepDepth(chosen, for: site.cardID)
+                }))
+            }
+        } label: {
+            Label(SlideReview.title, systemImage: "person.bubble")
+                .font(Metrics.buttonFont)
+                .padding(.horizontal, 12)
+                .frame(minHeight: Metrics.control)
+                .background(Capsule().fill(.white.opacity(0.16)))
+                .contentShape(Capsule())
+        }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .conceptStoryButtonStyle()
+        .fixedSize()
+        .help("Explain a card, or how the cards fit together, and be asked about the gaps")
+        .accessibilityIdentifier("concept.story.explain")
     }
 
     // MARK: Going through it
@@ -191,6 +286,9 @@ struct ConceptStoryView: View {
             .textSelection(.disabled)
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
+            if reviewHost != nil {
+                explainMenu
+            }
             Button { showsMap = true } label: {
                 Label("Map", systemImage: "square.grid.3x2")
                     .font(Metrics.buttonFont)
@@ -868,7 +966,7 @@ enum ConceptStoryMetrics {
     #endif
 }
 
-private extension View {
+extension View {
     /// As the rows of a web of cards, light on the story's dark ground.
     @ViewBuilder
     func conceptStoryButtonStyle() -> some View {
