@@ -48,7 +48,10 @@ extension Prefs {
         static let recentSourceIDs = DeviceKey<[String]?>("reader.recentSourceIDs", reason: "cache; deliberately out of the sync pipeline")
         /// Videos looked at for slides that turned out to have none, such as an
         /// interview, newest last (`StudioViewModel.captureSlidesAutomatically(for:)`).
-        static let videosWithoutSlides = DeviceKey<[String]?>("reader.videosWithoutSlides", reason: "cache: which videos this Mac already looked at for slides")
+        static let videosWithoutSlides = DeviceKey<[String]?>("reader.videosWithoutSlides.2", reason: "cache: which videos this Mac already looked at for slides")
+        /// The list before 2026-12-29, when lectures filmed mostly on their speaker
+        /// were taken for interviews. Left behind, so those are looked at again.
+        static let retiredVideosWithoutSlides = DeviceKey<Any?>.unread("reader.videosWithoutSlides", reason: "cache of an older rule; never read")
         /// Videos whose slides could not be read, once for each failed try, newest last.
         static let slideCaptureFailures = DeviceKey<[String]?>("reader.slideCaptureFailures", reason: "cache: which videos YouTube did not let this Mac read")
         static let retiredEnrichedChapterTitles = DeviceKey<Any?>.unread("enrichedChapterTitles", reason: "cache keyed by local PDF path")
@@ -76,6 +79,7 @@ extension Prefs {
             browserSession.erased,
             recentSourceIDs.erased,
             videosWithoutSlides.erased,
+            retiredVideosWithoutSlides.erased,
             slideCaptureFailures.erased,
             retiredEnrichedChapterTitles.erased,
             retiredVideoQuizCheckpoints.erased,
