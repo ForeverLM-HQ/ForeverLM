@@ -421,7 +421,7 @@ final class MCPToolRegistry: @unchecked Sendable {
         )
         // A Canvas tool an agent calls runs at the agent's own desk, never in
         // the learner's window (MCPTools+CanvasAgents.swift).
-        let desk: CanvasAgent?
+        let desk: CanvasAgentCall?
         do {
             desk = try await Self.canvasDesk(for: name, canvasID: normalizedArguments["canvas_id"] as? String, caller: canvasCaller)
         } catch {
