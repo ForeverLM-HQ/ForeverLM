@@ -8664,6 +8664,10 @@
         if (k === 'z') host.post(e.shiftKey ? 'redo' : 'undo', {})
         else if (k === 'a') selectAll()
         else if (k === 'g') regionAroundSelection()
+        // ⌘C and ⌘X: the chosen cards, or the chosen region; ⌘V sets down at the pointer.
+        else if ((k === 'c' || k === 'x') && !e.shiftKey && !e.altKey && (state.selection.size || state.selectedRegion)) {
+          if (!e.repeat) host.post('copyRequested', { refs: [...state.selection], region: state.selectedRegion, cut: k === 'x' })
+        } else if (k === 'v' && !e.shiftKey && !e.altKey) { if (!e.repeat) host.post('pasteRequested', pointerSpot()) }
         // ⌘F: the host's find field takes the focus (the plain F zooms to the selection).
         else if (k === 'f' && !state.editor) host.post('findRequested', {})
         else if (e.key === 'ArrowUp') climbOut()
@@ -9227,6 +9231,14 @@
       },
       // What an assistant's edit touched: ringed where it is, the camera left alone.
       mark(refs) { if (refs && refs.length) markCards(refs) },
+      // Cards just pasted: selected and ringed, and brought into view when they are not in it.
+      landed(refs) {
+        const known = (refs || []).filter(ref => state.placements[ref] && state.byRef.has(ref))
+        if (!known.length || state.review) return
+        setSelection(known)
+        ringCards(known)
+        revealBlock(worldBounds(known), null)
+      },
       // Sources, Docs or a notebook dropped from elsewhere in the app, at a
       // point in the view: set down as one block there, cards already on the
       // map moving with it; selected and ringed.

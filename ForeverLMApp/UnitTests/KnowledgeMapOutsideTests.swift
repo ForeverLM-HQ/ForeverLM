@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Testing
 @testable import ForeverLM
@@ -329,5 +330,107 @@ struct KnowledgeMapOutsideAnswerMenuTests {
         )
         #expect(topicCard == [.moreDetails])
         #expect(ReviewChatReplyMenu.Item.addToCanvas.title == "Add to Canvas")
+    }
+
+    // MARK: Copy and paste
+
+    /// A slide with a folded box of two under it, one of which has one under
+    /// it too, and an Idea with an arrow to the slide.
+    private func stack() -> KnowledgeMapLayout {
+        var layout = KnowledgeMapLayout()
+        func card(_ ref: String, _ x: Double, _ y: Double, w: Double) {
+            var placement = KnowledgeMapLayout.Placement(x: x, y: y, at: 1)
+            placement.w = w
+            layout.setPlacement(ref, placement)
+        }
+        card("slide:top", 0, 0, w: 720)
+        card("slide:a", 50, 500, w: 300)
+        card("slide:b", 400, 500, w: 300)
+        card("slide:deep", 80, 780, w: 200)
+        card("idea:i", 900, 0, w: 240)
+        layout.setRegion("box", .init(name: "", x: 0, y: 465, w: 760, h: 600, color: "#888780", at: 1, collapsed: true, slide: "slide:top"))
+        layout.setRegion("inner", .init(name: "", x: 50, y: 730, w: 300, h: 250, color: "#888780", at: 1, slide: "slide:a"))
+        layout.setEdge("e", .init(from: "idea:i", to: "slide:top", label: "why", at: 1))
+        return layout
+    }
+
+    private func size(_ layout: KnowledgeMapLayout) -> (String) -> (w: Double, h: Double) {
+        { ref in
+            let w = layout.placements[ref]?.w ?? 240
+            return (w, ref.hasPrefix("slide:") ? w * 9 / 16 : 120)
+        }
+    }
+
+    @Test("Copying a slide takes everything under it, folded or not, and nothing beside it")
+    func copyTakesTheStack() throws {
+        let layout = stack()
+        let copied = try #require(KnowledgeMapOutside.copying(["slide:top"], from: layout, canvasID: "c", cardSize: size(layout)))
+        #expect(copied.refs == ["slide:top"])
+        #expect(Set(copied.layout.placements.keys) == ["slide:top", "slide:a", "slide:b", "slide:deep"])
+        #expect(Set(copied.layout.regions.keys) == ["box", "inner"])
+        #expect(copied.layout.edges.isEmpty)
+        #expect(copied.frame == .init(x: 0, y: 0, w: 760, h: 1065))
+        // One from under it comes without the slide above it.
+        let one = try #require(KnowledgeMapOutside.copying(["slide:b"], from: layout, canvasID: "c", cardSize: size(layout)))
+        #expect(Set(one.layout.placements.keys) == ["slide:b"] && one.layout.regions.isEmpty)
+        #expect(KnowledgeMapOutside.copying(["slide:gone"], from: layout, canvasID: "c", cardSize: size(layout)) == nil)
+        // It goes over the pasteboard whole.
+        #expect(try JSONDecoder().decode(KnowledgeMapOutside.Copied.self, from: JSONEncoder().encode(copied)) == copied)
+    }
+
+    @Test("Copying a region takes what is in it, and a region among copied cards comes only with all its cards")
+    func copyRegions() throws {
+        var layout = KnowledgeMapLayout()
+        for (ref, x) in [("idea:1", 0.0), ("idea:2", 500.0), ("idea:3", 800.0), ("idea:4", 1500.0)] {
+            layout.setPlacement(ref, .init(x: x, y: 100, at: 1))
+        }
+        layout.setPlacement("idea:5", .init(x: 0, y: 900, at: 1))
+        layout.setPlacement("idea:0", .init(x: 0, y: 0, at: 1))
+        layout.setRegion("r", .init(name: "Ideas", x: 450, y: 50, w: 650, h: 300, color: "#1D9E75", at: 1))
+        let sizes = size(layout)
+        let region = try #require(KnowledgeMapOutside.copying([], regionID: "r", from: layout, canvasID: "c", cardSize: sizes))
+        #expect(region.refs == ["idea:2", "idea:3"] && region.layout.regions["r"]?.name == "Ideas")
+        let part = try #require(KnowledgeMapOutside.copying(["idea:0", "idea:1", "idea:2", "idea:4", "idea:5"], from: layout, canvasID: "c", cardSize: sizes))
+        #expect(part.layout.regions.isEmpty)
+        let all = try #require(KnowledgeMapOutside.copying(Array(layout.placements.keys), from: layout, canvasID: "c", cardSize: sizes))
+        #expect(all.layout.regions.count == 1)
+    }
+
+    @Test("Pasted, a stack stands as it stood, under the refs it is given, with regions and arrows of its own")
+    func pasteKeepsTheStack() throws {
+        let layout = stack()
+        let copied = try #require(KnowledgeMapOutside.copying(["slide:top", "idea:i"], from: layout, canvasID: "c", cardSize: size(layout)))
+        var count = 0
+        func newID(_ kind: String) -> String { count += 1; return "\(kind)-new\(count)" }
+
+        // On another canvas each is the same card.
+        var other = KnowledgeMapLayout()
+        let same = Dictionary(uniqueKeysWithValues: copied.layout.placements.keys.map { ($0, $0) })
+        KnowledgeMapOutside.paste(copied, as: same, into: &other, at: .init(x: 1000, y: 2000), newID: newID, stamp: 9)
+        #expect(Set(other.placements.keys) == Set(layout.placements.keys))
+        #expect(other.placements["slide:deep"]?.x == 1080 && other.placements["slide:deep"]?.y == 2780 && other.placements["slide:deep"]?.w == 200)
+        let box = try #require(other.regions.values.first { $0.slide == "slide:top" })
+        #expect(box.x == 1000 && box.y == 2465 && box.isCollapsed && box.at == 9)
+        #expect(other.edges.values.map(\.label) == ["why"])
+
+        // On the same canvas the slides are copies; the Idea, with no copy, stays where it is.
+        var again = layout
+        let names = ["slide:top": "slide:top2", "slide:a": "slide:a2", "slide:b": "slide:b2", "slide:deep": "slide:deep2"]
+        KnowledgeMapOutside.paste(copied, as: names, into: &again, at: .init(x: 2000, y: 0), newID: newID, stamp: 9)
+        #expect(again.placements.count == 9 && again.regions.count == 4 && again.edges.count == 1)
+        #expect(again.placements["slide:top"] == layout.placements["slide:top"] && again.regions["box"] == layout.regions["box"])
+        #expect(Set(again.regions.values.compactMap(\.slide)) == ["slide:top", "slide:a", "slide:top2", "slide:a2"])
+    }
+
+    @Test("Copied cards go over the pasteboard for a canvas, and as links for anywhere else")
+    func copiedOnThePasteboard() throws {
+        let layout = stack()
+        let copied = try #require(KnowledgeMapOutside.copying(["slide:top"], from: layout, canvasID: "cnv-1", cardSize: size(layout)))
+        let pasteboard = NSPasteboard(name: .init("KnowledgeMapOutsideTests.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        #expect(!KnowledgeMapOutside.Copied.isOn(pasteboard))
+        #expect(copied.write(to: pasteboard))
+        #expect(KnowledgeMapOutside.Copied(pasting: pasteboard) == copied)
+        #expect(pasteboard.string(forType: .string) == "https://foreverlm.com/open/canvas/cnv-1#slide:top")
     }
 }

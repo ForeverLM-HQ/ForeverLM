@@ -92,6 +92,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         webView.allowsMagnification = false
         let coordinator = context.coordinator
         webView.onPinch = { [weak coordinator] factor, point in coordinator?.pinch(factor, at: point) }
+        webView.onPasteCards = { [weak coordinator] in coordinator?.paste(at: nil) }
         webView.onSmartZoom = { [weak coordinator] point in coordinator?.smartZoom(at: point) }
         webView.allowsBackForwardNavigationGestures = false
         webView.configuration.userContentController.add(
@@ -585,8 +586,23 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 call("dropAt", String(x), String(y), json(refs), regionName.map { json($0) } ?? "null", notebookID.map { json($0) } ?? "null")
             case .dropAtCenter(let refs, let regionName, let notebookID):
                 call("dropAtCenter", json(refs), regionName.map { json($0) } ?? "null", notebookID.map { json($0) } ?? "null")
+            case .landed(let refs):
+                call("landed", json(refs))
             case .voiceShowing(let on):
                 call("setVoiceShowing", on ? "true" : "false")
+            }
+        }
+
+        /// Pastes cards copied on a canvas at `spot` on the plane, else in the
+        /// middle of the view; anything else as the web view does.
+        func paste(at spot: KnowledgeMapArranging.Spot?) {
+            guard let actions, let copied = KnowledgeMapOutside.Copied(pasting: .general) else {
+                (webView as? KnowledgeMapWebView)?.paste(nil)
+                return
+            }
+            let model = model
+            actions.vm.task(in: actions.windowState) {
+                await actions.vm.pasteKnowledgeMapCards(copied, near: spot, on: model, windowID: actions.windowState.id)
             }
         }
 
@@ -793,6 +809,16 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 model.undo()
             case "redo":
                 model.redo()
+            case "copyRequested":
+                // ⌘C and ⌘X: the chosen cards, or the chosen region with what is in it.
+                actions?.vm.copyKnowledgeMapCards(
+                    body["refs"] as? [String] ?? [], regionID: body["region"] as? String, cut: body["cut"] as? Bool ?? false, on: model
+                )
+            case "pasteRequested":
+                // ⌘V: at the pointer when it is over the plane (the message is empty when it is not).
+                var spot: KnowledgeMapArranging.Spot?
+                if let x = KnowledgeMapModel.proposalNumber(body["wx"]), let y = KnowledgeMapModel.proposalNumber(body["wy"]) { spot = .init(x: x, y: y) }
+                paste(at: spot)
             // MARK: Proposals (WP-B1): the ghosts laid out, one kept or dismissed.
             case "proposalLayout", "proposalKeep", "proposalDismiss":
                 model.receiveProposalMessage(type, body)
@@ -833,6 +859,8 @@ final class KnowledgeMapWebView: WKWebView {
     }
 
     var onDrop: ((Drop) -> Void)?
+    /// Edit ▸ Paste of cards copied on a canvas.
+    var onPasteCards: (() -> Void)?
     /// A pinch, as a zoom factor about a point in the page.
     var onPinch: ((Double, CGPoint) -> Void)?
 
@@ -965,6 +993,7 @@ final class KnowledgeMapWebView: WKWebView {
     /// Idea). The page is one canvas with no field of its own, so a paste is
     /// never text typed into it.
     @objc func paste(_ sender: Any?) {
+        if let onPasteCards, KnowledgeMapOutside.Copied.isOn(.general) { return onPasteCards() }
         guard let onDrop else { return }
         let clipType = NSPasteboard.PasteboardType(UTType.studioClip.identifier)
         let clips = (NSPasteboard.general.pasteboardItems ?? []).compactMap { item in

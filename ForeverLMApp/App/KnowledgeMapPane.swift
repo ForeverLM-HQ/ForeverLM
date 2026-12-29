@@ -1794,6 +1794,7 @@ struct KnowledgeMapShortcutsView: View {
         .init("Focus on the selection", "⇧F"),
         .init("Previous and next canvas", "⌘[ and ⌘]"),
         .init("Fan a series out", "Double-click its stack"),
+        .init("Copy, cut and paste", "⌘C, ⌘X and ⌘V, also onto another canvas; what is under a slide comes along"),
         .init("Take it off the canvas", "Delete"),
         .init("Delete the selection", "⌘Delete: an idea goes to Trash, anything else comes off the canvas"),
         .init("Let go", "Esc clears the selection, closes a popup and leaves editing"),

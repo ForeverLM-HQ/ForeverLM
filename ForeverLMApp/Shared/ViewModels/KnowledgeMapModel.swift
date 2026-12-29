@@ -106,6 +106,9 @@ struct KnowledgeMapCommand: Identifiable, Equatable {
         /// down when they were not asked for at a point. The renderer reveals
         /// the block and rings it.
         case dropAtCenter(refs: [String], regionName: String?, notebookID: String? = nil)
+        /// Select and ring cards just pasted; the view moves only when they
+        /// are outside it.
+        case landed(refs: [String])
         /// Whether the bar of a request spoken to the canvas shows: Esc then
         /// closes it and leaves the selection the request made.
         case voiceShowing(Bool)
@@ -779,6 +782,25 @@ final class KnowledgeMapModel {
             for ref in placed { layout.unplace(ref, at: at) }
         }
         selection.removeAll { placed.contains($0) }
+    }
+
+    /// **Copy** of cards, or of a region with what is in it; nil when none of
+    /// it is on the canvas. Another member's card is theirs: no other canvas of
+    /// this library could draw it.
+    func copied(_ refs: [String], regionID: String? = nil) -> KnowledgeMapOutside.Copied? {
+        var own = layout
+        own.placements = own.placements.filter { !isForeign($0.key) }
+        return KnowledgeMapOutside.copying(refs, regionID: regionID, from: own, canvasID: mapID) { (self.cardWidth(of: $0), self.cardHeight(of: $0)) }
+    }
+
+    /// **Cut**: what was copied comes off the canvas, as one edit.
+    func takeOff(_ copied: KnowledgeMapOutside.Copied) {
+        updateLayout(sealed: true) { row, at in
+            for id in copied.layout.regions.keys { row.removeRegion(id, at: at) }
+            for ref in copied.layout.placements.keys { row.unplace(ref, at: at) }
+        }
+        selection.removeAll { copied.layout.placements[$0] != nil }
+        if let id = selectedRegionID, layout.regions[id] == nil { selectedRegionID = nil }
     }
 
     func saveRegion(id: String, name: String, x: Double, y: Double, w: Double, h: Double, color: String, notebookID: String? = nil) {
