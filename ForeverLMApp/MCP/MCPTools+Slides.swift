@@ -449,14 +449,14 @@ extension MCPDataStore {
         return read.files
     }
 
-    private func slideDraft(_ fields: [String: Any], shared: [SiteFile], files given: [SiteFile]? = nil) async throws -> SlideDraft {
+    private func slideDraft(_ fields: [String: Any], shared: [SiteFile], files read: [SiteFile]? = nil) async throws -> SlideDraft {
         var existing: Slide?
         if let handle = Self.trimmedOrNil(fields["slide"] as? String) { existing = try await librarySlide(handle) }
         let given = Self.trimmedOrNil((fields["title"] as? String)?.replacingOccurrences(of: "\\s+", with: " ", options: .regularExpression))
         guard let title = given ?? existing?.title else { throw MCPError.invalidInput("title is required for a new slide.") }
 
         let html = (fields["html"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        var files = try given ?? Self.inlineSiteFiles(html: html, files: fields["files"] as? [Any], requireEntry: false)
+        var files = try read ?? Self.inlineSiteFiles(html: html, files: fields["files"] as? [Any], requireEntry: false)
         let own = Set(files.map { $0.path.lowercased() })
         files += shared.filter { !own.contains($0.path.lowercased()) }
         if let existing {
