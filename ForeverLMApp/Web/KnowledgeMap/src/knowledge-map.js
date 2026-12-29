@@ -4026,10 +4026,20 @@
     // A region with a slide in it, or mostly pictures, never folds (nor does one
     // around it): small, its cards still say what they are. `r` left out is
     // any other region.
-    function foldK(r) { return state.lens || (r && keepsPictures(r)) ? 0 : clamp((130 - CARD_W * state.scale) / 30, 0, 1) }
+    function foldK(r) {
+      const k = state.lens ? 0 : clamp((130 - CARD_W * state.scale) / 30, 0, 1)
+      return k && r && keepsPictures(r) ? 0 : k
+    }
+    // Asked for every card of every region in each frame from afar, so the
+    // answer is kept with the cards it was read from (`refsInRegion`).
     function keepsPictures(r) {
-      const cards = refsInRegion(r).map(ref => state.byRef.get(ref)).filter(Boolean)
-      return cards.some(n => n.slide) || cards.filter(n => PICTURED.has(n.kind)).length * 2 > cards.length
+      const refs = refsInRegion(r), held = regionsSteady() ? state.regionRefs.pictures : null
+      const key = refsKey(r)
+      if (held && held.has(key)) return held.get(key)
+      const cards = refs.map(ref => state.byRef.get(ref)).filter(Boolean)
+      const out = cards.some(n => n.slide) || cards.filter(n => PICTURED.has(n.kind)).length * 2 > cards.length
+      if (held) held.set(key, out)
+      return out
     }
     // A card in a region (or drawn unplaced in a notebook's frame) folds away
     // with it; a card on the open plane never does.
@@ -4048,18 +4058,18 @@
     // Which cards a region holds is read many times a frame (its label, its
     // header, its face, its memory); kept until the layout changes
     // (`invalidate`), and worked out afresh while anything moves.
+    function regionsSteady() { return !state.preview && !state.peerMoves.size && !state.drag && state.moves.size === 0 }
+    function refsH(r) { const stored = state.regions[r.id]; return stored ? Math.max(r.h, stored.h) : r.h }
+    function refsKey(r) { return r.id + '|' + r.x + '|' + r.y + '|' + r.w + '|' + refsH(r) + '|' + (state.lens ? 1 : 0) }
     function refsInRegion(r) {
-      const stored = state.regions[r.id]
-      const h = stored ? Math.max(r.h, stored.h) : r.h
-      const steady = !state.preview && !state.peerMoves.size && !state.drag && state.moves.size === 0
-      const key = r.id + '|' + r.x + '|' + r.y + '|' + r.w + '|' + h + '|' + (state.lens ? 1 : 0)
+      const steady = regionsSteady(), key = refsKey(r)
       if (steady && state.regionRefs) {
         const held = state.regionRefs.get(key)
         if (held) return held.slice()
       }
-      const out = regionRefsNow(r, h)
+      const out = regionRefsNow(r, refsH(r))
       if (steady) {
-        if (!state.regionRefs) state.regionRefs = new Map()
+        if (!state.regionRefs) { state.regionRefs = new Map(); state.regionRefs.pictures = new Map() }
         state.regionRefs.set(key, out.slice())
       }
       return out
@@ -4761,7 +4771,12 @@
       const [w, h] = sizeOf(node), [x, y] = toScreen(p[0], p[1]), s = state.scale
       return { x, y, w: w * s, h: h * s, bottom: y + h * s, line: x + NEST_X / 2 * s }
     }
-    function boxCount(r) { return boxContents(drawnBoxes().owners.get(r.id), drawnBoxes()).refs.length }
+    // Read in every frame for every folded stack, so it is kept with the boxes.
+    function boxCount(r) {
+      const boxes = drawnBoxes(), counts = boxes.counts || (boxes.counts = new Map())
+      if (!counts.has(r.id)) counts.set(r.id, boxContents(boxes.owners.get(r.id), boxes).refs.length)
+      return counts.get(r.id)
+    }
     function drawBox(r) {
       const at = boxHang(r)
       if (!at) return
@@ -5180,9 +5195,9 @@
       const regions = [], refs = []
       const id = boxes.under.get(ref)
       if (!id) return { regions, refs }
-      const ids = [id, ...descendantRegions(id).map(r => r.id)]
+      const ids = new Set([id, ...descendantRegions(id).map(r => r.id)])
       for (const at of ids) regions.push(at)
-      for (const [card, at] of boxes.home) if (ids.includes(at)) refs.push(card)
+      for (const [card, at] of boxes.home) if (ids.has(at)) refs.push(card)
       return { regions, refs }
     }
 

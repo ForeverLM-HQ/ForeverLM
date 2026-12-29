@@ -553,19 +553,7 @@ extension KnowledgeMapLayout {
         box.at = at
         let old = regions[id]
         let stacks = Stacks(self, moving: moving, into: id, of: slide, cardSize: cardSize)
-        // The regions around the slide, the innermost first: they grow with it.
-        var around: [String] = []
-        if let home = KnowledgeMapSlides.home(of: slide, in: self, cardSize: cardSize), home != id {
-            around = [home] + regionPath(of: home).reversed().filter { $0 != id }
-        }
-        // What each of them holds now stays in it, also where making room moves it down.
-        let holds = around.map { outer -> (cards: [String], regions: Set<String>) in
-            guard let region = regions[outer] else { return ([], []) }
-            return (placements.filter { ref, spot in
-                let size = cardSize(ref)
-                return !moving.contains(ref) && region.holds(x: spot.x + size.w / 2, y: spot.y + size.h / 2)
-            }.map(\.key), Set(regionIDsInside(outer) + [id]))
-        }
+        let around = surroundings(of: slide, box: id, moving: moving, cardSize: cardSize)
 
         // As wide as the slides beside them, else a share of the slide above.
         let width = held.map { cardSize($0).w }.max() ?? (owner.w > 360 ? max(160, (owner.w * 295 / 720).rounded()) : owner.w)
@@ -617,22 +605,194 @@ extension KnowledgeMapLayout {
         setRegion(id, box)
         // The next row of slides starts closer under the slide than its box does.
         makeRoom(for: id, was: old, in: stacks, cardSize: cardSize, at: at)
-        for (outer, held) in zip(around, holds) {
+        growRegions(around, over: id, in: stacks, cardSize: cardSize, at: at)
+        return id
+    }
+
+    /// A region around a slide, with what it holds.
+    private struct Surrounding {
+        let id: String
+        let cards: [String]
+        let regions: Set<String>
+    }
+
+    /// The regions around `slide`, the innermost first: they grow with the box
+    /// `box` under it. What each of them holds now stays in it, also where
+    /// making room moves it down.
+    private func surroundings(
+        of slide: String,
+        box id: String,
+        moving: Set<String>,
+        cardSize: (String) -> (w: Double, h: Double)
+    ) -> [Surrounding] {
+        guard let home = KnowledgeMapSlides.home(of: slide, in: self, cardSize: cardSize), home != id else { return [] }
+        return ([home] + regionPath(of: home).reversed().filter { $0 != id }).map { outer in
+            guard let region = regions[outer] else { return Surrounding(id: outer, cards: [], regions: []) }
+            let cards = placements.filter { ref, spot in
+                let size = cardSize(ref)
+                return !moving.contains(ref) && region.holds(x: spot.x + size.w / 2, y: spot.y + size.h / 2)
+            }.map(\.key)
+            return Surrounding(id: outer, cards: cards, regions: Set(regionIDsInside(outer) + [id]))
+        }
+    }
+
+    /// Grows the regions around a slide over the box `id` under it, and makes
+    /// room for each.
+    private mutating func growRegions(
+        _ around: [Surrounding],
+        over id: String,
+        in stacks: Stacks,
+        cardSize: (String) -> (w: Double, h: Double),
+        at: Double
+    ) {
+        for held in around {
+            let outer = held.id
             guard let was = regions[outer], let inner = regions[id] else { continue }
             var grown = was
-            grown.x = min(was.x, inner.x - inset)
+            grown.x = min(was.x, inner.x - 50)
             let side = held.cards.compactMap { ref in placements[ref].map { $0.x + cardSize(ref).w } }.max() ?? was.x
             let sides = held.regions.compactMap { regions[$0].map { $0.x + $0.w } }.max() ?? was.x
-            grown.w = max(was.x + was.w, max(side, sides) + inset) - grown.x
+            grown.w = max(was.x + was.w, max(side, sides) + 50) - grown.x
             let foot = held.cards.compactMap { ref in placements[ref].map { $0.y + cardSize(ref).h } }.max() ?? was.y
             let boxes = held.regions.compactMap { regions[$0].map { $0.y + $0.h } }.max() ?? was.y
-            grown.h = max(was.y + was.h, max(foot, boxes) + inset) - was.y
+            grown.h = max(was.y + was.h, max(foot, boxes) + 50) - was.y
             guard grown != was else { continue }
             grown.at = at
             setRegion(outer, grown)
             makeRoom(for: outer, was: was, in: stacks, cardSize: cardSize, at: at)
         }
-        return id
+    }
+
+    /// A slide with the box under it, laid out from its own top left.
+    private struct SlideBlock {
+        struct Box {
+            let id: String
+            let w: Double, h: Double
+            let below: [(x: Double, y: Double, block: SlideBlock)]
+        }
+
+        let ref: String
+        let card: (w: Double, h: Double)
+        let box: Box?
+
+        var w: Double { max(card.w, box?.w ?? 0) }
+        var h: Double { card.h + (box.map { 60 + $0.h } ?? 0) }
+    }
+
+    /// Lays out everything under the slide of the box `id` afresh, at every
+    /// depth: rows in the order they are read now, each box about as wide as a
+    /// screen for what it holds, and a slide with slides under it larger than
+    /// one without. `putSlides` fills a box as wide as its slide from the top,
+    /// so a book of hundreds of slides became a column a hundred screens tall.
+    /// `collapsed` folds or opens every box in it. False, and nothing changes,
+    /// when a box in it is locked or holds anything but slides.
+    mutating func tidySlides(
+        inBox id: String,
+        collapsed: Bool?,
+        isSlide: (String) -> Bool,
+        cardSize: (String) -> (w: Double, h: Double),
+        at: Double
+    ) -> Bool {
+        guard let old = regions[id], let slide = old.slide, let top = placements[slide] else { return false }
+        var held: [String: [String]] = [:]
+        for ref in placements.keys {
+            if let home = KnowledgeMapSlides.home(of: ref, in: self, cardSize: cardSize) { held[home, default: []].append(ref) }
+        }
+        var boxes: [String: String] = [:]
+        for (box, region) in regions.sorted(by: { $0.key < $1.key }) {
+            if let owner = region.slide, boxes[owner] == nil { boxes[owner] = box }
+        }
+        guard boxes[slide] == id else { return false }
+
+        // The slides under each slide, as they are read now.
+        var below: [String: [String]] = [:]
+        var mine: Set<String> = [], waiting = [slide]
+        while let ref = waiting.popLast() {
+            guard let box = boxes[ref] else { continue }
+            // A slide drawn over its own box, or two over each other's, is no stack.
+            guard mine.insert(box).inserted, regions[box]?.isLocked != true else { return false }
+            let refs = (held[box] ?? []).sorted {
+                let a = placements[$0], b = placements[$1]
+                return (a?.y ?? 0, a?.x ?? 0, $0) < (b?.y ?? 0, b?.x ?? 0, $1)
+            }
+            guard !refs.contains(slide), refs.allSatisfy(isSlide) else { return false }
+            below[ref] = refs
+            waiting += refs
+        }
+        guard !regionIDsInside(id).contains(where: { !mine.contains($0) }) else { return false }
+
+        let stacks = Stacks(self, moving: [], into: id, of: slide, cardSize: cardSize)
+        let around = surroundings(of: slide, box: id, moving: Set(below.values.joined()), cardSize: cardSize)
+        let owner = cardSize(slide)
+        let least = owner.w > 360 ? max(160, (owner.w * 295 / 720).rounded()) : owner.w
+
+        /// How many levels of slides are under it.
+        func levels(_ ref: String) -> Int { (below[ref] ?? []).map { levels($0) + 1 }.max() ?? 0 }
+
+        func block(_ ref: String, card: (w: Double, h: Double)) -> SlideBlock {
+            guard let box = boxes[ref], let refs = below[ref], !refs.isEmpty else { return SlideBlock(ref: ref, card: card, box: nil) }
+            let step = min(max(levels(ref) - 1, 0), 2)
+            let width = step == 0 ? least : min(max(least, 600), (least * (step == 1 ? 1.5 : 2.25)).rounded())
+            let blocks = refs.map { inner -> SlideBlock in
+                let size = cardSize(inner)
+                return block(inner, card: (width, size.w > 0 ? width * size.h / size.w : width * 9 / 16))
+            }
+            let inset = 50.0, gap = 30.0, under = 60.0
+            let narrow = max(blocks.map(\.w).max() ?? 0, card.w - inset * 2)
+            let wide = max(narrow, blocks.reduce(-gap) { $0 + $1.w + gap })
+            var best: (cost: Double, w: Double, h: Double, spots: [(x: Double, y: Double)])?
+            for share in 0...40 {
+                let limit = narrow + (wide - narrow) * Double(share) / 40
+                var spots: [(x: Double, y: Double)] = []
+                var x = 0.0, y = 0.0, row = 0.0, reach = 0.0
+                for inner in blocks {
+                    if x > 0, x + inner.w > limit + 0.5 {
+                        x = 0
+                        y += row + gap
+                        row = 0
+                    }
+                    spots.append((x + inset, y + under))
+                    reach = max(reach, x + inner.w)
+                    row = max(row, inner.h)
+                    x += inner.w + gap
+                }
+                let w = max(card.w, reach + inset * 2), h = under + y + row + inset
+                let cost = max(w, (card.h + under + h) * 1.6)
+                if cost < (best?.cost ?? .infinity) - 0.5 { best = (cost, w, h, spots) }
+            }
+            guard let best else { return SlideBlock(ref: ref, card: card, box: nil) }
+            let placed = zip(best.spots, blocks).map { (x: $0.x, y: $0.y, block: $1) }
+            return SlideBlock(ref: ref, card: card, box: .init(id: box, w: best.w, h: best.h, below: placed))
+        }
+
+        /// Sets the box of `block` down under its slide, whose top left is `x`, `y`.
+        func setDown(_ block: SlideBlock, x: Double, y: Double, in layout: inout KnowledgeMapLayout) {
+            guard let box = block.box, var region = layout.regions[box.id] else { return }
+            region.x = x
+            region.y = y + block.card.h + 60
+            region.w = box.w
+            region.h = box.h
+            if let collapsed { region.collapsed = collapsed ? true : nil }
+            region.at = at
+            layout.setRegion(box.id, region)
+            for inner in box.below {
+                guard var spot = layout.placements[inner.block.ref] else { continue }
+                spot.x = region.x + inner.x
+                spot.y = region.y + inner.y
+                spot.w = inner.block.card.w
+                spot.h = inner.block.card.h
+                spot.at = at
+                layout.setPlacement(inner.block.ref, spot)
+                setDown(inner.block, x: spot.x, y: spot.y, in: &layout)
+            }
+        }
+
+        let whole = block(slide, card: owner)
+        guard whole.box != nil else { return false }
+        setDown(whole, x: top.x, y: top.y, in: &self)
+        makeRoom(for: id, was: old, in: stacks, cardSize: cardSize, at: at)
+        growRegions(around, over: id, in: stacks, cardSize: cardSize, at: at)
+        return true
     }
 
     /// Makes room for the region `id`, which was `was` (nothing for a new one).
