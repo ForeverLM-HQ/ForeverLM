@@ -240,6 +240,7 @@ extension MCPToolRegistry {
                         "fit_to_content": ["type": "boolean", "description": "update: fit the region to its cards and the regions inside it."] as [String: Any],
                         "grow_to_hold": ["type": "array", "items": ["type": "string"], "description": "update: grow the region to hold these cards (item_ids on the Canvas) whole, with 24 to spare."] as [String: Any],
                         "under": ["type": "string", "description": "create: a slide on the Canvas, by item_id, to put the slides in item_ids under. Pass it without name, color or notebook_id."] as [String: Any],
+                        "tidy_slides": ["type": "boolean", "description": "update: with region the slides under a slide, lay them all out afresh at every depth, in the order they are read now, so a large stack is about as wide as it is tall; collapsed with it folds or opens every level."] as [String: Any],
                         "take_cards_off": ["type": "boolean", "description": "delete: take the cards inside it off the Canvas and delete the regions inside it as well. Defaults to false."] as [String: Any],
                     ] as [String: Any],
                     "required": ["action"],
