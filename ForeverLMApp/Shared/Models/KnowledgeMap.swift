@@ -1460,7 +1460,7 @@ enum KnowledgeMapDisplays {
 
     /// The renderer's camera: a point at world (x, y) draws at
     /// (x·scale + ox, y·scale + oy) in its view, in points from the top left.
-    struct Camera: Equatable, Sendable {
+    struct Camera: Equatable, Codable, Sendable {
         var scale: Double
         var ox: Double
         var oy: Double
@@ -1492,6 +1492,27 @@ enum KnowledgeMapDisplays {
         var shift: CGVector = .zero
 
         var ids: Set<String> { [first.id, second.id] }
+    }
+
+    /// A Canvas across two displays as the app was quit, for the next launch
+    /// to bring back (`Prefs.KnowledgeMap.extendedCanvas`).
+    struct Session: Equatable, Codable, Sendable {
+        var canvasID: String
+        /// The two displays' ids.
+        var displays: [String]
+        /// The Studio window's camera, once it has reported one.
+        var camera: Camera?
+        /// Where the Studio window goes back to when the extension ends.
+        var windowFrame: CGRect?
+
+        /// How the two displays join now. Nil unless both are connected: a
+        /// Canvas comes back where it was or not at all, never on another
+        /// display in place of one that is gone.
+        func pair(among screens: [Screen], window: CGRect) -> Pair? {
+            let found = displays.compactMap { id in screens.first { $0.id == id } }
+            guard displays.count == 2, found.count == 2, found[0].id != found[1].id else { return nil }
+            return join(found[0], found[1], window: window)
+        }
     }
 
     /// The two displays the Canvas runs across until the learner picks
