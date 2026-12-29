@@ -523,6 +523,9 @@ open, you see it as a pointer with its name, at the cards it last changed.
 You carry on as before: your view, selection, tool and window stay as you left
 them, and **⌘Z** takes back only what you did. The assistant undoes its own
 edits when you ask it to. Ask it to show you something and your view goes there.
+Zoomed out, the pointer is small and says its name while your mouse is at it.
+To hide the pointers on every canvas, turn off **View ▸ Assistants' Pointers**,
+also in the canvas's menu under **Show**.
 
 #### Adding what is not on the canvas yet
 

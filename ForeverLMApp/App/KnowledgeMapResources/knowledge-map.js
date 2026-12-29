@@ -1968,9 +1968,10 @@
       if (going) redraw()
     }
     // Someone else's pointer, with their name under it.
-    function drawPointer(x, y, color, said) {
+    function drawPointer(x, y, color, said, size = 1) {
       ctx.save()
       ctx.translate(x, y)
+      ctx.scale(size, size)
       ctx.lineJoin = 'round'
       ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, 15); ctx.lineTo(4.2, 11.2); ctx.lineTo(10.6, 11.2); ctx.closePath()
       ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.5; ctx.stroke()
@@ -1990,7 +1991,11 @@
     // with its name, at the last card it touched, and for a moment a line
     // around the cards it changed (`setAgents`). It glides from card to card,
     // and nothing it does moves this page's view, selection or pointer.
+    //
+    // Among cards drawn small it is small too, and says its name only while
+    // the mouse is at it: over a whole deck the names covered the slides.
     const AGENT_GLIDE_MS = 420, AGENT_MARK_MS = 2600, AGENT_FADE_MS = 400
+    const AGENT_SMALL_W = 120, AGENT_NEAR = 18
     function setAgents(list) {
       const now = performance.now()
       const had = new Map(state.agents.map(a => [a.id, a]))
@@ -2030,24 +2035,31 @@
       if (over) { const [x, y] = pos(over), [w, h] = sizeOf(over); return { x, y, w, h } }
       return { x: p.x, y: p.y, w: p.w || CARD_W, h: p.h || CARD_H }
     }
+    // The agent whose pointer the mouse is at.
+    function agentAt(p) {
+      return p && state.agents.findLast(a => a.seen && Math.hypot(a.seen[0] + 4 - p[0], a.seen[1] + 6 - p[1]) < AGENT_NEAR) || null
+    }
     function drawAgents(now) {
+      for (const a of state.agents) a.seen = null
       if (!state.agents.length || state.lens || state.review) return
       const still = matchMedia('(prefers-reduced-motion: reduce)').matches
       let going = false
       for (const a of state.agents) {
         const age = now - a.at
         if (age >= AGENT_MARK_MS) continue
+        const gap = b => b.w * state.scale < AGENT_SMALL_W ? 1 : 3
         going = true
         ctx.save()
         ctx.globalAlpha = Math.min(1, (AGENT_MARK_MS - age) / AGENT_FADE_MS)
-        ctx.strokeStyle = a.color; ctx.lineWidth = 2
+        ctx.strokeStyle = a.color
         const drawn = new Set()
         for (const ref of a.refs) {
           const b = agentBox(ref), key = b && b.x + ' ' + b.y
           if (!b || drawn.has(key)) continue
           drawn.add(key)
-          const [x, y] = toScreen(b.x, b.y)
-          roundRect(x - 3, y - 3, b.w * state.scale + 6, b.h * state.scale + 6, Math.max(5, 9 * state.scale)); ctx.stroke()
+          const [x, y] = toScreen(b.x, b.y), by = gap(b)
+          ctx.lineWidth = by === 1 ? 1 : 2
+          roundRect(x - by, y - by, b.w * state.scale + by * 2, b.h * state.scale + by * 2, Math.max(by + 2, 9 * state.scale)); ctx.stroke()
         }
         ctx.restore()
       }
@@ -2062,7 +2074,9 @@
         if (a.from && now - a.t0 < AGENT_GLIDE_MS) going = true
         const [x, y] = toScreen(...agentPoint(a, now))
         if (x < -20 || y < -20 || x > viewW() + 4 || y > viewH() + 4) continue
-        drawPointer(x, y, a.color, a.name)
+        a.seen = [x, y]
+        a.named = b.w * state.scale >= AGENT_SMALL_W || a === agentAt(state.pointer)
+        drawPointer(x, y, a.color, a.named ? a.name : '', b.w * state.scale < AGENT_SMALL_W ? 0.7 : 1)
       }
       if (going) redraw()
     }
@@ -8080,7 +8094,9 @@
 
     canvas.addEventListener('pointermove', (e) => {
       const [px, py] = localPoint(e)
+      const near = agentAt(state.pointer)
       state.pointer = [px, py]
+      if (near !== agentAt(state.pointer)) redraw()
       if (state.lasso) { state.lasso.push([px, py]); redraw(); return }
       const d = state.drag
       if (state.spaceTap && !state.spaceTap.moved) {
@@ -8490,6 +8506,7 @@
     })
 
     canvas.addEventListener('pointerleave', () => {
+      if (agentAt(state.pointer)) redraw()
       state.pointer = null
       if (state.hover) { state.hover = null; redraw() }
       if (state.ghostHover) { state.ghostHover = null; state.ghostPart = null; redraw() }
@@ -9383,7 +9400,7 @@
         const ghosts = {}
         for (const g of state.ghosts.values()) ghosts[g.id] = g.kind === 'card' ? { kind: g.kind, x: g.x, y: g.y } : { kind: g.kind }
         return {
-          agents: state.agents.map(a => ({ name: a.name, x: a.to && a.to[0], y: a.to && a.to[1] })),
+          agents: state.agents.map(a => ({ name: a.name, named: !!a.named, x: a.to && a.to[0], y: a.to && a.to[1] })),
           cards, regions: shownRegions().map(r => ({ id: r.id, x: r.x, y: r.y, w: r.w, h: r.h, cards: refsInRegion(r).length, parent: regionTree().parent.get(r.id) || null, tile: tileK(r), lines: faceLines(r) })),
           path: viewRegionPath().map(r => r.id),
           labels: state.labelHits.slice(), fold: foldK(), camera: { scale: state.scale, ox: state.ox, oy: state.oy },

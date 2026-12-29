@@ -743,6 +743,12 @@
       "synced": false
     },
     {
+      "name": "knowledgeMap.agents.hidden.v1",
+      "reason": "whether this Mac's canvas hides the assistants at work on it; a view choice",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "knowledgeMap.displayPairs.v1",
       "reason": "the displays connected to this Mac",
       "scope": "device",
