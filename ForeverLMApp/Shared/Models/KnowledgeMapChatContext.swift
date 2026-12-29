@@ -205,6 +205,13 @@ enum KnowledgeMapChatChips {
         )
     }
 
+    /// Whether Clear All follows the chips: a canvas with cards, or with
+    /// something counted "in context" beside it (`pillCount`).
+    static func offersClearAll(_ context: KnowledgeMapChatContext?, pillCount: Int) -> Bool {
+        guard let context else { return false }
+        return !context.cards.isEmpty || pillCount > 0
+    }
+
     /// A card's chip title: its title, at most `titleCharacters` long, cut
     /// with "…" (so the whole stays that long).
     static func title(of card: KnowledgeMapChatCard) -> String {

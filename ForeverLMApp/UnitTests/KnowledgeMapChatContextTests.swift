@@ -130,6 +130,16 @@ struct KnowledgeMapChatChipsTests {
         #expect(full.shown.count == 5 && full.overflow.count == 19)
     }
 
+    @Test("Clear All shows when the tray holds a canvas and something more")
+    func clearAll() {
+        let alone = KnowledgeMapChatContext(canvasID: "c", name: "n", cards: [])
+        #expect(!KnowledgeMapChatChips.offersClearAll(nil, pillCount: 3), "the pill has its own ×")
+        #expect(!KnowledgeMapChatChips.offersClearAll(alone, pillCount: 0), "the canvas chip has its own ×")
+        #expect(KnowledgeMapChatChips.offersClearAll(alone, pillCount: 1))
+        let held = KnowledgeMapChatContext(canvasID: "c", name: "n", cards: cards(12))
+        #expect(KnowledgeMapChatChips.offersClearAll(held, pillCount: 0))
+    }
+
     @Test("A chip's title is cut at 24 characters, ellipsis included")
     func title() {
         #expect(KnowledgeMapChatChips.title(of: card("idea:a", title: "Short")) == "Short")
