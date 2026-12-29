@@ -1175,6 +1175,7 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
             }
             Section {
                 orderMenu
+                KnowledgeMapPutSlideMenu(artifact: card)
                 Menu("This Card") { cardMenu() }
             }
         } label: {
