@@ -214,33 +214,6 @@ struct KnowledgeMapSlidesTests {
         }
     }
 
-    @Test("A slide put under another brings the slides under it, and the slides beside it stand clear of them")
-    func putStackUnder() throws {
-        var layout = Self.place([("a", 0, 0, 720), ("b", 3000, 0, 720), ("z", 0, 600, 720)])
-        func put(_ refs: [String], under slide: String, at: Double) {
-            for ref in refs where layout.placements[ref] == nil { layout.setPlacement(ref, .init(x: 9000, y: 0, at: 1, w: 720)) }
-            _ = layout.putSlides(refs, under: slide, cardSize: Self.size(in: layout), newID: { "under-" + slide }, at: at)
-        }
-        put(["b1", "b2", "b3"], under: "b", at: 2)
-        put(["c1"], under: "b1", at: 3)
-        put(["b", "d"], under: "a", at: 4)
-        let size = Self.size(in: layout)
-        for (slide, below) in [("a", ["b", "d"]), ("b", ["b1", "b2", "b3"]), ("b1", ["c1"])] {
-            let box = try #require(layout.regions["under-" + slide]), over = try #require(layout.placements[slide])
-            #expect(abs(box.y - over.y - size(slide).h - 60) < 0.01 && abs(box.x - over.x) < 0.01, "the box under \(slide)")
-            for ref in below { #expect(KnowledgeMapSlides.home(of: ref, in: layout, cardSize: size) == "under-" + slide, "\(ref)") }
-        }
-        let refs = layout.placements.keys.sorted()
-        for (index, a) in refs.enumerated() {
-            for b in refs[(index + 1)...] {
-                let p = try #require(layout.placements[a]), q = try #require(layout.placements[b])
-                #expect(p.x + size(a).w <= q.x || q.x + size(b).w <= p.x || p.y + size(a).h <= q.y || q.y + size(b).h <= p.y, "\(a) and \(b)")
-            }
-        }
-        let foot = try #require(layout.regions["under-a"]), last = try #require(layout.placements["z"])
-        #expect(last.y >= foot.y + foot.h)
-    }
-
     @Test("The file marks a hidden slide as hidden, and holds the words escaped and the picture")
     func package() throws {
         let parts = KnowledgeMapSlides.package([

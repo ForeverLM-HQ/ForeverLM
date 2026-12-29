@@ -788,12 +788,12 @@ extension KnowledgeMapModel {
             let isSlide = figure.isSlide(aspect: aspect)
             return KnowledgeMapNode(
                 ref: ref,
-                kind: figure.own == true ? "slide" : "figure",
-                type: figure.own == true ? "slide" : "figure",
+                kind: "figure",
+                type: "figure",
                 title: figure.question,
                 sub: figure.isDue ? figure.siteTitle + " · due to recall" : figure.siteTitle,
                 detail: [],
-                shore: figure.own == true ? "Slides" : figure.siteTitle,
+                shore: figure.siteTitle,
                 h: KnowledgeMap.figureHeight(aspect: aspect, isSlide: isSlide),
                 live: figure.liveAddress,
                 slide: isSlide ? true : nil

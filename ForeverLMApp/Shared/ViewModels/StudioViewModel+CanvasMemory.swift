@@ -107,8 +107,6 @@ extension StudioViewModel {
         case .figure:
             // A site's figure stands on the sources its site was made from.
             ids = item.figureParts.flatMap { parts in artifacts.first { $0.id == parts.artifactID }?.sourceIDs } ?? []
-        case .slide:
-            ids = slide(id: item.id)?.sourceIDs ?? []
         case .canvas, .chat, .picture:
             // A shortcut, a chat and a picture stand on no source of their own.
             ids = []
@@ -382,7 +380,7 @@ extension StudioViewModel {
             case .source:
                 let id = canonicalSourceID(item.id)
                 if !plan.sourceIDs.contains(id) { plan.sourceIDs.append(id) }
-            case .doc, .clip, .page, .canvas, .chat, .picture, .figure, .slide:
+            case .doc, .clip, .page, .canvas, .chat, .picture, .figure:
                 continue
             case .idea:
                 guard let idea = ideas.first(where: { $0.id == item.id }) else { continue }
