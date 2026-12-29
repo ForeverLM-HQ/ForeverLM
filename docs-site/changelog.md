@@ -6,7 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **One slide shows one thing.** Assistants (Claude, ChatGPT and chat in the app) no longer put several slides in one, with tabs, steps or Next and Back: each part becomes a slide of its own under the first. A slider, a build-up or a moving part that brings the one picture to life stays welcome. Every tool that makes or changes a slide now says so, and a save that still looks like several slides in one is pointed out to the assistant.
 - **An assistant works on a canvas beside you, not through your window.** It has its own view, selection and Undo, and you see it as a pointer with its name at the cards it last changed. Your view, selection, tool and the canvas you have open stay as you left them, and **⌘Z** takes back only what you did. Your view moves only when you ask to be shown something.
 - **Less happens under the mouse while an assistant edits a canvas.** A hidden window that photographs slides came and went for every slide, the whole library was read again after each edit, and your own canvas drew the assistant's screenshots. None of that happens now.
 - **The second display's canvas comes back in full screen.** After an update or a restart it opened below the menu bar, also when it had been in full screen.
