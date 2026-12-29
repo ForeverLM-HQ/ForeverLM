@@ -138,6 +138,13 @@ extension StorageService {
         scheduleCloudKitSync(.coalesced)
     }
 
+    func deleteSourceReviewGuide(_ sourceID: String) throws -> Bool {
+        try ensureStoreExists()
+        let deleted = try knowledgeStore().deleteSourceReviewGuide(sourceID)
+        if deleted { scheduleCloudKitSync(.coalesced) }
+        return deleted
+    }
+
     func loadSourceReviewGuide(_ sourceID: String) throws -> SourceReviewGuide? {
         try ensureStoreExists()
         return try knowledgeStore().loadSourceReviewGuide(sourceID)

@@ -174,6 +174,35 @@ extension StorageService {
         return try notebookMarkdownFileSnapshot(for: updated)
     }
 
+    /// Moves one workspace file, of any format, to the Trash. Only a file the
+    /// Notebook lists is taken, so a path can never reach outside its folder.
+    func deleteNotebookFile(notebookID: String, relativePath: String) throws -> NotebookFileRecord {
+        let store = try notebookFilesKnowledgeStore()
+        guard let notebook = try store.loadLearningGoal(notebookID), notebook.isNotebook else {
+            throw KnowledgeStoreError.invalidData("Notebook not found: \(notebookID)")
+        }
+        guard !notebook.isArchived else {
+            throw KnowledgeStoreError.invalidData("Archived Notebooks are read-only.")
+        }
+        let records = try reconcileNotebookFiles(notebookID: notebookID)
+        guard let record = records.first(where: { $0.notebookRelativePath == relativePath }) else {
+            throw KnowledgeStoreError.invalidData("This Notebook has no file at “\(relativePath)”.")
+        }
+        var url = notebookFileURL(for: record)
+        if !notebookFileManager.fileExists(atPath: url.path) {
+            // Still in iCloud, not on this device: its placeholder stands for it.
+            url = url.deletingLastPathComponent().appendingPathComponent(".\(url.lastPathComponent).icloud")
+        }
+        #if os(macOS)
+        try notebookFileManager.trashItem(at: url, resultingItemURL: nil)
+        #else
+        try notebookFileManager.removeItem(at: url)
+        #endif
+        notebookMaterialContextCache[notebookID] = nil
+        _ = try reconcileNotebookFiles(notebookID: notebookID)
+        return record
+    }
+
     /// Create a learner-named Markdown artifact without replacing an existing
     /// file. Finder-style numeric suffixes keep this action non-destructive.
     func createNotebookMarkdownFile(

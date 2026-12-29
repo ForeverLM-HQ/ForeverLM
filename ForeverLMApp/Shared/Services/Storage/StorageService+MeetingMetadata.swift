@@ -75,6 +75,30 @@ extension StorageService {
         return item
     }
 
+    func addMeetingActionItem(groupID: String, sourceID: String, text: String, owner: String?, dueHint: String?) throws -> MeetingActionItem {
+        try ensureStoreExists()
+        let item = try knowledgeStore().addMeetingActionItem(groupID: groupID, sourceID: sourceID, text: text, owner: owner, dueHint: dueHint)
+        meetingActionItemsDidChange()
+        return item
+    }
+
+    func updateMeetingActionItem(_ item: MeetingActionItem) throws {
+        try ensureStoreExists()
+        try knowledgeStore().updateMeetingActionItem(item)
+        meetingActionItemsDidChange()
+    }
+
+    func deleteMeetingActionItem(_ id: String) throws {
+        try ensureStoreExists()
+        try knowledgeStore().deleteMeetingActionItem(id)
+        meetingActionItemsDidChange()
+    }
+
+    private func meetingActionItemsDidChange() {
+        scheduleCloudKitSync(.immediate)
+        NotificationCenter.default.post(name: .dayPlansDidChange, object: nil)
+    }
+
     /// The active meeting group a plugin's stable ID or title names, after
     /// any merge alias — the same lookup the MCP tools use to file a session.
     func resolvedMeetingGroupID(matching input: String) throws -> String? {

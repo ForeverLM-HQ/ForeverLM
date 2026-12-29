@@ -136,6 +136,37 @@ extension KnowledgeStore {
         return item
     }
 
+    /// One item written by hand, after the session's others.
+    func addMeetingActionItem(
+        groupID: String, sourceID: String, text: String, owner: String?, dueHint: String?, at now: Date = Date()
+    ) throws -> MeetingActionItem {
+        let last = try loadMeetingActionItems(sourceID: sourceID).map(\.position).max() ?? 0
+        let item = MeetingActionItem(
+            groupID: groupID, sourceID: sourceID, position: last + 1, text: text,
+            owner: owner, dueHint: dueHint, createdAt: now, updatedAt: now
+        )
+        try upsertActionItem(item)
+        return item
+    }
+
+    /// An item's words, owner and due hint as given. Its tick has a write of
+    /// its own (`setMeetingActionItemDone`).
+    func updateMeetingActionItem(_ item: MeetingActionItem, at now: Date = Date()) throws {
+        try execBind("UPDATE meeting_action_items SET text = ?, owner = ?, due_hint = ?, updated_at = ? WHERE id = ?") { stmt in
+            bind(stmt, 1, item.text)
+            bind(stmt, 2, item.owner)
+            bind(stmt, 3, item.dueHint)
+            sqlite3_bind_double(stmt, 4, now.timeIntervalSinceReferenceDate)
+            bind(stmt, 5, item.id)
+        }
+    }
+
+    func deleteMeetingActionItem(_ id: String) throws {
+        try execBind("DELETE FROM meeting_action_items WHERE id = ?") { stmt in
+            bind(stmt, 1, id)
+        }
+    }
+
     func deleteMeetingActionItems(groupID: String) throws {
         try execBind("DELETE FROM meeting_action_items WHERE group_id = ?") { stmt in
             bind(stmt, 1, groupID)

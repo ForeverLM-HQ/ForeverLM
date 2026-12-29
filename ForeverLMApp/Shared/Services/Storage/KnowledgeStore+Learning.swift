@@ -951,4 +951,23 @@ extension KnowledgeStore {
         }
     }
 
+    /// Takes one open question off a Notebook for good. False when the
+    /// Notebook holds none with that id.
+    @discardableResult
+    func deleteLearningGoalGap(_ id: String, goalID: String) throws -> Bool {
+        guard try loadLearningGoalGaps(goalID: goalID).contains(where: { $0.id == id }) else { return false }
+        try exec("BEGIN IMMEDIATE")
+        do {
+            try execBind("DELETE FROM learning_goal_gaps WHERE id = ? AND goal_id = ?") { stmt in
+                bind(stmt, 1, id)
+                bind(stmt, 2, goalID)
+            }
+            try touchLearningGoal(goalID)
+            try exec("COMMIT")
+        } catch {
+            try? exec("ROLLBACK")
+            throw error
+        }
+        return true
+    }
 }

@@ -802,7 +802,9 @@ extension ChatRobustnessTests {
         #expect(generateProperties?["revises"] != nil, "a change to a drawn picture is its next version")
         // The agent chat gets every MCP tool not excluded; the MCP image tools
         // would put a second generate_image in the request beside the chat's own.
-        #expect(ReviewSessionManager.chatExcludedToolNames.isSuperset(of: MCPDataStore.imageToolNames))
+        // Renaming and deleting one have no twin, so a chat can load them.
+        let imageTools = MCPDataStore.imageToolNames
+        #expect(imageTools.subtracting(ReviewSessionManager.chatExcludedToolNames) == ["rename_image", "delete_image"])
         #expect(names.contains("add_to_synthesis"))
         #expect(names.contains("replace_synthesis"))
         #expect(names.contains("list_sources"))
