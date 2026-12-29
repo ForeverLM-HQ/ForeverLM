@@ -88,19 +88,19 @@ struct MCPCanvasParityContractTests {
             #expect(!MCPToolRegistry.knowledgeMapToolNames.subtracting(MCPToolRegistry.canvasEditToolNames).contains(name))
             #expect(MCPToolRegistry.storeGateExemptToolNames.contains(name))
             #expect(MCPToolRegistry.isToolAllowed(name, scope: .full) && !MCPToolRegistry.isToolAllowed(name, scope: .ingest))
-            #expect(try tool(name).description.contains("Undo"), "\(name) says its edit is one Undo step")
+            #expect(try tool(name).description.contains("undo_canvas takes back"), "\(name) says its edit is one Undo step")
             #expect(try tool(name).description.contains("on the learner's word"))
             // A mutating tool keeps its blank arguments as sent.
             #expect(MCPToolRegistry.normalizedArguments(toolName: name, arguments: ["color": ""])["color"] as? String == "")
             #expect(try tool(name).inputSchema["required"] as? [String] == ["item_ids"])
         }
         let card = try properties("update_canvas_card")
-        #expect(Set(card.keys) == ["item_ids", "color", "folded", "w", "h", "fit_to_content", "page", "annotation", "plain", "answered", "cover", "cover_text"])
+        #expect(Set(card.keys) == ["canvas_id", "item_ids", "color", "folded", "w", "h", "fit_to_content", "page", "annotation", "plain", "answered", "cover", "cover_text"])
         #expect((card["item_ids"] as? [String: Any])?["maxItems"] as? Int == 200)
         #expect(try property("update_canvas_card", "w")["type"] as? String == "number")
         #expect(try property("update_canvas_card", "folded")["type"] as? String == "boolean")
         let arrange = try properties("arrange_on_canvas")
-        #expect(Set(arrange.keys) == ["item_ids", "arrangement", "align"])
+        #expect(Set(arrange.keys) == ["canvas_id", "item_ids", "arrangement", "align"])
         #expect((arrange["arrangement"] as? [String: Any])?["enum"] as? [String] == ["row", "column", "grid"])
         #expect((arrange["align"] as? [String: Any])?["enum"] as? [String] == ["left", "center", "right", "top", "middle", "bottom"])
         #expect((arrange["item_ids"] as? [String: Any])?["minItems"] as? Int == 2)
@@ -116,13 +116,13 @@ struct MCPCanvasParityContractTests {
             // A read-only tool drops a blank argument a model filled in.
             #expect(MCPToolRegistry.normalizedArguments(toolName: name, arguments: ["limit": "", "scale": " "]).isEmpty)
         }
-        #expect(Set(try properties("lint_canvas").keys) == ["limit"])
+        #expect(Set(try properties("lint_canvas").keys) == ["canvas_id", "limit"])
         let lint = try tool("lint_canvas").description
         for kind in ["overlap", "card_outside_region", "arrow_over_card", "empty_region"] { #expect(lint.contains(kind)) }
-        #expect(Set(try properties("screenshot_canvas").keys) == ["scale", "item_ids"])
+        #expect(Set(try properties("screenshot_canvas").keys) == ["canvas_id", "scale", "item_ids"])
         let shot = try tool("screenshot_canvas").description
         #expect(shot.contains("Exports/") && shot.contains("file_path") && shot.contains("width") && shot.contains("4 MB"))
-        #expect(shot.contains("showing on the Mac"), "it says it needs the Canvas on screen")
+        #expect(shot.contains("drawn apart from the learner's window"), "it needs nothing on the learner's screen")
     }
 
     @Test("place_on_canvas takes a look for the cards it sets down, and canvas_region a lock")

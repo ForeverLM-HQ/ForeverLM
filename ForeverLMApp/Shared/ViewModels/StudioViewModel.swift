@@ -1113,12 +1113,16 @@ class StudioViewModel {
     /// lens a chat may show over it (docs/knowledge-map-design.md). Each
     /// window has its own (`StudioWindowState.canvasIfMade`), so a canvas
     /// opened or a view changed in one window leaves the others as they were;
-    /// a command, the voice assistant and MCP act on the key window's. A view
+    /// a command and the voice assistant act on the key window's, and an
+    /// agent on its own (`CanvasAgents`). A view
     /// reads its own window's with `knowledgeMap(in:)`.
     var knowledgeMap: KnowledgeMapModel {
         get { knowledgeMap(in: activeWindowState) }
         set { setKnowledgeMap(newValue, in: activeWindowState) }
     }
+
+    /// The agents at work on canvases, each at a desk of its own.
+    @ObservationIgnored let canvasAgents = CanvasAgents()
 
     /// Every canvas the learner has, as the Space lists them
     /// (`KnowledgeMapCanvases`), reseeded from the rows after each act and
@@ -2291,6 +2295,13 @@ class StudioViewModel {
     var activeWindowState: StudioWindowState {
         if let scopedWindowState { return scopedWindowState }
         if let taskWindowState = Self.taskWindowState { return taskWindowState }
+        // A Canvas tool an agent called acts at the agent's desk.
+        if let agent = CanvasAgentScope.current, canvasAgents.owns(agent.window) { return agent.window }
+        return keyWindowState
+    }
+
+    /// The learner's window: the key one, whatever scope a call runs in.
+    var keyWindowState: StudioWindowState {
         guard usesStudioWindowRegistry else { return fallbackWindowState }
         return StudioWindowRegistry.shared.activeState ?? fallbackWindowState
     }

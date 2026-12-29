@@ -27,7 +27,7 @@ extension StudioViewModel {
     func knowledgeMapModel(showing canvasID: String) -> KnowledgeMapModel? {
         let here = knowledgeMap
         if here.mapID == canvasID { return here }
-        let open = knowledgeMaps(showing: canvasID)
+        let open = windowKnowledgeMaps.filter { $0.mapID == canvasID }
         return open.first { knowledgeMapIsOnScreen($0) } ?? open.first
     }
 

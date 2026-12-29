@@ -125,7 +125,7 @@ final class MCPProtocolHandler: @unchecked Sendable {
             guard isKnownSession(sessionID) else {
                 return invalidSessionResponse(id: id, sessionID: sessionID)
             }
-            return await handleToolsCall(id: id, params: params, access: access)
+            return await handleToolsCall(id: id, params: params, access: access, sessionID: sessionID)
 
         case "ping":
             return jsonRPCResult(id, result: [:] as [String: Any])
@@ -173,7 +173,7 @@ final class MCPProtocolHandler: @unchecked Sendable {
 
     // MARK: - Tools Call
 
-    private func handleToolsCall(id: Any?, params: [String: Any], access: MCPAccessContext) async -> HTTPResponse {
+    private func handleToolsCall(id: Any?, params: [String: Any], access: MCPAccessContext, sessionID: String?) async -> HTTPResponse {
         guard let toolName = params["name"] as? String else {
             return jsonRPCError(id, code: -32602, message: "Missing tool name")
         }
@@ -207,7 +207,7 @@ final class MCPProtocolHandler: @unchecked Sendable {
                 "isError": false,
             ])
         }
-        let outcome = await tools.callToolDetailed(name: toolName, arguments: arguments, access: access)
+        let outcome = await tools.callToolDetailed(name: toolName, arguments: arguments, access: access, callerSessionID: sessionID)
 
         // Tool execution errors are successful JSON-RPC exchanges whose MCP
         // CallToolResult carries isError=true. Flattening them into ordinary text
