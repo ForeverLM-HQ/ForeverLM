@@ -30,7 +30,7 @@ extension MCPToolRegistry {
         return [
             MCPToolDef(
                 name: "update_canvas_card",
-                description: "Change how cards already on the learner's Canvas look, as their right-click menu and handles do: tint them (color), fold them to their title line (folded true; false opens them), give them a width or height of their own (w from 160 to 720 and h from 56 to 2000, in the Canvas's own units; a card is 240 by 120 unless its kind says otherwise), or give them back the size their kind has (fit_to_content true: the width and height they were given are cleared). Beyond the look: show a source as a page of its PDF (page, one-based, drawn as the card with its title and authors under it, as a paper placed for the first time is; 0 shows the usual card again; a page past the PDF's end is its last; sources only), write the learner's words about why a card is on this canvas under it (annotation, at most 600 characters, an empty string takes it off; any card but an Idea, whose own note holds its words, so change an Idea's with update_idea), draw an Idea as plain words with no sticky note (plain true; false brings the note back; Ideas only) and mark a question, an Idea whose title ends with ?, answered or open again (answered; questions only), and give a slide with slides under it a cover (cover: an image_id, or cover_text: a few words; an empty string in either takes it off): that picture, or those words drawn large, lies over the slide at every zoom, so the stack says what is in it, until the learner clicks it off. One call changes every card named; a region that holds a card made wider or taller than it is grows to hold it. Cards not on the Canvas are listed and left alone (place_on_canvas sets them down first). get_knowledge_map gives each card's rect and what it has been given. \(onTheirWord) Returns the cards as they now are.",
+                description: "Change how cards already on the learner's Canvas look, as their right-click menu and handles do: tint them (color), fold them to their title line (folded true; false opens them), give them a width or height of their own (w from 160 to 720 and h from 56 to 2000, in the Canvas's own units; a card is 240 by 120 unless its kind says otherwise), or give them back the size their kind has (fit_to_content true: the width and height they were given are cleared). Beyond the look: show a source as a page of its PDF (page, one-based, drawn as the card with its title and authors under it, as a paper placed for the first time is; 0 shows the usual card again; a page past the PDF's end is its last; sources only), write the learner's words about why a card is on this canvas under it (annotation, at most 600 characters, an empty string takes it off; any card but an Idea, whose own note holds its words, so change an Idea's with update_idea), draw an Idea as plain words with no sticky note (plain true; false brings the note back; Ideas only) and mark a question, an Idea whose title ends with ?, answered or open again (answered; questions only), and give any slide a cover, on its own, with slides under it or under another (cover: an image_id, or cover_text: a few words; an empty string in either takes it off): that picture, or those words drawn large, lies over the slide at every zoom, so it says at a glance what it, or its stack, is about, until the learner clicks it off. One call changes every card named; a region that holds a card made wider or taller than it is grows to hold it. Cards not on the Canvas are listed and left alone (place_on_canvas sets them down first). get_knowledge_map gives each card's rect and what it has been given. \(onTheirWord) Returns the cards as they now are.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -73,11 +73,11 @@ extension MCPToolRegistry {
                         ],
                         "cover": [
                             "type": "string",
-                            "description": "An image of the Images library, by image_id (list_images; save_image keeps a new one), that lies over a slide with slides under it: one simple picture or logo that says what the stack is about. The learner clicks it to see the slide. It is drawn as large as the slide holds, without its empty edges and with its own background carried on to the slide's edges, to be seen from far out: a wide drawing of one large subject, with little empty space and few or no words, works best. An empty string takes it off. Only for a slide that has slides under it.",
+                            "description": "An image of the Images library, by image_id (list_images; save_image keeps a new one), that lies over a slide: one simple picture or logo that says what the slide, or the stack under it, is about. The learner clicks it to see the slide. It is drawn as large as the slide holds, without its empty edges and with its own background carried on to the slide's edges, to be seen from far out: a wide drawing of one large subject, with little empty space and few or no words, works best. An empty string takes it off. Only for a slide.",
                         ],
                         "cover_text": [
                             "type": "string",
-                            "description": "A cover of words instead of a picture: at most 80 characters, best two or three plain words that say what the stack is about, drawn as large as the slide holds them so they are read when zoomed out. A line break starts a line. It takes the place of a picture, and cover takes the place of words, so pass one of the two. An empty string takes the cover off. Only for a slide that has slides under it.",
+                            "description": "A cover of words instead of a picture: at most 80 characters, best two or three plain words that say what the slide or its stack is about, drawn as large as the slide holds them so they are read when zoomed out. A line break starts a line. It takes the place of a picture, and cover takes the place of words, so pass one of the two. An empty string takes the cover off. Only for a slide.",
                         ],
                     ] as [String: Any],
                     "required": ["item_ids"],
@@ -896,12 +896,12 @@ extension MCPDataStore {
         if !answered.isKeep, !notQuestions.isEmpty {
             throw MCPError.invalidInput("answered marks a question, an Idea whose title ends with ?; \(names(notQuestions)) \(notQuestions.count == 1 ? "is" : "are") not one.")
         }
-        let notStacks = placed.filter { !map.isSlideStack($0) }
+        let notSlides = placed.filter { !map.isSlideCard($0) }
         var givesCover = false
         if case .set = cover { givesCover = true }
         if case .set = coverText { givesCover = true }
-        if givesCover, !notStacks.isEmpty {
-            throw MCPError.invalidInput("A cover is for a slide with slides under it; \(names(notStacks)) \(notStacks.count == 1 ? "is" : "are") not one.")
+        if givesCover, !notSlides.isEmpty {
+            throw MCPError.invalidInput("A cover is for a slide; \(names(notSlides)) \(notSlides.count == 1 ? "is" : "are") not one.")
         }
         let edits = placed.map { ref -> KnowledgeMapPlacementStyle in
             var shown = page

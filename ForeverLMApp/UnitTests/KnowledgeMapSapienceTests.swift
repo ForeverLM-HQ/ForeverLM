@@ -620,7 +620,7 @@ struct KnowledgeMapSapienceMCPTests {
         }
     }
 
-    @Test("update_canvas_card gives a slide with slides under it a cover, by an image the library has, and an empty string takes it off")
+    @Test("update_canvas_card gives any slide a cover, by an image the library has, and an empty string takes it off")
     func updateCardCover() async throws {
         try await withMap { map in
             let slides = ["top", "one"].map {
@@ -633,15 +633,19 @@ struct KnowledgeMapSapienceMCPTests {
             let top = slides[0].ref, one = slides[1].ref
             map.place([(ref: top, x: 0, y: 0), (ref: one, x: 0, y: 400), (ref: "idea:a", x: 900, y: 0)])
             apart()
-            #expect(refusal { try Store.updateCanvasCard(["item_ids": [top], "cover": "logo"], map: map) }?.contains("slides under it") == true, "nothing under it yet")
-            #expect(map.putSlides([one], under: top) != nil && map.isSlideStack(top) && !map.isSlideStack(one))
+            let alone = try Store.updateCanvasCard(["item_ids": [top], "cover": "logo"], map: map)
+            #expect(cards(alone)[0]["cover"] as? String == "logo", "a slide with nothing under it")
+            _ = try Store.updateCanvasCard(["item_ids": [top], "cover": ""], map: map)
+            #expect(map.putSlides([one], under: top) != nil)
+            let under = try Store.updateCanvasCard(["item_ids": [one], "cover_text": "Muscle"], map: map)
+            #expect(cards(under)[0]["cover_text"] as? String == "Muscle" && map.layout.placements[top]?.coverKey == nil, "a slide under another")
             apart()
             let covered = try Store.updateCanvasCard(["item_ids": [top], "cover": "picture:logo"], map: map)
             #expect(cards(covered)[0]["cover"] as? String == "logo" && map.layout.placements[top]?.cover == "logo")
             map.place([(ref: top, x: 50, y: 0)])
             #expect(map.layout.placements[top]?.cover == "logo", "it stays with the slide when it moves")
             #expect(refusal { try Store.updateCanvasCard(["item_ids": [top], "cover": "gone"], map: map) }?.contains("No image") == true)
-            #expect(refusal { try Store.updateCanvasCard(["item_ids": ["idea:a"], "cover": "logo"], map: map) }?.contains("slides under it") == true)
+            #expect(refusal { try Store.updateCanvasCard(["item_ids": ["idea:a"], "cover": "logo"], map: map) }?.contains("for a slide") == true)
             apart()
             let off = try Store.updateCanvasCard(["item_ids": [top], "cover": ""], map: map)
             #expect(cards(off)[0]["cover"] == nil && map.layout.placements[top]?.cover == nil)
@@ -653,7 +657,7 @@ struct KnowledgeMapSapienceMCPTests {
             #expect(map.layout.placements[top]?.coverKey == "text:Muscle\npower")
             #expect(refusal { try Store.updateCanvasCard(["item_ids": [top], "cover": "logo", "cover_text": "Muscle"], map: map) }?.contains("one cover") == true)
             #expect(refusal { try Store.updateCanvasCard(["item_ids": [top], "cover_text": String(repeating: "a", count: 81)], map: map) }?.contains("80") == true)
-            #expect(refusal { try Store.updateCanvasCard(["item_ids": ["idea:a"], "cover_text": "Muscle"], map: map) }?.contains("slides under it") == true)
+            #expect(refusal { try Store.updateCanvasCard(["item_ids": ["idea:a"], "cover_text": "Muscle"], map: map) }?.contains("for a slide") == true)
             _ = try Store.updateCanvasCard(["item_ids": [top], "cover": "logo"], map: map)
             #expect(map.layout.placements[top]?.cover == "logo" && map.layout.placements[top]?.coverText == nil)
             _ = try Store.updateCanvasCard(["item_ids": [top], "cover_text": "Muscle"], map: map)

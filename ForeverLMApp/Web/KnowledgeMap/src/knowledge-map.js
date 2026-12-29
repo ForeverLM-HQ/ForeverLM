@@ -4751,7 +4751,8 @@
     //
     // The picture the learner gave a slide (`placement.cover`, an image of the
     // Images library) or the few words they typed (`placement.coverText`) lie
-    // over it at every zoom, so a stack says at a glance what is in it. A click takes it off and the slide is there (product owner,
+    // over it at every zoom, so it says at a glance what it, or the stack it
+    // starts, is about. Any slide can have one, at any depth. A click takes it off and the slide is there (product owner,
     // 2026-12-29: "just let me click to unmask the front slide"); the
     // right-click menu puts it back, so nothing is drawn for that. Which slides
     // are uncovered is this page's alone, never the layout's: a canvas opens
@@ -7625,7 +7626,7 @@
       el.className = 'map-editor map-cover-editor'
       el.style.fontFamily = state.font
       const ta = document.createElement('textarea')
-      ta.placeholder = 'What is in this stack?'; ta.maxLength = COVER_TEXT_MAX; ta.value = p.coverText || ''
+      ta.placeholder = 'What is it about?'; ta.maxLength = COVER_TEXT_MAX; ta.value = p.coverText || ''
       ta.setAttribute('aria-label', 'Words on the cover')
       ta.spellcheck = false; ta.setAttribute('autocomplete', 'off')
       el.appendChild(ta)

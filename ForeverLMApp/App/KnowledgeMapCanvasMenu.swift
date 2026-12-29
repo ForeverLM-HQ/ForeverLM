@@ -17,8 +17,7 @@ import UniformTypeIdentifiers
 //           Mark Open (each only where it applies to every card selected, as
 //           `KnowledgeMapCardActions` says), Group and Name…, Colour ▸, Fold, Fit to Content,
 //           Tidy Up ▸, Align ▸, Copy as Markdown, Copy Link, Move to Canvas ▸,
-//           Take Off Canvas, Delete (an Idea); Cover ▸ (a slide with slides
-//           under it)
+//           Take Off Canvas, Delete (an Idea); Cover ▸ (a slide)
 //   region: Rename, Colour ▸, Fold Up, Fit to Content, Lock, Layout ▸, Turn
 //           into Cards and Arrows, Ask in Chat, Delete Region (with what is
 //           inside it), Delete Region, Keep Cards
@@ -157,9 +156,9 @@ struct KnowledgeMapCanvasMenu {
         for entry in faceItems { menu.addItem(entry) }
         if !faceItems.isEmpty { menu.addItem(.separator()) }
 
-        // The picture or the words over the slide a stack starts with.
+        // The picture or the words over a slide.
         let cover = refs.first.flatMap { model.layout.placements[$0]?.coverKey }
-        if refs.count == 1, let ref = refs.first, model.isSlideStack(ref) || cover != nil {
+        if refs.count == 1, let ref = refs.first, model.isSlideCard(ref) || cover != nil {
             if let cover, model.uncoveredSlides[ref] == cover {
                 menu.addItem(item("Put Cover Back On") {
                     canvas.call("setCovered", KnowledgeMapCanvasView.Coordinator.jsString(ref), "true")
@@ -223,7 +222,7 @@ struct KnowledgeMapCanvasMenu {
         vm.task(in: windowState) {
             let picked = await FilePanel.open { panel in
                 panel.allowedContentTypes = [.image]
-                panel.message = "Choose the picture that covers this stack"
+                panel.message = "Choose the picture that covers this slide"
                 panel.prompt = "Use as Cover"
             }
             guard let url = picked.first else { return }
