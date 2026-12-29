@@ -66,7 +66,7 @@ final class AutomaticSlideCapture {
     static let roomNeeded: Int64 = 5_000_000_000
 
     private static func thisMacHasRoom() async -> Bool {
-        guard !ForeverLMRuntimeIdentity.isTestHost, ScheduledTaskRunner.isOnPower,
+        guard !ForeverLMRuntimeIdentity.isTestHost, ScheduledTaskWakeKeeper.isOnPower,
               !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
         let room = try? URL.homeDirectory.resourceValues(forKeys: [.volumeAvailableCapacityForOpportunisticUsageKey])
             .volumeAvailableCapacityForOpportunisticUsage
