@@ -650,6 +650,7 @@ enum MobileDeepLink: Equatable, Hashable, Sendable {
             case "chat": return .chat(id)
             default: return .notebook(id)
             }
+        case "canvas": return canvasCard(url)?.link
         default:
             return nil
         }
@@ -668,6 +669,34 @@ enum MobileDeepLink: Equatable, Hashable, Sendable {
         case "doc", "site": return .doc(id)
         case "notebook", "project": return .notebook(id)
         case "chat": return .chat(id)
+        case "canvas": return canvasCard(url)?.link
+        default: return nil
+        }
+    }
+
+    /// Canvases are on the Mac only. A link to a card on one
+    /// (`…/open/canvas/<id>#<item id>`, the Mac's `CanvasCardLink`) opens here
+    /// what the card stands for: a slide, a page, a source or a chat, and with
+    /// `part` the place of a site's figure on its first page. Nil for a canvas
+    /// link that names no card, or one the iPhone has no screen for.
+    static func canvasCard(_ url: URL) -> (link: MobileDeepLink, part: String?)? {
+        let parts = url.pathComponents.filter { $0 != "/" }
+        guard url.host?.lowercased() == "canvas" || (parts.first == "open" && parts.dropFirst().first?.lowercased() == "canvas"),
+              let card = URLComponents(url: url, resolvingAgainstBaseURL: false)?.fragment,
+              let colon = card.firstIndex(of: ":") else { return nil }
+        let id = String(card[card.index(after: colon)...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !id.isEmpty else { return nil }
+        switch String(card[..<colon]) {
+        case "source": return (.source(id), nil)
+        case "doc", "slide": return (.doc(id), nil)
+        case "chat": return (.chat(id), nil)
+        case "page":
+            guard let number = id.lastIndex(of: ":"), number > id.startIndex else { return nil }
+            return (.source(String(id[..<number])), nil)
+        case "figure":
+            guard let slash = id.firstIndex(of: "/"), let hash = id.lastIndex(of: "#"), id.startIndex < slash, slash < hash else { return nil }
+            let isFirstPage = id[id.index(after: slash)..<hash] == "index.html"
+            return (.doc(String(id[..<slash])), isFirstPage ? String(id[id.index(after: hash)...]) : nil)
         default: return nil
         }
     }

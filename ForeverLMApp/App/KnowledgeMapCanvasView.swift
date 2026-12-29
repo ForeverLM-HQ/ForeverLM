@@ -912,7 +912,7 @@ final class KnowledgeMapWebView: WKWebView {
             switch transfer.link {
             case .doc(let id): docIDs.append(id)
             case .notebook(let id): notebookIDs.append(id)
-            case .chat, .quiz, .idea: break
+            case .chat, .quiz, .idea, .canvas: break
             }
         }
         let clipType = NSPasteboard.PasteboardType(UTType.studioClip.identifier)

@@ -4,15 +4,18 @@ import SQLite3
 /// Which records a listing of artifacts reads. A source's draft deck of cards
 /// to check (`ArtifactKind.flashcards`) and the working memory
 /// (`WorkingMemoryRecords`) are the learner's private memory state, not
-/// Docs: every listing leaves them out unless it asks for every record.
+/// Docs, and a slide (`ArtifactKind.slide`) is on a canvas, not a page or a
+/// site: every listing leaves them out unless it asks for them.
 enum ArtifactListing: Sendable {
-    /// Docs, Sites, animations, audio overviews: everything but card decks
-    /// and the working memory.
+    /// Docs, Sites, animations, audio overviews: everything but card decks,
+    /// the working memory and slides.
     case listed
     /// Every record, card decks and the working memory too: a lookup by id, sync.
     case everyRecord
     /// Only the sources' draft decks.
     case cardDecksOnly
+    /// Only the slides (`Slide`).
+    case slidesOnly
 
     /// The SQL condition on `global_artifacts`, by its kind and by the fixed
     /// id a deck keeps when an older build drops its kind
@@ -23,16 +26,17 @@ enum ArtifactListing: Sendable {
         let isDeck = "(global_artifacts.kind IS '\(ArtifactKind.flashcards.rawValue)' OR substr(global_artifacts.id, 1, \(MemoryCard.draftDeckIDPrefix.count)) = '\(MemoryCard.draftDeckIDPrefix)')"
         let workingMemoryIDs = WorkingMemoryRecords.ids.sorted().map { "'\($0)'" }.joined(separator: ", ")
         switch self {
-        case .listed: return "NOT \(isDeck) AND global_artifacts.id NOT IN (\(workingMemoryIDs))"
+        case .listed: return "global_artifacts.kind IS NOT '\(ArtifactKind.slide.rawValue)' AND NOT \(isDeck) AND global_artifacts.id NOT IN (\(workingMemoryIDs))"
         case .everyRecord: return "1 = 1"
         case .cardDecksOnly: return isDeck
+        case .slidesOnly: return "global_artifacts.kind IS '\(ArtifactKind.slide.rawValue)'"
         }
     }
 }
 
 extension KnowledgeStore {
     /// The library's artifacts, newest first, or those linked to `notebookID`.
-    /// Card decks and the working memory are left out unless `listing` asks
+    /// Card decks, the working memory and slides are left out unless `listing` asks
     /// for them: a listing is what Docs, the home's Docs tab, the pickers,
     /// `list_docs`, search, team copies and a notebook's outputs read, and
     /// none of them shows one.

@@ -364,11 +364,13 @@ extension SiteRecallFigures {
     /// `.html` file but ForeverLM's own `foreverlm/` ones, read for its marked
     /// figures and checked against the site's row. A story's cards are explained rather than
     /// uncovered (`SlideReview.due`), and so is a slide marked for the canvas alone, once it was.
+    /// `isSlide` is for a slide of the library's own (`Slide`), which is always explained.
     static func due(
         artifactID: String,
         title: String,
         siteDirectory: URL,
         state: SiteRecallState,
+        isSlide: Bool = false,
         at now: Date,
         calendar: Calendar = .current
     ) -> [SiteRecallDue] {
@@ -381,21 +383,24 @@ extension SiteRecallFigures {
             }
         }
         for (page, figures) in figuresByPage(inSite: siteDirectory, canvasMarks: true) {
+            func explained(_ ids: [String], of count: Int) -> SiteRecallDue {
+                var due = SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: ids, figureCount: count, kind: .slides)
+                due.waiting = ids.map {
+                    SlideReview.Waiting(scheduleID: $0, due: state.entries[SiteRecallState.entryKey(page: page, figureID: $0)]?.due, sourceIDs: [])
+                }
+                return due
+            }
             let own = figures.filter { page != SiteFilePath.entryFile || story?[$0.id] == nil }
             let marked = own.filter(\.recalls)
             let dueIDs = state.due(marked, at: now, calendar: calendar).map(\.id)
             if !dueIDs.isEmpty {
-                result.append(SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueIDs, figureCount: marked.count))
+                result.append(isSlide
+                    ? explained(dueIDs, of: marked.count)
+                    : SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueIDs, figureCount: marked.count))
             }
             let slides = own.filter { !$0.recalls && state.entries[$0.key] != nil }
             let dueSlides = state.due(slides, at: now, calendar: calendar).map(\.id)
-            if !dueSlides.isEmpty {
-                var due = SiteRecallDue(artifactID: artifactID, title: title, page: page, figureIDs: dueSlides, figureCount: slides.count, kind: .slides)
-                due.waiting = dueSlides.map {
-                    SlideReview.Waiting(scheduleID: $0, due: state.entries[SiteRecallState.entryKey(page: page, figureID: $0)]?.due, sourceIDs: [])
-                }
-                result.append(due)
-            }
+            if !dueSlides.isEmpty { result.append(explained(dueSlides, of: slides.count)) }
         }
         return result
     }
@@ -463,38 +468,101 @@ extension SiteRecallFigures {
         let files: [(path: String, data: Data)] = paths.compactMap { path in
             (try? Data(contentsOf: siteDirectory.appendingPathComponent(path), options: .mappedIfSafe)).map { (path, $0) }
         }
+        let use = SiteFileUse(files: files)
+        let digests = Dictionary(files.map { ($0.path, $0.data.sha256Hex) }, uniquingKeysWith: { first, _ in first })
+        return use.usedByPage.mapValues { used in
+            String(used.union(use.usedByNoPage).sorted().map { "\($0):\(digests[$0] ?? "")" }.joined(separator: "\n").sha256Hex.prefix(16))
+        }
+    }
+}
+
+/// Which files of a site each of its pages is drawn from: the page, each style
+/// sheet, script, data file and picture it names, and what those name in turn; a
+/// page it frames counts with its own files.
+struct SiteFileUse: Sendable {
+    /// For each page, every file it is drawn from, itself included.
+    let usedByPage: [String: Set<String>]
+    /// The files no page leads to: an address may be put together by a script.
+    let usedByNoPage: Set<String>
+    private let parts: [String]
+    private let pages: [String]
+    /// What each file names, and how each file's name may be written.
+    private let names: [String: [String]]
+    private let writtenAs: [String: [Data]]
+
+    private static let frames = ["<iframe", "<object", "<embed"].map { Data($0.utf8) }
+
+    init(files: [(path: String, data: Data)]) {
         func fileExtension(_ path: String) -> String { (path as NSString).pathExtension.lowercased() }
         let codeExtensions: Set<String> = ["css", "js", "mjs", "json", "svg", "csv", "tsv", "txt", "xml"]
         let html = files.filter { ["html", "htm"].contains(fileExtension($0.path)) }
         let code = files.filter { codeExtensions.contains(fileExtension($0.path)) }
-        let digests = Dictionary(files.map { ($0.path, $0.data.sha256Hex) }, uniquingKeysWith: { first, _ in first })
         let htmlPaths = html.map(\.path)
         let pageSet = Set(htmlPaths)
         let parts = files.map(\.path).filter { !pageSet.contains($0) }
-        let writtenAs = Dictionary(files.map { ($0.path, spellings(ofFileNamed: ($0.path as NSString).lastPathComponent)) }, uniquingKeysWith: { first, _ in first })
-        func named(in text: Data, among paths: [String]) -> [String] {
-            paths.filter { path in (writtenAs[path] ?? []).contains { text.holds($0) } }
-        }
-        // What each page and each style sheet, script or data file names.
-        let frames = ["<iframe", "<object", "<embed"].map { Data($0.utf8) }
+        let writtenAs = Dictionary(
+            files.map { ($0.path, Self.spellings(ofFileNamed: ($0.path as NSString).lastPathComponent)) }, uniquingKeysWith: { first, _ in first }
+        )
         var names: [String: [String]] = [:]
-        for file in code { names[file.path] = named(in: file.data, among: parts) }
-        for page in html {
-            names[page.path] = named(in: page.data, among: parts)
-                + (frames.contains { page.data.holds($0) } ? named(in: page.data, among: htmlPaths) : [])
-        }
-        func reached(from page: String) -> Set<String> {
-            var reached: Set<String> = [page], next = [page]
-            while let file = next.popLast() {
-                for name in names[file] ?? [] where reached.insert(name).inserted { next.append(name) }
+        for file in code { names[file.path] = Self.named(in: file.data, among: parts, writtenAs: writtenAs) }
+        for page in html { names[page.path] = Self.named(byPage: page.data, parts: parts, pages: htmlPaths, writtenAs: writtenAs) }
+        let usedByPage = Dictionary(
+            htmlPaths.map { ($0, Self.reached(from: [$0], names: names)) }, uniquingKeysWith: { first, _ in first }
+        )
+        self.usedByPage = usedByPage
+        usedByNoPage = Set(parts).subtracting(usedByPage.values.joined())
+        self.parts = parts
+        pages = htmlPaths
+        self.names = names
+        self.writtenAs = writtenAs
+    }
+
+    /// The files `page` is drawn from when it holds `text` instead.
+    func files(fromPage page: String, holding text: Data) -> Set<String> {
+        Self.reached(from: Self.named(byPage: text, parts: parts, pages: pages.filter { $0 != page }, writtenAs: writtenAs), names: names)
+    }
+
+    /// The pages `page` names and does not frame, when it holds `text`.
+    func pagesLinked(from page: String, holding text: Data) -> [String] {
+        Set(Self.named(in: text, among: pages, writtenAs: writtenAs)).subtracting(files(fromPage: page, holding: text)).sorted()
+    }
+
+    /// Whether a script in `texts` may put this file's name together: one of
+    /// them ends a piece of text with the name's start (`"fig-" + n`,
+    /// `` `fig-${n}.jpg` ``) or begins one with its end (`name + ".jpg"`).
+    static func mayBuild(_ path: String, in texts: [Data]) -> Bool {
+        var pieces: [Data] = []
+        for name in Set([path, (path as NSString).lastPathComponent]) {
+            let letters = Array(name)
+            guard letters.count > 3 else { continue }
+            for end in 3..<letters.count where !letters[end - 1].isLetter || letters[end].isNumber || letters[end] == "." {
+                let start = String(letters[..<end])
+                pieces += ["'", "\"", "`", "${"].map { Data((start + $0).utf8) }
             }
-            return reached
+            guard let dot = letters.lastIndex(of: "."), dot > 0 else { continue }
+            for start in 1...dot {
+                let rest = String(letters[start...])
+                pieces += ["'", "\"", "`", "}"].map { Data(($0 + rest).utf8) }
+            }
         }
-        let usedByPage = Dictionary(htmlPaths.map { ($0, reached(from: $0)) }, uniquingKeysWith: { first, _ in first })
-        let everywhere = Set(parts).subtracting(usedByPage.values.joined())
-        return usedByPage.mapValues { used in
-            String(used.union(everywhere).sorted().map { "\($0):\(digests[$0] ?? "")" }.joined(separator: "\n").sha256Hex.prefix(16))
+        return texts.contains { text in pieces.contains { text.holds($0) } }
+    }
+
+    private static func reached(from start: [String], names: [String: [String]]) -> Set<String> {
+        var reached = Set(start), next = start
+        while let file = next.popLast() {
+            for name in names[file] ?? [] where reached.insert(name).inserted { next.append(name) }
         }
+        return reached
+    }
+
+    private static func named(byPage text: Data, parts: [String], pages: [String], writtenAs: [String: [Data]]) -> [String] {
+        named(in: text, among: parts, writtenAs: writtenAs)
+            + (frames.contains { text.holds($0) } ? named(in: text, among: pages, writtenAs: writtenAs) : [])
+    }
+
+    private static func named(in text: Data, among paths: [String], writtenAs: [String: [Data]]) -> [String] {
+        paths.filter { path in (writtenAs[path] ?? []).contains { text.holds($0) } }
     }
 
     /// How a page may write a file's name, as bytes: as it is, with its accents

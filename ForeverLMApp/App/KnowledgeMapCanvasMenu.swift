@@ -195,7 +195,12 @@ struct KnowledgeMapCanvasMenu {
         menu.addItem(.separator())
 
         menu.addItem(item("Copy as Markdown") { vm.copyKnowledgeMapMarkdown(refs) })
-        let links = items.compactMap(Self.link(for:))
+        // A placed card's link opens this canvas at the card, from any app.
+        let links = items.compactMap { item in
+            placed.contains(item.description)
+                ? CanvasCardLink.address(canvasID: model.mapID, card: item.description)
+                : Self.link(for: item)
+        }
         menu.addItem(item("Copy Link", enabled: !links.isEmpty) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(links.joined(separator: "\n"), forType: .string)
@@ -260,12 +265,14 @@ struct KnowledgeMapCanvasMenu {
         return items
     }
 
-    /// The address a card has outside the Canvas: a source, a Doc, an Idea or a chat.
+    /// The address of a card that a notebook's frame draws and is not placed
+    /// itself: a source, a Doc, an Idea or a slide.
     private static func link(for item: KnowledgeMap.ItemRef) -> String? {
         switch item.kind {
         case .source: return "foreverlm://source/" + StudioEntityLink.encode(item.id)
         case .doc: return StudioEntityLink.doc(item.id).markdownDestination
         case .idea: return StudioEntityLink.idea(item.id).markdownDestination
+        case .slide: return ConceptCardLink.address(item.id)
         default: return nil
         }
     }
