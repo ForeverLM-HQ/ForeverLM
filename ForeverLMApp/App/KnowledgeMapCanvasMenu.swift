@@ -148,11 +148,13 @@ struct KnowledgeMapCanvasMenu {
         // The picture that lies over the slide a stack starts with.
         let cover = refs.first.flatMap { model.layout.placements[$0]?.cover }
         if refs.count == 1, let ref = refs.first, model.isSlideStack(ref) || cover != nil {
+            if let cover, model.uncoveredSlides[ref] == cover {
+                menu.addItem(item("Put Cover Back On") {
+                    canvas.call("setCovered", KnowledgeMapCanvasView.Coordinator.jsString(ref), "true")
+                })
+            }
             menu.addItem(submenu("Cover", [
                 item("Choose Picture…") { chooseCover(for: ref) },
-                item("Put Cover Back On", enabled: cover != nil) {
-                    canvas.call("setCovered", KnowledgeMapCanvasView.Coordinator.jsString(ref), "true")
-                },
                 item("Remove Cover", enabled: cover != nil) { model.setSlideCover(ref, imageID: nil) },
             ]))
         }

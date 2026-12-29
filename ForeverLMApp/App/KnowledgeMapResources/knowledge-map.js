@@ -168,7 +168,7 @@
       scale: 0.2, ox: 0, oy: 0,
       // The box whose slide's foot the pointer is at, and how far each has slid out.
       footHover: null, footOut: new Map(), footAt: 0,
-      covers: new Map(), coverAt: 0, uncovered: new Map(), coverHits: [],
+      covers: new Map(), coverAt: 0, uncovered: new Map(),
       // Until the first cards of the layout are here (`awaitingCards`).
       awaiting: true,
       tool: 'select', selection: new Set(), selectedRegion: null, selectedEdge: null,
@@ -1043,7 +1043,6 @@
       state.edgePills = []
       state.pageHits = []
       state.questionHits = []
-      state.coverHits = []
       state.liveSpots.clear()
       layoutFan(L)
       // Cards sliding to their spots move the ends of the arrows bundled between them.
@@ -1240,7 +1239,6 @@
       }
 
       if (!state.lens) drawLabels(L, W, H)
-      for (const ref of state.uncovered.keys()) { const n = state.byRef.get(ref); if (n && shown(n)) drawCoverChip(n) }
       drawGhosts(L, W, H)
       drawPendingIdeas(L, W, H)
       drawCarriedCopy(L, W, H)
@@ -4753,9 +4751,9 @@
     //
     // The picture the learner gave a slide (`placement.cover`, an image of the
     // Images library) lies over it at every zoom, so a stack says at a glance
-    // what is in it. A click takes it off and the slide is there; a small copy
-    // of the picture under the slide then puts it back (product owner,
-    // 2026-12-29: "just let me click to unmask the front slide"). Which slides
+    // what is in it. A click takes it off and the slide is there (product owner,
+    // 2026-12-29: "just let me click to unmask the front slide"); the
+    // right-click menu puts it back, so nothing is drawn for that. Which slides
     // are uncovered is this page's alone, never the layout's: a canvas opens
     // with its covers on, and a new cover starts on.
     const COVER_MS = 180, COVER_PAD = 0.12
@@ -4789,7 +4787,7 @@
         if (!coverImage(node)) { state.covers.delete(ref); continue }
         const k = state.covers.get(ref), to = isCovered(node) ? 1 : 0
         // The first time it is drawn it is simply there, with no fade.
-        const next = still || k == null ? to : to > k ? Math.min(1, k + dt / COVER_MS) : Math.max(0, k - dt / COVER_MS)
+        const next = still || k == null || k === to ? to : to > k ? Math.min(1, k + dt / COVER_MS) : Math.max(0, k - dt / COVER_MS)
         state.covers.set(ref, next)
         if (next !== to) moving = true
       }
@@ -4798,39 +4796,6 @@
     }
     function coverK(node) {
       return state.exporting ? (isCovered(node) ? 1 : 0) : state.covers.get(node.ref) || 0
-    }
-    // Under an uncovered slide, at its right end beside the count: its cover,
-    // small, which a click puts back on.
-    function drawCoverChip(node) {
-      const img = coverImage(node), p = img && !isCovered(node) && pos(node)
-      if (!p || state.exporting || state.lens || state.review || state.lifting) return
-      const s = state.scale, [x, y] = toScreen(p[0], p[1]), w = cardW(node) * s, bottom = y + ownH(node) * s
-      if (w < 60) return
-      let right = x + w, top = bottom + 3, room = 18
-      const r = state.regions[drawnBoxes().under.get(node.ref)], at = r && boxHang(r)
-      if (at && r.collapsed) {
-        const foot = boxFoot(r, at), n = boxCount(r)
-        ctx.font = '600 10px ' + state.font
-        right -= at.w * 0.028 * foot.sheets + 6 + (n > 1 && at.w >= 90 ? Math.max(16, ctx.measureText(String(n)).width + 10) + 4 : 0)
-        top = bottom + Math.max(1, foot.step * foot.sheets + foot.out - 6)
-      } else if (at) room = Math.min(18, boxGap(r, at) - 5)
-      if (room < 10) return
-      const cw = room * 16 / 9, left = right - cw
-      ctx.save()
-      roundRect(left, top, cw, room, 4); ctx.fillStyle = '#ffffff'; ctx.fill()
-      ctx.save(); ctx.clip()
-      const fit = Math.min((cw - 4) / img.naturalWidth, (room - 4) / img.naturalHeight)
-      const iw = img.naturalWidth * fit, ih = img.naturalHeight * fit
-      ctx.drawImage(fitted(img, iw), left + (cw - iw) / 2, top + (room - ih) / 2, iw, ih)
-      ctx.restore()
-      ctx.strokeStyle = state.dark ? 'rgba(0,0,0,0.5)' : 'rgba(0,0,0,0.2)'; ctx.lineWidth = 1
-      roundRect(left, top, cw, room, 4); ctx.stroke()
-      ctx.restore()
-      state.coverHits.push({ ref: node.ref, x: left - 3, y: top - 2, w: cw + 6, h: room + 8 })
-    }
-    function hitCoverChip(px, py) {
-      if (state.tool !== 'select' || state.spaceHeld) return null
-      return state.coverHits.find(b => px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h) || null
     }
     function drawCover(node, W, H) {
       const k = coverK(node), img = k > 0 && coverImage(node), p = img && pos(node)
@@ -7691,8 +7656,6 @@
       const link = tool === 'select' ? hitConnectHandle(px, py) : null
       if (link && link.plus) { addTreeChild(link.ref); return }
       if (link) { state.drag = { kind: 'connect', from: link.ref, fx: link.wx, fy: link.wy, px, py, viaHandle: true }; return }
-      const chip = !state.lens && !state.review ? hitCoverChip(px, py) : null
-      if (chip) { setCovered(chip.ref, true); return }
       const grip = tool === 'select' ? hitHandle(px, py) : null
       if (grip) { beginResize(grip, px, py); return }
       // The triangle before a region's name folds it up, or opens it again.
@@ -7982,12 +7945,6 @@
       if (grip) {
         if (state.hover) { state.hover = null; redraw() }
         canvas.style.cursor = HANDLE_CURSORS[grip.dir]
-        return
-      }
-      if (hitCoverChip(px, py)) {
-        setFootHover(null)
-        if (state.hover) { state.hover = null; redraw() }
-        canvas.style.cursor = 'pointer'
         return
       }
       const node = hitNode(px, py), foot = footUnder(px, py, node)
@@ -8923,7 +8880,7 @@
           proposals: state.proposals, lasso: state.lasso, pendingIdeas: state.pendingIdeas, fan: state.fan,
           labelHits: state.labelHits, chevronHits: state.chevronHits, lockHits: state.lockHits, stackPills: state.stackPills,
           ghostHits: state.ghostHits, ghostButtons: state.ghostButtons, badgeHits: state.badgeHits, edgePills: state.edgePills, handles: state.handles,
-          pageHits: state.pageHits, questionHits: state.questionHits, coverHits: state.coverHits, lifting: state.lifting,
+          pageHits: state.pageHits, questionHits: state.questionHits, lifting: state.lifting,
         }
         let url = null
         try {
@@ -9120,7 +9077,6 @@
           // A stanced arrow's side, and the junction of a bundle it is in.
           edges: Object.fromEntries(Object.values(state.edges).map(e => { const p = edgePath(e); return [e.id, p ? { kind: p.kind, start: p.pts[0], end: p.pts[p.pts.length - 1], mid: p.mid, stance: e.stance || null, bundle: p.bundle ? p.bundle.junction : null } : null] })),
           edgePills: state.edgePills.slice(),
-          coverHits: state.coverHits.slice(),
         }
       },
       // How long a frame takes to draw, for the harness: {frames, mean,

@@ -707,6 +707,7 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             case "covers":
                 // Which slides have their cover off: the page's own, the same in both windows.
                 if let uncovered = body["uncovered"] as? [String: String] {
+                    model.uncoveredSlides = uncovered
                     KnowledgeMapDisplayExtension.shared.relay(from: self, method: "mirror", ["uncovered": uncovered])
                 }
             case "view":
