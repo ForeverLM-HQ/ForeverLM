@@ -385,6 +385,13 @@ right-click menu. It docks as a pane next to your chat, a Page or a canvas
 and draws the compact list, with the same tabs, search and row menus; drag a
 source from it into a chat, or onto a canvas. Close it with its ×.
 
+**Slides**, beside **Recent** at the start of the Library's tabs, lists every slide deck you have, newest
+first: talks and meeting recordings whose slides were taken from the video, and
+PDFs whose pages are slides. The search finds a deck by its title and a slide by
+what is written on it. A click opens the deck; right-click to put one slide, or
+the whole deck, on a canvas. A PowerPoint or Keynote file can't be added itself:
+save it as a PDF and add that.
+
 ### Pages, Goals and Not in a Notebook
 
 The Space holds what you keep working on beyond one notebook, one place per
@@ -543,6 +550,12 @@ what is related to the canvas and your newest ideas. Type to search all your
 sources, ideas, notebooks and clips (a figure or passage you cut out is found
 by its paper's title too), then press **Return** to add one, or drag it to its
 place. The find field at the top (**⌘F**) finds the same.
+
+The **Slides** button among the canvas's tools searches your slides, and under
+**Decks** the slides of your talks, recordings and PDFs. Open a deck, click the
+slides you want, or **Choose All**, and press **Put on Canvas**. Each becomes a
+slide like any other on the canvas; its **Sources** icon plays the talk from
+that slide, or opens the PDF at that page. A slide you add twice is the same slide.
 
 #### Speaking to a canvas
 

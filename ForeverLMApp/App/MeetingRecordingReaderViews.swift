@@ -183,6 +183,8 @@ struct MeetingRecordingReaderView: View {
     @State private var slideExtractionAttempted = false
     /// The captured slides while their deck covers the reader.
     @State private var slideDeck: YouTubeSlideContent?
+    /// The slide the Library's Slides list opened the deck at.
+    @State private var slideDeckSeconds: Double?
     @State private var scanningSlideID: Int?
 
     /// The moment a chat citation asked this recording to open at, while it
@@ -303,7 +305,7 @@ struct MeetingRecordingReaderView: View {
                     article: article,
                     slides: slideDeck.displaySlides,
                     transcript: TranscriptReaderView.normalizedMeetingTranscript(slideDeck.transcriptContent),
-                    startSeconds: playhead.time,
+                    startSeconds: slideDeckSeconds ?? playhead.time,
                     playFrom: media.supportsTimeSync
                         ? { seconds in
                             seekRequest = YouTubeSeekRequest(seconds: seconds)
@@ -357,7 +359,10 @@ struct MeetingRecordingReaderView: View {
             slideExtractionAttempted = false
             slideDeck = nil
             scanningSlideID = nil
+            openRequestedSlideDeck()
         }
+        .onChange(of: windowState?.slideDeckToOpen, initial: true) { _, _ in openRequestedSlideDeck() }
+        .onChange(of: article.content == nil) { _, _ in openRequestedSlideDeck() }
         // A ticker rather than an `onChange` here, for the same reason the
         // transcript mounts one: reading the playhead in this body would put
         // every tick back through the whole reader.
@@ -939,7 +944,8 @@ struct MeetingRecordingReaderView: View {
 
     /// Opens the deck at the slide the recording stands on, and holds the
     /// recording there.
-    private func browseSlides() {
+    private func browseSlides(at seconds: Double? = nil) {
+        slideDeckSeconds = seconds
         let content = article.content ?? ""
         let sourceID = article.id
         if media.supportsTimeSync {
@@ -953,6 +959,15 @@ struct MeetingRecordingReaderView: View {
             guard sourceID == article.id, !parsed.displaySlides.isEmpty else { return }
             slideDeck = parsed
         }
+    }
+
+    /// The Library's Slides list asked for this recording's slides, which are
+    /// in its text: they come up once that is read.
+    private func openRequestedSlideDeck() {
+        guard let windowState, let request = windowState.slideDeckToOpen, request.sourceID == article.id,
+              article.content?.isEmpty == false else { return }
+        windowState.slideDeckToOpen = nil
+        browseSlides(at: request.seconds)
     }
 
     private func findMentionedPapers() {

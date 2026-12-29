@@ -96,20 +96,7 @@ struct KnowledgeMapPutSlideMenu: View {
         if artifact.isAnimation, vm.listsCanvases, !vm.isActiveLibraryReadOnly,
            ConceptStoryPlace.held(for: artifact.id).card != nil,
            vm.knowledgeMapFigureSites.contains(where: { $0.id == artifact.id }) {
-            let canvases = vm.inWindow(windowState) { vm.canvasesToAddTo }
-            Menu {
-                ForEach(canvases) { canvas in
-                    Button(canvas.name) { put(on: canvas.id) }
-                }
-                if !canvases.isEmpty { Divider() }
-                Button("New Canvas…") {
-                    KnowledgeMapCanvasNamePrompt.ask(startingWith: KnowledgeMapCanvases.cleanedName(artifact.title)) { name in
-                        put(on: vm.createCanvas(named: name).id)
-                    }
-                }
-            } label: {
-                Label("Put Slide on Canvas", systemImage: "rectangle.on.rectangle")
-            }
+            CanvasChoiceMenu(title: "Put Slide on Canvas", suggestion: artifact.title) { put(on: $0) }
         }
     }
 
