@@ -30,6 +30,21 @@ struct ConceptStoryViewTests {
         #expect(ConceptStorySample.story.problems(files: Set(files.keys), scripts: ["drawings.js": files["drawings.js"] ?? ""]) == [])
     }
 
+    @Test("Rows that need more than their share show whole, the last ones first")
+    func rowsStayWhole() {
+        func room(_ rows: [CGFloat], share: CGFloat = 300) -> CGFloat {
+            ConceptStoryRows.room(content: rows.reduce(0, +) + CGFloat(rows.count - 1) * 9 + 6, rows: rows, gap: 9, share: share)
+        }
+        #expect(room([50, 100, 100]) == 274)
+        // A little over their share: all of them.
+        #expect(room([50, 120, 120]) == 314)
+        #expect(room([50, 100, 100, 100]) == 318)
+        // The next row would be cut, so it is left out, and so is a small one above it.
+        #expect(room([20, 150, 100, 100]) == 209)
+        // One row taller than the share scrolls in it, as before the rows are measured.
+        #expect(room([50, 400]) == 300 && room([0, 0, 0], share: 1) == 1)
+    }
+
     @Test("The rows' small pictures are drawn, drawings and figures alike")
     func smallPictures() async throws {
         try await withSample { site in

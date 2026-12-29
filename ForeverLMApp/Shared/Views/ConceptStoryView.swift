@@ -409,7 +409,7 @@ struct ConceptStoryView: View {
 
 /// The rows of cards over the picture. Everything under the open card, or under a card on the way
 /// down to it, sits in a tinted box that points up at that card.
-private struct ConceptStoryRows: View {
+struct ConceptStoryRows: View {
     let map: ConceptStoryMap
     let open: String
     let seen: Set<String>
@@ -419,6 +419,8 @@ private struct ConceptStoryRows: View {
     let go: (String) -> Void
 
     @State private var height: CGFloat = 0
+    /// How tall the rows of each level are.
+    @State private var heights: [String: CGFloat] = [:]
     /// Where the chosen card of each level stands, for the box under it to point at.
     @State private var tips: [String: CGFloat] = [:]
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -430,7 +432,7 @@ private struct ConceptStoryRows: View {
         let levels = map.levels(of: open)
         ScrollViewReader { proxy in
             ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 9) {
+                VStack(alignment: .leading, spacing: Self.gap) {
                     ForEach(Array(levels.enumerated()), id: \.element.id) { depth, level in
                         ConceptStoryLevel(level: level, isTop: depth == 0, isPictured: isWide || levels.count < 3 || depth > 0,
                                           open: open, pictures: pictures, go: go) { tips[level.id] = $0 }
@@ -441,6 +443,7 @@ private struct ConceptStoryRows: View {
                                 }
                             }
                             .padding(.horizontal, depth == 0 ? 0 : Metrics.boxMargin)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights[level.id] = $0 }
                             .id(level.id)
                             .transition(.opacity)
                     }
@@ -450,21 +453,37 @@ private struct ConceptStoryRows: View {
             }
             .coordinateSpace(name: Self.space)
             .scrollBounceBehavior(.basedOnSize)
-            .frame(height: room)
+            .frame(height: room(for: levels))
             // The open card's row and the first row under it in view.
             .onChange(of: open, initial: true) { _, _ in show(levels, proxy) }
             .onChange(of: height) { _, _ in show(levels, proxy) }
+            .onChange(of: room(for: levels)) { _, _ in show(levels, proxy) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Cards of this story")
         .accessibilityIdentifier("concept.story.rows")
     }
 
-    /// Rows a little taller than their share stay whole rather than cut by a few points.
-    private var room: CGFloat { height <= maxHeight * 1.12 ? height : maxHeight }
+    private static let gap: CGFloat = 9
+
+    private func room(for levels: [ConceptStoryMap.Level]) -> CGFloat {
+        Self.room(content: height, rows: levels.map { heights[$0.id] ?? 0 }, gap: Self.gap, share: maxHeight)
+    }
+
+    /// Rows a little taller than their share stay whole rather than cut by a few points. Of rows
+    /// that need far more, the last ones show, as many as fit whole; the others are a scroll away.
+    nonisolated static func room(content: CGFloat, rows: [CGFloat], gap: CGFloat, share: CGFloat) -> CGFloat {
+        let most = share * 1.12
+        guard content > most else { return content }
+        guard let last = rows.last, last > 0, last <= most else { return share }
+        return rows.dropLast().reversed().reduce((room: last, isFull: false)) { shown, row in
+            let next = shown.room + gap + row
+            return shown.isFull || next > most ? (room: shown.room, isFull: true) : (room: next, isFull: false)
+        }.room
+    }
 
     private func show(_ levels: [ConceptStoryMap.Level], _ proxy: ScrollViewProxy) {
-        guard height > room, let last = levels.last else { return }
+        guard height > room(for: levels), let last = levels.last else { return }
         proxy.scrollTo(last.id, anchor: .bottom)
     }
 
