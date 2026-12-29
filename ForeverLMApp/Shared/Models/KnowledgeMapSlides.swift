@@ -552,6 +552,7 @@ extension KnowledgeMapLayout {
         box.collapsed = nil
         box.at = at
         let old = regions[id]
+        let stacks = Stacks(self, moving: moving, into: id, of: slide, cardSize: cardSize)
         // The regions around the slide, the innermost first: they grow with it.
         var around: [String] = []
         if let home = KnowledgeMapSlides.home(of: slide, in: self, cardSize: cardSize), home != id {
@@ -594,61 +595,154 @@ extension KnowledgeMapLayout {
 
         setRegion(id, box)
         // The next row of slides starts closer under the slide than its box does.
-        makeRoom(for: box, was: old, from: top.y + owner.h, except: moving.union([slide]), cardSize: cardSize, at: at)
+        makeRoom(for: id, was: old, in: stacks, cardSize: cardSize, at: at)
         for (outer, held) in zip(around, holds) {
             guard let was = regions[outer], let inner = regions[id] else { continue }
             var grown = was
             grown.x = min(was.x, inner.x - inset)
-            grown.w = max(was.x + was.w, inner.x + inner.w + inset) - grown.x
+            let side = held.cards.compactMap { ref in placements[ref].map { $0.x + cardSize(ref).w } }.max() ?? was.x
+            let sides = held.regions.compactMap { regions[$0].map { $0.x + $0.w } }.max() ?? was.x
+            grown.w = max(was.x + was.w, max(side, sides) + inset) - grown.x
             let foot = held.cards.compactMap { ref in placements[ref].map { $0.y + cardSize(ref).h } }.max() ?? was.y
             let boxes = held.regions.compactMap { regions[$0].map { $0.y + $0.h } }.max() ?? was.y
             grown.h = max(was.y + was.h, max(foot, boxes) + inset) - was.y
             guard grown != was else { continue }
             grown.at = at
             setRegion(outer, grown)
-            makeRoom(
-                for: grown, was: was, except: moving.union(held.cards), exceptRegions: held.regions,
-                cardSize: cardSize, at: at
-            )
+            makeRoom(for: outer, was: was, in: stacks, cardSize: cardSize, at: at)
         }
         return id
     }
 
-    /// What `region` now runs over moves down, with everything level with it or
-    /// lower, so rows stay rows: from its top, or from `from` where that is higher. What stood in
-    /// it as it `was` is its own.
+    /// Makes room for the region `id`, which was `was` (nothing for a new one).
+    /// What it now runs over below moves down with everything level with it or
+    /// lower, so rows stay rows; beside it, the columns on the right move right.
+    /// What it ran over before stays. A slide moves with all the slides under it
+    /// or not at all, and only among what stands in the same box: slides moved
+    /// each by its own height left the stacks that start higher up and reach
+    /// down past the region. The canvas page does the same for a drop
+    /// (`clearAround` in knowledge-map.js).
     private mutating func makeRoom(
-        for region: Region,
+        for id: String,
         was: Region?,
-        from: Double? = nil,
-        except: Set<String>,
-        exceptRegions: Set<String> = [],
+        in stacks: Stacks,
         cardSize: (String) -> (w: Double, h: Double),
         at: Double
     ) {
-        func runsOver(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> Bool {
-            x < region.x + region.w && x + w > region.x && y < region.y + region.h && y + h > region.y
+        let own = stacks.stack(ofRegion: id)
+        let level = stacks.level(of: own)
+        var cards: [Stacks.Item: [String]] = [:], boxes: [Stacks.Item: [String]] = [:]
+        for ref in placements.keys {
+            if let stack = stacks.stack(holding: .card(ref), at: level) { cards[stack, default: []].append(ref) }
         }
-        func isItsOwn(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> Bool {
-            guard let was else { return false }
-            let cx = x + w / 2, cy = y + h / 2
-            return cx >= was.x && cx <= was.x + was.w && cy >= was.y && cy <= was.y + was.h
+        for other in regions.keys {
+            if let stack = stacks.stack(holding: .region(other), at: level) { boxes[stack, default: []].append(other) }
         }
-        let from = min(from ?? region.y, region.y) - 4
-        let cards = placements.filter { ref, spot in
-            let size = cardSize(ref)
-            return !except.contains(ref) && spot.y >= from && !isItsOwn(spot.x, spot.y, size.w, size.h)
+        func rect(_ item: Stacks.Item) -> KnowledgeMapArranging.Rect? {
+            switch item {
+            case .card(let ref): placements[ref].map { KnowledgeMapArranging.Rect(x: $0.x, y: $0.y, w: cardSize(ref).w, h: cardSize(ref).h) }
+            case .region(let other): regions[other].map { KnowledgeMapArranging.Rect(x: $0.x, y: $0.y, w: $0.w, h: $0.h) }
+            }
         }
-        let others = regions.filter { id, o in !exceptRegions.contains(id) && o != region && o.y >= from && !isItsOwn(o.x, o.y, o.w, o.h) }
-        let hit = cards.filter { ref, spot in runsOver(spot.x, spot.y, cardSize(ref).w, cardSize(ref).h) }.map(\.value.y)
-            + others.values.filter { runsOver($0.x, $0.y, $0.w, $0.h) }.map(\.y)
-        guard let first = hit.min() else { return }
-        let down = region.y + region.h + 60 - first
-        for (ref, spot) in cards where spot.y >= first { place(ref, x: spot.x, y: spot.y + down, at: at) }
-        for (id, var other) in others where other.y >= first {
-            other.y += down
-            other.at = at
-            setRegion(id, other)
+        /// The parts of a stack that lie on `region`, or within `gap` of it.
+        func parts(of stack: Stacks.Item, on region: Region, gap: Double = 16) -> [KnowledgeMapArranging.Rect] {
+            ((cards[stack] ?? []).map(Stacks.Item.card) + (boxes[stack] ?? []).map(Stacks.Item.region)).compactMap { rect($0) }.filter {
+                $0.x < region.x + region.w + gap && $0.x + $0.w + gap > region.x
+                    && $0.y < region.y + region.h + gap && $0.y + $0.h + gap > region.y
+            }
+        }
+        let all = Set(cards.keys).union(boxes.keys)
+        let known = was.map { was in all.filter { !parts(of: $0, on: was, gap: 0).isEmpty } } ?? []
+        for _ in 0..<60 {
+            guard let region = regions[id], let mine = rect(own) else { return }
+            var foot = mine.y + mine.h
+            if case .region = own, let was { foot = was.y + was.h }
+            let hits = all.subtracting(known).subtracting([own])
+                .compactMap { stack in rect(stack).map { (stack: stack, at: $0) } }
+                .filter { !parts(of: $0.stack, on: region).isEmpty }
+                .sorted { ($0.at.y, $0.at.x) < ($1.at.y, $1.at.x) }
+            guard let hit = hits.first else { return }
+            var dx = 0.0, dy = 0.0
+            let moved: Set<Stacks.Item>
+            if let low = hits.first(where: { $0.at.y >= foot - 1 }) {
+                dy = region.y + region.h + 60 - low.at.y
+                moved = all.filter { $0 != own && (rect($0)?.y ?? -.infinity) >= low.at.y - 1 }
+            } else if hit.at.x > mine.x {
+                dx = region.x + region.w + 30 - (parts(of: hit.stack, on: region).map(\.x).min() ?? hit.at.x)
+                moved = all.filter { (rect($0)?.x ?? -.infinity) >= hit.at.x - 1 }
+            } else {
+                dx = (parts(of: hit.stack, on: region).map { $0.x + $0.w }.max() ?? region.x) + 30 - region.x
+                moved = all.filter { $0 != hit.stack && (rect($0)?.x ?? -.infinity) >= mine.x - 1 }
+            }
+            guard dx > 0 || dy > 0 else { return }
+            for ref in moved.flatMap({ cards[$0] ?? [] }) {
+                if let spot = placements[ref] { place(ref, x: spot.x + dx, y: spot.y + dy, at: at) }
+            }
+            for other in moved.flatMap({ boxes[$0] ?? [] }) {
+                guard var spot = regions[other] else { continue }
+                spot.x += dx
+                spot.y += dy
+                spot.at = at
+                setRegion(other, spot)
+            }
+        }
+    }
+
+    /// What stands in what on a canvas: a card in the smallest region that holds
+    /// its middle, a slide's box with its slide, any other region in the one
+    /// around it. Read once, before slides are put under one: a box that has just
+    /// grown lies over what is still to move out of its way.
+    private struct Stacks {
+        enum Item: Hashable {
+            case card(String)
+            case region(String)
+        }
+
+        private var homes: [String: String] = [:]
+        private var owners: [String: String] = [:]
+        private var parents: [String: String] = [:]
+
+        init(
+            _ layout: KnowledgeMapLayout,
+            moving: Set<String>,
+            into box: String,
+            of slide: String,
+            cardSize: (String) -> (w: Double, h: Double)
+        ) {
+            for ref in layout.placements.keys {
+                homes[ref] = KnowledgeMapSlides.home(of: ref, in: layout, cardSize: cardSize)
+            }
+            for (id, region) in layout.regions {
+                if let owner = region.slide, layout.placements[owner] != nil { owners[id] = owner } else { parents[id] = layout.parentRegionID(of: id) }
+            }
+            owners[box] = slide
+            for ref in moving { homes[ref] = box }
+        }
+
+        /// The region an item stands in; nil on the canvas itself.
+        func level(of item: Item) -> String? {
+            switch item {
+            case .card(let ref): homes[ref]
+            case .region(let id): owners[id].map { homes[$0] } ?? parents[id]
+            }
+        }
+
+        /// The slide whose box a region is, else the region itself.
+        func stack(ofRegion id: String) -> Item { owners[id].map(Item.card) ?? .region(id) }
+
+        /// What stands in `level` and holds `item`, or is it; nil when `item`
+        /// stands nowhere in it.
+        func stack(holding item: Item, at level: String?) -> Item? {
+            var item = item
+            if case .region(let id) = item, let owner = owners[id] { item = .card(owner) }
+            var seen: Set<Item> = []
+            while seen.insert(item).inserted {
+                let around = self.level(of: item)
+                if around == level { return item }
+                guard let around else { return nil }
+                item = owners[around].map(Item.card) ?? .region(around)
+            }
+            return nil
         }
     }
 }
