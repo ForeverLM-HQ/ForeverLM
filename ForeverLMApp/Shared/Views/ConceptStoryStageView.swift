@@ -16,6 +16,12 @@ struct ConceptStorySite: Equatable, Sendable {
     /// Changes when any of the card's files does.
     let revision: String
 
+    /// The small pictures of its cards, on the story's own ground.
+    @MainActor
+    func pictures() -> ConceptStoryPictures {
+        ConceptStoryPictures(site: self, ground: ConceptStoryGround(map.story.ground).css(level: 4))
+    }
+
     var stage: URL { ConceptStoryStage.url(site: address, drawings: map.story.drawings ?? []) }
 
     /// The story in a card's folder; nil where the card is a page like any other.

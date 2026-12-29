@@ -958,6 +958,8 @@ struct MemoryCardDayCounts: Equatable, Sendable {
     /// Cards waiting in To Check: drafts not yet kept or skipped
     /// (`MemoryCardTriage`).
     let toCheck: Int
+    /// Slides to explain today (`SlideReview`), which a memory session deals before the cards.
+    var slides = 0
 
     static let zero = MemoryCardDayCounts(due: 0, new: 0, practice: 0)
 
@@ -972,12 +974,28 @@ struct MemoryCardDayCounts: Equatable, Sendable {
         self.init(due: today.dueCount, new: today.newCount, practice: practice, toCheck: toCheck)
     }
 
-    var today: Int { due + new }
+    var cardsToday: Int { due + new }
+    var today: Int { cardsToday + slides }
+
+    func with(slides: Int) -> MemoryCardDayCounts {
+        var counts = self
+        counts.slides = slides
+        return counts
+    }
+
+    /// What `today` counts, under the number on Memory's deck.
+    var todayCaption: String {
+        if slides == 0 { return today == 1 ? "card today" : "cards today" }
+        if cardsToday == 0 { return today == 1 ? "slide today" : "slides today" }
+        return "to review today"
+    }
 
     /// Today's review alone, for the Review section: "6 due · 4 new", "6 due",
     /// "4 new"; nil when nothing is waiting today.
     var todayLine: String? {
         var parts: [String] = []
+        // Slides alone are said by the caption.
+        if slides > 0, cardsToday > 0 { parts.append(slides == 1 ? "1 slide" : "\(slides) slides") }
         if due > 0 { parts.append("\(due) due") }
         if new > 0 { parts.append("\(new) new") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")

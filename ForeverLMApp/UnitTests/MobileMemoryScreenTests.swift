@@ -44,8 +44,8 @@ struct MobileMemoryScreenTests {
     func deckWords() {
         let waiting = MemoryCardDayCounts(due: 6, new: 4, practice: 2)
         #expect(waiting.today == 10)
-        #expect(MobileMemoryScreenCopy.deckCaption(today: waiting.today) == "cards today")
-        #expect(MobileMemoryScreenCopy.deckCaption(today: 1) == "card today")
+        #expect(waiting.todayCaption == "cards today")
+        #expect(MemoryCardDayCounts(due: 1, new: 0, practice: 0).todayCaption == "card today")
         #expect(waiting.todayLine == "6 due · 4 new")
 
         let open = MobileMemoryScreenCopy.state(goal: snapshot(seconds: 600))

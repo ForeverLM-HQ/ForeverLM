@@ -188,6 +188,20 @@ extension MCPToolRegistry {
                 ]
             ),
             MCPToolDef(
+                name: "move_card_to_slide",
+                description: "Carry a kept memory card's review history over to the slide of a story (a concept card made of many cards) that now asks its point, when the learner replaces cards by slides. Without apply it changes nothing and returns the card whole with every answer ever given to it (when, the question asked, the answer, the feedback, the grade) and its schedule: keep that as the backup before anything is removed. With apply=true the slide takes over the card's next day, its number of reviews and lapses and its last grade; a slide that has a schedule already keeps the sooner day and adds the counts, and the same card moved twice to a slide is counted once. Returns slide_schedule as read back after the write. The card and its answers stay as they are: retire it afterwards with update_card, on the learner's word. A card never reviewed has nothing to carry.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "card_id": ["type": "string", "description": "The kept card: a card_id or item_id from list_cards."],
+                        "animation": ["type": "string", "description": "The story's animation_id from list_animations, or its link."],
+                        "slide": ["type": "string", "description": "The slide in the story: its id or its code, from get_card_story."],
+                        "apply": ["type": "boolean", "description": "true writes the slide's schedule. Defaults to false, which only reads."],
+                    ],
+                    "required": ["card_id", "animation", "slide"],
+                ]
+            ),
+            MCPToolDef(
                 name: "set_card_details",
                 description: "Link the cards that take each point of a card's answer further, on the learner's word: an overview card (the arc of an argument, a paper's findings) whose back is a short list, a line a point, and for each point a card of its own. details replaces the overview's list, in order, each {card_id, point}, point being the overview's line that card takes further, copied exactly; [] unlinks them all. Kept cards and cards to check alike, by card_id or item_id from list_cards; a card that is unknown, the overview itself, or one that already holds the overview among its own details is left out and listed under not_linked. Free, and no Start Over: no card's words, sources or schedule change. In review each linked line of the overview's answer asks its card at once; forgetting the overview deals nothing else. list_cards and get_due_cards show each card's details and detail_of. Returns the overview's card_id and its details.",
                 inputSchema: [

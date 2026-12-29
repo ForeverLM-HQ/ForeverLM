@@ -22,7 +22,7 @@ import SwiftUI
 //   `deeper` (five sets down) or `map` (the whole web).
 // - `-foreverlm-uitest-space-story <card>` adds a story made of cards (`ConceptStorySample`) and opens it at
 //   the card named, such as `chapter-1`, `voltage` or `quench`; with `-foreverlm-uitest-space-web story`
-//   it opens in One by One.
+//   it opens in One by One. With `-foreverlm-uitest-space-explain` that card is being explained.
 // - `-foreverlm-uitest-space-sheet move-to-page` opens Move to Page… for the open page.
 enum MobileSpaceHarness {
     static let launchArgument = "-foreverlm-uitest-space"
@@ -31,6 +31,7 @@ enum MobileSpaceHarness {
     static let sheetArgument = "-foreverlm-uitest-space-sheet"
     static let webArgument = "-foreverlm-uitest-space-web"
     static let storyArgument = "-foreverlm-uitest-space-story"
+    static let explainArgument = "-foreverlm-uitest-space-explain"
     static let boardArgument = "-foreverlm-uitest-space-board"
 
     /// The scope the launch line opens the Board under.

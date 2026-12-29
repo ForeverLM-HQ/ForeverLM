@@ -49,6 +49,10 @@ struct MobileMemoryScreen: View {
     /// Each kept card's Card, by item id: its wording as asked and whether
     /// it is held to its own words.
     @State private var records: [String: MobileCardRecord] = [:]
+    /// The stories with cards to explain today (`MobileSlideReview`).
+    @State private var slides = SlideReview.Today()
+    @State private var isExplaining = false
+    @Environment(\.scenePhase) private var scenePhase
     @State private var reviewChats = MobileMemoryHistoryDays.Days.none
     @State private var hasLoaded = false
     @State private var query = ""
@@ -67,6 +71,35 @@ struct MobileMemoryScreen: View {
             .navigationTitle("Memory")
             .navigationBarTitleDisplayMode(.large)
             .task(id: loadKey) { await load() }
+            // Every time the screen comes back: a review just finished changes what is due.
+            .onAppear {
+                Task { await readSlides() }
+            }
+            .onReceive(NotificationCenter.default.publisher(for: MobileSlideReview.graded)) { _ in
+                guard !isExplaining else { return }
+                Task { await readSlides() }
+            }
+            .onChange(of: goal.snapshot.today.goalSeconds) { _, _ in Task { await readSlides() } }
+            .fullScreenCover(isPresented: $isExplaining) {
+                Task { await readSlides() }
+            } content: {
+                SlideSittingView(
+                    stops: slides.dealt.map(MobileSlideReview.stop), cardsFollow: counts.today > 0, onActivity: { goal.noteActivity() }
+                ) { toCards in
+                    isExplaining = false
+                    if toCards { open(.cardReview) }
+                }
+                .simultaneousGesture(TapGesture().onEnded { goal.noteActivity() })
+                .onAppear {
+                    goal.setSceneActive(scenePhase == .active)
+                    goal.present()
+                }
+                .onDisappear {
+                    goal.dismiss()
+                    if let celebration = goal.celebration { goal.acknowledgeCelebration(celebration.id) }
+                }
+                .onChange(of: scenePhase) { _, phase in goal.setSceneActive(phase == .active) }
+            }
             // The day's minutes, every device's: what the promise, Keep Going
             // and the grid read. Coalesced, and a read only.
             .onAppear { goal.reload() }
@@ -180,6 +213,16 @@ struct MobileMemoryScreen: View {
         MobileMemorySection.allCases.filter { $0 != .toCheck || vm.cardsToCheckTotal > 0 || section == .toCheck }
     }
 
+    /// Today's slides and cards.
+    private var today: MemoryCardDayCounts { counts.with(slides: slides.count) }
+
+    private func readSlides() async {
+        slides = await MobileSlideReview.today(
+            among: MobileSpaceStore.shared.pages, minutes: Int(goal.snapshot.today.goalSeconds / 60),
+            added: vm.sourcesByID.mapValues(\.dateAdded)
+        )
+    }
+
     private var sectionPicker: some View {
         Picker("Section", selection: $section) {
             ForEach(shownSections) { section in
@@ -217,7 +260,7 @@ struct MobileMemoryScreen: View {
                 VStack(spacing: 0) {
                     todayDeck(state: state)
                         .padding(.bottom, MemoryDeckEdges.depth)
-                    if knowsCards, MobileMemoryScreenCopy.showsPromise(state: state, counts: counts),
+                    if knowsCards, MobileMemoryScreenCopy.showsPromise(state: state, counts: today),
                        let promise = MobileMemoryScreenCopy.promise(state: state) {
                         Text(promise)
                             .font(.callout)
@@ -230,6 +273,7 @@ struct MobileMemoryScreen: View {
                     actions(state: state)
                 }
                 .frame(maxWidth: .infinity)
+                if !slides.listed.isEmpty { explainList }
                 // Drawn once every device's minutes are read: a grid of the
                 // chats alone would be lighter than the learner's days were.
                 if goal.hasLoaded {
@@ -255,10 +299,47 @@ struct MobileMemoryScreen: View {
         .accessibilityIdentifier("memory.screen.review")
     }
 
+    /// The slides due today, a row for each story: the Mac pane's list. A tap opens the story at
+    /// their review.
+    private var explainList: some View {
+        VStack(alignment: .leading, spacing: MobileDesign.Spacing.xSmall) {
+            Text("Slides to recall")
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(slides.listed) { due in
+                Button {
+                    MobileSlideReview.asked = due.artifactID
+                    open(.page(due.artifactID))
+                } label: {
+                    HStack(spacing: MobileDesign.Spacing.medium) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(due.title).multilineTextAlignment(.leading)
+                            Text("\(due.figureIDs.count) to explain").font(.footnote).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(.tertiary)
+                            .accessibilityHidden(true)
+                    }
+                    .frame(minHeight: MobileDesign.Metrics.minimumTouchTarget)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .hoverEffect(.highlight)
+                .accessibilityHint("Explain them in your own words, one after another")
+                .accessibilityIdentifier("memory.screen.explain")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
     /// Today's cards as a card on the deck, the Mac's `MemoryPane.todayDeck`:
     /// how many, "cards today", and "6 due · 4 new" under it; with none,
     /// what the day is instead. Blank paper until the counts are known.
     private func todayDeck(state: MemoryReviewCommitment.State) -> some View {
+        let counts = self.today
         let today = knowsCards ? counts.today : 0
         return VStack(spacing: 6) {
             if !knowsCards {
@@ -267,7 +348,7 @@ struct MobileMemoryScreen: View {
                 Text("\(today)")
                     .font(.system(size: deckCountSize, weight: .regular))
                     .monospacedDigit()
-                Text(MobileMemoryScreenCopy.deckCaption(today: today))
+                Text(counts.todayCaption)
                     .font(.callout.weight(.medium))
                     .foregroundStyle(.secondary)
                 if let line = counts.todayLine {
@@ -313,13 +394,13 @@ struct MobileMemoryScreen: View {
     /// review over every notebook, whose title changes the scope.
     @ViewBuilder
     private func actions(state: MemoryReviewCommitment.State) -> some View {
-        let primary = knowsCards ? MobileMemoryScreenCopy.primaryTitle(state: state, counts: counts) : nil
+        let primary = knowsCards ? MobileMemoryScreenCopy.primaryTitle(state: state, counts: today) : nil
         let practices = knowsCards && counts.practice > 0
         if primary != nil || practices {
             VStack(spacing: MobileDesign.Spacing.xSmall) {
                 if let primary {
                     Button {
-                        open(.cardReview)
+                        if slides.count == 0 { open(.cardReview) } else { isExplaining = true }
                     } label: {
                         Text(primary)
                             .frame(minWidth: Self.primaryMinWidth)

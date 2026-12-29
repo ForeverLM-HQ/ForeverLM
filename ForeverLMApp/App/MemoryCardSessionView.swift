@@ -882,6 +882,8 @@ struct MemoryCardAttemptBox: View {
     var onCancel: (() -> Void)? = nil
     /// The overlay's smaller box (the knowledge map's review).
     var isCompact = false
+    /// Whose model the chip shows and changes.
+    var task: AITask = .cardAnswerCheck
     let identifier: String
 
     @StateObject private var dictation = ReviewDictationService()
@@ -945,7 +947,7 @@ struct MemoryCardAttemptBox: View {
                 )
             } else {
                 Spacer(minLength: 0)
-                InlineModelPicker(task: .cardAnswerCheck)
+                InlineModelPicker(task: task)
                     .layoutPriority(1)
                 if dictation.isTranscribing {
                     ReviewDictationTranscribingIndicator()
