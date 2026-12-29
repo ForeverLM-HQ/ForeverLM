@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A stack's cover fills the slide.** A picture or logo is drawn without its empty edges, as large as the slide holds, and its background goes on to the slide's edges, so you can see it from far out.
 - **A stack's cover can be just words.** Right-click a slide that has slides under it, choose **Cover ▸ Type Words…** and type them on the slide: they are drawn as large as the slide holds, so you can read them when you zoom out. A click shows the slide, as with a picture. You can also ask for it in chat.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.

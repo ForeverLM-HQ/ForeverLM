@@ -4755,8 +4755,69 @@
     // 2026-12-29: "just let me click to unmask the front slide"); the
     // right-click menu puts it back, so nothing is drawn for that. Which slides
     // are uncovered is this page's alone, never the layout's: a canvas opens
-    // with its covers on, and a new cover starts on.
-    const COVER_MS = 180, COVER_PAD = 0.12
+    // with its covers on, and a new cover starts on. Whatever a cover is, it
+    // takes up almost the whole slide, to be seen from far out (product owner,
+    // 2026-12-29: "almost the entire card with little whitespace").
+    const COVER_MS = 180, COVER_PAD = 0.045
+    // What of a picture a cover draws, in the picture's own pixels, and the
+    // colour that goes on around it to the slide's edges: the empty edges are
+    // left out, those that can be seen through and those of one colour, white
+    // first and then the drawing's own ground (a logo on a blue tile fills the
+    // slide with that blue). `ground` is null for a picture with no such edge,
+    // as a photograph.
+    const coverTrims = new WeakMap(), TRIM_SIDE = 512, TRIM_NEAR = 28
+    function coverTrim(img) {
+      let trim = coverTrims.get(img)
+      if (trim) return trim
+      const nw = img.naturalWidth, nh = img.naturalHeight, f = Math.min(1, TRIM_SIDE / Math.max(nw, nh))
+      const w = Math.max(1, Math.round(nw * f)), h = Math.max(1, Math.round(nh * f))
+      let box = { x: 0, y: 0, w, h }, ground = null
+      try {
+        const small = document.createElement('canvas')
+        small.width = w; small.height = h
+        const g = small.getContext('2d', { willReadFrequently: true })
+        g.imageSmoothingQuality = 'high'
+        g.drawImage(img, 0, 0, w, h)
+        const px = g.getImageData(0, 0, w, h).data
+        const clear = (i) => px[i + 3] < 32
+        const near = (i, c) => Math.abs(px[i] - c[0]) <= TRIM_NEAR && Math.abs(px[i + 1] - c[1]) <= TRIM_NEAR && Math.abs(px[i + 2] - c[2]) <= TRIM_NEAR
+        for (let pass = 0; pass < 4; pass++) {
+          const edge = []
+          for (let x = box.x; x < box.x + box.w; x++) edge.push((box.y * w + x) * 4, ((box.y + box.h - 1) * w + x) * 4)
+          for (let y = box.y; y < box.y + box.h; y++) edge.push((y * w + box.x) * 4, (y * w + box.x + box.w - 1) * 4)
+          const solid = edge.filter(i => !clear(i))
+          let c = null
+          // Half an edge that can be seen through is no ground: a round badge.
+          if (solid.length >= edge.length * 0.5) {
+            const mid = (k) => solid.map(i => px[i + k]).sort((a, b) => a - b)[solid.length >> 1]
+            c = [mid(0), mid(1), mid(2)]
+            if (solid.filter(i => near(i, c)).length < solid.length * 0.97) c = null
+          }
+          if (!c && solid.length === edge.length) break
+          const ink = (i) => !clear(i) && !(c && near(i, c))
+          // A stray pixel is not the drawing.
+          const cols = new Uint32Array(w), rows = new Uint32Array(h)
+          for (let y = box.y; y < box.y + box.h; y++) for (let x = box.x; x < box.x + box.w; x++) if (ink((y * w + x) * 4)) { cols[x]++; rows[y]++ }
+          let l = box.x, r = box.x + box.w - 1, t = box.y, b = box.y + box.h - 1
+          while (l <= r && cols[l] < 2) l++
+          while (r >= l && cols[r] < 2) r--
+          while (t <= b && rows[t] < 2) t++
+          while (b >= t && rows[b] < 2) b--
+          // Nothing but ground: what was there is the drawing itself.
+          if (r - l < 4 && b - t < 4 || r < l || b < t) break
+          const same = l === box.x && t === box.y && r - l + 1 === box.w && b - t + 1 === box.h
+          box = { x: l, y: t, w: r - l + 1, h: b - t + 1 }
+          if (c) ground = 'rgb(' + c.join(',') + ')'
+          else if (!ground) ground = '#ffffff'
+          if (same) break
+        }
+      } catch (err) { box = { x: 0, y: 0, w, h }; ground = null }
+      // A pixel of the small copy more on each side keeps a soft edge whole.
+      const x = Math.max(0, box.x - 1) / w * nw, y = Math.max(0, box.y - 1) / h * nh
+      trim = { x, y, w: Math.min(w, box.x + box.w + 1) / w * nw - x, h: Math.min(h, box.y + box.h + 1) / h * nh - y, ground }
+      coverTrims.set(img, trim)
+      return trim
+    }
     function coverImage(node) {
       const p = state.placements[node.ref]
       const img = node.slide && p && p.cover && state.thumbs.get('picture:' + p.cover)
@@ -4807,16 +4868,16 @@
     // A cover's words as large as the slide holds them, in world units: the
     // largest size at which no word is broken and every line fits. Lines the
     // learner broke stay broken.
-    const COVER_TEXT_MAX = 80, COVER_LINE = 1.15, coverFits = new Map()
+    const COVER_TEXT_MAX = 80, COVER_LINE = 1.08, coverFits = new Map()
     function coverFit(text, w, h) {
       const key = w + '|' + h + '|' + text
       let fit = coverFits.get(key)
       if (fit) return fit
       const maxW = w - h * COVER_PAD * 2, maxH = h - h * COVER_PAD * 2
       ctx.save()
-      ctx.font = '600 100px ' + state.font
+      ctx.font = '700 100px ' + state.font
       const wide = (t) => ctx.measureText(t).width / 100
-      for (let size = h * 0.3; ; size *= 0.96) {
+      for (let size = h * 0.8; ; size *= 0.96) {
         const lines = []
         let fits = true
         for (const part of text.split('\n')) {
@@ -4847,19 +4908,23 @@
       const radius = Math.max(2, 10 * s)
       ctx.save()
       ctx.globalAlpha *= k * presence(node) * (state.highlight.size && !state.highlight.has(node.ref) ? 0.3 : 1)
-      roundRect(x, y, w, h, radius); ctx.fillStyle = '#ffffff'; ctx.fill()
+      const trim = img && coverTrim(img)
+      roundRect(x, y, w, h, radius); ctx.fillStyle = trim && trim.ground || '#ffffff'; ctx.fill()
       if (img) {
-        // A picture shaped as a slide fills it; a logo stands in the middle.
-        const aspect = img.naturalWidth / img.naturalHeight
-        const pad = Math.abs(aspect - w / h) < 0.05 ? 0 : h * COVER_PAD
-        const fit = Math.min((w - pad * 2) / img.naturalWidth, (h - pad * 2) / img.naturalHeight)
-        const iw = img.naturalWidth * fit, ih = img.naturalHeight * fit
+        const wide = w / trim.w, tall = h / trim.h
+        // A photograph near a slide's shape fills it, up to an eighth of it cut
+        // off; all else is whole, as large as the slide holds it.
+        const fills = !trim.ground && Math.min(wide, tall) / Math.max(wide, tall) > 0.875
+        const pad = h * COVER_PAD
+        const fit = fills ? Math.max(wide, tall) : Math.min((w - pad * 2) / trim.w, (h - pad * 2) / trim.h)
+        const iw = trim.w * fit, ih = trim.h * fit
+        const copy = fitted(img, img.naturalWidth * fit), c = (copy.naturalWidth || copy.width) / img.naturalWidth
         ctx.save(); roundRect(x, y, w, h, radius); ctx.clip()
-        ctx.drawImage(fitted(img, iw), x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
+        ctx.drawImage(copy, trim.x * c, trim.y * c, trim.w * c, trim.h * c, x + (w - iw) / 2, y + (h - ih) / 2, iw, ih)
         ctx.restore()
       } else {
         const { size, lines } = coverFit(text, cardW(node), ownH(node)), lh = size * COVER_LINE * s
-        ctx.font = '600 ' + size * s + 'px ' + state.font
+        ctx.font = '700 ' + size * s + 'px ' + state.font
         ctx.fillStyle = '#1d1d1f'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'
         lines.forEach((line, i) => ctx.fillText(line, x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * lh))
       }
