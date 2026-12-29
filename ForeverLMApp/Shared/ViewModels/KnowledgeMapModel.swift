@@ -949,6 +949,11 @@ final class KnowledgeMapModel {
         figureCards[ref]?.isSlide(aspect: figureAspects[ref].flatMap { $0 > 0 ? $0 : nil }) ?? false
     }
 
+    /// Whether `ref` is a slide with slides under it, which can have a cover.
+    func isSlideStack(_ ref: String) -> Bool {
+        isSlideCard(ref) && layout.regions.values.contains { $0.slide == ref }
+    }
+
     /// What kind of card `ref` is makes it: the height of its picture, its page
     /// or its page face, else the one size.
     func kindCardHeight(of ref: String, width: Double) -> Double {

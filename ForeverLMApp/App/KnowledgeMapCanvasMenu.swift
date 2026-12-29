@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import UniformTypeIdentifiers
 
 // MARK: - The Canvas's right-click menus
 //
@@ -16,7 +17,8 @@ import Foundation
 //           Mark Open (each only where it applies to every card selected, as
 //           `KnowledgeMapCardActions` says), Group and Name…, Colour ▸, Fold, Fit to Content,
 //           Tidy Up ▸, Align ▸, Copy as Markdown, Copy Link, Move to Canvas ▸,
-//           Take Off Canvas, Delete (an Idea)
+//           Take Off Canvas, Delete (an Idea); Cover ▸ (a slide with slides
+//           under it)
 //   region: Rename, Colour ▸, Fold Up, Fit to Content, Lock, Layout ▸, Turn
 //           into Cards and Arrows, Ask in Chat, Delete Region (with what is
 //           inside it), Delete Region, Keep Cards
@@ -143,6 +145,17 @@ struct KnowledgeMapCanvasMenu {
         for entry in faceItems { menu.addItem(entry) }
         if !faceItems.isEmpty { menu.addItem(.separator()) }
 
+        // The picture that lies over the slide a stack starts with.
+        let cover = refs.first.flatMap { model.layout.placements[$0]?.cover }
+        if refs.count == 1, let ref = refs.first, model.isSlideStack(ref) || cover != nil {
+            menu.addItem(submenu("Cover", [
+                item("Choose Picture…") { chooseCover(for: ref) },
+                item("Put Cover Back On", enabled: cover != nil) {
+                    canvas.call("setCovered", KnowledgeMapCanvasView.Coordinator.jsString(ref), "true")
+                },
+                item("Remove Cover", enabled: cover != nil) { model.setSlideCover(ref, imageID: nil) },
+            ]))
+        }
         // A named frame around them, its name typed on the canvas next (⌘G).
         menu.addItem(item("Group and Name…", enabled: !placed.isEmpty) { canvas.call("groupSelection") })
         menu.addItem(submenu("Colour", colourItems(current: Set(placements.map(\.color)), enabled: !placed.isEmpty) { hex in
@@ -189,6 +202,18 @@ struct KnowledgeMapCanvasMenu {
             })
         }
         return menu
+    }
+
+    private func chooseCover(for ref: String) {
+        vm.task(in: windowState) {
+            let picked = await FilePanel.open { panel in
+                panel.allowedContentTypes = [.image]
+                panel.message = "Choose the picture that covers this stack"
+                panel.prompt = "Use as Cover"
+            }
+            guard let url = picked.first else { return }
+            await vm.setKnowledgeMapCover(ref, fromFileAt: url)
+        }
     }
 
     /// Show Page / Show as Card, Next Page and Previous Page, Annotate… / Edit

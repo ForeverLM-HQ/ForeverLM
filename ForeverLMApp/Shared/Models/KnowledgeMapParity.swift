@@ -48,10 +48,12 @@ struct KnowledgeMapPlacementStyle: Equatable, Sendable {
     var plain: KnowledgeMapFieldChange<Bool> = .keep
     /// A question Idea marked answered (`Placement.answered`).
     var answered: KnowledgeMapFieldChange<Bool> = .keep
+    /// The image that lies over a slide (`Placement.cover`).
+    var cover: KnowledgeMapFieldChange<String> = .keep
 
     /// Whether the edit changes nothing.
     var isKeep: Bool {
-        w.isKeep && h.isKeep && folded.isKeep && closed.isKeep && color.isKeep && page.isKeep && annotation.isKeep && plain.isKeep && answered.isKeep
+        w.isKeep && h.isKeep && folded.isKeep && closed.isKeep && color.isKeep && page.isKeep && annotation.isKeep && plain.isKeep && answered.isKeep && cover.isKeep
     }
 }
 
@@ -80,6 +82,7 @@ extension KnowledgeMapLayout.Placement {
             copy.answered = style.answered.applied(to: answered).flatMap { $0 ? true : nil }
         case .doc, .clip, .page, .canvas, .chat, .picture, .figure:
             copy.annotation = style.annotation.applied(to: annotation).flatMap(KnowledgeMap.annotation(from:))
+            if kind == .figure { copy.cover = style.cover.applied(to: cover).flatMap { $0.isEmpty ? nil : $0 } }
         }
         return copy
     }
