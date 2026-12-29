@@ -93,7 +93,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "edit_slide",
-                description: "Change part of a slide in place. Each edit names its place by element_id, the id of an element whose whole source is replaced, or by find, a piece of the file's own text exactly as get_slide returns it; each must be found exactly once, and all edits are made or none. Everything else on the slide is kept, and it redraws where it is shown. The files as they stood are kept as a version on this Mac: restore_site_version with the slide_id undoes the change. For its title or sources, use save_slides.",
+                description: "Change part of a slide in place. Each edit names its place by element_id, the id of an element whose whole source is replaced, or by find, a piece of the file's own text exactly as get_slide returns it; each must be found exactly once, and all edits are made or none. Everything else on the slide is kept, and it redraws where it is shown. The files as they stood are kept as a version on this Mac: restore_site_version with the slide_id undoes the change. \(Prompts.oneSlideRule) For its title or sources, use save_slides.",
                 inputSchema: [
                     "type": "object",
                     "properties": [

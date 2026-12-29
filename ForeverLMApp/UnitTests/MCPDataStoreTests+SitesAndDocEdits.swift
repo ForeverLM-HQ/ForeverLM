@@ -1610,7 +1610,7 @@ struct SlideCheckTests {
     @Test("Every tool that makes or changes a slide states the rule")
     func toolTexts() throws {
         let tools = Dictionary(MCPToolRegistry().tools.map { ($0.name, $0.description) }, uniquingKeysWith: { first, _ in first })
-        for name in ["save_site", "edit_site_file", "replace_site_text", "save_animation", "edit_card_story"] {
+        for name in ["save_slides", "edit_slide", "edit_site_file", "replace_site_text", "save_animation", "edit_card_story"] {
             #expect(try #require(tools[name]).contains(Prompts.oneSlideRule), "\(name)")
         }
         #expect(Prompts.mcpServerInstructions.contains(Prompts.oneSlideRule))
