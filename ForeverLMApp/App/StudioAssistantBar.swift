@@ -230,6 +230,12 @@ final class StudioAssistantSessionStore {
         }
     }
 
+    /// Whether a chat in any pane or window is still writing its answer, on
+    /// screen or not.
+    static var isAnyChatRunning: Bool {
+        live.allObjects.contains { store in store.managers.contains { $0.hasGenerationWorkInFlight } }
+    }
+
     var activeSessionID: String? { activeManager.currentSessionID }
 
     /// Whether a passage selected in the Reader opens a chat of its own

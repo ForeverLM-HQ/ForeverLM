@@ -1,5 +1,6 @@
 import AppKit
 import Foundation
+import IOKit.pwr_mgt
 
 #if DIRECT_DOWNLOAD
 import Sparkle
@@ -85,6 +86,127 @@ enum AppUpdateOfferPolicy {
     static let maximumDiscardsPerBuild = 2
 }
 
+/// Decides whether an update may install by itself: download, quit, and open
+/// again with the windows as they were, with nobody pressing anything.
+///
+/// It happens only while nobody is at the Mac and nothing would be cut off.
+/// Anything that would be cut off makes the update wait for the next look, a
+/// minute later, with the pill on screen meanwhile for whoever wants it now.
+/// Pure so the rules can be tested; `UnattendedUpdateConditions.current()`
+/// reads them from the running app.
+enum UnattendedUpdatePolicy {
+    /// How long the Mac must have gone without a key, click or pointer move.
+    static let idleSeconds: TimeInterval = 5 * 60
+    /// How long since an assistant's last tool call. Between two calls it is
+    /// thinking, not done.
+    static let assistantQuietSeconds: TimeInterval = 2 * 60
+    /// How often a waiting update looks whether it may install now.
+    static let checkInterval: TimeInterval = 60
+    /// How long a download that failed is left alone.
+    static let retryAfterFailure: TimeInterval = 60 * 60
+
+    /// `lastTriedBuild` is the build this Mac last restarted for by itself.
+    /// When it is on offer again, the install did not take, and trying it
+    /// every few minutes would restart the app all night: it waits for a click.
+    static func mayInstall(build: String, lastTriedBuild: String?, conditions: UnattendedUpdateConditions) -> Bool {
+        conditions.isOn
+            && build != lastTriedBuild
+            && conditions.canReplaceApp
+            && conditions.secondsSinceInput.isFinite
+            && conditions.secondsSinceInput >= idleSeconds
+            && conditions.secondsSinceAssistantCall >= assistantQuietSeconds
+            && !conditions.isBusy
+    }
+
+    /// Whether the learner is told of a found update with a banner. One that
+    /// will install by itself has nothing to ask.
+    static func notifies(build: String, lastTriedBuild: String?, isOn: Bool, canReplaceApp: Bool) -> Bool {
+        !isOn || !canReplaceApp || build == lastTriedBuild
+    }
+
+    /// Apps whose whole purpose is keeping the display on. What they hold says
+    /// nothing about whether someone is watching.
+    static let keepAwakeApps: Set<String> = [
+        "Amphetamine", "caffeinate", "Caffeine", "KeepingYouAwake", "Lungo", "Theine",
+    ]
+
+    /// Whether an app keeps the display on because something is being watched:
+    /// a video, a call, a presentation, here or in another app.
+    static func isDisplayHeld(byProcesses names: [String]) -> Bool {
+        names.contains { !keepAwakeApps.contains($0) }
+    }
+}
+
+/// What `UnattendedUpdatePolicy` asks about the moment.
+struct UnattendedUpdateConditions: Equatable {
+    /// Settings › Automatic updates.
+    var isOn: Bool
+    /// The installer can replace the app without asking for a password, which
+    /// nobody is there to type.
+    var canReplaceApp: Bool
+    var secondsSinceInput: TimeInterval
+    /// Infinite when no assistant has called since launch.
+    var secondsSinceAssistantCall: TimeInterval
+    /// Something runs, plays or records that a restart would cut off.
+    var isBusy: Bool
+
+    @MainActor
+    static func current() -> UnattendedUpdateConditions {
+        UnattendedUpdateConditions(
+            isOn: isOnNow,
+            canReplaceApp: canReplaceAppNow,
+            secondsSinceInput: CGEventSource.secondsSinceLastEventType(
+                .combinedSessionState,
+                eventType: CGEventType(rawValue: ~0)!
+            ),
+            secondsSinceAssistantCall: MCPRunningWork.shared.lastCallEndedAt
+                .map { Date().timeIntervalSince($0) } ?? .infinity,
+            isBusy: isBusyNow
+        )
+    }
+
+    static var isOnNow: Bool { Preferences.value(Prefs.Lifecycle.installsUpdatesAutomatically) }
+
+    static var canReplaceAppNow: Bool {
+        let app = Bundle.main.bundleURL
+        return FileManager.default.isWritableFile(atPath: app.path)
+            && FileManager.default.isWritableFile(atPath: app.deletingLastPathComponent().path)
+    }
+
+    /// The app's own processing of the library (cleaning a text, reading a
+    /// paper's first page) does not count: it runs for hours after an import
+    /// and takes up again where it was at the next launch.
+    @MainActor
+    private static var isBusyNow: Bool {
+        // A dialog or sheet waits for an answer, and holds the quit back.
+        if NSApp.modalWindow != nil || NSApp.windows.contains(where: { $0.attachedSheet != nil }) { return true }
+        if StudioAssistantSessionStore.isAnyChatRunning { return true }
+        if !MCPRunningWork.shared.snapshot.isEmpty { return true }
+        if #available(macOS 26.0, *), LiveMeetingController.shared.isActive { return true }
+        let speech = ArticleSpeechService.shared
+        if speech.isPlaying && !speech.isPaused { return true }
+        BackgroundWorkMonitor.shared.refresh()
+        if BackgroundWorkMonitor.shared.items.contains(where: { $0.kind != .modelCall }) { return true }
+        if MacAudioDevice.isMicrophoneInUse { return true }
+        return UnattendedUpdatePolicy.isDisplayHeld(byProcesses: processesHoldingTheDisplay())
+    }
+
+    /// The names of the processes keeping the display on, as `pmset -g
+    /// assertions` lists them.
+    private static func processesHoldingTheDisplay() -> [String] {
+        var copied: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&copied) == kIOReturnSuccess,
+              let held = copied?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return [] }
+        let displayTypes: Set<String> = ["PreventUserIdleDisplaySleep", "NoDisplaySleepAssertion"]
+        return held.compactMap { pid, assertions in
+            guard assertions.contains(where: { displayTypes.contains($0["AssertType"] as? String ?? "") }) else { return nil }
+            var name = [CChar](repeating: 0, count: 256)
+            proc_name(pid.int32Value, &name, UInt32(name.count))
+            return String(cString: name)
+        }
+    }
+}
+
 #if DIRECT_DOWNLOAD
 /// Sparkle user driver that lets the navigation rail's pill announce scheduled
 /// updates, and that refuses to show a resumed update the feed has since
@@ -104,6 +226,11 @@ enum AppUpdateOfferPolicy {
 ///   hears that dismissal through `updater(_:userDidMake:forUpdate:state:)`;
 ///   the controller tells it apart from a real "Remind Me Later" by the build
 ///   it just recorded.
+/// - When nobody is at the Mac and `mayInstallUnattended` agrees, that same
+///   offer is answered `.install` instead, and the steps that follow draw
+///   nothing. If the learner comes back before the restart, the installed
+///   build waits behind the pill's Restart (or the next quit); if they ask to
+///   see the update, the standard driver takes over at the step it is at.
 /// - Otherwise the standard driver shows its dialog.
 @MainActor
 final class AppUpdateUserDriver: NSObject, SPUUserDriver {
@@ -122,6 +249,20 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
     /// screen: always, because the sidebar toggle does not fold it. Injected
     /// so tests and previews can drive the rule.
     var isRailVisible: () -> Bool = { true }
+
+    /// Whether this build may install now with nobody there. Asked when a
+    /// check finds it, and again just before the restart.
+    var mayInstallUnattended: (_ build: String) -> Bool = { _ in false }
+    /// The unattended install of this build is about to quit the app.
+    var onUnattendedRestart: ((_ build: String) -> Void)?
+    /// An unattended install ended in an error, which nobody was shown.
+    var onUnattendedFailure: ((_ build: String, Error) -> Void)?
+    /// The build installing with nothing on screen, if one is.
+    private(set) var unattendedBuild: String?
+    /// The steps not drawn, to draw them after all in `showUpdateInFocus`.
+    private var undrawnSteps: [() -> Void] = []
+    /// What the undrawn download has received so far.
+    private var undrawnBytes: UInt64 = 0
 
     /// Builds discarded as stale this session, with how often. See
     /// `AppUpdateOfferPolicy.maximumDiscardsPerBuild`.
@@ -203,15 +344,41 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
             standardDriver.showUpdateFound(with: appcastItem, state: state, reply: reply)
             return
         }
+        let build = appcastItem.versionString
+        if mayInstallUnattended(build) {
+            endUnattendedInstall()
+            unattendedBuild = build
+            // A staged build has no step left between this answer and the quit.
+            if stage == .installing { onUnattendedRestart?(build) }
+            reply(.install)
+            return
+        }
         onPillOwnedUpdate?(appcastItem, stage)
         reply(.dismiss)
     }
 
+    /// Draws a step of an install, or keeps it while the install is unattended.
+    private func draw(_ step: @escaping () -> Void) {
+        if unattendedBuild == nil {
+            step()
+        } else {
+            undrawnSteps.append(step)
+        }
+    }
+
+    private func endUnattendedInstall() {
+        unattendedBuild = nil
+        undrawnSteps = []
+        undrawnBytes = 0
+    }
+
     func showUpdateReleaseNotes(with downloadData: SPUDownloadData) {
+        guard unattendedBuild == nil else { return }
         standardDriver.showUpdateReleaseNotes(with: downloadData)
     }
 
     func showUpdateReleaseNotesFailedToDownloadWithError(_ error: Error) {
+        guard unattendedBuild == nil else { return }
         standardDriver.showUpdateReleaseNotesFailedToDownloadWithError(error)
     }
 
@@ -222,6 +389,12 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
     }
 
     func showUpdaterError(_ error: Error, acknowledgement: @escaping () -> Void) {
+        if let build = unattendedBuild {
+            endUnattendedInstall()
+            onUnattendedFailure?(build, error)
+            acknowledgement()
+            return
+        }
         showOutsideTheMainQueue { [standardDriver] in
             standardDriver.showUpdaterError(error, acknowledgement: acknowledgement)
         }
@@ -238,34 +411,57 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
     }
 
     func showDownloadInitiated(cancellation: @escaping () -> Void) {
-        standardDriver.showDownloadInitiated(cancellation: cancellation)
+        draw { [standardDriver] in standardDriver.showDownloadInitiated(cancellation: cancellation) }
     }
 
     func showDownloadDidReceiveExpectedContentLength(_ expectedContentLength: UInt64) {
-        standardDriver.showDownloadDidReceiveExpectedContentLength(expectedContentLength)
+        draw { [standardDriver] in standardDriver.showDownloadDidReceiveExpectedContentLength(expectedContentLength) }
     }
 
     func showDownloadDidReceiveData(ofLength length: UInt64) {
+        guard unattendedBuild == nil else {
+            undrawnBytes += length
+            return
+        }
         standardDriver.showDownloadDidReceiveData(ofLength: length)
     }
 
     func showDownloadDidStartExtractingUpdate() {
-        standardDriver.showDownloadDidStartExtractingUpdate()
+        // The download is over; its steps are not worth drawing any more.
+        undrawnSteps = []
+        undrawnBytes = 0
+        draw { [standardDriver] in standardDriver.showDownloadDidStartExtractingUpdate() }
     }
 
     func showExtractionReceivedProgress(_ progress: Double) {
+        guard unattendedBuild == nil else { return }
         standardDriver.showExtractionReceivedProgress(progress)
     }
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
+        if let build = unattendedBuild {
+            if mayInstallUnattended(build) {
+                onUnattendedRestart?(build)
+                reply(.install)
+            } else {
+                // Someone is back, or something started meanwhile. Dismissing
+                // leaves the installer waiting: the pill says Restart, the next
+                // quit installs it, and the next quiet moment tries again.
+                endUnattendedInstall()
+                reply(.dismiss)
+            }
+            return
+        }
         standardDriver.showReady(toInstallAndRelaunch: reply)
     }
 
     func showInstallingUpdate(withApplicationTerminated applicationTerminated: Bool, retryTerminatingApplication: @escaping () -> Void) {
-        standardDriver.showInstallingUpdate(
-            withApplicationTerminated: applicationTerminated,
-            retryTerminatingApplication: retryTerminatingApplication
-        )
+        draw { [standardDriver] in
+            standardDriver.showInstallingUpdate(
+                withApplicationTerminated: applicationTerminated,
+                retryTerminatingApplication: retryTerminatingApplication
+            )
+        }
     }
 
     func showUpdateInstalledAndRelaunched(_ relaunched: Bool, acknowledgement: @escaping () -> Void) {
@@ -273,10 +469,20 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
     }
 
     func dismissUpdateInstallation() {
+        endUnattendedInstall()
         standardDriver.dismissUpdateInstallation()
     }
 
     func showUpdateInFocus() {
+        if unattendedBuild != nil {
+            // The learner asked for the update while it was installing by
+            // itself: from here on it is an ordinary one, with its window.
+            let steps = undrawnSteps
+            let bytes = undrawnBytes
+            endUnattendedInstall()
+            for step in steps { step() }
+            if bytes > 0 { standardDriver.showDownloadDidReceiveData(ofLength: bytes) }
+        }
         standardDriver.showUpdateInFocus()
     }
 }
