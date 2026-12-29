@@ -38,6 +38,7 @@ struct SlideDeckBrowser: View {
     let close: () -> Void
 
     @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @State private var index: Int
@@ -87,6 +88,7 @@ struct SlideDeckBrowser: View {
                         .accessibilityLabel("Slide \(shownIndex + 1) of \(slides.count)")
                         .contextMenu {
                             Button("Copy Slide") { copy(slide) }
+                            canvasMenu(for: slide)
                         }
                         .padding(.horizontal, StudioDesign.Spacing.large)
                         .frame(maxWidth: .infinity)
@@ -142,6 +144,16 @@ struct SlideDeckBrowser: View {
                     .disabled(shownIndex >= slides.count - 1)
             }
             Spacer(minLength: 0)
+            if let slide {
+                // The icon alone: a narrow pane has no room for the words.
+                canvasMenu(for: slide)
+                    .labelStyle(.iconOnly)
+                    .menuStyle(.button)
+                    .buttonStyle(.hoverWash)
+                    .fixedSize()
+                    .help("Put this slide on one of your canvases")
+                    .accessibilityIdentifier("studio.reader.slideDeck.canvas")
+            }
             if let playFrom, let seconds = slide?.timeSeconds {
                 Button {
                     close()
@@ -225,6 +237,19 @@ struct SlideDeckBrowser: View {
     private func step(_ by: Int) -> KeyPress.Result {
         index = SlideDeckPosition.moved(shownIndex, by: by, count: slides.count)
         return .handled
+    }
+
+    /// **Put Slide on Canvas ▸**: it becomes a slide of the library that leads
+    /// back to this moment.
+    private func canvasMenu(for frame: YouTubeSlideFrameContext) -> some View {
+        CanvasChoiceMenu(title: "Put Slide on Canvas", suggestion: article.title) { canvasID in
+            let deck = SlideDeck(
+                sourceID: article.id, title: article.title,
+                kind: article.sourceType == .meeting ? .recording : .video, added: article.dateAdded, slides: []
+            )
+            let slide = DeckSlide(sourceID: article.id, number: shownIndex + 1, place: .frame(frame), text: frame.recognizedText)
+            vm.task(in: windowState) { await vm.putDeckSlides([slide], of: deck, onCanvas: canvasID, in: windowState) }
+        }
     }
 
     private func copy(_ slide: YouTubeSlideFrameContext) {

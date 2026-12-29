@@ -745,6 +745,10 @@ struct KnowledgeMapPane: View {
                 showsSlides = false
                 focusPlane()
                 vm.task(in: windowState) { await vm.putKnowledgeMapSlide(slide, on: map) }
+            } onPutDeckSlides: { slides in
+                showsSlides = false
+                focusPlane()
+                vm.task(in: windowState) { await vm.putDeckSlides(slides, on: map) }
             }
             .environment(vm)
         }
@@ -1795,6 +1799,7 @@ struct KnowledgeMapShortcutsView: View {
         .init("Previous and next canvas", "⌘[ and ⌘]"),
         .init("Fan a series out", "Double-click its stack"),
         .init("Copy, cut and paste", "⌘C, ⌘X and ⌘V, also onto another canvas; what is under a slide comes along"),
+        .init("Drag to another canvas", "onto a canvas in another window; ⌘ moves the cards instead of copying them"),
         .init("Take it off the canvas", "Delete"),
         .init("Delete the selection", "⌘Delete: an idea goes to Trash, anything else comes off the canvas"),
         .init("Let go", "Esc clears the selection, closes a popup and leaves editing"),

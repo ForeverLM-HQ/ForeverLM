@@ -9,6 +9,7 @@
     "e2e": "node e2e/live-canvas.mjs",
     "e2e:agents": "node e2e/agents.mjs",
     "e2e:card-link": "node e2e/card-link.mjs",
+    "e2e:carry": "node e2e/carry.mjs",
     "e2e:copy-paste": "node e2e/copy-paste.mjs",
     "e2e:slide-deck": "node e2e/slide-deck.mjs",
     "e2e:drag": "node e2e/drag.mjs",
