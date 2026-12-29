@@ -557,6 +557,8 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 call("focus", json(refs), regionID.map { json($0) } ?? "null")
             case .mark(let refs):
                 call("mark", json(refs))
+            case .coverOn(let refs):
+                for ref in refs { call("setCovered", json(ref), "true") }
             case .select(let refs):
                 call("select", json(refs))
             case .zoom(let factor):

@@ -895,7 +895,7 @@ extension ReviewSessionManager {
                 \(what)
                 \(line)
 
-                Include the Markdown image line above verbatim, on its own line, where the picture belongs in your answer. The learner sees the picture there and can copy or drag it out of the chat. Do not repeat the prompt back; one short sentence about the picture is enough. To change this picture later, call generate_image again with revises: "\(stored.id)".
+                Include the Markdown image line above verbatim, on its own line, where the picture belongs in your answer. The learner sees the picture there and can copy or drag it out of the chat. Do not repeat the prompt back; one short sentence about the picture is enough. To change this picture later, call generate_image again with revises: "\(stored.id)". Where another tool asks for an image_id, such as a slide's cover in update_canvas_card, pass "\(stored.imageID)": it always names the image's latest version, and the picture is kept already.
                 """,
                 isError: false
             )

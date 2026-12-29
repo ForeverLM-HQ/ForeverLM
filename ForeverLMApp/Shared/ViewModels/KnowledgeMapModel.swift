@@ -88,6 +88,8 @@ struct KnowledgeMapCommand: Identifiable, Equatable {
         /// learner has it: an assistant building a canvas makes many edits in
         /// a row, and a flight to each took the view away from the learner.
         case mark(refs: [String])
+        /// Put these slides' covers back on where the learner clicked them off.
+        case coverOn(refs: [String])
         case select(refs: [String])
         case zoom(Double)
         case fit

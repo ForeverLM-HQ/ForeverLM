@@ -893,6 +893,8 @@ extension MCPDataStore {
         let changed = map.setPlacementStyle(edits)
         // A card made larger, a page face or words under it may now reach past its region.
         if w != nil || h != nil || !page.isKeep || !annotation.isKeep { map.growRegions(toHold: placed) }
+        // A cover just given shows, also when it is the one the learner had clicked off: its picture may be a new version.
+        if case .set = cover { map.send(.coverOn(refs: placed)) }
         map.send(.mark(refs: placed))
         var result: [String: Any] = ["updated": changed, "cards": placed.map { card($0, in: map) }]
         let off = refs.filter { map.layout.placements[$0] == nil }

@@ -461,7 +461,73 @@ extension MCPToolRegistry {
 }
 
 extension MCPDataStore {
+    /// A Canvas call with every picture named by its image's id. A picture
+    /// changed with `revises` is a new version whose file has an id of its
+    /// own, and that id is the one generate_image's picture line shows; the
+    /// Canvas knows an image by one id for all its versions. So `cover` may be
+    /// any version's id, its address or its Markdown line, and a `picture:`
+    /// card any version's id. An id no image has stays as it was, for the tool
+    /// to refuse by name.
+    static func namingImagesByID(_ arguments: [String: Any]) async -> [String: Any] {
+        let named = imageIDs(namedIn: arguments)
+        guard !named.isEmpty else { return arguments }
+        let images = await Task.detached(priority: .userInitiated) {
+            var images: [String: String] = [:]
+            for group in GeneratedImageStore.imageGroups() {
+                for version in group.versions where named.contains(version.id) { images[version.id] = group.imageID }
+            }
+            return images
+        }.value
+        return namingImages(in: arguments, by: images)
+    }
+
+    /// The image id a `cover` names: bare, as a `picture:` card, or in the
+    /// picture's address or Markdown line.
+    static func coverImageID(_ raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let item = KnowledgeMap.ItemRef(text), item.kind == .picture { return item.id }
+        return ReviewSessionManager.imageID(fromArgument: text)
+    }
+
+    static func imageIDs(namedIn arguments: [String: Any]) -> Set<String> {
+        var ids: Set<String> = []
+        if let cover = (arguments["cover"] as? String).flatMap(coverImageID) { ids.insert(cover.lowercased()) }
+        _ = renamingPictureCards(in: arguments) { id in ids.insert(id.lowercased()); return id }
+        return ids
+    }
+
+    /// `arguments` with each picture `images` knows (version id to image id)
+    /// under its image's id.
+    static func namingImages(in arguments: [String: Any], by images: [String: String]) -> [String: Any] {
+        var named = renamingPictureCards(in: arguments) { images[$0.lowercased()] ?? $0 } as? [String: Any] ?? arguments
+        if let id = (arguments["cover"] as? String).flatMap(coverImageID) { named["cover"] = images[id.lowercased()] ?? id }
+        return named
+    }
+
+    /// Every `picture:<id>` card in a call, wherever it stands in it, with its
+    /// id put through `rename`. Only a whole string is a card: words that
+    /// mention one are left alone.
+    private static func renamingPictureCards(in value: Any, _ rename: (String) -> String) -> Any {
+        func renamed(_ text: String) -> String {
+            let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard trimmed.hasPrefix("picture:"), !trimmed.contains(where: \.isWhitespace) else { return text }
+            return "picture:" + rename(String(trimmed.dropFirst("picture:".count)))
+        }
+        switch value {
+        case let text as String:
+            return renamed(text)
+        case let list as [Any]:
+            return list.map { renamingPictureCards(in: $0, rename) }
+        case let fields as [String: Any]:
+            return Dictionary(fields.map { (renamed($0.key), renamingPictureCards(in: $0.value, rename)) }, uniquingKeysWith: { first, _ in first })
+        default:
+            return value
+        }
+    }
+
     func executeKnowledgeMapTool(name: String, arguments: [String: Any]) async throws -> String? {
+        guard MCPToolRegistry.knowledgeMapToolNames.contains(name) else { return nil }
+        let arguments = await Self.namingImagesByID(arguments)
         switch name {
         case "get_knowledge_map":
             let limit = min(max((arguments["limit"] as? NSNumber)?.intValue ?? 200, 1), 1000)
@@ -1230,7 +1296,7 @@ extension MCPDataStore {
     /// in the library folder, and attached when small enough.
     func screenshotCanvas(arguments: [String: Any]) async -> MediaToolResult {
         do {
-            return try await Self.screenshotOpenCanvas(arguments)
+            return try await Self.screenshotOpenCanvas(await Self.namingImagesByID(arguments))
         } catch {
             return .failure(error.localizedDescription)
         }

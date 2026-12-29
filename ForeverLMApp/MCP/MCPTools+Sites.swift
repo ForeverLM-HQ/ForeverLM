@@ -763,6 +763,8 @@ extension MCPDataStore {
     static func siteHandle(_ raw: String) -> String? {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty else { return nil }
+        // A slide or figure as the Canvas names it: figure:<site_id>/<page>#<element_id>.
+        if let figure = KnowledgeMap.ItemRef(text)?.figureParts { return figure.artifactID }
         if let url = URL(string: text), let id = LinkedPage.localSiteID(from: url) { return id }
         if let url = URL(string: text), let id = LocalSiteWebAddress.siteID(from: url) { return id }
         if let url = URL(string: text), case .doc(let id)? = StudioEntityLink.parse(url) { return id }
