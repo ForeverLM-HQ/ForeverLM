@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **On the iPhone, voice finishes its sentences.** On the phone's own speaker or in the car, the microphone took ForeverLM's own voice for yours and cut it off. It now waits while a reply plays, and **Interrupt** stops the reply when you want to talk. With headphones you still just talk over it. The voice screen shows a still symbol in place of the moving logo, and voice no longer asks you to open a canvas so it can look at it.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
@@ -31,7 +32,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **The iPhone says when your library is still arriving.** After a fresh install the Library listed whatever had synced so far with nothing to say more was on its way: 64 papers of a thousand, for the minutes the first sync takes. It now shows **Syncing your library** with a running count of sources on every screen, and a note under the Library's types that their counts are still growing. If iCloud stops answering part-way, it says the sync is paused and will be tried again.
 - **On the iPhone, X posts are filed under X, with X's mark,** where the Library's row read "Xpost" beside a placeholder.
 - **The iPhone names the voice model from the moment you ask for audio.** A paper's narration is prepared before the first chunk is generated, and the model's name now shows through that wait too.
-- **CarPlay shows ForeverLM's mark while you talk to it,** in place of the coloured dot. It breathes while listening, a band of light crosses it while thinking, and it pulses while speaking.
+- **CarPlay shows what voice is doing with a still symbol:** listening, thinking or speaking.
 - **On the iPhone, a page shared on its own shows among your pages** and can be edited there when the share allows; sharing, Stop Sharing and Remove from My Library are on the Mac.
 - **The iPhone opens on voice.** Home is ForeverLM's mark: tap it to talk about anything, name a source, or go through today's cards, which voice offers first when they are due; type instead whenever you can't talk (every voice conversation now has a field for that, so the gym is just voice). Everything else (notebooks, the library, To Read, Follow Up, Spaces, **Review Cards** to tap through them with their pictures, Memory and Settings) is in the menu at the bottom.
 - **A daily quiz reminder on the iPhone,** on by default at 7:00 (or your review hour): tap it to go through today's cards, or use its Memory Check by Voice button. iOS asks once for permission.

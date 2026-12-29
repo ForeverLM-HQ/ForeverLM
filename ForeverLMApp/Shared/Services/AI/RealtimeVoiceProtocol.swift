@@ -360,6 +360,9 @@ enum OpenAIRealtimeWire {
 
     static let responseCancelPayload: [String: Any] = ["type": "response.cancel"]
 
+    /// WebRTC only: drops the reply's audio the server still holds.
+    static let outputAudioClearPayload: [String: Any] = ["type": "output_audio_buffer.clear"]
+
     static func responseCreateErrorEventID(in json: [String: Any]) -> String? {
         guard (json["type"] as? String) == "error",
               let error = json["error"] as? [String: Any] else { return nil }

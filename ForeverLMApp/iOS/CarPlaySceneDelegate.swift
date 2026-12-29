@@ -290,27 +290,26 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func makeVoiceTemplate() -> CPVoiceControlTemplate {
-        // CarPlay owns this layout, but CPVoiceControlState accepts animated
-        // images. Keep active conversation states wordless and show the
-        // ForeverLM mark, not an anonymous orb (product owner, 2026-11-11: "is
-        // it possible to have the foreverlm logo and not the dot").
+        // Active conversation states stay wordless, each a still symbol
+        // (product owner, 2026-12-29: "no need for that spinning ForeverLM
+        // logo with voice").
         let listening = CPVoiceControlState(
             identifier: "listening",
             titleVariants: nil,
-            image: CarPlayVoiceMarkRenderer.image(for: .listening),
-            repeats: true
+            image: UIImage(systemName: "waveform"),
+            repeats: false
         )
         let thinking = CPVoiceControlState(
             identifier: "thinking",
             titleVariants: nil,
-            image: CarPlayVoiceMarkRenderer.image(for: .thinking),
-            repeats: true
+            image: UIImage(systemName: "ellipsis"),
+            repeats: false
         )
         let speaking = CPVoiceControlState(
             identifier: "speaking",
             titleVariants: nil,
-            image: CarPlayVoiceMarkRenderer.image(for: .speaking),
-            repeats: true
+            image: UIImage(systemName: "speaker.wave.2.fill"),
+            repeats: false
         )
         let unavailable = CPVoiceControlState(
             identifier: "unavailable",
@@ -326,7 +325,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         )
         // CPVoiceControlTemplate accepts at most five states. Ready/connecting/
         // ending are brief transport phases and intentionally share the calm
-        // listening orb instead of pushing the error/sign-in states off the end.
+        // listening symbol instead of pushing the error/sign-in states off the end.
         let states = [listening, thinking, speaking, unavailable, signIn]
 
         let template = CPVoiceControlTemplate(voiceControlStates: states)
@@ -350,7 +349,18 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                     self?.endVoiceSession()
                 }
                 endButton.title = "End"
-                state.actionButtons = [endButton]
+                var buttons = [endButton]
+                // The microphone is held while a reply plays through the car's
+                // speakers, so talking over it is a tap. End comes first:
+                // CarPlay ignores buttons past its limit.
+                if state.identifier == "speaking", let image = UIImage(systemName: "hand.raised.circle.fill") {
+                    let interruptButton = CPButton(image: image) { _ in
+                        MobileRealtimeVoice.controller.interrupt()
+                    }
+                    interruptButton.title = "Interrupt"
+                    buttons.append(interruptButton)
+                }
+                state.actionButtons = buttons
             case "unavailable":
                 guard let startImage = UIImage(systemName: "mic.circle.fill") else { continue }
                 let startButton = CPButton(image: startImage) { [weak self] _ in
@@ -597,115 +607,6 @@ private enum CarPlayFigureRenderer {
             UIBezierPath(roundedRect: rect, cornerRadius: 6).fill()
             figure.draw(in: rect)
         }
-    }
-}
-
-/// The ForeverLM mark for the system-owned CarPlay voice template, moving a
-/// little differently in each state so a glance tells listening from thinking
-/// from speaking: listening breathes slowly, thinking runs a band of light
-/// across the loops, speaking pulses. It draws the shipped `BrandMark` artwork
-/// and never a new mark (the brand rule in `ForeverLMMark`); only its size and
-/// the light on it move. Frames are made once when CarPlay connects and CarPlay
-/// plays them, so there is no display link or polling loop.
-private enum CarPlayVoiceMarkRenderer {
-    enum Activity {
-        case listening
-        case thinking
-        case speaking
-    }
-
-    /// `CPVoiceControlState` images may be at most 150 by 150 points.
-    private static let canvas = CGSize(width: 150, height: 150)
-    /// The mark's width at rest: the speaking pulse grows it 6%, which still
-    /// clears the canvas edge.
-    private static let restingWidth: CGFloat = 136
-    private static let frameCount = 16
-
-    static func image(for activity: Activity) -> UIImage? {
-        guard let mark = UIImage(named: "BrandMark") else { return nil }
-        let format = UIGraphicsImageRendererFormat()
-        format.opaque = false
-        format.scale = 2
-        let renderer = UIGraphicsImageRenderer(size: canvas, format: format)
-        let frames = (0..<frameCount).map { index in
-            renderer.image { rendererContext in
-                draw(
-                    mark,
-                    activity: activity,
-                    progress: CGFloat(index) / CGFloat(frameCount),
-                    in: rendererContext.cgContext
-                )
-            }
-        }
-        return UIImage.animatedImage(with: frames, duration: duration(for: activity))
-    }
-
-    /// One cycle each, inside CarPlay's 0.3 to 5 second bounds.
-    private static func duration(for activity: Activity) -> TimeInterval {
-        switch activity {
-        case .listening: return 2.4
-        case .thinking: return 1.6
-        case .speaking: return 0.9
-        }
-    }
-
-    /// `progress` runs from 0 up to (not including) 1 over one cycle.
-    private static func draw(
-        _ mark: UIImage,
-        activity: Activity,
-        progress: CGFloat,
-        in context: CGContext
-    ) {
-        let angle = progress * 2 * .pi
-        let scale: CGFloat
-        switch activity {
-        case .listening: scale = 1 + sin(angle) * 0.025
-        case .thinking: scale = 1
-        // Two beats a cycle, from rest up to 6% larger and back.
-        case .speaking: scale = 1 + (1 - cos(angle * 2)) / 2 * 0.06
-        }
-
-        let width = restingWidth * scale
-        let height = width * mark.size.height / mark.size.width
-        let markRect = CGRect(
-            x: (canvas.width - width) / 2,
-            y: (canvas.height - height) / 2,
-            width: width,
-            height: height
-        )
-        mark.draw(in: markRect)
-
-        if activity == .thinking {
-            drawSweep(across: markRect, progress: progress, in: context)
-        }
-    }
-
-    /// A soft band of light crossing the mark from left to right. It starts
-    /// wholly left of the mark and ends wholly right of it, so the loop has no
-    /// visible seam. `.sourceAtop` lays the light on the artwork's own pixels
-    /// only, so the silhouette never changes.
-    private static func drawSweep(across markRect: CGRect, progress: CGFloat, in context: CGContext) {
-        let band = markRect.width * 0.38
-        let leadingEdge = markRect.minX - band + (markRect.width + band) * progress
-        guard let light = CGGradient(
-            colorsSpace: CGColorSpaceCreateDeviceRGB(),
-            colors: [
-                UIColor(white: 1, alpha: 0).cgColor,
-                UIColor(white: 1, alpha: 0.55).cgColor,
-                UIColor(white: 1, alpha: 0).cgColor,
-            ] as CFArray,
-            locations: [0, 0.5, 1]
-        ) else { return }
-
-        context.saveGState()
-        context.setBlendMode(.sourceAtop)
-        context.drawLinearGradient(
-            light,
-            start: CGPoint(x: leadingEdge, y: markRect.midY),
-            end: CGPoint(x: leadingEdge + band, y: markRect.midY),
-            options: []
-        )
-        context.restoreGState()
     }
 }
 

@@ -276,6 +276,14 @@ final class RealtimeVoiceSession: NSObject, @unchecked Sendable {
         }
     }
 
+    /// Stops the reply under way and throws away what has not been heard yet.
+    func interruptReply() throws {
+        if let action = withState({ $0.sequencer.requestCancel() }) {
+            try sendResponseControl(action)
+        }
+        try send(OpenAIRealtimeWire.outputAudioClearPayload)
+    }
+
     private func sendResponseControl(_ action: OpenAIRealtimeResponseSequencer.Action) throws {
         switch action {
         case .create(let eventID): try send(OpenAIRealtimeWire.responseCreatePayload(eventID: eventID))

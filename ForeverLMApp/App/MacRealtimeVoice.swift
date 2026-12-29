@@ -668,6 +668,7 @@ struct MacRealtimeVoiceView: View {
                     recoveryActionTitle: "Resume",
                     onRecovery: { Task { await voice.resume() } },
                     onToggleMute: voice.toggleMicrophoneMuted,
+                    onInterrupt: { voice.interrupt() },
                     onEnd: onClose,
                     onDismissError: { voice.errorMessage = nil }
                 )

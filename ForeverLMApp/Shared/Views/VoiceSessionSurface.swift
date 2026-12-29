@@ -4,7 +4,7 @@ import SwiftUI
 import UIKit
 #endif
 
-// The voice conversation's screen: the ForeverLM mark moving with the session,
+// The voice conversation's screen: what the session is doing, in a word,
 // what the conversation reads, and the controls to mute or end it. Drawn by
 // voice mode on the Mac and the iPhone (`RealtimeVoiceController`, OpenAI
 // Realtime): a source, the assistant and CarPlay, and
@@ -80,7 +80,7 @@ struct VoiceContextItem: Identifiable {
 /// second while the microphone is open; routing them through the voice
 /// controller's own `objectWillChange` would re-render every observer of the
 /// controller on every tick. Views that need the live level observe this
-/// object in a leaf (`VoiceLevelOrb`) instead.
+/// object in a leaf (`VoiceStatusLabel`) instead.
 @MainActor
 final class VoiceMicrophoneLevel: ObservableObject {
     @Published private(set) var value: Float
@@ -95,13 +95,39 @@ final class VoiceMicrophoneLevel: ObservableObject {
     }
 }
 
-/// Confines per-tick re-renders to the orb itself.
-struct VoiceLevelOrb: View {
+/// What the conversation is doing, as a still symbol and a word (product
+/// owner, 2026-12-29: "no need for that spinning ForeverLM logo with voice").
+/// While listening, the waveform fills with the microphone's level. The level
+/// is observed here alone, so a tick redraws only this.
+private struct VoiceStatusLabel: View {
     let activity: VoiceOrbActivity
+    let status: String
     @ObservedObject var level: VoiceMicrophoneLevel
 
     var body: some View {
-        VoiceOrb(activity: activity, inputLevel: level.value)
+        VStack(spacing: 14) {
+            Image(systemName: symbol, variableValue: activity == .listening ? heardLevel : 1)
+                .font(.system(size: 44, weight: .medium))
+                .foregroundStyle(activity == .muted ? Color.secondary : Color.primary)
+                .frame(height: 56)
+            Text(status)
+                .font(.title3.weight(.semibold))
+                .multilineTextAlignment(.center)
+        }
+    }
+
+    private var symbol: String {
+        switch activity {
+        case .speaking: return "speaker.wave.2.fill"
+        case .muted: return "mic.slash.fill"
+        case .idle, .connecting, .thinking, .ending: return "ellipsis"
+        case .failed: return "exclamationmark.triangle.fill"
+        case .listening: return "waveform"
+        }
+    }
+
+    private var heardLevel: Double {
+        min(1, 0.2 + Double(max(level.value, 0)).squareRoot() * 1.6)
     }
 }
 
@@ -182,6 +208,8 @@ struct VoiceSessionSurface: View {
     let recoveryActionTitle: String?
     let onRecovery: (() -> Void)?
     let onToggleMute: (() -> Void)?
+    /// Stops what ForeverLM is saying; offered while it speaks.
+    let onInterrupt: (() -> Void)?
     let onEnd: () -> Void
     let onDismissError: (() -> Void)?
     /// Drawn just above the controls while the conversation is not failed:
@@ -195,6 +223,7 @@ struct VoiceSessionSurface: View {
         recoveryActionTitle: String? = nil,
         onRecovery: (() -> Void)? = nil,
         onToggleMute: (() -> Void)? = nil,
+        onInterrupt: (() -> Void)? = nil,
         onEnd: @escaping () -> Void,
         onDismissError: (() -> Void)? = nil,
         accessory: AnyView? = nil,
@@ -205,6 +234,7 @@ struct VoiceSessionSurface: View {
         self.recoveryActionTitle = recoveryActionTitle
         self.onRecovery = onRecovery
         self.onToggleMute = onToggleMute
+        self.onInterrupt = onInterrupt
         self.onEnd = onEnd
         self.onDismissError = onDismissError
         self.accessory = accessory
@@ -212,11 +242,7 @@ struct VoiceSessionSurface: View {
     }
 
     var body: some View {
-        GeometryReader { proxy in
-            // The mark is a wide shape, so it takes more of the width than
-            // the sphere did and gives most of the height back.
-            let orbWidth = min(340, max(240, proxy.size.width * 0.78))
-
+        GeometryReader { _ in
             ZStack {
                 background
 
@@ -228,15 +254,21 @@ struct VoiceSessionSurface: View {
                     if state.phase == .failed {
                         failureState
                     } else {
-                        VoiceLevelOrb(
+                        VoiceStatusLabel(
                             activity: state.voiceActivity,
+                            status: state.displayedStatus,
                             level: state.microphoneLevel
                         )
-                        .frame(width: orbWidth, height: orbWidth / VoiceOrb.aspectRatio)
+                        .padding(.horizontal, 24)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("Voice status")
                         .accessibilityValue(state.displayedStatus)
                         .accessibilityIdentifier("\(identifierPrefix).status")
+
+                        if let onInterrupt {
+                            interruptButton(onInterrupt)
+                                .padding(.top, 14)
+                        }
 
                         if !state.contextItems.isEmpty {
                             VoiceContextSources(
@@ -274,6 +306,24 @@ struct VoiceSessionSurface: View {
         }
         .clipped()
         .animation(.easeOut(duration: 0.2), value: state.contextItems.map(\.id))
+    }
+
+    /// Keeps its room while ForeverLM is quiet, so nothing jumps.
+    private func interruptButton(_ action: @escaping () -> Void) -> some View {
+        let isSpeaking = state.phase == .live && state.statusText == "Speaking"
+        return Button(action: action) {
+            Text("Interrupt")
+                .font(.body.weight(.medium))
+                .padding(.horizontal, 20)
+                .frame(minHeight: 44)
+                .background(Color.primary.opacity(0.08), in: Capsule())
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .opacity(isSpeaking ? 1 : 0)
+        .disabled(!isSpeaking)
+        .accessibilityHidden(!isSpeaking)
+        .accessibilityIdentifier("\(identifierPrefix).interrupt")
     }
 
     private var background: some View {
