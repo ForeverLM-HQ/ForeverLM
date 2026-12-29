@@ -127,6 +127,8 @@ actor YouTubeSlideExtractionService {
     /// letting the decoder settle for a nearby keyframe instead of decoding forward.
     private static let slideSeekToleranceSeconds: Double = 1
     private static let maxStoryboardSheets = 28
+    /// Frames fetched in one go. A 1080p frame takes 8 MB until it is written to disk.
+    private static let framesHeldAtOnce = 24
     private let logger = Logger(subsystem: "com.foreverlm", category: "YouTubeSlides")
     private let session: URLSession
 
@@ -231,7 +233,6 @@ actor YouTubeSlideExtractionService {
                 throw SlideExtractionError.videoShowsNoSlides
             }
         }
-        _ = await capture(times.filter { captured.images[SlideFrameExtraction.frameTimeKey($0)] == nil })
 
         let outputDirectory = try SlideFrameExtraction.prepareOutputDirectory(sourceID: sourceID)
         var segmentedCount = 0
@@ -242,7 +243,14 @@ actor YouTubeSlideExtractionService {
         var frames: [SlideFrame] = []
 
         let tileIntervalSeconds = level.intervalMilliseconds.map { Double($0) / 1_000 }
-        for run in runs {
+        for (place, run) in runs.enumerated() {
+            if place.isMultiple(of: Self.framesHeldAtOnce) {
+                // The next frames are fetched as they are needed: a long talk's together
+                // would take a gigabyte of memory.
+                _ = await capture(runs[place..<min(place + Self.framesHeldAtOnce, runs.count)]
+                    .compactMap { scans[$0.representativeIndex].timeSeconds }
+                    .filter { $0 > 0 && captured.images[SlideFrameExtraction.frameTimeKey($0)] == nil })
+            }
             let scan = scans[run.representativeIndex]
             // Where this run's slide is on screen, dated at the midpoint between the last tile
             // of one slide and the first tile of the next — the best single estimate of the
@@ -254,7 +262,7 @@ actor YouTubeSlideExtractionService {
             var capturedKey: Int64?
 
             if let timeSeconds = scan.timeSeconds,
-               let image = captured.images[SlideFrameExtraction.frameTimeKey(timeSeconds)] {
+               let image = captured.images.removeValue(forKey: SlideFrameExtraction.frameTimeKey(timeSeconds)) {
                 frameImage = image
                 capturedKey = SlideFrameExtraction.frameTimeKey(timeSeconds)
             }
