@@ -201,7 +201,7 @@
       // out once per layout.
       regionTree: null,
       font: 'system-ui, -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif',
-      dirty: true, viewTimer: 0, ready: false, firstContent: true,
+      dirty: true, viewTimer: 0, ready: false, firstContent: true, aim: null,
       // While the Map is extended to another display: the edge facing the
       // other window and the gap to it, the camera last told to the host,
       // and the other window's drag in progress.
@@ -9085,10 +9085,32 @@
       let b = waits || !refs.length ? null : worldBounds(refs)
       if (!waits && regionID && state.regions[regionID]) b = union(b, state.regions[regionID])
       if (!b) { state.pendingFocus = { refs, regionID, since }; return }
-      fitTo(paddedBounds(b))
+      aimAt(refs, regionID)
       if (refs.length) ringCards(refs)
       invalidate()
     }
+    // The view a host's ask is shown at. Until the learner moves it, and for
+    // ten seconds, it stays on the cards while the window takes its size, a
+    // second display joins or the cards settle.
+    function aimAt(refs, regionID, instant) {
+      let b = null
+      for (const ref of refs) {
+        const node = state.byRef.get(ref), p = node && targetPos(node)
+        if (p) { const [w, h] = sizeOf(node); b = union(b, { x: p[0], y: p[1], w, h }) }
+      }
+      if (regionID && state.regions[regionID]) b = union(b, state.regions[regionID])
+      if (!b) return
+      const since = state.aim && state.aim.refs === refs ? state.aim.since : performance.now()
+      fitTo(paddedBounds(b), instant)
+      state.aim = { refs, regionID, since, camera: state.camTarget || cameraNow() }
+    }
+    function cameraNow() { return { scale: state.scale, ox: state.ox, oy: state.oy } }
+    // Whether the view is still where a host's ask put it, or on its way there.
+    function holdsAim() {
+      if (state.aim && (performance.now() - state.aim.since > 10000 || !sameCamera(state.camTarget || cameraNow(), state.aim.camera))) state.aim = null
+      return !!state.aim
+    }
+    function keepAim(instant) { if (holdsAim()) aimAt(state.aim.refs, state.aim.regionID, instant && !camAnim) }
     function tryPendingFocus() {
       const pf = state.pendingFocus
       if (!pf) return
@@ -9195,6 +9217,7 @@
         state.gotLayout = true
         firstFit()
         invalidate(); scheduleViewReport()
+        keepAim()
         tryPendingFocus()
         tryPendingEdit()
       },
@@ -9424,9 +9447,12 @@
         if (link.announce) reportCamera()
         if (link.spread && peer && !peerShowsContent()) fitAll()
       },
-      // The camera the host derived from the other window's.
+      // The camera the host derived from the other window's. One it `restores`
+      // (the view the app was quit with) gives way to a card asked for since:
+      // the host is told the view as it is.
       setCamera(cam) {
         if (!cam || !(cam.scale > 0)) return
+        if (cam.restores && holdsAim()) { state.lastCam = null; keepAim(); reportCamera(); return }
         stopCamera()
         pendingFit = null
         state.scale = clamp(cam.scale, MIN_SCALE, MAX_SCALE)
@@ -9616,9 +9642,12 @@
 
     readTheme()
     matchMedia('(prefers-color-scheme: dark)').addEventListener('change', readTheme)
+    // A press is the learner's: the view stays where they work.
+    canvas.addEventListener('pointerdown', () => { state.aim = null }, true)
     new ResizeObserver(() => {
       resize()
       if (pendingFit && viewW() > 1 && viewH() > 1) { const b = pendingFit; pendingFit = null; fitTo(b, true) }
+      keepAim(true)
       scheduleViewReport()
     }).observe(canvas)
     resize()

@@ -1723,10 +1723,23 @@ final class StudioWorkspaceWindowCoordinator {
     /// ForeverLM in front, with the window the learner last used key: where a
     /// link from outside the app, `open_in_app` and `practice_cards` show what
     /// they open.
-    func bringActiveWindowForward() {
+    ///
+    /// `state` names another window than the one used last (`windowForLink`).
+    func bringActiveWindowForward(_ state: StudioWindowState? = nil) {
         NSApp.activate(ignoringOtherApps: true)
-        if let state = StudioWindowRegistry.shared.activeState, let window = window(for: state) {
+        if let state = state ?? StudioWindowRegistry.shared.activeState, let window = window(for: state) {
             window.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    /// The window a link from outside the app opens in: for a canvas, the one
+    /// the learner sees that canvas in, when another was used last (one on a
+    /// desktop that is not showing, say). Nil is the window used last.
+    func windowForLink(_ link: StudioEntityLink, vm: StudioViewModel) -> StudioWindowState? {
+        guard case .canvas(let id, _) = link else { return nil }
+        return vm.windowForCanvasLink(id, extended: KnowledgeMapDisplayExtension.shared.windowExtended) { state in
+            guard let window = self.window(for: state) else { return false }
+            return window.isVisible && window.isOnActiveSpace && window.occlusionState.contains(.visible)
         }
     }
 

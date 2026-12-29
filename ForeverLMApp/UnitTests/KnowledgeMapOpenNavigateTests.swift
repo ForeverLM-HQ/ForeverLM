@@ -301,12 +301,27 @@ struct KnowledgeMapOpenViewModelTests {
 
             await vm.openCanvasLink(second.id, card: "slide:a", attempts: 0)
             #expect(vm.knowledgeMap(in: window).mapID == second.id)
+            let asked = vm.knowledgeMap(in: window).takeCommands(for: window.id)
+            #expect(asked.contains { $0.windowID == window.id && $0.action == .focus(refs: ["slide:a"], regionID: nil) })
             await vm.openCanvasLink(first.id, card: nil, attempts: 0)
             #expect(vm.knowledgeMap(in: window).mapID == first.id)
             await vm.openCanvasLink(second.id, card: "slide:gone", attempts: 0)
             #expect(vm.knowledgeMap(in: window).mapID == second.id, "the canvas opens though the card is gone")
             await vm.openCanvasLink("no-such-canvas", card: "slide:a", attempts: 0)
             #expect(vm.knowledgeMap(in: window).mapID == second.id)
+        }
+    }
+
+    @Test("A link from outside opens in the window that has the canvas across two displays, not in the one used last")
+    func linkToAnExtendedCanvas() async throws {
+        try await withCanvasDefaults { vm in
+            let last = vm.activeWindowState, extended = StudioWindowState()
+            let first = vm.createCanvas(named: "First"), second = vm.createCanvas(named: "Second")
+            vm.openCanvas(first.id, in: last)
+            vm.openCanvas(first.id, in: extended)
+            #expect(vm.windowForCanvasLink(first.id, extended: extended) { _ in true } === extended)
+            #expect(vm.windowForCanvasLink(first.id, extended: nil) { _ in true } == nil, "the one used last shows it")
+            #expect(vm.windowForCanvasLink(second.id, extended: extended) { _ in true } == nil, "it shows another canvas")
         }
     }
 

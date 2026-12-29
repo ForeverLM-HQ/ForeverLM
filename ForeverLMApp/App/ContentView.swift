@@ -181,6 +181,13 @@ struct ContentView: View {
         }
     }
 
+    /// Opens what a link from outside names, in the window the learner sees it in.
+    private func openLinked(_ entity: StudioEntityLink, from url: URL) {
+        let window = StudioWorkspaceWindowCoordinator.shared.windowForLink(entity, vm: vm)
+        StudioWorkspaceWindowCoordinator.shared.bringActiveWindowForward(window)
+        vm.task(in: window) { await vm.open(entity, at: ConceptCardLink.part(from: url)) }
+    }
+
     private func handleOpenURL(_ url: URL) {
         // A universal link can reach both handlers above; open it once.
         guard IncomingLinkOnce.shouldOpen(url) else { return }
@@ -192,8 +199,7 @@ struct ContentView: View {
         // Doc or Notebook link (`…/open/site/<id>`) is that page.
         let isWebSourceLink = SourceLinkWebForm.sourceID(from: url) != nil
         if url.scheme?.lowercased() == "https", let entity = StudioEntityLink.parse(url) {
-            StudioWorkspaceWindowCoordinator.shared.bringActiveWindowForward()
-            Task { await vm.open(entity, at: ConceptCardLink.part(from: url)) }
+            openLinked(entity, from: url)
             return
         }
         if !isWebSourceLink, let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
@@ -275,8 +281,7 @@ struct ContentView: View {
 
         // A doc or a Notebook, addressed the way a doc's own links address them.
         if let entity = StudioEntityLink.parse(url) {
-            StudioWorkspaceWindowCoordinator.shared.bringActiveWindowForward()
-            Task { await vm.open(entity, at: ConceptCardLink.part(from: url)) }
+            openLinked(entity, from: url)
             return
         }
 

@@ -1145,6 +1145,9 @@ final class KnowledgeMapDisplayExtension {
         isActive && canvas != nil && primary === canvas
     }
 
+    /// The Studio window whose canvas is across two displays now.
+    var windowExtended: StudioWindowState? { isActive ? windowState : nil }
+
     /// Opens the second Map window on the other display, continuing the plane
     /// from `canvas`'s window. Opens, Docs and notes from it go to
     /// `windowState`, the window extended from.
@@ -1239,7 +1242,7 @@ final class KnowledgeMapDisplayExtension {
         // The first window sends its camera now; the second takes it once
         // its page is ready.
         link(canvas, facing: side, announce: camera == nil)
-        if let camera { canvas.callRenderer("setCamera", jsonObject: cameraObject(camera)) }
+        if let camera { canvas.callRenderer("setCamera", jsonObject: cameraObject(camera, restores: true)) }
         saveSession()
     }
 
@@ -1427,7 +1430,7 @@ final class KnowledgeMapDisplayExtension {
             if let resumedCamera {
                 camera = resumedCamera
                 self.resumedCamera = nil
-                primary?.callRenderer("setCamera", jsonObject: cameraObject(resumedCamera))
+                primary?.callRenderer("setCamera", jsonObject: cameraObject(resumedCamera, restores: true))
             }
             pushSecondaryCamera()
             if resumesFullScreen, let window {
@@ -1510,8 +1513,10 @@ final class KnowledgeMapDisplayExtension {
         secondary?.callRenderer("setCamera", jsonObject: cameraObject(derived))
     }
 
-    private func cameraObject(_ camera: KnowledgeMapDisplays.Camera) -> [String: Any] {
-        ["scale": camera.scale, "ox": camera.ox, "oy": camera.oy]
+    /// `restores` marks the view the app was quit with: the page leaves it
+    /// when the learner has followed a link to a card meanwhile.
+    private func cameraObject(_ camera: KnowledgeMapDisplays.Camera, restores: Bool = false) -> [String: Any] {
+        ["scale": camera.scale, "ox": camera.ox, "oy": camera.oy, "restores": restores]
     }
 
     /// A window moved or resized: the first window stays where it is on the
