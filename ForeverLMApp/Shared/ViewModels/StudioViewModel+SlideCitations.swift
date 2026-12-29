@@ -79,7 +79,7 @@ extension StudioViewModel {
                 && !known.contains($0.id) && triesByID[$0.id, default: 0] < Self.triesPerStoredTalk && !isSourceHidden($0)
         }.map(\.id)
         guard !videos.isEmpty else { return }
-        let left: [String]
+        var left: [String]
         do {
             left = try await storage.sourceIDs(videos, withTextLacking: SlideFrameExtraction.slideSectionHeader)
         } catch {
@@ -87,6 +87,9 @@ extension StudioViewModel {
             return
         }
         guard !left.isEmpty else { return }
+        // Videos that failed before come last, so a few that can't be read don't stop
+        // every sweep before it reaches the others.
+        left = left.filter { triesByID[$0] == nil } + left.filter { triesByID[$0] != nil }
         slideCitationLogger.notice("Looking for slides in \(left.count) stored video(s)")
 
         var failuresInARow = 0

@@ -69,7 +69,7 @@ final class SourceVectorIndex {
         ids = []
         sourceIDs = []
         presentSources = []
-        matrix.reserveCapacity(embeddings.count * dimensions)
+        matrix.reserveCapacity((embeddings.count + Self.spareRows) * dimensions)
         ids.reserveCapacity(embeddings.count)
         sourceIDs.reserveCapacity(embeddings.count)
 
@@ -81,9 +81,16 @@ final class SourceVectorIndex {
         logger.info("Loaded \(self.ids.count) chunk vectors into memory (\(self.ids.count * self.dimensions * 4 / 1_048_576) MB)")
     }
 
-    /// Replace a source's rows in place. Cheap when the source is new (pure append);
-    /// when it already has rows they are filtered out first, which is an O(n) compaction
-    /// of the matrix — still far cheaper than re-reading every vector from SQLite.
+    /// Rows of room kept past the ones held (32 MB at 512 dimensions), so a source that
+    /// gains text does not move the matrix.
+    static let spareRows = 16_384
+
+    /// How many rows the matrix has memory for.
+    var reservedRows: Int { matrix.capacity / dimensions }
+
+    /// Replace a source's rows. The matrix stays where it is: at 611,000 rows it is 1.2 GB,
+    /// and a copy made for every source saved had the app at 5 GB while a library's talks
+    /// got their slides (2026-12-29). The order of the rows carries no meaning.
     func replace(
         sourceID: String,
         chunks: [(chunkId: String, vector: [Float])],
@@ -92,26 +99,38 @@ final class SourceVectorIndex {
         guard isLoaded else { return }
 
         if presentSources.contains(sourceID) {
-            var keptIDs: [String] = []
-            var keptSourceIDs: [String] = []
-            var keptMatrix: [Float] = []
-            keptIDs.reserveCapacity(ids.count)
-            keptSourceIDs.reserveCapacity(ids.count)
-            keptMatrix.reserveCapacity(matrix.count)
-            for row in ids.indices where sourceIDs[row] != sourceID {
-                keptIDs.append(ids[row])
-                keptSourceIDs.append(sourceIDs[row])
-                keptMatrix.append(contentsOf: matrix[(row * dimensions)..<((row + 1) * dimensions)])
-            }
-            ids = keptIDs
-            sourceIDs = keptSourceIDs
-            matrix = keptMatrix
+            removeRows(ids.indices.filter { sourceIDs[$0] == sourceID })
             presentSources.remove(sourceID)
         }
 
+        // Left to itself, an array that runs out of room doubles.
+        let needed = (ids.count + chunks.count) * dimensions
+        if matrix.capacity < needed {
+            matrix.reserveCapacity(needed + Self.spareRows * dimensions)
+        }
         for chunk in chunks {
             guard chunk.vector.count == dimensions else { continue }
             append(id: chunk.chunkId, vector: chunk.vector, sourceIDForChunk: sourceIDForChunk)
+        }
+    }
+
+    /// Takes out `rows`, given in ascending order, by moving the last row into each one's
+    /// place. From the back, so the last row is never one still to go.
+    private func removeRows(_ rows: [Int]) {
+        for row in rows.reversed() {
+            let last = ids.count - 1
+            if row != last {
+                matrix.withUnsafeMutableBufferPointer { buffer in
+                    guard let base = buffer.baseAddress else { return }
+                    base.advanced(by: row * dimensions)
+                        .update(from: base.advanced(by: last * dimensions), count: dimensions)
+                }
+                ids[row] = ids[last]
+                sourceIDs[row] = sourceIDs[last]
+            }
+            matrix.removeLast(dimensions)
+            ids.removeLast()
+            sourceIDs.removeLast()
         }
     }
 
