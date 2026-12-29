@@ -7173,6 +7173,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+- **A slide lists every source it links.** A source linked as `https://foreverlm.com/open/source/…`, the way ChatGPT writes it, was left out of the slide's sources; it is added when the slide is saved now.
 
 ## 1.7.24 (build 424) — 2026-12-29
 

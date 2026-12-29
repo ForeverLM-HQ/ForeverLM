@@ -511,9 +511,20 @@ extension MCPDataStore {
             lookupAddresses: { addresses in await self.siteSourceCards(forWebAddresses: addresses, teamID: nil) }
         )
         try Self.checkLocalSiteSize(files, noun: "slide")
-        let linked = cards.cards.values.map(\.sourceID)
-        let sourceIDs = Array(Set((draft.sources ?? draft.existing?.sourceIDs ?? []) + linked)).sorted()
         let page = files.first { $0.path == LocalSite.entryFile }.flatMap { String(data: $0.data, encoding: .utf8) } ?? ""
+        // The card script draws foreverlm:// links and addresses; the web form
+        // of a source link stays the link it is, and still names a source.
+        var linked = cards.cards.values.map(\.sourceID)
+        var unresolved = cards.unresolved
+        let store = try? knowledgeStore()
+        for token in SiteSourceCards.webFormTokens(inHTML: page) {
+            if let id = try? store?.resolveSourceID(forLinkToken: token) {
+                linked.append(id)
+            } else if !unresolved.contains(token) {
+                unresolved.append(token)
+            }
+        }
+        let sourceIDs = Array(Set((draft.sources ?? draft.existing?.sourceIDs ?? []) + linked)).sorted()
         do {
             var record = try await notebookFileStorage.saveLocalSite(
                 artifactID: draft.existing?.id, title: draft.title, files: files,
@@ -522,7 +533,7 @@ extension MCPDataStore {
             if draft.existing != nil {
                 record = try await notebookFileStorage.setArtifactGrounding(artifactID: record.id, sourceIDs: sourceIDs)
             }
-            return (record, files, cards.unresolved)
+            return (record, files, unresolved)
         } catch let error as ArtifactError {
             throw MCPError.invalidInput(error.localizedDescription)
         }
