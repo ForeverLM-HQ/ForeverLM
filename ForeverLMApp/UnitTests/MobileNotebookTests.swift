@@ -675,6 +675,22 @@ struct MobileNotebookTests {
         #expect(MobileShellRoute.notebookInScope(of: [.library, .settings]) == nil)
     }
 
+    @Test("A link to a card on a canvas opens what the card stands for; the iPhone has no canvases")
+    func canvasCardLinks() throws {
+        func parse(_ card: String) throws -> MobileDeepLink? {
+            MobileDeepLink.parse(try #require(URL(string: "https://foreverlm.com/open/canvas/cnv-1" + card)))
+        }
+        #expect(try parse("#slide:s1") == .doc("s1"))
+        #expect(try parse("#figure:site/index.html%23fig-1") == .doc("site"))
+        #expect(try parse("#source:src") == .source("src"))
+        #expect(try parse("#page:src:3") == .source("src"))
+        #expect(try parse("#idea:i1") == nil)
+        #expect(try parse("") == nil)
+        let figure = try #require(URL(string: "foreverlm://canvas/cnv-1#figure:site/index.html%23fig-1"))
+        #expect(MobileDeepLink.parse(figure) == .doc("site"))
+        #expect(MobileDeepLink.canvasCard(figure)?.part == "fig-1")
+    }
+
     @Test("A page's link opens the page over where it was followed, and goes back to one already open")
     func followingPageLinks() {
         let inSpace: [MobileShellRoute] = [.space(nil), .space(.all), .page("a")]

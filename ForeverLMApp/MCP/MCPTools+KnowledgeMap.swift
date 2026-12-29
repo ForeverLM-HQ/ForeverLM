@@ -21,7 +21,7 @@ extension MCPToolRegistry {
         let itemIDs: [String: Any] = [
             "type": "array",
             "items": ["type": "string"],
-            "description": "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+            "description": "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images), slide:<slide_id> (a slide, from save_slides or list_slides) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
         ]
         let axis: [String: Any] = [
             "type": "object",
@@ -35,7 +35,7 @@ extension MCPToolRegistry {
         return [
             MCPToolDef(
                 name: "get_knowledge_map",
-                description: "Read the learner's Canvas: a zoomable plane for what they think, holding the Ideas (questions, claims, hunches) and other cards they placed, the regions they drew around them and the arrows between them; a source not placed is not on the plane unless it is an Idea's evidence. Returns the regions they drew (by name, with region_id and rect, and collapsed when folded up, its cards then placed but not drawn) with the cards placed in each, the cards placed outside any region, each placed Idea's evidence (the sources and Docs linked to it), the arrows they drew between cards with their labels and edge_id, when they have this canvas open, what is in their view right now (the zoom level, the regions and up to 60 cards on screen), the cards they selected or circled and the lens showing if any, and how many cards are not placed yet, by notebook. Every card has an item_id (source:<source_id>, doc:<doc_id> for a Doc or anything else a notebook made, idea:<idea_id>, page:<source_id>:<n> for one page of a PDF source laid out on the Canvas, drawn from the PDF, canvas:<canvas_id> for a shortcut to another canvas, chat:<session_id> for a chat, picture:<image_id> for an image of the Images library, or figure:<site_id>/<page>#<element_id> for a figure a site marks with an id and data-recall, which also gives its site_id, page and figure_id) to pass to apply_map_lens, focus_map and the tools that edit the Canvas on the learner's word (place_on_canvas and the rest); a source's id works with every source tool and a Doc's with read_doc. A placed card also gives its rect (x, y and the width and height it is drawn at) and what the learner gave it (w, h, folded, color); a source drawn as a page of its PDF says which (page) and how many the PDF has (pages), and a card says the learner's words about why it is on this canvas (annotation), an Idea drawn as plain words (plain), an Idea whose title is a question (question) and a question marked answered (answered); a slide says the image or the words that lie over it (cover or cover_text); a region with under holds the smaller slides under that slide and has no name; a region says when it is locked and when its layout is a tree (a mind map); an arrow says its route (curve, straight or elbow), dashed, heads (end, both or none), color, its stance (supports or contradicts) and whether it is a tree branch, and an arrow's end may be a region (region:<region_id>); what is left out is the default. Call it when the learner talks about the canvas, the area they are looking at, a region, or what they circled, before answering about it. The learner may have several canvases in their Space; this reads the one you opened (open_canvas, or canvas_id here), else the one they have open on the Mac; canvas in the answer names it, and list_canvases lists them.",
+                description: "Read the learner's Canvas: a zoomable plane for what they think, holding the Ideas (questions, claims, hunches) and other cards they placed, the regions they drew around them and the arrows between them; a source not placed is not on the plane unless it is an Idea's evidence. Returns the regions they drew (by name, with region_id and rect, and collapsed when folded up, its cards then placed but not drawn) with the cards placed in each, the cards placed outside any region, each placed Idea's evidence (the sources and Docs linked to it), the arrows they drew between cards with their labels and edge_id, when they have this canvas open, what is in their view right now (the zoom level, the regions and up to 60 cards on screen), the cards they selected or circled and the lens showing if any, and how many cards are not placed yet, by notebook. Every card has an item_id (source:<source_id>, doc:<doc_id> for a Doc or anything else a notebook made, idea:<idea_id>, page:<source_id>:<n> for one page of a PDF source laid out on the Canvas, drawn from the PDF, canvas:<canvas_id> for a shortcut to another canvas, chat:<session_id> for a chat, picture:<image_id> for an image of the Images library, slide:<slide_id> for a slide, or figure:<site_id>/<page>#<element_id> for a figure a site marks with an id and data-recall, which also gives its site_id, page and figure_id) to pass to apply_map_lens, focus_map and the tools that edit the Canvas on the learner's word (place_on_canvas and the rest); a source's id works with every source tool and a Doc's with read_doc. A placed card also gives its rect (x, y and the width and height it is drawn at) and what the learner gave it (w, h, folded, color); a source drawn as a page of its PDF says which (page) and how many the PDF has (pages), and a card says the learner's words about why it is on this canvas (annotation), an Idea drawn as plain words (plain), an Idea whose title is a question (question) and a question marked answered (answered); a slide says the image or the words that lie over it (cover or cover_text); a region with under holds the smaller slides under that slide and has no name; a region says when it is locked and when its layout is a tree (a mind map); an arrow says its route (curve, straight or elbow), dashed, heads (end, both or none), color, its stance (supports or contradicts) and whether it is a tree branch, and an arrow's end may be a region (region:<region_id>); what is left out is the default. Call it when the learner talks about the canvas, the area they are looking at, a region, or what they circled, before answering about it. The learner may have several canvases in their Space; this reads the one you opened (open_canvas, or canvas_id here), else the one they have open on the Mac; canvas in the answer names it, and list_canvases lists them.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -153,7 +153,7 @@ extension MCPToolRegistry {
                             "items": [
                                 "type": "string",
                             ],
-                            "description": "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+                            "description": "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images), slide:<slide_id> (a slide, from save_slides or list_slides) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
                             "minItems": 1,
                             "maxItems": 200,
                         ] as [String: Any],
@@ -210,7 +210,7 @@ extension MCPToolRegistry {
                             "items": [
                                 "type": "string",
                             ],
-                            "description": "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
+                            "description": "Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images), slide:<slide_id> (a slide, from save_slides or list_slides) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too.",
                             "minItems": 1,
                             "maxItems": 500,
                         ] as [String: Any],
@@ -227,7 +227,7 @@ extension MCPToolRegistry {
                         "action": ["type": "string", "enum": ["create", "update", "delete"], "description": "create, update or delete."] as [String: Any],
                         "region": ["type": "string", "description": "For update and delete: a region's name (as get_knowledge_map lists it; a notebook's frame by its notebook's name) or its region_id."] as [String: Any],
                         "name": ["type": "string", "description": "create: the region's name, required unless notebook_id or under is given. update: its new name."] as [String: Any],
-                        "item_ids": ["type": "array", "items": ["type": "string"], "description": "create: the cards to draw it around or set down inside it. Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too."] as [String: Any],
+                        "item_ids": ["type": "array", "items": ["type": "string"], "description": "create: the cards to draw it around or set down inside it. Cards by item_id as get_knowledge_map gives them: source:<source_id>, doc:<doc_id> (a Doc, site, animation, audio overview or reading), idea:<idea_id>, canvas:<canvas_id> (a shortcut to another canvas), chat:<session_id> (a chat), picture:<image_id> (an image from list_images), slide:<slide_id> (a slide, from save_slides or list_slides) or figure:<site_id>/<page>#<element_id> (one figure a site marks with an id and data-recall or data-canvas, as figure:<site_id>/index.html#atp-curve, or figure:<animation_id>/index.html#@page for an animation that marks none; set a site's figures down with new_region named after the site to lay the site out as cards). A bare source, Doc or Idea id is accepted too."] as [String: Any],
                         "notebook_id": ["type": "string", "description": "Make the region this Notebook's frame (a Notebook id from list_notebooks); on update, an empty string unlinks it."] as [String: Any],
                         "color": ["type": "string", "description": "The region's tint as #RRGGBB. The Canvas's own: #7F77DD, #1D9E75, #D85A30, #D4537E, #BA7517, #378ADD, #639922, #888780. Omit for the next one."] as [String: Any],
                         "locked": ["type": "boolean", "description": "Lock the region (true) or unlock it (false). On create it defaults to false."] as [String: Any],
@@ -580,7 +580,7 @@ extension MCPDataStore {
         case _ where MCPToolRegistry.canvasEditToolNames.contains(name):
             var answer = try await Self.editCanvas(name, arguments: arguments)
             // Which canvas was changed, so an agent sees when it was not the one it meant.
-            if answer["canvas"] == nil, let canvas = await Self.canvasInHand() { answer["canvas"] = canvas }
+            if let canvas = await Self.canvasInHand() { answer = Self.linked(answer, on: canvas) }
             return try jsonString(answer)
         default:
             return nil
@@ -667,10 +667,10 @@ extension MCPDataStore {
 
     // MARK: Main-actor work
 
-    /// The canvas the call works on, by id and name.
+    /// The canvas the call works on, by id, name and link.
     @MainActor
     private static func canvasInHand() -> [String: String]? {
-        AppModelBridge.studio.map { ["canvas_id": $0.knowledgeMap.mapID, "name": $0.openCanvasName] }
+        AppModelBridge.studio.map { canvasNamed($0.knowledgeMap.mapID, $0.openCanvasName) }
     }
 
     @MainActor
@@ -766,7 +766,7 @@ extension MCPDataStore {
             .map { layout.regionTitle($0, title: map.title(of:)) }
         var result: [String: Any] = [
             // Which of the learner's canvases this is: the caller's own, else the one open on the Mac.
-            "canvas": ["canvas_id": map.mapID, "name": studio.openCanvasName],
+            "canvas": canvasNamed(map.mapID, studio.openCanvasName),
             "map_open": seen.map(studio.knowledgeMapIsOnScreen) ?? false,
             "placed_card_count": placedRefs.count,
             "unplaced_card_count": unplaced.count,
@@ -1281,9 +1281,12 @@ extension MCPDataStore {
         let arrived = setDown.isEmpty ? pageFocus : Array(setDown)
         map.send(keepsView ? .mark(refs: arrived) : .focus(refs: arrived, regionID: nil))
         var result: [String: Any] = [
-            "canvas": ["canvas_id": map.mapID, "name": studio.openCanvasName],
+            "canvas": canvasNamed(map.mapID, studio.openCanvasName),
             "notes": made, "regions": regions, "arrows": drawn, "cards_placed": setDown.count,
         ]
+        let first = setDown.compactMap { ref in map.layout.placements[ref].map { (ref: ref, x: $0.x, y: $0.y) } }
+            .min { ($0.y, $0.x, $0.ref) < ($1.y, $1.x, $1.ref) }
+        if let first { result["give_the_learner"] = learnerLink(CanvasCardLink.address(canvasID: map.mapID, card: first.ref)) }
         if !alreadyOn.isEmpty { result["already_on_canvas"] = alreadyOn.map { card($0, in: map) } }
         if annotationsWritten > 0 { result["annotated"] = annotationsWritten }
         if !pdfResults.isEmpty { result["pdf_pages"] = pdfResults }

@@ -100,6 +100,9 @@ extension ReviewSessionManager {
         "save_animation",
         "list_animations",
         "delete_animation",
+        // "Make a slide of this": an item of its own (`Slide`), put on a
+        // canvas when asked.
+        "save_slides", "list_slides", "get_slide", "edit_slide", "delete_slide",
         // "Put this card under that one" is said in any chat (product owner,
         // 2026-12-25: "I should be able to easily tell AI what to change
         // about the whole web of cards").
