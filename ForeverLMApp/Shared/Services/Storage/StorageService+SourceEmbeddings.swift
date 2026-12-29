@@ -474,6 +474,11 @@ extension StorageService {
         try knowledgeStore().sourceIDs(sourceIDs, withTextLacking: marker)
     }
 
+    /// See `KnowledgeStore.slideSections(ofSources:)`.
+    func slideSections(ofSources sourceIDs: [String]) async throws -> [String: String] {
+        try knowledgeStore().slideSections(ofSources: sourceIDs)
+    }
+
     func loadSourceContent(_ sourceId: String) async -> String? {
         guard let ks = try? knowledgeStore() else { return nil }
 

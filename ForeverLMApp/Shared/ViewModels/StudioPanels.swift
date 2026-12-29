@@ -2,6 +2,13 @@ import Foundation
 import Observation
 import SwiftUI
 
+/// Slides asked for from a list of decks: the source, and the moment of the
+/// slide that was chosen.
+struct SlideDeckRequest: Equatable, Sendable {
+    let sourceID: String
+    let seconds: Double?
+}
+
 // MARK: - Center Tabs
 
 /// One of the center surfaces, shown in a center group. Permanent destinations
@@ -1212,6 +1219,9 @@ final class StudioWindowState: Identifiable {
     /// Not observed: it changes every second while a video plays, and no view
     /// renders from it.
     @ObservationIgnored var videoPlayheadsOnScreen: [String: ChatOpenPanes.VideoPlayhead] = [:]
+    /// The talk or recording whose slides the Reader opens on, once it shows
+    /// that source; the Reader takes it away again.
+    var slideDeckToOpen: SlideDeckRequest?
     /// The chat this window's docked Chat is showing, mirrored from the
     /// window's session store so the last-session record can name it. The
     /// store itself is view state in `StudioView`; this is only its id.

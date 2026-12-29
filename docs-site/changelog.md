@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **All your slide decks in one place, and on a canvas.** The Library has **Slides**, beside Recent: every talk and recording whose slides were taken, and every PDF of slides, with a search that also finds a slide by what is written on it. On a canvas, the **Slides** button now has **Decks**: open one, choose the slides you want and press **Put on Canvas**. While you page through a talk's slides, a button puts the one you see on a canvas. A slide's **Sources** icon leads back to its moment in the talk or its page in the PDF.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.

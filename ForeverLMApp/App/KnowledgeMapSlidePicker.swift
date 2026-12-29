@@ -90,12 +90,14 @@ final class KnowledgeMapSlidePictures {
 }
 
 /// The search: a field with the cursor in it over a grid of slides. A click or
-/// Return puts a slide on the canvas; ↑ and ↓ move by a line.
+/// Return puts a slide on the canvas; ↑ and ↓ move by a line. **Decks** lists
+/// the talks and PDFs with slides instead (`KnowledgeMapDeckPicker`).
 struct KnowledgeMapSlidePicker: View {
     @Environment(StudioViewModel.self) private var vm
 
     let map: KnowledgeMapModel
     let onChoose: (KnowledgeMapFoundSlide) -> Void
+    let onPutDeckSlides: ([(slide: DeckSlide, deck: SlideDeck)]) -> Void
 
     private static let columns = 3
     private static let size = CGSize(width: 540, height: 460)
@@ -108,6 +110,7 @@ struct KnowledgeMapSlidePicker: View {
     @State private var found: [KnowledgeMapFoundSlide] = []
     @State private var query = ""
     @State private var highlighted = 0
+    @State private var showsDecks = false
     @FocusState private var fieldFocused: Bool
 
     private var listed: ArraySlice<KnowledgeMapFoundSlide> { found.prefix(KnowledgeMapSlideSearch.shown) }
@@ -119,21 +122,30 @@ struct KnowledgeMapSlidePicker: View {
                     .zoomedSystemFont(size: 13)
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
-                TextField("Search slides", text: $query)
+                TextField(showsDecks ? "Search decks and their slides" : "Search slides", text: $query)
                     .textFieldStyle(.plain)
                     .zoomedSystemFont(size: 14)
                     .focused($fieldFocused)
                     .onSubmit {
-                        if listed.indices.contains(highlighted) { onChoose(listed[highlighted]) }
+                        if !showsDecks, listed.indices.contains(highlighted) { onChoose(listed[highlighted]) }
                     }
                     .onKeyPress(.downArrow) { move(Self.columns) }
                     .onKeyPress(.upArrow) { move(-Self.columns) }
                     .accessibilityIdentifier("knowledgeMap.slides.field")
+                SpaceScopePill(title: "Slides", isSelected: !showsDecks) { show(decks: false) }
+                    .help("The slides made for you, and your own")
+                SpaceScopePill(title: "Decks", isSelected: showsDecks) { show(decks: true) }
+                    .help("The slides of your talks, recordings and PDFs")
+                    .accessibilityIdentifier("knowledgeMap.slides.decks")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
             Divider().opacity(0.5)
-            results
+            if showsDecks {
+                KnowledgeMapDeckPicker(query: query, onPut: onPutDeckSlides)
+            } else {
+                results
+            }
         }
         .frame(width: Self.size.width, height: Self.size.height)
         .task {
@@ -199,12 +211,18 @@ struct KnowledgeMapSlidePicker: View {
         }
     }
 
+    private func show(decks: Bool) {
+        showsDecks = decks
+        fieldFocused = true
+    }
+
     private func search() {
         found = KnowledgeMapSlideSearch.matches(query, in: library?.slides ?? [])
         highlighted = 0
     }
 
     private func move(_ step: Int) -> KeyPress.Result {
+        guard !showsDecks else { return .ignored }
         if listed.indices.contains(highlighted + step) { highlighted += step }
         return .handled
     }

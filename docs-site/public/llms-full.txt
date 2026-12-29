@@ -568,6 +568,13 @@ right-click menu. It docks as a pane next to your chat, a Page or a canvas
 and draws the compact list, with the same tabs, search and row menus; drag a
 source from it into a chat, or onto a canvas. Close it with its ×.
 
+**Slides**, beside **Recent** at the start of the Library's tabs, lists every slide deck you have, newest
+first: talks and meeting recordings whose slides were taken from the video, and
+PDFs whose pages are slides. The search finds a deck by its title and a slide by
+what is written on it. A click opens the deck; right-click to put one slide, or
+the whole deck, on a canvas. A PowerPoint or Keynote file can't be added itself:
+save it as a PDF and add that.
+
 ### Pages, Goals and Not in a Notebook
 
 The Space holds what you keep working on beyond one notebook, one place per
@@ -717,6 +724,12 @@ what is related to the canvas and your newest ideas. Type to search all your
 sources, ideas, notebooks and clips (a figure or passage you cut out is found
 by its paper's title too), then press **Return** to add one, or drag it to its
 place. The find field at the top (**⌘F**) finds the same.
+
+The **Slides** button among the canvas's tools searches your slides, and under
+**Decks** the slides of your talks, recordings and PDFs. Open a deck, click the
+slides you want, or **Choose All**, and press **Put on Canvas**. Each becomes a
+slide like any other on the canvas; its **Sources** icon plays the talk from
+that slide, or opens the PDF at that page. A slide you add twice is the same slide.
 
 #### Speaking to a canvas
 
@@ -7108,6 +7121,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **All your slide decks in one place, and on a canvas.** The Library has **Slides**, beside Recent: every talk and recording whose slides were taken, and every PDF of slides, with a search that also finds a slide by what is written on it. On a canvas, the **Slides** button now has **Decks**: open one, choose the slides you want and press **Put on Canvas**. While you page through a talk's slides, a button puts the one you see on a canvas. A slide's **Sources** icon leads back to its moment in the talk or its page in the PDF.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
