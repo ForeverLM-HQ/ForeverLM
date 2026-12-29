@@ -6,9 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **Search your slides from a canvas on the Mac.** The new **Slides** button beside a canvas's tools opens a search over every slide in your library: by title, by the words on it, or by the source it was made from, each with its picture. Click one and it goes on the canvas with the slides nested under it; one that is already there is shown to you where it stands. Nothing is put on a canvas until you choose it.
-- **Put a concept card's slide on a canvas.** An open concept card that is a story of slides has **Put Slide on Canvas** in its ⋯ menu: choose a canvas and the slide on screen is set down there, with the slides that go deeper nested under it. **Lay Out on Canvas** now sets a whole story down the same way. Nothing goes on a canvas unless you put it there.
-- **Explainers of new sources are slides:** one summary slide for each source, mostly picture, with slides under it that go deeper.
 - **A link to a page or concept card made this morning opens on the iPhone and iPad.** Tapped while the app was starting, a link to something new could say **Page Not Here** after 30 seconds, while the app was still syncing. The page is now fetched by itself, ahead of everything else, and the app says a page is missing only once it has looked. If iCloud can't be reached it says so, with **Try Again**.
 - **On the iPhone and iPad, foreverlm.com links open in the app,** with no page in the browser in between.
 - **An open concept card on the iPhone has no top bar, and you can say what should change right on it.** Going through your cards one by one now shows the card and nothing over it, on the card's own background, with a close button and one line at the bottom. Type what should change in that line, or tap its microphone and say it, and the card is redrawn in place on your chat model, with **Undo**. The lasso beside the line circles what to change, or draws a new card from a part. A card taller than the screen scrolls, and a changed card shows its new drawing at once, where it used to keep the old one until you opened it again.
@@ -45,6 +42,16 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.12 (build 412) — 2026-12-29
+
+**Highlights:**
+- **Search your slides from a canvas:** the Slides button beside a canvas's tools finds any slide in your library and puts it on the canvas.
+- **Put a concept card's slide on a canvas,** with the slides that go deeper nested under it.
+
+- **Search your slides from a canvas on the Mac.** The new **Slides** button beside a canvas's tools opens a search over every slide in your library: by title, by the words on it, or by the source it was made from, each with its picture. Click one and it goes on the canvas with the slides nested under it; one that is already there is shown to you where it stands. Nothing is put on a canvas until you choose it.
+- **Put a concept card's slide on a canvas.** An open concept card that is a story of slides has **Put Slide on Canvas** in its ⋯ menu: choose a canvas and the slide on screen is set down there, with the slides that go deeper nested under it. **Lay Out on Canvas** now sets a whole story down the same way. Nothing goes on a canvas unless you put it there.
+- **Explainers of new sources are slides:** one summary slide for each source, mostly picture, with slides under it that go deeper.
 
 ## 1.7.11 (build 411) — 2026-12-29
 
