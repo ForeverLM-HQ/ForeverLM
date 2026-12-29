@@ -346,6 +346,11 @@ enum LocalSiteServing {
     /// from the corner where a slide has its Sources: a button there named
     /// Sources, or marked as opening a window, is pressed, and `{foreverlmLive: {pressed}}` says
     /// whether there was one (`pressSlide`).
+    ///
+    /// A right-click on it is the Canvas's (`{foreverlmLive: {menu: {x, y}}}`,
+    /// `menuFromPage`): the card's menu comes up, never WebKit's for the word
+    /// under the pointer, and the word WebKit chose for its own menu is let go
+    /// again. Only a field being typed in keeps WebKit's, for Paste and spelling.
     static let canvasLiveScript = """
     (function () {
       if (window === window.top) return;
@@ -374,6 +379,22 @@ enum LocalSiteServing {
         if (button) button.click();
         try { window.parent.postMessage({ foreverlmLive: { pressed: !!button } }, '*'); } catch (e) {}
       });
+      var chosen = null;
+      window.addEventListener('mousedown', function (event) {
+        if (event.button !== 2 && !(event.button === 0 && event.ctrlKey)) return;
+        var now = window.getSelection();
+        chosen = now && now.rangeCount ? now.getRangeAt(0).cloneRange() : null;
+      }, true);
+      window.addEventListener('contextmenu', function (event) {
+        var el = event.composedPath()[0];
+        if (el && el.nodeType !== 1) el = el.parentElement;
+        if (el && (el.isContentEditable || (el.closest && el.closest('input, textarea')))) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        var now = window.getSelection();
+        if (now) { now.removeAllRanges(); if (chosen) now.addRange(chosen); }
+        try { window.parent.postMessage({ foreverlmLive: { menu: { x: event.clientX, y: event.clientY } } }, '*'); } catch (e) {}
+      }, true);
       // A story's slide is drawn by a script after the page has loaded.
       function drawn() {
         return new Promise(function (done) {
