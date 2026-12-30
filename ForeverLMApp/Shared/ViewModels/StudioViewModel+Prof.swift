@@ -926,7 +926,7 @@ extension ReviewSessionManager {
 /// owner made to the no-background-passes rule (2026-10-15) for Prof alone.
 /// It runs on the Background model (`AITask.profNightly`, its own row in
 /// Settings › Background), counts against the daily background cap, waits
-/// while Stop Everything holds background work, and is off with
+/// while the learner has stopped that task, and is off with
 /// Settings › Learning's "Prof's nightly note". The briefing itself costs
 /// nothing and is posted either way. Nothing runs before the learner has
 /// opened Prof once: the thread is theirs to start.

@@ -243,8 +243,10 @@ listed; it has its own Stop. Stopping a step stops it for every source, since
 its queue would otherwise move on to the next one. A step that runs on its
 own, and automatic audio, then waits under **Stopped**, on every Mac of your
 account, until you press **Resume**. **✕** on that row clears it from the
-list; the step stays stopped, and **Stop a Background Task** still offers
-**Resume** for it. What you ask for yourself, such as Listen, still runs. A step you asked for, such as a report, is only stopped,
+list; the step stays stopped, and a line under the list says so, with **Show**
+to list it again. Between its requests a step has no row here; its line under
+**Activity** has **Stop** too, or **Turn Off…** where Settings has a switch for
+it, and **Resume** while it is stopped. What you ask for yourself, such as Listen, still runs. A step you asked for, such as a report, is only stopped,
 and asking again runs it.
 
 Beside a chat or the Reader, outside a notebook, a sidebar joins the strip:
