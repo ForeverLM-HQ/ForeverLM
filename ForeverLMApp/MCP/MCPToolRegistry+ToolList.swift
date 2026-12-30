@@ -23,6 +23,7 @@ extension MCPToolRegistry {
             Self.knowledgeMapToolDefs,
             Self.canvasCatalogToolDefs,
             Self.slideToolDefs,
+            Self.slideDeckToolDefs,
             Self.spaceListToolDefs,
             Self.canvasAskToolDefs,
             Self.sourceLevelsToolDefs,

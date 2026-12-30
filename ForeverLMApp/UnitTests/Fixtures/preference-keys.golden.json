@@ -2804,6 +2804,11 @@
       "synced": true
     },
     {
+      "prefix": "slideDeck.",
+      "scope": "account",
+      "synced": true
+    },
+    {
       "prefix": "spaceList.",
       "scope": "account",
       "synced": true

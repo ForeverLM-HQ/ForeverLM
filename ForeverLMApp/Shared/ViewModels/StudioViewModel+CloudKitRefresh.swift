@@ -417,6 +417,8 @@ extension StudioViewModel {
         // Lists of goals and ideas made, renamed or trashed on another
         // device, and goals and ideas filed in them there.
         refreshSpaceListsFromRows()
+        // Decks of slides made, renamed or changed on another Mac.
+        refreshLibraryDecksFromRows()
         // Canvases made, renamed or trashed on another Mac.
         refreshCanvasesFromRows()
         // Pages nested or moved out from under a page on another device.

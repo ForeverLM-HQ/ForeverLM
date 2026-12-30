@@ -593,6 +593,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         "list_canvases",
         // The library's slides, listed and read.
         "list_slides", "get_slide",
+        // Their decks, listed and read.
+        "list_slide_decks", "get_slide_deck",
         // The versions of one canvas kept on this Mac, listed.
         "list_canvas_versions",
         "get_canvas_memory",
@@ -963,6 +965,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         // A slide goes for good, from every canvas that holds it, and a saved
         // one can be written over.
         "delete_slide", "save_slides", "edit_slide",
+        // A deck's slides can be set anew, and a deck deleted.
+        "save_slide_deck", "delete_slide_deck",
     ]
 
     private static let openWorldToolNames: Set<String> = [

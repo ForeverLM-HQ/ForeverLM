@@ -414,6 +414,7 @@ extension MCPDataStoreTests {
         #expect(!off("save_slides", ["slides": [["title": "A"], ["title": "B", "under": "a"]]]))
         #expect(off("save_slides", ["folder": "~/Documents/deck"]))
         #expect(!off("save_slides", ["folder": "~/Documents/deck", "on_canvas": true]))
+        #expect(off("save_slides", ["slides": [["title": "A"], ["title": "B", "under": "a"]], "deck": "deck-1"]))
         #expect(!off("move_site_slides", [:]))
     }
 

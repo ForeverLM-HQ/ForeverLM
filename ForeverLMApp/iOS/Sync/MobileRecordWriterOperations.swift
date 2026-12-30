@@ -40,6 +40,8 @@ enum MobileSettingCatalog {
         // the list a goal or an idea is in. Only the Mac's Space writes them so far.
         LeftOut(prefix: "spaceList.", type: "string", scopes: ["account"]),
         LeftOut(prefix: "spaceListItem.", type: "string", scopes: ["account"]),
+        // A deck of slides in the Space (`LibraryDecks` on the Mac): its name and its slides in order.
+        LeftOut(prefix: Prefs.Families.slideDeck.prefix, type: "string", scopes: ["account"]),
         // A chat's pin (`ChatPins` on the Mac): Home's Pinned section on the Mac and the web. The phone
         // has no Pinned yet; it would write the row as they do.
         LeftOut(prefix: "chat.pinned.", type: "string", scopes: ["account"]),

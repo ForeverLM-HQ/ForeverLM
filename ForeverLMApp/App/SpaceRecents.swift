@@ -32,6 +32,8 @@ final class SpaceRecents {
             case canvas
             /// A list of goals or ideas (`SpaceList`), by its id.
             case list
+            /// A deck of slides (`LibraryDeck`), by its id.
+            case deck
         }
 
         let kind: Kind
