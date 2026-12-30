@@ -263,6 +263,7 @@ extension MCPToolRegistry {
                     "type": "object",
                     "properties": [
                         "source_id": ["type": "string", "description": "Video source ID"],
+                        "find_slides": ["type": "boolean", "description": "Find the slide in every frame of a captured video that cuts does not name, and cut it out. A first go, which can be wrong: look at the deck afterwards (show_source_image with sheet) and correct it with cuts."],
                         "cuts": [
                             "type": "array",
                             "description": "Cut a captured deck: one entry a camera shot.",

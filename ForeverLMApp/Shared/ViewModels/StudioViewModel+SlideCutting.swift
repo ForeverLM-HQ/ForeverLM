@@ -92,9 +92,11 @@ extension StudioViewModel {
 
     /// Cuts a stored deck as someone who looked at it says, by slide number; a slide not
     /// named stays as it is. Cut from the whole frames, so a cut can be corrected or taken
-    /// back. Returns the slides the deck shows now: none when no frame is a slide, and the
+    /// back. With `judged`, `SlideCutout.judge` decides for the slides not named, as a first
+    /// go for someone who then looks. Returns the slides the deck shows now: none when no frame is a slide, and the
     /// video then loses its slides.
-    func cutSlides(of sourceID: String, as verdicts: [Int: SlideCutout.Verdict]) async throws -> Int {
+    func cutSlides(of sourceID: String, as named: [Int: SlideCutout.Verdict], judged: Bool = false) async throws -> Int {
+        var verdicts = named
         let capture = automaticSlideCapture
         guard capture.cutting.insert(sourceID).inserted else { throw SlideCuttingError.busy }
         defer { capture.cutting.remove(sourceID) }
@@ -114,7 +116,14 @@ extension StudioViewModel {
             }
         }
         guard missing.isEmpty else { throw SlideCuttingError.missingPictures(missing) }
-        let decided = here.map { frame in
+        if judged {
+            let judge = capture.judge, wholeOnes = here.map(\.imagePath)
+            let proposed = await Task.detached(priority: .utility) {
+                judge(wholeOnes.count) { SlideDeckCutting.picture(at: wholeOnes[$0], whole: true) }
+            }.value
+            for (frame, verdict) in zip(here, proposed) where verdicts[frame.index] == nil { verdicts[frame.index] = verdict }
+        }
+        let decided = here.map { frame -> SlideCutout.Verdict in
             verdicts[frame.index] ?? (frame.isNonSlide ? .notSlide : frame.cut.map { .cut($0) } ?? .whole)
         }
         let paths = here.map(\.imagePath)
