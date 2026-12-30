@@ -148,7 +148,7 @@ enum SlideCutout {
         // A slide on a plain page with a photo of someone is a slide.
         guard tallest >= 0.6 || look.tiles.plainShare < 0.2 else { return false }
         // So is one with its presenter standing on it.
-        if look.tiles.isLightPage, look.text.reduce(0, { $0 + $1.letters }) >= 12 { return false }
+        guard !isWrittenPage(look) else { return false }
         let writing = look.text.filter { $0.letters >= 3 && !isSceneText($0) }
         // Captions and name plates are a line or two, low in the frame.
         let captions = writing.filter { $0.box.midY > 0.74 }.map(\.letters).sorted(by: >).prefix(2).reduce(0, +)
@@ -158,6 +158,20 @@ enum SlideCutout {
             !isFilledByPerson(quad, look) && look.edges.coverage(of: quad).allSatisfy { $0 >= 0.6 }
                 && writing.contains { $0.letters >= 5 && $0.box.midY < 0.74 && contains(quad, $0.middle) }
         }
+    }
+
+    /// Whether a frame is a drawn page with writing on it, whoever stands before it. A
+    /// slide's labels can come back on later slides as the words on a wall do, so all of
+    /// the writing counts here. People are filmed before black curtains too, with a name
+    /// and a logo, so a black page needs more different lines than those.
+    static func isWrittenPage(_ look: Look) -> Bool {
+        if look.tiles.isLightPage { return look.text.reduce(0) { $0 + $1.letters } >= 12 }
+        guard look.tiles.isBlackPage else { return false }
+        var lines: [TextLine] = []
+        for line in look.text where line.letters >= 3 && !lines.contains(where: { isSameText($0.key, line.key) }) {
+            lines.append(line)
+        }
+        return lines.count >= 5
     }
 
     static func isSceneText(_ line: TextLine) -> Bool { line.isScene }
@@ -175,7 +189,7 @@ enum SlideCutout {
     /// Whether `look` has someone in it, next to no writing, and around them what is also
     /// around the people in `people`, a frame known to show no slide.
     static func isSameScene(_ look: Look, _ people: Look) -> Bool {
-        guard !look.people.isEmpty || !look.faces.isEmpty,
+        guard !look.people.isEmpty || !look.faces.isEmpty, !isWrittenPage(look),
               look.text.filter({ $0.letters >= 3 && !isSceneText($0) }).reduce(0, { $0 + $1.letters }) < 20 else { return false }
         let calm = look.tiles.mean.indices.filter { !look.peopleTiles[$0] && !people.peopleTiles[$0] }
         guard 4 * calm.count >= Tiles.count else { return false }
@@ -660,6 +674,7 @@ enum SlideCutout {
 
         var plainShare: Double { page.share }
         var isLightPage: Bool { page.share >= 0.2 && page.light >= 190 }
+        var isBlackPage: Bool { page.share >= 0.2 && page.light < 24 }
 
         func isDark(in tiles: [Int]) -> Bool {
             guard !tiles.isEmpty else { return false }
