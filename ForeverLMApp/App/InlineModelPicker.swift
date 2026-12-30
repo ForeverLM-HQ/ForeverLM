@@ -94,7 +94,8 @@ extension View {
 /// One control for the model and its effort, as ChatGPT's composer names both
 /// on one chip ("GPT-5.6 Sol High ▾"; the product owner, 2026-10-06: "make the app more
 /// slick; kind of like the chatgpt app"): the label reads "<model> · <effort>"
-/// for a model that takes an effort, and the menu's Effort submenu sets it.
+/// for a model that takes an effort, and the menu's effort slider sets it
+/// (a submenu before macOS 14.4).
 struct InlineModelPicker: View {
     // Safe placeholders only. Keychain and catalog work is loaded off-main by
     // `syncSelectionFromStorage`; a SwiftUI state initializer runs on the main
@@ -464,7 +465,7 @@ struct InlineModelPicker: View {
 
     /// The efforts the current model takes, fastest first; empty for a model
     /// with no effort parameter, or a picker that is not task-scoped, where
-    /// the chip names the model alone and the menu has no Effort submenu.
+    /// the chip names the model alone and the menu has no effort slider.
     private var supportedEfforts: [AIEffort] {
         guard tunesEffortAndSpeed, showsSelectedModel, isEntryAvailableForCurrentSelection else { return [] }
         return AIRequestOptionSupport.supportedEfforts(provider: selectedProvider, model: selectedModel)
@@ -475,7 +476,7 @@ struct InlineModelPicker: View {
         AIRequestOptionSupport.displayDefaultEffort(provider: selectedProvider, model: selectedModel) ?? .medium
     }
 
-    /// The effort the chip names and the Effort submenu checks.
+    /// The effort the chip names and the effort slider stands at.
     private var currentEffort: AIEffort? {
         Self.chipEffort(selected: selectedEffort, supported: supportedEfforts, modelDefault: defaultEffort)
     }
@@ -565,7 +566,10 @@ struct InlineModelPicker: View {
     private var modelMenu: some View {
         if #available(macOS 14.4, *) {
             // ⌃⇧M opens the chat's chip, Codex's key for its model picker.
-            UpwardMenuChip(opensOn: task == .chat ? .openChatModelPicker : nil) {
+            UpwardMenuChip(
+                opensOn: task == .chat ? .openChatModelPicker : nil,
+                prepare: effortSliderInstaller
+            ) {
                 modelMenuItems
             } label: {
                 modelMenuLabel
@@ -671,30 +675,37 @@ struct InlineModelPicker: View {
                 }
             }
 
-            // Effort for the current model, the chip's second word. A pick
+            // Effort for the current model, the chip's second word: a slider in
+            // the menu itself (product owner, 2026-12-30: "gimme an effort slider here").
+            // A SwiftUI menu can't hold one, so the item here only keeps its
+            // place, and `effortSliderInstaller` gives it the slider. A pick
             // writes the chat's own effort, and the effort every later chat starts
             // on (`selectEffort`).
             let efforts = supportedEfforts
             if !efforts.isEmpty {
-                let current = currentEffort
-                let modelDefault = defaultEffort
                 Divider()
-                Menu {
-                    // Fastest first. A Toggle for the state column, as the
-                    // model rows.
-                    ForEach(efforts) { effort in
-                        Toggle(isOn: Binding(
-                            get: { effort == current },
-                            set: { _ in selectEffort(effort) }
-                        )) {
-                            Text(effort.displayName)
-                            if effort == modelDefault {
-                                Text("The model's default")
+                if #available(macOS 14.4, *) {
+                    Button(EffortSliderRowView.itemTitle) {}
+                } else {
+                    let current = currentEffort
+                    let modelDefault = defaultEffort
+                    Menu {
+                        // Fastest first. A Toggle for the state column, as the
+                        // model rows.
+                        ForEach(efforts) { effort in
+                            Toggle(isOn: Binding(
+                                get: { effort == current },
+                                set: { _ in selectEffort(effort) }
+                            )) {
+                                Text(effort.displayName)
+                                if effort == modelDefault {
+                                    Text("The model's default")
+                                }
                             }
                         }
+                    } label: {
+                        Text("Effort: \((current ?? modelDefault).displayName)")
                     }
-                } label: {
-                    Text("Effort: \((current ?? modelDefault).displayName)")
                 }
             }
 
@@ -756,6 +767,23 @@ struct InlineModelPicker: View {
             ModelPickerSheetRequest.open(.chat)
         } label: {
             Label("Choose Models…", systemImage: "square.grid.2x2")
+        }
+    }
+
+    /// Puts the effort slider into the menu's Effort item. It holds the model's
+    /// levels as they stand when the menu is built, and sets each level the
+    /// thumb reaches, so the chip follows it while the menu stays open.
+    private var effortSliderInstaller: (@MainActor (NSMenu) -> Void)? {
+        let efforts = supportedEfforts
+        guard !efforts.isEmpty else { return nil }
+        let modelDefault = defaultEffort
+        // The menu may ask for its row twice; the second starts where the first got to.
+        var current = currentEffort ?? modelDefault
+        return { menu in
+            EffortSliderRowView.install(in: menu, efforts: efforts, current: current, modelDefault: modelDefault) {
+                current = $0
+                selectEffort($0)
+            }
         }
     }
 
@@ -1019,6 +1047,9 @@ struct UpwardMenuChip<Items: View, Label: View>: View {
     /// the key window (the model chip's ⌃⇧M). The request's object is a token
     /// one chip takes, so two chats side by side open one menu, not two.
     var opensOn: Notification.Name? = nil
+    /// Gives items views of their own that SwiftUI has no way to state (the
+    /// model chip's effort slider). It can run twice for one menu.
+    var prepare: (@MainActor (NSMenu) -> Void)? = nil
     @ViewBuilder var items: () -> Items
     @ViewBuilder var label: () -> Label
 
@@ -1026,7 +1057,7 @@ struct UpwardMenuChip<Items: View, Label: View>: View {
 
     var body: some View {
         Button {
-            anchor.present(NSHostingMenu(rootView: items()))
+            anchor.present(NSHostingMenu(rootView: items()), prepare: prepare)
         } label: {
             label()
         }
@@ -1035,7 +1066,7 @@ struct UpwardMenuChip<Items: View, Label: View>: View {
         .onReceive(NotificationCenter.default.publisher(for: opensOn ?? .upwardMenuChipNeverOpens)) { note in
             guard opensOn != nil, anchor.view?.window?.isKeyWindow == true,
                   let token = note.object as? UUID, UpwardMenuAnchor.claim(token) else { return }
-            anchor.present(NSHostingMenu(rootView: items()))
+            anchor.present(NSHostingMenu(rootView: items()), prepare: prepare)
         }
     }
 }
@@ -1117,9 +1148,28 @@ final class UpwardMenuAnchor {
         return true
     }
 
+    /// Draws the menu's rows, with `prepare`'s own among them, so its height is
+    /// the one it opens at.
     @MainActor
-    func present(_ menu: NSMenu) {
+    static func dress(_ menu: NSMenu, prepare: (@MainActor (NSMenu) -> Void)?) {
+        // Asking for the size fills a menu written in SwiftUI.
+        _ = menu.size
+        prepare?(menu)
+        QuietMenuStyle.apply(to: menu)
+    }
+
+    @MainActor
+    func present(_ menu: NSMenu, prepare: (@MainActor (NSMenu) -> Void)? = nil) {
         guard let view else { return }
+        Self.dress(menu, prepare: prepare)
+        // SwiftUI may make its items anew as the menu opens, without the views
+        // they were just given.
+        let opening = NotificationCenter.default.addObserver(
+            forName: NSMenu.didBeginTrackingNotification, object: menu, queue: nil
+        ) { _ in
+            MainActor.assumeIsolated { prepare?(menu) }
+        }
+        defer { NotificationCenter.default.removeObserver(opening) }
         menu.popUp(
             positioning: nil,
             at: Self.origin(in: view.bounds, isFlipped: view.isFlipped, menuHeight: menu.size.height),
@@ -1139,6 +1189,115 @@ private struct UpwardMenuAnchorView: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSView, context: Context) {
         anchor.view = nsView
+    }
+}
+
+// MARK: - Effort slider
+
+/// The model menu's Effort row: the level by name, and a slider with one stop
+/// per level the model takes, fastest at the leading end. A slider moves
+/// without closing the menu, so the level can be tried and changed in one go.
+/// Grey like the menu's other rows (`QuietMenuStyle`), which leaves an item that
+/// has a view alone.
+final class EffortSliderRowView: NSView {
+    /// The title of the item the row takes the place of; VoiceOver and typing a
+    /// letter find the row by it.
+    static let itemTitle = "Effort"
+    static let height: CGFloat = 72
+    private static let minimumWidth: CGFloat = 240
+
+    let slider = NSSlider()
+    private let name = NSTextField(labelWithString: EffortSliderRowView.itemTitle)
+    private let level = NSTextField(labelWithString: "")
+    private let fastest = NSTextField(labelWithString: "Faster")
+    private let smartest = NSTextField(labelWithString: "Smarter")
+    private let efforts: [AIEffort]
+    private let modelDefault: AIEffort
+    private let onChange: @MainActor (AIEffort) -> Void
+    private(set) var effort: AIEffort
+
+    /// Gives `menu`'s Effort item the slider, unless it has it already.
+    static func install(
+        in menu: NSMenu, efforts: [AIEffort], current: AIEffort, modelDefault: AIEffort,
+        onChange: @escaping @MainActor (AIEffort) -> Void
+    ) {
+        guard let item = menu.items.first(where: { $0.title == itemTitle }),
+              !(item.view is EffortSliderRowView) else { return }
+        item.view = EffortSliderRowView(
+            efforts: efforts, current: current, modelDefault: modelDefault, onChange: onChange)
+    }
+
+    init(
+        efforts: [AIEffort], current: AIEffort, modelDefault: AIEffort,
+        onChange: @escaping @MainActor (AIEffort) -> Void
+    ) {
+        self.efforts = efforts
+        self.modelDefault = modelDefault
+        self.onChange = onChange
+        effort = current
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.minimumWidth, height: Self.height))
+        // The menu stretches the row to its own width.
+        autoresizingMask = [.width]
+
+        slider.minValue = 0
+        slider.maxValue = Double(max(efforts.count - 1, 1))
+        slider.numberOfTickMarks = efforts.count
+        slider.allowsTickMarkValuesOnly = true
+        slider.isContinuous = true
+        slider.trackFillColor = .secondaryLabelColor
+        slider.doubleValue = Double(efforts.firstIndex(of: current) ?? 0)
+        slider.target = self
+        slider.action = #selector(moved)
+        slider.setAccessibilityLabel(Self.itemTitle)
+
+        name.font = .systemFont(ofSize: 13)
+        level.font = .systemFont(ofSize: 13)
+        level.textColor = .secondaryLabelColor
+        level.alignment = .right
+        for end in [fastest, smartest] {
+            end.font = .systemFont(ofSize: 11)
+            end.textColor = .secondaryLabelColor
+        }
+        smartest.alignment = .right
+        for view in [name, level, slider, fastest, smartest] { addSubview(view) }
+        showLevel()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        let left = StudioMenuRowView.titleInset
+        let width = bounds.width - left - StudioMenuRowView.trailingInset
+        // A label draws its text 2 points inside its frame.
+        let label = NSRect(x: left - 2, y: 0, width: width + 4, height: 0)
+        func place(_ view: NSTextField, y: CGFloat, from: CGFloat, to: CGFloat) {
+            let height = view.intrinsicContentSize.height
+            view.frame = NSRect(x: label.minX + label.width * from, y: y, width: label.width * (to - from), height: height)
+        }
+        place(name, y: 6, from: 0, to: 0.35)
+        place(level, y: 6, from: 0.35, to: 1)
+        slider.frame = NSRect(x: left, y: 25, width: width, height: 24)
+        place(fastest, y: 50, from: 0, to: 0.5)
+        place(smartest, y: 50, from: 0.5, to: 1)
+    }
+
+    /// Each stop sets its level once; a drag reports the stop it is on many times.
+    @objc private func moved() {
+        let index = min(max(Int(slider.doubleValue.rounded()), 0), efforts.count - 1)
+        guard efforts[index] != effort else { return }
+        effort = efforts[index]
+        showLevel()
+        onChange(effort)
+    }
+
+    private func showLevel() {
+        level.stringValue = effort == modelDefault ? "\(effort.displayName) (default)" : effort.displayName
+        slider.setAccessibilityValueDescription(level.stringValue)
     }
 }
 

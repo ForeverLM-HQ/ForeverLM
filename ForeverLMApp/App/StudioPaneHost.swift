@@ -268,6 +268,10 @@ final class StudioMenuRowView: NSView {
     private static let iconSlot: CGFloat = 18
     private static let iconGap: CGFloat = 9
     private static let trailingGap: CGFloat = 24
+    /// Where a row's title starts, and how far its trailing mark ends from the
+    /// menu's edge: a row with a view of its own lines up with these.
+    static let titleInset = outerInset + innerPadding + iconSlot + iconGap
+    static let trailingInset = outerInset + innerPadding
     private static let titleFont = NSFont.systemFont(ofSize: 13)
     private static let shortcutFont = NSFont.systemFont(ofSize: 12)
 
