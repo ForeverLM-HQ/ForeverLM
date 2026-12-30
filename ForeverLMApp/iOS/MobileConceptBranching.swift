@@ -840,12 +840,12 @@ struct MobileConceptNewCardSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("What should the card show?", text: $ask, axis: .vertical)
+                    TextField("What should the slide show?", text: $ask, axis: .vertical)
                         .lineLimit(3...8)
                         .focused($focused)
                         .accessibilityIdentifier("concept.new.ask")
                 } footer: {
-                    Text("Drawn on your chat model while you carry on, then filed under Concepts.")
+                    Text("Drawn on your chat model while you carry on, then filed under Slides.")
                 }
                 if let source, keepsSource {
                     Section("About") {
@@ -866,7 +866,7 @@ struct MobileConceptNewCardSheet: View {
                     }
                 }
             }
-            .navigationTitle("New Concept Card")
+            .navigationTitle("New Slide")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

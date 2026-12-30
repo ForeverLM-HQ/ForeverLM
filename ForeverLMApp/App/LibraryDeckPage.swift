@@ -82,12 +82,17 @@ struct LibraryDeckPage: View {
         .onKeyPress(.home) { step(-rows.count, in: rows) }
         .onKeyPress(.end) { step(rows.count, in: rows) }
         .onAppear {
-            shownID = Self.leftAt[deck.id] ?? rows.first?.id
+            shownID = takeAskedSlide() ?? Self.leftAt[deck.id] ?? rows.first?.id
             // A book's first slide holds its chapters: those are listed.
             if rows.filter({ $0.level == 0 }).count == 1, let first = rows.first { opened.insert(first.id) }
             openAncestors(of: shownID, in: rows)
             SpaceRecents.shared.note(.deck, id: deck.id)
             if paneTabIsShown { keysFocused = true }
+        }
+        .onChange(of: windowState?.deckSlideAsk) { _, _ in
+            guard let asked = takeAskedSlide() else { return }
+            openAncestors(of: asked, in: rows)
+            show(asked)
         }
         .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
         .onChange(of: shownID) { _, shown in
@@ -359,6 +364,13 @@ struct LibraryDeckPage: View {
     }
 
     // MARK: Acts
+
+    /// The slide this window was asked to show in this deck (`showConceptCard`).
+    private func takeAskedSlide() -> String? {
+        guard let windowState, let ask = windowState.deckSlideAsk, ask.deckID == deck.id else { return nil }
+        windowState.deckSlideAsk = nil
+        return ask.slideID
+    }
 
     private func show(_ slideID: String) {
         shownID = slideID

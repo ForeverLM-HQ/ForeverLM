@@ -43,9 +43,11 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
     /// pane of its own.
     case home
     case newChat
-    /// The Space's Concepts: the picture cards that explain ideas, a row of
-    /// Home's sidebar (product owner, 2026-12-18: "a spot in the left sidebar").
-    case concepts
+    /// The Space's Slides, a row of Home's sidebar: the decks, the concept cards'
+    /// among them (product owner, 2026-12-18, of those: "a spot in the left
+    /// sidebar"). Stored under the name the row had as Concepts, so one the
+    /// learner hid stays hidden.
+    case slides = "concepts"
     case memory
     /// The Space: the Pages home, ChatGPT's Space with its own sidebar.
     /// Today's note is one page in the Space (docs/notes-graph-design.md), and
@@ -66,7 +68,7 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "Home"
         case .newChat: return "New chat"
-        case .concepts: return "Concepts"
+        case .slides: return SpaceDestination.slides.title
         case .memory: return "Memory"
         case .space: return "Spaces"
         case .browser: return "Browser"
@@ -79,7 +81,7 @@ enum StudioRailItem: String, CaseIterable, Identifiable {
         switch self {
         case .home: return "house"
         case .newChat: return "square.and.pencil"
-        case .concepts: return SpaceDestination.animations.symbolName
+        case .slides: return SpaceDestination.slides.symbolName
         case .memory: return MemoryReviewSession.sidebarIcon
         case .space: return "square.on.square"
         case .browser: return "safari"
@@ -146,8 +148,8 @@ struct StudioRailHiddenItems: Equatable {
     /// is Home's sidebar's row alone.
     static let railOrder: [StudioRailItem] = [.home, .space, .memory, .library, .plugins]
 
-    /// The rows at the top of Home's sidebar: New chat, Concepts and the Browser.
-    static let sidebarOrder: [StudioRailItem] = [.newChat, .concepts, .browser]
+    /// The rows at the top of Home's sidebar: New chat, Slides and the Browser.
+    static let sidebarOrder: [StudioRailItem] = [.newChat, .slides, .browser]
 
     func railItems() -> [StudioRailItem] {
         Self.railOrder.filter { !items.contains($0) }

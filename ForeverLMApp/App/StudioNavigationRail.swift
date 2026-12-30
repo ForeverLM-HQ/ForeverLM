@@ -437,7 +437,7 @@ struct StudioNavigationRail: View {
         case .row(.library): libraryButton(compact: true)
         case .row(.plugins): pluginsButton(compact: true)
         case .row(.home): homeButton().appTourSpot(.home)
-        case .row(.newChat), .row(.concepts), .row(.browser), .footer: EmptyView()
+        case .row(.newChat), .row(.slides), .row(.browser), .footer: EmptyView()
         case .shortcut(let shortcut): shortcutButton(shortcut, isSelected: shortcut == litShortcut)
         }
     }
@@ -608,7 +608,7 @@ struct StudioNavigationRail: View {
                     ForEach(topItems) { item in
                         switch item {
                         case .newChat: newChatButton()
-                        case .concepts: conceptsButton()
+                        case .slides: slidesButton()
                         case .browser: browserButton()
                         case .home, .space, .memory, .library, .plugins: EmptyView()
                         }
@@ -925,21 +925,21 @@ struct StudioNavigationRail: View {
     /// separate logins. A place, so every click lands on the pane with the
     /// tabs it had; a fresh window opens on a blank tab. In a window holding a
     /// notebook it opens in a pane of the notebook's window.
-    /// The Space on Concepts, its picture grid with One by One and Picture It
-    /// First in the header.
-    private func conceptsButton() -> some View {
-        RailButtonRow(
-            title: StudioRailItem.concepts.title,
-            systemImage: StudioRailItem.concepts.systemImage,
-            railItem: .concepts,
+    /// The Space on Slides: the decks.
+    private func slidesButton() -> some View {
+        let place = SpaceDestination(key: windowState.spaceDestinationKey)
+        return RailButtonRow(
+            title: StudioRailItem.slides.title,
+            systemImage: StudioRailItem.slides.systemImage,
+            railItem: .slides,
             isSelected: vm.visibleCenterTabs(in: windowState).contains(.artifacts)
-                && windowState.spaceDestinationKey == SpaceDestination.animations.key
+                && (place == .slides || place == .animations || place.deckID != nil)
                 && !windowState.isVoiceWorkspacePresented,
             openBeside: nil,
-            help: "Open Concepts",
-            identifier: "studio.navigation.concepts"
+            help: "Open Slides",
+            identifier: "studio.navigation.slides"
         ) {
-            vm.inWindow(windowState) { vm.showSpace(.animations, in: windowState) }
+            vm.inWindow(windowState) { vm.showSpace(.slides, in: windowState) }
         }
     }
 

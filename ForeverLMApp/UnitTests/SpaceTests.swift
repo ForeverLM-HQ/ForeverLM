@@ -21,14 +21,14 @@ struct SpaceTests {
         #expect(SpaceDestination(key: "team:") == .all)
     }
 
-    @Test("The sidebar lists ChatGPT's places in its order, Animations after Sites, then Canvases, and no Chats (Home's), and no Ideas")
+    @Test("The sidebar lists ChatGPT's places in its order, Slides before Sites, then Canvases, and no Chats (Home's), and no Ideas")
     func placesAreChatGPTsOrder() {
-        #expect(SpaceDestination.places == [.all, .notebooks, .board, .plan, .pages, .sites, .animations, .canvases, .images, .drive])
-        #expect(SpaceDestination.places(listsCanvases: false) == [.all, .notebooks, .board, .plan, .pages, .sites, .animations, .images, .drive])
-        #expect(SpaceDestination.sidebarPlaces(listsCanvases: true) == [.notebooks, .board, .plan, .pages, .sites, .animations, .canvases, .images, .drive],
+        #expect(SpaceDestination.places == [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .canvases, .images, .drive])
+        #expect(SpaceDestination.places(listsCanvases: false) == [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .images, .drive])
+        #expect(SpaceDestination.sidebarPlaces(listsCanvases: true) == [.notebooks, .board, .plan, .pages, .slides, .sites, .canvases, .images, .drive],
                 "All is the landing list, not a sidebar row")
-        #expect(SpaceDestination.sidebarPlaces(listsCanvases: false) == [.notebooks, .board, .plan, .pages, .sites, .animations, .images, .drive])
-        // A window that remembered Animations opens on it again.
+        #expect(SpaceDestination.sidebarPlaces(listsCanvases: false) == [.notebooks, .board, .plan, .pages, .slides, .sites, .images, .drive])
+        // Concepts is no place of its own: its cards are in decks of slides.
         #expect(SpaceDestination(key: SpaceDestination.animations.key) == .animations)
         #expect(SpaceDestination.chats.openableKind == nil, "Home's list is no pane of the Space")
         // A window that remembered the Chats place opens on All: chats are Home's.
@@ -64,7 +64,7 @@ struct SpaceTests {
         #expect(SpaceDestination.listing(page) == .pages)
         #expect(SpaceDestination.listing(googleDoc) == .drive)
         #expect(SpaceDestination.listing(trashed) == .trash)
-        #expect(SpaceDestination.listing(animation) == .animations)
+        #expect(SpaceDestination.listing(animation) == .slides)
     }
 
     @Test("Recents keep the latest opening first, once, within capacity, across launches")
@@ -376,8 +376,8 @@ struct ConceptCardLinkOpeningTests {
         }
     }
 
-    @Test("The card opens from any place of the Space, not only from Concepts",
-          arguments: [SpaceDestination.all, .notebooks, .pages, .animations])
+    @Test("The card opens from any place of the Space, not only from Slides",
+          arguments: [SpaceDestination.all, .notebooks, .pages, .slides])
     func opensTheCardFromAnyPlace(place: SpaceDestination) async throws {
         let (vm, root) = try makeViewModel()
         defer { try? FileManager.default.removeItem(at: root) }
@@ -407,9 +407,29 @@ struct ConceptCardLinkOpeningTests {
             window.displayIfNeeded()
             try await Task.sleep(for: .milliseconds(25))
         }
-        #expect(state.linkedArtifactIDsOnScreen == [Self.cardID], "the card's own page is what Concepts shows")
+        #expect(state.linkedArtifactIDsOnScreen == [Self.cardID], "the card's own page is what the Space shows")
         #expect(state.conceptViewerNextCardID == nil)
         #expect(vm.conceptPartRequest == nil, "the card's page took the place inside it")
+    }
+
+    @Test("A card in a deck opens in its deck, the one on screen first; one in none opens alone")
+    func opensInItsDeck() throws {
+        let (vm, root) = try makeViewModel()
+        defer { try? FileManager.default.removeItem(at: root) }
+        vm.artifacts = [card("in-two"), card("in-none")]
+        var decks = LibraryDecks()
+        for id in ["deck-a", "deck-b"] {
+            decks = decks.setting(LibraryDeck(id: id, name: id, createdAt: Date(), updatedAt: Date(), entries: [.init("in-two")]), for: id)
+        }
+        vm.libraryDecks = decks
+        let state = vm.activeWindowState
+        state.spaceDestinationKey = SpaceDestination.deck("deck-b").key
+        #expect(vm.placeAsking(forConceptCard: "in-two", in: state) == .deck("deck-b"))
+        #expect(state.deckSlideAsk == .init(deckID: "deck-b", slideID: "in-two"))
+        #expect(state.conceptViewerNextCardID == nil)
+        #expect(vm.placeAsking(forConceptCard: "in-none", in: state) == .animations)
+        #expect(state.conceptViewerNextCardID == "in-none")
+        #expect(state.deckSlideAsk == nil)
     }
 
     @Test("A link to one place inside a card asks the card's page for it; a card's plain link and a page's anchor do not")

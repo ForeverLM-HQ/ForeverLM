@@ -421,7 +421,11 @@ struct ArtifactCanvas: View {
                 openPendingArtifactIfNeeded()
             }
             // A concept card asked for in this window (`showConceptCard`):
-            // the Space turns to Concepts, which takes the card.
+            // the Space turns to its deck, or to the card alone.
+            .onChange(of: windowState.deckSlideAsk, initial: true) { _, ask in
+                guard isSpaceCanvas, let ask, !(showsSpaceList && spaceDestination.deckID == ask.deckID) else { return }
+                showSpacePlace(.deck(ask.deckID))
+            }
             .onChange(of: windowState.conceptViewerNextCardID, initial: true) { _, cardID in
                 guard isSpaceCanvas, cardID != nil, !(showsSpaceList && spaceDestination == .animations) else { return }
                 showSpacePlace(.animations)
@@ -464,13 +468,12 @@ struct ArtifactCanvas: View {
                     return
                 }
                 // A concept card picked here by any route (the Space's
-                // recents, a restored window) is shown in Concepts, one at a
-                // time, where its words, sources and neighbours are
+                // recents, a restored window) is shown in its deck, or alone,
+                // where its words, sources and neighbours are
                 // (`ConceptViewer`).
                 if isSpaceCanvas, let artifactID, let record = vm.artifacts.first(where: { $0.id == artifactID }),
                    vm.showsInConceptViewer(record) {
-                    windowState.conceptViewerNextCardID = artifactID
-                    showSpacePlace(.animations)
+                    showSpacePlace(vm.placeAsking(forConceptCard: artifactID, in: windowState))
                     return
                 }
                 // The replacement editor publishes its own caret state once it
@@ -836,7 +839,7 @@ struct ArtifactCanvas: View {
                 .controlSize(.small)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
-            ContentUnavailableView("Select \(section == .animations ? "an" : "a") \(section.noun)", systemImage: section == .docs ? "note.text" : "globe")
+            ContentUnavailableView("Select a \(section.noun)", systemImage: section == .docs ? "note.text" : "globe")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }

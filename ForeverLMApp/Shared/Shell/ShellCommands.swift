@@ -450,12 +450,12 @@ enum ShellCommands {
     /// "scheduled is not so important btw; skip that for now").
     static let placeTabs: [StudioCenterTab] = [
         .artifacts, .notepad, .sites, .courses, .goals,
-        .memory, .library, .plugins, .reader, .activity, .activityLog, .browser, .videos, .animations,
+        .memory, .library, .plugins, .reader, .activity, .activityLog, .browser, .videos,
         .knowledgeMap, .atlas,
     ]
 
     /// The Space sidebar's places the menu offers beside the panes.
-    static let spacePlaces: [SpaceDestination] = [.notebooks, .board, .plan, .images]
+    static let spacePlaces: [SpaceDestination] = [.notebooks, .board, .plan, .slides, .images]
 
     /// The places View › Go To lists: every one but those the menu bar
     /// names elsewhere (View's Space, Library, Reader, Plugins and Atlas, and

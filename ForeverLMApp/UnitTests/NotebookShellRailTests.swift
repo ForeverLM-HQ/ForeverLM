@@ -165,7 +165,7 @@ struct HomeSidebarTests {
         #expect(window.centerTabGroups.groups.map(\.activeTab) == [.library])
     }
 
-    @Test("The rail is Home, Spaces, Memory and Library, and New chat, Concepts and the Browser are Home's sidebar")
+    @Test("The rail is Home, Spaces, Memory and Library, and New chat, Slides and the Browser are Home's sidebar")
     func railRowsAndSidebarRows() {
         let nothingHidden = StudioRailHiddenItems()
         // The Canvas left the rail on 2026-10-07: canvases open from the Space.
@@ -173,14 +173,14 @@ struct HomeSidebarTests {
         // went on top on 2026-10-13 and gave way to Home on 2026-10-16.
         // Prof's row went on 2026-12-19: Home opens Prof.
         #expect(nothingHidden.railItems() == [.home, .space, .memory, .library, .plugins])
-        #expect(nothingHidden.sidebarItems() == [.newChat, .concepts, .browser])
+        #expect(nothingHidden.sidebarItems() == [.newChat, .slides, .browser])
         let hidden = StudioRailHiddenItems([.memory, .browser])
         #expect(hidden.railItems() == [.home, .space, .library, .plugins])
-        #expect(hidden.sidebarItems() == [.newChat, .concepts])
+        #expect(hidden.sidebarItems() == [.newChat, .slides])
         // New chat is Home's sidebar's row alone: hiding it leaves the strip.
         let newChatHidden = StudioRailHiddenItems([.newChat])
         #expect(newChatHidden.railItems() == [.home, .space, .memory, .library, .plugins])
-        #expect(newChatHidden.sidebarItems() == [.concepts, .browser])
+        #expect(newChatHidden.sidebarItems() == [.slides, .browser])
     }
 
     @Test("Home's sidebar shows on Home: a chat, the Reader, Goals, and beside the Library, Memory and Canvas; not on the Space or its Courses list")
