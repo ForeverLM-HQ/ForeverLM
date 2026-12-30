@@ -5687,7 +5687,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "Read one slide: its title, sources, page (html), the paths of its other files, and the decks and canvases that hold it. Pass path to read one of the other files. Read a slide already in the deck before making another, so they look and work the same.",
+    "description" : "Read one slide: its title, sources, the talk it is linked to, page (html), the paths of its other files, and the decks and canvases that hold it. Pass path to read one of the other files. Read a slide already in the deck before making another, so they look and work the same.",
     "inputSchema" : {
       "properties" : {
         "path" : {
@@ -5708,7 +5708,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "Read a deck: its name and its slides in order, each with slide_id, title and level (0 for a slide under no other, 1 for one under the level 0 slide before it, and so on). get_slide reads one slide's page.",
+    "description" : "Read a deck: its name and its slides in order, each with slide_id, title and level (0 for a slide under no other, 1 for one under the level 0 slide before it, and so on), and the talk the deck is linked to. A slide with a talk of its own names it. get_slide reads one slide's page.",
     "inputSchema" : {
       "properties" : {
         "deck_id" : {
@@ -7427,7 +7427,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "List the learner's decks of slides, shown under Slides in their Space: a book's or a topic's slides as one item. Returns each deck's deck_id, name, how many slides it has, created_at and updated_at, the space it is in (space_id and name) if any, and whether it is pinned or in Trash. The slides of a talk or a PDF in the library are listed under Slides by the app itself and are not decks here until one is made of them (save_slide_deck with source_id).",
+    "description" : "List the learner's decks of slides, shown under Slides in their Space: a book's or a topic's slides as one item. Returns each deck's deck_id, name, how many slides it has, created_at and updated_at, the space it is in (space_id and name) if any, whether it is pinned or in Trash, and the talk it is linked to, if any. The slides of a talk or a PDF in the library are listed under Slides by the app itself and are not decks here until one is made of them (save_slide_deck with source_id).",
     "inputSchema" : {
       "properties" : {
         "include_trash" : {
@@ -7436,6 +7436,10 @@
         },
         "query" : {
           "description" : "Only decks whose name holds every one of these words.",
+          "type" : "string"
+        },
+        "talk" : {
+          "description" : "Only decks linked to this talk: its source_id or web address.",
           "type" : "string"
         }
       },
@@ -10409,7 +10413,7 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Make a deck of slides in the learner's Space, or change one. The slides of one book or topic belong in a deck; a canvas is for the bigger picture, where slides of different decks are joined, and a slide can be in a deck and on a canvas at once. Pass name for a new deck, deck_id to change one. Put saved slides in it with add, each at the end or under another slide of the deck. Pass canvas_id to take in the slides of a canvas in the order and nesting it shows them, with top_slide only that slide and everything under it; source_id to take in the slides a talk or a PDF of slides in the library has, as they are; or pdf_path, a PDF of slides on the Mac that answers, to take in every page as a slide, with nothing else added to the library. One call makes up to limit new slides from a source or a PDF and answers how many remain: call it again with the returned deck_id and the same source_id or pdf_path until none do. All of these go at the end. slides sets the whole deck, in order. The canvas, the source and the slides themselves are not changed. New slides are written with save_slides, whose deck puts them here in the same call. Returns the deck, how many slides came in, and how many could not.",
+    "description" : "Make a deck of slides in the learner's Space, or change one. The slides of one book or topic belong in a deck; a canvas is for the bigger picture, where slides of different decks are joined, and a slide can be in a deck and on a canvas at once. Pass name for a new deck, deck_id to change one. Put saved slides in it with add, each at the end or under another slide of the deck. Pass canvas_id to take in the slides of a canvas in the order and nesting it shows them, with top_slide only that slide and everything under it; source_id to take in the slides a talk or a PDF of slides in the library has, as they are; or pdf_path, a PDF of slides on the Mac that answers, to take in every page as a slide, with nothing else added to the library. One call makes up to limit new slides from a source or a PDF and answers how many remain: call it again with the returned deck_id and the same source_id or pdf_path until none do. All of these go at the end. slides sets the whole deck, in order. talk links the deck to the recording of the talk its slides are from. The canvas, the source and the slides themselves are not changed. New slides are written with save_slides, whose deck puts them here in the same call. Returns the deck, how many slides came in, and how many could not.",
     "inputSchema" : {
       "properties" : {
         "add" : {
@@ -10497,6 +10501,10 @@
         },
         "space_id" : {
           "description" : "A space ID from list_spaces to file it in, or \"\" to take it out of every space.",
+          "type" : "string"
+        },
+        "talk" : {
+          "description" : "The talk these slides are from: the source_id of a video, podcast or recording in the library, or a web address (with t= to open it at a moment). The deck gets a button that opens it, and a talk in the library lists the deck. \"\" takes the link away. For one slide's own talk, use save_slides.",
           "type" : "string"
         },
         "top_slide" : {
@@ -10617,6 +10625,10 @@
                   "type" : "string"
                 },
                 "type" : "array"
+              },
+              "talk" : {
+                "description" : "The talk this one slide is from, when its deck's talk (save_slide_deck) is not the one: a source_id, or a web address, with t= to open it at a moment. \"\" takes the link away.",
+                "type" : "string"
               },
               "title" : {
                 "description" : "What the slide shows, in plain words. Required for a new slide.",

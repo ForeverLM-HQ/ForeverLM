@@ -136,7 +136,8 @@ struct MobileSpaceHarnessView: View {
             if MobileSpaceHarness.value(of: MobileSpaceHarness.deckArgument) == "slide",
                let deck = library.store.decks.deck(MobileSpaceHarnessLibrary.deckID) {
                 MobileDeckPlayer(showing: MobileDeckShowing(
-                    slides: MobileSpaceListing.slides(of: deck, held: library.store.slides).map(\.slide), index: 1
+                    slides: MobileSpaceListing.slides(of: deck, held: library.store.slides).map(\.slide), index: 1,
+                    talks: library.store.slides.values.reduce(into: [:]) { $0[$1.id] = library.store.slideTalks.url(of: deck.id) }
                 )) { _ in }
             } else {
                 space
@@ -486,6 +487,7 @@ final class MobileSpaceHarnessLibrary {
             }
             let deck = LibraryDeck(id: deckID, name: "Power in the cell", createdAt: now, updatedAt: now, entries: made)
             try write.writePageRow(LibraryDecks.key(deckID: deck.id), LibraryDecks.rowValue(deck))
+            try write.writePageRow(LibraryDecks.key(deckID: SlideTalks.rowID(deck.id)), "https://www.youtube.com/watch?v=abcdefghijk")
         }
     }
 

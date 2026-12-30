@@ -101,6 +101,13 @@ struct MobileSpaceDeckRow: View {
     let deck: LibraryDeck
     @Environment(MobileSpaceStore.self) private var store
     @Environment(\.spaceNavigation) private var navigation
+    @Environment(\.spaceBooks) private var books
+    @State private var cover: UIImage?
+
+    /// The record of the book this is the deck of, which has the book's cover.
+    private var coverRecordName: String? {
+        deck.bookID(titles: books.mapValues(\.title)).flatMap { books[$0]?.recordName }
+    }
 
     var body: some View {
         let count = deck.slideIDs.filter { store.slides[$0] != nil }.count
@@ -117,11 +124,26 @@ struct MobileSpaceDeckRow: View {
                         .accessibilityLabel(count == 1 ? "1 slide" : "\(count) slides")
                 }
             } icon: {
-                Image(systemName: MobileSpacePlace.slides.symbolName)
-                    .foregroundStyle(.secondary)
+                if let cover {
+                    Image(uiImage: cover)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .frame(width: 28, height: 40)
+                } else {
+                    Image(systemName: MobileSpacePlace.slides.symbolName)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .tint(.primary)
+        .task(id: coverRecordName) {
+            guard let coverRecordName else {
+                cover = nil
+                return
+            }
+            cover = await MobileSourceArtworkLoader.bookCover(recordName: coverRecordName)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("space.deck.\(deck.id)")
     }
@@ -158,7 +180,10 @@ struct MobileSpaceDeckScreen: View {
                         navigation.openPage(item.slide.id)
                     } else {
                         let pictures = slides.map(\.slide).filter { !$0.isCard }
-                        showing = MobileDeckShowing(slides: pictures, index: pictures.firstIndex(of: item.slide) ?? 0)
+                        showing = MobileDeckShowing(
+                            slides: pictures, index: pictures.firstIndex(of: item.slide) ?? 0,
+                            talks: pictures.reduce(into: [:]) { $0[$1.id] = store.slideTalks.url(ofSlide: $1.id, inDeck: deckID) }
+                        )
                     }
                 } label: {
                     HStack(spacing: 12) {
@@ -192,6 +217,12 @@ struct MobileSpaceDeckScreen: View {
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await store.refresh() }
         .toolbar {
+            if deck != nil, let talk = store.slideTalks.url(of: deckID) {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("Open Talk", systemImage: "play.rectangle") { follow(talk) }
+                        .accessibilityIdentifier("space.deck.talk")
+                }
+            }
             let cards = slides.map(\.slide).filter(\.isCard).map { ConceptReview.Card(id: $0.id, title: $0.title) }
             if !cards.isEmpty {
                 ToolbarItem(placement: .primaryAction) {
@@ -210,14 +241,19 @@ struct MobileSpaceDeckScreen: View {
         .fullScreenCover(item: $showing) { showing in
             MobileDeckPlayer(showing: showing) { url in
                 self.showing = nil
-                if case .source(let id)? = MobileDeepLink.parse(url) {
-                    navigation.openRoute(.source(id, notebookID: nil))
-                } else {
-                    openURL(url)
-                }
+                follow(url)
             }
         }
         .accessibilityIdentifier("space.list.deck")
+    }
+
+    /// A link on a slide, or the talk it is from: a source of the library in the Reader.
+    private func follow(_ url: URL) {
+        if case .source(let id)? = MobileDeepLink.parse(url) {
+            navigation.openRoute(.source(id, notebookID: nil))
+        } else {
+            openURL(url)
+        }
     }
 }
 
@@ -226,6 +262,8 @@ struct MobileDeckShowing: Identifiable {
     let id = UUID()
     let slides: [MobileSpaceSlide]
     let index: Int
+    /// The talk each slide is from, by the slide's id.
+    var talks: [String: URL] = [:]
 }
 
 /// A slide's small picture; its number until there is one.
@@ -267,6 +305,7 @@ private struct MobileSlideThumbnail: View {
 /// beside the slide.
 struct MobileDeckPlayer: View {
     let slides: [MobileSpaceSlide]
+    private let talks: [String: URL]
     /// Follows a link on a slide, once the player is closed.
     let follow: (URL) -> Void
     @State private var index: Int
@@ -275,6 +314,7 @@ struct MobileDeckPlayer: View {
 
     init(showing: MobileDeckShowing, follow: @escaping (URL) -> Void) {
         slides = showing.slides
+        talks = showing.talks
         self.follow = follow
         _index = State(initialValue: showing.index)
     }
@@ -290,6 +330,18 @@ struct MobileDeckPlayer: View {
                         .foregroundStyle(.secondary)
                     closeButton
                         .frame(maxWidth: .infinity, alignment: .leading)
+                    if slides.indices.contains(index), let talk = talks[slides[index].id] {
+                        Button { follow(talk) } label: {
+                            Image(systemName: "play.rectangle")
+                                .font(.body.weight(.semibold))
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .tint(.primary)
+                        .accessibilityLabel("Open Talk")
+                        .accessibilityIdentifier("space.deck.player.talk")
+                        .frame(maxWidth: .infinity, alignment: .trailing)
+                    }
                 }
                 .padding(.horizontal, 8)
             }

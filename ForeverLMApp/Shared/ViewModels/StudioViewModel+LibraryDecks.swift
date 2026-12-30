@@ -13,8 +13,17 @@ import Foundation
 enum LibraryDeckRows {
     private static var defaults: UserDefaults { PageSpaceRows.overrideDefaults?.defaults ?? .standard }
 
-    static func read() -> LibraryDecks {
-        LibraryDecks(rows: PageSpaceRows.storedRows(of: Prefs.Families.slideDeck, in: defaults))
+    static func read() -> LibraryDecks { LibraryDecks(rows: rows()) }
+    static func readTalks() -> SlideTalks { SlideTalks(rows: rows()) }
+
+    static func rows() -> [String: Any] { PageSpaceRows.storedRows(of: Prefs.Families.slideDeck, in: defaults) }
+
+    /// Writes the talk of a deck or a slide; nil removes it.
+    static func writeTalk(_ address: String?, id: String) {
+        PageSpaceRows.writeRow(
+            address, for: Prefs.Families.slideDeck.key(SlideTalks.rowID(id)),
+            override: PageSpaceRows.overrideDefaults?.defaults
+        )
     }
 
     /// Writes a deck's row; nil removes it.
@@ -200,6 +209,7 @@ extension StudioViewModel {
         guard !deleting.isEmpty else { return }
         for id in deleting {
             LibraryDeckRows.write(nil, deckID: id)
+            setSlideTalk(nil, of: id)
             libraryDecks = libraryDecks.setting(nil, for: id)
             setPagePinned(id, pinned: false)
             SpaceRecents.shared.forget(.deck, id: id)
@@ -209,8 +219,10 @@ extension StudioViewModel {
 
     /// The rows as stored now, before an act writes over them.
     func refreshLibraryDecksFromRows() {
-        let stored = LibraryDeckRows.read()
+        let rows = LibraryDeckRows.rows()
+        let stored = LibraryDecks(rows: rows), talks = SlideTalks(rows: rows)
         if stored != libraryDecks { libraryDecks = stored }
+        if talks != slideTalks { slideTalks = talks }
     }
 
     @discardableResult
@@ -219,6 +231,65 @@ extension StudioViewModel {
         LibraryDeckRows.write(stored, deckID: stored.id)
         libraryDecks = libraryDecks.setting(stored, for: stored.id)
         return stored
+    }
+
+    // MARK: The talk slides are from
+
+    /// Links a deck or a slide to its talk, an address from `slideTalkAddress`;
+    /// nil takes the link away.
+    func setSlideTalk(_ address: String?, of id: String) {
+        guard slideTalks.addresses[id.lowercased()] != address else { return }
+        LibraryDeckRows.writeTalk(address, id: id)
+        slideTalks = slideTalks.setting(address, for: id)
+    }
+
+    /// What a talk was given as, as it is kept: a source's id or link, or a web
+    /// address, which becomes the library's own copy of that page when there is
+    /// one, at the moment the address names. Nil when it is none of these, or a
+    /// source that is not in the library.
+    func slideTalkAddress(_ raw: String) -> String? {
+        let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { return nil }
+        if let url = URL(string: text), let link = ChatMarkdownView.sourceLink(from: url) {
+            let id = canonicalSourceID(link.sourceID)
+            return articlesById[id] == nil ? nil : SlideTalks.address(ofSource: id, seconds: link.seconds)
+        }
+        guard let web = SlideTalks.webAddress(text) else {
+            let id = canonicalSourceID(text)
+            return articlesById[id] == nil ? nil : SlideTalks.address(ofSource: id)
+        }
+        guard let id = slideTalkSourceID(atWebAddress: web) else { return web }
+        let items = URLComponents(string: web)?.queryItems ?? []
+        let moment = items.first { ["t", "start"].contains($0.name) }?.value
+        return SlideTalks.address(ofSource: id, seconds: SourceLinkTimeAnchor.seconds(from: moment))
+    }
+
+    private func slideTalkSourceID(atWebAddress address: String) -> String? {
+        let video = ForeverLMCore.youtubeVideoID(from: address).map { "https://www.youtube.com/watch?v=\($0)" }
+        return librarySourceID(forURL: video ?? address).map { canonicalSourceID($0) }
+    }
+
+    /// The talk of the library an address leads to, also one that was added after
+    /// its web address was linked.
+    func slideTalkSourceID(_ url: URL) -> String? {
+        SlideTalks.sourceID(in: url).map { canonicalSourceID($0) } ?? slideTalkSourceID(atWebAddress: url.absoluteString)
+    }
+
+    /// The name of the talk an address leads to; nil for one only on the web.
+    func slideTalkTitle(_ url: URL) -> String? {
+        slideTalkSourceID(url).flatMap { articlesById[$0]?.title }
+    }
+
+    /// The decks, and the slides linked by themselves, that are from a talk, by name.
+    func slidesOfTalk(_ sourceID: String) -> [(id: String, name: String)] {
+        let talk = canonicalSourceID(sourceID)
+        return slideTalks.addresses.compactMap { id, address -> (id: String, name: String)? in
+            guard let url = URL(string: address), slideTalkSourceID(url) == talk else { return nil }
+            if let deck = listedLibraryDecks.first(where: { $0.id == id }) { return deck.isTrashed ? nil : (id, deck.name) }
+            guard let slide = slidesByID[id] ?? conceptSlidesByID[id] else { return nil }
+            return (id, slide.title.isEmpty ? Slide.kindName : slide.title)
+        }
+        .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 
     // MARK: From a canvas or a source

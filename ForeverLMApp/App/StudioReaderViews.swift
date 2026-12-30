@@ -1,6 +1,7 @@
 import SwiftUI
 import Combine
 import UniformTypeIdentifiers
+import ImageIO
 import PDFKit
 import WebKit
 import AppKit
@@ -74,17 +75,24 @@ struct BookCoverThumbnail: View {
     }
 
     private func renderThumbnail() async {
-        let path = resolvedPath
-        let key = cacheKey
-        if thumbnail != nil, ImageCache.shared.image(for: key) == nil {
+        if thumbnail != nil, ImageCache.shared.image(for: cacheKey) == nil {
             thumbnail = nil
         }
+        if let image = await Self.image(of: pdfPath, size: size) { thumbnail = image }
+    }
 
+    /// The cover as it was last made at this size, without reading a file.
+    static func cachedImage(of pdfPath: String, size: CGSize) -> NSImage? {
+        ImageCache.shared.image(for: cacheKey(for: resolvedCoverPath(pdfPath), size: size))
+    }
+
+    /// The whole cover, large enough to be drawn in `size`; nil when its file
+    /// is not on this Mac.
+    static func image(of pdfPath: String, size: CGSize) async -> NSImage? {
+        let path = resolvedCoverPath(pdfPath)
+        let key = cacheKey(for: path, size: size)
         // Only check in-memory cache on main thread — no file I/O
-        if let cached = ImageCache.shared.image(for: key) {
-            thumbnail = cached
-            return
-        }
+        if let cached = ImageCache.shared.image(for: key) { return cached }
 
         let lower = path.lowercased()
         let isImage = lower.hasSuffix(".jpg") || lower.hasSuffix(".jpeg")
@@ -111,7 +119,7 @@ struct BookCoverThumbnail: View {
             guard let filePath = candidates.first(where: { Self.ensureICloudFileAvailable(at: $0) || EPUBBookFiles.exists(atPath: $0) })
             else { return (nil, nil) }
             if isImage {
-                return (NSImage(contentsOfFile: filePath), filePath)
+                return (Self.reducedImage(atPath: filePath, size: size) ?? NSImage(contentsOfFile: filePath), filePath)
             }
             if isEPUBChapter, let imagePath = EPUBParser.firstImagePath(inXHTMLAt: filePath) {
                 return (EPUBBookFiles.contents(atPath: imagePath).flatMap(NSImage.init(data:)), filePath)
@@ -137,8 +145,21 @@ struct BookCoverThumbnail: View {
         }
         if let image {
             ImageCache.shared.set(image, for: key, toDisk: true)
-            thumbnail = image
         }
+        return image
+    }
+
+    /// A picture file read at about the size it is drawn, and decoded here, off
+    /// the main actor: a cover's file can be thousands of pixels high.
+    nonisolated private static func reducedImage(atPath path: String, size: CGSize) -> NSImage? {
+        guard let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: path) as CFURL, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                  kCGImageSourceCreateThumbnailFromImageAlways: true,
+                  kCGImageSourceCreateThumbnailWithTransform: true,
+                  kCGImageSourceShouldCacheImmediately: true,
+                  kCGImageSourceThumbnailMaxPixelSize: max(size.width, size.height) * 3,
+              ] as CFDictionary) else { return nil }
+        return NSImage(cgImage: image, size: .zero)
     }
 
     private static func resolvedCoverPath(_ path: String) -> String {

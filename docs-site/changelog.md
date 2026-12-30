@@ -49,6 +49,17 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.38 (build 438) — 2026-12-30
+
+**Highlights:**
+- **The Effort slider can be dragged every time.** It followed the first drag and then stayed put until the menu was closed.
+- **A book's deck of slides shows the book's cover.**
+- **Slides can link to the talk they are from**, with a play button that opens it beside them.
+
+- **The Effort slider can be dragged every time.** In the model menu it followed the first drag and then stayed where it was until the menu was closed.
+- **A book's deck of slides shows the book's cover.** Under **Slides**, on the Mac and the iPhone, a deck with the title of a book in your library has that book's cover as its picture, where it showed its first slide.
+- **Slides can link to the talk they are from.** Click a deck's name and choose **Link to Talk…**, then pick a talk, podcast or recording in your library or paste a web address. A play button at the top of the deck opens the talk beside the slides, on the iPhone too, and the talk's **⋯** menu opens its slides. Right-click one slide to give it a talk of its own. Assistants set the link with `talk` in `save_slide_deck` and `save_slides`.
+
 ## 1.7.37 (build 437) — 2026-12-30
 
 **Highlights:**

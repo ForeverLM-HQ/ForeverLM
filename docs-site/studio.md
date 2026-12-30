@@ -410,7 +410,8 @@ moment. **⋯ › Video › Hide Slides Beside Video** puts the column away.
 **Slides** in the Space's sidebar holds your decks: the slides of one book or
 topic, in order, the deeper ones under the ones they go into. A canvas is for
 the bigger picture; a slide can be in a deck and on a canvas at once, and it is
-the same slide in both.
+the same slide in both. A deck named after a book in your library shows that
+book's cover; any other shows its first slide.
 
 Open a deck to see its slides small on the left and one large beside them. What
 moves or can be clicked on a slide works there. The arrow keys, **Page Up** and
@@ -429,6 +430,13 @@ in **Single Slides**. A card in a deck keeps its words, links and sources, and
 Ask for slides in a chat and they go into a deck. The reply shows it as its
 first slide; click that, or a link to a slide in any chat or page, and the
 slide opens here, beside the chat.
+
+To have the talk at hand that slides are from, click the deck's name and choose
+**Link to Talk…**: pick a talk, podcast or recording in your library by its title,
+or paste a web address. A play button at the top then opens the talk beside the
+slides, on the iPhone too. A single slide can have a talk of its own, or its own
+moment in it: right-click it. In the talk, **⋯ › Open Slides of This Talk** goes
+the other way.
 
 A deck is made by an assistant: ask it to save the slides of a book as a deck,
 to make one from a slide on a canvas with everything under it, or from a PDF of
