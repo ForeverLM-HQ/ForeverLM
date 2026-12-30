@@ -561,6 +561,7 @@ extension ReviewSessionManager {
         }
         if opensTeachBack {
             manager.teachBackStarter = { _ in }
+            manager.slideQuizOpener = { _ in AppToolResult(text: "", isError: false) }
         }
         return manager.nativeToolSpecs(webSearch: webSearch)
     }

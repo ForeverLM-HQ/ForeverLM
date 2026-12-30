@@ -141,13 +141,13 @@ extension StudioViewModel {
 
     /// Shows a slide in the deck it was taken from, which need not be the first
     /// that holds it; as `showSlideOrDeck` does once it has left that deck.
-    func showSlide(_ slideID: String, inDeck deckID: String, in window: StudioWindowState) {
+    func showSlide(_ slideID: String, inDeck deckID: String, in window: StudioWindowState, isQuiz: Bool = false) {
         let slideID = slideID.lowercased()
         guard shownLibraryDeck(deckID)?.index(of: slideID) != nil else {
             showSlideOrDeck(slideID, in: window)
             return
         }
-        window.deckSlideAsk = .init(deckID: deckID, slideID: slideID)
+        window.deckSlideAsk = .init(deckID: deckID, slideID: slideID, isQuiz: isQuiz)
         showDeckPlace(deckID, in: window, beside: nil)
     }
 

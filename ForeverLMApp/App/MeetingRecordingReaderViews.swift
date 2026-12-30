@@ -185,6 +185,7 @@ struct MeetingRecordingReaderView: View {
     @State private var slideDeck: YouTubeSlideContent?
     /// The slide the Space's Slides opened the deck at.
     @State private var slideDeckSeconds: Double?
+    @State private var slideDeckIsQuiz = false
     @State private var scanningSlideID: Int?
 
     /// The moment a chat citation asked this recording to open at, while it
@@ -306,6 +307,7 @@ struct MeetingRecordingReaderView: View {
                     slides: slideDeck.displaySlides,
                     transcript: TranscriptReaderView.normalizedMeetingTranscript(slideDeck.transcriptContent),
                     startSeconds: slideDeckSeconds ?? playhead.time,
+                    isQuiz: slideDeckIsQuiz,
                     playFrom: media.supportsTimeSync
                         ? { seconds in
                             seekRequest = YouTubeSeekRequest(seconds: seconds)
@@ -944,8 +946,9 @@ struct MeetingRecordingReaderView: View {
 
     /// Opens the deck at the slide the recording stands on, and holds the
     /// recording there.
-    private func browseSlides(at seconds: Double? = nil) {
+    private func browseSlides(at seconds: Double? = nil, isQuiz: Bool = false) {
         slideDeckSeconds = seconds
+        slideDeckIsQuiz = isQuiz
         let content = article.content ?? ""
         let sourceID = article.id
         if media.supportsTimeSync {
@@ -967,7 +970,7 @@ struct MeetingRecordingReaderView: View {
         guard let windowState, let request = windowState.slideDeckToOpen, request.sourceID == article.id,
               article.content?.isEmpty == false else { return }
         windowState.slideDeckToOpen = nil
-        browseSlides(at: request.seconds)
+        browseSlides(at: request.seconds, isQuiz: request.isQuiz)
     }
 
     private func findMentionedPapers() {

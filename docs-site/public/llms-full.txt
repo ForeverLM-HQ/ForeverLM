@@ -2311,6 +2311,8 @@ When you leave the plan to ask about something else, the plan shows the path you
 
 A notebook's **Feynman Technique** turns this around: you say what you know about the notebook first, from memory (press its chip, or just ask for it in the notebook's chat), and the tutor asks, one question at a time at the biggest gap, then fills in what is missing once you have tried, in pictures and one short question at a time: a figure from your sources when one fits, and a plain diagram it draws for the idea when none does, with no plan and no explaining before that (see [Inside a notebook](/studio#inside-a-notebook)). It is kept as a review too, and a reopened one goes on asking. On the iPhone it reads like any review, and continues on your Mac.
 
+A deck of slides, or a talk whose slides are in your library, can be quizzed **slide by slide**: say "quiz me on this deck" or "let's walk through each slide", or choose **Slide by Slide in Chat** from **Explain** on the slides. Each slide opens alone in your other window, or beside the chat when there is one window. Explain it aloud or in writing; the chat scores it out of 10 against what the speaker said, the papers printed on it and general knowledge, and opens the next. It goes as deep as the speaker did: a slide shown in passing needs one sentence. **Show What Was Said** under a talk's slide uncovers the speaker's words.
+
 Completed in-app reviews are linked to the source IDs they covered. That link is what updates a source's Reviewed status, and a review that grades a source planned in Schedule marks it done.
 
 ## Memory review
@@ -7240,8 +7242,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **AI reads every talk's slides for papers by itself.** Papers shown only by their title, or as a picture of their first page, now join a YouTube talk's **Papers** list too, for new talks and those you have. A free model from OpenRouter reads them, and Claude when that one can't answer and you set a monthly limit for Claude. Only slides that seem to show a paper are sent, each once, and a meeting's slides never are.
-- **A paper's figures go on slides in one step.** Ask a chat for a paper's figures in a deck and all of them go in at once, in the paper's order, each cut sharply from the PDF, titled by its caption and with a link back to the figure. The chat used to open every figure one by one and had no way to put them on slides, so it could say it was adding them and save none. A slide a chat writes itself can now hold any picture from your library too.
+- **Be quizzed on slides in a chat, one slide at a time.** On the Mac, say "quiz me on this deck" or "let's walk through each slide" in any chat, or choose **Slide by Slide in Chat** from **Explain** on a deck or a talk's slides. The chat opens each slide alone in your other window, or beside the chat if you have one window, and asks what it shows. Say it or type it. You get a score out of 10 with what you had and what was missing, held against what the speaker said, the papers printed on the slide and general knowledge, and the next slide opens by itself. What was said and the speaker notes stay hidden until you ask for them. Papers printed on a slide are found even if the video was never searched for them. On a deck, each score also decides when that slide comes back in Memory.
+- **Reviews of slides go as deep as the speaker did.** A slide the speaker only passed over needs one sentence, and a slide they dwelt on gets the follow-up questions. Nothing is taken off for detail the speaker left out. This holds for the quiz in a chat and for **Explain**, **The Whole Story** included.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
@@ -7284,6 +7286,15 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.42 (build 442) — 2026-12-30
+
+**Highlights:**
+- **A paper's figures go on slides in one step.** Ask a chat for them in a deck.
+- **AI reads every talk's slides for papers by itself**, on free models first.
+
+- **AI reads every talk's slides for papers by itself.** Papers shown only by their title, or as a picture of their first page, now join a YouTube talk's **Papers** list too, for new talks and those you have. A free model from OpenRouter reads them, and Claude when that one can't answer and you set a monthly limit for Claude. Only slides that seem to show a paper are sent, each once, and a meeting's slides never are.
+- **A paper's figures go on slides in one step.** Ask a chat for a paper's figures in a deck and all of them go in at once, in the paper's order, each cut sharply from the PDF, titled by its caption and with a link back to the figure. The chat used to open every figure one by one and had no way to put them on slides, so it could say it was adding them and save none. A slide a chat writes itself can now hold any picture from your library too.
 
 ## 1.7.41 (build 441) — 2026-12-30
 

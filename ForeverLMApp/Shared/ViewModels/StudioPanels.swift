@@ -7,6 +7,8 @@ import SwiftUI
 struct SlideDeckRequest: Equatable, Sendable {
     let sourceID: String
     let seconds: Double?
+    /// Asked for by a quiz (`SlideQuiz`): what was said over the slide stays out of sight.
+    var isQuiz = false
 }
 
 // MARK: - Center Tabs
@@ -1164,6 +1166,8 @@ final class StudioWindowState: Identifiable {
     struct DeckSlideAsk: Equatable {
         let deckID: String
         let slideID: String
+        /// Asked for by a quiz (`SlideQuiz`): its speaker notes stay out of sight.
+        var isQuiz = false
     }
     /// The slide this window's deck page shows, for its tab dragged to another
     /// window to open there at the same one. No view draws from it.

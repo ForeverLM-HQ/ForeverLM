@@ -463,6 +463,7 @@ extension ReviewSessionManager {
                 case "end_review_session": return "Saved review"
                 case "grade_memory_contour", "grade_topic_recall": return "Graded recall"
                 case "set_review_depth": return "Set review depth"
+                case SlideQuiz.toolName: return "Opened a slide"
                 case TeachBack.toolName: return "Opened the \(TeachBack.title)"
                 case CourseQuizChatState.gradeToolName: return "Checked answer"
                 case CourseQuizChatState.skipToolName: return "Skipped question"

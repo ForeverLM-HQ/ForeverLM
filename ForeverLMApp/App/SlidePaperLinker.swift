@@ -90,14 +90,14 @@ actor SlidePaperLinker {
             return Page(html: SlidePaperBlock.set(found.areas, in: html, shape: read.shape), isOpen: found.isOpen)
         }
         var links: [String: SlidePaperLink] = [:], isOpen = false
-        for paper in SlidePaperPage.papers(in: html) {
+        for paper in autoreleasepool(invoking: { SlidePaperPage.papers(in: html) }) {
             switch await answer(for: paper) {
             case .paper(let link): links[paper.key] = link
             case .noPaper: isOpen = true
             case .unanswered: return nil
             }
         }
-        return Page(html: SlidePaperPage.linked(html, links: links), isOpen: isOpen)
+        return Page(html: autoreleasepool { SlidePaperPage.linked(html, links: links) }, isOpen: isOpen)
     }
 
     // MARK: Slides of a talk
@@ -343,7 +343,10 @@ extension StudioViewModel {
             if let known = slidePaperPass.namesPapers[slide.id], known.changed == slide.updatedAt {
                 names = known.names
             } else if let data = try? await storage.readLocalSiteFile(artifactID: slide.id, path: SiteFilePath.entryFile) {
-                names = await Task.detached(priority: .utility) { SlidePaperText.mayNamePapers(String(decoding: data, as: UTF8.self)) }.value
+                names = await Task.detached(priority: .utility) {
+                    // Thousands of pages in a row: what the search makes of each goes with it.
+                    autoreleasepool { SlidePaperText.mayNamePapers(String(decoding: data, as: UTF8.self)) }
+                }.value
                 slidePaperPass.namesPapers[slide.id] = (slide.updatedAt, names)
             } else {
                 names = false
@@ -373,7 +376,8 @@ extension StudioViewModel {
             }
             guard !Task.isCancelled else { break }
             if index % 25 == 24 { await linker.save() }
-            if linked >= 50 {
+            // Seldom: every slide in the library is read again and drawn again.
+            if linked >= 400 {
                 linked = 0
                 await showLinkedSlides()
             }

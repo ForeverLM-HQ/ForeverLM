@@ -1626,6 +1626,20 @@ extension ReviewSessionManager {
                         text: started.text,
                         isError: started.isError
                     ))
+                case SlideQuiz.toolName:
+                    let activityID = appendToolActivity(
+                        for: AppToolCall(name: call.name, arguments: call.arguments)
+                    )
+                    let opened = await slideQuizOpener?(SlideQuiz.Ask(arguments: call.arguments))
+                        ?? AppToolResult(text: "Error: No window can show the slide.", isError: true)
+                    completeToolActivity(activityID, result: opened)
+                    results.append(AIToolResultPayload(
+                        callID: call.id,
+                        toolName: call.name,
+                        text: opened.text,
+                        isError: opened.isError,
+                        images: imagesReadable ? opened.images : []
+                    ))
                 case Self.loadAppToolsName:
                     // Quiet: loading tools is plumbing, not something the
                     // learner asked for, so it gets no activity row.

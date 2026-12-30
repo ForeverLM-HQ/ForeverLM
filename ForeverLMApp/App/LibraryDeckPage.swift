@@ -22,6 +22,8 @@ struct LibraryDeckPage: View {
     let showDecks: () -> Void
 
     @State private var shownID: String?
+    /// The slide a quiz in a chat opened, whose notes would give it away.
+    @State private var quizzedID: String?
     @State private var opened: Set<String> = []
     @State private var card: LibraryDeckCard?
     /// The address of the slide whose own page is drawn on the stage.
@@ -75,7 +77,7 @@ struct LibraryDeckPage: View {
                         }
                         VStack(spacing: 0) {
                             stage(rows, index: index)
-                            if showsNotes {
+                            if showsNotes, quizzedID != rows[index].id {
                                 Divider()
                                 SlideNotesEditor(
                                     slideID: rows[index].id, isEditable: !deck.isTrashed && !vm.isActiveLibraryReadOnly,
@@ -100,17 +102,19 @@ struct LibraryDeckPage: View {
         .onKeyPress(.home) { key(-rows.count, in: rows) }
         .onKeyPress(.end) { key(rows.count, in: rows) }
         .onAppear {
-            shownID = takeAskedSlide() ?? Self.leftAt[deck.id] ?? rows.first?.id
+            let asked = takeAskedSlide()
+            shownID = asked?.slideID ?? Self.leftAt[deck.id] ?? rows.first?.id
             // A book's first slide holds its chapters: those are listed.
             if rows.filter({ $0.level == 0 }).count == 1, let first = rows.first { opened.insert(first.id) }
             openAncestors(of: shownID, in: rows)
             if !deck.isOneSlide { SpaceRecents.shared.note(.deck, id: deck.id) }
-            if paneTabIsShown { keysFocused = true }
+            // The learner of a quiz is typing in the chat.
+            if paneTabIsShown, asked?.isQuiz != true { keysFocused = true }
         }
         .onChange(of: windowState?.deckSlideAsk) { _, _ in
             guard let asked = takeAskedSlide() else { return }
-            openAncestors(of: asked, in: rows)
-            show(asked)
+            openAncestors(of: asked.slideID, in: rows)
+            if asked.isQuiz { shownID = asked.slideID } else { show(asked.slideID) }
         }
         .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
         .onChange(of: shownID) { _, shown in
@@ -174,7 +178,11 @@ struct LibraryDeckPage: View {
                     .accessibilityIdentifier("space.deck.papers")
             }
             if !rows.isEmpty {
-                StudioChromeIconButton(systemImage: "note.text", label: "Speaker Notes", isActive: showsNotes) { showsNotes.toggle() }
+                let hidesNotes = rows.indices.contains(index) && quizzedID == rows[index].id
+                StudioChromeIconButton(systemImage: "note.text", label: "Speaker Notes", isActive: showsNotes && !hidesNotes) {
+                    showsNotes = hidesNotes || !showsNotes
+                    quizzedID = nil
+                }
                     .accessibilityIdentifier("space.deck.notes")
             }
             if rows.indices.contains(index), !rows[index].slide.isCard, !deck.isOneSlide, !deck.isTrashed { explainMenu(rows[index]) }
@@ -249,6 +257,9 @@ struct LibraryDeckPage: View {
     private func explainMenu(_ row: LibraryDeckRow) -> some View {
         SlideExplainMenu { explain($0 ? .story : .slide, at: row.id) } items: {
             if row.holdsSlides { Button("The Slides Under This One") { explain(.under, at: row.id) } }
+        } inChat: {
+            let number = vm.slides(ofDeck: deck).firstIndex { $0.slide.id.lowercased() == row.id.lowercased() }.map { $0 + 1 } ?? 1
+            vm.inWindow(windowState) { vm.requestSlideQuiz(.init(title: deck.name, ask: .init(deckID: deck.id, number: number))) }
         }
         .accessibilityIdentifier("space.deck.explain")
     }
@@ -497,10 +508,11 @@ struct LibraryDeckPage: View {
     }
 
     /// The slide this window was asked to show in this deck (`showConceptCard`).
-    private func takeAskedSlide() -> String? {
+    private func takeAskedSlide() -> StudioWindowState.DeckSlideAsk? {
         guard let windowState, let ask = windowState.deckSlideAsk, ask.deckID == deck.id else { return nil }
         windowState.deckSlideAsk = nil
-        return ask.slideID
+        quizzedID = ask.isQuiz ? ask.slideID : nil
+        return ask
     }
 
     private func show(_ slideID: String) {
