@@ -529,6 +529,10 @@ extension StudioViewModel {
 
         if entities.contains(.preference) {
             await PreferenceStore.hydrateFromStore()
+            // A canvas that changed is read here, off the main thread, and
+            // kept (`KnowledgeMapRows`): one of thousands of cards takes about
+            // a second, and the reload below then finds it read.
+            await Task.detached(priority: .userInitiated) { _ = KnowledgeMapRows.canvases() }.value
             reloadSyncedPreferences()
         }
         // A walkthrough rides the Source record, so a source change from the
