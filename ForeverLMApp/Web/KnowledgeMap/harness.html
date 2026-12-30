@@ -383,7 +383,6 @@ const host = { post(type, body) {
     let x = body.x, y = body.y
     const parent = body.parentRef && layout.placements[body.parentRef]
     if (parent) {
-      const pn = nodes.find(n => n.ref === body.parentRef)
       const kids = Object.values(layout.edges).filter(e => e.tree && e.from === body.parentRef).length
       x = parent.x + (parent.w || CW) + 60; y = parent.y + kids * 80
       layout.edges['e' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4)] = { from: body.parentRef, to: ref, label: '', tree: true }

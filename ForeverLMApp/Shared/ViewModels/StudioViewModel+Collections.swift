@@ -112,15 +112,6 @@ extension StudioViewModel {
         return visible
     }
 
-    /// Courses the learner hid, less one whose removal is inside its Undo
-    /// window — that course is being removed, not kept. See `isSourceBeingRemoved`.
-    var hiddenCourseGroupNames: [String] {
-        orderedCourseNames(allCourseGroupNames.filter {
-            courseMetadata[$0]?.isHidden == true
-                && !hasPendingDeletion(forDeletionKey: Self.courseRemovalKey($0))
-        })
-    }
-
     func orderedCourseNames(_ names: [String]) -> [String] {
         let available = Set(names)
         var included = Set<String>()

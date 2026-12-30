@@ -73,13 +73,6 @@ enum NotebookStudioTile: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Whether the tile picks one of several before making: a menu. Cards
-    /// offers Practice, Make Cards… and Open in Memory; the Explainer, the
-    /// ticked paper.
-    var isMenu: Bool {
-        self == .report || self == .explainer || self == .cards || self == .canvas
-    }
-
     /// Whether the tile files something into the notebook, which an archived
     /// notebook, or a read-only team's, does not take. Cards file nothing in
     /// it: practising writes nothing of the notebook's, and the cards made

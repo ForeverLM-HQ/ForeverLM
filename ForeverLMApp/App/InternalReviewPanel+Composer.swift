@@ -582,9 +582,8 @@ extension InternalReviewPanelContent {
         return (notebook, context, onScreen, card, open, notebook || context || plan || manager.canvasContext != nil)
     }
 
-    /// Whether the chat is told of the open item with this key, as
-    /// `ReviewSessionManager.chatSeesOpenItem` decides, reading the setting
-    /// through the view so a change redraws the tray.
+    /// Whether the chat is told of the open item with this key, with the
+    /// setting read through the view so a change redraws the tray.
     private func seesOpenItem(_ key: String) -> Bool {
         guard !manager.onScreenSourcesLeftOut.contains(key) else { return false }
         return chatSeesWhatIsOpen || manager.onScreenBroughtIn.contains(key)

@@ -190,11 +190,6 @@ actor MobileCloudMutationService {
         return id
     }
 
-    /// A PDF the learner picked or scanned, as a Source whose `pdf` satellite the writer uploads.
-    func captureFile(url: URL, title: String?) async throws -> String {
-        try await captureFile(url: url, title: title, capture: "pdf", target: nil)
-    }
-
     /// A PDF filed into `target` (D47); `capture` is how it was made (`pdf`, `scan`, `photos`, `share`).
     func captureFile(url: URL, title: String?, capture: String, target: MobileCaptureTarget?) async throws -> String {
         let writer = try await requiredWriter()

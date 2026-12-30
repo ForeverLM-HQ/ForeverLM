@@ -135,8 +135,4 @@ enum SyncedPreferenceKeys {
         PreferenceRegistry.families.compactMap { family in
             family.accountTraits.map { (family.prefix, $0) }
         }
-
-    private static func prefixes(in home: PreferenceRecordHome) -> [String] {
-        accountFamilies.filter { $0.traits.record == home }.map(\.prefix)
-    }
 }

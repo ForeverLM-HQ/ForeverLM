@@ -675,15 +675,6 @@ enum ReferenceLibraryImportService {
         var pdfAttachmentID: Int64?
     }
 
-    /// Reads the Zotero database, or a snapshot of it while Zotero is open:
-    /// a running Zotero holds its database under an exclusive lock, so the
-    /// read-only open succeeds and the first query reports it locked. Copying
-    /// the file is not blocked by that lock, and the snapshot is read and
-    /// discarded, so the library itself is still never written.
-    static func loadZoteroDatabase(_ databaseURL: URL, dataDirectory: URL) throws -> [Entry] {
-        try loadZoteroLibrary(databaseURL, dataDirectory: dataDirectory).entries
-    }
-
     /// The papers, plus a warning when their highlights could not be read:
     /// a paper still imports without its marks rather than not at all.
     static func loadZoteroLibrary(_ databaseURL: URL, dataDirectory: URL) throws -> (entries: [Entry], warnings: [String]) {

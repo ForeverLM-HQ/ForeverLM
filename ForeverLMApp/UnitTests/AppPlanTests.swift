@@ -207,9 +207,6 @@ struct AppPlanTests {
         #expect(ManagedAI.AppAccess.freeDaysStatus(daysLeft: 2) == "2 days free left")
         #expect(ManagedAI.AppAccess.freeDaysStatus(daysLeft: 1) == "1 day free left")
         #expect(ManagedAI.AppAccess.freeDaysStatus(daysLeft: 0) == "Last free day")
-        #expect(ManagedAI.AppAccess.phoneFreeDaysStatus(daysLeft: 6) == "Free, 6 days left")
-        #expect(ManagedAI.AppAccess.phoneFreeDaysStatus(daysLeft: 1) == "Free, 1 day left")
-        #expect(ManagedAI.AppAccess.phoneFreeDaysStatus(daysLeft: 0) == "Free, last day")
     }
 
     @Test("Two days before the end and the last day each bring one notice offering the deal")

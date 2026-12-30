@@ -264,7 +264,7 @@ struct MacWebReaderSoftHyphenTests {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(recorder, name: "foreverlm")
         configuration.userContentController.addUserScript(WKUserScript(
-            source: WebViewReader.selectionDetectionJS,
+            source: ReaderPageScripts.selection,
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: true
         ))

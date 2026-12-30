@@ -86,6 +86,7 @@ class StudioViewModel {
     @ObservationIgnored var sharedCanvasInvitationTask: Task<Void, Never>?
     @ObservationIgnored var sharedCanvasesRetry: Task<Void, Never>?
     @ObservationIgnored var iCloudFullObservationTask: Task<Void, Never>?
+    @ObservationIgnored var largeCanvasObservationTask: Task<Void, Never>?
     @ObservationIgnored var cloudKitBackgroundSyncTask: Task<Void, Never>?
     @ObservationIgnored var cloudKitEventSyncTask: Task<Void, Never>?
     @ObservationIgnored var lastCloudKitEventSyncAt: Date?
@@ -2608,6 +2609,7 @@ class StudioViewModel {
             startObservingResolvedPathCacheClears()
             startObservingSiteFileChanges()
             startObservingICloudStorageFull()
+            startObservingLargeCanvases()
             startObservingDerivedSourceWork()
             startObservingManagedAICreditsRestored()
             startObservingBackgroundAISpendControls()

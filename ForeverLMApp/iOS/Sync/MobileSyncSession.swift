@@ -22,7 +22,6 @@ actor MobileSyncSession {
     @MainActor static var current: MobileSyncSession?
     @MainActor private static var starting: Task<MobileSyncSession?, Never>?
 
-    static let refreshInterval: TimeInterval = SyncRoundLoop.refreshInterval
     private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM", category: "MobileSyncSession")
 
     /// Whether this build syncs at all: it needs a library container its entitlements grant.

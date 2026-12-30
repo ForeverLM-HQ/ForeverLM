@@ -21,10 +21,6 @@ extension MCPToolRegistry {
         return !slides.contains { ($0["under"] as? String)?.isEmpty == false }
     }
 
-    static let slideToolNames: Set<String> = [
-        "save_slides", "list_slides", "get_slide", "edit_slide", "delete_slide", "move_site_slides",
-    ]
-
     static var slideToolDefs: [MCPToolDef] {
         let slideArgument: [String: Any] = [
             "type": "string",

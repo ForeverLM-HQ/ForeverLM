@@ -11,7 +11,6 @@ import SwiftUI
 struct NotebookStudioPanel: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState
-    @Environment(\.studioTitlebarBandHeight) private var titlebarBandHeight
     let notebookID: String
 
     /// The notebook's Share popover (docs/teams-design.md, decision 22),

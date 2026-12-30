@@ -222,11 +222,7 @@ enum ManagedAI {
             "You are responsible for understanding the terms of the models you choose. Some providers train on what you send them and others do not. Free models usually do, and some paid models do too."
         }
 
-        var creditsLinkTitle: String { "Add credits at \(label)" }
-
         var keyPrivacySummary: String { "Saved in your Keychain, sent only to \(label)" }
-
-        var creditsURL: URL { URL(string: "https://openrouter.ai/settings/credits")! }
 
         /// Where the key lives and where it goes, shown wherever a key is
         /// entered. The product owner (2026-09-25): it has to be clear the key is not

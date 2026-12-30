@@ -786,7 +786,6 @@ extension SourcePersistenceTests {
         #expect(newest.title == "History listened")
         #expect(newest.kinds == [.listening])
         #expect(newest.completedKinds == [.listening])
-        #expect(newest.isConsumption)
 
         let older = try #require(history.last)
         #expect(older.sourceID == read.id)
@@ -985,9 +984,8 @@ extension SourcePersistenceTests {
     /// nothing, and `materializeInboundSourcePDFIfNeeded` reads that as "a layout
     /// this device knows nothing about" and declines to install the PDF.
     ///
-    /// `normalizedSourceKey` has always documented the opposite: paths from
-    /// different machines map to the same key. This pins that promise to the
-    /// local content root, which is the root that broke it.
+    /// Paths from different machines reduce to the same key. This pins that to
+    /// the local content root, which is the root that broke it.
     @Test("another Mac's content path reduces to the same relative key")
     func testForeignHomeContentPathsReduceToRelativeKey() {
         let foreignHome = "/Users/some-other-account"
@@ -1010,13 +1008,6 @@ extension SourcePersistenceTests {
         for path in foreignRoots {
             #expect(StorageService.relativeSourcePath(path) == "Papers/x.pdf")
         }
-
-        // The documented contract: the foreign absolute form and the stored
-        // relative form are one source, not two.
-        #expect(
-            StorageService.normalizedSourceKey(foreignLocalRoot)
-                == StorageService.normalizedSourceKey("Papers/x.pdf")
-        )
 
         // Reducing makes the path app-managed, which is what stops startup
         // reconciliation from reading a not-yet-arrived file as a deletion.

@@ -72,7 +72,21 @@ extension KnowledgeStore {
     /// `ON CONFLICT ... DO UPDATE SET` rather than `INSERT OR REPLACE`: the latter
     /// blanks columns absent from the statement, which is the failure mode already
     /// documented for `review_sessions.goal_id` in docs/backend-storage-sync.md.
-    func writePreference(key: String, valuePlistXML: String, updatedAt: Date = Date()) throws {
+    ///
+    /// A canvas's row and the parts it is spread over (`CanvasParts`) are one write.
+    func writePreference(key: String, valuePlistXML: String, updatedAt: Date = Date(), spreadsLargeCanvases: Bool = CanvasParts.spreadsLargeCanvases) throws {
+        guard let canvasID = KnowledgeMap.mapID(fromLayoutKey: key),
+              try CanvasParts.isSpread(canvasID, connection: self)
+                || (spreadsLargeCanvases && CanvasParts.isLarge(SettingRow(key: key, valueXML: valuePlistXML, updatedAt: 0)))
+        else { return try writePreferenceRow(key: key, valuePlistXML: valuePlistXML, updatedAt: updatedAt) }
+        try inWriteTransaction(savepoint: "canvas_parts") {
+            try writePreferenceRow(key: key, valuePlistXML: valuePlistXML, updatedAt: updatedAt)
+            try CanvasParts.spread(canvasID, now: updatedAt, connection: self)
+            try CanvasParts.settle(canvasID, now: updatedAt, connection: self)
+        }
+    }
+
+    private func writePreferenceRow(key: String, valuePlistXML: String, updatedAt: Date) throws {
         try execBind("""
             INSERT INTO user_preferences (key, value, updated_at)
             VALUES (?, ?, ?)
@@ -93,6 +107,7 @@ extension KnowledgeStore {
         try execBind("DELETE FROM user_preferences WHERE key = ?") { stmt in
             bind(stmt, 1, key)
         }
+        if let canvasID = KnowledgeMap.mapID(fromLayoutKey: key) { try CanvasParts.removeParts(canvasID, connection: self) }
     }
 
     /// Every stored preference as `key -> plist XML`. Used to rehydrate

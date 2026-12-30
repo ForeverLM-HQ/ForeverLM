@@ -19,7 +19,6 @@ import SwiftUI
 struct KnowledgeMapPane: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState
-    @Environment(\.studioCenterPaneHeaderLeadingInset) private var headerLeadingInset
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     /// Under a tab strip the canvas draws no chrome line of its own
     /// (`header`): the tab names it, and its menu joins the tools.

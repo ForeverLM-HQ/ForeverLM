@@ -55,8 +55,8 @@ struct MobileVoiceSourceResolverTests {
         #expect(selected.id == "newest-paper")
     }
 
-    @Test("Portable memory anchors reconcile by published DOI only when the exact source ID is absent")
-    func portableMemoryAnchorReconciliation() {
+    @Test("A paper's published DOI gives it one memory identity, whatever its source id")
+    func publishedDOIGivesOneMemoryIdentity() {
         var canonical = source(
             id: "local-source",
             title: "Canonical paper",
@@ -65,55 +65,6 @@ struct MobileVoiceSourceResolverTests {
             daysAgo: 1
         )
         canonical.publishedDOI = "10.1000/ABC"
-        var exact = source(
-            id: "remote-source",
-            title: "Exact synced record",
-            subtitle: nil,
-            sourceType: "paper",
-            daysAgo: 2
-        )
-        exact.publishedDOI = "10.1000/other"
-        let item = MemoryItem(
-            id: "memory",
-            kind: .concept,
-            target: "Explain the result",
-            rubricJSON: #"{"criteria":["Names the mechanism"]}"#,
-            sources: [
-                MemoryItemSource(
-                    id: "anchor",
-                    memoryItemID: "memory",
-                    sourceID: "remote-source",
-                    excerpt: "Canonical evidence",
-                    sourceSHA256: String(repeating: "a", count: 64),
-                    sortIndex: 0
-                ),
-            ]
-        )
-        let identities = [
-            MobileMemorySourceIdentity(
-                sourceID: "remote-source",
-                url: nil,
-                normalizedURL: nil,
-                doi: nil,
-                publishedDOI: "10.1000/abc"
-            ),
-        ]
-
-        let exactResult = MobileMemorySourceIdentityResolver.remap(
-            item: item,
-            identities: identities,
-            sources: [canonical, exact],
-            normalizeURL: { $0 }
-        )
-        #expect(exactResult.sources.map(\.sourceID) == ["remote-source"])
-
-        let remapped = MobileMemorySourceIdentityResolver.remap(
-            item: item,
-            identities: identities + identities,
-            sources: [canonical],
-            normalizeURL: { $0 }
-        )
-        #expect(remapped.sources.map(\.sourceID) == ["local-source"])
 
         let remoteKey = MemoryTutorIdentity.portableSourceKey(
             sourceID: "remote-source",
@@ -138,53 +89,6 @@ struct MobileVoiceSourceResolverTests {
             MemoryTutorIdentity.scheduledSourcePlacementID(portableSourceKey: remoteKey)
                 == MemoryTutorIdentity.scheduledSourcePlacementID(portableSourceKey: localKey)
         )
-    }
-
-    @Test("Portable DOI ambiguity resolves in the same order as Mac storage")
-    func portableDOIAmbiguityMatchesMac() {
-        var publishedOnly = source(
-            id: "a-published-only",
-            title: "Published DOI alias",
-            subtitle: nil,
-            sourceType: "paper",
-            daysAgo: 1
-        )
-        publishedOnly.publishedDOI = "10.1000/shared"
-        var regularDOI = source(
-            id: "z-regular-doi",
-            title: "Regular DOI authority",
-            subtitle: nil,
-            sourceType: "paper",
-            daysAgo: 1
-        )
-        regularDOI.doi = "10.1000/shared"
-        let index = MobileMemorySourceIdentityResolver.Index(
-            sources: [publishedOnly, regularDOI],
-            normalizeURL: { $0 }
-        )
-
-        // Mac's sourceIDByDOI checks papers.doi before papers.published_doi
-        // for each remote candidate, regardless of source-ID sort order.
-        #expect(index.resolvedSourceID(
-            "missing-remote",
-            identity: MobileMemorySourceIdentity(
-                sourceID: "missing-remote",
-                url: nil,
-                normalizedURL: nil,
-                doi: "10.1000/SHARED",
-                publishedDOI: nil
-            )
-        ) == "z-regular-doi")
-        #expect(index.resolvedSourceID(
-            "missing-published-remote",
-            identity: MobileMemorySourceIdentity(
-                sourceID: "missing-published-remote",
-                url: nil,
-                normalizedURL: nil,
-                doi: nil,
-                publishedDOI: "10.1000/shared"
-            )
-        ) == "z-regular-doi")
     }
 
     @Test("Phone applies Notebook scope before the due queue limit")

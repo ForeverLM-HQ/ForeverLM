@@ -396,7 +396,6 @@ struct NotebookStudioTests {
             #expect(vm.sourceCardFilter == .all)
             // The explainer is a notebook output, never a row of the Library's list.
             #expect(Set(vm.filteredActiveItems.map(\.id)) == [paperID, otherID])
-            #expect(vm.sourcesWithoutCardsCountInTab == 1, "the pill counts the tab's sources with no card")
 
             vm.sourceCardFilter = .withoutCards
             #expect(vm.filteredActiveItems.map(\.id) == [otherID], "only the source no card covers; the explainer is not without cards")
@@ -411,7 +410,6 @@ struct NotebookStudioTests {
                 SourceCardRow(id: otherID, title: "Another paper", sourceType: .article, dateAdded: Self.now, state: .toCheck),
             ]))
             #expect(vm.filteredActiveItems.isEmpty)
-            #expect(vm.sourcesWithoutCardsCountInTab == 0)
 
             vm.clearSourceListFilters()
             #expect(vm.sourceCardFilter == .all)
@@ -570,7 +568,6 @@ struct NotebookStudioTests {
         #expect(NotebookStudioTile.offered == NotebookStudioTile.allCases, "the Report among them, now its generator is here")
         #expect(NotebookStudioTile.gridTiles == [.audioOverview, .videoOverview, .cards, .report, .deepResearch, .course, .explainer, .canvas],
                 "The Studio draws the Canvas tile only where the Canvas shows; Note is the column's floating Add note, not a tile")
-        #expect(NotebookStudioTile.allCases.filter(\.isMenu) == [.cards, .report, .explainer, .canvas], "Cards offers Make Cards… and Practice Cards…")
 
         let (vm, _, paperID, _) = studio()
         #expect(vm.notebookExplainerCandidates("bio").map(\.id) == [paperID])

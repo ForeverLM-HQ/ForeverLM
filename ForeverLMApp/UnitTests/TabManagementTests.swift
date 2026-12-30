@@ -462,8 +462,6 @@ struct TabManagementTests {
         #expect(vm.filteredMeetingGroupNames == ["weekly"])
         #expect(vm.meetingGroupProviders("weekly") == [.googleDrive, .readAI])
         #expect(vm.meetingProvidersInUse == [.googleDrive, .readAI])
-        #expect(vm.meetingSessionCountsByProvider[.googleDrive] == 1)
-        #expect(vm.meetingSessionCountsByProvider[.readAI] == 1)
     }
 
     @Test("the provider filter narrows Meetings without deciding membership")

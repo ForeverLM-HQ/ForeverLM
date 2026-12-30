@@ -62,7 +62,7 @@ struct ThinkFirstLevelTests {
         #expect(ThinkFirst.take("  It is about ROS. ") == "It is about ROS.")
     }
 
-    @Test("The tally counts answers and skips per moment, and says when a moment is mostly skipped")
+    @Test("The tally counts answers and skips per moment")
     func tally() {
         let defaults = scratchDefaults()
         ThinkFirstTally.record(.report, answered: true, defaults: defaults)
@@ -73,9 +73,6 @@ struct ThinkFirstLevelTests {
         #expect(counts[.chat] == ThinkFirstTally.Count(answered: 0, skipped: 1))
         #expect(counts[.sourceSummary] == ThinkFirstTally.Count())
 
-        #expect(!ThinkFirstTally.Count(answered: 0, skipped: 9).isMostlySkipped)
-        #expect(ThinkFirstTally.Count(answered: 1, skipped: 9).isMostlySkipped)
-        #expect(!ThinkFirstTally.Count(answered: 2, skipped: 8).isMostlySkipped)
     }
 
     @Test("A source is asked about once on this Mac, and the oldest fall off past the limit")

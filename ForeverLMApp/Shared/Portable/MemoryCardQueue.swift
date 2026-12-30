@@ -126,10 +126,6 @@ enum MemoryCardQueue {
 
         var dueCount: Int { entries.reduce(0) { $0 + ($1.isNew ? 0 : 1) } }
         var newCount: Int { entries.reduce(0) { $0 + ($1.isNew ? 1 : 0) } }
-        /// The day's list at the planning rates.
-        var estimatedSeconds: Int {
-            entries.reduce(0) { $0 + MemoryCardQueue.planningSeconds(isNew: $1.isNew) }
-        }
     }
 
     static func planningSeconds(isNew: Bool) -> Int {

@@ -1,0 +1,75 @@
+{
+  "vectors": "canvas-parts",
+  "version": 1,
+  "spec": "docs/cloudkit-schema-design.md §3.5.3 (map.layoutPart.)",
+  "implementations": {
+    "swift": "ForeverLMApp/Shared/Services/Storage/Sync/CanvasParts.swift",
+    "js": "schema/js/canvas-parts.js"
+  },
+  "format": "Each case: the entry whose key is entry (p:<ref>, r:<regionID> or e:<edgeID>) of the canvas canvasID is in part part, whose Setting is key.",
+  "cases": [
+    {
+      "name": "a source's card",
+      "canvasID": "cnv-1",
+      "entry": "p:source:a",
+      "part": 3,
+      "key": "map.layoutPart.cnv-1.03"
+    },
+    {
+      "name": "a slide's card",
+      "canvasID": "cnv-1",
+      "entry": "p:slide:7f3e2c10-9a4b-4c58-8d5e-0b1f6a2c3d4e",
+      "part": 0,
+      "key": "map.layoutPart.cnv-1.00"
+    },
+    {
+      "name": "an Idea's card",
+      "canvasID": "cnv-1",
+      "entry": "p:idea:n",
+      "part": 4,
+      "key": "map.layoutPart.cnv-1.04"
+    },
+    {
+      "name": "a site's figure",
+      "canvasID": "cnv-1",
+      "entry": "p:figure:site-1/index.html#fig-1",
+      "part": 31,
+      "key": "map.layoutPart.cnv-1.31"
+    },
+    {
+      "name": "a region",
+      "canvasID": "cnv-1",
+      "entry": "r:reg-1",
+      "part": 19,
+      "key": "map.layoutPart.cnv-1.19"
+    },
+    {
+      "name": "a region with the id of a card",
+      "canvasID": "cnv-1",
+      "entry": "r:source:a",
+      "part": 29,
+      "key": "map.layoutPart.cnv-1.29"
+    },
+    {
+      "name": "an arrow",
+      "canvasID": "cnv-1",
+      "entry": "e:edge-1",
+      "part": 29,
+      "key": "map.layoutPart.cnv-1.29"
+    },
+    {
+      "name": "a key past ASCII",
+      "canvasID": "cnv-1",
+      "entry": "p:idea:é🧬",
+      "part": 12,
+      "key": "map.layoutPart.cnv-1.12"
+    },
+    {
+      "name": "a key that is only its kind",
+      "canvasID": "cnv-1",
+      "entry": "p:",
+      "part": 15,
+      "key": "map.layoutPart.cnv-1.15"
+    }
+  ]
+}

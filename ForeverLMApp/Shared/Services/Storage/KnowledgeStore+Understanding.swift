@@ -378,32 +378,6 @@ extension KnowledgeStore {
         return found
     }
 
-    /// Replaces the canonical document with reconciled prose and removes the
-    /// copies that fed it. Deleting only after the canonical write succeeds means
-    /// a failure here leaves every version still on disk.
-    func resolveUnderstandingConflicts(
-        sourceID: String,
-        title: String,
-        reconciledMarkdown: String,
-        conflictPaths: [String],
-        derivedThroughSessionID: String?,
-        openThreadCount: Int = 0,
-        now: Date = Date()
-    ) throws -> UnderstandingDocument {
-        let document = try saveUnderstandingDocument(
-            sourceID: sourceID,
-            title: title,
-            markdown: reconciledMarkdown,
-            derivedThroughSessionID: derivedThroughSessionID,
-            openThreadCount: openThreadCount,
-            now: now
-        )
-        for path in conflictPaths {
-            try? FileManager.default.removeItem(atPath: path)
-        }
-        return document
-    }
-
     /// Queues the Understanding document of `key` to be laid out again as its ReadingState's
     /// `understanding` satellite; an item already queued starts its attempts over.
     private func queueUnderstandingSatellite(key: String, now: Date) throws {

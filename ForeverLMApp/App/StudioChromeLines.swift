@@ -400,7 +400,6 @@ private struct StudioCenterTabCloseChrome: ViewModifier {
     @Environment(\.studioTitlebarBandHeight) private var titlebarBandHeight
     @Environment(\.studioCenterTabStripVisible) private var centerTabStripVisible
     @Environment(\.studioPanelTrailingOverflow) private var trailingOverflow
-    @Environment(\.studioChromeLineReservation) private var chromeReservation
     @Environment(\.studioPaneChromePlacement) private var placement
 
     let tab: StudioCenterTab?

@@ -311,20 +311,6 @@ struct CohortSessionPlanTests {
         #expect(validated.moves[0].intent == "fine")
     }
 
-    @Test("A cross-source move is recognized as connecting")
-    func detectsCrossSourceMoves() {
-        let single = CohortSessionPlan(
-            opening: "x",
-            moves: [CohortMove(kind: .recall, sourceIDs: ["a"], intent: "i")]
-        )
-        let spanning = CohortSessionPlan(
-            opening: "x",
-            moves: [CohortMove(kind: .connect, sourceIDs: ["a", "b"], intent: "i")]
-        )
-        #expect(single.connectsAcrossSources == false)
-        #expect(spanning.connectsAcrossSources)
-    }
-
     @Test("Closing updates for untouched sources are discarded")
     func closeRejectsUntouchedSources() {
         let result = CohortCloseResult(
@@ -541,20 +527,6 @@ struct UnderstandingStorageTests {
             let copies = try store.understandingConflictCopies(sourceID: article.id)
             #expect(copies.count == 1)
             #expect(copies[0].hasSuffix("\(stem) 2.md"))
-
-            let resolved = try store.resolveUnderstandingConflicts(
-                sourceID: article.id,
-                title: article.title,
-                reconciledMarkdown: "merged",
-                conflictPaths: copies,
-                derivedThroughSessionID: nil
-            )
-            #expect(resolved.markdown == "merged")
-            #expect(try store.understandingConflictCopies(sourceID: article.id).isEmpty)
-            // The learner's own file is untouched.
-            #expect(FileManager.default.fileExists(
-                atPath: directory.appendingPathComponent("\(stem)-scratch.md").path
-            ))
         }
     }
 }

@@ -273,12 +273,6 @@ struct AudioOverviewSettings: Codable, Equatable, Sendable {
         return "\(format.label) · \(count) · about \(minutes) min"
     }
 
-    /// The sources read some other way than whole, so a row and an answer
-    /// can say so without counting again.
-    var notReadWhole: [AudioOverviewSourceReading] {
-        sources.filter { $0.readAs != .whole }
-    }
-
     /// "Made from 12 sources · why complex I matters", with what was not read
     /// whole named: the recipe on an outputs row's menu.
     var recipe: String {

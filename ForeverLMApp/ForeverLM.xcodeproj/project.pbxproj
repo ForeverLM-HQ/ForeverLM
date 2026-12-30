@@ -329,6 +329,7 @@
 		1FBAB3DCC0C9A1C409B3CC34 /* NotebookShareLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B31C609C7DAEEEB2F5FCD59 /* NotebookShareLine.swift */; };
 		1FC0907AA39BAC06349A2816 /* AgentResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77CF6652F7DE05E1A898A133 /* AgentResultsView.swift */; };
 		1FCC858444CF3CE263FD5C97 /* CanvasVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC2DDF5A2C6DB1D6F79305C5 /* CanvasVoiceTests.swift */; };
+		1FFB378BE2A3BCD0C851D411 /* CanvasPartsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F51CA1C5D6D4184DB9EF6B /* CanvasPartsTests.swift */; };
 		205AEE16063EC6935ACBBB95 /* BookFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7398F68C309B136374C9B491 /* BookFileTests.swift */; };
 		208D0A89474E69A51FEF19CB /* MemoryReviewActivityDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F8B17B9EF3614D82BA042B9 /* MemoryReviewActivityDevice.swift */; };
 		209799C8E800756CDDE0CDC8 /* MCPProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4466E0F2A9A101349B3A32E /* MCPProtocolTests.swift */; };
@@ -1104,6 +1105,7 @@
 		6CF1655AFB96231BD8FF432E /* PlanQuarter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE456AA654B81CBC8D5526F2 /* PlanQuarter.swift */; };
 		6CFDCE82CA9C4A60918C98C5 /* ChatFollowUps.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDECEDC78AD0B3B7BA59D64 /* ChatFollowUps.swift */; };
 		6D054466DFB8DEEEF6056ACB /* PaperModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB89426126686A5B3E0BD07 /* PaperModels.swift */; };
+		6D59DA0DFF19466AF188E73A /* CanvasParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CAD28974DAF6C752C7168A4 /* CanvasParts.swift */; };
 		6D78AC94C06E262DFFC134A7 /* LinkedGoogleDocTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12F2FF15FAE51655E7743B56 /* LinkedGoogleDocTests.swift */; };
 		6DC3B0AFDE61548BB9986DC5 /* StudioViewModel+Family.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81F913573FC8CE1A4F433494 /* StudioViewModel+Family.swift */; };
 		6E01CB0F32255D47217179BE /* MemoryCardSessionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45A886791620CAEF87AABD0F /* MemoryCardSessionModel.swift */; };
@@ -1660,7 +1662,6 @@
 		A81465C306CF40492DBCF87F /* RegisteredPaperTitle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D478BE4A9DF61035AE6A28CB /* RegisteredPaperTitle.swift */; };
 		A83A18B225A0AD3EFC7C2CBB /* Report.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1FE98BC4F03FD7905505684 /* Report.swift */; };
 		A84A395E12E93D1203D6B1AE /* AIService+Cohort.swift in Sources */ = {isa = PBXBuildFile; fileRef = 620089108F1673E9F969D318 /* AIService+Cohort.swift */; };
-		A86581611CC079E44A29BD33 /* WebViewReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ED43924546FA0420972BA07 /* WebViewReader.swift */; };
 		A8757E0724E8A8EAE974B302 /* GeneratedImageReference.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA885A7848DAFB6FE8C0A0ED /* GeneratedImageReference.swift */; };
 		A87C1010A5553E07599DAB1F /* SyncPacerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 34E902EF44BD754059D6A768 /* SyncPacerTests.swift */; };
 		A8A6276BED1EB2FC7761E2BF /* KnowledgeStore+ArticleChromeRefilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5192FC4780A4FA438AE3A1C4 /* KnowledgeStore+ArticleChromeRefilter.swift */; };
@@ -2072,7 +2073,6 @@
 		D46DA46763DBFB8583BC8518 /* ChatImagePreparationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E36D2E2E8A216F0DDA10DA7E /* ChatImagePreparationTests.swift */; };
 		D46F94432BDB1C7474B0A7E2 /* ReaderFindMatchClearingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AA6FA5E060C7F5DFBBEEBC3 /* ReaderFindMatchClearingTests.swift */; };
 		D47DFD751BBACA02C40F3522 /* SpaceListsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD8A9FA2D6D1EF05F101050C /* SpaceListsTests.swift */; };
-		D4B1FD18A57FDA1C861BDB4C /* ReaderWebViewParkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D91AECDB49E72F6D304FB57F /* ReaderWebViewParkTests.swift */; };
 		D4D13D4F857AE9F61AC38FBE /* MCPTools+Images.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DEE8C7298FBA2521613CABC /* MCPTools+Images.swift */; };
 		D4D73A989F4E6C2B87101319 /* ArticleLinkDiscoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3BB69AF8D268554B6E499E1 /* ArticleLinkDiscoveryTests.swift */; };
 		D564C77213585FDE4BB9AC36 /* SpaceBrowseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BBC4A3B0336CBD8B9AD95195 /* SpaceBrowseView.swift */; };
@@ -2273,7 +2273,6 @@
 		E98885476DC22BFC98853336 /* ConceptStoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCF4D9B91BFF56136D189CD8 /* ConceptStoryView.swift */; };
 		EDEA3E310B4A0BD5029408FC /* SlideReviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C61D9CC29131CC7222129ADD /* SlideReviewView.swift */; };
 		60DF264F1AA088190038E032 /* SlideSittingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F07C31144B38E4FEE0C0568C /* SlideSittingView.swift */; };
-		E985C422F1CF3F53E9E1340C /* StudioViewModel+PublisherPagePDF.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7145E0F7389F024C7882A493 /* StudioViewModel+PublisherPagePDF.swift */; };
 		E9A683AD1466A0A57856521C /* ExplainerVideoGeneratorService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9BF313990C8FA3534CF4D09C /* ExplainerVideoGeneratorService.swift */; };
 		EA157602E080982CD5315DD5 /* JournalWatchRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E2E1CE4EA6DC5AACFE11CC8 /* JournalWatchRunner.swift */; };
 		EA7B4D3949F84050CF357FAF /* KnowledgeStore+BlockedShows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C090AB344898637457470D7 /* KnowledgeStore+BlockedShows.swift */; };
@@ -3406,7 +3405,6 @@
 		5E70F12987F039693481D810 /* MCPToolRegistry+IntegrationsToolDefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPToolRegistry+IntegrationsToolDefs.swift"; sourceTree = "<group>"; };
 		5E81AEE5CA68A82729523837 /* StudioViewModel+JournalWatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+JournalWatch.swift"; sourceTree = "<group>"; };
 		5EC8FC4A09589338AD216860 /* SourceAudioGenerationQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceAudioGenerationQueue.swift; sourceTree = "<group>"; };
-		5ED43924546FA0420972BA07 /* WebViewReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewReader.swift; sourceTree = "<group>"; };
 		5ED9AF55EC8692FC56F1E6EC /* SidebarSourceSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SidebarSourceSelection.swift; sourceTree = "<group>"; };
 		5EF4ACFD27967CE91468D6B9 /* ScheduledTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduledTask.swift; sourceTree = "<group>"; };
 		5EFA7090527C41345198D891 /* SourcePersistenceTests+CanonicalCleanup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SourcePersistenceTests+CanonicalCleanup.swift"; sourceTree = "<group>"; };
@@ -3527,6 +3525,7 @@
 		6C528FC7C4C48C6B4C3DDB6F /* LiveMeetingTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMeetingTranscriber.swift; sourceTree = "<group>"; };
 		6C9F4AC215F72D499DDC4238 /* CourseQuizChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseQuizChat.swift; sourceTree = "<group>"; };
 		6C9FB7B16BFFD039F85AD19F /* ForeverLMTodayWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForeverLMTodayWidget.swift; sourceTree = "<group>"; };
+		6CAD28974DAF6C752C7168A4 /* CanvasParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasParts.swift; sourceTree = "<group>"; };
 		6CC294FEB03BCE93F1DC9342 /* StampClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampClockTests.swift; sourceTree = "<group>"; };
 		6D06A9AFF9A5227BDB42C4AB /* ReferenceCitationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReferenceCitationTests.swift; sourceTree = "<group>"; };
 		6D325334845A48E59C105D7C /* PDFTextExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTextExtractor.swift; sourceTree = "<group>"; };
@@ -3579,7 +3578,6 @@
 		711E2F8641747FFDFE1F043B /* MemoryReviewSettingsMCPTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryReviewSettingsMCPTests.swift; sourceTree = "<group>"; };
 		71342BD685BBFBED2B95F4A8 /* MCPTools+Books.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+Books.swift"; sourceTree = "<group>"; };
 		71427277ECEFFEE0E5BF8B87 /* HiddenItemsModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HiddenItemsModelTests.swift; sourceTree = "<group>"; };
-		7145E0F7389F024C7882A493 /* StudioViewModel+PublisherPagePDF.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+PublisherPagePDF.swift"; sourceTree = "<group>"; };
 		7153E20BFBC430A86FF6689F /* ArtifactPreviewStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ArtifactPreviewStore.swift; sourceTree = "<group>"; };
 		7156949B9775F85A2BF60F52 /* EngineTestDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EngineTestDriver.swift; sourceTree = "<group>"; };
 		7187082FCB472E092A072931 /* NotebookAddSourcesSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookAddSourcesSheet.swift; sourceTree = "<group>"; };
@@ -4035,6 +4033,7 @@
 		A1AF954507ACCD979BA68E9C /* DuplicateArticleText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateArticleText.swift; sourceTree = "<group>"; };
 		A1BB20AB4F6A1ABD574C8272 /* StudioViewModel+NotebookWorkbench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+NotebookWorkbench.swift"; sourceTree = "<group>"; };
 		A1D578A3122A985222E2F5A2 /* MCPToolRegistry+LibraryToolDefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPToolRegistry+LibraryToolDefs.swift"; sourceTree = "<group>"; };
+		A1F51CA1C5D6D4184DB9EF6B /* CanvasPartsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasPartsTests.swift; sourceTree = "<group>"; };
 		A2178823D015972C6D75701B /* SourceKeywordSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceKeywordSearch.swift; sourceTree = "<group>"; };
 		A2459396EE2C7B06452A35F2 /* VideoQuiz.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoQuiz.swift; sourceTree = "<group>"; };
 		A2661AC3BF47F0CB9DC6876E /* PaperReferenceLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperReferenceLinkTests.swift; sourceTree = "<group>"; };
@@ -4518,7 +4517,6 @@
 		D8D07396ED1906056A9E4601 /* MobileAudioReviewViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAudioReviewViewModel.swift; sourceTree = "<group>"; };
 		D8FC3E501BA4C8B9F12AB422 /* OrphanJanitor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OrphanJanitor.swift; sourceTree = "<group>"; };
 		D90F9D4CB046804DF1EF77AD /* AIService+CardDrafting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIService+CardDrafting.swift"; sourceTree = "<group>"; };
-		D91AECDB49E72F6D304FB57F /* ReaderWebViewParkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReaderWebViewParkTests.swift; sourceTree = "<group>"; };
 		D96BAB5390549B6FC1FEFF80 /* StudioBandUniformityTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioBandUniformityTests.swift; sourceTree = "<group>"; };
 		D985FB51A526418314341D7C /* MobileAppHarness.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAppHarness.swift; sourceTree = "<group>"; };
 		D998AC4535E4489597AF0BB7 /* AppleCalendarService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleCalendarService.swift; sourceTree = "<group>"; };
@@ -5806,7 +5804,6 @@
 				765E6BB273B0E9788B7EF6CF /* ReaderShortcutRouterTests.swift */,
 				EA0046BF96EBB2FD44409096 /* ReaderToolbarPolicyTests.swift */,
 				1DC05A619CFDEC51406CBDFD /* ReaderWatchPageFollowTests.swift */,
-				D91AECDB49E72F6D304FB57F /* ReaderWebViewParkTests.swift */,
 				84D5AADAA84D4017B31DF94E /* ReadLaterExportImportServiceTests.swift */,
 				D04EA2AD95EA7816C5A22C34 /* RealtimeVoiceChatContinuationTests.swift */,
 				9B5310268DCE40FF19CD5DA6 /* RealtimeVoiceMemoryCheckTests.swift */,
@@ -6250,6 +6247,7 @@
 			isa = PBXGroup;
 			children = (
 				449C4AFF4089BF5354C2055D /* ActivationSupport.swift */,
+				6CAD28974DAF6C752C7168A4 /* CanvasParts.swift */,
 				3A93D2BEA6166CD6F8DABFDD /* CutoverClaim.swift */,
 				33E204806B74A85F4DF06868 /* CutoverReconcile.swift */,
 				E1B1BC7D0444B2A40506E3EB /* CutoverSatellites.swift */,
@@ -6761,7 +6759,6 @@
 				A2777CCC3550E4C35772367D /* StudioTitlebarBand.swift */,
 				5473207A348221498801B9B5 /* StudioView.swift */,
 				F04EB824B01337CE485ECDB6 /* StudioViewModel+AudioOverview.swift */,
-				7145E0F7389F024C7882A493 /* StudioViewModel+PublisherPagePDF.swift */,
 				C4DD7DD05ED42DC9791DC731 /* StudioViewSupport.swift */,
 				6E456B380040EA785FF17D6E /* StudioWorkChip.swift */,
 				33C3A8C5A04428E89AF737DE /* SyncedStorageObserver.swift */,
@@ -6783,7 +6780,6 @@
 				603A4B690A633EFE6B424C3B /* WalkthroughGenerationCoordinator.swift */,
 				DC41068588A6C1DE37FAAF30 /* WalkthroughToolbarButton.swift */,
 				E417C6B8D0AEE80F4ABAC27B /* WebSessionCookieKeeper.swift */,
-				5ED43924546FA0420972BA07 /* WebViewReader.swift */,
 				A681817B8E34D08861B9A837 /* WelcomeClipsResources */,
 				FBD6041D40E8DE7A0554991F /* WelcomeStory.swift */,
 				FB1D4AD90AAF02B5A1AA3466 /* WhatsNewSheet.swift */,
@@ -7354,6 +7350,7 @@
 				5A208906E14BDA840795A239 /* ArtifactSyncFixture.swift */,
 				35C22002E80C2716FB49EFF2 /* AutomationProjectionTests.swift */,
 				79E9FB27CDC7D02F4A829B93 /* BlobStoreTests.swift */,
+				A1F51CA1C5D6D4184DB9EF6B /* CanvasPartsTests.swift */,
 				B8D4597A2A4C8FCD516993F5 /* CardProjectionTests.swift */,
 				4FF982047FBAE70FE963938B /* CardRecordLifecycleTests.swift */,
 				273F7FE84CEEF91A446CA0BF /* CardScheduleFoldTests.swift */,
@@ -8166,6 +8163,7 @@
 				4FFDF0A75BBF09DB81C6DFF6 /* CanvasAskTreeTests.swift in Sources */,
 				63B15580DA73032BC945E5EB /* CanvasMemoryTests.swift in Sources */,
 				A6E47C0DE00200000000A002 /* AgentOperationsTests.swift in Sources */,
+				1FFB378BE2A3BCD0C851D411 /* CanvasPartsTests.swift in Sources */,
 				E64E13DC89F62FFF98279BAF /* CanvasVersionsMCPTests.swift in Sources */,
 				1FCC858444CF3CE263FD5C97 /* CanvasVoiceTests.swift in Sources */,
 				E4A2B5E107EE0F498B804887 /* CardDetailsTests.swift in Sources */,
@@ -8534,7 +8532,6 @@
 				757025E5FE2D693568B46159 /* ReaderShortcutRouterTests.swift in Sources */,
 				CEE29A7A257E4CD03FD3EE30 /* ReaderToolbarPolicyTests.swift in Sources */,
 				DDB90F33952779D489932BA1 /* ReaderWatchPageFollowTests.swift in Sources */,
-				D4B1FD18A57FDA1C861BDB4C /* ReaderWebViewParkTests.swift in Sources */,
 				C4312DAEEAC33C9A2D5C1795 /* ReadingStateProjectionTests.swift in Sources */,
 				6A95ED2E97468475CCFBA771 /* RealtimeVoiceChatContinuationTests.swift in Sources */,
 				5C813B4314C3D8CE655E71E0 /* RealtimeVoiceMemoryCheckTests.swift in Sources */,
@@ -9296,6 +9293,7 @@
 				03C151FF45E92F1CB20E7128 /* CanvasAskService.swift in Sources */,
 				3A010A4821C50DFAEDBC7BF9 /* CanvasExportActions.swift in Sources */,
 				C28B4FDB54F092D67B5747AB /* CanvasMemory.swift in Sources */,
+				6D59DA0DFF19466AF188E73A /* CanvasParts.swift in Sources */,
 				C832472848E670AF7CBDB150 /* CanvasVersionsSheet.swift in Sources */,
 				2D180DE056A7DFDF162EB074 /* CanvasVoice.swift in Sources */,
 				256AF03C873807D01C9069F9 /* CardDrafting.swift in Sources */,
@@ -10445,7 +10443,6 @@
 				E2D0841CEF5B4918EFDCAF96 /* StudioViewModel+PodcastTranscriptDetruncation.swift in Sources */,
 				D30131E153710C3FF6A5373C /* StudioViewModel+PodcastTranscripts.swift in Sources */,
 				29119F6F807D6C09B05065D8 /* StudioViewModel+Prof.swift in Sources */,
-				E985C422F1CF3F53E9E1340C /* StudioViewModel+PublisherPagePDF.swift in Sources */,
 				325D57C33AF14623013635BD /* StudioViewModel+Queue.swift in Sources */,
 				BA74A5474B10FA448DF44A7D /* StudioViewModel+ReaderNotes.swift in Sources */,
 				52F1304C2E0C685E8C81B1B6 /* StudioViewModel+ReaderSurfaces.swift in Sources */,
@@ -10535,7 +10532,6 @@
 				1F19C1B016A4D1A76700E405 /* WebPageReader.swift in Sources */,
 				9F2648FFF85FA2B0783F9740 /* WebSessionCookieKeeper.swift in Sources */,
 				E911B94F66AAA3AB9ED8BD4B /* WebSourceDiscovery.swift in Sources */,
-				A86581611CC079E44A29BD33 /* WebViewReader.swift in Sources */,
 				CF58210718A07993F977FF59 /* WeekReview.swift in Sources */,
 				C3192112B2B49153876D7447 /* WelcomeStory.swift in Sources */,
 				294C53338A2E4BB5A6197352 /* WhatsNewSheet.swift in Sources */,
@@ -10711,7 +10707,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSShare/ForeverLMShare.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSShare/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -10737,7 +10733,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSShare/ForeverLMShare.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSShare/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -10783,7 +10779,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/Complications/ForeverLMWatchComplications.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/Complications/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -10882,7 +10878,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOS/ForeverLMiOS.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
 				FOREVERLM_CLOUDKIT_ENVIRONMENT = Production;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -10915,7 +10911,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSWidget/ForeverLMTodayWidget.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -10962,7 +10958,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/App/ForeverLMWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/App/Info.plist;
 				MARKETING_VERSION = 1.0.4;
@@ -11093,7 +11089,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/App/ForeverLMWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/App/Info.plist;
 				MARKETING_VERSION = 1.0.4;
@@ -11152,7 +11148,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOS/ForeverLMiOS.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
 				FOREVERLM_CLOUDKIT_ENVIRONMENT = Production;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -11201,7 +11197,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSShare/ForeverLMShare.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSShare/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -11326,7 +11322,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/Complications/ForeverLMWatchComplications.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/Complications/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -11354,7 +11350,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOS/ForeverLMiOSDevelopment.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
 				FOREVERLM_CLOUDKIT_ENVIRONMENT = Development;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -11387,7 +11383,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSWidget/ForeverLMTodayWidget.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -11434,7 +11430,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/Complications/ForeverLMWatchComplications.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/Complications/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -11530,7 +11526,7 @@
 				CODE_SIGN_ENTITLEMENTS = iOSWidget/ForeverLMTodayWidget.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = iOSWidget/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -11555,7 +11551,7 @@
 				CODE_SIGN_ENTITLEMENTS = Watch/App/ForeverLMWatch.entitlements;
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Manual;
-				CURRENT_PROJECT_VERSION = 79;
+				CURRENT_PROJECT_VERSION = 80;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = Watch/App/Info.plist;
 				MARKETING_VERSION = 1.0.4;

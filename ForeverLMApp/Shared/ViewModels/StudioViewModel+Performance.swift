@@ -41,14 +41,6 @@ extension StudioViewModel {
         let bookTitleCount: Int
     }
 
-    /// The inputs of the No Cards pill's count (`sourcesWithoutCardsCountInTab`).
-    struct SourcesWithoutCardsCountCacheKey: Equatable {
-        let tab: StudioSidebarTab
-        let selectedBookKind: String?
-        let articlesRevision: Int
-        let coverageRevision: Int
-    }
-
     struct PapersWithoutPDFBadgeCacheKey: Equatable {
         let articlesRevision: Int
         let processingPaperIDs: Set<String>

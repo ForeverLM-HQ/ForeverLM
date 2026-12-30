@@ -114,13 +114,6 @@ extension StudioViewModel {
         return list
     }
 
-    /// **New ▸ Goals** or **Ideas**: makes a list — in the space the Space
-    /// has lit, when it has one — and shows it in the window's Space.
-    func makeAndOpenSpaceList(_ kind: SpaceList.Kind, inPageSpace spaceID: String?, in destinationWindowState: StudioWindowState?) {
-        let list = createSpaceList(kind, inPageSpace: spaceID)
-        openSpaceList(list.id, in: destinationWindowState)
-    }
-
     /// Shows a list in the window's Space: a list is a place there, whose
     /// page is the goals or ideas it holds.
     func openSpaceList(_ listID: String, in destinationWindowState: StudioWindowState? = nil) {

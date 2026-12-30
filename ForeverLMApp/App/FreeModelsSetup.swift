@@ -211,58 +211,6 @@ extension FreeModelsSetup {
 
 // MARK: - Whether OpenRouter lets the key use free models
 
-/// OpenRouter refuses every free model until the learner allows free
-/// endpoints in their own OpenRouter privacy settings, and nothing in its API
-/// says whether they have. So setup asks with one free request on the
-/// learner's key (product owner, 2026-09-26: the learner must make that choice
-/// during onboarding, not find out when background work fails).
-enum FreeModelAccess {
-    enum Verdict: Equatable, Sendable {
-        case allowed
-        /// OpenRouter refused the free model over the account's privacy settings.
-        case refused
-        /// The request failed for another reason (busy, offline); the message
-        /// says which, and nothing is known about the setting.
-        case unknown(String)
-    }
-
-    /// Where OpenRouter's refusal is recognised: its own words ("data policy",
-    /// "training violation") or ForeverLM's translation of them.
-    static func verdict(forFailure message: String) -> Verdict {
-        if AIDataPolicy.isTrainingPolicyRefusal(message)
-            || AIDataPolicy.isDataPolicyRefusal(message)
-            || message.lowercased().contains("train on what you send") {
-            return .refused
-        }
-        return .unknown(message)
-    }
-
-    /// A few tokens from the free model on the learner's own key. Free, and
-    /// never served from the response cache, so it asks OpenRouter every time.
-    static func check(model: String) async -> Verdict {
-        guard let apiKey = KeychainService.apiKey(for: .openRouter) else {
-            return .unknown("Add your OpenRouter key first.")
-        }
-        var config = AITaskConfig(provider: .openRouter, apiKey: apiKey, model: model)
-        config.taskLabel = "free_model_check"
-        do {
-            _ = try await AIService().call(
-                config: config,
-                system: "Reply with the single word OK.",
-                user: "OK",
-                maxTokens: 8,
-                disablesReasoning: true,
-                allowsResponseCache: false
-            )
-            return .allowed
-        } catch {
-            return verdict(forFailure: error.localizedDescription)
-        }
-    }
-
-    static let refusedExplanation = "Your OpenRouter account does not allow free models yet. In OpenRouter's privacy settings, turn on the free endpoints that may train on your inputs, then come back here."
-}
-
 // MARK: - Recommended models
 
 /// The set of models Setup recommends, taken in one step (product owner,

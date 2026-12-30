@@ -544,7 +544,6 @@ final class CornerNoticeTray {
         }
     }
 
-    func isTucked(_ kind: CornerNoticeKind) -> Bool { tucked.contains(kind) }
     func tuck(_ kind: CornerNoticeKind) { tucked.insert(kind) }
 
     func isRead(_ kind: CornerNoticeKind, subject: Set<String>) -> Bool {
@@ -929,8 +928,6 @@ private struct PendingRemovalRow: View {
 private struct InboxChatRow: View {
     let session: ReviewSessionRecord
     let open: () -> Void
-
-    @State private var hovering = false
 
     private var title: String {
         session.title.isEmpty

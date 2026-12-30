@@ -91,7 +91,6 @@ struct AgentResultsList: View {
 private struct AgentResultRow: View {
     @Environment(StudioViewModel.self) private var vm
     let item: AgentResultsList.Item
-    @State private var hovering = false
 
     private var chat: ReviewSessionRecord? { vm.reviewSessionLinks.first { $0.id == item.chatID } }
     private var notebookTitle: String? { item.notebookID.flatMap { vm.notebook(id: $0)?.title } }

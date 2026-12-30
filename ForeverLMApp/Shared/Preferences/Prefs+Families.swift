@@ -143,6 +143,11 @@ extension Prefs {
         /// merged entry by entry on receipt so two Macs that moved different
         /// cards both keep their moves.
         static let mapLayout = AccountFamily<String, Any?>(prefix: "map.layout.", coding: .any)
+        /// `map.layoutPart.<mapID>.<nn>` — one of the 32 parts a canvas too
+        /// large for one record is spread over (`CanvasParts`). Rows of the
+        /// store alone: the canvas's own row holds the whole layout, so these
+        /// never reach `UserDefaults`.
+        static let mapLayoutPart = AccountFamily<String, Any?>(prefix: "map.layoutPart.", coding: .any)
         /// `spaceList.<listID>` (a list of goals or ideas in the Space: its
         /// kind, name, made time and Trash mark) and `spaceListItem.<recordID>`
         /// (the one list a goal or an idea is in), `SpaceLists`. Per member.
@@ -252,6 +257,7 @@ extension Prefs {
             notebookQuestions.erased,
             cardDeckState.erased,
             mapLayout.erased,
+            mapLayoutPart.erased,
             spaceList.erased,
             spaceListItem.erased,
             pdfRotations.erased,

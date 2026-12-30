@@ -33,9 +33,8 @@ enum ReaderWebHighlightSupport {
     /// mark is then found in its own chapter's section, whose text its anchor
     /// was measured in, rather than in the whole page.
     ///
-    /// `world` is the content world the installer script runs in: a reader
-    /// that keeps its scripts out of the page's reach
-    /// (`WebViewReader.scriptWorld`) calls them there.
+    /// `world` is the content world the installer script runs in, for a reader
+    /// that keeps its scripts out of the page's reach.
     static func apply(_ highlights: [SourceHighlight], to webView: WKWebView, scopedBySource: Bool = false, world: WKContentWorld = .page) {
         let payload = highlights.map { highlight in
             [

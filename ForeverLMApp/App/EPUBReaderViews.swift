@@ -2129,7 +2129,6 @@ struct InlineEPUBReaderView: NSViewRepresentable {
 
         @MainActor
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-            parent.chromeState?.setLoading(true, from: webView)
             parent.chromeState?.updateNavigationState(from: webView)
         }
 
@@ -2143,7 +2142,6 @@ struct InlineEPUBReaderView: NSViewRepresentable {
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             parent.pageURLChanged?(webView.url)
             updateNavigationState(for: webView)
-            parent.chromeState?.setLoading(false, from: webView)
             if parent.book == nil {
                 restoreInitialScrollIfNeeded(in: webView)
             }
@@ -2163,14 +2161,12 @@ struct InlineEPUBReaderView: NSViewRepresentable {
         @MainActor
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
             updateNavigationState(for: webView)
-            parent.chromeState?.setLoading(false, from: webView)
             handleNavigationFailure(for: parent.filePath, error: error)
         }
 
         @MainActor
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             updateNavigationState(for: webView)
-            parent.chromeState?.setLoading(false, from: webView)
             handleNavigationFailure(for: parent.filePath, error: error)
         }
 

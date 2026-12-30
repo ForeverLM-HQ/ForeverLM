@@ -433,7 +433,6 @@ extension ArticleQueueManagementTests {
         ]
 
         #expect(vm.courseGroupNames(matching: "") == ["Visible"])
-        #expect(vm.hiddenCourseGroupNames == ["Hidden"])
     }
 
     @Test("course groups respect manual reorder")
@@ -493,7 +492,6 @@ extension ArticleQueueManagementTests {
 
         #expect(vm.visibleBookGroupNames == ["Other Book"])
         #expect(vm.hiddenBookGroupNames == ["Example Book"])
-        #expect(vm.hasHiddenBookItems)
         #expect(vm.hiddenBookChapterArticles.isEmpty)
     }
 

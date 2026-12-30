@@ -52,6 +52,4 @@ enum OpenRouterAPI {
 
     /// The frontend catalog of models (promotion flags).
     static let frontendCatalogModels = frontend("/catalog/models")
-    /// The frontend per-endpoint speed stats (add query items).
-    static let frontendEndpointStats = frontend("/stats/endpoint")
 }

@@ -214,9 +214,6 @@ struct ArtifactCanvas: View {
     /// What the pane's swap control and close claim of the top line's trailing
     /// end; the page's own controls stop short of it.
     @Environment(\.studioChromeLineReservation) var chromeReservation
-    /// How far the chrome line's row starts past the pane's leading edge, so
-    /// the Space sidebar's top line ends where the sidebar does.
-    @Environment(\.studioCenterPaneHeaderLeadingInset) private var headerLeadingInset
     /// The learner's choice to keep the Space sidebar out of the way; this
     /// window's, shared with the Space home in it.
     var spaceSidebarHiddenByLearner: Bool { windowState.spaceSidebarHidden }

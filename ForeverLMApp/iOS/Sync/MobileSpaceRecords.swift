@@ -295,11 +295,6 @@ extension MobileWrite {
         return (zoneKey, envelope)
     }
 
-    /// Whether `zoneKey` is the Doc space made for the page `id` (§9.1 `doc`, D5).
-    func isInItsDocSpace(_ id: String, zoneKey: String) throws -> Bool {
-        try MobileProjection.spaces(in: replica).contains { $0.zoneKey == zoneKey && $0.isDocSpace(of: id) }
-    }
-
     /// Trash is a status on the page and a delete takes its record: either would reach the owner of
     /// a page someone shared with this account, and everyone else it is shared with.
     private func refuseSharedWithMe(_ id: String, zoneKey: String) throws {

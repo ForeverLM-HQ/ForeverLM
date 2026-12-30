@@ -37,7 +37,6 @@ import {
   removeRepeatedAdjacentCitations,
   renderWebCitation,
   restoreEscapedLineBreakTags,
-  sourceHref,
   sourceLinkFromHref,
   typesetMath,
   fitDisplayMath,

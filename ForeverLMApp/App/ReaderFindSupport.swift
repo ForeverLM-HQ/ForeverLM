@@ -2264,31 +2264,6 @@ final class ForeverLMWebView: WKWebView {
     /// items survive because they target the view itself.
     private var linkMenuTargets: [MenuActionTarget] = []
 
-    /// Drop every hook the reader handed this view, on the way into
-    /// `ReaderWebViewPark`. A parked page outlives the reader that loaded it, and
-    /// these closures would otherwise keep that reader's whole torn-down view
-    /// graph alive alongside it. Whoever adopts the page installs its own.
-    func prepareForParking() {
-        findState = nil
-        canTextToSpeech = false
-        textToSpeechAction = nil
-        explainSelectionAction = nil
-        openInSafariAction = nil
-        markPaywalledAction = nil
-        zoomInAction = nil
-        zoomOutAction = nil
-        resetZoomAction = nil
-        openLinkAction = nil
-        openLinkInNewTabAction = nil
-        openLinkExternallyAction = nil
-        downloadLinkAction = nil
-        sourceLinkActions = nil
-        linkMenuTargets.removeAll()
-        contextLink = nil
-        contextSourceLink = nil
-        contextIsOrdinaryLink = false
-    }
-
     /// Records the destination the web process just reported for a right-click.
     /// Also drives whether selection-only reader commands are offered.
     func noteContextLink(url: URL?, hasSelection: Bool = false) {

@@ -189,15 +189,6 @@ extension StorageService {
 
     // MARK: - Source Index
 
-    /// Normalize a source path so that sources from different machines
-    /// (different macOS usernames) or with different path formats (absolute vs relative)
-    /// map to the same key. Uses `relativeSourcePath` so both `/Users/foo/.../Courses/X.pdf`
-    /// and `Courses/X.pdf` normalize to `Courses/X.pdf`.
-    /// Web URLs are returned unchanged.
-    static func normalizedSourceKey(_ url: String) -> String {
-        relativeSourcePath(url)
-    }
-
     // MARK: - Reading List
 
     func loadSources() throws -> [StudioArticle] {
@@ -263,6 +254,11 @@ extension StorageService {
     /// Every stored preference as `key -> plist XML`, for rehydrating UserDefaults.
     func allPreferences() throws -> [String: String] {
         try knowledgeStore().loadAllPreferences()
+    }
+
+    /// Reads the parts of a large canvas that an earlier version of the app kept unread (`CanvasParts`).
+    func adoptCanvasParts() throws {
+        try CanvasParts.adopt(store: knowledgeStore())
     }
 
     /// Rewrite preference rows stored in a form hydration cannot read, and report

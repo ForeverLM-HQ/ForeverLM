@@ -580,31 +580,18 @@ struct BrowserWorkspaceTests {
         #expect(WebPagePolicy.response(url: zip, mimeType: "application/zip", contentDisposition: nil, canShowMIMEType: false, capturesPDFs: true) == .download)
     }
 
-    @Test("Only a paper's reader takes the PDFs its page leads to; an article's link to a paper's PDF stays that paper's")
-    func readerTakesPDFsOnlyForAPaper() {
-        #expect(WebPagePolicy.readerPaperID(sourceID: "paper", sourceType: .paper) == "paper")
-        // A Substack post linking its paper's PDF became that paper when the
-        // reader took the PDF as the post's own.
-        for type: StudioSourceType in [.article, .manual, .unclassified, .book, .course, .video, .podcast, .meeting] {
-            #expect(WebPagePolicy.readerPaperID(sourceID: "source", sourceType: type) == nil)
-        }
-        // A source the library no longer holds takes nothing.
-        #expect(WebPagePolicy.readerPaperID(sourceID: "gone", sourceType: nil) == nil)
-    }
-
-    @Test("An article the app could not read takes the PDF its reader downloads; a readable one does not")
+    @Test("An article the app could not read takes the PDF the learner brings; a readable one does not")
     func unreadableArticleTakesItsPDF() {
         // A publisher check blocked the fetch: the learner gets past it in the
-        // reader, and the PDF they download there is the article's.
+        // Browser, and the PDF they download there is the article's.
         for type: StudioSourceType in [.article, .unclassified] {
-            #expect(WebPagePolicy.readerPaperID(sourceID: "post", sourceType: type, isUnreadable: true) == "post")
-            #expect(WebPagePolicy.readerPaperID(sourceID: "post", sourceType: type, isUnreadable: false) == nil)
+            #expect(WebPagePolicy.awaitsDocumentPDF(sourceType: type, isUnreadable: true))
+            #expect(!WebPagePolicy.awaitsDocumentPDF(sourceType: type, isUnreadable: false))
         }
         // Other kinds never take one, readable or not.
         for type: StudioSourceType in [.manual, .book, .course, .video, .podcast, .meeting] {
-            #expect(WebPagePolicy.readerPaperID(sourceID: "source", sourceType: type, isUnreadable: true) == nil)
+            #expect(!WebPagePolicy.awaitsDocumentPDF(sourceType: type, isUnreadable: true))
         }
-        #expect(WebPagePolicy.readerPaperID(sourceID: "paper", sourceType: .paper, isUnreadable: false) == "paper")
     }
 
     // MARK: Where a web link opens

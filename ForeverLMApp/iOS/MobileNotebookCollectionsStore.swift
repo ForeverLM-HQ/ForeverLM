@@ -60,7 +60,6 @@ final class MobileNotebookCollectionsStore: ObservableObject {
     private var heldNotebookIDs: Set<String> = []
     /// Every collection this phone has seen with a name since launch.
     private var seenCollectionIDs: Set<String> = []
-    private static let logger = Logger(subsystem: "com.foreverlm.mobile", category: "NotebookCollections")
     private let operations = MobileSerialOperations()
 
     // A notebook's row (§3.5.3, §3.5.20) is its NotebookState's `collections`, and a

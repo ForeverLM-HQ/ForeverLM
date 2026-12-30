@@ -33,6 +33,9 @@ protocol PrivateSyncLocalState: AnyObject {
     /// the replica already held that version byte for byte and had projected it (this device's own save
     /// coming back): the rows hold it already, so nothing a screen shows changed.
     func project(_ record: ReplicaRecord, serverVersionIsNew: Bool) throws
+    /// Whether projecting `record` merges its `value` into the rows instead of replacing them (a canvas's
+    /// layout), so a server value that loses to a local change is projected first and nothing in it is lost.
+    func mergesValue(of record: SyncEnvelope) -> Bool
     /// Removes the local rows of a record the server no longer has. Runs inside an apply.
     func projectDeletion(zoneKey: String, recordName: String, type: SyncRecordType, wireID: String) throws
     /// Notebooks again the records whose parents arrived, in an apply of its own (before each feeder pass).
@@ -56,6 +59,8 @@ extension PrivateSyncLocalState {
     func project(_ record: ReplicaRecord, serverVersionIsNew: Bool) throws {
         try project(record)
     }
+
+    func mergesValue(of record: SyncEnvelope) -> Bool { false }
 
     /// A store with no domain tables has nowhere to write it; its writer (the iPhone's) does.
     func recordLocalWrite(_ patch: RecordPatch) throws {}
@@ -1199,6 +1204,12 @@ struct InboundApply {
             Self.logger.error("\(server.type, privacy: .public) needs a text merge of \(outcome.needsTextMerge.joined(separator: ","), privacy: .public); the server's body stays")
         }
         try replica.upsertRecord(serverRow)
+        // The rows hold the local value already; one that merges takes the losing server value in as well,
+        // and what goes out next holds both. A deletion on either side stays one.
+        if outcome.takenFromLocal.contains(StampedPath("value")), state.mergesValue(of: server),
+           server.fields["value"]?.isNull == false, outcome.merged.fields["value"]?.isNull == false {
+            try state.project(serverRow, serverVersionIsNew: serverVersionIsNew)
+        }
         var projected = serverRow
         if !outcome.takenFromLocal.isEmpty { projected.payload = try outcome.merged.storedPayload() }
         try state.project(projected, serverVersionIsNew: serverVersionIsNew)

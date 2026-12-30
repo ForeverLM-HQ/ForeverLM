@@ -83,11 +83,6 @@ enum PreferenceScope: Sendable {
     /// `reason` is why it stays here: what `SyncedPreferenceKeys.excluded`
     /// carried per entry.
     case device(reason: String)
-
-    var isAccount: Bool {
-        if case .account = self { return true }
-        return false
-    }
 }
 
 /// A key without its value type, for the registry and for what is derived from

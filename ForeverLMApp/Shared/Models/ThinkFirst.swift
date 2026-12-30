@@ -144,14 +144,6 @@ enum ThinkFirstTally {
         var skipped = 0
 
         var asked: Int { answered + skipped }
-
-        /// Skipped more than four times in five, once it has been asked often
-        /// enough for that to mean something.
-        var isMostlySkipped: Bool {
-            asked >= Self.minimumAsks && skipped * 5 > asked * 4
-        }
-
-        static let minimumAsks = 10
     }
 
     static func record(_ moment: ThinkFirstMoment, answered: Bool, defaults: UserDefaults = .standard) {

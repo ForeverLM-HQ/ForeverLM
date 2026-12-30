@@ -161,6 +161,8 @@ extension Notification.Name {
     static let cloudKitSyncRemoteStoreDidChange = Notification.Name("CloudKitSyncRemoteStoreDidChange")
     /// The learner's iCloud storage just filled up and uploads stopped.
     static let cloudKitICloudStorageDidFill = Notification.Name("CloudKitICloudStorageDidFill")
+    /// A canvas grew past what one iCloud record holds; the object is its name.
+    static let cloudKitCanvasDidStopSyncing = Notification.Name("CloudKitCanvasDidStopSyncing")
     /// A picture recovered from CloudKit landed at the very path a row already
     /// drew as a placeholder — a book cover, or a meeting icon. The thumbnail's
     /// cache key is unchanged, so nothing would re-read it without being told.
@@ -224,6 +226,8 @@ final class CloudKitSyncStatusCenter: ObservableObject {
     /// CloudKit refused the last uploads because the learner's iCloud storage
     /// is full. Changes stay queued; nothing uploads until there is room.
     @Published private(set) var isICloudFull = false
+    /// The canvases whose one record is too large to send, or nearly (`CanvasParts.Large`).
+    @Published private(set) var largeCanvases: [CanvasParts.Large] = []
 
     private var completionTask: Task<Void, Never>?
     private var isReceiving = false
@@ -351,6 +355,16 @@ final class CloudKitSyncStatusCenter: ObservableObject {
         // toast, and the iCloud pane keeps saying it while it lasts.
         if full {
             NotificationCenter.default.post(name: .cloudKitICloudStorageDidFill, object: nil)
+        }
+    }
+
+    func setLargeCanvases(_ canvases: [CanvasParts.Large]) {
+        guard largeCanvases != canvases else { return }
+        let known = Set(largeCanvases.filter(\.hasStopped).map(\.id))
+        largeCanvases = canvases
+        // Once per canvas, when it stops: the pane keeps saying it, and names one that is nearly full.
+        for canvas in canvases where canvas.hasStopped && !known.contains(canvas.id) {
+            NotificationCenter.default.post(name: .cloudKitCanvasDidStopSyncing, object: canvas.name)
         }
     }
 

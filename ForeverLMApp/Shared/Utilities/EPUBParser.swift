@@ -1233,13 +1233,6 @@ enum EPUBParser {
 
     // MARK: - HTML Text Extraction
 
-    /// Strip HTML tags and extract plain text from an HTML/XHTML file.
-    private static func extractText(from htmlPath: String) -> String? {
-        guard let data = FileManager.default.contents(atPath: htmlPath),
-              let html = String(data: data, encoding: .utf8) else { return nil }
-        return stripHTML(html)
-    }
-
     /// Extract both plain text and cleaned HTML body from an HTML/XHTML file.
     private static func extractTextAndHTML(from htmlPath: String) -> (text: String, html: String)? {
         guard let data = FileManager.default.contents(atPath: htmlPath),

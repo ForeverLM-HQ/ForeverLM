@@ -193,7 +193,6 @@ struct StorageServicePersistenceTests {
         try await svc.saveTranscript(article.id, "Same text before and after.")
 
         #expect(await svc.sourcesMissingIndex().map(\.id) == [article.id])
-        #expect(await svc.embeddedChunkSourceIds().isEmpty)
     }
 
     @Test("saveTranscript persists content and sets state to ready")
@@ -297,78 +296,6 @@ struct StorageServicePersistenceTests {
         #expect(content == "Transcript body")
     }
 
-    @Test("reconciliation archives source with missing file")
-    func testReconciliationArchivesMissingFile() async throws {
-        let svc = try makeInMemoryService()
-        let tempDir = FileManager.default.temporaryDirectory
-        let tempFile = tempDir.appendingPathComponent("test-\(UUID()).pdf")
-        FileManager.default.createFile(atPath: tempFile.path, contents: Data("test".utf8))
-
-        var article = makeArticle(url: "file://\(tempFile.path)")
-        article.localFilePath = tempFile.path
-        article.sourceType = .paper
-        try await svc.insertSourceIfNew(&article)
-
-        // File exists — should stay active
-        var active = try await svc.loadActiveSources()
-        #expect(active.count == 1)
-
-        // Delete the file
-        try FileManager.default.removeItem(at: tempFile)
-
-        // Reconcile: article with missing local file should be archived
-        let archived = try await svc.reconcileLocalFiles()
-        #expect(archived == 1)
-
-        active = try await svc.loadActiveSources()
-        #expect(active.count == 0)
-    }
-
-    @Test("reconciliation preserves missing app-managed PDF path")
-    func testReconciliationPreservesMissingAppManagedPDFPath() async throws {
-        let svc = try makeInMemoryService()
-        let article = StudioArticle(
-            url: "https://example.com/paper",
-            title: "Synced Paper",
-            sourceType: .paper,
-            localFilePath: "Papers/synced-paper.pdf"
-        )
-        try await svc.saveSource(article)
-
-        let archived = try await svc.reconcileLocalFiles()
-
-        let active = try await svc.loadActiveSources()
-        #expect(archived == 0)
-        #expect(active.count == 1)
-        // loadActiveSources resolves app-managed relative paths to an absolute
-        // path under libraryRootPath, which differs per environment (iCloud
-        // container vs ~/Documents fallback). The behavior under test is that
-        // reconciliation preserved the missing app-managed path instead of
-        // clearing or archiving it, so compare in relative form.
-        #expect(active[0].localFilePath.map(StorageService.relativeSourcePath) == "Papers/synced-paper.pdf")
-    }
-
-    @Test("reconciliation still clears missing external cache for web source")
-    func testReconciliationClearsMissingExternalCacheForWebSource() async throws {
-        let svc = try makeInMemoryService()
-        let tempFile = FileManager.default.temporaryDirectory
-            .appendingPathComponent("external-cache-\(UUID()).pdf")
-        let article = StudioArticle(
-            url: "https://example.com/paper",
-            title: "Externally Cached Paper",
-            sourceType: .paper,
-            localFilePath: tempFile.path
-        )
-        try await svc.saveSource(article)
-
-        let archived = try await svc.reconcileLocalFiles()
-
-        let active = try await svc.loadActiveSources()
-        #expect(archived == 0)
-        #expect(active.count == 1)
-        #expect(active[0].localFilePath == nil)
-    }
-
     @Test("full workflow survives relaunch")
     func testFullWorkflowSurvivesRelaunch() async throws {
         let svc = try makeInMemoryService()
@@ -423,26 +350,6 @@ struct StorageServicePersistenceTests {
         let sourcesAfterRediscovery = try await svc.loadActiveSources()
         #expect(sourcesAfterRediscovery.count == 3, "No duplicates")
     }
-
-    @Test("reconciliation keeps source with existing file")
-    func testReconciliationKeepsExistingFile() async throws {
-        let svc = try makeInMemoryService()
-        let tempDir = FileManager.default.temporaryDirectory
-        let tempFile = tempDir.appendingPathComponent("test-\(UUID()).pdf")
-        FileManager.default.createFile(atPath: tempFile.path, contents: Data("test".utf8))
-        defer { try? FileManager.default.removeItem(at: tempFile) }
-
-        var article = makeArticle(url: "file://\(tempFile.path)")
-        article.localFilePath = tempFile.path
-        article.sourceType = .paper
-        try await svc.insertSourceIfNew(&article)
-
-        let archived = try await svc.reconcileLocalFiles()
-        #expect(archived == 0)
-
-        let active = try await svc.loadActiveSources()
-        #expect(active.count == 1)
-        }
     }
 
     @Test("Meeting groups and artifacts round-trip")

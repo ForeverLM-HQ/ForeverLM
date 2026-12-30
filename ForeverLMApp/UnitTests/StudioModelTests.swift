@@ -420,44 +420,6 @@ struct StudioArticlePropertyTests {
         #expect(article.isWebArticle)
     }
 
-    @Test("An archived article prefers its live page over the saved document")
-    func prefersLivePageForArchivedArticle() {
-        let article = StudioArticle(
-            url: "https://example.com/article",
-            localFilePath: "/path/to/Articles/abc123/article.html"
-        )
-        #expect(article.cachedIsArchivedArticle)
-        #expect(article.cachedPrefersLiveWebPage)
-    }
-
-    @Test("A paywalled archive keeps its saved document")
-    func prefersSavedDocumentWhenPaywalled() {
-        var article = StudioArticle(
-            url: "https://example.com/article",
-            localFilePath: "/path/to/Articles/abc123/article.html"
-        )
-        article.isPaywalled = true
-        #expect(article.cachedIsArchivedArticle)
-        #expect(!article.cachedPrefersLiveWebPage)
-    }
-
-    @Test("A locally imported HTML archive keeps its saved document")
-    func prefersSavedDocumentForLocalImport() {
-        let article = StudioArticle(
-            url: "file:///tmp/local.html",
-            localFilePath: "/path/to/Articles/local-import/article.html"
-        )
-        #expect(article.cachedIsArchivedArticle)
-        #expect(!article.cachedPrefersLiveWebPage)
-    }
-
-    @Test("A source with no archive has no live-page preference to express")
-    func prefersLivePageIsFalseWithoutAnArchive() {
-        let article = StudioArticle(url: "https://example.com/article")
-        #expect(!article.cachedIsArchivedArticle)
-        #expect(!article.cachedPrefersLiveWebPage)
-    }
-
     @Test("Text handed in with a PDF URL is read instead of the whole PDF")
     func excerptOfRemotePDFReadsStoredText() {
         // One abstract ingested from a conference book's page (2026-09-23).

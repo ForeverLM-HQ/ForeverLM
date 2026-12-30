@@ -84,7 +84,7 @@ struct ReferenceLibraryImportServiceTests {
         defer { sqlite3_close(db) }
         try createZoteroFixture(db)
 
-        let entries = try ReferenceLibraryImportService.loadZoteroDatabase(databaseURL, dataDirectory: directory)
+        let entries = try ReferenceLibraryImportService.loadZoteroLibrary(databaseURL, dataDirectory: directory).entries
         let entry = try #require(entries.first)
         #expect(entries.count == 1)
         #expect(entry.recordID == "PAPER001")
@@ -143,7 +143,7 @@ struct ReferenceLibraryImportServiceTests {
             INSERT INTO deletedItems VALUES (24);
             """)
 
-        let entries = try ReferenceLibraryImportService.loadZoteroDatabase(databaseURL, dataDirectory: directory)
+        let entries = try ReferenceLibraryImportService.loadZoteroLibrary(databaseURL, dataDirectory: directory).entries
         let marks = try #require(entries.first).marks
         #expect(marks.count == 2)
 
@@ -239,7 +239,7 @@ struct ReferenceLibraryImportServiceTests {
         // Zotero keeps its database under an exclusive lock while it runs.
         try exec(db, "PRAGMA locking_mode = EXCLUSIVE; BEGIN EXCLUSIVE; UPDATE items SET key = key; COMMIT;")
 
-        let entries = try ReferenceLibraryImportService.loadZoteroDatabase(databaseURL, dataDirectory: directory)
+        let entries = try ReferenceLibraryImportService.loadZoteroLibrary(databaseURL, dataDirectory: directory).entries
         #expect(entries.map(\.title) == ["A Zotero Paper"])
         #expect(entries.first?.pdfPath != nil)
     }

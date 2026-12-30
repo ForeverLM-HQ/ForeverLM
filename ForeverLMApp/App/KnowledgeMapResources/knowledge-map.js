@@ -7687,7 +7687,6 @@
     }
     // Beside the card, on whichever side has room, inside the view.
     function placePeek(node) {
-      const st = stackOf(node)
       const p = pos(node)
       if (!p) return
       const [w, h] = sizeOf(node)
