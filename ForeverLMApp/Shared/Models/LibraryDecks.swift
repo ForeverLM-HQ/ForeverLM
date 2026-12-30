@@ -39,14 +39,21 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
     /// the library, or not on this device yet, keeps its place: who draws the
     /// deck reads past it.
     private(set) var entries: [Entry]
+    /// What a run of slides in the deck is about, by the id of its first slide:
+    /// a chapter, or one of several lines of thought under one slide.
+    var names: [String: String]
 
-    init(id: String, name: String, createdAt: Date, updatedAt: Date, trashedAt: Date? = nil, entries: [Entry] = []) {
+    init(
+        id: String, name: String, createdAt: Date, updatedAt: Date, trashedAt: Date? = nil,
+        entries: [Entry] = [], names: [String: String] = [:]
+    ) {
         self.id = id
         self.name = name
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.trashedAt = trashedAt
         self.entries = Self.settled(entries)
+        self.names = names
     }
 
     var isTrashed: Bool { trashedAt != nil }
@@ -207,9 +214,10 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
 
 /// The learner's decks, each one synced preference row
 /// (`SyncedPreferenceKeys.syncedPrefixes`): `slideDeck.<deckID>`, a JSON String
-/// `{"name", "created", "at", "trashed", "slides"}` (seconds since 1970;
-/// `trashed` absent while it is in use). `slides` is the order, one id a slide
-/// with a `>` before it for each level it is under others. One row per deck,
+/// `{"name", "created", "at", "trashed", "slides", "names"}` (seconds since
+/// 1970; `trashed` absent while it is in use). `slides` is the order, one id a
+/// slide with a `>` before it for each level it is under others; `names`, left
+/// out when there are none, says what the run a slide begins is about. One row per deck,
 /// the newer write winning whole; 300 slides are about 12 KB of it.
 /// Foundation only, as `SpaceLists` is.
 struct LibraryDecks: Equatable, Sendable {
@@ -254,15 +262,19 @@ struct LibraryDecks: Equatable, Sendable {
         var at: Double
         var trashed: Double?
         var slides: [String]
+        var names: [String: String]?
     }
 
     static func rowValue(_ deck: LibraryDeck) -> String {
+        let held = Set(deck.slideIDs)
+        let names = deck.names.filter { held.contains($0.key) && !$0.value.isEmpty }
         let row = Row(
             name: deck.name,
             created: deck.createdAt.timeIntervalSince1970,
             at: deck.updatedAt.timeIntervalSince1970,
             trashed: deck.trashedAt?.timeIntervalSince1970,
-            slides: deck.entries.map { String(repeating: ">", count: $0.level) + $0.slideID }
+            slides: deck.entries.map { String(repeating: ">", count: $0.level) + $0.slideID },
+            names: names.isEmpty ? nil : names
         )
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -286,7 +298,8 @@ struct LibraryDecks: Equatable, Sendable {
             entries: row.slides.map { text in
                 let slide = text.drop { $0 == ">" }
                 return LibraryDeck.Entry(String(slide), level: text.count - slide.count)
-            }
+            },
+            names: row.names ?? [:]
         )
     }
 

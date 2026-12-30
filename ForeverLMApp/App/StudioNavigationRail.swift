@@ -437,7 +437,7 @@ struct StudioNavigationRail: View {
         case .row(.library): libraryButton(compact: true)
         case .row(.plugins): pluginsButton(compact: true)
         case .row(.home): homeButton().appTourSpot(.home)
-        case .row(.newChat), .row(.concepts), .row(.browser), .footer: EmptyView()
+        case .row(.newChat), .row(.profPage), .row(.concepts), .row(.browser), .footer: EmptyView()
         case .shortcut(let shortcut): shortcutButton(shortcut, isSelected: shortcut == litShortcut)
         }
     }
@@ -608,6 +608,7 @@ struct StudioNavigationRail: View {
                     ForEach(topItems) { item in
                         switch item {
                         case .newChat: newChatButton()
+                        case .profPage: profButton()
                         case .concepts: conceptsButton()
                         case .browser: browserButton()
                         case .home, .space, .memory, .library, .plugins: EmptyView()
@@ -868,11 +869,33 @@ struct StudioNavigationRail: View {
         }
     }
 
-    /// Home, Codex's first icon: Prof's page for today, with Home's sidebar
-    /// beside it, New chat, the notebooks and every chat (product owner,
-    /// 2026-12-19: "can it be the prof page as the main page?"). A blank
-    /// chat is New chat's. In a window holding a notebook it leaves the
-    /// notebook first (`requestProf`), and the notebook's row brings it
+    /// Prof's page for today, under New chat: the one row that opens it.
+    /// Home did from 2026-12-19 to 2026-12-30, so going home brought Prof up
+    /// unasked ("it should only be opened when i want to").
+    private func profButton() -> some View {
+        RailButtonRow(
+            title: StudioRailItem.profPage.title,
+            systemImage: StudioRailItem.profPage.systemImage,
+            assetImage: "BrandMark",
+            railItem: .profPage,
+            isSelected: Prof.isSessionID(sessionStore.activeSessionID)
+                && Self.isChatVisible(in: windowState),
+            openBeside: {
+                vm.inWindow(windowState) {
+                    vm.openCenterTabBeside(.chat)
+                    vm.requestProf(in: windowState)
+                }
+            },
+            help: "Open Prof's page for today",
+            identifier: "studio.navigation.prof"
+        ) {
+            vm.inWindow(windowState) { vm.requestProf(in: windowState) }
+        }
+    }
+
+    /// Home, Codex's first icon: a blank chat with Home's sidebar beside it,
+    /// New chat, Prof, the notebooks and every chat. In a window holding a
+    /// notebook it leaves the notebook first, and the notebook's row brings it
     /// back. Lit while the window is on Home, the sidebar showing.
     private func homeButton() -> some View {
         RailButtonRow(
@@ -882,12 +905,13 @@ struct StudioNavigationRail: View {
             isSelected: windowState.isOnHome && !windowState.isVoiceWorkspacePresented,
             openBeside: {
                 vm.inWindow(windowState) {
+                    vm.closeNotebook(in: windowState)
                     vm.openCenterTabBeside(.chat)
-                    vm.requestProf(in: windowState)
+                    vm.requestNewChat()
                 }
             },
             otherWindowDestination: .newChat,
-            help: "Home: Prof's page for today, with your notebooks and chats beside it",
+            help: "Home: a new chat, with your notebooks and chats beside it",
             identifier: "studio.navigation.home",
             isCompact: true
         ) {
@@ -895,7 +919,7 @@ struct StudioNavigationRail: View {
             // --predicate 'category == "HomeClick"'`): whether the click
             // arrived, in which window, and whether Chat came to the front.
             let before = Self.isChatVisible(in: windowState)
-            vm.inWindow(windowState) { vm.requestProf(in: windowState) }
+            vm.inWindow(windowState) { vm.goHome(in: windowState) }
             Self.homeClickLogger.notice("""
                 Home click window=\(windowState.id.uuidString, privacy: .public) \
                 chatVisibleBefore=\(before, privacy: .public) \

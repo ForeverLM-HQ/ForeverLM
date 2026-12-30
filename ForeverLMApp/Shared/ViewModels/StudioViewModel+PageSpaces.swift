@@ -530,6 +530,7 @@ extension StudioViewModel {
     /// (`PreferenceStore.didChangeRemotely`; an empty set means "anything
     /// may have changed").
     func reloadGroupingRows(afterRemoteChangeOf keys: Set<String>) {
+        if keys.contains(where: { $0.hasPrefix(Prefs.Families.conceptSet.prefix) }) { moveConceptsIntoDecksSoon() }
         let prefixes = [
             Prefs.Families.pageSpaceName.prefix,
             Prefs.Families.pageSpaceMembership.prefix,

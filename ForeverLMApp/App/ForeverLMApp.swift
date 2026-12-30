@@ -752,7 +752,7 @@ struct ForeverLMApp: App {
                             await studioViewModel.runDeferredPaperFigureImageSweep()
                             await studioViewModel.runCanonicalContentCleanup()
                             studioViewModel.kickSourceEmbeddingIndexing()
-                            if SlideDeckCutting.isAutomatic { await studioViewModel.cutOutSlidesOfStoredTalks() }
+                            if SlideDeckCutting.cutsStoredTalks { await studioViewModel.cutOutSlidesOfStoredTalks() }
                             await studioViewModel.captureSlidesOfStoredTalks()
                         }
                     }
@@ -761,7 +761,7 @@ struct ForeverLMApp: App {
                     // Launch's own work and the first sync go first.
                     guard studioViewModel.hasCompletedInitialQueueLoad, !UITestConfiguration.isUITesting,
                           (try? await Task.sleep(for: .seconds(60))) != nil else { return }
-                    if SlideDeckCutting.isAutomatic { await studioViewModel.cutOutSlidesOfStoredTalks() }
+                    if SlideDeckCutting.cutsStoredTalks { await studioViewModel.cutOutSlidesOfStoredTalks() }
                     await studioViewModel.captureSlidesOfStoredTalks()
                 }
                 .task {

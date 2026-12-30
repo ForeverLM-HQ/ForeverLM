@@ -504,7 +504,8 @@ final class AppUpdateController: NSObject, ObservableObject {
                 self?.mayInstallUnattended(build) ?? false
             }
             driver.onUnattendedRestart = { build in
-                Self.logger.notice("Nobody is at the Mac: restarting into build \(build, privacy: .public)")
+                let seen = UnattendedUpdateConditions.current()
+                Self.logger.notice("Nobody is at the Mac: restarting into build \(build, privacy: .public); no input for \(Int(seen.secondsSinceInput), privacy: .public) s, screen off: \(seen.isScreenOff, privacy: .public)")
                 Preferences.set(build, for: Prefs.Lifecycle.appUpdateLastUnattendedBuild)
             }
             driver.onUnattendedFailure = { [weak self] build, error in

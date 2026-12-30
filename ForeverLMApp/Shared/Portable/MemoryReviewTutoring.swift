@@ -1437,6 +1437,53 @@ enum MemoryReviewCardDealing {
 }
 
 
+/// Prof's overnight note as text to read. A model that has no tools can still
+/// write a call to one as its answer ("get_review_session_transcript(chat_id=…)",
+/// 2026-12-30); such a line is never stored or shown, on the Mac or the phone.
+enum ProfNote {
+    static let headingPrefix = "**Overnight: "
+
+    /// `note` without the lines that are a tool call, trimmed; empty when it
+    /// held nothing else.
+    static func withoutToolCalls(_ note: String) -> String {
+        let whole = note.trimmingCharacters(in: CharacterSet(charactersIn: " \t\n`"))
+        if whole.hasPrefix("{"), whole.hasSuffix("}") { return "" }
+        var kept: [Substring] = []
+        var openCall = false
+        for line in note.split(separator: "\n", omittingEmptySubsequences: false) {
+            let text = line.trimmingCharacters(in: CharacterSet(charactersIn: " \t`"))
+            if openCall {
+                if text.hasSuffix(")") || text.hasSuffix(");") { openCall = false }
+                continue
+            }
+            if text.range(of: callStart, options: .regularExpression) != nil {
+                openCall = !text.contains(")")
+                continue
+            }
+            if text.range(of: callMarkup, options: .regularExpression) != nil { continue }
+            kept.append(line)
+        }
+        let text = kept.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
+        // Only an emptied code fence or list mark is left of a note that was
+        // nothing but a call.
+        return text.contains(where: \.isLetter) && text.range(of: "^`{3}\\w*\\s*(`{3})?$", options: .regularExpression) == nil ? text : ""
+    }
+
+    /// A stored note, heading and all, with nothing under it to read.
+    static func isUnreadable(_ message: String) -> Bool {
+        guard message.hasPrefix(headingPrefix) else { return false }
+        let body = message.drop(while: { $0 != "\n" })
+        return withoutToolCalls(String(body)).isEmpty
+    }
+
+    /// A line that is a tool's name and its arguments and nothing after them:
+    /// `get_plan()`, `- foreverlm.list_cards(status="to_check")`. The
+    /// underscore keeps words with a bracket after them ("Cells (2024)") out.
+    private static let callStart = #"^(?:[-*]\s+)?(?:[A-Za-z]\w*\.)*[a-z][a-z0-9]*(?:_[a-z0-9]+)+\s*\((?:[^)]*|.*\)\s*;?)$"#
+    /// The markup and JSON forms of one.
+    private static let callMarkup = #"^(?:</?(?:tool_call|function_calls?|invoke|parameter)\b.*|\{\s*"(?:name|tool|function|tool_name|recipient_name)"\s*:.*)$"#
+}
+
 /// Explicit gestures in a Prof briefing. Shared with the phone; the renderer's
 /// matching decoder lives in chat-prof.js. No action runs when a message loads.
 enum ProfBriefingAction: Equatable, Sendable {

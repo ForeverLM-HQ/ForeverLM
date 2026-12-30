@@ -111,7 +111,7 @@ extension MCPDataStore {
             return try jsonString(try await Self.getSlideDeck(arguments))
         case "save_slide_deck":
             return try jsonString(try await Self.saveSlideDeck(
-                arguments, pdf: try Self.trimmedOrNil(arguments["pdf_path"] as? String).map { try validateClientProvidedPath($0) }
+                arguments, pdf: try Self.trimmedOrNil(arguments["pdf_path"] as? String).map { try validateClientProvidedPath($0, readWhole: false) }
             ))
         case "delete_slide_deck":
             return try jsonString(try await Self.deleteSlideDeck(arguments))
@@ -192,7 +192,13 @@ extension MCPDataStore {
             slides = Array(slides[start..<end])
         }
         var entry = deckEntry(deck, in: studio)
-        entry["slides"] = slides.map { ["slide_id": $0.slide.id, "title": $0.slide.title, "level": $0.level] as [String: Any] }
+        entry["slides"] = slides.map { slide, level in
+            var row: [String: Any] = ["slide_id": slide.id, "title": slide.title, "level": level]
+            // A concept card: read_doc and list_animations read it, get_slide does not.
+            if slide.isCard { row["concept_card"] = true }
+            if let name = deck.names[slide.id.lowercased()] { row["name"] = name }
+            return row
+        }
         let missing = deck.entries.count - studio.slides(ofDeck: deck).count
         if missing > 0 { entry["not_in_library"] = missing }
         return entry
@@ -214,7 +220,7 @@ extension MCPDataStore {
         let inTrash = try strictBoolArgument(arguments["in_trash"], "in_trash")
 
         // All of it is settled on a copy before anything is written.
-        var held = Set(studio.slides.map { $0.id.lowercased() })
+        var held = Set(studio.deckableSlides.map { $0.id.lowercased() })
         var draft = existing ?? LibraryDeck(id: "", name: "", createdAt: .distantPast, updatedAt: .distantPast)
         let before = Set(draft.slideIDs)
         var leftOut = 0
@@ -273,7 +279,7 @@ extension MCPDataStore {
             draft.insert(read.entries.filter { draft.index(of: $0.slideID) == nil }, at: .end)
             leftOut += read.leftOut
             remaining = read.remaining
-            held = Set(studio.slides.map { $0.id.lowercased() })
+            held = Set(studio.deckableSlides.map { $0.id.lowercased() })
         }
         if let raw = arguments["add"] {
             guard let rows = raw as? [[String: Any]] else { throw MCPError.invalidInput("add is a list of objects, each with slide.") }

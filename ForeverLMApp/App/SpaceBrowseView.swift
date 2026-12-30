@@ -212,10 +212,17 @@ enum SpaceCatalog {
         }
     }
 
-    static func items(vm: StudioViewModel, images: [GeneratedImageStore.ImageGroup]) -> [SpaceItem] {
+    /// The concept cards in no deck: the stories, each a deck of its own, and a
+    /// card until it is put in one.
+    static func storyItems(vm: StudioViewModel) -> [SpaceItem] {
+        let inDecks = vm.slideIDsInDecks
+        return pageItems(vm.conceptCards.filter { !inDecks.contains($0.id.lowercased()) }, vm: vm)
+    }
+
+    private static func pageItems(_ artifacts: [ArtifactRecord], vm: StudioViewModel) -> [SpaceItem] {
         var items: [SpaceItem] = []
-        items.reserveCapacity(vm.artifacts.count + images.count)
-        for artifact in vm.artifacts {
+        items.reserveCapacity(artifacts.count)
+        for artifact in artifacts {
             // A member's draft opens through Edit on the team copy; an audio
             // overview is its notebook's; a card deck is a source's private
             // drafts. An animation is listed, in a place of its own
@@ -256,6 +263,11 @@ enum SpaceCatalog {
                 isOwnedHere: vm.activeTeamID != nil || artifact.teamID == nil
             ))
         }
+        return items
+    }
+
+    static func items(vm: StudioViewModel, images: [GeneratedImageStore.ImageGroup]) -> [SpaceItem] {
+        var items = pageItems(vm.artifacts, vm: vm)
         // The learner's canvases, where the Space lists them: each its own
         // name and dates, in no notebook and no team.
         for canvas in vm.listedCanvases {
@@ -494,11 +506,11 @@ struct SpaceBrowseView: View {
     @ViewBuilder
     private var placeList: some View {
         // Chats lists the chats and nothing else, and no other place lists one.
-        // Slides lists the decks alone, so a page saved meanwhile neither builds
-        // the catalog for it nor draws it again.
+        // Slides lists the decks and the stories alone, so a page saved meanwhile
+        // neither builds the catalog for it nor draws it again.
         let all = switch destination {
         case .chats: SpaceCatalog.chatItems(vm: vm)
-        case .slides: SpaceCatalog.deckItems(vm: vm)
+        case .slides: SpaceCatalog.deckItems(vm: vm) + SpaceCatalog.storyItems(vm: vm)
         default: SpaceCatalog.items(vm: vm, images: listsImages ? images : [])
         }
         let inPlace = all.filter { lists($0) }
@@ -764,9 +776,17 @@ struct SpaceBrowseView: View {
                     SpaceListPage(list: list, query: searchText)
                         .padding(.top, 16)
                 } else if destination == .slides {
-                    if !shown.isEmpty {
-                        grid(runs, headings: sections != nil, order: drawn, selected: selected)
+                    let decks = shown.filter { $0.kind == .slideDeck }
+                    let stories = shown.filter { $0.kind != .slideDeck }
+                    if !decks.isEmpty {
+                        grid([SpaceCollectionSection(collection: nil, items: decks)], headings: false, order: drawn, selected: selected)
                             .padding(.top, 18)
+                    }
+                    if !stories.isEmpty {
+                        SlideDeckHeading(title: "Stories")
+                            .padding(.top, 20)
+                        grid([SpaceCollectionSection(collection: nil, items: stories)], headings: false, order: drawn, selected: selected)
+                            .padding(.top, 8)
                     }
                     // A talk's or a PDF's slides are that source's own; one
                     // place lists them all (product owner, 2026-12-30).
@@ -978,7 +998,8 @@ struct SpaceBrowseView: View {
         case .notebooks: return item.kind == .notebook
         case .chats: return item.kind == .chat
         case .pages: return item.kind == .page || item.kind == .reading
-        case .slides: return item.kind == .slideDeck
+        // A story is a deck of its own; a card is listed until it is in one.
+        case .slides: return item.kind == .slideDeck || item.kind == .animation
         case .sites: return item.kind == .site
         case .animations: return item.kind == .animation
         case .canvases: return item.kind == .canvas

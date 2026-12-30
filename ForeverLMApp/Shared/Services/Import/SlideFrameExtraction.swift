@@ -81,6 +81,9 @@ enum SlideFrameExtraction {
         let localImagePath: String
         /// The part of the captured frame the stored image is; nil for all of it.
         var cut: SlideCutout.Quad?
+        /// False for a frame of people, or of a slide another frame shows: kept in the
+        /// block, and not shown.
+        var isShown = true
     }
 
     struct AppendResult: Sendable {
@@ -627,7 +630,7 @@ enum SlideFrameExtraction {
         var lines = [slideSectionHeader]
         lines.append("")
         lines.append("Representative slide screenshots extracted from this video's frames. Each bracketed range is a stretch of the video during which the slide is on screen. Image paths are relative to the ForeverLM content root.")
-        if SlideDeckCutting.isAutomatic { lines.append(SlideDeckCutting.marker) }
+        if SlideDeckCutting.cutsNewTalks { lines.append(SlideDeckCutting.marker) }
 
         for frame in frames {
             // Windows are the on-screen truth; the representative capture time stands in
@@ -640,6 +643,7 @@ enum SlideFrameExtraction {
             lines.append("### Slide frame \(frame.index)\(timestamp)")
             lines.append("Image: \(frame.localImagePath)")
             if let cut = frame.cut { lines.append(SlideDeckCutting.line(for: cut)) }
+            if !frame.isShown { lines.append(YouTubeSlideContentParser.nonSlideMarker) }
         }
 
         return lines.joined(separator: "\n")
@@ -661,7 +665,7 @@ enum SlideFrameExtraction {
         let merged = [content.trimmingCharacters(in: .whitespacesAndNewlines), markdown]
             .filter { !$0.isEmpty }
             .joined(separator: "\n\n")
-        return AppendResult(content: merged, slideCount: frames.count, errorMessage: nil)
+        return AppendResult(content: merged, slideCount: frames.filter(\.isShown).count, errorMessage: nil)
     }
 
     static func displayTime(_ seconds: Double) -> String {
