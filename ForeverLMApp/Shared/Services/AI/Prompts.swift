@@ -1920,6 +1920,30 @@ enum Prompts {
     - When uncertain whether a passage is advertising or editorial, keep it.
     """
 
+    /// Naming the numbered speakers of a transcript from the transcript alone.
+    static let podcastSpeakerNaming = """
+    You identify the real people behind numbered speakers in a podcast transcript.
+
+    Return ONLY a JSON object whose keys are the speaker IDs you were given, like "SPEAKER_1", and whose \
+    values are the person's name. No commentary, no markdown fences.
+
+    Rules:
+    - Use real names, in full when the transcript or metadata gives the full name. Never a role such as \
+    Host, Guest or Narrator, a show name, or a company.
+    - Align a name to the ID that actually says the turns. A person who is mentioned or addressed is not \
+    the one speaking.
+    - "I'm your host, X" names the current speaker. "Today's guest is Y" or "welcome, Y" usually names the \
+    next different speaker. "Thanks for having me, X" names the host.
+    - A name in the episode's title is usually a guest. The people who speak in the show's other episodes, \
+    when listed, are usually its hosts.
+    - The opening may be a clip of the guest, played before the host speaks.
+    - One person can have two IDs, for instance a recorded opening and the conversation. Give both the \
+    same name only when it is clearly the same person.
+    - Leave out every ID whose person is not clear. A number is better than a wrong name. Voices in \
+    advertisements and played clips are left out unless they are named.
+    - If nobody is clear, return {}.
+    """
+
     static let podcastSpeakerIdentification = """
     You are a careful podcast researcher and transcript editor. Identify the real people behind the \
     diarized speaker IDs by combining web research, episode metadata, and conversational evidence.

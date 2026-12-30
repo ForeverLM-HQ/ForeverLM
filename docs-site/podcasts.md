@@ -74,6 +74,8 @@ The model identifies exact spans rather than rewriting Apple Podcast transcripts
 
 Formatting runs two episodes at a time and picks up where it left off after you quit, so a first import of hundreds of episodes is readable at once and formatted in turn. An episode you asked for (confirming a match, **Transcribe Audio**, fetching a transcript again) goes first. A hidden episode is not formatted unless you asked for it, and a transcript you changed meanwhile, such as by naming its speakers, is never formatted over. **Stop** under Running in the background leaves the rest waiting until you resume it. Past your daily background AI limit a newly fetched transcript is still formatted, while the clean-up of older transcripts waits for the next day.
 
+Speakers that formatting leaves as numbers are looked at again in the background, on the model chosen for **Podcast Speaker Identification**. It sees where each voice is first heard, who spoke just before, and who speaks in the show's other episodes. A failed attempt is repeated later. A name that neither the episode nor its show ever says is not used, and whoever isn't clear stays a number. For episodes you already had, ask your assistant to name their speakers: `identify_podcast_speakers` queues them, `get_podcast_speakers` shows who is still a number and why, and `set_podcast_speakers` names one by hand.
+
 When a confirmed YouTube video supplies a missing podcast transcript, the same podcast-specific ad cleanup runs while the captions are formatted for readability.
 
 ## Using Podcasts with AI

@@ -33,6 +33,7 @@ extension MCPToolRegistry {
             Self.paperReferenceToolDefs,
             Self.explainLaterToolDefs,
             Self.agentOperationToolDefs,
+            Self.podcastSpeakerToolDefs,
         ].flatMap { $0 }
         return definitions.map(Self.addSpendApprovalArgument).map(Self.addCanvasArgument)
     }

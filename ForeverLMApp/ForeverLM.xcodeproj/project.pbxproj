@@ -580,6 +580,7 @@
 		3827E3B2FFC8A4E29FAA80CA /* NotebookChatSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95E090CD1A7DBB44EC5E208E /* NotebookChatSelection.swift */; };
 		382F7848A35BFF0ECBB2A915 /* MobileMemoryAttemptRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = C94661BCE72A2732032E1A8F /* MobileMemoryAttemptRecorder.swift */; };
 		386880B3D955ACB1D3BD5694 /* KnowledgeMap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3E7CD6E8D2EE5A78B2E7E5 /* KnowledgeMap.swift */; };
+		5EA4E60DE0010000000A0004 /* PodcastSpeakerNamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4E60DE0010000000F0004 /* PodcastSpeakerNamesTests.swift */; };
 		3876F4F5264EC2C84ADA2D6B /* PodcastTranscriptAuditDrainTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61F3C645C4AFA5FC2122A508 /* PodcastTranscriptAuditDrainTests.swift */; };
 		38A0684DEBB67CE1AAF2ECB9 /* StudioSidebar+FullAccessPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = C477C127745EF727F572D118 /* StudioSidebar+FullAccessPrompt.swift */; };
 		38CDC6BBDD0702FE6A4E2B8A /* ArtifactEditorResources in Resources */ = {isa = PBXBuildFile; fileRef = F2365B8A3082D1F18071AC43 /* ArtifactEditorResources */; };
@@ -604,6 +605,7 @@
 		3B224DAD19E94F115358C2F0 /* MobileExplainerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 206B9702D644F4B7BD083517 /* MobileExplainerViews.swift */; };
 		3B2AEAA4923FAAD9D70BE952 /* MobileSettingWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C68AAFB6DE7AD683CA00C1C /* MobileSettingWriter.swift */; };
 		3B45E3A687F517DBEC974F0C /* NotebookCoverTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6E98D93DC9ACE69ADE45690 /* NotebookCoverTests.swift */; };
+		5EA4E60DE0010000000A0003 /* MCPTools+PodcastSpeakers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4E60DE0010000000F0003 /* MCPTools+PodcastSpeakers.swift */; };
 		A6E47C0DE00100000000A001 /* MCPTools+AgentOperations.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6E47C0DE00100000000F001 /* MCPTools+AgentOperations.swift */; };
 		3B5ED73CA1A505E0C1D5F601 /* MCPTools+Atlas.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11EA8CCDE17A224E4E493174 /* MCPTools+Atlas.swift */; };
 		3B69805507E602838BC3DE6F /* StudioArticleLocationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 854E6FE06BDFA30640669750 /* StudioArticleLocationModels.swift */; };
@@ -968,6 +970,7 @@
 		6080C6DDB81A69C59C86C0A5 /* ConceptWebRowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7CEE714BD508E56EEA64C0A4 /* ConceptWebRowsTests.swift */; };
 		609A0A13DF299D4782A7F289 /* PodcastFinderServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA71A6B4181F9CBEA64D163 /* PodcastFinderServiceTests.swift */; };
 		60C599757D20CD3F8F99C961 /* MCPTools+ExplainLater.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DECD17F2EB369485563793B /* MCPTools+ExplainLater.swift */; };
+		5EA4E60DE0010000000A0001 /* KnowledgeStore+PodcastSpeakerNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4E60DE0010000000F0001 /* KnowledgeStore+PodcastSpeakerNames.swift */; };
 		60D1D52C95307AE1F2572DFD /* KnowledgeStore+PodcastTranscriptDetruncation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 531E3FCD5EAB64AD8C185766 /* KnowledgeStore+PodcastTranscriptDetruncation.swift */; };
 		60E076866C18B5214F653D6A /* Prefs+Account.swift in Sources */ = {isa = PBXBuildFile; fileRef = B37B5AE50756A65D27A59126 /* Prefs+Account.swift */; };
 		60FE42A3E74A9B767BF518EE /* CardPictureDrawing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E95AF0FB689952B8A4A0BA7 /* CardPictureDrawing.swift */; };
@@ -2245,6 +2248,7 @@
 		E258C43B1FC5F55CC4B559C7 /* AISubscription.swift in Sources */ = {isa = PBXBuildFile; fileRef = 64C0F1A2D591FF252E4A171A /* AISubscription.swift */; };
 		E2652F32BAE7F9809A6D66CB /* StudioViewModel+NotebookFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = D58B8CE6383C30C7968E2EFD /* StudioViewModel+NotebookFiles.swift */; };
 		E2C9854539FF4066692FFC14 /* ChatCodeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 486633B1647CAC274C0B6832 /* ChatCodeTests.swift */; };
+		5EA4E60DE0010000000A0002 /* StudioViewModel+PodcastSpeakerNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5EA4E60DE0010000000F0002 /* StudioViewModel+PodcastSpeakerNames.swift */; };
 		E2D0841CEF5B4918EFDCAF96 /* StudioViewModel+PodcastTranscriptDetruncation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A1FFC2C998CAC64DA96D00E /* StudioViewModel+PodcastTranscriptDetruncation.swift */; };
 		E30F6216DF01300AEBC6DBFB /* WalkthroughAnchorResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 52DFB1342C9977C36CDBD6B7 /* WalkthroughAnchorResolver.swift */; };
 		E3B71702DCE10E5110E1A0AF /* StudioChatCodeRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4CA6DE140B4EC5A394D6038 /* StudioChatCodeRunner.swift */; };
@@ -2766,6 +2770,7 @@
 		11C2A619632AC14CC531E3FB /* AudioOverviewGeneratorService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioOverviewGeneratorService.swift; sourceTree = "<group>"; };
 		11C9862BC7106807FAC4C377 /* NotebookTaskBoard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookTaskBoard.swift; sourceTree = "<group>"; };
 		11D0605FAD5C1492A642C817 /* NotebookSuggestedQuestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookSuggestedQuestions.swift; sourceTree = "<group>"; };
+		5EA4E60DE0010000000F0003 /* MCPTools+PodcastSpeakers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+PodcastSpeakers.swift"; sourceTree = "<group>"; };
 		A6E47C0DE00100000000F001 /* MCPTools+AgentOperations.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+AgentOperations.swift"; sourceTree = "<group>"; };
 		11EA8CCDE17A224E4E493174 /* MCPTools+Atlas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPTools+Atlas.swift"; sourceTree = "<group>"; };
 		1204FC67D86659A66D2C53EA /* MCPAuthScopeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MCPAuthScopeTests.swift; sourceTree = "<group>"; };
@@ -2997,6 +3002,7 @@
 		29DCEBA961E94B548FABABDE /* ReviewPlanChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewPlanChip.swift; sourceTree = "<group>"; };
 		29F0607DDDCAEE063711F4C8 /* GeneratedImageReferenceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeneratedImageReferenceTests.swift; sourceTree = "<group>"; };
 		2A175C745D700189820D9E73 /* ThumbnailDiskCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThumbnailDiskCache.swift; sourceTree = "<group>"; };
+		5EA4E60DE0010000000F0002 /* StudioViewModel+PodcastSpeakerNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+PodcastSpeakerNames.swift"; sourceTree = "<group>"; };
 		2A1FFC2C998CAC64DA96D00E /* StudioViewModel+PodcastTranscriptDetruncation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+PodcastTranscriptDetruncation.swift"; sourceTree = "<group>"; };
 		2A28ABE1A02F49BA0CB961BC /* AppleSignInSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppleSignInSupport.swift; sourceTree = "<group>"; };
 		2A91AA2094D051C38BB13187 /* MobileReviewSpeechService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileReviewSpeechService.swift; sourceTree = "<group>"; };
@@ -3360,6 +3366,7 @@
 		52F5CECE85971E116C709F00 /* StudioViewModel+SourcePipeline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+SourcePipeline.swift"; sourceTree = "<group>"; };
 		530C80928976AADFD14DF5C4 /* NotesGraphMCPTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesGraphMCPTests.swift; sourceTree = "<group>"; };
 		531222097E2253A881645335 /* ScheduleChatNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScheduleChatNavigationTests.swift; sourceTree = "<group>"; };
+		5EA4E60DE0010000000F0001 /* KnowledgeStore+PodcastSpeakerNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeStore+PodcastSpeakerNames.swift"; sourceTree = "<group>"; };
 		531E3FCD5EAB64AD8C185766 /* KnowledgeStore+PodcastTranscriptDetruncation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeStore+PodcastTranscriptDetruncation.swift"; sourceTree = "<group>"; };
 		5404FF674E07428C9827BC4B /* FrontWindowReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrontWindowReader.swift; sourceTree = "<group>"; };
 		5405684EBFF483E5029FB4ED /* MCPToolRegistry+ReviewToolDefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPToolRegistry+ReviewToolDefs.swift"; sourceTree = "<group>"; };
@@ -3468,6 +3475,7 @@
 		61E3DA8FE191097EE17DE508 /* SegmentedVideoFrameCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SegmentedVideoFrameCapture.swift; sourceTree = "<group>"; };
 		61E758026C4600BA64D9E396 /* ZoneBootstrapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ZoneBootstrapTests.swift; sourceTree = "<group>"; };
 		61F04AF87BD45AB8A335DA58 /* PaperFigure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperFigure.swift; sourceTree = "<group>"; };
+		5EA4E60DE0010000000F0004 /* PodcastSpeakerNamesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodcastSpeakerNamesTests.swift; sourceTree = "<group>"; };
 		61F3C645C4AFA5FC2122A508 /* PodcastTranscriptAuditDrainTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PodcastTranscriptAuditDrainTests.swift; sourceTree = "<group>"; };
 		620089108F1673E9F969D318 /* AIService+Cohort.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AIService+Cohort.swift"; sourceTree = "<group>"; };
 		6202CE90A43E2AEFBA89B7FE /* StudioViewModel+CanvasInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+CanvasInspector.swift"; sourceTree = "<group>"; };
@@ -5438,6 +5446,7 @@
 				A0FB2D48A866981F5C585B1B /* KnowledgeStore+PaperFigures.swift */,
 				358E1C06491661809E68FF68 /* KnowledgeStore+PaperReferences.swift */,
 				F8D846BE502BC77148D21561 /* KnowledgeStore+PodcastTranscriptCleanup.swift */,
+				5EA4E60DE0010000000F0001 /* KnowledgeStore+PodcastSpeakerNames.swift */,
 				531E3FCD5EAB64AD8C185766 /* KnowledgeStore+PodcastTranscriptDetruncation.swift */,
 				CA96D33812595A4E7EC34A60 /* KnowledgeStore+RegisteredPaperTitle.swift */,
 				6B57D46B74A60B175C4C13CB /* KnowledgeStore+ResearchDirections.swift */,
@@ -5835,6 +5844,7 @@
 				5DA71A6B4181F9CBEA64D163 /* PodcastFinderServiceTests.swift */,
 				A8D7962005848DF52971C8DC /* PodcastFollowTests.swift */,
 				5B59A0008FEF38A6C4726A24 /* PodcastPublicEpisodeResolverTests.swift */,
+				5EA4E60DE0010000000F0004 /* PodcastSpeakerNamesTests.swift */,
 				61F3C645C4AFA5FC2122A508 /* PodcastTranscriptAuditDrainTests.swift */,
 				22CBBF3A1F41298D484C7EC9 /* PodcastTranscriptCleanupMigrationTests.swift */,
 				D74E0E98FF00B62875B0EA2D /* PodcastTranscriptCompletenessTests.swift */,
@@ -7103,6 +7113,7 @@
 				9E938DF95C3A75B86E83F76A /* StudioViewModel+Papers.swift */,
 				11A0D191F99900C2270F0DE3 /* StudioViewModel+Performance.swift */,
 				0ADD499D26DEC0EC1E7AE16F /* StudioViewModel+Playlists.swift */,
+				5EA4E60DE0010000000F0002 /* StudioViewModel+PodcastSpeakerNames.swift */,
 				2A1FFC2C998CAC64DA96D00E /* StudioViewModel+PodcastTranscriptDetruncation.swift */,
 				BC783E21D064CC2E9E54877A /* StudioViewModel+PodcastTranscripts.swift */,
 				9B74E0E4386BBD516B75EC20 /* StudioViewModel+Prof.swift */,
@@ -7278,6 +7289,7 @@
 				4996AEBFF007AF9F83C09E03 /* MCPTools+Animations.swift */,
 				82FF77CCE6573FB8BC38C3B5 /* MCPTools+AppSettings.swift */,
 				154D8D91A08EBF661233B513 /* MCPTools+Artifacts.swift */,
+				5EA4E60DE0010000000F0003 /* MCPTools+PodcastSpeakers.swift */,
 				A6E47C0DE00100000000F001 /* MCPTools+AgentOperations.swift */,
 				11EA8CCDE17A224E4E493174 /* MCPTools+Atlas.swift */,
 				C2898A7D38B08141878703D9 /* MCPTools+Audio.swift */,
@@ -8574,6 +8586,7 @@
 				609A0A13DF299D4782A7F289 /* PodcastFinderServiceTests.swift in Sources */,
 				DDA48923C87E4333468AF96D /* PodcastFollowTests.swift in Sources */,
 				E5F4AE8A423104C894661AC7 /* PodcastPublicEpisodeResolverTests.swift in Sources */,
+				5EA4E60DE0010000000A0004 /* PodcastSpeakerNamesTests.swift in Sources */,
 				3876F4F5264EC2C84ADA2D6B /* PodcastTranscriptAuditDrainTests.swift in Sources */,
 				D57376AC5BA357B74E50BCBD /* PodcastTranscriptCleanupMigrationTests.swift in Sources */,
 				EE88BF07DA1A224961458849 /* PodcastTranscriptCompletenessTests.swift in Sources */,
@@ -9707,6 +9720,7 @@
 				44ACFD8A6E8A01816F85C477 /* KnowledgeStore+PersonalStateKeys.swift in Sources */,
 				218DCD85465739D726738D12 /* KnowledgeStore+PersonalStateSchema.swift in Sources */,
 				1B228D88B7C84BFF1AC623AF /* KnowledgeStore+PodcastTranscriptCleanup.swift in Sources */,
+				5EA4E60DE0010000000A0001 /* KnowledgeStore+PodcastSpeakerNames.swift in Sources */,
 				60D1D52C95307AE1F2572DFD /* KnowledgeStore+PodcastTranscriptDetruncation.swift in Sources */,
 				D885C3B21F0CA938F5B6924F /* KnowledgeStore+ReadingActivation.swift in Sources */,
 				55383CE4CE62B7EFBE156EBB /* KnowledgeStore+ReadingSchema.swift in Sources */,
@@ -9815,6 +9829,7 @@
 				C82A312B905D941AB2950C75 /* MCPTools+Animations.swift in Sources */,
 				09FE62E8F2827D4E6313F5C0 /* MCPTools+AppSettings.swift in Sources */,
 				762E012964CAD5F3E38A51A2 /* MCPTools+Artifacts.swift in Sources */,
+				5EA4E60DE0010000000A0003 /* MCPTools+PodcastSpeakers.swift in Sources */,
 				A6E47C0DE00100000000A001 /* MCPTools+AgentOperations.swift in Sources */,
 				3B5ED73CA1A505E0C1D5F601 /* MCPTools+Atlas.swift in Sources */,
 				0B1C6382A1E4A0384F298213 /* MCPTools+Audio.swift in Sources */,
@@ -10543,6 +10558,7 @@
 				DE719031A0EDE1F014CC54E6 /* StudioViewModel+Papers.swift in Sources */,
 				36A1C782841A0DB5B752127D /* StudioViewModel+Performance.swift in Sources */,
 				665C7129B18157B907A0B3B2 /* StudioViewModel+Playlists.swift in Sources */,
+				5EA4E60DE0010000000A0002 /* StudioViewModel+PodcastSpeakerNames.swift in Sources */,
 				E2D0841CEF5B4918EFDCAF96 /* StudioViewModel+PodcastTranscriptDetruncation.swift in Sources */,
 				D30131E153710C3FF6A5373C /* StudioViewModel+PodcastTranscripts.swift in Sources */,
 				29119F6F807D6C09B05065D8 /* StudioViewModel+Prof.swift in Sources */,

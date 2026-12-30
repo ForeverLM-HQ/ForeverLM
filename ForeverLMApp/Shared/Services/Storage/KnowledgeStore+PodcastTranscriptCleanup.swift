@@ -280,6 +280,11 @@ extension KnowledgeStore {
             try execBind("DELETE FROM podcast_transcript_cleanup_queue WHERE source_id = ?") { stmt in
                 bind(stmt, 1, candidate.sourceID)
             }
+            // Formatting names whom it can; the rest get a look of their own.
+            if candidate.formatsTranscript,
+               !PodcastSpeakerNameInference.numberedSpeakers(in: prepared.clean).isEmpty {
+                try enqueuePodcastSpeakerNaming(sourceID: candidate.sourceID)
+            }
             noteStoreChanged()
             try exec("COMMIT")
         } catch {

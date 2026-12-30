@@ -664,8 +664,8 @@ enum PodcastSpeakerNameInference {
         })
     }
 
-    static func evidenceSummary(from raw: String, speakerIDs: Set<String>, maxCharacters: Int = 14_000) -> String {
-        let turns = speakerTurns(in: raw)
+    static func evidenceSummary(from raw: String, speakerIDs: Set<String>, maxCharacters: Int = 24_000) -> String {
+        let turns = labelledTurns(in: raw)
         guard !turns.isEmpty else { return "No structured speaker turns found." }
 
         var lines: [String] = []
@@ -678,6 +678,11 @@ enum PodcastSpeakerNameInference {
         for speakerID in speakerIDs.sorted() {
             let matching = turns.enumerated().filter { $0.element.speakerID == speakerID }
             guard !matching.isEmpty else { continue }
+            // Who spoke just before a voice is first heard usually says who it is.
+            if let first = matching.first, first.offset > 0 {
+                let before = turns[first.offset - 1]
+                lines.append("just before \(speakerID) first speaks, \(before.speakerID): …\(String(before.text.suffix(320)))")
+            }
             let positions = Set([0, matching.count / 2, matching.count - 1]).sorted()
             for position in positions {
                 let item = matching[position]
@@ -720,81 +725,196 @@ enum PodcastSpeakerNameInference {
         return true
     }
 
-    /// Recover persisted speaker-name overrides for the raw TTML reader. The raw
-    /// transcript carries stable speaker IDs and timestamps, while the editable
-    /// transcript carries the AI/manual names. Aligning their unchanged words
-    /// keeps the raw reader rich without treating a name as record identity.
+    /// The names the stored transcript gives the speakers of the raw TTML, which
+    /// the Mac reader draws. The TTML carries stable speaker IDs and timestamps;
+    /// the stored transcript carries the names, and has had ad reads, paragraphs
+    /// and whole turns changed since, so the two are not compared turn by turn.
+    /// Each run of five words a speaker says is looked up in the stored
+    /// transcript, and the label it stands under there is a vote. A speaker is
+    /// named when four votes in five agree.
     static func displayNameOverrides(
         rawSegments: [PodcastTranscriptSegment],
-        storedSegments: [PodcastTranscriptSegment]
+        storedTranscript: String
     ) -> [String: String] {
-        guard !rawSegments.isEmpty, !storedSegments.isEmpty else { return [:] }
+        guard !rawSegments.isEmpty else { return [:] }
+        let storedTurns = labelledTurns(in: storedTranscript)
+        guard storedTurns.contains(where: { isValidPersonName($0.speakerID) }) else { return [:] }
 
-        var storedIndex = 0
-        var candidates: [String: Set<String>] = [:]
-
-        for rawSegment in rawSegments {
-            let rawText = normalizedTurnText(rawSegment.text)
-            guard !rawText.isEmpty else { continue }
-
-            var combinedText = ""
-            var labels: [String] = []
-            var matched = false
-
-            while storedIndex < storedSegments.count {
-                let storedSegment = storedSegments[storedIndex]
-                storedIndex += 1
-                let nextText = normalizedTurnText(storedSegment.text)
-                combinedText = combinedText.isEmpty ? nextText : combinedText + " " + nextText
-                labels.append(storedSegment.speakerLabel)
-
-                if combinedText == rawText {
-                    matched = true
-                    break
-                }
-                if !rawText.hasPrefix(combinedText) || combinedText.count >= rawText.count {
-                    return [:]
+        var labels: [String] = []
+        var labelIndex: [String: Int] = [:]
+        // The label each run of words stands under; -1 for one two speakers said.
+        var labelOfRun: [Int: Int] = [:]
+        for turn in storedTurns {
+            let index: Int
+            if let known = labelIndex[turn.speakerID] {
+                index = known
+            } else {
+                index = labels.count
+                labels.append(turn.speakerID)
+                labelIndex[turn.speakerID] = index
+            }
+            for run in wordRuns(in: turn.text) {
+                if let known = labelOfRun[run], known != index {
+                    labelOfRun[run] = -1
+                } else {
+                    labelOfRun[run] = index
                 }
             }
+        }
 
-            guard matched else { return [:] }
-            for label in labels where isValidPersonName(label) {
-                candidates[rawSegment.speakerID, default: []].insert(label)
+        var votes: [String: [Int: Int]] = [:]
+        for segment in rawSegments {
+            for run in wordRuns(in: segment.text) {
+                guard let label = labelOfRun[run], label >= 0 else { continue }
+                votes[segment.speakerID, default: [:]][label, default: 0] += 1
             }
         }
-
-        guard storedIndex == storedSegments.count else { return [:] }
-        return candidates.compactMapValues { names in
-            names.count == 1 ? names.first : nil
+        return votes.compactMapValues { counts in
+            guard let winner = counts.max(by: { $0.value < $1.value }) else { return nil }
+            let total = counts.values.reduce(0, +)
+            let name = labels[winner.key]
+            return winner.value * 5 >= total * 4 && isValidPersonName(name) ? name : nil
         }
     }
 
-    private static func speakerTurns(in raw: String) -> [Turn] {
-        let bracketPattern = #"(?ms)(?:^|\n)\s*\[(SPEAKER_\d+|Speaker\s+\d+)\]\s*\n(.*?)(?=\n\s*\[(?:SPEAKER_\d+|Speaker\s+\d+)\]\s*\n|\z)"#
-        let boldPattern = #"(?ms)(?:^|\n)\s*\*\*(SPEAKER_\d+|Speaker\s+\d+):\*\*\s*(.*?)(?=\n\s*\*\*(?:SPEAKER_\d+|Speaker\s+\d+):\*\*|\z)"#
-        let bracketTurns = turns(matching: bracketPattern, in: raw)
-        if !bracketTurns.isEmpty { return bracketTurns }
-        return turns(matching: boldPattern, in: raw)
-    }
-
-    private static func turns(matching pattern: String, in raw: String) -> [Turn] {
-        guard let regex = try? NSRegularExpression(pattern: pattern, options: [.caseInsensitive]) else { return [] }
-        let range = NSRange(raw.startIndex..<raw.endIndex, in: raw)
-        return regex.matches(in: raw, range: range).compactMap { match in
-            guard let speakerRange = Range(match.range(at: 1), in: raw),
-                  let textRange = Range(match.range(at: 2), in: raw) else { return nil }
-            let speakerID = normalizedSpeakerID(String(raw[speakerRange]))
-            let text = String(raw[textRange])
-                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !text.isEmpty else { return nil }
-            return Turn(speakerID: speakerID, text: text)
+    /// Every run of five words, as hashes; a turn of three or four words is one run.
+    private static func wordRuns(in text: String) -> [Int] {
+        let words = text.lowercased()
+            .split(whereSeparator: \.isWhitespace)
+            .map { $0.filter { $0.isLetter || $0.isNumber } }
+            .filter { !$0.isEmpty }
+        guard words.count >= 3 else { return [] }
+        let length = min(5, words.count)
+        return (0...(words.count - length)).map { start in
+            var hasher = Hasher()
+            for word in words[start..<(start + length)] { hasher.combine(word) }
+            return hasher.finalize()
         }
     }
 
-    private static func normalizedSpeakerID(_ raw: String) -> String {
-        let upper = raw.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        return upper.replacingOccurrences(of: " ", with: "_")
+    /// The transcript's turns with the label each stands under: a number
+    /// (`SPEAKER_1`, however it was written) or a name. A label is a line of its
+    /// own (`[Nick Lane]`) or opens a line (`**Nick Lane:**`). Older formatting
+    /// wrote both for one turn; the bracketed one came with the audio and counts.
+    static func labelledTurns(in transcript: String) -> [Turn] {
+        var turns: [Turn] = []
+        var label: String?
+        var body: [Substring] = []
+        func close() {
+            defer { body = [] }
+            guard let label else { return }
+            let text = normalizedTurnText(body.joined(separator: " "))
+            if !text.isEmpty { turns.append(Turn(speakerID: label, text: text)) }
+        }
+        for line in transcript.split(omittingEmptySubsequences: true, whereSeparator: \.isNewline) {
+            var rest = line.drop(while: \.isWhitespace)
+            while let found = leadingLabel(of: rest) {
+                close()
+                label = canonicalLabel(found.label)
+                rest = found.rest
+            }
+            if !rest.isEmpty { body.append(rest) }
+        }
+        close()
+        return turns
+    }
+
+    private static func leadingLabel(of line: Substring) -> (label: Substring, rest: Substring)? {
+        if line.hasPrefix("**"), let end = line.range(of: ":**") {
+            let label = line[line.index(line.startIndex, offsetBy: 2)..<end.lowerBound]
+            guard !label.isEmpty, label.count <= 80, !label.contains("*") else { return nil }
+            return (label, line[end.upperBound...].drop(while: \.isWhitespace))
+        }
+        if line.hasPrefix("["), let end = line.firstIndex(of: "]") {
+            let label = line[line.index(after: line.startIndex)..<end]
+            let rest = line[line.index(after: end)...].drop(while: \.isWhitespace)
+            guard !label.isEmpty, label.count <= 80, !label.contains("["), rest.isEmpty else { return nil }
+            return (label, rest)
+        }
+        return nil
+    }
+
+    /// `SPEAKER_1` for `Speaker 1`, `speaker_1` and `SPEAKER_1`; a name as it is.
+    static func canonicalLabel(_ label: some StringProtocol) -> String {
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.range(of: #"^speaker[ _]\d+$"#, options: [.regularExpression, .caseInsensitive]) != nil else {
+            return trimmed
+        }
+        return trimmed.uppercased().replacingOccurrences(of: " ", with: "_")
+    }
+
+    static func isNumberedLabel(_ label: String) -> Bool {
+        label.range(of: #"^SPEAKER_\d+$"#, options: .regularExpression) != nil
+    }
+
+    /// The numbered speakers that still head turns, those who say most first.
+    static func numberedSpeakers(in transcript: String) -> [String] {
+        var words: [String: Int] = [:]
+        for turn in labelledTurns(in: transcript) where isNumberedLabel(turn.speakerID) {
+            words[turn.speakerID, default: 0] += turn.text.split(separator: " ").count
+        }
+        return words.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.map(\.key)
+    }
+
+    /// A mapping with the names it can't mean taken out. Apple gives one person
+    /// two numbers often enough (a recorded opening, then the conversation), so
+    /// two numbers may share a name. Not when they talk to each other, though,
+    /// and not when the name would be the only one in the episode: then the
+    /// answer mixed two people up, and neither keeps it.
+    static func withoutMixedUpNames(_ mapping: [String: String], transcript: String) -> [String: String] {
+        let shared = Dictionary(grouping: mapping.keys) { mapping[$0, default: ""].lowercased() }
+            .values.filter { $0.count > 1 }
+        guard !shared.isEmpty else { return mapping }
+        let speakers = labelledTurns(in: transcript).map(\.speakerID)
+        let everyone = Set(speakers)
+        var result = mapping
+        for numbers in shared {
+            let group = Set(numbers)
+            let exchanges = zip(speakers, speakers.dropFirst())
+                .count { $0 != $1 && group.contains($0) && group.contains($1) }
+            let fewestTurns = group.map { number in speakers.count { $0 == number } }.min() ?? 0
+            if everyone.isSubset(of: group) || (exchanges > 2 && exchanges * 2 > fewestTurns) {
+                for number in group { result[number] = nil }
+            }
+        }
+        return result
+    }
+
+    /// Whether any part of this name is among `words` (`nameWords`): of the
+    /// episode, its title, its show or the show's other episodes. A name nobody
+    /// says there was made up.
+    static func isMentioned(_ name: String, among words: Set<String>) -> Bool {
+        let parts = nameWords(in: name).filter { $0.count >= 2 && !["dr", "prof", "mr", "ms", "mrs"].contains($0) }
+        return !words.isDisjoint(with: parts)
+    }
+
+    static func nameWords(in text: String) -> Set<String> {
+        Set(text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split { !$0.isLetter }.map(String.init))
+    }
+
+    /// The transcript with its numbered speakers named. A turn that carried its
+    /// label twice keeps the bracketed one.
+    static func naming(_ names: [String: String], in transcript: String) -> String {
+        var result = transcript.replacingOccurrences(
+            of: #"(?m)(?:^[ \t]*\*\*[^*\n]{1,80}:\*\*\s*)+(?=\[[^\[\]\n]{1,80}\][ \t]*$)"#,
+            with: "",
+            options: .regularExpression
+        )
+        // By way of a mark no transcript holds, so two names can change places.
+        let entries = Array(names)
+        for (index, entry) in entries.enumerated() {
+            let spoken = entry.key.replacingOccurrences(of: "_", with: " ").capitalized
+            for written in Set([entry.key, spoken]) {
+                result = result
+                    .replacingOccurrences(of: "[\(written)]", with: "[\u{1}\(index)\u{1}]")
+                    .replacingOccurrences(of: "**\(written):**", with: "**\u{1}\(index)\u{1}:**")
+            }
+        }
+        for (index, entry) in entries.enumerated() {
+            result = result.replacingOccurrences(of: "\u{1}\(index)\u{1}", with: entry.value)
+        }
+        return result
     }
 
     private static func shortExcerpt(_ text: String, maxLength: Int) -> String {

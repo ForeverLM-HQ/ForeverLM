@@ -579,6 +579,11 @@ export const DESKTOP_ONLY_TOOL_NAMES: ReadonlySet<string> = new Set([
   // text, since get_source_content leaves bibliography entries out.
   "get_paper_references",
   "check_paper_citations",
+  // Who speaks in a podcast is worked out from the transcripts the Mac holds
+  // and named in its store, on its model for the task.
+  "get_podcast_speakers",
+  "set_podcast_speakers",
+  "identify_podcast_speakers",
   "resolve_paper_references",
   "save_paper_references",
   // Images are files under the Mac's content root, each carrying its prompt
