@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A change on a canvas with thousands of slides no longer holds up the app.** The Mac now gives the canvas only the cards that changed, where it gave it all of them again each time, and an assistant's check of the layout (`lint_canvas`) takes far less time on a canvas with many stacks.
 - **Saving slides no longer holds up the app.** Each slide an assistant saved made the canvas look up how you had graded every slide you have, one by one, which took seconds with thousands of them.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
@@ -58,7 +59,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Assistants can save slides straight into a deck.** `save_slides` takes a `deck`, and `save_slide_deck` makes one from slides you have, from a slide on a canvas with everything under it, or from a talk or a PDF, each page a slide.
 - **An update installs by itself on every Mac that has automatic updates on.** Where updates were already set to download in the background, one could wait, ready, for an hour or longer after you had left the Mac.
 - **Less to wait for when the Mac wakes.** Two small pieces of work, for the day's plan and for the bell, no longer add to a pause as you come back to the Mac.
-- **A change on a canvas with thousands of slides no longer holds up the app.** The Mac now gives the canvas only the cards that changed, where it gave it all of them again each time, and an assistant's check of the layout (`lint_canvas`) takes far less time on a canvas with many stacks.
 
 ## 1.7.26 (build 426) — 2026-12-30
 
