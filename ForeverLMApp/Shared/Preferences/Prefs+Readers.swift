@@ -31,7 +31,6 @@ extension Prefs {
         static let meetingTranscriptBesideVideo = AccountKey<Bool>("reader.meetingTranscriptBesideVideo", default: false)
         static let meetingVideoPaneWidthFraction = AccountKey<Double>("reader.meetingVideoPaneWidthFraction", default: 0)
         static let meetingTranscriptHidden = DeviceKey<Bool>("reader.meetingTranscriptHidden", default: false, reason: "view state: whether this Mac's meeting reader hides the transcript")
-        static let youtubeSlidesBesideVideo = DeviceKey<Bool>("reader.youtubeSlidesBesideVideo", default: true, reason: "view state: whether this Mac's video reader shows the talk's slides beside the player")
         /// What the reader folded in each doc (`ArtifactOutlineFolds`): how one
         /// reader left a doc on one screen, keyed by doc id.
         static let outlineFolds = DeviceKey<[String: Any]?>("docs.outlineFolds", coding: .dictionary, reason: "view state of each doc on this Mac, not a setting")
@@ -66,7 +65,6 @@ extension Prefs {
             originalPageColors.erased,
             pageColumnWidth.erased,
             youtubeTranscriptBesideVideo.erased,
-            youtubeSlidesBesideVideo.erased,
             youtubeVideoPaneFraction.erased,
             youtubeVideoPaneWidthFraction.erased,
             meetingVideoPaneFraction.erased,

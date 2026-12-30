@@ -79,8 +79,6 @@ enum SlideFrameExtraction {
         /// carries no usable times.
         var windows: [SlideTimeWindow]
         let localImagePath: String
-        /// The part of the captured frame the stored image is; nil for all of it.
-        var cut: SlideCutout.Quad?
     }
 
     struct AppendResult: Sendable {
@@ -493,8 +491,6 @@ enum SlideFrameExtraction {
     struct StoredFrame: Hashable, Sendable {
         let relativePath: String
         let seconds: Double
-        /// The slide in the frame, where only that is kept.
-        var cut: SlideCutout.Quad?
     }
 
     /// The frames of `slides` this Mac does not hold, with the second each
@@ -510,7 +506,7 @@ enum SlideFrameExtraction {
             guard !relativePath.hasPrefix("/"), !relativePath.contains("://"),
                   StorageService.locateSourceFile(slide.imagePath) == nil,
                   let seconds = capturedSeconds(of: slide) else { return nil }
-            return StoredFrame(relativePath: relativePath, seconds: seconds, cut: slide.cut)
+            return StoredFrame(relativePath: relativePath, seconds: seconds)
         }
     }
 
@@ -529,14 +525,10 @@ enum SlideFrameExtraction {
     }
 
     /// Writes a frame captured again where the stored block says it is.
-    static func storeRestoredFrame(_ image: CGImage, for frame: StoredFrame) throws {
-        let url = URL(fileURLWithPath: StorageService.absoluteSourcePath(frame.relativePath))
+    static func storeRestoredFrame(_ image: CGImage, at relativePath: String) throws {
+        let url = URL(fileURLWithPath: StorageService.absoluteSourcePath(relativePath))
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard let quad = frame.cut, let slide = SlideCutout.cut(image, to: quad) else { return try writeJPEG(image, to: url) }
-        let whole = SlideDeckCutting.wholeFrameURL(for: url)
-        try FileManager.default.createDirectory(at: whole.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try writeJPEG(image, to: whole)
-        try writeJPEG(slide, to: url)
+        try writeJPEG(image, to: url)
     }
 
     /// Decodes the one frame at `seconds`. The tolerance is tight on purpose:
@@ -589,7 +581,7 @@ enum SlideFrameExtraction {
         var currentIndex: Int?
         let lines = content
             .split(separator: "\n", omittingEmptySubsequences: false)
-            .compactMap { rawLine -> String? in
+            .map { rawLine -> String in
                 let line = String(rawLine)
                 if line == slideSectionHeader {
                     inSlideSection = true
@@ -600,8 +592,6 @@ enum SlideFrameExtraction {
                     currentIndex = Int(line.dropFirst("### Slide frame ".count).prefix { $0.isNumber })
                     return line
                 }
-                // How the pictures were cut is for this app only.
-                if line == SlideDeckCutting.marker || line.hasPrefix(SlideDeckCutting.cutPrefix) { return nil }
                 if line.hasPrefix("Representative slide screenshots") {
                     return "Representative slides captured from this video's frames, numbered as show_source_image expects them. Each bracketed range is a stretch of the video during which the slide is on screen."
                 }
@@ -621,28 +611,23 @@ enum SlideFrameExtraction {
         var lines = [slideSectionHeader]
         lines.append("")
         lines.append("Representative slide screenshots extracted from this video's frames. Each bracketed range is a stretch of the video during which the slide is on screen. Image paths are relative to the ForeverLM content root.")
-        if SlideCutout.isAutomatic { lines.append(SlideDeckCutting.marker) }
 
         for frame in frames {
             // Windows are the on-screen truth; the representative capture time stands in
             // only when the sample grid carried no times to derive them from.
-            let windowLabels = frame.windows.map(windowLabel).joined()
+            let windowLabels = frame.windows.map { window -> String in
+                guard let end = window.end else { return " [\(displayTime(window.start))]" }
+                return " [\(displayTime(window.start))–\(displayTime(end))]"
+            }.joined()
             let timestamp = windowLabels.isEmpty
                 ? frame.timeSeconds.map { " [\(displayTime($0))]" } ?? ""
                 : windowLabels
             lines.append("")
             lines.append("### Slide frame \(frame.index)\(timestamp)")
             lines.append("Image: \(frame.localImagePath)")
-            if let cut = frame.cut { lines.append(SlideDeckCutting.line(for: cut)) }
         }
 
         return lines.joined(separator: "\n")
-    }
-
-    /// One stretch on screen, as a slide's heading carries it.
-    static func windowLabel(_ window: SlideTimeWindow) -> String {
-        guard let end = window.end else { return " [\(displayTime(window.start))]" }
-        return " [\(displayTime(window.start))–\(displayTime(end))]"
     }
 
     /// Appends a freshly extracted deck to a video's stored content, or returns the content

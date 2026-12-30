@@ -105,8 +105,6 @@ extension MCPToolRegistry {
                         "page": ["type": "integer", "minimum": 1, "description": "PDF sources only: show this one-based page."] as [String: Any],
                         "slide": ["type": "integer", "minimum": 1, "description": "Video and recording sources only: show this slide, by the number an earlier listing gave it."] as [String: Any],
                         "at": ["type": "string", "description": "Video and recording sources only: capture and show the frame on screen at this time — seconds (265) or a clock reading (4:25, 1:02:03). Any moment works, not only captured slides: use it for a diagram being drawn, an animation, or a time the transcript names."] as [String: Any],
-                        "sheet": ["type": "integer", "minimum": 1, "description": "Video and recording sources only: 20 slides in one picture, each with its number; 1 for the first sheet."] as [String: Any],
-                        "whole": ["type": "boolean", "description": "With sheet or slide: the frames as the camera took them, before the slide was cut out, with those left out of the deck."],
                         "crop": [
                             "type": "object",
                             "description": "Zoom in on one PDF page, slide or frame. Coordinates are fractions from the top left of the full page, slide or frame before any automatic crop. For a PDF, also pass page.",

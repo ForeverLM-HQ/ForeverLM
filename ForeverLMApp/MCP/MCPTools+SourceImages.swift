@@ -350,14 +350,6 @@ extension MCPDataStore {
                 }
                 return await showVideoMoment(article: article, seconds: seconds, crop: crop)
             }
-            let whole = arguments["whole"] as? Bool ?? false
-            if arguments["sheet"] != nil || whole {
-                do {
-                    return try await showSlideFrames(article: article, sheet: try Self.intArgument(arguments, "sheet"), slide: slide, whole: whole)
-                } catch {
-                    return .failure(error.localizedDescription)
-                }
-            }
             return showVideoSlides(article: article, query: query, slide: slide, crop: crop)
         }
         if arguments["at"] != nil {
@@ -467,42 +459,6 @@ extension MCPDataStore {
             images: [MCPToolImage(data: rendered.data, mimeType: rendered.mediaType)],
             isError: false
         )
-    }
-
-    /// Many frames at once, or one as the camera took it: what someone needs to look at to
-    /// cut the slides out by eye (`extract_video_slides` with `cuts`).
-    private func showSlideFrames(article: StudioArticle, sheet: Int?, slide: Int?, whole: Bool) async throws -> MediaToolResult {
-        guard let content = await notebookFileStorage.loadSourceContent(article.id), SlideFrameExtraction.containsSlideSection(content) else {
-            return .failure("'\(article.title)' has no slides captured.")
-        }
-        let parsed = YouTubeSlideContentParser.parse(content)
-        // Whole frames are for judging, so the ones left out are among them.
-        let frames = whole ? parsed.slides : parsed.displaySlides
-        if whole, sheet == nil {
-            guard let frame = frames.first(where: { $0.index == slide }),
-                  let picture = SlideDeckCutting.picture(at: frame.imagePath, whole: true), let data = SlideDeckCutting.jpeg(picture) else {
-                return .failure("whole needs sheet, or slide with a number a sheet shows whose picture is on this Mac.")
-            }
-            let cut = frame.cut.map { ", " + SlideDeckCutting.line(for: $0) } ?? ""
-            return MediaToolResult(
-                text: "The whole frame of slide \(frame.index), \(picture.width) × \(picture.height)\(cut).",
-                images: [MCPToolImage(data: data, mimeType: "image/jpeg")], isError: false
-            )
-        }
-        let size = SlideDeckCutting.framesPerSheet, sheets = (frames.count + size - 1) / size, number = sheet ?? 1
-        guard (1...max(1, sheets)).contains(number) else { return .failure("There are \(sheets) sheet(s).") }
-        let shown = Array(frames.dropFirst((number - 1) * size).prefix(size))
-        let cells = shown.map { (number: $0.index, path: $0.imagePath) }
-        guard let data = await Task.detached(priority: .userInitiated, operation: { SlideDeckCutting.sheet(of: cells, whole: whole) }).value else {
-            return .failure("The sheet could not be drawn.")
-        }
-        let missing = shown.filter { StorageService.locateSourceFile($0.imagePath) == nil }.map { "\($0.index)" }
-        let left = shown.filter(\.isNonSlide).map { "\($0.index)" }
-        var text = "Sheet \(number) of \(sheets) of \"\(article.title)\": \(whole ? "whole frames" : "slides") \(shown.map { "\($0.index)" }.joined(separator: ", ")), \(frames.count) in all."
-        if !left.isEmpty { text += " Left out of the deck now: \(left.joined(separator: ", "))." }
-        if !missing.isEmpty { text += " Pictures not on this Mac: \(missing.joined(separator: ", "))." }
-        text += content.contains(SlideDeckCutting.marker) ? " This deck was cut before." : " This deck was not cut yet."
-        return MediaToolResult(text: text, images: [MCPToolImage(data: data, mimeType: "image/jpeg")], isError: false)
     }
 
     private func showVideoSlides(article: StudioArticle, query: String?, slide: Int?, crop: PaperFigureRect?) -> MediaToolResult {

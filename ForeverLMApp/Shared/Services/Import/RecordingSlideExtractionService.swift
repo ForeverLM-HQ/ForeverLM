@@ -106,7 +106,7 @@ actor RecordingSlideExtractionService {
         var written = 0
         for frame in frames {
             guard let image = captured[SlideFrameExtraction.frameTimeKey(frame.seconds)] else { continue }
-            try SlideFrameExtraction.storeRestoredFrame(image, for: frame)
+            try SlideFrameExtraction.storeRestoredFrame(image, at: frame.relativePath)
             written += 1
         }
         logger.info("Restored \(written) of \(frames.count) missing slide frame(s) from \(mediaURL.lastPathComponent)")
@@ -216,11 +216,7 @@ actor RecordingSlideExtractionService {
         }
         let label = videoTitle ?? mediaURL.lastPathComponent
         logger.info("Extracted \(frames.count) slide(s) from \(scans.count) sample(s) at \(interval, format: .fixed(precision: 1))s for \(label); repeated frames collapsed: \(repeatCount), full-resolution captures missed: \(missedCaptures)")
-        // The slides themselves, without the windows and faces around them. A recording
-        // that shows none gives its frames as they are: it was asked for by hand.
-        let taken = frames
-        let slides = SlideCutout.isAutomatic ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: taken) }.value : taken
-        return slides.isEmpty ? taken : slides
+        return frames
     }
 
     // MARK: - Scan grid

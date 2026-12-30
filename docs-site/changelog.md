@@ -6,8 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A talk's slides can be cut out of the picture.** Where a talk was filmed in a room or beside a webcam, an assistant can look at its frames, cut the slide out and square it up, so the deck looks like the speaker's own, and leave out moments that show only people. The whole pictures are kept, so a cut can be corrected or taken back.
-- **A talk's slides stand beside the playing video.** Click one to go to that moment; the one on screen is outlined. **⋯ › Video › Hide Slides Beside Video** puts them away.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
 - **On the iPhone, voice finishes its sentences.** On the phone's own speaker or in the car, the microphone took ForeverLM's own voice for yours and cut it off. It now waits while a reply plays, and **Interrupt** stops the reply when you want to talk. With headphones you still just talk over it. The voice screen shows a still symbol in place of the moving logo, and voice no longer asks you to open a canvas so it can look at it.
@@ -52,12 +50,14 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 ## 1.7.30 (build 430) — 2026-12-30
 
 **Highlights:**
+- **A slide you click in a deck shows at once.**
 - **The app keeps going while slides are saved, and uses less memory.**
 - **Scrolling through Slides no longer holds up the app.**
 - **A slide on a canvas no longer stays only a title because its page was slow to load.**
 - **A canvas has a picture in your Space.**
 - **A canvas can hold far more than 5,000 cards and still sync.**
 
+- **A slide you click in a deck shows at once.** The large slide in the middle waited until its own page was drawn. Its picture now stands there right away, and the live page takes its place when it is ready. The slides next to it are made ready ahead of time, and a new deck of pictures or PDF pages appears sooner.
 - **The app keeps going while slides are saved, and uses less memory.** Every slide saved had an open canvas read the whole library again, several times at once and partly on the thread that draws the app, so it could stop for seconds. A canvas now reads the library once at a time and in the background, and a slide's page is opened again only when it changed. **Undo** keeps only what each edit changed, where it kept the whole canvas twice for every edit.
 - **A slide on a canvas no longer stays only a title because its page was slow to load.** While the Mac was busy, a slide whose page took too long was passed over until the next start, and a page that never finished loading could hold up all the pictures after it. Such a page now gives up its place after 20 seconds and is tried again.
 - **A canvas has a picture in your Space.** In the grid, a canvas showed only an orange symbol. It now shows its first slide, or its first four where it has several side by side, with a slide's cover when it has one. A canvas of ideas and sources shows a small drawing of how its cards lie.

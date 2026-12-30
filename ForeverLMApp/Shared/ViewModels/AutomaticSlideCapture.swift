@@ -29,14 +29,6 @@ final class AutomaticSlideCapture {
     /// and the earliest time to do so again.
     @ObservationIgnored var isSweeping = false
     @ObservationIgnored var nextSweep = Date.distantPast
-    /// Whether the decks taken before slides were cut out are being gone through
-    /// (`StudioViewModel.cutOutSlidesOfStoredTalks()`), the decks being cut now, and
-    /// those that could not be this launch.
-    @ObservationIgnored var isCuttingStoredTalks = false
-    @ObservationIgnored var cutting: Set<String> = []
-    @ObservationIgnored var uncut: Set<String> = []
-    /// Tells what the slide is in each frame. A test puts its own here.
-    @ObservationIgnored var judge = SlideDeckCutting.judge
     /// Between two videos of the library, so YouTube is asked at an easy pace.
     @ObservationIgnored var pause: Duration = .seconds(15)
     /// Before asking again whether it may go on.

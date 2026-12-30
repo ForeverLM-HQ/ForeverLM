@@ -188,8 +188,6 @@ struct YouTubeVideoReaderView: View {
     /// much of the pane as the player. The key is versioned because the old
     /// one holds the opt-in era's `false` for anyone who ever hit the toggle.
     @WindowStorage(Prefs.Readers.youtubeTranscriptBesideVideo) private var videoBesideTranscript
-    /// The talk's slides in a column beside the player, to move through it by.
-    @WindowStorage(Prefs.Readers.youtubeSlidesBesideVideo) private var slidesBesideVideo
     /// Persisted video-column width as a fraction of the reader pane; 0 means auto.
     @WindowStorage(Prefs.Readers.youtubeVideoPaneWidthFraction) private var storedVideoWidthFraction
     /// Live width while the side-by-side divider is being dragged; nil when idle.
@@ -292,11 +290,6 @@ struct YouTubeVideoReaderView: View {
                 && URL(string: article.url) != nil
             // Video fills the pane whenever nothing sits beside or below it.
             let videoFillsPane = isTheaterMode || transcriptHidden
-            let showsSlideRail = slidesBesideVideo && !isTheaterMode && VideoSlideRail.fits(
-                slideCount: currentParse?.slides.displaySlides.count ?? 0,
-                paneWidth: sideBySide ? videoWidth(in: geo.size) : geo.size.width,
-                minVideo: Self.minVideoPaneWidth
-            )
             let layout = sideBySide
                 ? AnyLayout(HStackLayout(spacing: 0))
                 : AnyLayout(VStackLayout(spacing: 0))
@@ -305,60 +298,45 @@ struct YouTubeVideoReaderView: View {
                 // YouTube's iframe embed is blocked often enough that we go straight
                 // to the source URL and bridge playback time from the watch page.
                 if let watchURL = URL(string: article.url) {
-                    // Always in the row, so the slides coming in beside it never
-                    // rebuild the web view.
-                    HStack(spacing: 0) {
-                        YouTubeWatchPageView(
-                            watchURL: watchURL,
-                            currentTime: $playbackTime,
-                            duration: $videoDuration,
-                            currentURL: $currentWatchPageURL,
-                            seekRequest: transcriptSeekRequest,
-                            returnToSourceRequest: returnToSourceRequest,
-                            isPaused: $isPlayerPaused,
-                            pauseRequest: pauseRequest,
-                            initialResumeSeconds: storedWatchProgress?.resumeSeconds,
-                            zoomScale: zoomScale,
-                            isSavedVideo: { vm.librarySourceID(forURL: $0.absoluteString) != nil }
-                        )
-                            // The web view draws no background of its own and the page
-                            // paints black; black behind it means the band is a video
-                            // stage from the first frame, not app panel waiting for
-                            // the page to commit. Kept out of the safe area on
-                            // purpose: docked in a window the reader toolbar hangs in
-                            // the titlebar band above this player, and a background
-                            // that extends into that band (the default) paints over
-                            // it — the Reader's back, title, overflow and close were
-                            // all gone above a video, leaving a solid black strip.
-                            .background(Color.black, ignoresSafeAreaEdges: [])
-                            .overlay(alignment: .topTrailing) {
-                                // The way back from Hide Transcript (⋯ › Video), on
-                                // the video itself, where a hidden transcript leaves
-                                // nothing else to press.
-                                if transcriptHidden {
-                                    showTranscriptButton
-                                }
+                    YouTubeWatchPageView(
+                        watchURL: watchURL,
+                        currentTime: $playbackTime,
+                        duration: $videoDuration,
+                        currentURL: $currentWatchPageURL,
+                        seekRequest: transcriptSeekRequest,
+                        returnToSourceRequest: returnToSourceRequest,
+                        isPaused: $isPlayerPaused,
+                        pauseRequest: pauseRequest,
+                        initialResumeSeconds: storedWatchProgress?.resumeSeconds,
+                        zoomScale: zoomScale,
+                        isSavedVideo: { vm.librarySourceID(forURL: $0.absoluteString) != nil }
+                    )
+                        .frame(width: sideBySide ? videoWidth(in: geo.size) : nil)
+                        .frame(height: sideBySide || videoFillsPane ? nil : videoHeight(in: geo.size))
+                        .frame(maxHeight: sideBySide || videoFillsPane ? .infinity : nil)
+                        // The web view draws no background of its own and the page
+                        // paints black; black behind it means the band is a video
+                        // stage from the first frame, not app panel waiting for
+                        // the page to commit. Kept out of the safe area on
+                        // purpose: docked in a window the reader toolbar hangs in
+                        // the titlebar band above this player, and a background
+                        // that extends into that band (the default) paints over
+                        // it — the Reader's back, title, overflow and close were
+                        // all gone above a video, leaving a solid black strip.
+                        .background(Color.black, ignoresSafeAreaEdges: [])
+                        .overlay(alignment: .topTrailing) {
+                            // The way back from Hide Transcript (⋯ › Video), on
+                            // the video itself, where a hidden transcript leaves
+                            // nothing else to press.
+                            if transcriptHidden {
+                                showTranscriptButton
                             }
-                            .overlay(alignment: .bottom) {
-                                if let lock = courseLockNotice {
-                                    courseLockCard(lock)
-                                }
-                            }
-                        if showsSlideRail, let slides = currentParse?.slides.displaySlides {
-                            VideoSlideRail(
-                                slides: slides,
-                                playhead: playhead,
-                                playFrom: { seconds in
-                                    transcriptSeekRequest = YouTubeSeekRequest(seconds: seconds)
-                                    playbackTime = seconds
-                                },
-                                browse: { browseSlides(at: $0.timeSeconds) }
-                            )
                         }
-                    }
-                    .frame(width: sideBySide ? videoWidth(in: geo.size) : nil)
-                    .frame(height: sideBySide || videoFillsPane ? nil : videoHeight(in: geo.size))
-                    .frame(maxHeight: sideBySide || videoFillsPane ? .infinity : nil)
+                        .overlay(alignment: .bottom) {
+                            if let lock = courseLockNotice {
+                                courseLockCard(lock)
+                            }
+                        }
 
                     if isTheaterMode {
                         TheaterBar(
@@ -996,7 +974,6 @@ struct YouTubeVideoReaderView: View {
         let slideExtractionAttempted: Bool
         let isCapturingSlides: Bool
         let isExtractingPapers: Bool
-        let slidesBesideVideo: Bool
         let transcriptBesideVideo: Bool
         let isTranscriptHidden: Bool
         let isTheaterMode: Bool
@@ -1018,7 +995,6 @@ struct YouTubeVideoReaderView: View {
             slideExtractionAttempted: slideExtractionAttempted,
             isCapturingSlides: isCapturingSlides,
             isExtractingPapers: isExtractingCitedPapers,
-            slidesBesideVideo: slidesBesideVideo,
             transcriptBesideVideo: videoBesideTranscript,
             isTranscriptHidden: isTranscriptHidden,
             isTheaterMode: isTheaterMode
@@ -1051,8 +1027,6 @@ struct YouTubeVideoReaderView: View {
             hasSlides: hasExtractedSlides,
             isCapturingSlides: isCapturingSlides,
             isExtractingPapers: isExtractingCitedPapers,
-            slidesBesideVideo: slidesBesideVideo,
-            toggleSlidesBesideVideo: { slidesBesideVideo.toggle() },
             transcriptBesideVideo: videoBesideTranscript,
             toggleTranscriptPlacement: { toggleTranscriptPlacement() },
             isTranscriptHidden: isTranscriptHidden,
