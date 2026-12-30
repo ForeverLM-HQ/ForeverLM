@@ -734,21 +734,28 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
 
     /// The same, for a caller that asks about many regions.
     func nestedRegionIDs(in id: String, _ standing: KnowledgeMapMembership) -> [String] {
-        regions.keys
-            .filter { standing.parent(of: $0) == id }
-            .sorted { a, b in
-                let ra = regions[a]!, rb = regions[b]!
-                return abs(ra.y - rb.y) < KnowledgeMap.cardHeight ? ra.x < rb.x : ra.y < rb.y
-            }
+        inReadingOrder(regions.keys.filter { standing.parent(of: $0) == id })
+    }
+
+    private func inReadingOrder(_ ids: [String]) -> [String] {
+        ids.sorted { a, b in
+            let ra = regions[a]!, rb = regions[b]!
+            return abs(ra.y - rb.y) < KnowledgeMap.cardHeight ? ra.x < rb.x : ra.y < rb.y
+        }
     }
 
     /// Every region drawn inside `id`, at any depth, each before the regions
     /// inside it.
     func regionIDsInside(_ id: String) -> [String] {
+        // Each region is read once: a stack of slides can hold hundreds.
         let standing = KnowledgeMapMembership(self)
-        var out: [String] = []
+        var nested: [String: [String]] = [:]
+        for inner in regions.keys {
+            if let around = standing.parent(of: inner) { nested[around, default: []].append(inner) }
+        }
+        var out: [String] = [], seen: Set<String> = [id]
         func visit(_ id: String) {
-            for inner in nestedRegionIDs(in: id, standing) where !out.contains(inner) && inner != id {
+            for inner in inReadingOrder(nested[id] ?? []) where seen.insert(inner).inserted {
                 out.append(inner)
                 visit(inner)
             }
@@ -758,8 +765,10 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
     }
 
     /// The regions around `id`, outermost first.
-    func regionPath(of id: String) -> [String] {
-        let standing = KnowledgeMapMembership(self)
+    func regionPath(of id: String) -> [String] { regionPath(of: id, KnowledgeMapMembership(self)) }
+
+    /// The same, for a caller that asks about many regions.
+    func regionPath(of id: String, _ standing: KnowledgeMapMembership) -> [String] {
         var out: [String] = []
         var current = standing.parent(of: id)
         while let next = current, !out.contains(next) {

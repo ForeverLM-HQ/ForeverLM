@@ -356,10 +356,11 @@ extension StudioViewModel {
             map.placeBlock(fresh, near: point ?? map.arrivalCenter(), style: KnowledgeMapCardStyle(w: KnowledgeMap.cardWidthRange.upperBound))
         }
         if deeper {
-            for step in ConceptStorySlide.steps(under: tops, of: slides) {
-                let below = step.below.filter { map.nodesByRef[$0] != nil && map.layout.placements[$0] == nil }
-                if !below.isEmpty { _ = map.putSlides(below, under: step.slide) }
-            }
+            var placed = Set(map.layout.placements.keys)
+            _ = map.putSlides(ConceptStorySlide.steps(under: tops, of: slides).compactMap { step in
+                let below = step.below.filter { map.nodesByRef[$0] != nil && placed.insert($0).inserted }
+                return below.isEmpty ? nil : (slide: step.slide, refs: below)
+            })
         }
         map.send(.focus(refs: refs, regionID: nil))
     }

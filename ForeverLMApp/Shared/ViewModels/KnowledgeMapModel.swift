@@ -645,14 +645,34 @@ final class KnowledgeMapModel {
     /// does; the slides under it already stay. Returns the region that holds
     /// them.
     func putSlides(_ refs: [String], under slide: String) -> String? {
-        var id: String?
+        putSlides([(slide: slide, refs: refs)]).first ?? nil
+    }
+
+    /// The same for many slides, each with those under it, as one write: a
+    /// slide may stand under one set down earlier in the list. A write reads
+    /// and stores the whole canvas, and each other window on it reads it again,
+    /// so one for each slide held up the app for over a second on a canvas of
+    /// 3,000 cards (2026-12-29). Returns each slide's region; nil for a slide
+    /// that is not on the canvas.
+    func putSlides(_ steps: [(slide: String, refs: [String])]) -> [String?] {
+        guard !steps.isEmpty else { return [] }
+        var ids: [String?] = []
         updateLayout { row, at in
-            let placements = row.placements
-            id = row.putSlides(
-                refs, under: slide, cardSize: { self.cardSize(of: $0, in: placements) }, newID: Self.newRegionID, at: at
-            )
+            // Only the slides a step puts down change their size.
+            var sizes: [String: (w: Double, h: Double)] = [:]
+            for step in steps {
+                let placements = row.placements
+                let size = { (ref: String) -> (w: Double, h: Double) in
+                    if let known = sizes[ref] { return known }
+                    let read = self.cardSize(of: ref, in: placements)
+                    sizes[ref] = read
+                    return read
+                }
+                ids.append(row.putSlides(step.refs, under: step.slide, cardSize: size, newID: Self.newRegionID, at: at))
+                for ref in step.refs { sizes[ref] = nil }
+            }
         }
-        return id
+        return ids
     }
 
     /// Lays out the slides in a box under a slide afresh, with the slides under
