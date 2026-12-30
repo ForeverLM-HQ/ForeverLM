@@ -390,6 +390,45 @@ struct SlideReviewTests {
         #expect(SlideQuiz.message(material).contains("(source_id talk) could not be matched"))
     }
 
+    @Test("A deck or talk in the daily review asks what came back, the key slides left, and the story once half of them is explained")
+    func slideSet() {
+        let day: (Double) -> Date = { Date(timeIntervalSince1970: 1_700_000_000 + $0 * 86_400) }
+        let map = SlideReviewDeck.map(title: "Talk", slides: (1...4).map { .init(id: "s\($0)", level: 0, title: "", words: "") })
+        func waiting(_ explained: [Int: Date], told: SiteRecallState = SiteRecallState()) -> [String] {
+            let depths: [SlideReview.Stay.Depth] = [.key, .passing, .usual, .key]
+            let slides = depths.enumerated().map { index, depth in
+                SlideSet.Slide(card: "s\(index + 1)", token: "t\(index)", depth: depth, isExplained: explained[index] != nil, due: explained[index])
+            }
+            return SlideSet.waiting(id: "talk", title: "Talk", map: map, slides: slides, state: told, sourceID: "talk", at: day(0))?.figureIDs ?? []
+        }
+        #expect(waiting([2: day(9)]) == ["t0", "t3"])
+        #expect(waiting([0: day(-1), 2: day(9)]) == ["t0", "t3", "line_"])
+        let told = SiteRecallState().graded(SiteRecallFigure(page: "index.html", id: "line_", question: ""), .got, at: day(-1))
+        #expect(waiting([0: day(9), 3: day(9)], told: told).isEmpty)
+        #expect(SlideSet.items(["t3", "gone", "line_"], cards: ["t3": "s4"], in: map) == [.init(card: "s4"), .init(card: "", isLine: true)])
+
+        // What the learner is going through takes every other place among the new ones.
+        func story(_ id: String, isBegun: Bool) -> SiteRecallDue {
+            var due = SiteRecallDue(artifactID: id, title: id, page: "index.html", figureIDs: ["a", "b", "c"], figureCount: 3, kind: isBegun ? .set : .story)
+            due.waiting = due.figureIDs.map { SlideReview.Waiting(scheduleID: $0, due: nil, sourceIDs: [], isBegun: isBegun) }
+            return due
+        }
+        let today = SlideReview.today([story("new", isBegun: false), story("begun", isBegun: true)], minutes: 9, added: [:])
+        #expect(today.dealt.map(\.artifactID) == ["begun", "new"] && today.dealt[0].figureIDs == ["a", "b"])
+    }
+
+    @Test("A graded slide rests for a year unless the talk rests on it, its point was missed, or it was due anyway")
+    func slideRests() {
+        #expect(SlideQuiz.rests(nil, depth: .passing, grade: .missed) && !SlideQuiz.rests(nil, depth: .key, grade: .got))
+        #expect(SlideQuiz.rests(nil, depth: .usual, grade: .got) && !SlideQuiz.rests(nil, depth: nil, grade: .partly))
+        #expect(!SlideQuiz.rests(true, depth: .passing, grade: .got) && SlideQuiz.rests(false, depth: .key, grade: .got))
+        let now = Date(timeIntervalSince1970: 1_700_000_000), figure = SiteRecallFigure(page: "index.html", id: "t1", question: "")
+        let rested = SiteRecallState().graded(figure, .got, at: now, rests: true)
+        #expect(rested.entries[figure.key]?.intervalDays == 365)
+        #expect(rested.graded(figure, .missed, at: now).entries[figure.key]?.intervalDays == 1)
+        #expect(SiteRecallState().graded(figure, .got, at: now).graded(figure, .got, at: now, rests: true).entries[figure.key]?.intervalDays == 8)
+    }
+
     @Test("Every chat a pane shows can quiz on slides, and the button sends its request at once")
     func quizIsOffered() {
         func offered(_ opens: Bool) -> Bool {

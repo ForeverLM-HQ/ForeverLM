@@ -199,6 +199,7 @@ struct ProfMorningPane: View {
 
     private func explainTile(_ figure: String, of due: SiteRecallDue) -> ProfMorningContent.Tile {
         let id = due.artifactID + "#" + figure
+        if due.kind == .set { return .init(id: id, title: nil) { [vm] in await vm.slideSetPicture(figure, of: due) } }
         guard let site = read.dueStories[due.artifactID] else { return ownTile(due.artifactID, id: id, title: nil) }
         // A line of argument is shown by the slide it is under, or by the story's first.
         let item = SlideReview.Item(scheduleID: figure, in: site.map)
