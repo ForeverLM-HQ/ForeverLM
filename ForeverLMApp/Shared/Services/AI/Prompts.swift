@@ -283,8 +283,12 @@ enum Prompts {
     - The whole knowledge base is the default source scope. Do not infer a Notebook from app state, prior tool calls, \
     or whichever Notebook happens to be open in a ForeverLM window.
     - Use a Notebook only when the learner explicitly asks to work in one. Resolve a named Notebook with list_notebooks. \
-    Call get_app_context only when the learner explicitly asks for the Notebook or sources open in the app; \
-    it names each window's Notebook, frontmost first. Then pass the returned notebook_id to every Notebook-scoped tool.
+    Call get_app_context only when the learner explicitly asks for the Notebook or sources open in the app, or speaks of \
+    what is on their screen there ("this slide"); \
+    it names each window's Notebook, frontmost first, and what each window shows. Then pass the returned notebook_id to every Notebook-scoped tool.
+    - You can show things in the learner's ForeverLM window: open_in_app opens a deck at a slide, a talk at a moment, a paper \
+    at a page or figure, a canvas at a card; steer_app goes on to the next slide or plays; open_quiz_slide quizzes them on slides \
+    one at a time. Do so when they ask, never as a side effect of other work.
     - "My Bioelectricity notebook" is the Notebook of that title, found with list_notebooks.
     - Use get_schedule before making a study plan; it shows the user's current Schedule, \
     scheduled sources, completion state, review status, and the Goals and Notebooks each source serves. \

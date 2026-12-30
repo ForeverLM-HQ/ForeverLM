@@ -1308,97 +1308,6 @@ extension MCPDataStore {
         if case .plugins = match { payload["in"] = "plugins" }
         return try jsonString(payload)
     }
-
-    static let openInAppKinds = ["notebook", "doc", "chat", "source", "quiz", "idea", "space", "plugins"]
-
-    /// What a click on the thing does, so a chat can drive the window: the
-    /// notebook, doc, chat, quiz and idea go through `StudioViewModel.open`
-    /// (the link every `foreverlm://` address takes), a source through the
-    /// Reader's link path, and the Space's All list through the View menu's
-    /// own entry. The Space lists every notebook.
-    func openInApp(kind rawKind: String?, id rawID: String?, sideBySide: Bool = false) async throws -> String {
-        let kind = rawKind?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-        guard Self.openInAppKinds.contains(kind) else {
-            throw MCPError.invalidInput("kind takes one of: \(Self.openInAppKinds.joined(separator: ", ")).")
-        }
-        let id = rawID?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        if kind != "space", kind != "plugins", id.isEmpty {
-            throw MCPError.invalidInput("Pass id: the \(kind)'s id from its list tool.")
-        }
-        let pluginPage: PluginPage?
-        if kind == "plugins", !id.isEmpty {
-            guard let page = PluginPage(rawValue: id.lowercased()) else {
-                throw MCPError.invalidInput("For plugins, id is omitted for the list or one of: \(PluginPage.allCases.map(\.rawValue).joined(separator: ", ")).")
-            }
-            pluginPage = page
-        } else {
-            pluginPage = nil
-        }
-        let studio = try await MainActor.run { try AppModelBridge.requireStudio() }
-        let title: String? = try await MainActor.run {
-            switch kind {
-            case "notebook":
-                guard let notebook = studio.notebook(id: id) else {
-                    throw MCPError.invalidInput("No notebook \(id) in the open library. list_notebooks has the ids.")
-                }
-                return notebook.title
-            case "doc":
-                return studio.artifacts.first { $0.id == id }?.title
-            case "plugins":
-                return pluginPage?.title
-            default:
-                return nil
-            }
-        }
-        // A source already drawn in a Reader, in any window, is not opened a
-        // second time: the window that shows it comes forward and the answer
-        // says so, so the chat does not go on to open it again (product owner,
-        // 2026-10-16: the chat opened a paper another window already had open).
-        if kind == "source" {
-            let shown: (id: String, title: String, here: Bool)? = await MainActor.run {
-                guard let article = studio.loadedArticle(forLinkToken: id) else { return nil }
-                let windows = ChatOpenPanes.windows(showing: article.id, vm: studio)
-                guard let first = windows.first else { return nil }
-                NSApp.activate(ignoringOtherApps: true)
-                StudioWorkspaceWindowCoordinator.shared.window(for: first)?.makeKeyAndOrderFront(nil)
-                return (article.id, studio.displayTitle(for: article), first === StudioWindowRegistry.shared.activeState)
-            }
-            if let shown {
-                return try jsonString([
-                    "opened": "source",
-                    "id": shown.id,
-                    "title": shown.title,
-                    "already_open": true,
-                    "note": shown.here
-                        ? "This source is already open in the Reader of the window the learner is using. Nothing was opened again."
-                        : "This source is already open in the Reader of another ForeverLM window, which now comes forward. Nothing was opened again.",
-                ])
-            }
-        }
-        await MainActor.run { StudioWorkspaceWindowCoordinator.shared.bringActiveWindowForward() }
-        switch kind {
-        case "space":
-            await MainActor.run { studio.showSpaceAll() }
-        case "plugins":
-            await MainActor.run { studio.openPluginsPlace(pluginPage) }
-        case "source":
-            await studio.openLinkedSourceInReader(id)
-        case "notebook": await studio.open(.notebook(id))
-        case "doc":
-            if sideBySide {
-                await studio.openDocSideBySide(id)
-            } else {
-                await studio.open(.doc(id))
-            }
-        case "chat": await studio.open(.chat(id))
-        case "quiz": await studio.open(.quiz(id))
-        default: await studio.open(.idea(id))
-        }
-        var payload: [String: Any] = ["opened": kind]
-        if kind != "space", !id.isEmpty { payload["id"] = kind == "plugins" ? id.lowercased() : id }
-        if let title { payload["title"] = title }
-        return try jsonString(payload)
-    }
 }
 
 extension MCPToolRegistry {
@@ -1408,6 +1317,7 @@ extension MCPToolRegistry {
     /// before its own switch.
     static var settingsParityToolDefs: [MCPToolDef] {
         appSettingsToolDefs
+            + appViewToolDefs
             + pluginSettingsToolDefs
             + accountSettingsToolDefs
             + backgroundAISpendToolDefs
@@ -1473,19 +1383,6 @@ extension MCPToolRegistry {
                     "required": [] as [String],
                 ]
             ),
-            MCPToolDef(
-                name: "open_in_app",
-                description: "Show one of the learner's things in the ForeverLM window on this Mac, as a click on it would: a notebook opens in its workspace, a doc comes forward in Docs, a chat resumes in the chat panel, a source opens in the Reader (one already open in any window is brought forward, not opened again), a course quiz is taken, an idea opens, space shows the Space's All list, where every notebook and course is listed, and plugins shows the Plugins place, at one plugin's page when id names it (x, youtube, google_drive, apple_calendar, slack, github, notion, build_your_own_plugin). Use it whenever the learner asks to open, show, go to or switch to something (\"open this notebook\") — listing or loading it for yourself (list_notebooks, get_notebook) changes nothing on screen. id is the thing's own id from the list tools or the call that created it; space takes none, and plugins none for every plugin. Opens in the window the learner last used and brings ForeverLM to the front. Writes nothing synced. Needs a Studio window open.",
-                inputSchema: [
-                    "type": "object",
-                    "properties": [
-                        "kind": ["type": "string", "enum": MCPDataStore.openInAppKinds, "description": "What to open."],
-                        "id": ["type": "string", "description": "The notebook, doc, chat (review session), source, quiz or idea id, or a plugin's id for plugins. Omit for space, and for plugins to show every plugin."],
-                        "side_by_side": ["type": "boolean", "description": "Only with kind doc: true opens the Page beside what the learner is reading or watching, so the video or paper stays on screen on the left and the Page is on the right. Use it when they ask for notes next to the source they have open."],
-                    ],
-                    "required": ["kind"],
-                ]
-            ),
         ]
     }
 }
@@ -1503,11 +1400,9 @@ extension MCPDataStore {
         case "open_settings":
             return try await openSettings(pane: arguments["pane"] as? String)
         case "open_in_app":
-            return try await openInApp(
-                kind: arguments["kind"] as? String,
-                id: arguments["id"] as? String,
-                sideBySide: arguments["side_by_side"] as? Bool ?? false
-            )
+            return try await openInApp(arguments: arguments)
+        case "steer_app":
+            return try await steerApp(arguments: arguments)
         default:
             if let result = try await executeBackgroundAISpendTool(name: name, arguments: arguments) { return result }
             if let result = try await executePluginSettingsTool(name: name, arguments: arguments) { return result }

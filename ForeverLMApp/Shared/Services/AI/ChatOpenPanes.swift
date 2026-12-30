@@ -32,6 +32,17 @@ struct ChatOpenPanes: Equatable {
         case course(id: String, title: String)
         /// The flashcard the Memory pane has in front of the learner.
         case card(ChatContextAdditions.CardOnScreen)
+        /// The deck of slides the Space shows, and the slide it stands at.
+        case deck(id: String, title: String, count: Int, slide: DeckSlide?)
+        /// The canvas a Canvas pane draws.
+        case canvas(id: String, title: String)
+    }
+
+    /// A slide of a deck, by its number from 1.
+    struct DeckSlide: Equatable {
+        var id: String
+        var number: Int
+        var title: String
     }
 
     struct Tab: Equatable {
@@ -68,6 +79,8 @@ struct ChatOpenPanes: Equatable {
         var videoPlayheads: [String: VideoPlayhead] = [:]
         /// The notebook the window holds; nil for the library workspace.
         var notebook: Notebook? = nil
+        /// What an assistant outside ForeverLM is told of the window, its id first (`outsideText`).
+        var label: String? = nil
     }
 
     /// A video Reader's playhead as the window holds it
@@ -177,7 +190,7 @@ struct ChatOpenPanes: Equatable {
                     item = .init(kind: "web page", title: title, url: url)
                 case let .course(id, title):
                     item = .init(kind: "course", title: title, id: id)
-                case .source, .chat, .day, .card:
+                case .source, .chat, .day, .card, .deck, .canvas:
                     continue
                 }
                 if seen.insert(item.key).inserted { shown.append(item) }
@@ -284,21 +297,7 @@ struct ChatOpenPanes: Equatable {
             lines.append(window.isChatsWindow
                 ? "The window this chat is in:"
                 : "Another ForeverLM window:")
-            if let notebook = window.notebook {
-                lines.append("- Notebook open in this window: \u{201C}\(notebook.title)\u{201D} (notebook_id: \(notebook.id)); the window shows its sources beside the panes below.")
-            }
-            for (index, pane) in window.panes.enumerated() {
-                let position = Self.positionName(index: index, count: window.panes.count)
-                let label = position.map { "\($0) pane" } ?? "The only pane"
-                lines.append("- \(label), on screen: \(Self.describe(pane.onScreen))")
-                for tab in pane.behind {
-                    lines.append("  - Behind it: \(Self.describe(tab))")
-                }
-            }
-            if !window.alsoOnScreen.isEmpty {
-                let shown = window.alsoOnScreen.map(Self.describe).joined(separator: "; ")
-                lines.append("- Also on screen in this window: \(shown).")
-            }
+            lines += Self.lines(of: window)
         }
         if let pinnedCard, cardOnScreen?.id == pinnedCard.id, !showsCard(pinnedCard.id) {
             lines.append("")
@@ -314,6 +313,35 @@ struct ChatOpenPanes: Equatable {
             )
         }
         return lines.joined(separator: "\n")
+    }
+
+    /// The same for an assistant outside ForeverLM (`get_app_context`), which has no window of its
+    /// own here: each window by its label, in the order given.
+    var outsideText: String {
+        windows.map { window in
+            let panes = window.panes.isEmpty ? ["- Nothing the learner opened."] : Self.lines(of: window)
+            return (["\(window.label ?? "ForeverLM window"):"] + panes).joined(separator: "\n")
+        }.joined(separator: "\n")
+    }
+
+    private static func lines(of window: Window) -> [String] {
+        var lines: [String] = []
+        if let notebook = window.notebook {
+            lines.append("- Notebook open in this window: \u{201C}\(notebook.title)\u{201D} (notebook_id: \(notebook.id)); the window shows its sources beside the panes below.")
+        }
+        for (index, pane) in window.panes.enumerated() {
+            let position = positionName(index: index, count: window.panes.count)
+            let label = position.map { "\($0) pane" } ?? "The only pane"
+            lines.append("- \(label), on screen: \(describe(pane.onScreen))")
+            for tab in pane.behind {
+                lines.append("  - Behind it: \(describe(tab))")
+            }
+        }
+        if !window.alsoOnScreen.isEmpty {
+            let shown = window.alsoOnScreen.map(describe).joined(separator: "; ")
+            lines.append("- Also on screen in this window: \(shown).")
+        }
+        return lines
     }
 
     private static func describe(_ tab: Tab) -> String {
@@ -340,6 +368,12 @@ struct ChatOpenPanes: Equatable {
             return "turned to \(date)"
         case let .course(id, title):
             return "the course \u{201C}\(title)\u{201D} (course_id: \(id))"
+        case let .deck(id, title, count, slide):
+            let line = "the slide deck \u{201C}\(title)\u{201D} (deck_id: \(id))"
+            guard let slide else { return line + ", \(count) slides" }
+            return line + ", slide \(slide.number) of \(count), \u{201C}\(slide.title)\u{201D} (slide_id: \(slide.id))"
+        case let .canvas(id, title):
+            return "the canvas \u{201C}\(title)\u{201D} (canvas_id: \(id))"
         case let .card(card):
             var line = "the flashcard \u{201C}\(card.question)\u{201D} (card_id: \(card.id)), answer: \u{201C}\(card.answer)\u{201D}"
             if let sourceID = card.sourceID { line += ", from source_id: \(sourceID)" }

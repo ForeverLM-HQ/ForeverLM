@@ -65,6 +65,7 @@ const openWorld = new Set([
   ...LIVE_CONNECTOR_READS,
   // Opening a source on the Mac can load an external player, such as YouTube.
   "open_in_app",
+  "open_quiz_slide",
   // Draws through the learner's image model on OpenRouter, billed to their own key.
   "generate_image",
   "generate_source_audio",
@@ -497,6 +498,8 @@ export const SETTINGS_PARITY_TOOL_NAMES: readonly string[] = [
   "run_settings_action",
   "open_settings",
   "open_in_app",
+  "steer_app",
+  "open_quiz_slide",
   "rename_team",
   "delete_team",
   "leave_team",

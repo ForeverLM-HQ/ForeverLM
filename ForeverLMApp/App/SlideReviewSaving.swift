@@ -394,7 +394,7 @@ extension StudioViewModel {
         guard let window = quizWindow(besides: chatWindow, shows: { $0.readerSourceID(fallingBackTo: self.selectedArticleId) == article.id }) else {
             return Self.quizFailure("No ForeverLM window is open to show the slide in.")
         }
-        window.slideDeckToOpen = SlideDeckRequest(sourceID: article.id, seconds: frame.timeSeconds, isQuiz: true)
+        window.slideDeckToOpen = SlideDeckRequest(sourceID: article.id, seconds: frame.timeSeconds, isQuiz: true, number: number)
         if window === chatWindow {
             _ = await openSourceBesideChat(article.id, beside: companion, in: window)
         } else {
@@ -453,13 +453,16 @@ extension StudioViewModel {
     }
 
     /// Where the quiz's slides go: another window the learner can see, the one that shows these slides
-    /// already first, so they stay in one place; else the chat's own.
+    /// already first, so they stay in one place; else the chat's own. Asked by an assistant outside
+    /// ForeverLM there is no chat window, and the window used last stands in for it.
     private func quizWindow(besides chatWindow: StudioWindowState?, shows: (StudioWindowState) -> Bool) -> StudioWindowState? {
         let others = StudioWindowRegistry.shared.states.filter { $0 !== chatWindow && Self.isInView($0) }.sorted { $0.id.uuidString < $1.id.uuidString }
-        return others.first(where: shows) ?? others.first ?? chatWindow
+        let usedLast = StudioWindowRegistry.shared.activeState
+        guard chatWindow == nil else { return others.first(where: shows) ?? others.first ?? chatWindow }
+        return others.first(where: shows) ?? others.first { $0 === usedLast } ?? others.first ?? usedLast
     }
 
-    private static func isInView(_ state: StudioWindowState) -> Bool {
+    static func isInView(_ state: StudioWindowState) -> Bool {
         guard let window = StudioWorkspaceWindowCoordinator.shared.window(for: state) else { return false }
         return window.isVisible && !window.isMiniaturized && window.isOnActiveSpace
     }

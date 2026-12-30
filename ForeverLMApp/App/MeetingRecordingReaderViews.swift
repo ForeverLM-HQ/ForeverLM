@@ -186,6 +186,9 @@ struct MeetingRecordingReaderView: View {
     /// The slide the Space's Slides opened the deck at.
     @State private var slideDeckSeconds: Double?
     @State private var slideDeckIsQuiz = false
+    @State private var slideDeckNumber: Int?
+    @State private var slideDeckAskID = UUID()
+    @State private var slideDeckTakesKeys = true
     @State private var scanningSlideID: Int?
 
     /// The moment a chat citation asked this recording to open at, while it
@@ -201,7 +204,8 @@ struct MeetingRecordingReaderView: View {
     /// standing for the transcript, which scrolls to the spoken moment instead.
     private func applyChatTimeTarget() {
         guard let target = chatTimeTarget, media.supportsTimeSync else { return }
-        seekRequest = YouTubeSeekRequest(seconds: target.seconds)
+        slideDeck = nil
+        seekRequest = YouTubeSeekRequest(seconds: target.seconds, plays: target.plays)
         playhead.time = target.seconds
         vm.readerTimeTarget = nil
     }
@@ -308,6 +312,9 @@ struct MeetingRecordingReaderView: View {
                     transcript: TranscriptReaderView.normalizedMeetingTranscript(slideDeck.transcriptContent),
                     startSeconds: slideDeckSeconds ?? playhead.time,
                     isQuiz: slideDeckIsQuiz,
+                    startNumber: slideDeckNumber,
+                    askID: slideDeckAskID,
+                    takesKeys: slideDeckTakesKeys,
                     playFrom: media.supportsTimeSync
                         ? { seconds in
                             seekRequest = YouTubeSeekRequest(seconds: seconds)
@@ -326,6 +333,13 @@ struct MeetingRecordingReaderView: View {
         }
         .onAppear {
             applyChatTimeTarget()
+        }
+        // Asked to pause, it holds the moment it stands at.
+        .onChange(of: vm.readerVideoPauseRequest) { _, request in
+            guard let request, request.sourceID == article.id else { return }
+            vm.readerVideoPauseRequest = nil
+            guard media.supportsTimeSync, let time = playhead.time else { return }
+            seekRequest = YouTubeSeekRequest(seconds: time, plays: false)
         }
         .task(id: driveRecordingTaskID) {
             await loadDriveRecording()
@@ -946,9 +960,12 @@ struct MeetingRecordingReaderView: View {
 
     /// Opens the deck at the slide the recording stands on, and holds the
     /// recording there.
-    private func browseSlides(at seconds: Double? = nil, isQuiz: Bool = false) {
+    private func browseSlides(at seconds: Double? = nil, isQuiz: Bool = false, number: Int? = nil, takesKeys: Bool = true) {
         slideDeckSeconds = seconds
         slideDeckIsQuiz = isQuiz
+        slideDeckNumber = number
+        slideDeckTakesKeys = takesKeys
+        slideDeckAskID = UUID()
         let content = article.content ?? ""
         let sourceID = article.id
         if media.supportsTimeSync {
@@ -970,7 +987,7 @@ struct MeetingRecordingReaderView: View {
         guard let windowState, let request = windowState.slideDeckToOpen, request.sourceID == article.id,
               article.content?.isEmpty == false else { return }
         windowState.slideDeckToOpen = nil
-        browseSlides(at: request.seconds, isQuiz: request.isQuiz)
+        browseSlides(at: request.seconds, isQuiz: request.isQuiz, number: request.number, takesKeys: request.takesKeys)
     }
 
     private func findMentionedPapers() {
