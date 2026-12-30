@@ -86,6 +86,25 @@ struct PaperReferenceParserTests {
         #expect(entries.last?.label == "Wells 1999")
     }
 
+    @Test("The heading is found where the head's page number adds a space, and in the middle of a page's text")
+    func headingBesideCitationLine() {
+        let body = "Body text about mosses (Holt 1999).\nMore of it."
+        let list = """
+        A last column of text, thanking everyone.
+        One more line of it.
+        And one more.
+        Then the page's head.
+        J Example Mosses (2008) 40:59\u{2013}67 References
+        Alder E, Dalton M (1991) Example 337:508\u{2013}510
+        Birch HD, Scholte HR (1996) J Example 128:683\u{2013}687
+        Morrow AA et al (1998) J Example Hedges 28:556\u{2013}563
+        Poole J et al (1994) Hum Example Genet 3:1763\u{2013}1769
+        Wells DC (1999) Science Example 283:1482\u{2013}1488
+        """
+        let entries = PaperReferenceParser.entries(inPaperText: [body, body, list].joined(separator: "\u{000C}"))
+        #expect(entries.map(\.label) == ["Alder 1991", "Birch 1996", "Morrow 1998", "Poole 1994", "Wells 1999"])
+    }
+
     @Test("No entry is numbered 0: a figure's axis before the list is not its first entry")
     func noEntryZero() {
         let text = """
@@ -1370,5 +1389,56 @@ struct PaperReferenceModelStepTests {
         #expect(PaperReferenceLinkService.needsModel(linked))
         linked.origin = .agent
         #expect(!PaperReferenceLinkService.needsModel(linked))
+    }
+}
+
+@Suite("Paper reference lists: the list the publisher deposited")
+struct DepositedReferenceListTests {
+    private func parsed(_ json: String) throws -> [DepositedReference] {
+        DepositedReferenceList.parse(try #require(try JSONSerialization.jsonObject(with: Data(json.utf8)) as? [String: Any]))
+    }
+
+    @Test("Keys number a list only when they run 1 to its length")
+    func numbers() {
+        #expect(DepositedReferenceList.numbers(of: ["9514_CR1", "9514_CR3", "9514_CR2"]) == [1, 3, 2])
+        #expect(DepositedReferenceList.numbers(of: ["e_1_3_3_1_2", "e_1_3_3_2_2", "e_1_3_3_3_2"]) == [1, 2, 3])
+        #expect(DepositedReferenceList.numbers(of: ["bib1", "bib2", "bib4"]) == nil)
+        #expect(DepositedReferenceList.numbers(of: ["bib1", "bib1", "bib2"]) == nil)
+        #expect(DepositedReferenceList.numbers(of: ["Holt2019", "Lee2020", "Park2021"]) == nil)
+        #expect(DepositedReferenceList.numbers(of: []) == nil)
+    }
+
+    @Test("A numbered deposit gives each entry its number, its words and its DOI")
+    func numbered() throws {
+        let deposited = try parsed("""
+        {"reference":[
+          {"key":"77_CR2","DOI":"10.1000/B.2","unstructured":"2. Lee, K. <i>Moss &amp; fern</i>. Example 5, 10 (2020)."},
+          {"key":"77_CR1","author":"Z Holt","year":"2019","article-title":"On moss","journal-title":"Example","volume":"4","first-page":"12"},
+          {"key":"77_CR3","unstructured":"Park, J. Hedges. Example 6, 1 (2021)."}
+        ]}
+        """)
+        let list = DepositedReferenceList.references(from: deposited, citedIn: "Moss grows1,2. Hedges too3.", sourceID: "p", now: Date())
+        #expect(list.map(\.label) == ["1", "2", "3"])
+        #expect(list[0].text == "Z Holt (2019). On moss. Example 4:12")
+        #expect(list[1].text == "Lee, K. Moss & fern. Example 5, 10 (2020).")
+        #expect(list[1].url == "https://doi.org/10.1000/b.2")
+        #expect(list[1].origin == .catalog)
+        #expect(PrintedCitationReader.listsInCitationOrder(list))
+    }
+
+    @Test("A paper that cites by name takes its entries by name and year, whatever the keys say; keys that say nothing give no list")
+    func byName() throws {
+        let deposited = try parsed("""
+        {"reference":[
+          {"key":"ref1","author":"Alder","year":"2001"},{"key":"ref2","author":"Birch","year":"2004a"},
+          {"key":"ref3","author":"Holt","year":"1999"},{"key":"ref4","author":"Wells","year":"2010"}
+        ]}
+        """)
+        let text = "Moss (Alder et al., 2001; Birch, 2004a) and hedges (Holt et al., 1999)."
+        let list = DepositedReferenceList.references(from: deposited, citedIn: text, sourceID: "p", now: Date())
+        #expect(list.map(\.label) == ["Alder 2001", "Birch 2004a", "Holt 1999", "Wells 2010"])
+
+        let unnumbered = deposited.map { DepositedReference(key: "x", author: $0.author, year: $0.year) }
+        #expect(DepositedReferenceList.references(from: unnumbered, citedIn: "Moss1,2.", sourceID: "p", now: Date()).isEmpty)
     }
 }
