@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **An update never restarts ForeverLM while you may be reading.** With **Automatic updates** on, the Mac app installed a new version after five minutes without a key or pointer move, which a page of a paper can easily take. It now waits until the screen is locked or asleep, or until nobody has touched the Mac for an hour.
 - **Prof opens only when you open it.** A new window, or the app coming back after an update, used to go to Prof's page by itself, also over what you were reading. It now stays on what you had open, or on a blank chat. **Home** is a new chat again, and **Prof** has a row of its own under **New chat**. If you open Prof and go on to something else while it is loading, it no longer comes to the front afterwards.
 - **Prof's overnight note is always a note.** Some mornings it was a line of code with an id in it instead of sentences. Such a line is no longer written, and one already there is hidden.
 - **Slides of new talks come out as slides.** When a talk was filmed in a room or beside a webcam, its slides are now cut out and squared up as they are taken. Moments that show only people are hidden, and a video of people talking gets no slides. The whole pictures are kept.
