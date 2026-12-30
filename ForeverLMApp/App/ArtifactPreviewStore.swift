@@ -47,6 +47,8 @@ final class ArtifactPreviewStore {
 
     private var failed: Set<String> = []
     private var queued: Set<String> = []
+    /// Keys whose kept picture is being read from disk.
+    private var reading: Set<String> = []
     /// Keys whose card shows an earlier revision's picture while this
     /// revision's is made.
     private var showingEarlier: Set<String> = []
@@ -129,7 +131,7 @@ final class ArtifactPreviewStore {
     /// and the new one is kept there too.
     func request(_ request: Request, for key: String, earlierKey: String? = nil) {
         let waitingOnNewer = showingEarlier.contains(key)
-        guard images[key] == nil || waitingOnNewer, !failed.contains(key) else { return }
+        guard images[key] == nil || waitingOnNewer, !failed.contains(key), !reading.contains(key) else { return }
         if queued.contains(key) {
             // Waiting in the background line: its card is on screen now.
             if let index = queue.firstIndex(where: { $0.key == key && $0.isBackground }) {
@@ -140,20 +142,45 @@ final class ArtifactPreviewStore {
             return
         }
         if !waitingOnNewer {
-            if let cached = diskCache.cachedImage(for: key) {
-                images[key] = cached
-                // A picture made before earlier pictures were kept: keep it
-                // now, so the next revision has one to show.
-                if let earlierKey, !FileManager.default.fileExists(atPath: diskCache.cacheFileURL(for: earlierKey).path) {
-                    diskCache.store(cached, for: earlierKey)
-                }
+            if diskCache.holds(key) {
+                readKept(request, for: key, earlierKey: earlierKey)
                 return
             }
-            if let earlierKey, let earlier = diskCache.cachedImage(for: earlierKey) {
-                images[key] = earlier
-                showingEarlier.insert(key)
+            if let earlierKey, diskCache.holds(earlierKey) {
+                let diskCache = diskCache
+                Task { [weak self] in
+                    let earlier = await Task.detached(priority: .userInitiated) { diskCache.cachedImage(for: earlierKey) }.value
+                    // The new one may be made by now.
+                    guard let self, let earlier, self.images[key] == nil else { return }
+                    self.images[key] = earlier
+                    self.showingEarlier.insert(key)
+                }
             }
         }
+        line(up: request, for: key, earlierKey: earlierKey)
+    }
+
+    /// Reads `key`'s kept picture off the main actor, since cards ask while they
+    /// are scrolled into sight. A file that is no picture is made again.
+    private func readKept(_ request: Request, for key: String, earlierKey: String?) {
+        reading.insert(key)
+        let diskCache = diskCache
+        Task { [weak self] in
+            let kept = await Task.detached(priority: .userInitiated) { diskCache.cachedImage(for: key) }.value
+            guard let self else { return }
+            self.reading.remove(key)
+            guard let kept else {
+                if !self.queued.contains(key) { self.line(up: request, for: key, earlierKey: earlierKey) }
+                return
+            }
+            self.images[key] = kept
+            // A picture made before earlier pictures were kept: keep it
+            // now, so the next revision has one to show.
+            if let earlierKey, !diskCache.holds(earlierKey) { diskCache.store(kept, for: earlierKey) }
+        }
+    }
+
+    private func line(up request: Request, for key: String, earlierKey: String?) {
         queued.insert(key)
         enqueue(Job(key: key, earlierKey: earlierKey, request: request, isBackground: false))
         drain()
@@ -795,12 +822,16 @@ final class KnowledgeMapFigurePictures {
     /// photographed waits its turn (`line`), and leaves the line when its row
     /// is scrolled away.
     func smallPicture(for figure: KnowledgeMapFigureCard, width: Int = 480) async -> NSImage? {
-        if let kept = await readyPictures(for: [figure], width: width)[figure.ref] { return NSImage(data: kept.jpeg) }
+        func ready() async -> NSImage? {
+            guard let kept = await readyPictures(for: [figure], width: width)[figure.ref] else { return nil }
+            return await Task.detached(priority: .userInitiated) { ThumbnailDiskCache.decoded(kept.jpeg) }.value
+        }
+        if let kept = await ready() { return kept }
         guard await line.enter() else { return nil }
         defer { line.leave() }
         guard !Task.isCancelled, let taken = await pictures(for: [figure])[figure.ref] else { return nil }
         // Now kept on disk, unless the disk is full.
-        return await readyPictures(for: [figure], width: width)[figure.ref].flatMap { NSImage(data: $0.jpeg) } ?? taken
+        return await ready() ?? taken
     }
 
     /// Photographs `group`, figures of one page, and keeps them: by cache key.

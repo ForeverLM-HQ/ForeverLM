@@ -482,24 +482,34 @@ extension StudioViewModel {
         }
     }
 
+    /// The papers in the library whose PDF this Mac holds, which are those
+    /// `knowledgeMapSourceShowsPage` says show their page. Their paths are
+    /// worked out off the main actor.
+    func knowledgeMapPapersWithPages() async -> Set<String> {
+        let papers = articles.compactMap { article -> (id: String, shown: StudioArticle)? in
+            guard article.status == .active, !article.isHidden,
+                  let shown = articlesById[canonicalSourceID(article.id)], shown.sourceType == .paper else { return nil }
+            return (article.id, shown)
+        }
+        return await Task.detached(priority: .userInitiated) {
+            Set(papers.filter { $0.shown.cachedResolvedPDFPath != nil }.map { $0.id })
+        }.value
+    }
+
     /// How many pages the PDF of each source the canvas may draw as its page
     /// has, and the first one's shape (`KnowledgeMapModel.pageFaces`): the
     /// sources placed with a `page`, and the papers a first placement would
     /// give one, so a paper set down shows its page at once. Each PDF is read
     /// once, off the main actor, eight at a time; one found to have no PDF is
     /// read again when this Mac comes to hold it.
-    func loadKnowledgeMapPageFaces(for model: KnowledgeMapModel? = nil) async {
-        let map = model ?? knowledgeMap
-        var wanted: Set<String> = []
+    func loadKnowledgeMapPageFaces(for map: KnowledgeMapModel, papersWithPages: Set<String>) async {
+        var wanted = papersWithPages
         for (ref, placement) in map.layout.placements where placement.page != nil {
             if let item = KnowledgeMap.ItemRef(ref), item.kind == .source { wanted.insert(item.id) }
         }
-        for article in articles where article.status == .active && !article.isHidden && knowledgeMapSourceShowsPage(article.id) {
-            wanted.insert(article.id)
-        }
         let unread = wanted.filter { id in
             guard let face = map.pageFaces[id] else { return true }
-            return face.pageCount == 0 && knowledgeMapSourceHasPages(id)
+            return face.pageCount == 0 && (papersWithPages.contains(id) || knowledgeMapSourceHasPages(id))
         }.sorted()
         var start = 0
         while start < unread.count {

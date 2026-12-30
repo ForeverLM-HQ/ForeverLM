@@ -305,6 +305,33 @@ struct SiteRecallTests {
         #expect(map.finishContentRead(late) && !map.finishContentRead(early))
     }
 
+    @Test("Ten refreshes of a canvas at once read the library twice at most, and the last asker's change is in")
+    @MainActor
+    func readsOneAtATime() async {
+        @MainActor final class Log {
+            var library = 0, running = 0, most = 0, seen: [Int] = []
+        }
+        let map = KnowledgeMapModel(mapID: KnowledgeMap.firstCanvasID), log = Log()
+        let asked = (1...10).map { change in
+            Task { @MainActor in
+                log.library = change
+                await map.readContent {
+                    log.running += 1
+                    log.most = max(log.most, log.running)
+                    log.seen.append(log.library)
+                    try? await Task.sleep(for: .milliseconds(20))
+                    log.running -= 1
+                }
+                #expect((log.seen.last ?? 0) >= change)
+            }
+        }
+        for task in asked { await task.value }
+        #expect(log.seen.count <= 2 && log.most == 1 && log.seen.last == 10)
+        #expect(map.contentReadRest > 0, "a read nobody waits for rests first")
+        await map.readContent { log.seen.append(11) }
+        #expect(log.seen.last == 11, "one that is waited for does not")
+    }
+
     #if os(macOS)
     @Test("A slide photographed from its page is a slide: one that fills the page, and one with room round it; another shape keeps its margin", .timeLimit(.minutes(1)))
     @MainActor

@@ -1436,6 +1436,42 @@ struct KnowledgeMapEdit: Equatable, Sendable {
         }
     }
 
+    /// The edit with only the entries it changed, which is all `restore`
+    /// reads. Kept for Undo: a hundred edits of a canvas of thousands of
+    /// cards, each with that whole canvas twice, filled gigabytes.
+    var trimmed: KnowledgeMapEdit {
+        let placements = Set(Self.changedKeys(before.placements, after.placements))
+        let regions = Set(Self.changedKeys(before.regions, after.regions))
+        let edges = Set(Self.changedKeys(before.edges, after.edges))
+        func only(_ layout: KnowledgeMapLayout) -> KnowledgeMapLayout {
+            var out = KnowledgeMapLayout()
+            out.placements = layout.placements.filter { placements.contains($0.key) }
+            out.regions = layout.regions.filter { regions.contains($0.key) }
+            out.edges = layout.edges.filter { edges.contains($0.key) }
+            return out
+        }
+        return KnowledgeMapEdit(before: only(before), after: only(after), at: at, sealed: sealed)
+    }
+
+    /// This trimmed edit and the trimmed one that came right after it, as one.
+    func joined(with next: KnowledgeMapEdit) -> KnowledgeMapEdit {
+        func join<Entry>(
+            _ a: (before: [String: Entry], after: [String: Entry]), _ b: (before: [String: Entry], after: [String: Entry])
+        ) -> (before: [String: Entry], after: [String: Entry]) {
+            var before = a.before, after = b.after
+            // What this edit made was not there before it, whatever the next
+            // one found; what the next one removed is gone after it.
+            for (key, entry) in b.before where a.before[key] == nil && a.after[key] == nil { before[key] = entry }
+            for (key, entry) in a.after where b.before[key] == nil && b.after[key] == nil { after[key] = entry }
+            return (before, after)
+        }
+        var out = KnowledgeMapEdit(before: KnowledgeMapLayout(), after: KnowledgeMapLayout(), at: next.at)
+        (out.before.placements, out.after.placements) = join((before.placements, after.placements), (next.before.placements, next.after.placements))
+        (out.before.regions, out.after.regions) = join((before.regions, after.regions), (next.before.regions, next.after.regions))
+        (out.before.edges, out.after.edges) = join((before.edges, after.edges), (next.before.edges, next.after.edges))
+        return out.trimmed
+    }
+
     private static func changedKeys<Entry: Equatable>(_ a: [String: Entry], _ b: [String: Entry]) -> [String] {
         Set(a.keys).union(b.keys).filter { a[$0] != b[$0] }.sorted()
     }
