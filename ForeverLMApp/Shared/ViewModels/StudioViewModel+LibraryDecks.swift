@@ -120,7 +120,8 @@ extension StudioViewModel {
     /// conversation it was opened from stays. False when the id is neither.
     @discardableResult
     func showSlideOrDeck(
-        _ id: String, in destinationWindowState: StudioWindowState? = nil, beside companion: StudioCenterTab? = nil
+        _ id: String, in destinationWindowState: StudioWindowState? = nil, beside companion: StudioCenterTab? = nil,
+        takesKeys: Bool = true
     ) -> Bool {
         let window = destinationWindowState ?? activeWindowState
         let place: String
@@ -131,7 +132,7 @@ extension StudioViewModel {
             let holding = listedLibraryDecks.filter { !$0.isTrashed && $0.index(of: slideID) != nil }
             let onScreen = SpaceDestination(key: window.spaceDestinationKey).deckID
             place = (holding.first { $0.id == onScreen } ?? holding.first)?.id ?? LibraryDeck.oneSlideDeckID(slideID)
-            window.deckSlideAsk = .init(deckID: place, slideID: slideID)
+            window.deckSlideAsk = .init(deckID: place, slideID: slideID, takesKeys: takesKeys)
         } else {
             return false
         }
@@ -141,13 +142,13 @@ extension StudioViewModel {
 
     /// Shows a slide in the deck it was taken from, which need not be the first
     /// that holds it; as `showSlideOrDeck` does once it has left that deck.
-    func showSlide(_ slideID: String, inDeck deckID: String, in window: StudioWindowState, isQuiz: Bool = false) {
+    func showSlide(_ slideID: String, inDeck deckID: String, in window: StudioWindowState, isQuiz: Bool = false, takesKeys: Bool = true) {
         let slideID = slideID.lowercased()
         guard shownLibraryDeck(deckID)?.index(of: slideID) != nil else {
-            showSlideOrDeck(slideID, in: window)
+            showSlideOrDeck(slideID, in: window, takesKeys: takesKeys)
             return
         }
-        window.deckSlideAsk = .init(deckID: deckID, slideID: slideID, isQuiz: isQuiz)
+        window.deckSlideAsk = .init(deckID: deckID, slideID: slideID, isQuiz: isQuiz, takesKeys: takesKeys)
         showDeckPlace(deckID, in: window, beside: nil)
     }
 

@@ -4743,7 +4743,7 @@
     "readOnlyHint" : true
   },
   {
-    "description" : "Get what is open in the ForeverLM app: the Notebook each open window holds, frontmost window first and marked, with its title, notebook_id and source count (a window outside any Notebook says so), then the sources the frontmost window's Notebook reads. Then the library sites and concept cards (explainers) open in ForeverLM (a site in its Browser, a concept card in Concepts), the page the learner touched last first: its animation_id or site_id, where the page stands, the words they selected, and the part their pointer rests on, with that part's source from the stored file ready for edit_site_file. What a window holds is discoverable context, never an implicit MCP default. Call this when the learner explicitly asks about the Notebook or sources open in ForeverLM, and whenever they speak of a site or concept card they are looking at without naming it — \"this card\", \"this piece\", \"make that arrow thicker\", \"what is this part\" — before answering or changing anything; the part is marked on their screen for a moment as you read it. Otherwise use list_sources or resolve an explicitly named Notebook with list_notebooks.",
+    "description" : "Get what is open in the ForeverLM app, and what shows on screen in each of its windows: the Notebook each open window holds, frontmost window first and marked, with its title, notebook_id and source count (a window outside any Notebook says so), then the sources the frontmost window's Notebook reads. Then the library sites and concept cards (explainers) open in ForeverLM (a site in its Browser, a concept card in Concepts), the page the learner touched last first: its animation_id or site_id, where the page stands, the words they selected, and the part their pointer rests on, with that part's source from the stored file ready for edit_site_file. Last, what each window shows: its id for open_in_app and steer_app, whether the learner can see it, and in each pane the source with its page, moment or slide, the slide deck with its deck_id and the slide it stands at, the canvas with its canvas_id. What a window holds is discoverable context, never an implicit MCP default. Call this when the learner explicitly asks about the Notebook or sources open in ForeverLM, when they say \"this slide\", \"this deck\", \"what I'm looking at\" or \"the next one\", and whenever they speak of a site or concept card they are looking at without naming it — \"this card\", \"this piece\", \"make that arrow thicker\", \"what is this part\" — before answering or changing anything; the part is marked on their screen for a moment as you read it. Otherwise use list_sources or resolve an explicitly named Notebook with list_notebooks.",
     "inputSchema" : {
       "properties" : {
 
@@ -8090,11 +8090,27 @@
     "readOnlyHint" : false
   },
   {
-    "description" : "Show one of the learner's things in the ForeverLM window on this Mac, as a click on it would: a notebook opens in its workspace, a doc comes forward in Docs, a chat resumes in the chat panel, a source opens in the Reader (one already open in any window is brought forward, not opened again), a course quiz is taken, an idea opens, space shows the Space's All list, where every notebook and course is listed, and plugins shows the Plugins place, at one plugin's page when id names it (x, youtube, google_drive, apple_calendar, slack, github, notion, build_your_own_plugin). Use it whenever the learner asks to open, show, go to or switch to something (\"open this notebook\") — listing or loading it for yourself (list_notebooks, get_notebook) changes nothing on screen. id is the thing's own id from the list tools or the call that created it; space takes none, and plugins none for every plugin. Opens in the window the learner last used and brings ForeverLM to the front. Writes nothing synced. Needs a Studio window open.",
+    "description" : "Show one of the learner's things in the ForeverLM window on this Mac, as a click on it would. A deck opens at the slide you name; a slide by its slide_id; a source in the Reader, at a moment (at), at one of its slides (slide), or at a page, figure or passage; a canvas at one of its cards; a notebook in its workspace; a doc in Docs; a chat in the chat panel; a course on its page; a course quiz is taken; an idea opens; space shows the Space's All list; plugins the Plugins place, at one plugin's page when id names it (x, youtube, google_drive, apple_calendar, slack, github, notion, build_your_own_plugin). Use it whenever they ask to open, show, go to or switch to something: listing or loading it for yourself changes nothing on screen. A source already open in a window moves there and is not opened again. Then steer_app goes on to the next slide or plays. Change their view only when they ask for it in this conversation, never as a side effect of other work. Answers with the window, what shows, and in_view: whether they can see it. Writes nothing to the library. Needs a Studio window open.",
     "inputSchema" : {
       "properties" : {
+        "at" : {
+          "description" : "With kind source: the moment of a video, recording or podcast, in seconds or as 12:34.",
+          "type" : "string"
+        },
+        "bring_to_front" : {
+          "description" : "Bring ForeverLM to the front with the keyboard. Only when they ask to go to it, or cannot see its window: they may be typing here. Defaults to false.",
+          "type" : "boolean"
+        },
+        "card" : {
+          "description" : "With kind canvas: the card to go to, by item_id as get_knowledge_map gives it.",
+          "type" : "string"
+        },
+        "figure" : {
+          "description" : "With kind source: a figure of a paper to outline, such as Figure 2b.",
+          "type" : "string"
+        },
         "id" : {
-          "description" : "The notebook, doc, chat (review session), source, quiz or idea id, or a plugin's id for plugins. Omit for space, and for plugins to show every plugin.",
+          "description" : "Its id from the list tools or the call that created it (deck_id, slide_id, source_id, canvas_id, notebook, doc, chat, course, quiz or idea id), or a plugin's id. Omit for space, and for plugins to show every plugin.",
           "type" : "string"
         },
         "kind" : {
@@ -8107,13 +8123,37 @@
             "quiz",
             "idea",
             "space",
-            "plugins"
+            "plugins",
+            "deck",
+            "slide",
+            "canvas",
+            "course"
           ],
           "type" : "string"
+        },
+        "page" : {
+          "description" : "With kind source: a PDF's page, counted from 1 within the source.",
+          "type" : "integer"
+        },
+        "passage" : {
+          "description" : "With kind source: words copied from its text, to scroll to and mark.",
+          "type" : "string"
+        },
+        "play" : {
+          "description" : "With at: play from there. Defaults to false, which holds a video still at that moment.",
+          "type" : "boolean"
         },
         "side_by_side" : {
           "description" : "Only with kind doc: true opens the Page beside what the learner is reading or watching, so the video or paper stays on screen on the left and the Page is on the right. Use it when they ask for notes next to the source they have open.",
           "type" : "boolean"
+        },
+        "slide" : {
+          "description" : "With kind deck or source: the slide's number, counted from 1. In a talk, the slides taken from its picture; in a PDF, its page.",
+          "type" : "integer"
+        },
+        "window" : {
+          "description" : "Which ForeverLM window: an id from get_app_context, or other for the one not used last. Left out, the window that shows it already, else the one used last.",
+          "type" : "string"
         }
       },
       "required" : [
@@ -8122,6 +8162,39 @@
       "type" : "object"
     },
     "name" : "open_in_app",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Quiz the learner on the slides of a deck or a talk, one slide at a time: opens one slide alone in their ForeverLM window and gives you its picture, its words, what the speaker said over it and for how long, and the papers printed on it, with the rules for asking and grading. Call it at once when they want to be quizzed on slides, a deck or a talk, or to go through slides and explain them (\"quiz me on this deck\", \"let's walk through each slide\"), and again for every next slide. Without deck_id and source_id it takes the deck or talk on screen in ForeverLM. It brings all you need for a slide: write no plan first, and do not read the transcript or open the source yourself. A score is kept on the slide's review schedule.",
+    "inputSchema" : {
+      "properties" : {
+        "deck_id" : {
+          "description" : "A deck, from list_slide_decks. Leave out both ids for what is on screen.",
+          "type" : "string"
+        },
+        "graded_slide" : {
+          "description" : "The slide you have just graded.",
+          "type" : "integer"
+        },
+        "score" : {
+          "description" : "Its final score out of 10.",
+          "type" : "number"
+        },
+        "slide" : {
+          "description" : "Which slide to open, counted from 1 as the slides' page counts them. Defaults to 1. Leave it out with graded_slide to end the quiz.",
+          "type" : "integer"
+        },
+        "source_id" : {
+          "description" : "Or a video or recording with slides in the library.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "open_quiz_slide",
     "readOnlyHint" : false
   },
   {
@@ -12798,6 +12871,47 @@
       "type" : "object"
     },
     "name" : "start_review_session",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Go on from what the ForeverLM window shows: the next or previous slide, or one by number, of the deck or talk on screen (with only a video showing, its slides open at the one it stands on); or play, pause or move the video or recording in the Reader. Playing from a talk's slide closes the slides and plays from that moment. Open something first with open_in_app; get_app_context says what shows. Change their view only when they ask for it in this conversation, never as a side effect of other work. Answers with the slide or moment now showing, the window, and in_view: whether they can see it. To quiz them slide by slide use open_quiz_slide.",
+    "inputSchema" : {
+      "properties" : {
+        "action" : {
+          "description" : "What to do.",
+          "enum" : [
+            "next_slide",
+            "previous_slide",
+            "go_to_slide",
+            "play",
+            "pause",
+            "seek"
+          ],
+          "type" : "string"
+        },
+        "at" : {
+          "description" : "With seek, or play from another place: the moment, in seconds or as 12:34.",
+          "type" : "string"
+        },
+        "bring_to_front" : {
+          "description" : "Bring ForeverLM to the front with the keyboard. Only when they ask to go to it, or cannot see its window: they may be typing here. Defaults to false.",
+          "type" : "boolean"
+        },
+        "slide" : {
+          "description" : "With go_to_slide: its number, counted from 1.",
+          "type" : "integer"
+        },
+        "window" : {
+          "description" : "Which ForeverLM window: an id from get_app_context, or other for the one not used last. Left out, the window that shows it already, else the one used last.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "action"
+      ],
+      "type" : "object"
+    },
+    "name" : "steer_app",
     "readOnlyHint" : false
   },
   {

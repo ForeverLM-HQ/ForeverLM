@@ -51,6 +51,18 @@ struct ChatOpenPanesTests {
         #expect(panes.sourceIDs == [Self.paperID, "src-other"])
     }
 
+    @Test("An assistant outside is told each window by its id, and the deck and slide it shows")
+    func outsideNamesTheSlide() {
+        let deck = ChatOpenPanes.Content.deck(id: "deck-1", title: "Norn", count: 12, slide: .init(id: "s5", number: 5, title: "Why worms"))
+        let panes = ChatOpenPanes(windows: [
+            .init(isChatsWindow: false, panes: [.init(onScreen: .init(name: "Space", contents: [deck]))], label: "ForeverLM window (window: 1a2b3c4d, in view)"),
+        ])
+        #expect(panes.outsideText.hasPrefix("ForeverLM window (window: 1a2b3c4d, in view):"))
+        #expect(panes.outsideText.contains("(deck_id: deck-1), slide 5 of 12, \u{201C}Why worms\u{201D} (slide_id: s5)."))
+        #expect(!panes.outsideText.contains("this chat"))
+        #expect(panes.openOnScreen.isEmpty)
+    }
+
     @Test("Panes that show only lists say so, and add no source advice")
     func listsOnly() {
         let panes = ChatOpenPanes(windows: [

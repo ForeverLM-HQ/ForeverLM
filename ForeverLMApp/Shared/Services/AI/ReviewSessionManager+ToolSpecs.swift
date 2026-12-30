@@ -185,7 +185,7 @@ extension ReviewSessionManager {
         // Notebook it had just made, a chat answered that it had opened it and
         // nothing moved. open_in_app does what a click does;
         // list_notebooks finds a Notebook the learner names by its title.
-        "open_in_app",
+        "open_in_app", "steer_app",
         "list_notebooks",
         // "Can you make audio of this book, with a free voice?" is said in the
         // chat about the book. Without these a reading chat answered that it
@@ -260,6 +260,9 @@ extension ReviewSessionManager {
         // Notebook adopt the Notebook the sidebar happened to show. Only an
         // external MCP assistant, which cannot see the window, needs this tool.
         "get_app_context",
+        // The quiz on slides as an outside assistant has it. A chat has its own by the same name,
+        // which knows the chat's window.
+        SlideQuiz.toolName,
         // The library page the ForeverLM home inside Claude, Codex and ChatGPT
         // draws: thumbnails as data URLs, for a view, never for a model.
         "browse_library",

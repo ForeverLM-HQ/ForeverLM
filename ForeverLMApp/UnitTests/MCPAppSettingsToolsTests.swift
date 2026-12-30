@@ -294,6 +294,25 @@ struct MCPAppSettingsToolsTests {
         #expect(MemoryReviewLayout.stored == .conversation, "a refused call writes nothing")
     }
 
+    @Test("steer_app steps through slides and stops at either end; a moment reads as a player shows it")
+    func steering() throws {
+        let next = try AppViewStep(arguments: ["action": "next_slide"])
+        #expect(next.target(from: nil, count: 3) == 0)
+        #expect(next.target(from: 1, count: 3) == 2)
+        #expect(next.target(from: 2, count: 3) == nil)
+        #expect(try AppViewStep(arguments: ["action": "previous_slide"]).target(from: 0, count: 3) == nil)
+        let named = try AppViewStep(arguments: ["action": "go_to_slide", "slide": 3])
+        #expect(named.target(from: 0, count: 3) == 2)
+        #expect(named.target(from: 0, count: 2) == nil)
+        #expect(throws: MCPError.self) { try AppViewStep(arguments: ["action": "seek"]) }
+        #expect(throws: MCPError.self) { try AppViewStep(arguments: ["action": "fly"]) }
+        let opening = try AppViewOpening(arguments: ["kind": "source", "id": "s1", "at": "12:34", "slide": "5"])
+        #expect(opening.seconds == 754)
+        #expect(opening.slide == 5)
+        #expect(!opening.toFront && !opening.plays)
+        #expect(try AppViewOpening(arguments: ["kind": "source", "at": 90]).seconds == 90)
+    }
+
     @Test("open_settings names only real panes, and run_settings_action only real buttons")
     func unknownPaneAndAction() async throws {
         await #expect(throws: MCPError.self) {

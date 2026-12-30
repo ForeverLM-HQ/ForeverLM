@@ -19,6 +19,11 @@ enum SlideDeckPosition {
         return earlier.max { (slides[$0].timeSeconds ?? 0) < (slides[$1].timeSeconds ?? 0) } ?? 0
     }
 
+    /// The slide asked for by its number from 1, else the one at `seconds`.
+    static func index(number: Int?, at seconds: Double?, in slides: [YouTubeSlideFrameContext]) -> Int {
+        number.map { moved($0 - 1, by: 0, count: slides.count) } ?? index(at: seconds, in: slides)
+    }
+
     /// `index` moved by `step`, held inside the deck.
     static func moved(_ index: Int, by step: Int, count: Int) -> Int {
         min(max(index + step, 0), max(count - 1, 0))
@@ -33,10 +38,16 @@ struct SlideDeckBrowser: View {
     let slides: [YouTubeSlideFrameContext]
     /// The transcript without the slide block, for the words under a slide.
     let transcript: String
-    /// The moment it was opened at; another one turns to the slide there.
+    /// The moment it was opened at.
     let startSeconds: Double?
     /// Opened by a quiz in a chat (`SlideQuiz`): the words under a slide wait for the learner.
     let isQuiz: Bool
+    /// The slide's number from 1, where it was asked for by number.
+    let startNumber: Int?
+    /// Which request opened it: another one turns to its slide, the same slide's too.
+    let askID: UUID?
+    /// False while the learner types in the chat that opened it.
+    let takesKeys: Bool
     /// Plays the talk from a moment; nil where the recording cannot be sought.
     let playFrom: ((Double) -> Void)?
     let close: () -> Void
@@ -52,6 +63,7 @@ struct SlideDeckBrowser: View {
     /// The papers printed on the slide shown, by its picture.
     @State private var papers: (path: String, areas: [SlidePaperArea]) = ("", [])
     @FocusState private var keysFocused: Bool
+    @State private var viewID = UUID()
 
     private static let stripThumbWidth: CGFloat = 128
     private static let stripHeight = stripThumbWidth * 9 / 16 + 2 * StudioDesign.Spacing.medium
@@ -73,6 +85,9 @@ struct SlideDeckBrowser: View {
         transcript: String,
         startSeconds: Double?,
         isQuiz: Bool = false,
+        startNumber: Int? = nil,
+        askID: UUID? = nil,
+        takesKeys: Bool = true,
         playFrom: ((Double) -> Void)?,
         close: @escaping () -> Void
     ) {
@@ -81,9 +96,24 @@ struct SlideDeckBrowser: View {
         self.transcript = transcript
         self.startSeconds = startSeconds
         self.isQuiz = isQuiz
+        self.startNumber = startNumber
+        self.askID = askID
+        self.takesKeys = takesKeys && !isQuiz
         self.playFrom = playFrom
         self.close = close
-        _index = State(initialValue: SlideDeckPosition.index(at: startSeconds, in: slides))
+        _index = State(initialValue: SlideDeckPosition.index(number: startNumber, at: startSeconds, in: slides))
+    }
+
+    /// Tells the window which slide stands here, for an assistant to go on from.
+    private func noteShown() {
+        guard let windowState else { return }
+        if paneTabIsShown, let slide {
+            windowState.talkSlideShown = .init(
+                sourceID: article.id, number: shownIndex + 1, count: slides.count, seconds: slide.timeSeconds, viewID: viewID
+            )
+        } else if windowState.talkSlideShown?.viewID == viewID {
+            windowState.talkSlideShown = nil
+        }
     }
 
     /// The deck can shrink while it is open: a paper scan hides camera shots.
@@ -126,12 +156,23 @@ struct SlideDeckBrowser: View {
             return .handled
         }
         // The learner of a quiz is typing in the chat.
-        .onAppear { if paneTabIsShown, !isQuiz { keysFocused = true } }
-        .onChange(of: startSeconds) { _, seconds in
-            if isQuiz { index = SlideDeckPosition.index(at: seconds, in: slides) }
+        .onAppear {
+            if paneTabIsShown, takesKeys { keysFocused = true }
+            noteShown()
         }
+        .onDisappear {
+            if windowState?.talkSlideShown?.viewID == viewID { windowState?.talkSlideShown = nil }
+        }
+        .onChange(of: askID) { _, _ in
+            index = SlideDeckPosition.index(number: startNumber, at: startSeconds, in: slides)
+            if paneTabIsShown, takesKeys { keysFocused = true }
+        }
+        .onChange(of: [shownIndex, slides.count]) { _, _ in noteShown() }
         // Kept behind another tab (`StudioKeptPaneTabs`) it lets go of the keyboard.
-        .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown && !isQuiz }
+        .onChange(of: paneTabIsShown) { _, isShown in
+            keysFocused = isShown && takesKeys
+            noteShown()
+        }
         .task(id: slide?.imagePath) {
             guard let slide else { return }
             let areas = await SlidePaperLinker.shared.areas(onPictureAt: slide.imagePath)

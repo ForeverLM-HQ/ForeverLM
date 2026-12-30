@@ -109,12 +109,12 @@ struct LibraryDeckPage: View {
             openAncestors(of: shownID, in: rows)
             if !deck.isOneSlide { SpaceRecents.shared.note(.deck, id: deck.id) }
             // The learner of a quiz is typing in the chat.
-            if paneTabIsShown, asked?.isQuiz != true { keysFocused = true }
+            if paneTabIsShown, asked?.isQuiz != true, asked?.takesKeys != false { keysFocused = true }
         }
         .onChange(of: windowState?.deckSlideAsk) { _, _ in
             guard let asked = takeAskedSlide() else { return }
             openAncestors(of: asked.slideID, in: rows)
-            if asked.isQuiz { shownID = asked.slideID } else { show(asked.slideID) }
+            if asked.isQuiz || !asked.takesKeys { shownID = asked.slideID } else { show(asked.slideID) }
         }
         .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
         .onChange(of: shownID) { _, shown in
