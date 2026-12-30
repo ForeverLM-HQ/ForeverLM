@@ -35,6 +35,37 @@ struct SlidePapersTests {
         #expect(SlidePaperText.mayNamePapers(text))
     }
 
+    @Test("A refused request to Crossref is sent again before the one behind it, and one that stays refused is no answer")
+    func queue() async throws {
+        actor Server {
+            var asked: [String] = []
+            func answer(_ request: URLRequest) throws -> (Data, URLResponse) {
+                let url = try #require(request.url), name = url.lastPathComponent
+                asked.append(name)
+                let refuses = name == "never" || (name == "first" && asked.count == 1)
+                let response = try #require(HTTPURLResponse(
+                    url: url, statusCode: refuses ? 429 : 200, httpVersion: nil,
+                    headerFields: refuses ? ["Retry-After": "0"] : [:]
+                ))
+                return (Data(), response)
+            }
+        }
+        let server = Server()
+        let queue = CrossrefQueue(interval: 0.05, waits: [0.05, 0.05]) { try await server.answer($0) }
+        @Sendable func status(_ name: String) async throws -> Int? {
+            let url = try #require(URL(string: "https://api.crossref.org/works/\(name)"))
+            return (try await queue.data(for: URLRequest(url: url)).1 as? HTTPURLResponse)?.statusCode
+        }
+        async let first = status("first")
+        while await server.asked.isEmpty { await Task.yield() }
+        async let second = status("second")
+        #expect(try await first == 200)
+        #expect(try await second == 200)
+        #expect(await server.asked == ["first", "first", "second"])
+        #expect(try await status("never") == 429)
+        #expect(await server.asked.count == 6)
+    }
+
     @Test("A picture slide says in its description whether it names a paper")
     func description() {
         func page(_ words: String) -> String { "<style>#from{color:#06c}</style><img src=\"slide.jpg\" alt=\"Stress and Energy\n\(words)\nNot human\">" }

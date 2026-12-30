@@ -36,10 +36,9 @@ struct PaperReferenceCatalogs: Sendable {
 /// keyless, asked politely (a contact address in the User-Agent, which both give a better rate
 /// to) and one at a time through a pacer, since a library's backlog is thousands of entries.
 enum ReferenceCatalogClient {
-    /// Crossref's published polite pool allows far more; OpenAlex's anonymous search rate-limited
+    /// Crossref has a queue of its own (`CrossrefQueue`). OpenAlex's anonymous search rate-limited
     /// every request when tried (`LiteratureSearch`), so it is asked sparingly and
     /// a 429 from it is an unanswered question, never a "no match".
-    private static let crossrefInterval: TimeInterval = 0.12
     private static let openAlexInterval: TimeInterval = 0.35
     private static let workFields = "DOI,title,container-title,short-container-title,issued,author,volume,page,article-number"
 
@@ -53,7 +52,6 @@ enum ReferenceCatalogClient {
             if delay > 0 { try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000)) }
         }
     }
-    private static let crossrefPacer = Pacer()
     private static let openAlexPacer = Pacer()
 
     static func record(forDOI doi: String) async -> ReferenceCatalogAnswer<SlideCitationService.ResolvedPaper?> {
@@ -61,7 +59,6 @@ enum ReferenceCatalogClient {
               let url = URL(string: "https://api.crossref.org/works/\(encoded)") else {
             return .answered(nil)
         }
-        await crossrefPacer.wait(interval: crossrefInterval)
         switch await fetch(url) {
         case .failure(let reason):
             return .unavailable(reason)
@@ -84,7 +81,6 @@ enum ReferenceCatalogClient {
             URLQueryItem(name: "select", value: workFields),
         ]
         guard let url = components.url else { return .answered([]) }
-        await crossrefPacer.wait(interval: crossrefInterval)
         switch await fetch(url) {
         case .failure(let reason):
             return .unavailable(reason)
@@ -159,7 +155,7 @@ enum ReferenceCatalogClient {
         request.timeoutInterval = 20
         request.setValue("ForeverLM (mailto:support@foreverlm.com)", forHTTPHeaderField: "User-Agent")
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await (CrossrefQueue.serves(url) ? CrossrefQueue.shared.data(for: request) : URLSession.shared.data(for: request))
             return .success(status: (response as? HTTPURLResponse)?.statusCode ?? 0, data: data)
         } catch {
             return .failure(error.localizedDescription)
