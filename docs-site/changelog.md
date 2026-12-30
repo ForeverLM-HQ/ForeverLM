@@ -48,6 +48,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+- **Less to wait for when the Mac wakes.** Two small pieces of work, for the day's plan and for the bell, no longer add to a pause as you come back to the Mac.
 
 ## 1.7.26 (build 426) — 2026-12-30
 

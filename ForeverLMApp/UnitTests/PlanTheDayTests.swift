@@ -254,6 +254,32 @@ struct InboxReadMarkTests {
         #expect(!tray.isRead(.cardsToCheck, subject: ["a"]))
     }
 
+    @Test("The bell, which asks at each draw, finds a notice read exactly when its mark holds all it is about")
+    func readWithoutBuilding() {
+        let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+        let day = CornerNoticeKind.dayMark(now)
+        let piles: [CardsToCheckNudge.Pile?] = [
+            nil,
+            .init(cardCount: 2, sourceIDs: ["a"]),
+            .init(cardCount: 0, sourceIDs: [], uncoveredSourceIDs: ["u"]),
+            .init(cardCount: 2, sourceIDs: ["a"], uncoveredSourceIDs: ["u"]),
+        ]
+        let marks: [Set<String>] = [[], [day], ["a", "u"], ["a", day], ["u", day], ["a", "u", day], ["a", "u", "day:2001-01-01"]]
+        for pile in piles {
+            let subjects = InboxSubjects(planDay: nil, cardsToCheck: pile, shareRequestIDs: [], reconnectPlugins: [])
+            let whole = CornerNoticeKind.cardsToCheck.subject(planDay: nil, cardsToCheck: pile, now: now)
+            for mark in marks {
+                let covered = subjects.isCovered(.cardsToCheck, by: mark, now: now)
+                #expect(covered == whole.isSubset(of: mark))
+            }
+        }
+        let tray = CornerNoticeTray()
+        let day13 = InboxSubjects(planDay: "2026-10-13", cardsToCheck: nil, shareRequestIDs: [], reconnectPlugins: [])
+        #expect(!tray.isRead(.planTheDay, in: day13))
+        tray.markRead(.planTheDay, subject: ["2026-10-13"])
+        #expect(tray.isRead(.planTheDay, in: day13))
+    }
+
     @Test("Requests and plugins to reconnect are each about their own ids")
     func bellOnlyKinds() {
         let subjects = InboxSubjects(planDay: nil, cardsToCheck: nil, shareRequestIDs: ["req-1"], reconnectPlugins: ["x"])

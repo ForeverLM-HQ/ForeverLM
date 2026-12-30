@@ -487,13 +487,16 @@ enum CornerNoticeKind: String, CaseIterable, Identifiable {
         case .planTheDay:
             return planDay.map { [$0] } ?? []
         case .cardsToCheck:
-            return (pile?.allSourceIDs ?? []).union(["day:" + MemoryReviewGoal.dayKey(for: now)])
+            return (pile?.allSourceIDs ?? []).union([Self.dayMark(now)])
         case .shareRequests:
             return shareRequestIDs
         case .pluginReconnect:
             return reconnectPlugins
         }
     }
+
+    /// What makes a new day of the pile news.
+    static func dayMark(_ now: Date) -> String { "day:" + MemoryReviewGoal.dayKey(for: now) }
 }
 
 /// What each notice is about at one moment: the inputs of
@@ -512,6 +515,17 @@ struct InboxSubjects {
             shareRequestIDs: shareRequestIDs,
             reconnectPlugins: reconnectPlugins
         )
+    }
+
+    /// Whether a mark that holds `marked` still covers the notice: whether
+    /// `subject(kind)` is within it, without building that set. The pile can
+    /// name every source of the library, and the bell asks at each draw.
+    @MainActor
+    func isCovered(_ kind: CornerNoticeKind, by marked: Set<String>, now: Date = Date()) -> Bool {
+        guard kind == .cardsToCheck else { return subject(kind).isSubset(of: marked) }
+        guard marked.contains(CornerNoticeKind.dayMark(now)) else { return false }
+        guard let pile = cardsToCheck else { return true }
+        return pile.sourceIDs.isSubset(of: marked) && pile.uncoveredSourceIDs.isSubset(of: marked)
     }
 }
 
@@ -549,6 +563,11 @@ final class CornerNoticeTray {
     func isRead(_ kind: CornerNoticeKind, subject: Set<String>) -> Bool {
         guard let marked = read[kind] else { return false }
         return subject.isSubset(of: marked)
+    }
+
+    func isRead(_ kind: CornerNoticeKind, in subjects: InboxSubjects, now: Date = Date()) -> Bool {
+        guard let marked = read[kind] else { return false }
+        return subjects.isCovered(kind, by: marked, now: now)
     }
 
     /// The mark is what the notice says now, so the stored mark never
@@ -726,7 +745,7 @@ struct NotificationCenterButton: View {
     var body: some View {
         let tray = CornerNoticeTray.shared
         let subjects = vm.inboxSubjects(planDay: planDay)
-        let unread = kinds.filter { !tray.isRead($0, subject: subjects.subject($0)) }
+        let unread = kinds.filter { !tray.isRead($0, in: subjects) }
         let unreadChats = InboxChats.listed(vm: vm)
         let removals = vm.pendingRemovals(in: windowState)
         let unreadCount = unread.count + unreadChats.count + removals.count
