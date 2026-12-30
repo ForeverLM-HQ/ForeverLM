@@ -37,7 +37,10 @@ enum PaperReferenceParser {
     /// 6 (2026-12-30): "Holt,M. et al." with no space after its comma, "Holt ZB et al" and
     /// "Van den Holt C" open an entry; a heading printed in one line with the page's running head
     /// is one; an entry never carries the number 0, which kept a whole list from being stored.
-    static let version = 6
+    /// 7 (2026-12-30): the heading beside a running head is found on any line, and whatever the
+    /// running head's spaces are; a paper whose list the PDF does not yield takes the one its
+    /// publisher deposited with Crossref (`DepositedReferenceList`).
+    static let version = 7
 
     /// The last version that changed what a list already read holds. A list an older one read is
     /// read again; a version since then only finds lists where none was found, so only a paper
@@ -120,7 +123,8 @@ enum PaperReferenceParser {
                 if atEdge, line.count <= 90, line.filter({ $0 == "|" }).count >= 2 { continue }
                 if atEdge, let key = runningKey(of: line), running.contains(key) { continue }
                 // The heading on the running head's own line ("J Example (2008) 40:59–67 References").
-                if atEdge, let heading = headingAfterRunningHead(line, running: running) {
+                // PDFKit may read it in the middle of the page's text, after the first column.
+                if let heading = headingAfterRunningHead(line, running: running) {
                     kept.append(heading)
                     continue
                 }
@@ -133,8 +137,13 @@ enum PaperReferenceParser {
     private static func headingAfterRunningHead(_ line: String, running: Set<String>) -> String? {
         guard let space = line.lastIndex(of: " ") else { return nil }
         let last = String(line[line.index(after: space)...])
-        guard last.first?.isUppercase == true, SlideCitationService.isReferenceHeadingLine(last),
-              let key = runningKey(of: line[..<space].trimmingCharacters(in: .whitespaces)), running.contains(key) else { return nil }
+        guard last.first?.isUppercase == true, SlideCitationService.isReferenceHeadingLine(last) else { return nil }
+        let head = line[..<space].trimmingCharacters(in: .whitespaces)
+        // A journal's own citation line, "J Example (2008) 40:59–67", is a running head on any page.
+        if head.range(of: #"^\p{Lu}.*\((?:19|20)\d{2}\)\s*\d{1,4}\s*:\s*\w+\s*[\-\x{2010}-\x{2014}]\s*\w+$"#, options: .regularExpression) != nil {
+            return last
+        }
+        guard let key = runningKey(of: head), running.contains(key) else { return nil }
         return last
     }
 
@@ -143,7 +152,8 @@ enum PaperReferenceParser {
     /// be a running head.
     private static func runningKey(of line: String) -> String? {
         let letters = line.lowercased().unicodeScalars.filter { CharacterSet.letters.contains($0) || $0 == " " }
-        let key = String(String.UnicodeScalarView(letters))
+        // A page number beside the head leaves a space of its own once its digits are gone.
+        let key = String(String.UnicodeScalarView(letters)).split(separator: " ").joined(separator: " ")
         let count = key.filter(\.isLetter).count
         return count >= 10 ? key : nil
     }

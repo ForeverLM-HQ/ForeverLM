@@ -24,11 +24,15 @@ struct PaperReferenceCatalogs: Sendable {
     /// abstracts, so a whole entry, authors and pages and all, finds nothing), asked only when
     /// Crossref held no accepted record.
     var openAlexCandidates: @Sendable (String) async -> ReferenceCatalogAnswer<[SlideCitationService.ResolvedPaper]>
+    /// The reference list the publisher deposited with Crossref for a paper's own DOI, asked only
+    /// when the PDF's list can't be read; empty when it deposited none.
+    var depositedReferences: @Sendable (String) async -> ReferenceCatalogAnswer<[DepositedReference]> = { _ in .answered([]) }
 
     static let live = PaperReferenceCatalogs(
         recordForDOI: { await ReferenceCatalogClient.record(forDOI: $0) },
         crossrefCandidates: { await ReferenceCatalogClient.crossrefCandidates(forEntry: $0) },
-        openAlexCandidates: { await ReferenceCatalogClient.openAlexCandidates(forEntry: $0) }
+        openAlexCandidates: { await ReferenceCatalogClient.openAlexCandidates(forEntry: $0) },
+        depositedReferences: { await ReferenceCatalogClient.depositedReferences(forDOI: $0) }
     )
 }
 
@@ -57,22 +61,42 @@ enum ReferenceCatalogClient {
     private static let openAlexPacer = Pacer()
 
     static func record(forDOI doi: String) async -> ReferenceCatalogAnswer<SlideCitationService.ResolvedPaper?> {
+        switch await work(forDOI: doi) {
+        case .unavailable(let reason): return .unavailable(reason)
+        case .answered(let work): return .answered(work.message.flatMap(SlideCitationService.parseCrossrefItem))
+        }
+    }
+
+    static func depositedReferences(forDOI doi: String) async -> ReferenceCatalogAnswer<[DepositedReference]> {
+        switch await work(forDOI: doi) {
+        case .unavailable(let reason): return .unavailable(reason)
+        case .answered(let work): return .answered(work.message.map(DepositedReferenceList.parse) ?? [])
+        }
+    }
+
+    /// Crossref's record of a DOI as it sent it. A JSON object is not `Sendable`, and this one is
+    /// only read.
+    private struct Work: @unchecked Sendable {
+        let message: [String: Any]?
+    }
+
+    private static func work(forDOI doi: String) async -> ReferenceCatalogAnswer<Work> {
         guard let encoded = doi.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
               let url = URL(string: "https://api.crossref.org/works/\(encoded)") else {
-            return .answered(nil)
+            return .answered(Work(message: nil))
         }
         await crossrefPacer.wait(interval: crossrefInterval)
         switch await fetch(url) {
         case .failure(let reason):
             return .unavailable(reason)
         case .success(let status, let data):
-            if status == 404 { return .answered(nil) }
+            if status == 404 { return .answered(Work(message: nil)) }
             guard (200...299).contains(status) else { return .unavailable("Crossref answered HTTP \(status)") }
             guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let message = json["message"] as? [String: Any] else {
                 return .unavailable("Crossref answered with something that is not a record")
             }
-            return .answered(SlideCitationService.parseCrossrefItem(message))
+            return .answered(Work(message: message))
         }
     }
 
@@ -268,6 +292,8 @@ actor PaperReferenceLinkService {
         let pdfPath = article.localFilePath.map { StorageService.relativeSourcePath($0) }
 
         var readCount = 0
+        // Crossref did not answer for the paper's list: asked again at the next drain.
+        var listUnanswered = false
         // A paper's first list: none was stored before this read.
         let hadNoList = (state?.entryCount ?? 0) == 0
         let readByOlderParser = state.map {
@@ -283,19 +309,29 @@ actor PaperReferenceLinkService {
             let entries = await Task.detached(priority: .utility) {
                 PaperReferenceParser.entries(inPaperText: text)
             }.value
-            readCount = entries.count
             let now = Date()
-            try await storage.replacePaperReferenceList(
-                sourceID: sourceID,
-                entries: entries.map { Self.initialReference(for: $0, sourceID: sourceID, now: now) }
-            )
+            var list = entries.map { Self.initialReference(for: $0, sourceID: sourceID, now: now) }
+            // A list the PDF does not yield (no heading, numbers in a column of their own): the
+            // one the publisher deposited, when it can be told what each citation calls an entry.
+            if list.isEmpty, let doi = PaperReferenceIdentity.normalizedDOI(article.doi) {
+                switch await catalogs.depositedReferences(doi) {
+                case .unavailable:
+                    listUnanswered = true
+                case .answered(let deposited):
+                    list = await Task.detached(priority: .utility) {
+                        DepositedReferenceList.references(from: deposited, citedIn: text, sourceID: sourceID, now: now)
+                    }.value
+                }
+            }
+            readCount = list.count
+            try await storage.replacePaperReferenceList(sourceID: sourceID, entries: list)
             // An open paper's citations work from here on; the catalogs take a minute or more.
-            if !entries.isEmpty {
+            if !list.isEmpty {
                 NotificationCenter.default.post(name: .paperReferencesDidChange, object: sourceID)
             }
         }
 
-        let unanswered = try await askCatalogs(sourceID: sourceID)
+        let unanswered = try await askCatalogs(sourceID: sourceID) + (listUnanswered ? 1 : 0)
         if hadNoList, readCount > 0 {
             await askModel(about: article)
         }
@@ -599,7 +635,7 @@ actor PaperReferenceLinkService {
                 papersRead += 1
                 // Every question went unanswered: offline or rate-limited. Stop until the next
                 // trigger rather than spend every paper's attempts at network speed.
-                if outcome.unansweredCount > 0, outcome.unansweredCount == outcome.entryCount { break }
+                if outcome.unansweredCount > 0, outcome.unansweredCount >= outcome.entryCount { break }
             } catch {
                 referenceLinkLogger.error(
                     "Reading the references of \(candidate.sourceID, privacy: .public) failed: \(error.localizedDescription, privacy: .public)"
