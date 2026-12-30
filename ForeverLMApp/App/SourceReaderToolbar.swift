@@ -1205,6 +1205,9 @@ struct ReaderVideoCommands {
     var hasSlides = false
     var isCapturingSlides = false
     var isExtractingPapers = false
+    /// Whether the slides stand in a column beside the player, once there are any.
+    var slidesBesideVideo = true
+    var toggleSlidesBesideVideo: () -> Void = {}
     var transcriptBesideVideo = true
     var toggleTranscriptPlacement: () -> Void
     var isTranscriptHidden = false
@@ -1279,6 +1282,16 @@ struct ReaderVideoMenu: View {
                         : "Capture this video's slides, then read them for the papers they cite")
                 }
                 Divider()
+                if commands.hasSlides {
+                    Button(action: commands.toggleSlidesBesideVideo) {
+                        Label(
+                            commands.slidesBesideVideo ? "Hide Slides Beside Video" : "Show Slides Beside Video",
+                            systemImage: "sidebar.squares.right"
+                        )
+                    }
+                    .disabled(commands.isTheaterMode)
+                    .help("The talk's slides next to the player; click one to play from it")
+                }
                 Button(action: commands.toggleTranscriptPlacement) {
                     Label(
                         commands.transcriptBesideVideo ? "Move Transcript Below Video" : "Move Transcript Beside Video",

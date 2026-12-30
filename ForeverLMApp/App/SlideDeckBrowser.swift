@@ -266,7 +266,7 @@ struct SlideDeckBrowser: View {
 
 /// One slide's picture, read off the main actor. The slide before it stays up
 /// until the next one is read, so paging never flashes an empty frame.
-private struct SlideDeckImage: View {
+struct SlideDeckImage: View {
     let slide: YouTubeSlideFrameContext
     let maxPixel: CGFloat
 
@@ -297,6 +297,9 @@ private struct SlideDeckImage: View {
         // The frame was not on this Mac and has just been captured again.
         .onReceive(NotificationCenter.default.publisher(for: SlideFrameRestorer.framesRestored)) { _ in
             guard isMissing else { return }
+            Task { await load() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: SlideDeckCutting.picturesChanged)) { _ in
             Task { await load() }
         }
     }

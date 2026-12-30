@@ -92,6 +92,9 @@ extension MCPToolRegistry {
                 status: arguments["status"] as? String ?? ""
             )
         case "extract_video_slides":
+            if let cuts = arguments["cuts"] {
+                return try await store.cutVideoSlides(sourceID: arguments["source_id"] as? String ?? "", cuts: cuts)
+            }
             return try await store.extractVideoSlides(sourceID: arguments["source_id"] as? String ?? "")
         case "scan_video_for_cited_papers":
             return try await store.scanVideoForCitedPapers(

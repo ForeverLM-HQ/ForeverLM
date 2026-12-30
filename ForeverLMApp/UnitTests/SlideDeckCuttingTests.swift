@@ -1,0 +1,221 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import ForeverLM
+
+#if os(macOS)
+
+/// What becomes of a talk's frames once `SlideCutout` has said where the slide is.
+@Suite("Slide deck cutting")
+@MainActor
+struct SlideDeckCuttingTests {
+    private nonisolated static let corner = SlideCutout.Quad(
+        topLeft: CGPoint(x: 0.5, y: 0), topRight: CGPoint(x: 1, y: 0),
+        bottomRight: CGPoint(x: 1, y: 0.5), bottomLeft: CGPoint(x: 0.5, y: 0.5)
+    )
+
+    /// A 640 × 360 frame of noise in large blocks, so two seeds never look alike.
+    private static func picture(_ seed: UInt64) throws -> CGImage {
+        let context = try #require(CGContext(
+            data: nil, width: 640, height: 360, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+        ))
+        var state = seed &* 0x9E37_79B9_7F4A_7C15 | 1
+        for column in 0..<16 {
+            for row in 0..<9 {
+                state ^= state << 13; state ^= state >> 7; state ^= state << 17
+                context.setFillColor(gray: CGFloat(state % 256) / 255, alpha: 1)
+                context.fill(CGRect(x: column * 40, y: row * 40, width: 40, height: 40))
+            }
+        }
+        return try #require(context.makeImage())
+    }
+
+    /// Frames 1 to `seeds.count` in a folder of their own.
+    private static func frames(_ seeds: [UInt64], in folder: URL) throws -> [SlideFrameExtraction.SlideFrame] {
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        return try seeds.enumerated().map { offset, seed in
+            let file = folder.appendingPathComponent("slide_\(offset + 1).jpg")
+            try SlideFrameExtraction.writeJPEG(picture(seed), to: file)
+            let start = Double(offset * 60)
+            return SlideFrameExtraction.SlideFrame(
+                index: offset + 1, timeSeconds: start, windows: [SlideTimeWindow(start: start, end: start + 60)], localImagePath: file.path
+            )
+        }
+    }
+
+    private static func temporaryFolder() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("cutting-\(UUID().uuidString)")
+    }
+
+    @Test("A cut is read back from its line, and nothing else is")
+    func cutLine() throws {
+        let line = SlideDeckCutting.line(for: Self.corner)
+        #expect(line == "Cut: 0.5000,0.0000 1.0000,0.0000 1.0000,0.5000 0.5000,0.5000")
+        #expect(SlideDeckCutting.quad(fromLine: line) == Self.corner)
+        #expect(SlideDeckCutting.quad(fromLine: "Cut: the budget") == nil)
+        #expect(SlideDeckCutting.quad(fromLine: "Cut: 1,2 3,4 5,6 7,8") == nil)
+    }
+
+    @Test("New frames: the slide is cut out, people and repeats go")
+    func newFrames() throws {
+        let folder = Self.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let frames = try Self.frames([1, 2, 3, 1], in: folder)
+        let slides = SlideDeckCutting.slides(among: frames) { count, _ in
+            #expect(count == 4)
+            return [.whole, .notSlide, .cut(Self.corner), .whole]
+        }
+        #expect(slides.map(\.index) == [1, 3])
+        #expect(slides.first?.windows == [SlideTimeWindow(start: 0, end: 60), SlideTimeWindow(start: 180, end: 240)])
+        #expect(slides.last?.cut == Self.corner)
+
+        let files = FileManager.default
+        #expect(files.fileExists(atPath: frames[0].localImagePath))
+        #expect(!files.fileExists(atPath: frames[1].localImagePath))
+        #expect(!files.fileExists(atPath: frames[3].localImagePath))
+        // The whole frame of a cut slide is kept, and cutting again starts from it.
+        #expect(files.fileExists(atPath: SlideDeckCutting.wholeFrameURL(for: URL(fileURLWithPath: frames[2].localImagePath)).path))
+        _ = SlideDeckCutting.cutFrames(at: [frames[2].localImagePath]) { _, frame in
+            #expect(frame(0)?.width == 640)
+            return [.whole]
+        }
+    }
+
+    @Test("Two people talking have no slides, and their frames are left alone")
+    func onlyPeople() throws {
+        let folder = Self.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let frames = try Self.frames([1, 2], in: folder)
+        #expect(SlideDeckCutting.slides(among: frames) { count, _ in Array(repeating: .notSlide, count: count) }.isEmpty)
+        #expect(frames.allSatisfy { FileManager.default.fileExists(atPath: $0.localImagePath) })
+    }
+
+    /// A block as it was stored before slides were cut.
+    private static func storedText(_ frames: [SlideFrameExtraction.SlideFrame]) -> String {
+        "[0:00] Hello.\n\n" + SlideFrameExtraction.formatSlideMarkdown(frames).replacingOccurrences(of: SlideDeckCutting.marker + "\n", with: "")
+    }
+
+    @Test("A stored deck keeps its numbers, its cuts and the times of its repeats")
+    func storedBlock() throws {
+        let frames = (1...4).map {
+            SlideFrameExtraction.SlideFrame(
+                index: $0, timeSeconds: Double($0 * 60), windows: [SlideTimeWindow(start: Double($0 * 60), end: Double($0 * 60 + 60))], localImagePath: "Videos/x/Slides/\($0).jpg"
+            )
+        }
+        let before = Self.storedText(frames)
+        #expect(!before.contains(SlideDeckCutting.marker))
+        let changes: [String: SlideDeckCutting.Change] = [
+            "Videos/x/Slides/1.jpg": .init(cut: Self.corner),
+            "Videos/x/Slides/2.jpg": .init(isSlide: false),
+            "Videos/x/Slides/3.jpg": .init(),
+            "Videos/x/Slides/4.jpg": .init(repeatOf: "Videos/x/Slides/1.jpg"),
+        ]
+        let after = try #require(SlideDeckCutting.applying(changes, to: before))
+        #expect(after.hasPrefix("[0:00] Hello."))
+        #expect(after.contains(SlideDeckCutting.marker))
+        let shown = YouTubeSlideContentParser.parse(after).displaySlides
+        #expect(shown.map(\.index) == [1, 3])
+        #expect(shown.first?.cut == Self.corner)
+        #expect(shown.first?.windows == [SlideTimeWindow(start: 60, end: 120), SlideTimeWindow(start: 240, end: 300)])
+        #expect(shown.last?.cut == nil)
+        // Written twice it is the same text.
+        #expect(SlideDeckCutting.applying(changes, to: after) == after)
+
+        let people = changes.mapValues { _ in SlideDeckCutting.Change(isSlide: false) }
+        #expect(SlideDeckCutting.applying(people, to: before) == nil)
+    }
+
+    @Test("Decks taken before are cut once; an interview loses its slides")
+    func storedTalks() async throws {
+        let root = Self.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = StorageService(storeRoot: root)
+        let without = Preferences.value(Prefs.Readers.videosWithoutSlides)
+        defer { Preferences.set(without, for: Prefs.Readers.videosWithoutSlides) }
+
+        var stored: [String: StudioArticle] = [:]
+        for name in ["talk", "interview"] {
+            var video = StudioArticle(url: "https://www.youtube.com/watch?v=\(name)-\(UUID().uuidString.prefix(6))", title: name, sourceType: .video)
+            video.content = Self.storedText(try Self.frames(name == "talk" ? [1, 2] : [3, 4, 5], in: root.appendingPathComponent(name)))
+            video.state = .ready
+            try await service.saveSource(video)
+            // As the library lists it: without its text.
+            video.content = nil
+            stored[name] = video
+        }
+        let vm = StudioViewModel(storageService: service, observeCloudKitChanges: false)
+        vm.articles = Array(stored.values)
+        vm.hasCompletedInitialQueueLoad = true
+        vm.automaticSlideCapture.mayReadStoredTalks = { true }
+        vm.automaticSlideCapture.judge = { count, _ in
+            Array(repeating: count == 2 ? .cut(Self.corner) : .notSlide, count: count)
+        }
+
+        await vm.cutOutSlidesOfStoredTalks()
+        let talk = try #require(stored["talk"]), interview = try #require(stored["interview"])
+        let cut = try #require(await service.loadSourceContent(talk.id))
+        #expect(cut.contains(SlideDeckCutting.marker))
+        #expect(YouTubeSlideContentParser.parse(cut).displaySlides.allSatisfy { $0.cut == Self.corner })
+        let rest = try #require(await service.loadSourceContent(interview.id))
+        #expect(rest.contains("Hello."))
+        #expect(!SlideFrameExtraction.containsSlideSection(rest))
+        #expect(Preferences.value(Prefs.Readers.videosWithoutSlides)?.contains(interview.id) == true)
+
+        // Not a second time.
+        vm.automaticSlideCapture.judge = { count, _ in
+            Issue.record("A cut deck was judged again")
+            return Array(repeating: .whole, count: count)
+        }
+        await vm.cutOutSlidesOfStoredTalks()
+    }
+
+    @Test("Cuts made by eye are read, applied to the slides they name, and taken back")
+    func cutsByEye() async throws {
+        let cuts = try MCPDataStore.slideCuts([
+            ["slides": "1-2", "corners": [0.5, 0, 1, 0, 1, 0.5, 0.5, 0.5]], ["slides": "4", "no_slide": true],
+        ] as [[String: Any]])
+        #expect(cuts == [1: .cut(Self.corner), 2: .cut(Self.corner), 4: .notSlide])
+        #expect(throws: (any Error).self) { try MCPDataStore.slideCuts([["slides": "1", "corners": [1, 0, 0, 0, 0, 1, 1, 1]]] as [[String: Any]]) }
+
+        let root = Self.temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let service = StorageService(storeRoot: root)
+        var video = StudioArticle(url: "https://www.youtube.com/watch?v=eye-\(UUID().uuidString.prefix(6))", title: "Talk", sourceType: .video)
+        let frames = try Self.frames([1, 2, 3, 4], in: root.appendingPathComponent("talk"))
+        video.content = Self.storedText(frames)
+        video.state = .ready
+        try await service.saveSource(video)
+        let vm = StudioViewModel(storageService: service, observeCloudKitChanges: false)
+        vm.articles = [video]
+        vm.hasCompletedInitialQueueLoad = true
+
+        #expect(try await vm.cutSlides(of: video.id, as: cuts) == 3)
+        var parsed = YouTubeSlideContentParser.parse(try #require(await service.loadSourceContent(video.id)))
+        #expect(parsed.displaySlides.map(\.index) == [1, 2, 3])
+        #expect(parsed.displaySlides.map(\.cut) == [Self.corner, Self.corner, nil])
+        #expect(SlideDeckCutting.picture(at: frames[0].localImagePath, whole: true)?.width == 640)
+        #expect((SlideDeckCutting.picture(at: frames[0].localImagePath, whole: false)?.width ?? 640) < 640)
+
+        #expect(try await vm.cutSlides(of: video.id, as: [1: .whole, 4: .whole]) == 4)
+        parsed = YouTubeSlideContentParser.parse(try #require(await service.loadSourceContent(video.id)))
+        #expect(parsed.displaySlides.map(\.cut) == [nil, Self.corner, nil, nil])
+        #expect(SlideDeckCutting.picture(at: frames[0].localImagePath, whole: false)?.width == 640)
+        await #expect(throws: (any Error).self) { try await vm.cutSlides(of: video.id, as: [9: .whole]) }
+    }
+
+    @Test("Beside the video, the slide it stands on is marked")
+    func rail() {
+        let slides = (1...3).map {
+            YouTubeSlideFrameContext(index: $0, timeSeconds: Double($0 * 60), windows: [SlideTimeWindow(start: Double($0 * 60), end: Double($0 * 60 + 60))], imagePath: "\($0).jpg", recognizedText: "")
+        }
+        #expect(VideoSlideRail.current(at: nil, in: slides) == nil)
+        #expect(VideoSlideRail.current(at: 10, in: slides) == nil)
+        #expect(VideoSlideRail.current(at: 130, in: slides) == slides[1].id)
+        #expect(VideoSlideRail.fits(slideCount: 3, paneWidth: 900, minVideo: 400))
+        #expect(!VideoSlideRail.fits(slideCount: 1, paneWidth: 900, minVideo: 400))
+        #expect(!VideoSlideRail.fits(slideCount: 3, paneWidth: 420, minVideo: 400))
+    }
+}
+
+#endif
