@@ -182,6 +182,7 @@ final class KnowledgeMapModel {
         // without saying so, so the inspector would stay up empty.
         didSet {
             heldStanding = nil
+            heldOutline = nil
             forgetSelectionOfWhatIsGone()
         }
     }
@@ -194,6 +195,17 @@ final class KnowledgeMapModel {
         return read
     }
     @ObservationIgnored private var heldStanding: KnowledgeMapMembership?
+    /// The regions in reading order and how deep cards go under cards, for the
+    /// canvas's menu: read once for a layout, since the menu is built again
+    /// each time anything over the plane changes.
+    var outline: (regions: [KnowledgeMapLayout.RegionOutlineRow], levels: Int) {
+        let layout = self.layout
+        if let heldOutline { return heldOutline }
+        let read = (regions: layout.regionOutline(standing: standing), levels: layout.treeDepth())
+        heldOutline = read
+        return read
+    }
+    @ObservationIgnored private var heldOutline: (regions: [KnowledgeMapLayout.RegionOutlineRow], levels: Int)?
     private(set) var content = KnowledgeMapContent(nodes: [], links: [], partial: true)
     /// Bumped whenever `layout` changes, so the canvas pushes it once.
     private(set) var layoutRevision = 0

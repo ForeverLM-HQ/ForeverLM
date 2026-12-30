@@ -48,6 +48,14 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.28 (build 428) — 2026-12-30
+
+**Highlights:**
+- **A canvas with thousands of slides keeps up:** a change to it, or a slide an assistant saves, no longer holds up the app.
+
+- **A change on a canvas with thousands of slides no longer holds up the app.** The Mac now gives the canvas only the cards that changed, where it gave it all of them again each time, and an assistant's check of the layout (`lint_canvas`) takes far less time on a canvas with many stacks.
+- **Saving slides no longer holds up the app.** Each slide an assistant saved made the canvas look up how you had graded every slide you have, one by one, which took seconds with thousands of them.
+
 ## 1.7.27 (build 427) — 2026-12-30
 
 **Highlights:**

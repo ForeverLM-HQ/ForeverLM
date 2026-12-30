@@ -19,7 +19,7 @@ extension KnowledgeMapLayout {
     /// left to right inside rows one card tall, top to bottom, each level on
     /// its own, so the same plane always lists the same way. The rows under a
     /// slide are not listed: they have no name, and their slide is on the plane.
-    func regionOutline() -> [RegionOutlineRow] {
+    func regionOutline(standing: KnowledgeMapMembership? = nil) -> [RegionOutlineRow] {
         func ordered(_ ids: [String]) -> [String] {
             func key(_ id: String) -> (Int, Double, String) {
                 guard let region = regions[id] else { return (0, 0, id) }
@@ -28,7 +28,7 @@ extension KnowledgeMapLayout {
             return ids.sorted { key($0) < key($1) }
         }
         var inside: [String?: [String]] = [:]
-        let standing = KnowledgeMapMembership(self)
+        let standing = standing ?? KnowledgeMapMembership(self)
         for id in regions.keys { inside[standing.parent(of: id), default: []].append(id) }
         var rows: [RegionOutlineRow] = []
         var seen: Set<String> = []
