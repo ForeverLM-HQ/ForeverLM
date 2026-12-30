@@ -7209,6 +7209,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 - **Slides have a place of their own in the Space.** A book's or a topic's slides are one deck now, with no canvas needed: its slides are listed small on the left, each under the one it goes deeper into, and the one you are on is large beside them and can be clicked. The arrow keys go through the whole deck. Drag a slide in the list to move it or put it under another. The slides of your talks, recordings and PDFs are in the same place, under **Talks and PDFs**. A slide can be in a deck and on a canvas at once.
 - **Assistants can save slides straight into a deck.** `save_slides` takes a `deck`, and `save_slide_deck` makes one from slides you have, from a slide on a canvas with everything under it, or from a talk or a PDF, each page a slide.
+- **An update installs by itself on every Mac that has automatic updates on.** Where updates were already set to download in the background, one could wait, ready, for an hour or longer after you had left the Mac.
 - **Less to wait for when the Mac wakes.** Two small pieces of work, for the day's plan and for the bell, no longer add to a pause as you come back to the Mac.
 
 ## 1.7.26 (build 426) — 2026-12-30
