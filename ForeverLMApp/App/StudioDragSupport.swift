@@ -419,7 +419,7 @@ extension StudioViewModel {
         case .list(let id):
             return spaceLists.list(id)?.name ?? "List"
         case .deck(let id):
-            return libraryDecks.deck(id)?.name ?? "Slides"
+            return shownLibraryDeck(id)?.name ?? "Slides"
         default:
             return destination.title
         }

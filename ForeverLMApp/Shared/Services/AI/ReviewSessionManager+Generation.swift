@@ -1655,7 +1655,8 @@ extension ReviewSessionManager {
                         callID: call.id,
                         toolName: call.name,
                         text: modelText,
-                        isError: toolResult.isError
+                        isError: toolResult.isError,
+                        images: imagesReadable ? toolResult.images : []
                     ))
                 }
             }

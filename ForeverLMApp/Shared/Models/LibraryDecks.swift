@@ -57,6 +57,20 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
     }
 
     var isTrashed: Bool { trashedAt != nil }
+
+    // MARK: A slide in no deck
+
+    /// A slide in no deck is shown on the same page a deck is, as a deck of
+    /// that one slide which is never stored; its id says which slide.
+    static let oneSlidePrefix = "slide:"
+    var isOneSlide: Bool { id.hasPrefix(Self.oneSlidePrefix) }
+
+    static func oneSlideDeckID(_ slideID: String) -> String { oneSlidePrefix + slideID.lowercased() }
+
+    static func slideID(ofOneSlideDeck deckID: String) -> String? {
+        deckID.hasPrefix(oneSlidePrefix) ? String(deckID.dropFirst(oneSlidePrefix.count)) : nil
+    }
+
     var slideIDs: [String] { entries.map(\.slideID) }
 
     func index(of slideID: String) -> Int? {
