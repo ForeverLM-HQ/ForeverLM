@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A slide under another says something new.** Claude, ChatGPT and chat in the app put a slide under another only when it adds something, such as a mechanism, an experiment, a number, an example or a limit, and no longer make one that repeats it in other words.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
