@@ -1281,7 +1281,7 @@ private extension ReviewSessionManager.Message.ToolActivity {
         case "show_source_image", "inspect_paper_figure": return "photo.on.rectangle"
         case "focus_source_anchor": return "scope"
         case "list_working_notes", "save_working_note", "update_working_note", "forget_working_note": return "note.text"
-        case "extract_video_slides": return "rectangle.on.rectangle.angled"
+        case "extract_video_slides", SlideQuiz.toolName: return "rectangle.on.rectangle.angled"
         case "run_code": return "terminal"
         case ChatLocalComputer.listFolderTool: return "folder"
         case ChatLocalComputer.readFileTool: return "doc.plaintext"

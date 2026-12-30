@@ -523,6 +523,7 @@ struct YouTubeVideoReaderView: View {
 
     private struct SlideDeckOpening {
         let seconds: Double?
+        var isQuiz = false
     }
 
     @ViewBuilder
@@ -533,6 +534,7 @@ struct YouTubeVideoReaderView: View {
                 slides: parsed.displaySlides,
                 transcript: parsed.transcriptContent,
                 startSeconds: slideDeckOpening.seconds,
+                isQuiz: slideDeckOpening.isQuiz,
                 playFrom: { seconds in
                     transcriptSeekRequest = YouTubeSeekRequest(seconds: seconds)
                     playbackTime = seconds
@@ -544,9 +546,9 @@ struct YouTubeVideoReaderView: View {
 
     /// Opens the deck at `seconds`, or at the slide the video stands on, and
     /// holds the video there.
-    private func browseSlides(at seconds: Double? = nil) {
+    private func browseSlides(at seconds: Double? = nil, isQuiz: Bool = false) {
         if isPlayerPaused != true { pauseRequest = YouTubePauseRequest() }
-        slideDeckOpening = SlideDeckOpening(seconds: seconds ?? playbackTime)
+        slideDeckOpening = SlideDeckOpening(seconds: seconds ?? playbackTime, isQuiz: isQuiz)
     }
 
     /// The Space's Slides asked for this video's slides. They come up
@@ -554,7 +556,7 @@ struct YouTubeVideoReaderView: View {
     private func openRequestedSlideDeck() {
         guard let request = windowState.slideDeckToOpen, request.sourceID == article.id else { return }
         windowState.slideDeckToOpen = nil
-        browseSlides(at: request.seconds)
+        browseSlides(at: request.seconds, isQuiz: request.isQuiz)
     }
 
     // MARK: Theater mode

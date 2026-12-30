@@ -1797,6 +1797,9 @@ final class ReviewSessionManager {
     /// model and sets this; a manager with no pane (a test, the iPhone) has
     /// none, and the tool is not offered there.
     @ObservationIgnored var teachBackStarter: (@MainActor (_ notebookID: String) -> Void)?
+    /// Opens one slide of a deck or talk for a quiz (`SlideQuiz`), set by the
+    /// pane showing the chat; nil where no pane can.
+    @ObservationIgnored var slideQuizOpener: (@MainActor (SlideQuiz.Ask) async -> AppToolResult)?
 
     var walkthroughStepScrollRequest: WalkthroughStepScrollRequest?
 
