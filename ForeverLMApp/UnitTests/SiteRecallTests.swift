@@ -332,6 +332,38 @@ struct SiteRecallTests {
         #expect(log.seen.last == 11, "one that is waited for does not")
     }
 
+    @Test("Reads whose askers can wait rest after the last one, and one read serves all who asked meanwhile")
+    @MainActor
+    func readsRest() async {
+        @MainActor final class Log { var library = 0, seen: [Int] = [] }
+        let reads = ReadsInTurn(), log = Log()
+        func ask() async {
+            await reads.runWhenRested(times: 1_000, atMost: 0.5) {
+                log.seen.append(log.library)
+                try? await Task.sleep(for: .milliseconds(5))
+            }
+        }
+        await ask()
+        #expect(log.seen == [0], "the first change is read at once")
+        let ended = ProcessInfo.processInfo.systemUptime
+        let asked = (1...5).map { change in
+            Task { @MainActor in
+                log.library = change
+                await ask()
+            }
+        }
+        for task in asked { await task.value }
+        #expect(log.seen == [0, 5])
+        #expect(ProcessInfo.processInfo.systemUptime - ended > 0.4)
+    }
+
+    @Test("A digest is written in lowercase, two digits a byte, and an author is judged as before")
+    func quickReads() {
+        #expect([UInt8]([0, 9, 10, 171, 255]).hexString == "00090aabff")
+        #expect(SourceAuthor.containsMarkup("<title>") && SourceAuthor.containsMarkup("name=\"viewport\""))
+        #expect(!SourceAuthor.containsMarkup("Jane Doe") && !SourceAuthor.containsMarkup("Alan <> Zara"))
+    }
+
     #if os(macOS)
     @Test("A slide photographed from its page is a slide: one that fills the page, and one with room round it; another shape keeps its margin", .timeLimit(.minutes(1)))
     @MainActor

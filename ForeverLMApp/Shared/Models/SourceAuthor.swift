@@ -46,7 +46,10 @@ enum SourceAuthor {
     /// in angle brackets (`Jane Doe <jane@example.com>`) and a `<` as text
     /// (`Alan <> Zara`) are neither.
     static func containsMarkup(_ value: String) -> Bool {
-        value.range(of: #"</?[A-Za-z][-A-Za-z0-9:]*(?:\s|/?>)"#, options: .regularExpression) != nil
+        // Every author is judged each time the library is read; a tag has a
+        // "<" and an assignment a "=", and hardly any author has either.
+        guard value.utf8.contains(where: { $0 == UInt8(ascii: "<") || $0 == UInt8(ascii: "=") }) else { return false }
+        return value.range(of: #"</?[A-Za-z][-A-Za-z0-9:]*(?:\s|/?>)"#, options: .regularExpression) != nil
             || value.range(of: #"[A-Za-z_:][-A-Za-z0-9_:.]*\s*=\s*["']"#, options: .regularExpression) != nil
     }
 
