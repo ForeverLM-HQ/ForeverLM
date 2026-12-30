@@ -329,6 +329,7 @@
 		1FBAB3DCC0C9A1C409B3CC34 /* NotebookShareLine.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B31C609C7DAEEEB2F5FCD59 /* NotebookShareLine.swift */; };
 		1FC0907AA39BAC06349A2816 /* AgentResultsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77CF6652F7DE05E1A898A133 /* AgentResultsView.swift */; };
 		1FCC858444CF3CE263FD5C97 /* CanvasVoiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC2DDF5A2C6DB1D6F79305C5 /* CanvasVoiceTests.swift */; };
+		1FFB378BE2A3BCD0C851D411 /* CanvasPartsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1F51CA1C5D6D4184DB9EF6B /* CanvasPartsTests.swift */; };
 		205AEE16063EC6935ACBBB95 /* BookFileTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7398F68C309B136374C9B491 /* BookFileTests.swift */; };
 		208D0A89474E69A51FEF19CB /* MemoryReviewActivityDevice.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F8B17B9EF3614D82BA042B9 /* MemoryReviewActivityDevice.swift */; };
 		209799C8E800756CDDE0CDC8 /* MCPProtocolTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4466E0F2A9A101349B3A32E /* MCPProtocolTests.swift */; };
@@ -1104,6 +1105,7 @@
 		6CF1655AFB96231BD8FF432E /* PlanQuarter.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE456AA654B81CBC8D5526F2 /* PlanQuarter.swift */; };
 		6CFDCE82CA9C4A60918C98C5 /* ChatFollowUps.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBDECEDC78AD0B3B7BA59D64 /* ChatFollowUps.swift */; };
 		6D054466DFB8DEEEF6056ACB /* PaperModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB89426126686A5B3E0BD07 /* PaperModels.swift */; };
+		6D59DA0DFF19466AF188E73A /* CanvasParts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CAD28974DAF6C752C7168A4 /* CanvasParts.swift */; };
 		6D78AC94C06E262DFFC134A7 /* LinkedGoogleDocTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12F2FF15FAE51655E7743B56 /* LinkedGoogleDocTests.swift */; };
 		6DC3B0AFDE61548BB9986DC5 /* StudioViewModel+Family.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81F913573FC8CE1A4F433494 /* StudioViewModel+Family.swift */; };
 		6E01CB0F32255D47217179BE /* MemoryCardSessionModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45A886791620CAEF87AABD0F /* MemoryCardSessionModel.swift */; };
@@ -3527,6 +3529,7 @@
 		6C528FC7C4C48C6B4C3DDB6F /* LiveMeetingTranscriber.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveMeetingTranscriber.swift; sourceTree = "<group>"; };
 		6C9F4AC215F72D499DDC4238 /* CourseQuizChat.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CourseQuizChat.swift; sourceTree = "<group>"; };
 		6C9FB7B16BFFD039F85AD19F /* ForeverLMTodayWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ForeverLMTodayWidget.swift; sourceTree = "<group>"; };
+		6CAD28974DAF6C752C7168A4 /* CanvasParts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasParts.swift; sourceTree = "<group>"; };
 		6CC294FEB03BCE93F1DC9342 /* StampClockTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StampClockTests.swift; sourceTree = "<group>"; };
 		6D06A9AFF9A5227BDB42C4AB /* ReferenceCitationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReferenceCitationTests.swift; sourceTree = "<group>"; };
 		6D325334845A48E59C105D7C /* PDFTextExtractor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PDFTextExtractor.swift; sourceTree = "<group>"; };
@@ -4035,6 +4038,7 @@
 		A1AF954507ACCD979BA68E9C /* DuplicateArticleText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DuplicateArticleText.swift; sourceTree = "<group>"; };
 		A1BB20AB4F6A1ABD574C8272 /* StudioViewModel+NotebookWorkbench.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StudioViewModel+NotebookWorkbench.swift"; sourceTree = "<group>"; };
 		A1D578A3122A985222E2F5A2 /* MCPToolRegistry+LibraryToolDefs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MCPToolRegistry+LibraryToolDefs.swift"; sourceTree = "<group>"; };
+		A1F51CA1C5D6D4184DB9EF6B /* CanvasPartsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CanvasPartsTests.swift; sourceTree = "<group>"; };
 		A2178823D015972C6D75701B /* SourceKeywordSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SourceKeywordSearch.swift; sourceTree = "<group>"; };
 		A2459396EE2C7B06452A35F2 /* VideoQuiz.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VideoQuiz.swift; sourceTree = "<group>"; };
 		A2661AC3BF47F0CB9DC6876E /* PaperReferenceLinkTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaperReferenceLinkTests.swift; sourceTree = "<group>"; };
@@ -6250,6 +6254,7 @@
 			isa = PBXGroup;
 			children = (
 				449C4AFF4089BF5354C2055D /* ActivationSupport.swift */,
+				6CAD28974DAF6C752C7168A4 /* CanvasParts.swift */,
 				3A93D2BEA6166CD6F8DABFDD /* CutoverClaim.swift */,
 				33E204806B74A85F4DF06868 /* CutoverReconcile.swift */,
 				E1B1BC7D0444B2A40506E3EB /* CutoverSatellites.swift */,
@@ -7354,6 +7359,7 @@
 				5A208906E14BDA840795A239 /* ArtifactSyncFixture.swift */,
 				35C22002E80C2716FB49EFF2 /* AutomationProjectionTests.swift */,
 				79E9FB27CDC7D02F4A829B93 /* BlobStoreTests.swift */,
+				A1F51CA1C5D6D4184DB9EF6B /* CanvasPartsTests.swift */,
 				B8D4597A2A4C8FCD516993F5 /* CardProjectionTests.swift */,
 				4FF982047FBAE70FE963938B /* CardRecordLifecycleTests.swift */,
 				273F7FE84CEEF91A446CA0BF /* CardScheduleFoldTests.swift */,
@@ -8166,6 +8172,7 @@
 				4FFDF0A75BBF09DB81C6DFF6 /* CanvasAskTreeTests.swift in Sources */,
 				63B15580DA73032BC945E5EB /* CanvasMemoryTests.swift in Sources */,
 				A6E47C0DE00200000000A002 /* AgentOperationsTests.swift in Sources */,
+				1FFB378BE2A3BCD0C851D411 /* CanvasPartsTests.swift in Sources */,
 				E64E13DC89F62FFF98279BAF /* CanvasVersionsMCPTests.swift in Sources */,
 				1FCC858444CF3CE263FD5C97 /* CanvasVoiceTests.swift in Sources */,
 				E4A2B5E107EE0F498B804887 /* CardDetailsTests.swift in Sources */,
@@ -9296,6 +9303,7 @@
 				03C151FF45E92F1CB20E7128 /* CanvasAskService.swift in Sources */,
 				3A010A4821C50DFAEDBC7BF9 /* CanvasExportActions.swift in Sources */,
 				C28B4FDB54F092D67B5747AB /* CanvasMemory.swift in Sources */,
+				6D59DA0DFF19466AF188E73A /* CanvasParts.swift in Sources */,
 				C832472848E670AF7CBDB150 /* CanvasVersionsSheet.swift in Sources */,
 				2D180DE056A7DFDF162EB074 /* CanvasVoice.swift in Sources */,
 				256AF03C873807D01C9069F9 /* CardDrafting.swift in Sources */,

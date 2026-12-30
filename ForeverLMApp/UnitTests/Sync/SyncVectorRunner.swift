@@ -511,7 +511,8 @@ enum SyncVectorRunner {
     private static func canvasPart(_ entry: SyncJSON) throws -> String? {
         let part = CanvasParts.part(of: try string(entry, "entry"))
         let key = CanvasParts.key(try string(entry, "canvasID"), part)
-        return part == entry["part"]?.int64Value.map(Int.init) && key == (try string(entry, "key")) ? nil : "part \(part), key \(key)"
+        let expected = try string(entry, "key")
+        return part == entry["part"]?.int64Value.map(Int.init) && key == expected ? nil : "part \(part), key \(key)"
     }
 
     // MARK: - chat-kind.json
