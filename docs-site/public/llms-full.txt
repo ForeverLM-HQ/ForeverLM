@@ -575,9 +575,10 @@ what is written on it. A click opens the deck; right-click to put one slide, or
 the whole deck, on a canvas. A PowerPoint or Keynote file can't be added itself:
 save it as a PDF and add that. The Space's **Slides** has them too, under **Talks and PDFs**.
 
-Where a talk was filmed in a room or beside a webcam, ask an assistant to cut its
-slides out: the room, the speaker and moments that show only people are then left
-out, and the whole pictures are kept, so a cut can be taken back.
+Where a talk was filmed in a room or beside a webcam, its slides are cut out as
+they are taken, and moments that show only people are hidden. The whole pictures
+are kept: ask an assistant to correct a cut or take it back, or to cut out the
+slides of a talk you added earlier.
 Beside a playing video its slides stand in a column; click one to go to that
 moment. **⋯ › Video › Hide Slides Beside Video** puts the column away.
 
@@ -7167,6 +7168,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **Slides of new talks come out as slides.** When a talk was filmed in a room or beside a webcam, its slides are now cut out and squared up as they are taken. Moments that show only people are hidden, and a video of people talking gets no slides. The whole pictures are kept.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
