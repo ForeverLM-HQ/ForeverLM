@@ -22,7 +22,38 @@ enum KnowledgeMapRows {
 
     /// The row as stored; nil when there is none, which is no canvas.
     static func storedLayout(mapID: String) -> KnowledgeMapLayout? {
-        KnowledgeMapLayout(preferenceValue: defaults.object(forKey: Prefs.Families.mapLayout.name(mapID)))
+        guard let value = defaults.object(forKey: Prefs.Families.mapLayout.name(mapID)) else { return nil }
+        guard let text = value as? String else { return KnowledgeMapLayout(preferenceValue: value) }
+        if let known = LastRead.shared.layout(of: text, mapID: mapID) { return known }
+        guard let layout = KnowledgeMapLayout(preferenceValue: text) else { return nil }
+        LastRead.shared.keep(layout, of: text, mapID: mapID)
+        return layout
+    }
+
+    /// The canvases last read, each with the text it was read from. Every
+    /// write reads the row first, and reading thousands of cards again took
+    /// about a second; a row that is as it was needs none of it.
+    private final class LastRead: @unchecked Sendable {
+        static let shared = LastRead()
+        private static let most = 8
+
+        private let lock = AppLock()
+        private var rows: [(mapID: String, text: String, layout: KnowledgeMapLayout)] = []
+
+        func layout(of text: String, mapID: String) -> KnowledgeMapLayout? {
+            lock.lock()
+            defer { lock.unlock() }
+            guard let row = rows.first(where: { $0.mapID == mapID }), row.text == text else { return nil }
+            return row.layout
+        }
+
+        func keep(_ layout: KnowledgeMapLayout, of text: String, mapID: String) {
+            lock.lock()
+            defer { lock.unlock() }
+            rows.removeAll { $0.mapID == mapID }
+            rows.append((mapID, text, layout))
+            if rows.count > Self.most { rows.removeFirst() }
+        }
     }
 
     /// Every canvas the rows hold now. The keys are built at runtime, so one
@@ -68,12 +99,15 @@ enum KnowledgeMapRows {
         change(&layout)
         layout.pruneTombstones(now: now.timeIntervalSince1970)
         let key = Prefs.Families.mapLayout.key(mapID)
+        let text = layout.preferenceValue
         if let override = overrideDefaults {
-            override.defaults.set(layout.preferenceValue, forKey: key.name)
+            override.defaults.set(text, forKey: key.name)
         } else {
             // `PreferenceStore` drops a write that changes nothing.
-            Preferences.set(layout.preferenceValue, for: key)
+            Preferences.set(text, for: key)
         }
+        // "{}" is what a layout that cannot be written becomes.
+        if text != "{}" { LastRead.shared.keep(layout, of: text, mapID: mapID) }
         return layout
     }
 }
@@ -711,9 +745,12 @@ final class KnowledgeMapModel {
 
     // MARK: Undo
 
-    /// The learner's edits, newest last, and the ones undone since.
+    /// The learner's edits, newest last, and the ones undone since, each with
+    /// only what it changed (`KnowledgeMapEdit.trimmed`).
     @ObservationIgnored private var undoEdits: [KnowledgeMapEdit] = []
     @ObservationIgnored private var redoEdits: [KnowledgeMapEdit] = []
+    /// The whole canvas as the newest edit left it; nil after an Undo or Redo.
+    @ObservationIgnored private var layoutAfterEdit: KnowledgeMapLayout?
     private(set) var canUndo = false
     private(set) var canRedo = false
     /// How many edits Undo goes back through.
@@ -750,17 +787,19 @@ final class KnowledgeMapModel {
         let joins = editGroup.isOpen
             ? editGroup.hasStep
             : undoEdits.last.map { last in
-                edit.at.timeIntervalSince(last.at) < Self.editBurst
-                    && edit.before.placements == last.after.placements
-                    && edit.before.regions == last.after.regions
-                    && edit.before.edges == last.after.edges
+                guard edit.at.timeIntervalSince(last.at) < Self.editBurst, let layoutAfterEdit else { return false }
+                return edit.before.placements == layoutAfterEdit.placements
+                    && edit.before.regions == layoutAfterEdit.regions
+                    && edit.before.edges == layoutAfterEdit.edges
             } ?? false
+        layoutAfterEdit = edit.after
+        let own = edit.trimmed
         // A sealed edit (a Restore) is a step of its own, whatever came
         // within the burst before or after it.
         if let last = undoEdits.last, !edit.sealed, !last.sealed, joins, redoEdits.isEmpty {
-            undoEdits[undoEdits.count - 1] = KnowledgeMapEdit(before: last.before, after: edit.after, at: edit.at)
+            undoEdits[undoEdits.count - 1] = last.joined(with: own)
         } else {
-            undoEdits.append(edit)
+            undoEdits.append(own)
             if undoEdits.count > Self.undoDepth { undoEdits.removeFirst(undoEdits.count - Self.undoDepth) }
         }
         redoEdits.removeAll()
@@ -790,6 +829,7 @@ final class KnowledgeMapModel {
         guard let edit = undoEdits.popLast() else { return }
         updateLayout(undoable: false) { layout, at in edit.restore(edit.before, into: &layout, at: at) }
         redoEdits.append(edit)
+        layoutAfterEdit = nil
         canUndo = !undoEdits.isEmpty
         canRedo = true
     }
@@ -798,6 +838,7 @@ final class KnowledgeMapModel {
         guard let edit = redoEdits.popLast() else { return }
         updateLayout(undoable: false) { layout, at in edit.restore(edit.after, into: &layout, at: at) }
         undoEdits.append(edit)
+        layoutAfterEdit = nil
         canUndo = true
         canRedo = !redoEdits.isEmpty
     }
