@@ -167,6 +167,8 @@ extension AIService {
         let text = String(decoding: body, as: UTF8.self).lowercased()
         return text.contains("reasoning is mandatory")
             || (text.contains("reasoning") && text.contains("cannot be disabled"))
+            // OpenAI's own wording, on the learner's OpenAI key.
+            || (text.contains("reasoning.effort") && text.contains("unsupported_value"))
     }
 
     /// Models OpenRouter refused a reasoning opt-out for in this run. Once one
@@ -274,7 +276,24 @@ extension AIService {
             )
             registry.end(inFlightID)
         } catch {
-            throw registry.end(inFlightID, failure: error, step: step)
+            let failure = registry.end(inFlightID, failure: error, step: step)
+            // OpenAI refused to show the thinking, before any token: the same
+            // question again, without asking to see it.
+            if case AIError.httpError(let status, let message, _) = error,
+               let retry = OpenAIDirect.ReasoningSummaries.retry(request, status: status, message: message) {
+                return try await streamSSE(
+                    request: retry,
+                    usageProvider: usageProvider,
+                    usageModel: usageModel,
+                    usageOperation: usageOperation,
+                    firstByteLimit: firstByteLimit,
+                    uploadStallLimit: uploadStallLimit,
+                    errorBodyReadLimit: errorBodyReadLimit,
+                    onEvent: onEvent,
+                    onDelta: onDelta
+                )
+            }
+            throw failure
         }
     }
 
@@ -564,7 +583,7 @@ extension AIService {
             )
         }
 
-        guard let json = decoded as? [String: Any] else {
+        guard let json = (decoded as? [String: Any]).map(OpenAIDirect.chatChunk) else {
             aiProvidersLogger.error("Unexpected AI stream event shape: \(dataString, privacy: .private)")
             throw AIError.apiError(
                 "AI provider returned an unexpected stream event (\(streamEventDescription(dataString)))."
@@ -927,8 +946,10 @@ extension AIService {
     /// key does not apply, so the call is billed to OpenRouter credits (Opus
     /// 5.5 ran on Bedrock with `is_byok: false` on every call once the key was
     /// added). Fallbacks stay off: when the key cannot serve the call, it
-    /// fails instead of quietly spending credits. A pinned host, a Speed tier
-    /// and a region all name their own endpoints and win.
+    /// fails instead of quietly spending credits. That holds for a task set to
+    /// Cheapest too, and for one pinned to the lab's own host (product owner,
+    /// 2026-12-30: "anything openai has to be deducted from there"). Another
+    /// pinned host, a Speed tier and a region name their own endpoints and win.
     static func pinLabModelToItsOwnEndpoint(_ payload: inout [String: Any]) {
         guard let model = payload["model"] as? String,
               let lab = ownKeyLab(forModelSlug: model),
@@ -936,8 +957,12 @@ extension AIService {
               openRouterRegion(forModelSlug: model) == nil
         else { return }
         var routing = payload["provider"] as? [String: Any] ?? [:]
-        guard routing["order"] == nil, routing["only"] == nil else { return }
-        routing["order"] = [lab]
+        guard routing["only"] == nil else { return }
+        if let order = routing["order"] as? [String] {
+            guard order.allSatisfy({ $0 == lab || $0.hasPrefix("\(lab)/") }) else { return }
+        } else {
+            routing["order"] = [lab]
+        }
         routing["allow_fallbacks"] = false
         payload["provider"] = routing
     }
@@ -997,9 +1022,7 @@ extension AIService {
                 payload["provider"] = routing
             }
         }
-        if hostPreference?.mode != .cheapest {
-            pinLabModelToItsOwnEndpoint(&payload)
-        }
+        pinLabModelToItsOwnEndpoint(&payload)
         if let model = payload["model"] as? String {
             let cachingTags = OpenRouterEndpointTierCatalog.cachedTiers(slug: model).flatMap {
                 OpenRouterSpeedTier.promptCachingEndpointTags(

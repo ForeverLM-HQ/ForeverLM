@@ -862,6 +862,13 @@ struct AIActivitySettingsSection: View {
         }
         let byok = models.reduce(0) { $0 + $1.byokCallCount }
         let credits = models.reduce(0) { $0 + $1.creditCallCount }
+        if byok > 0, credits == 0, models.allSatisfy({ $0.provider == "OpenAI" }) {
+            return (
+                "BYOK",
+                true,
+                "These calls ran at OpenAI on your own OpenAI key. The cost shown is OpenAI's list price; nothing was billed to your OpenRouter credits."
+            )
+        }
         if byok > 0 {
             let total = byok + credits
             let label = credits == 0 ? "BYOK" : "BYOK \(byok) of \(total)"
@@ -1227,7 +1234,7 @@ private struct AIUsageSpentToday: View {
 /// and OpenAI bills the learner; without one, voice mode is off. The key is checked with OpenAI before it is stored, and
 /// sits in iCloud Keychain beside the OpenRouter key, shared with the iPhone.
 struct RealtimeVoiceOwnKeySection: View {
-    static let description = "Voice mode and the OpenAI voices in Listen run on your own OpenAI API key, and OpenAI bills you for it. Without a key, they are off."
+    static let description = "Every OpenAI model runs on this key, and OpenAI bills you for it: GPT chats and background work, GPT Image pictures, transcription, the OpenAI voices in Listen, and voice mode. Without a key, voice mode and those voices are off, and the other models run on your OpenRouter key."
     static let privacyNote = "Kept in your iCloud Keychain and sent only to OpenAI, never to ForeverLM."
 
     @State private var suffix: String?
@@ -1242,7 +1249,7 @@ struct RealtimeVoiceOwnKeySection: View {
             BillingCard {
                 VStack(alignment: .leading, spacing: 0) {
                     if let suffix {
-                        BillingRow(title: "OpenAI key ending in \(suffix)", detail: "Voice mode runs on your key, billed by OpenAI") {
+                        BillingRow(title: "OpenAI key ending in \(suffix)", detail: "Every OpenAI model runs on it, billed by OpenAI") {
                             Button("Replace") {
                                 draft = ""
                                 isReplacing = true
@@ -1255,7 +1262,7 @@ struct RealtimeVoiceOwnKeySection: View {
                             }
                             .buttonStyle(.bordered)
                             .disabled(saving)
-                            .help("Voice mode turns off until you add a key")
+                            .help("Voice mode turns off, and other OpenAI models go back to your OpenRouter key")
                         }
                     }
                     if loaded, suffix == nil || isReplacing {

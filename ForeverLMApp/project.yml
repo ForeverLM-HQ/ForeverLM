@@ -545,6 +545,7 @@ targets:
       - Shared/Services/AI/RealtimeVoiceTutor.swift
       - Shared/Services/AI/RealtimeVoiceController.swift
       - Shared/Services/AI/ManagedAI+RealtimeVoice.swift
+      - Shared/Services/AI/OpenAIDirect.swift
       - Shared/Views/RealtimeVoicePresentation.swift
       - iOS/MobileRealtimeVoice.swift
       # The voice assistant (CarPlay, Home's waveform): the shared prompt and
