@@ -68,7 +68,7 @@ struct AgentOperationsTests {
               create: .by("generate_walkthrough", "save_walkthrough"), read: .by("get_walkthrough", "list_walkthroughs"),
               update: .by("save_walkthrough"), delete: .by("delete_walkthrough")),
         Thing("paper references",
-              create: .by("save_paper_references"), read: .by("get_paper_references"), update: .by("save_paper_references"),
+              create: .by("save_paper_references"), read: .by("get_paper_references", "check_paper_citations"), update: .by("save_paper_references"),
               delete: .none("The paper's own printed list; save_paper_references with replace takes entries off.")),
         Thing("cited paper found in a video",
               create: .by("scan_video_for_cited_papers"), read: .by("list_video_cited_papers"),

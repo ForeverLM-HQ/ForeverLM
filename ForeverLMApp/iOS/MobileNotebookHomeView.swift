@@ -15,7 +15,7 @@ enum MobileNotebookGlyph {
 /// a side drawer for every other place (`MobileHomeDashboard`). A running bout
 /// sits at the top while there is one. Voice reaches the rest by itself: it
 /// opens a source the learner names, and offers today's cards first. The
-/// concept cards are Home's second tab (`MobileHomeConcepts`).
+/// decks of slides are Home's second tab (`MobileHomeSlides`).
 struct MobileNotebookHomeView: View {
     /// Pushes a route on the shell's stack.
     let open: (MobileShellRoute) -> Void
@@ -42,7 +42,7 @@ struct MobileNotebookHomeView: View {
     var body: some View {
         MobileHomeDashboard(
             showsSpaces: spaceStore.isAvailable,
-            hasConcepts: MobileHomeConcepts.hasCards(in: spaceStore.pages),
+            hasSlides: MobileHomeSlides.hasAny(in: spaceStore),
             recents: recents,
             actions: MobileHomeActions(
                 open: open,
@@ -59,8 +59,8 @@ struct MobileNotebookHomeView: View {
             if let bout = boutTimer.bout, bout.phase().isLive {
                 MobileLearningBoutCard(timer: boutTimer)
             }
-        } concepts: {
-            MobileHomeConcepts(showAll: { open(.space(.animations)) }, openSource: { open(.source($0, notebookID: nil)) })
+        } slides: {
+            MobileHomeSlides(open: open)
         }
         .task {
             if !spaceStore.isAvailable { await spaceStore.refresh() }

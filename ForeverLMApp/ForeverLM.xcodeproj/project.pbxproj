@@ -1660,6 +1660,7 @@
 		A6B8F8265F10AA91BA8C9E17 /* StudioViewModel+CourseQuizzes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A6115A45F2110DC0885283C /* StudioViewModel+CourseQuizzes.swift */; };
 		A6DA4F80478EFD75AFE183B1 /* KnowledgeMapClipInspector.swift in Sources */ = {isa = PBXBuildFile; fileRef = E43011892EB3227E60F7C55A /* KnowledgeMapClipInspector.swift */; };
 		A6FE1E787DD3015B964F069B /* StudioViewModel+PaperPDFDownload.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3F60A72A04AA32200F9254C /* StudioViewModel+PaperPDFDownload.swift */; };
+		A6FF37F745A7CF8C51DE0001 /* MobileSlidePageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B84BF9ECAE0099A51DE0002 /* MobileSlidePageTests.swift */; };
 		A6FF37F745A7CF8CDC9A901F /* MobileWalkthroughChatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B84BF9ECAE0099AD42CCB25 /* MobileWalkthroughChatTests.swift */; };
 		A71A299C77FBE83CD14B74D3 /* SettingsGeneral.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF27EA04823BDF86D2AE8151 /* SettingsGeneral.swift */; };
 		A748842CE2D9D98F349E6E19 /* URLNormalizer.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7CC645736D84CC01D23FCE7 /* URLNormalizer.swift */; };
@@ -2830,6 +2831,7 @@
 		1AF3325D4AE47D67CEE7DFB3 /* NotebookNaming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotebookNaming.swift; sourceTree = "<group>"; };
 		1B4863502E25156126F0FE72 /* StorageService+MeetingMergeAndSourceSaves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StorageService+MeetingMergeAndSourceSaves.swift"; sourceTree = "<group>"; };
 		1B503D6D8E26FE518A287998 /* StorageService+DayPlans.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "StorageService+DayPlans.swift"; sourceTree = "<group>"; };
+		1B84BF9ECAE0099A51DE0002 /* MobileSlidePageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileSlidePageTests.swift; sourceTree = "<group>"; };
 		1B84BF9ECAE0099AD42CCB25 /* MobileWalkthroughChatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileWalkthroughChatTests.swift; sourceTree = "<group>"; };
 		1B9C27897B8BC468DE5AF8B1 /* AIDataPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AIDataPolicy.swift; sourceTree = "<group>"; };
 		1BA390D9C4DB2CD7BE394A1E /* ReferenceCitation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReferenceCitation.swift; sourceTree = "<group>"; };
@@ -4947,6 +4949,7 @@
 				8A22E721FA1176C72E56B5A2 /* MobileSourceGroupingAudiobookTests.swift */,
 				6C39F077AB88FFFB69F21CC3 /* MobileSourceListSearchTests.swift */,
 				A87608AA4B8B82D22DA364F3 /* MobileTextToSpeechStopTests.swift */,
+				1B84BF9ECAE0099A51DE0002 /* MobileSlidePageTests.swift */,
 				1B84BF9ECAE0099AD42CCB25 /* MobileWalkthroughChatTests.swift */,
 				BCA502EDBAD7B19C7038BDCF /* ScreenFilterContrastTests.swift */,
 				2B93437CA6F7FDCD914725BC /* SyncedArticleAudioStoreTests.swift */,
@@ -9190,6 +9193,7 @@
 				C224ECA63D4F3C362F6B7157 /* MobileTeamNotebookVisibilityTests.swift in Sources */,
 				76750228E99152E3E85CE62A /* MobileTextIndexTests.swift in Sources */,
 				F832A7A1E4595BDF89D297AB /* MobileTextToSpeechStopTests.swift in Sources */,
+				A6FF37F745A7CF8C51DE0001 /* MobileSlidePageTests.swift in Sources */,
 				A6FF37F745A7CF8CDC9A901F /* MobileWalkthroughChatTests.swift in Sources */,
 				70114C821374E1B0BD0311A6 /* MobileWiFiDownloadsTests.swift in Sources */,
 				C53356BA29D3C39BC1CD389F /* MobileWriterFixture.swift in Sources */,
@@ -10878,7 +10882,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 432;
+				CURRENT_PROJECT_VERSION = 433;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = "ForeverLM (Dev)";
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -10891,7 +10895,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.7.32;
+				MARKETING_VERSION = 1.7.33;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm.dev;
 				PRODUCT_MODULE_NAME = ForeverLM;
@@ -10914,7 +10918,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 432;
+				CURRENT_PROJECT_VERSION = 433;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = ForeverLM;
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -10927,7 +10931,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.7.32;
+				MARKETING_VERSION = 1.7.33;
 				ONLY_ACTIVE_ARCH = NO;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm;
 				PRODUCT_MODULE_NAME = ForeverLM;
@@ -11126,7 +11130,7 @@
 				CODE_SIGN_STYLE = Manual;
 				COMBINE_HIDPI_IMAGES = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 432;
+				CURRENT_PROJECT_VERSION = 433;
 				ENABLE_HARDENED_RUNTIME = YES;
 				FOREVERLM_BUNDLE_NAME = "ForeverLM (First Run)";
 				FOREVERLM_CLOUDKIT_CONTAINER = iCloud.com.foreverlm.knowledge;
@@ -11139,7 +11143,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "ForeverLM uses the microphone for dictation.";
 				INFOPLIST_KEY_NSSpeechRecognitionUsageDescription = "ForeverLM uses speech recognition for voice answers in Review Chat.";
 				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
-				MARKETING_VERSION = 1.7.32;
+				MARKETING_VERSION = 1.7.33;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_BUNDLE_IDENTIFIER = com.foreverlm.dev.firstrun;
 				PRODUCT_MODULE_NAME = ForeverLM;

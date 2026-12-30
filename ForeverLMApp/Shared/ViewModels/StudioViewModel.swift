@@ -319,6 +319,13 @@ class StudioViewModel {
     @ObservationIgnored var bookCoverPopulationTask: Task<Void, Never>?
     @ObservationIgnored var cloudKitRemoteRefreshDebounceTask: Task<Void, Never>?
     @ObservationIgnored var cloudKitRemoteRefreshTask: Task<Void, Never>?
+    /// The refreshes after an assistant's change (`refreshAfterLibraryChange`),
+    /// and the card counts another device or an assistant may have moved.
+    @ObservationIgnored let libraryChangeReads = ReadsInTurn()
+    @ObservationIgnored let cardCountReads = ReadsInTurn()
+    /// The papers last searched for duplicates and found to hold none
+    /// (`mergeDuplicatePapersByIdentity`).
+    @ObservationIgnored var papersWithoutDuplicates: [StudioArticle]?
     @ObservationIgnored var pendingCloudKitRefreshEntities: Set<CloudKitSyncEntity> = []
     @ObservationIgnored var cloudKitRemoteRefreshRequiresFullReload = false
 

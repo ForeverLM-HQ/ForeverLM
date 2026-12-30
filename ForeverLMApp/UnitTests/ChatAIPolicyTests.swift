@@ -285,6 +285,13 @@ struct OpenRouterSpeedTierTests {
         #expect(tiers.last?.discount == nil)
     }
 
+    @Test("The model menu lists the tiers beside Standard and Fast apart from fast mode")
+    @MainActor
+    func otherSpeeds() {
+        #expect(InlineModelPicker.otherSpeeds(slug: "openai/gpt-5.6-sol", tiers: Self.solTiers) == [.flex])
+        #expect(InlineModelPicker.otherSpeeds(slug: "anthropic/claude-opus-5.6", tiers: Self.solTiers).isEmpty)
+    }
+
     @Test("Only the lab's own fast tier counts")
     func fastTierBelongsToTheLab() {
         let reseller = [OpenRouterEndpointTier(

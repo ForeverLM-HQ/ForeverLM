@@ -543,8 +543,8 @@ extension InternalReviewPanelContent {
         }
     }
 
-    /// `/reasoning <effort>`: the chat's effort, as the model chip's Effort
-    /// submenu sets it, and the effort later chats start on. A bare
+    /// `/reasoning <effort>`: the chat's effort, as the model chip's effort
+    /// slider sets it, and the effort later chats start on. A bare
     /// `/reasoning` offers the efforts; one the model does not take is
     /// refused with the ones it does.
     @MainActor

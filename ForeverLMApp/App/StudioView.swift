@@ -1378,7 +1378,7 @@ struct StudioView: View {
                 // reload so panels like Notebooks reflect it. Debounced so a turn
                 // with several tool calls collapses into a single refresh.
                 Task {
-                    await vm.refreshAfterCloudKitRemoteChange()
+                    await vm.refreshAfterLibraryChange()
                     // This window's notebook: each window refreshes the one
                     // it holds, not the key window's.
                     if let notebookID = windowState.NotebookID ?? vm.activeNotebookId {

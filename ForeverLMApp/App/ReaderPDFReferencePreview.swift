@@ -76,14 +76,15 @@ final class ReaderPDFReferencePreview {
     /// What Crossref said an entry without a DOI names — a DOI address, or
     /// nil for nothing it could vouch for — so hovering it again asks nobody.
     private var identified: [String: String?] = [:]
-    /// Links laid over the bracketed citations a PDF prints but does not link, and the
-    /// paper each names its stored entries from (`linkPrintedCitations`).
+    /// Links laid over the citations a PDF prints but does not link, and the paper each names
+    /// its stored entries from (`linkPrintedCitations`).
     private var printedCitations: [ObjectIdentifier: PrintedCitation] = [:]
     private var printedLinks: [(page: PDFPage, annotation: PDFAnnotation)] = []
     private var printedLinkedPages: Set<Int> = []
-    /// Each paper's stored reference list, read once a document.
-    private var printedIndexes: [String: PaperReferenceIndex] = [:]
-    private var printedLoading: Set<String> = []
+    /// What each paper's text cites, read once a document, off the main actor.
+    private var printedReadings: [String: PrintedReading] = [:]
+    private var printedLoading: [String: Task<Void, Never>] = [:]
+    private var referencesObserver: NSObjectProtocol?
     private var visiblePagesObserver: NSObjectProtocol?
 
     /// Created in the PDF coordinator's stored-property initialiser, which is
@@ -105,6 +106,15 @@ final class ReaderPDFReferencePreview {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.linkPrintedCitations() }
         }
+        // A paper opened before its reference list was read gets its links when it is.
+        referencesObserver = NotificationCenter.default.addObserver(
+            forName: .paperReferencesDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let sourceID = note.object as? String
+            MainActor.assumeIsolated { self?.referencesChanged(of: sourceID) }
+        }
         linkPrintedCitations()
     }
 
@@ -116,6 +126,8 @@ final class ReaderPDFReferencePreview {
         close()
         if let visiblePagesObserver { NotificationCenter.default.removeObserver(visiblePagesObserver) }
         visiblePagesObserver = nil
+        if let referencesObserver { NotificationCenter.default.removeObserver(referencesObserver) }
+        referencesObserver = nil
         clearPrintedCitations()
         pdfView = nil
     }
@@ -164,8 +176,12 @@ final class ReaderPDFReferencePreview {
             try? await Task.sleep(for: Self.hoverDelay)
             guard !Task.isCancelled, let self else { return }
             let cited = await source.entries.entries(for: link)
-            guard !cited.isEmpty, !Task.isCancelled, self.hovered === annotation else { return }
-            self.show(cited, firstPage: source.firstPage, for: annotation)
+            guard !Task.isCancelled, self.hovered === annotation else { return }
+            if !cited.isEmpty {
+                self.show(cited, firstPage: source.firstPage, for: annotation)
+            } else if let printed = self.printedCitation(under: annotation) {
+                self.show(printed, for: annotation)
+            }
         }
     }
 
@@ -211,6 +227,13 @@ final class ReaderPDFReferencePreview {
                     self.pin()
                     return
                 }
+            }
+            // The PDF's link names no entry (it leads to a page, or to the list's top): what
+            // the text cites there does.
+            if !Task.isCancelled, let self, let printed = self.printedCitation(under: annotation) {
+                self.show(printed, for: annotation)
+                self.pin()
+                return
             }
             // Read in the file's own page numbering; the document's is further on
             // by the pages of the chapters before it.
@@ -400,94 +423,106 @@ final class ReaderPDFReferencePreview {
 
     // MARK: Citations the PDF prints but does not link
 
-    /// A bracketed citation the PDF prints without a link, and the entries of the paper's
-    /// stored reference list it names.
+    /// A citation the PDF prints, and the entries of the paper's stored reference list it names.
     private struct PrintedCitation {
         let sourceID: String
         let references: [PaperReference]
     }
 
+    private struct PrintedReading {
+        let references: [Int: PaperReference]
+        /// By page of the paper's file.
+        let pages: [Int: [PrintedCitationReader.Citation]]
+
+        func citation(_ found: PrintedCitationReader.Citation, sourceID: String) -> PrintedCitation {
+            PrintedCitation(sourceID: sourceID, references: found.ordinals.compactMap { references[$0] })
+        }
+    }
+
     static let printedCitationUserName = "foreverlm-printed-citation"
 
-    /// Lays a link over each bracketed citation ("[26]", "[3, 5–7]") on the pages in view that
-    /// the PDF itself does not link, when the paper's stored reference list has every entry it
-    /// names: an older paper's PDF (BioEssays 2011, many preprints) carries no
-    /// links at all, and its citations otherwise did nothing (product owner, 2026-11-24). The
-    /// links live on the in-memory pages, like the figure mentions' (`ReaderFigureMentionLinks`),
-    /// and are never written to the file; the card shows the stored entries, read at ingest.
-    /// Called again whenever the reader configures the card, since the pages' sources and the
-    /// library arrive after `attach`.
+    /// Lays a link over each citation on the pages in view that the PDF itself does not link,
+    /// in every style papers cite in ("[26]", "(26)", a raised "26", "(Yang et al., 2021)"),
+    /// when the paper's stored reference list has what it names: an older paper's PDF, or an
+    /// author manuscript's, carries no links at all, and its citations otherwise did nothing
+    /// (product owner, 2026-11-24 and 2026-12-30). The links live on the in-memory pages, like
+    /// the figure mentions' (`ReaderFigureMentionLinks`), and are never written to the file;
+    /// the card shows the stored entries, read at ingest. The text is read on a copy of the
+    /// file, off the main actor (`PrintedCitationReader`). Called again whenever the reader
+    /// configures the card, since the pages' sources and the library arrive after `attach`.
     func linkPrintedCitations() {
         guard let pdfView, let document = pdfView.document, let sourceIDOfPage else { return }
         for page in pdfView.visiblePages {
             let index = document.index(for: page)
             guard index != NSNotFound, !printedLinkedPages.contains(index),
-                  let sourceID = sourceIDOfPage(index) else { continue }
-            guard let references = printedIndexes[sourceID] else {
-                loadPrintedIndex(sourceID)
+                  let sourceID = sourceIDOfPage(index),
+                  let source = source(ofPage: index, in: document) else { continue }
+            guard let reading = printedReadings[sourceID] else {
+                readPrintedCitations(sourceID, from: source.entries.origin)
                 continue
             }
             printedLinkedPages.insert(index)
-            linkPrintedCitations(on: page, sourceID: sourceID, index: references)
+            for found in reading.pages[index - source.firstPage] ?? [] where !found.isLinkedByFile {
+                let printed = reading.citation(found, sourceID: sourceID)
+                for bounds in found.lines { layLink(over: bounds, on: page, for: printed) }
+            }
         }
     }
 
-    private func loadPrintedIndex(_ sourceID: String) {
-        guard !printedLoading.contains(sourceID), let library else { return }
-        printedLoading.insert(sourceID)
-        Task { [weak self, weak library] in
+    private func readPrintedCitations(_ sourceID: String, from origin: PDFReferenceEntries.Origin) {
+        guard printedLoading[sourceID] == nil, let library else { return }
+        printedLoading[sourceID] = Task { [weak self, weak library] in
             guard let library else { return }
-            let index = await library.paperReferenceIndex(forSource: sourceID)
-            // Not when the document changed while the list was read.
-            guard let self, self.printedLoading.contains(sourceID) else { return }
-            self.printedLoading.remove(sourceID)
-            self.printedIndexes[sourceID] = index
+            let references = await library.paperReferenceIndex(forSource: sourceID).references
+            guard !Task.isCancelled else { return }
+            var pages: [Int: [PrintedCitationReader.Citation]] = [:]
+            if !references.isEmpty {
+                let work = Task.detached(priority: .userInitiated) {
+                    origin.document().map { PrintedCitationReader.read($0, references: references).pages } ?? [:]
+                }
+                pages = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+            }
+            // Not when the document changed while the paper was read.
+            guard !Task.isCancelled, let self else { return }
+            self.printedLoading[sourceID] = nil
+            self.printedReadings[sourceID] = PrintedReading(
+                references: Dictionary(references.map { ($0.ordinal, $0) }, uniquingKeysWith: { first, _ in first }),
+                pages: pages
+            )
             self.linkPrintedCitations()
         }
     }
 
-    private func linkPrintedCitations(on page: PDFPage, sourceID: String, index: PaperReferenceIndex) {
-        guard Self.listsInCitationOrder(index), let text = page.string, !text.isEmpty else { return }
-        let ownLinks = page.annotations.filter {
-            ($0.type ?? "").lowercased().contains("link") && $0.userName != Self.printedCitationUserName
-        }
-        for citation in ReferenceCitation.printed(in: text) {
-            let references = citation.numbers.compactMap { index.reference(forNumber: $0) }
-            guard references.count == citation.numbers.count,
-                  let selection = page.selection(for: citation.range) else { continue }
-            let lines = selection.selectionsByLine().map { $0.bounds(for: page) }
-                .filter { !$0.isNull && $0.width > 0 && $0.height > 0 }
-            // A citation the publisher linked keeps its own link and card.
-            guard !lines.isEmpty, !lines.contains(where: { line in
-                ownLinks.contains { $0.bounds.insetBy(dx: -1, dy: -1).intersects(line) }
-            }) else { continue }
-            let printed = PrintedCitation(sourceID: sourceID, references: references)
-            for bounds in lines {
-                let annotation = PDFAnnotation(bounds: bounds, forType: .link, withProperties: nil)
-                annotation.userName = Self.printedCitationUserName
-                let border = PDFBorder()
-                border.lineWidth = 0
-                annotation.border = border
-                annotation.shouldPrint = false
-                page.addAnnotation(annotation)
-                printedLinks.append((page, annotation))
-                printedCitations[ObjectIdentifier(annotation)] = printed
-            }
-        }
+    private func layLink(over bounds: CGRect, on page: PDFPage, for printed: PrintedCitation) {
+        let annotation = PDFAnnotation(bounds: bounds, forType: .link, withProperties: nil)
+        annotation.userName = Self.printedCitationUserName
+        let border = PDFBorder()
+        border.lineWidth = 0
+        annotation.border = border
+        annotation.shouldPrint = false
+        page.addAnnotation(annotation)
+        printedLinks.append((page, annotation))
+        printedCitations[ObjectIdentifier(annotation)] = printed
     }
 
-    /// Whether "[26]" is the list's 26th entry. A numbered list is; so is one stored in print
-    /// order that prints no numbers, its entries labelled by author and year (MDPI, EMBO
-    /// Reports), when that order is not the alphabet's: an author-year paper's list is
-    /// alphabetical, and a bracket in its text names no entry by place.
-    nonisolated static func listsInCitationOrder(_ index: PaperReferenceIndex) -> Bool {
-        let references = index.references
-        guard !references.isEmpty else { return false }
-        if references.allSatisfy({ $0.label == String($0.ordinal) }) { return true }
-        guard references.count >= 5 else { return false }
-        let labels = references.map { $0.label.lowercased() }
-        let inOrder = zip(labels, labels.dropFirst()).filter { $0 <= $1 }.count
-        return Double(inOrder) < Double(labels.count - 1) * 0.8
+    /// What the text cites under a link of the PDF's own.
+    private func printedCitation(under annotation: PDFAnnotation) -> PrintedCitation? {
+        guard let document = pdfView?.document, let page = annotation.page else { return nil }
+        let index = document.index(for: page)
+        guard index != NSNotFound, let sourceID = sourceIDOfPage?(index),
+              let source = source(ofPage: index, in: document), let reading = printedReadings[sourceID],
+              let found = reading.pages[index - source.firstPage]?.first(where: { citation in
+                  citation.lines.contains { $0.intersects(annotation.bounds) }
+              }) else { return nil }
+        return reading.citation(found, sourceID: sourceID)
+    }
+
+    private func referencesChanged(of sourceID: String?) {
+        guard let sourceID, printedReadings[sourceID] != nil || printedLoading[sourceID] != nil else { return }
+        // An open card is about a link that is about to be laid again.
+        if let shownFor, printedCitations[ObjectIdentifier(shownFor)] != nil { close() }
+        clearPrintedCitations()
+        linkPrintedCitations()
     }
 
     private func clearPrintedCitations() {
@@ -495,8 +530,9 @@ final class ReaderPDFReferencePreview {
         printedLinks = []
         printedCitations = [:]
         printedLinkedPages = []
-        printedIndexes = [:]
-        printedLoading = []
+        printedReadings = [:]
+        for task in printedLoading.values { task.cancel() }
+        printedLoading = [:]
     }
 
     private func show(_ printed: PrintedCitation, for annotation: PDFAnnotation) {

@@ -303,9 +303,17 @@ extension StudioViewModel {
         var removed = 0
         while true {
             let snapshot = articles
-            guard let plan = await Task.detached(priority: .utility, operation: {
-                Self.firstPaperIdentityMergePlan(in: snapshot)
-            }).value else { break }
+            // The same papers as when none were found hold none now: a change
+            // to a video or a page is no reason to compare every paper again.
+            let searched = papersWithoutDuplicates
+            let (papers, found) = await Task.detached(priority: .utility) { () -> ([StudioArticle], PaperIdentityMergePlan?) in
+                let papers = snapshot.filter { $0.sourceType == .paper }
+                return (papers, papers == searched ? nil : Self.firstPaperIdentityMergePlan(in: papers))
+            }.value
+            guard let plan = found else {
+                papersWithoutDuplicates = papers
+                break
+            }
             let before = articles.count
             _ = await mergeEquivalentPaperDuplicates(
                 into: plan.canonicalID,

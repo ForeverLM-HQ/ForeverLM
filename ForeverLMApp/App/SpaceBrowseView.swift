@@ -213,8 +213,9 @@ enum SpaceCatalog {
     }
 
     /// The concept cards in no deck: the stories, each a deck of its own, and a
-    /// card until it is put in one.
+    /// card until it is put in one. A team has no decks: every card it holds.
     static func storyItems(vm: StudioViewModel) -> [SpaceItem] {
+        if vm.activeTeamID != nil { return pageItems(vm.artifacts.filter(\.isAnimation), vm: vm) }
         let inDecks = vm.slideIDsInDecks
         return pageItems(vm.conceptCards.filter { !inDecks.contains($0.id.lowercased()) }, vm: vm)
     }
@@ -603,7 +604,9 @@ struct SpaceBrowseView: View {
                 selection.clear()
             }
             takeRequestedConceptCard()
+            leaveConceptsWithoutCard()
         }
+        .onChange(of: conceptCardID) { _, _ in leaveConceptsWithoutCard() }
         .onChange(of: drawn) { _, drawn in
             selection.keep(only: Set(drawn))
         }
@@ -841,6 +844,13 @@ struct SpaceBrowseView: View {
         conceptCardID = cardID
     }
 
+    /// `.animations` only shows a card that is in no deck, alone: with none to
+    /// show, and in a window that remembered it as Concepts, the place is Slides
+    /// (product owner, 2026-12-30: "we also don't need concepts anymore").
+    private func leaveConceptsWithoutCard() {
+        if destination == .animations, conceptCardID == nil, vm.activeTeamID == nil { onSelectPlace(.slides) }
+    }
+
     /// The place this list shows and the concept card asked for in it.
     private struct PlaceAsk: Equatable {
         let destination: SpaceDestination
@@ -925,7 +935,7 @@ struct SpaceBrowseView: View {
     /// sidebar that lists them has stepped aside.
     @ViewBuilder
     private func conceptWalkMenu(inPlace: [SpaceItem], shown: [SpaceItem]) -> some View {
-        Button("All Cards", systemImage: "square.grid.2x2") { conceptCardID = nil }
+        Button("All Slides", systemImage: "square.grid.2x2") { conceptCardID = nil }
         Divider()
         let scopes = scopes(inPlace: inPlace)
         if scopes.count > 1 {
@@ -2838,7 +2848,7 @@ struct ConceptReviewSheet: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text(review.mode == .look ? "Concepts" : ConceptReview.title(review.mode))
+                Text(review.mode == .look ? "Slides" : ConceptReview.title(review.mode))
                     .font(.headline)
                 // The source whose cards these are, when they are one's.
                 if let heading = review.heading {
@@ -2973,7 +2983,7 @@ struct ConceptReviewSheet: View {
     private var finished: some View {
         VStack(spacing: 12) {
             Spacer()
-            Text(review.cards.isEmpty ? "No concepts yet." : "All \(review.cards.count) pictured.")
+            Text(review.cards.isEmpty ? "No cards yet." : "All \(review.cards.count) pictured.")
                 .font(.title3.weight(.semibold))
             Button("Done") { dismiss() }
             Spacer()

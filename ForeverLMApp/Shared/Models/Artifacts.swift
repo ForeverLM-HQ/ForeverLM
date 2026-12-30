@@ -60,7 +60,7 @@ enum ArtifactKind: String, CaseIterable, Sendable {
     /// The row's and the caption's word for one of these.
     var label: String {
         switch self {
-        case .animation: return "Concept"
+        case .animation: return Slide.kindName
         case .audioOverview: return AudioOverviewScript.kindLabel
         case .flashcards: return "Cards to check"
         case .mnemonicReading: return MnemonicReading.kindLabel
@@ -750,7 +750,7 @@ struct ChatWrittenPage: Equatable, Hashable, Sendable {
         var label: String {
             switch self {
             case .page: return "Page"
-            case .animation: return "Concept"
+            case .animation: return Slide.kindName
             case .slide: return "Slide"
             case .deck: return "Slides"
             }

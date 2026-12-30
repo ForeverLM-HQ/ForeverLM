@@ -57,7 +57,7 @@ struct MobileSourceManagementMenu: View {
             MobileSourceShareButtons(source: source)
             MobileOfflineSaveButton(source: source)
             Divider()
-            Button("New Concept Card", systemImage: "rectangle.stack.badge.plus") {
+            Button("New Slide", systemImage: "rectangle.stack.badge.plus") {
                 makesConceptCard = true
             }
             .accessibilityIdentifier("source.newConceptCard")

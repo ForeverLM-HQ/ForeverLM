@@ -2,6 +2,7 @@
 
 import AppKit
 import Foundation
+import SwiftUI
 import Testing
 import WebKit
 @testable import ForeverLM
@@ -214,6 +215,91 @@ struct UpwardMenuAnchorTests {
         #expect(UpwardMenuAnchor.claim(press))
         #expect(!UpwardMenuAnchor.claim(press))
         #expect(UpwardMenuAnchor.claim(UUID()))
+    }
+}
+
+@MainActor
+@Suite("Effort slider in the model menu", .serialized)
+struct EffortSliderRowTests {
+    private static let efforts: [AIEffort] = [.low, .medium, .high, .extraHigh, .max]
+
+    @Test("Each stop sets its level once, and the default is named")
+    func stopsSetLevels() {
+        var picked: [AIEffort] = []
+        let row = EffortSliderRowView(efforts: Self.efforts, current: .medium, modelDefault: .high) { picked.append($0) }
+        #expect(row.slider.numberOfTickMarks == 5 && row.slider.doubleValue == 1)
+        for stop in [1.0, 2, 2, 4] {
+            row.slider.doubleValue = stop
+            row.slider.sendAction(row.slider.action, to: row.slider.target)
+        }
+        #expect(picked == [.high, .max])
+        #expect(row.effort == .max)
+    }
+
+    /// The model menu's own shape, written in SwiftUI as the chip writes it.
+    @available(macOS 14.4, *)
+    private static func menu() -> NSMenu {
+        NSHostingMenu(rootView: Group {
+            Section(InlineModelPicker.priceUnitHeader) {
+                Toggle(isOn: .constant(true)) { Text("Opus 5.6"); Text("$5/$25") }
+                Toggle(isOn: .constant(false)) { Text("Gemini 4 Neon"); Text("$1/$4") }
+            }
+            Divider()
+            Button(EffortSliderRowView.itemTitle) {}
+            Toggle(isOn: .constant(true)) { Text("Fast mode"); Text("$8/$40") }
+            Divider()
+            Button {} label: { Label("Choose Models\u{2026}", systemImage: "square.grid.2x2") }
+        })
+    }
+
+    @Test("The slider takes the Effort item's place in the open menu, and the height the menu is placed by is the one it opens at")
+    func inTheOpenMenu() throws {
+        guard #available(macOS 14.4, *) else { return }
+        let menu = Self.menu()
+        let prepare: @MainActor (NSMenu) -> Void = {
+            EffortSliderRowView.install(in: $0, efforts: Self.efforts, current: .medium, modelDefault: .high) { _ in }
+        }
+        let window = NSWindow(contentRect: NSRect(x: 200, y: 100, width: 300, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.orderFront(nil)
+        defer { window.close() }
+        let anchor = UpwardMenuAnchor()
+        anchor.view = window.contentView
+
+        UpwardMenuAnchor.dress(menu, prepare: prepare)
+        let measured = menu.size.height
+        #expect(menu.items.contains { $0.view is EffortSliderRowView })
+        // Each model's price stands in its row, under the heading that names the unit.
+        let details = menu.items.compactMap { ($0.view as? StudioMenuRowView)?.detail }
+        #expect(details == ["$5/$25", "$1/$4", "$8/$40"])
+
+        var opened = false, hadSlider = false, openHeight: CGFloat = 0
+        let timer = Timer(timeInterval: 1, repeats: false) { _ in
+            MainActor.assumeIsolated {
+                opened = true
+                let row = menu.items.compactMap { $0.view as? EffortSliderRowView }.first
+                hadSlider = row?.window != nil
+                openHeight = menu.size.height
+                if let content = row?.window?.contentView { Self.draw(content) }
+                menu.cancelTrackingWithoutAnimation()
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        RunLoop.main.add(timer, forMode: .eventTracking)
+        anchor.present(menu, prepare: prepare)
+        try #require(opened)
+        #expect(hadSlider)
+        #expect(openHeight == measured)
+    }
+
+    /// With `FOREVERLM_PICTURES` naming a folder (the Check workflow's), the
+    /// open menu is also drawn there as a picture to look at.
+    private static func draw(_ view: NSView) {
+        guard let folder = ProcessInfo.processInfo.environment["FOREVERLM_PICTURES"], !folder.isEmpty,
+              let bitmap = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return }
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try? bitmap.representation(using: .png, properties: [:])?
+            .write(to: URL(fileURLWithPath: folder).appendingPathComponent("effort-slider.png"))
     }
 }
 

@@ -736,7 +736,7 @@ struct ReviewChatPageCards: View {
 
 /// An animation the reply saved, playing in the chat from its library
 /// address under the card player's policy, with its title, Enlarge and Open
-/// (into the Animations pane) under it (product owner, 2026-11-08: "make sure
+/// (in Slides) under it (product owner, 2026-11-08: "make sure
 /// they can be rendered from a chat also").
 private struct ReviewChatAnimationCard: View {
     @Environment(StudioViewModel.self) private var vm
@@ -773,7 +773,7 @@ private struct ReviewChatAnimationCard: View {
                 Button("Open") { vm.revealArtifact(page.id, in: windowState) }
                     .font(.caption.weight(.medium))
                     .buttonStyle(.hoverWash)
-                    .help("Open \(title) in Animations")
+                    .help("Open \(title) in Slides")
             }
             .textSelection(.disabled)
         }

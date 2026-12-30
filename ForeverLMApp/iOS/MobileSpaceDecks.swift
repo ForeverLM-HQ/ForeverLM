@@ -7,17 +7,60 @@ import WebKit
 // nested, and one slide at a time to swipe through, live, with nothing drawn on or under it. The
 // phone reads decks; they are made and changed on the Mac and by assistants.
 
-/// Every deck in use, the newest first.
+/// Every deck in use, the newest first, with a new slide drawn from here.
 struct MobileSpaceDecksScreen: View {
     @Environment(MobileSpaceStore.self) private var store
-    @Environment(\.spaceNavigation) private var navigation
     @State private var query = ""
+    @State private var makesSlide = false
+
+    var body: some View {
+        MobileSpaceDeckList(query: query)
+            .navigationTitle(MobileSpacePlace.slides.title)
+            .searchable(text: $query, prompt: "Search by name")
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("New Slide", systemImage: "plus") { makesSlide = true }
+                        .accessibilityIdentifier("space.slides.new")
+                }
+            }
+            .sheet(isPresented: $makesSlide) {
+                MobileConceptNewCardSheet()
+                    .environment(store)
+            }
+            .accessibilityIdentifier("space.list.slides")
+    }
+}
+
+/// Home's Slides tab: the decks, as Space › Slides lists them.
+struct MobileHomeSlides: View {
+    let open: (MobileShellRoute) -> Void
+
+    @MainActor
+    static func hasAny(in store: MobileSpaceStore) -> Bool {
+        store.decks.all.contains { !$0.isTrashed } || store.pages.contains(where: MobileConceptReviewView.isCard)
+    }
+
+    var body: some View {
+        MobileSpaceDeckList(query: "")
+            .mobileReadableWidth()
+            .environment(\.spaceNavigation, MobileSpaceNavigation(
+                openRoute: open, openPage: { open(.page($0)) }, openPlace: { open(.space($0)) }
+            ))
+            .accessibilityIdentifier("home.slides")
+    }
+}
+
+/// The decks, then the cards in none: a story is a deck of its own, and a new
+/// card is listed here until it is put in a deck.
+struct MobileSpaceDeckList: View {
+    let query: String
+    @Environment(MobileSpaceStore.self) private var store
+    @Environment(\.spaceNavigation) private var navigation
 
     var body: some View {
         let decks = store.decks.all.filter { !$0.isTrashed }
         let shown = decks.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
         let inDecks = Set(decks.flatMap(\.slideIDs))
-        // A story is a deck of its own; a card is listed here until it is in a deck.
         let stories = MobileConceptReviewView.cards(in: store.pages, chosen: store.conceptOrder).filter {
             !inDecks.contains($0.id.lowercased()) && (query.isEmpty || $0.title.localizedCaseInsensitiveContains(query))
         }
@@ -39,19 +82,17 @@ struct MobileSpaceDecksScreen: View {
                 }
             }
         }
-            .overlay {
-                if !stories.isEmpty {
-                    EmptyView()
-                } else if decks.isEmpty {
-                    ContentUnavailableView("No decks yet", systemImage: MobileSpacePlace.slides.symbolName)
-                } else if shown.isEmpty {
-                    ContentUnavailableView.search(text: query)
-                }
+        .overlay {
+            if !stories.isEmpty {
+                EmptyView()
+            } else if decks.isEmpty {
+                ContentUnavailableView("No decks yet", systemImage: MobileSpacePlace.slides.symbolName)
+            } else if shown.isEmpty {
+                ContentUnavailableView.search(text: query)
             }
-            .navigationTitle(MobileSpacePlace.slides.title)
-            .searchable(text: $query, prompt: "Search by name")
-            .refreshable { await store.refresh() }
-            .accessibilityIdentifier("space.list.slides")
+        }
+        .safeAreaInset(edge: .bottom) { MobileConceptDrawingBanner(open: { navigation.openPage($0) }) }
+        .refreshable { await store.refresh() }
     }
 }
 
@@ -134,6 +175,8 @@ struct MobileSpaceDeckScreen: View {
                     .contentShape(Rectangle())
                 }
                 .tint(.primary)
+                // No line under the title.
+                .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                 .accessibilityIdentifier("space.deck.slide.\(index + 1)")
             }
         }
@@ -378,7 +421,20 @@ struct MobileSlidePage: UIViewRepresentable {
         guard let value = value as? [String: Any] else { return nil }
         func number(_ key: String) -> CGFloat { CGFloat((value[key] as? NSNumber)?.doubleValue ?? 0) }
         let rect = CGRect(x: number("x"), y: number("y"), width: number("w"), height: number("h"))
-        return rect.width >= 20 && rect.height >= 20 ? rect : nil
+        return rect.width >= 20 && rect.height >= 20 ? trimmed(rect) : nil
+    }
+
+    /// A slide is 16:9. One whose drawing stands on a line of text is a few points taller, and the
+    /// page shows in that strip along its foot.
+    static func trimmed(_ slide: CGRect) -> CGRect {
+        let height = slide.width * 9 / 16
+        guard slide.height > height, slide.height - height <= height * 0.02 else { return slide }
+        return CGRect(x: slide.minX, y: slide.minY, width: slide.width, height: height)
+    }
+
+    /// How tall the page is laid out for the whole slide to be on it.
+    static func pageHeight(for slide: CGRect) -> CGFloat {
+        min(max(layout.height, slide.maxY.rounded(.up)), tallest)
     }
 
     /// Sets a web view's configuration up to lay a slide's page out as the Mac does.
@@ -541,7 +597,7 @@ struct MobileSlidePage: UIViewRepresentable {
             guard let slide, bounds.width > 0, bounds.height > 0 else { return }
             zoomScale = 1
             let scale = min(bounds.width / slide.width, bounds.height / slide.height)
-            let height = min(max(MobileSlidePage.layout.height, slide.maxY.rounded(.up)), MobileSlidePage.tallest)
+            let height = MobileSlidePage.pageHeight(for: slide)
             webView.transform = .identity
             webView.bounds = CGRect(x: 0, y: 0, width: MobileSlidePage.layout.width, height: height)
             webView.transform = CGAffineTransform(scaleX: scale, y: scale)
