@@ -177,8 +177,8 @@ extension StudioViewModel {
     /// A grade a site's page reported for one of its figures
     /// (`LocalSiteServing.recallBridgeScript`): the figure's next review is
     /// scheduled in the site's row (`SiteRecallState`).
-    func recordSiteRecall(artifactID: String, page: String, figureID: String, grade: SiteRecallGrade) {
-        guard SiteRecallState.record(artifactID: artifactID, page: page, figureID: figureID, grade: grade) else { return }
+    func recordSiteRecall(artifactID: String, page: String, figureID: String, grade: SiteRecallGrade, rests: Bool = false) {
+        guard SiteRecallState.record(artifactID: artifactID, page: page, figureID: figureID, grade: grade, rests: rests) else { return }
         siteRecallGeneration += 1
     }
 
@@ -197,11 +197,16 @@ extension StudioViewModel {
             let state = SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key(artifact.id)))
             return (artifact.id, artifact.title, folder, state, artifact.kind == .slide)
         }
-        return await Task.detached(priority: .utility) {
+        let due = await Task.detached(priority: .utility) {
             sites.flatMap { site in
                 SiteRecallFigures.due(artifactID: site.artifactID, title: site.title, siteDirectory: site.folder, state: site.state, isSlide: site.isSlide, at: now)
             }
         }.value
+        #if os(macOS)
+        return due + (await slideSetsDue(at: now))
+        #else
+        return due
+        #endif
     }
 
     /// When the sources behind never-explained slides were added: the newest are asked first.
@@ -220,6 +225,7 @@ extension StudioViewModel {
             Task { await explainSlides(due) }
             return
         }
+        if due.kind == .set { return explainSlideSet(due) }
         #endif
         guard let siteID = artifacts.first(where: { $0.id == due.artifactID }).flatMap({ LinkedPage.localSiteID(fromURLString: $0.linkedURL) }),
               let url = SiteRecallFigures.recallURL(artifactID: siteID, page: due.page, figureIDs: due.figureIDs) else { return }

@@ -1088,6 +1088,7 @@ extension ReviewSessionManager {
                         "slide": ["type": "integer", "description": "Which slide to open, counted from 1 as the slides' page counts them. Defaults to 1. Leave it out with graded_slide to end the quiz."],
                         "graded_slide": ["type": "integer", "description": "The slide you have just graded."],
                         "score": ["type": "number", "description": "Its final score out of 10."],
+                        "comes_back": ["type": "boolean", "description": "Whether the graded slide comes back in their daily review: true for one the argument rests on or whose point they missed, false for one shown in passing."],
                     ] as [String: Any],
                 ]
             ))
