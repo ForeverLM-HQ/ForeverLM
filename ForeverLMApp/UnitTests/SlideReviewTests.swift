@@ -387,7 +387,7 @@ struct SlideReviewTests {
         material.said = nil
         material.unmatchedTalk = "talk"
         #expect(SlideQuiz.message(material).contains("call open_quiz_slide with graded_slide 3"))
-        #expect(SlideQuiz.message(material).contains("(source_id talk) could not be matched"))
+        #expect(SlideQuiz.message(material).contains("No moment of the talk (source_id talk) could be matched to this slide"))
     }
 
     @Test("A deck or talk in the daily review asks what came back, the key slides left, and the story once half of them is explained")
