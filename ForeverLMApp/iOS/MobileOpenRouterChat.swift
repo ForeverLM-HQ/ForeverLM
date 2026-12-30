@@ -143,9 +143,10 @@ enum MobileOpenRouterChat {
     }
 
     static func text(from data: Data) throws -> (json: [String: Any], text: String) {
-        guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+        guard let answer = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
             throw MobileSourceChatError.badResponse("The AI response was not valid JSON.")
         }
+        let json = OpenAIDirect.chatCompletion(from: answer)
         guard let choices = json["choices"] as? [[String: Any]],
               let message = choices.first?["message"] as? [String: Any],
               let content = message["content"] as? String else {
@@ -197,7 +198,9 @@ enum MobileOpenRouterChat {
                 return
             }
             guard let data = payload.data(using: .utf8),
-                  let frame = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+                  let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+            if OpenAIDirect.endsStream(event) { isFinished = true }
+            let frame = OpenAIDirect.chatChunk(from: event)
             if let error = frame["error"] as? [String: Any] {
                 providerError = (error["message"] as? String) ?? "The AI provider ended the answer with an error."
                 isFinished = true

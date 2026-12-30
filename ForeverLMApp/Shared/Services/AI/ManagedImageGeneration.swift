@@ -169,6 +169,10 @@ enum ManagedImageGeneration {
                 ["type": "image_url", "image_url": ["url": try referenceDataURL(reference)]]
             ]
         }
+        // With an OpenAI key stored, `ManagedAI.rewrite` sends a GPT Image
+        // request to OpenAI on it. Without one it goes through OpenRouter,
+        // pinned to OpenAI's own endpoint like the lab's text models.
+        OpenRouterRoutePreference.applyOwnKeyLabEndpoint(to: &payload)
         return payload
     }
 
@@ -241,6 +245,18 @@ enum ManagedImageGeneration {
         )
     }
 
+    /// The picture's usage as the ledger keeps it. A picture drawn on the
+    /// learner's own lab key costs nothing at OpenRouter, so its price is the
+    /// upstream one (`AIUsageParser`), and the stored block's `is_byok` is what
+    /// AI Usage reads to say who was billed.
+    static func usageReport(from usage: [String: Any]) -> AIUsageReport {
+        var report = AIUsageParser.report(fromUsageObject: usage)
+        report.imageOutputTokens = report.outputTokens
+        report.imageCount = 1
+        if report.providerReportedCost != nil { report.currency = "USD" }
+        return report
+    }
+
     /// OpenRouter reports the picture's tokens and the exact charge. On the
     /// own-key rail no proxy debit stands behind the picture, so that figure
     /// is the only exact record of it; on the managed rail it matches the
@@ -254,18 +270,7 @@ enum ManagedImageGeneration {
             logger.warning("OpenRouter image response carried no usage block; nothing recorded locally.")
             return
         }
-        let output = (usage["completion_tokens"] as? Int) ?? (usage["output_tokens"] as? Int)
-        let input = (usage["prompt_tokens"] as? Int) ?? (usage["input_tokens"] as? Int)
-        var report = AIUsageReport(
-            inputTokens: input,
-            outputTokens: output,
-            imageOutputTokens: output,
-            imageCount: 1
-        )
-        if let cost = usage["cost"] as? NSNumber, cost.doubleValue >= 0 {
-            report.providerReportedCost = cost.doubleValue
-            report.currency = "USD"
-        }
+        let report = usageReport(from: usage)
         // A response that billed nothing it can name is priced from the
         // model's OpenRouter price, read now so the ledger row has it.
         if (report.providerReportedCost ?? 0) <= 0 {
