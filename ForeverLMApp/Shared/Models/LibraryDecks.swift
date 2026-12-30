@@ -280,7 +280,7 @@ struct LibraryDecks: Equatable, Sendable {
     static func deckID(fromKey key: String) -> String? {
         guard key.hasPrefix(Prefs.Families.slideDeck.prefix) else { return nil }
         let id = String(key.dropFirst(Prefs.Families.slideDeck.prefix.count))
-        return id.isEmpty || id.hasPrefix(SlideTalks.idPrefix) ? nil : id
+        return id.isEmpty || id.hasPrefix(SlideTalks.idPrefix) || id.hasPrefix(SlideNotes.idPrefix) ? nil : id
     }
 
     static func newDeckID() -> String { idPrefix + UUID().uuidString.lowercased() }
@@ -419,5 +419,50 @@ struct SlideTalks: Equatable, Sendable {
     static func webAddress(_ raw: String) -> String? {
         guard let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased()), url.host?.contains(".") == true else { return nil }
         return url.absoluteString
+    }
+}
+
+/// What the speaker says while a slide is shown: plain text, one row a slide in
+/// the decks' family, `slideDeck.notes.<slide id>`, that is no deck itself. It is
+/// the slide's and not a deck's, so a slide has the same notes in every deck and
+/// on every canvas. It is no part of the slide's page: nothing of it is drawn on
+/// the slide, and writing notes does not make the slide draw again.
+struct SlideNotes: Equatable, Sendable {
+    static let idPrefix = "notes."
+    /// About twenty minutes of talking; a synced row has to stay small.
+    static let mostLetters = 20_000
+
+    /// By the id of the slide, in lower case.
+    private(set) var texts: [String: String]
+
+    init(texts: [String: String] = [:]) { self.texts = texts }
+
+    /// The notes in a set of preference rows, the rest ignored.
+    init(rows: [String: Any]) {
+        let prefix = Prefs.Families.slideDeck.prefix + Self.idPrefix
+        var texts: [String: String] = [:]
+        for (key, value) in rows where key.hasPrefix(prefix) {
+            if let text = (value as? String).flatMap(Self.cleaned) { texts[String(key.dropFirst(prefix.count))] = text }
+        }
+        self.init(texts: texts)
+    }
+
+    /// The name in the family of a slide's row.
+    static func rowID(_ slideID: String) -> String { idPrefix + slideID.lowercased() }
+
+    func text(of slideID: String) -> String? { texts[slideID.lowercased()] }
+
+    func setting(_ text: String?, for slideID: String) -> SlideNotes {
+        var copy = self
+        copy.texts[slideID.lowercased()] = text.flatMap(Self.cleaned)
+        return copy
+    }
+
+    /// Notes as they are kept: one kind of line break, no empty lines around
+    /// them, cut to `mostLetters`. Nil when nothing is left.
+    static func cleaned(_ raw: String) -> String? {
+        let text = raw.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? nil : String(text.prefix(mostLetters))
     }
 }

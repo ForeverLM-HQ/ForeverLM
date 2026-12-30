@@ -30,7 +30,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "get_slide_deck",
-                description: "Read a deck: its name and its slides in order, each with slide_id, title and level (0 for a slide under no other, 1 for one under the level 0 slide before it, and so on), and the talk the deck is linked to. A slide with a talk of its own names it. get_slide reads one slide's page.",
+                description: "Read a deck: its name and its slides in order, each with slide_id, title and level (0 for a slide under no other, 1 for one under the level 0 slide before it, and so on), and the talk the deck is linked to. A slide with a talk of its own names it, and one with speaker notes has has_notes true. get_slide reads one slide's page and notes.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -211,6 +211,21 @@ extension MCPDataStore {
         await PreferenceStore.flushPendingWrites()
     }
 
+    // MARK: Speaker notes
+
+    @MainActor
+    static func notes(ofSlide slideID: String) -> String? { AppModelBridge.studio?.slideNotes.text(of: slideID) }
+
+    /// Writes a slide's speaker notes: nil keeps those it has, "" takes them away.
+    @MainActor
+    static func setNotes(_ notes: String?, of slideID: String) async throws {
+        guard let notes else { return }
+        let studio = try AppModelBridge.requireStudio()
+        studio.refreshLibraryDecksFromRows()
+        studio.setSlideNotes(notes, of: slideID)
+        await PreferenceStore.flushPendingWrites()
+    }
+
     @MainActor
     private static func listSlideDecks(query: String?, includeTrash: Bool, talk: String?) async throws -> [String: Any] {
         let studio = try await deckStudio()
@@ -248,6 +263,7 @@ extension MCPDataStore {
             if slide.isCard { row["concept_card"] = true }
             if let name = deck.names[slide.id.lowercased()] { row["name"] = name }
             if let talk = talkEntry(of: slide.id, in: studio) { row["talk"] = talk }
+            if studio.slideNotes.text(of: slide.id) != nil { row["has_notes"] = true }
             return row
         }
         let missing = deck.entries.count - studio.slides(ofDeck: deck).count

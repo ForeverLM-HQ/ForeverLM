@@ -156,7 +156,8 @@ extension Prefs {
         /// `slideDeck.<deckID>` (a deck of slides in the Space: its name, made
         /// time, Trash mark and its slides in order with their nesting),
         /// `LibraryDecks`. Per member. `slideDeck.talk.<deck or slide id>` is the
-        /// address of the talk it is from (`SlideTalks`).
+        /// address of the talk it is from (`SlideTalks`), and
+        /// `slideDeck.notes.<slide id>` a slide's speaker notes (`SlideNotes`).
         static let slideDeck = AccountFamily<String, Any?>(prefix: "slideDeck.", coding: .any)
         /// `reader.pdfRotations.<sourceID>` — the pages of one PDF source the
         /// learner turned, as JSON `{"<page>": <degrees>}`

@@ -44,6 +44,8 @@ struct KnowledgeMapSlide: Equatable, Sendable {
     /// Where it comes from: a paper's authors and year, a figure's page.
     var source: String?
     var picture: Picture?
+    /// What the speaker says with it (`SlideNotes`), for PowerPoint's own notes.
+    var notes: String?
     var isHidden = false
     /// The picture is a slide already, its own title in it: it fills this one,
     /// and the title is kept off the slide, for the outline and VoiceOver.
@@ -233,7 +235,8 @@ enum KnowledgeMapSlides {
         nodes: [String: KnowledgeMapNode],
         cardSize: (String) -> (w: Double, h: Double),
         chosen: Set<String>? = nil,
-        pictures: [String: KnowledgeMapSlide.Picture] = [:]
+        pictures: [String: KnowledgeMapSlide.Picture] = [:],
+        notes: (String) -> String? = { _ in nil }
     ) -> [KnowledgeMapSlide] {
         let order = order(layout: layout, isKnown: { nodes[$0] != nil }, isSlide: { nodes[$0]?.slide == true }, cardSize: cardSize)
         return (chosen.map { places(order, chosen: $0) } ?? order).compactMap { place in
@@ -248,7 +251,7 @@ enum KnowledgeMapSlides {
             let isWhole = node.slide == true && pictures[place.ref] != nil
             return KnowledgeMapSlide(
                 ref: place.ref, title: entry.title, body: body, source: isWhole ? nil : entry.detail,
-                picture: pictures[place.ref], isHidden: place.isHidden, isWhole: isWhole
+                picture: pictures[place.ref], notes: notes(place.ref), isHidden: place.isHidden, isWhole: isWhole
             )
         }
     }
@@ -327,6 +330,9 @@ enum KnowledgeMapSlides {
         var parts: [(name: String, data: Data)] = []
         func add(_ name: String, _ xml: String) { parts.append((name, Data((declaration + xml).utf8))) }
         let numbers = slides.indices.map { $0 + 1 }
+        // Notes hang from a master of their own, which only a deck with notes has.
+        let noted = numbers.filter { slides[$0 - 1].notes?.isEmpty == false }
+        let notesMasterID = "rId\(slides.count + 3)"
 
         add("[Content_Types].xml", """
         <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">\
@@ -340,6 +346,8 @@ enum KnowledgeMapSlides {
         \((1...Layout.allCases.count).map { "<Override PartName=\"/ppt/slideLayouts/slideLayout\($0).xml\" ContentType=\"\(office)presentationml.slideLayout+xml\"/>" }.joined())\
         \(numbers.map { "<Override PartName=\"/ppt/slides/slide\($0).xml\" ContentType=\"\(office)presentationml.slide+xml\"/>" }.joined())\
         <Override PartName="/ppt/theme/theme1.xml" ContentType="\(office)theme+xml"/>\
+        \(noted.isEmpty ? "" : "<Override PartName=\"/ppt/theme/theme2.xml\" ContentType=\"\(office)theme+xml\"/><Override PartName=\"/ppt/notesMasters/notesMaster1.xml\" ContentType=\"\(office)presentationml.notesMaster+xml\"/>")\
+        \(noted.map { "<Override PartName=\"/ppt/notesSlides/notesSlide\($0).xml\" ContentType=\"\(office)presentationml.notesSlide+xml\"/>" }.joined())\
         <Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>\
         </Types>
         """)
@@ -353,14 +361,22 @@ enum KnowledgeMapSlides {
         """)
         add("ppt/presentation.xml", """
         <p:presentation \(namespaces)><p:sldMasterIdLst><p:sldMasterId id="2147483648" r:id="rId1"/></p:sldMasterIdLst>\
+        \(noted.isEmpty ? "" : "<p:notesMasterIdLst><p:notesMasterId r:id=\"\(notesMasterID)\"/></p:notesMasterIdLst>")\
         \(slides.isEmpty ? "" : "<p:sldIdLst>" + numbers.map { "<p:sldId id=\"\(255 + $0)\" r:id=\"rId\($0 + 2)\"/>" }.joined() + "</p:sldIdLst>")\
         <p:sldSz cx="\(width)" cy="\(height)"/><p:notesSz cx="\(height)" cy="\(width)"/></p:presentation>
         """)
-        add("ppt/_rels/presentation.xml.rels", relationships([
+        var held = [
             ("rId1", "\(relation)/slideMaster", "slideMasters/slideMaster1.xml"),
             ("rId2", "\(relation)/theme", "theme/theme1.xml"),
-        ] + numbers.map { ("rId\($0 + 2)", "\(relation)/slide", "slides/slide\($0).xml") }))
+        ] + numbers.map { ("rId\($0 + 2)", "\(relation)/slide", "slides/slide\($0).xml") }
+        if !noted.isEmpty { held.append((notesMasterID, "\(relation)/notesMaster", "notesMasters/notesMaster1.xml")) }
+        add("ppt/_rels/presentation.xml.rels", relationships(held))
         add("ppt/theme/theme1.xml", theme)
+        if !noted.isEmpty {
+            add("ppt/theme/theme2.xml", theme)
+            add("ppt/notesMasters/notesMaster1.xml", notesMaster)
+            add("ppt/notesMasters/_rels/notesMaster1.xml.rels", relationships([("rId1", "\(relation)/theme", "../theme/theme2.xml")]))
+        }
         add("ppt/slideMasters/slideMaster1.xml", master)
         add("ppt/slideMasters/_rels/slideMaster1.xml.rels", relationships(
             (1...Layout.allCases.count).map { ("rId\($0)", "\(relation)/slideLayout", "../slideLayouts/slideLayout\($0).xml") }
@@ -379,6 +395,14 @@ enum KnowledgeMapSlides {
             if let picture = slide.picture {
                 links.append(("rId2", "\(relation)/image", "../media/image\(index + 1).\(picture.format)"))
                 parts.append(("ppt/media/image\(index + 1).\(picture.format)", picture.data))
+            }
+            if let notes = slide.notes, !notes.isEmpty {
+                links.append(("rId3", "\(relation)/notesSlide", "../notesSlides/notesSlide\(index + 1).xml"))
+                add("ppt/notesSlides/notesSlide\(index + 1).xml", notesPage(notes))
+                add("ppt/notesSlides/_rels/notesSlide\(index + 1).xml.rels", relationships([
+                    ("rId1", "\(relation)/notesMaster", "../notesMasters/notesMaster1.xml"),
+                    ("rId2", "\(relation)/slide", "../slides/slide\(index + 1).xml"),
+                ]))
             }
             add("ppt/slides/_rels/slide\(index + 1).xml.rels", relationships(links))
         }
@@ -493,6 +517,36 @@ enum KnowledgeMapSlides {
         <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>\
         <p:sldLayoutIdLst>\((1...count).map { "<p:sldLayoutId id=\"\(2_147_483_648 + $0)\" r:id=\"rId\($0)\"/>" }.joined())</p:sldLayoutIdLst>\
         <p:txStyles><p:titleStyle>\(titleStyle)</p:titleStyle><p:bodyStyle>\(bodyStyle)</p:bodyStyle><p:otherStyle/></p:txStyles></p:sldMaster>
+        """
+    }
+
+    // MARK: Speaker notes
+
+    /// A notes page is a slide's page stood upright: the slide above, the words
+    /// under it.
+    private static let notesPictureBox = Box(x: 685_800, y: 1_143_000, w: 5_486_400, h: 3_086_100)
+    private static let notesWordsBox = Box(x: 685_800, y: 4_400_550, w: 5_486_400, h: 7_000_000)
+
+    private static func notesPicture(_ box: Box?) -> String {
+        """
+        <p:sp><p:nvSpPr><p:cNvPr id="2" name="Slide"/><p:cNvSpPr><a:spLocks noGrp="1" noRot="1" noChangeAspect="1"/></p:cNvSpPr>\
+        <p:nvPr><p:ph type="sldImg"\(box == nil ? "" : " idx=\"2\"")/></p:nvPr></p:nvSpPr>\
+        <p:spPr>\(box.map { frame($0) + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>" } ?? "")</p:spPr></p:sp>
+        """
+    }
+
+    /// A slide's notes in PowerPoint's own notes field, a line a paragraph.
+    private static func notesPage(_ notes: String) -> String {
+        let lines = notes.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
+        return "<p:notes \(namespaces)><p:cSld>\(tree(notesPicture(nil) + shape(3, "Notes", placeholder: "type=\"body\" idx=\"1\"", text: lines)))</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>"
+    }
+
+    private static var notesMaster: String {
+        """
+        <p:notesMaster \(namespaces)><p:cSld><p:bg><p:bgPr><a:solidFill><a:schemeClr val="bg1"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>\
+        \(tree(notesPicture(notesPictureBox) + shape(3, "Notes", placeholder: "type=\"body\" sz=\"quarter\" idx=\"3\"", box: notesWordsBox, text: ["Notes"])))</p:cSld>\
+        <p:clrMap bg1="lt1" tx1="dk1" bg2="lt2" tx2="dk2" accent1="accent1" accent2="accent2" accent3="accent3" accent4="accent4" accent5="accent5" accent6="accent6" hlink="hlink" folHlink="folHlink"/>\
+        <p:notesStyle><a:lvl1pPr marL="0" algn="l"><a:defRPr sz="1200"><a:solidFill><a:schemeClr val="tx1"/></a:solidFill><a:latin typeface="+mn-lt"/></a:defRPr></a:lvl1pPr></p:notesStyle></p:notesMaster>
         """
     }
 

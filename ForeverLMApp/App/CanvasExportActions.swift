@@ -49,7 +49,8 @@ extension StudioViewModel {
                         nodes: model.nodesByRef,
                         cardSize: { ref in (model.layout.placements[ref]?.w ?? KnowledgeMap.cardWidth, model.cardHeight(of: ref)) },
                         chosen: refs.map(Set.init),
-                        pictures: pictures
+                        pictures: pictures,
+                        notes: { self.slideNotes.text(ofCard: $0) }
                     )
                 }
                 let planned = slides()
@@ -85,7 +86,8 @@ extension StudioViewModel {
                 // Its picture is the slide, its own title in it.
                 KnowledgeMapSlide(
                     ref: slide.ref, title: slide.title.isEmpty ? Slide.kindName : slide.title,
-                    picture: drawn.picture.flatMap { CanvasSlidePictures.picture(from: $0) }, isWhole: drawn.picture != nil
+                    picture: drawn.picture.flatMap { CanvasSlidePictures.picture(from: $0) },
+                    notes: self.slideNotes.text(of: slide.id), isWhole: drawn.picture != nil
                 )
             }
             return (made, drawn.map { $0.figure })
