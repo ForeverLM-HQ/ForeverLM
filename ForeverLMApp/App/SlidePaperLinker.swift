@@ -236,12 +236,21 @@ final class SlidePaperPass {
     var task: Task<Void, Never>?
     /// The slides are being read again because of links this pass made.
     var isReloading = false
+    /// Whether a slide's own words name a paper, and when the slide was last changed then.
+    /// A pass starts over with every new slide and doesn't open all pages again for it.
+    var namesPapers: [String: (changed: Date, names: Bool)] = [:]
+    /// When every talk was last gone through.
+    var talksRead: Date?
 }
 
 extension StudioViewModel {
-    /// Slides of the last day are read at once, up to this many; the rest wait
-    /// until the Mac is plugged in and has room.
+    /// Slides of the last day are read first, up to this many.
     private static let slidesReadAtOnce = 60
+    /// Papers that could not be looked up, in a row, before the pass waits: then it is
+    /// the network or Crossref, not the paper.
+    private static let failuresBeforeWaiting = 5
+    /// Between two rounds through all talks.
+    private static let talksAgain: TimeInterval = 3_600
 
     /// Links the papers on slides that are new or were changed, a moment after the
     /// last of them came in, and on those that were there before. A pass under way
@@ -260,16 +269,61 @@ extension StudioViewModel {
     func linkPapersOnSlides(with linker: SlidePaperLinker) async {
         guard hasCompletedInitialQueueLoad, activeTeamID == nil, screenRecordScope == nil, !ScreenRecordMode.isEffective else { return }
         let unread = await linker.unread(among: slides.filter { !$0.isCard }.sorted { $0.updatedAt > $1.updatedAt })
-        var linked = 0
         if !unread.isEmpty { slidePaperLogger.notice("Looking for papers on \(unread.count) slide(s)") }
-        for (index, slide) in unread.enumerated() {
-            let isNew = index < Self.slidesReadAtOnce && Date().timeIntervalSince(slide.updatedAt) < 86_400
-            if !isNew {
-                guard await hasRoomToReadSlides() else { break }
+
+        // What names a paper goes first: a library holds thousands of slides that name none.
+        let new = unread.prefix(Self.slidesReadAtOnce).prefix { Date().timeIntervalSince($0.updatedAt) < 86_400 }
+        guard await linkPapers(onAll: Array(new), with: linker, waitsForPower: false) else { return }
+        let (naming, others) = await slidesByWhetherTheyNamePapers(unread.dropFirst(new.count))
+        guard !Task.isCancelled else { return }
+        slidePaperLogger.notice("\(naming.count) of them name a paper in their words")
+        guard await linkPapers(onAll: naming, with: linker, waitsForPower: false) else { return }
+        if slidePaperPass.talksRead.map({ Date().timeIntervalSince($0) > Self.talksAgain }) ?? true {
+            await readPapersOnTalks(with: linker)
+            await linker.save()
+            guard !Task.isCancelled else { return }
+            slidePaperPass.talksRead = Date()
+        }
+        // The rest is read from the pictures alone, in case their words were taken down wrong.
+        guard await linkPapers(onAll: others, with: linker, waitsForPower: true) else { return }
+        if !unread.isEmpty { slidePaperLogger.notice("Went through the slides") }
+    }
+
+    /// Those whose page has the words of a paper's line, a picture's description
+    /// included, and the others, each in the same order.
+    private func slidesByWhetherTheyNamePapers(_ slides: ArraySlice<Slide>) async -> (naming: [Slide], others: [Slide]) {
+        var naming: [Slide] = [], others: [Slide] = []
+        for slide in slides {
+            guard !Task.isCancelled else { break }
+            let names: Bool
+            if let known = slidePaperPass.namesPapers[slide.id], known.changed == slide.updatedAt {
+                names = known.names
+            } else if let data = try? await storage.readLocalSiteFile(artifactID: slide.id, path: SiteFilePath.entryFile) {
+                names = await Task.detached(priority: .utility) { SlidePaperText.mayNamePapers(String(decoding: data, as: UTF8.self)) }.value
+                slidePaperPass.namesPapers[slide.id] = (slide.updatedAt, names)
+            } else {
+                names = false
+            }
+            if names { naming.append(slide) } else { others.append(slide) }
+        }
+        return (naming, others)
+    }
+
+    /// Links the papers on each of `slides`. A slide whose paper can't be looked up now is
+    /// left for the next pass, and the others go on. False once stopped.
+    private func linkPapers(onAll slides: [Slide], with linker: SlidePaperLinker, waitsForPower: Bool) async -> Bool {
+        var linked = 0, failures = 0
+        for (index, slide) in slides.enumerated() {
+            if waitsForPower {
+                guard await hasPowerToReadSlides() else { break }
             }
             do {
-                guard let changed = try await linkPapers(on: slide, with: linker) else { break }
-                if changed { linked += 1 }
+                if let changed = try await linkPapers(on: slide, with: linker) {
+                    failures = 0
+                    if changed { linked += 1 }
+                } else {
+                    failures += 1
+                }
             } catch {
                 slidePaperLogger.error("Slide \(slide.id, privacy: .public) could not be linked: \(error.localizedDescription, privacy: .public)")
             }
@@ -279,12 +333,15 @@ extension StudioViewModel {
                 linked = 0
                 await showLinkedSlides()
             }
+            if failures >= Self.failuresBeforeWaiting {
+                failures = 0
+                slidePaperLogger.notice("Papers can't be looked up now; waiting")
+                guard (try? await Task.sleep(for: AutomaticSlideCapture.waitForRoom)) != nil else { break }
+            }
         }
         if linked > 0 { await showLinkedSlides() }
         await linker.save()
-        guard !Task.isCancelled, await hasRoomToReadSlides() else { return }
-        await readPapersOnTalks(with: linker)
-        await linker.save()
+        return !Task.isCancelled
     }
 
     /// Whether the slide's page was changed; nil when its papers can't be looked up now.
@@ -405,9 +462,9 @@ extension StudioViewModel {
         return SlideCitationService.surnamesMatch(printed, author) && row.year != nil && SlideCitationService.yearsAgree(row.year, paper.year)
     }
 
-    /// Waits for power, an open network and room on the disk. False once stopped.
-    private func hasRoomToReadSlides() async -> Bool {
-        while await !automaticSlideCapture.mayReadStoredTalks() {
+    /// Waits for power. It writes next to nothing, so it needs no room on the disk. False once stopped.
+    private func hasPowerToReadSlides() async -> Bool {
+        while !ScheduledTaskWakeKeeper.isOnPower || ProcessInfo.processInfo.isLowPowerModeEnabled {
             guard (try? await Task.sleep(for: AutomaticSlideCapture.waitForRoom)) != nil else { return false }
         }
         return !Task.isCancelled

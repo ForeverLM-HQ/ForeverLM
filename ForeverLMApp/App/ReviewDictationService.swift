@@ -196,7 +196,8 @@ final class ReviewDictationService: NSObject, ObservableObject {
         onAutoStopAfterSilence = nil
     }
 
-    func stopAndTranscribe() async -> String? {
+    /// `attempts` over one sends a long recording again when the call fails, before it is removed.
+    func stopAndTranscribe(attempts: Int = 1) async -> String? {
         guard isRecording else { return nil }
         // A stop that lands while the mic is still opening waits for it, so
         // a quick click-click records the moment rather than failing.
@@ -235,8 +236,10 @@ final class ReviewDictationService: NSObject, ObservableObject {
         }
 
         do {
-            let text = try await transcribe(fileURL: recordingURL)
-            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+            var text: String?
+            for _ in 1..<max(attempts, 1) where text == nil { text = try? await transcribe(fileURL: recordingURL) }
+            if text == nil { text = try await transcribe(fileURL: recordingURL) }
+            return text?.trimmingCharacters(in: .whitespacesAndNewlines)
         } catch {
             errorMessage = error.localizedDescription
             return nil

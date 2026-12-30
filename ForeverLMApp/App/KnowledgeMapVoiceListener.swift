@@ -33,7 +33,7 @@ final class KnowledgeMapVoiceListener {
 
         var errorDescription: String? {
             switch self {
-            case .microphoneDenied: return "Microphone access is required to speak to the canvas."
+            case .microphoneDenied: return "Microphone access is required to speak."
             case .noMicrophone: return "No microphone is available."
             }
         }

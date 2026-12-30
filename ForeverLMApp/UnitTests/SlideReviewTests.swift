@@ -263,6 +263,78 @@ struct SlideReviewTests {
         #expect(MemoryPane.primaryTitle(state: .open, counts: slides) == "Start Review")
     }
 
+    private static func slides(_ levels: [Int]) -> [SlideReviewDeck.Slide] {
+        levels.enumerated().map { SlideReviewDeck.Slide(id: "s\($0.offset + 1)", level: $0.element, title: "T\($0.offset + 1)", words: "") }
+    }
+
+    @Test("A long deck is told in parts, by its names or evenly, starting at the slide shown")
+    func parts() {
+        let short = Self.slides(Array(repeating: 0, count: 16))
+        #expect(SlideReviewDeck.parts(short) == short)
+        #expect(SlideReviewDeck.stories(in: SlideReviewDeck.map(title: "D", slides: short)) == [SlideReview.Item(card: "", isLine: true)])
+        #expect(SlideReviewDeck.stories(in: SlideReviewDeck.map(title: "D", slides: Self.slides([0]))) == [])
+
+        let long = SlideReviewDeck.map(title: "D", slides: SlideReviewDeck.parts(Self.slides(Array(repeating: 0, count: 30))))
+        #expect(long.story.cards.map(\.title) == ["Slides 1 to 10", "Slides 11 to 20", "Slides 21 to 30"])
+        #expect(SlideReviewDeck.stories(in: long, from: "s15").map(\.card) == ["part-2", "part-3", "part-1"])
+        #expect(SlideReview.line(under: "part-2", depth: 0, in: long).first == "s11")
+        #expect(SlideReview.place(of: "part-2", in: long) == "Slides 11 to 20")
+
+        // A name begins a part, what is nested stays under its slide, and one slide alone joins the part before it.
+        let named = SlideReviewDeck.map(title: "D", slides: SlideReviewDeck.parts(Self.slides([0, 1, 0, 0, 0, 0]), names: ["s4": "Aging", "s6": "End"]))
+        #expect(named.story.cards.map(\.title) == ["Slides 1 to 3", "Aging (slides 4 to 6)"])
+        #expect(SlideReview.line(under: "part-1", depth: 0, in: named) == ["s1", "s3"])
+        #expect(SlideReview.line(under: "part-1", depth: 1, in: named) == ["s1", "s2", "s3"])
+        // The one slide over all the others is not a step of their story.
+        #expect(SlideReviewDeck.parts(Self.slides([0, 1, 1])).map(\.id) == ["s2", "s3"])
+    }
+
+    @Test("A deck's slides are found among the frames of its talk by the words on both")
+    func matching() {
+        let shown = SlideReviewDeck.matches(
+            [(id: "s1", text: "Energy cost of aging cells rises"), (id: "s2", text: "Mitochondria transform food into charge"), (id: "s3", text: "Thanks")],
+            frames: [(index: 4, text: "MITOCHONDRIA transform food into charge 12"), (index: 5, text: "Energy cost of aging cells"), (index: 6, text: "Thanks"), (index: 7, text: "Something else is written on this")]
+        )
+        #expect(shown == [4: "s2", 5: "s1"])
+    }
+
+    @Test("The talk and the papers reach the tutor only for the slides asked about")
+    func background() {
+        var background = SlideReview.Background(said: ["a1": "Cells pay for repair."], transcript: "THE WHOLE TALK")
+        background.papers = [.init(title: "Repair costs", text: "We measured repair.", cards: ["a1", "b"]), .init(title: "Other", text: "", cards: ["b"])]
+        let text = SlideReview.lineMessage(map: Self.map, root: "a", line: ["a1", "a2"], turns: [], question: "Q", answer: "A", background: background)
+        #expect(text.contains("- [a1] Cells pay for repair.") && text.contains("- On [a1]: Repair costs. We measured repair.") && !text.contains("Other"))
+        // One of two slides was matched, so the whole talk is not sent; for slides without a match it is.
+        #expect(!text.contains("THE WHOLE TALK"))
+        #expect(SlideReview.backgroundMessage(background, cards: ["a2", "a3"])?.contains("THE WHOLE TALK") == true)
+        #expect(SlideReview.backgroundMessage(SlideReview.Background(), cards: ["a1"]) == nil && SlideReview.backgroundMessage(nil, cards: ["a1"]) == nil)
+        #expect(background.basis(for: ["a1"]) == .talk)
+        background = SlideReview.Background(papers: background.papers)
+        #expect(background.basis(for: ["b"]) == .papers && background.basis(for: ["a2"]) == .slides)
+    }
+
+    @Test("The story is written once the learner has told theirs, and kept with the review")
+    func story() async throws {
+        final class Kept { var asked: [String] = []; var record: SlideReview.Record? }
+        let kept = Kept()
+        var host = SlideReviewHost(ask: { system, message, _ in
+            kept.asked.append(message)
+            return system == SlideReview.storyPrompt ? #"{"story":"Repair costs energy (1)."}"# : #"{"verdict":"partial","said":"S","question":"Q","covered":["a1"]}"#
+        }, save: { kept.record = $0 })
+        host.background = { SlideReview.Background(said: ["a1": "Cells pay for repair."]) }
+        let session = SlideReviewSession(map: Self.map, items: [SlideReview.Item(card: "a", isLine: true)], host: host)
+        await session.readStories()
+        #expect(kept.asked.isEmpty)
+        session.draft = "Cells repair themselves."
+        session.send()
+        try await Self.wait { session.turns.count == 1 }
+        #expect(kept.asked.first?.contains("Cells pay for repair.") == true)
+        session.finish()
+        await session.readStories()
+        #expect(session.stories == ["a": "Repair costs energy (1)."] && session.basis("a") == .talk)
+        try await Self.wait { kept.record?.summary.hasSuffix("The story: Repair costs energy (1).") == true }
+    }
+
     @Test("An answer that got no reply stays in the box, and nothing is counted")
     func failure() async throws {
         let session = SlideReviewSession(map: Self.map, items: [SlideReview.Item(card: "a")], host: SlideReviewHost(ask: { _, _, _ in throw Offline() }, save: { _ in }))
@@ -270,6 +342,53 @@ struct SlideReviewTests {
         session.send()
         try await Self.wait { session.failure != nil }
         #expect(session.draft == "my answer" && session.turns.isEmpty && session.phase == .answering && session.failure == "Offline")
+    }
+
+    @Test("A story told aloud keeps the fuller of the two transcripts")
+    func spokenStory() {
+        let heard = "old cells spend more energy and so growth gets less"
+        #expect(StorySpeech.fuller(written: "Old cells spend more energy, and so growth gets less.", heard: heard) == "Old cells spend more energy, and so growth gets less.")
+        #expect(StorySpeech.fuller(written: "Old cells", heard: heard) == heard)
+        #expect(StorySpeech.fuller(written: "", heard: heard) == heard)
+        #expect(StorySpeech.fuller(written: "Old cells.", heard: "") == "Old cells.")
+    }
+
+    @Test("Pictures of the story mode, where a folder is named for them", arguments: ["writing", "asked", "compared"])
+    func drawsStoryMode(_ moment: String) async throws {
+        guard let folder = ProcessInfo.processInfo.environment["FOREVERLM_PICTURES"], !folder.isEmpty else { return }
+        let titles = ["Aging cells spend more energy", "What do they spend it on?", "Repair and signaling rise", "Growth and upkeep get less", "The energy budget is fixed", "So the tissue declines"]
+        let slides = titles.enumerated().map { SlideReviewDeck.Slide(id: "s\($0.offset + 1)", level: 0, title: $0.element, words: $0.element) }
+        var host = SlideReviewHost(ask: { system, _, _ in
+            system == SlideReview.storyPrompt
+                ? #"{"story":"Old cells use more energy than young ones (1). The question is where it goes (2). It goes to repair and to signals sent to other cells (3), and because the budget is fixed (5), growth and upkeep get less (4). That is why the tissue declines (6)."}"#
+                : #"{"verdict":"partial","said":"You have the rise in cost and the decline at the end.","question":"What has to be true of the budget in 5 for repair in 3 to take something away in 4?","cards":["s5"],"covered":["s1","s6"],"missing":"That the budget is fixed, so repair takes from growth."}"#
+        }, save: { _ in })
+        host.background = { SlideReview.Background(said: ["s1": "Old cells use more energy."]) }
+        let session = SlideReviewSession(map: SlideReviewDeck.map(title: "Energy and Aging", slides: slides), items: [SlideReview.Item(card: "", isLine: true)], host: host)
+        if moment != "writing" {
+            session.draft = "Old cells burn more energy, and in the end the tissue gets worse."
+            session.send()
+            try await Self.wait { session.turns.count == 1 }
+        }
+        let pictures = SlideReviewPictures(still: { id in
+            let face = Text(slides.first { $0.id == id }?.title ?? "").font(.system(size: 64, weight: .semibold)).foregroundStyle(.black)
+                .multilineTextAlignment(.center).frame(width: 1_120, height: 630).background(.white)
+            return ImageRenderer(content: face).cgImage
+        })
+        let size = CGSize(width: 1_440, height: 860)
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = NSHostingView(rootView: SlideStoryView(
+            pictures: pictures, session: session, start: "s1", placeID: UUID().uuidString, showsStory: moment == "compared", close: { _ in }
+        ))
+        window.orderBack(nil)
+        try await Task.sleep(for: .seconds(2))
+        let view = try #require(window.contentView)
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        try #require(bitmap.representation(using: .png, properties: [:]))
+            .write(to: URL(fileURLWithPath: folder, isDirectory: true).appendingPathComponent("mac-story-\(moment).png"))
+        window.close()
     }
 
     @Test("Pictures of a review, where a folder is named for them", arguments: ["asked", "line", "result"])
