@@ -36,13 +36,20 @@ enum SlideCutout {
         followText(in: &looks)
         var windows = slideWindows(in: looks)
         windows = windows.map { refined($0, looks: looks, frame: frame) }
-        return looks.indices.map { index in
+        let verdicts = looks.indices.map { index -> Verdict in
             guard let look = looks[index] else { return .whole }
             if let window = windows.first(where: { $0.frames.contains(index) }), Double(look.width) * bounds(window.quad).width >= smallestSlide {
                 // Next to nothing around it is the edge of a shared window, not a room.
                 return area(window.quad) > 0.92 ? .whole : .cut(window.quad)
             }
             return showsOnlyPeople(look) ? .notSlide : .whole
+        }
+        // The same person in the same place as in a frame with no slide is no slide either:
+        // Vision is less sure of people in some frames of an interview than in others.
+        let people = looks.indices.filter { verdicts[$0] == .notSlide }.compactMap { looks[$0] }
+        return looks.indices.map { index in
+            guard verdicts[index] == .whole, let look = looks[index] else { return verdicts[index] }
+            return people.contains { isSameScene(look, $0) } ? .notSlide : .whole
         }
     }
 
@@ -56,8 +63,8 @@ enum SlideCutout {
         let key: TextKey
         /// How many frames with another picture have the same words at the same height.
         var steady = 0
-        /// How many frames of people have the same words anywhere.
-        var behindPeople = 0
+        /// Whether the words are on a wall or a banner behind people, not on a slide.
+        var isScene = false
 
         init(text: String, box: CGRect) {
             self.text = text
@@ -153,8 +160,28 @@ enum SlideCutout {
         }
     }
 
-    /// Writing on a wall or a banner comes back in other shots with other people in front.
-    static func isSceneText(_ line: TextLine) -> Bool { line.behindPeople >= 3 }
+    static func isSceneText(_ line: TextLine) -> Bool { line.isScene }
+
+    /// Whether words read in the frames `found` are on the scene, given all `frames` with
+    /// people, both in order. A wall is there in much of a talk, or the camera comes back
+    /// to it. A slide with its presenter on it can be taken several times too, but in a row.
+    static func isOnScene(found: [Int], among frames: [Int]) -> Bool {
+        guard found.count >= 3 else { return false }
+        if 4 * found.count >= frames.count { return true }
+        let places = found.compactMap { frames.firstIndex(of: $0) }
+        return zip(places, places.dropFirst()).filter { $1 - $0 > 1 }.count >= 2
+    }
+
+    /// Whether `look` has someone in it, next to no writing, and around them what is also
+    /// around the people in `people`, a frame known to show no slide.
+    static func isSameScene(_ look: Look, _ people: Look) -> Bool {
+        guard !look.people.isEmpty || !look.faces.isEmpty,
+              look.text.filter({ $0.letters >= 3 && !isSceneText($0) }).reduce(0, { $0 + $1.letters }) < 20 else { return false }
+        let calm = look.tiles.mean.indices.filter { !look.peopleTiles[$0] && !people.peopleTiles[$0] }
+        guard 4 * calm.count >= Tiles.count else { return false }
+        let differing = calm.filter { look.tiles.differs(from: people.tiles, at: $0, shift: .zero) }.count
+        return 20 * differing < calm.count
+    }
 
     // MARK: - Text
 
@@ -187,20 +214,23 @@ enum SlideCutout {
 
     /// Counts for every line in which other frames it is read as well.
     static func followText(in looks: inout [Look?]) {
+        let withPeople = looks.indices.filter { (looks[$0]?.peopleScore ?? 0) >= 0.6 }
         for index in looks.indices {
             guard var look = looks[index] else { continue }
-            let others = looks.indices.compactMap { other -> (look: Look, isOther: Bool)? in
+            let others = looks.indices.compactMap { other -> (index: Int, look: Look, isOther: Bool)? in
                 guard let found = looks[other] else { return nil }
-                return (found, other != index && look.tiles.differingShare(from: found.tiles) > 0.03)
+                return (other, found, other != index && look.tiles.differingShare(from: found.tiles) > 0.03)
             }
             for line in look.text.indices where look.text[line].letters >= 3 {
                 let own = look.text[line]
+                var behindPeople: [Int] = []
                 for other in others where other.isOther || other.look.peopleScore >= 0.6 {
                     let same = other.look.text.filter { isSameText($0.key, own.key) }
                     if same.isEmpty { continue }
-                    if other.look.peopleScore >= 0.6 { look.text[line].behindPeople += 1 }
+                    if other.look.peopleScore >= 0.6 { behindPeople.append(other.index) }
                     if other.isOther, same.contains(where: { abs($0.box.midY - own.box.midY) < 0.04 }) { look.text[line].steady += 1 }
                 }
+                look.text[line].isScene = isOnScene(found: behindPeople, among: withPeople)
             }
             looks[index] = look
         }
