@@ -35,6 +35,13 @@ struct SlidePapersTests {
         #expect(SlidePaperText.mayNamePapers(text))
     }
 
+    @Test("A picture slide says in its description whether it names a paper")
+    func description() {
+        func page(_ words: String) -> String { "<style>#from{color:#06c}</style><img src=\"slide.jpg\" alt=\"Stress and Energy\n\(words)\nNot human\">" }
+        #expect(SlidePaperText.mayNamePapers(page("Holt et al. Sci Adv 2019")))
+        #expect(!SlidePaperText.mayNamePapers(page("Cells grow")))
+    }
+
     @Test("A line that lacks its journal or year names none", arguments: [
         "Holt et al., 2018", "Holt et al. (bioRxiv)", "Holt et al. in preparation", "Holt et al. (under review)",
         "In 2019 Holt et al. showed that this held in 2020", "Holt et al 2019, Cells grow", "Stress and Energy in 2020", "",
