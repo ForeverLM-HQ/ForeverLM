@@ -6,8 +6,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **The Claude limits count only Claude.** They went by OpenRouter's total for all your own keys, so GPT answers and images used them up too. ForeverLM now adds up what each Claude call was charged, on your Mac and your iPhone.
-- **Whatever you drag to another window opens there.** On the Mac, a tab dragged from one ForeverLM window to another shows what it showed: a deck at its slide, a course, a canvas, a web page, where it used to open the Space or the place's first page. Decks, single slides, canvases, lists, notebooks, courses, pictures, talks and PDFs of slides, pinned items and recent ones can now be dragged from their lists onto any pane or tab row, in the same window or another, as sources, chats and pages can. A chat still attaches what it can read, and a canvas still sets cards down. A card dragged off a canvas onto a window without one opens there and stays on its canvas.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
@@ -49,6 +47,15 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.39 (build 439) — 2026-12-30
+
+**Highlights:**
+- **The Claude limits count only Claude**, no longer other models that ran on your own keys.
+- **Whatever you drag to another window opens there:** a deck at its slide, a course, a canvas or a web page, and items from their lists too.
+
+- **The Claude limits count only Claude.** They went by OpenRouter's total for all your own keys, so GPT answers and images used them up too. ForeverLM now adds up what each Claude call was charged, on your Mac and your iPhone.
+- **Whatever you drag to another window opens there.** On the Mac, a tab dragged from one ForeverLM window to another shows what it showed: a deck at its slide, a course, a canvas, a web page, where it used to open the Space or the place's first page. Decks, single slides, canvases, lists, notebooks, courses, pictures, talks and PDFs of slides, pinned items and recent ones can now be dragged from their lists onto any pane or tab row, in the same window or another, as sources, chats and pages can. A chat still attaches what it can read, and a canvas still sets cards down. A card dragged off a canvas onto a window without one opens there and stays on its canvas.
 
 ## 1.7.38 (build 438) — 2026-12-30
 
