@@ -41,12 +41,14 @@ actor MobileAnimationSiteStore {
         case noAddress
         case noFiles
         case siteNotArrived
+        case slideNotArrived
 
         var errorDescription: String? {
             switch self {
             case .noAddress: return "This animation has no page to show yet."
             case .noFiles: return "This animation's files have not reached iCloud yet."
             case .siteNotArrived: return "This site's files have not reached iCloud yet."
+            case .slideNotArrived: return "This slide's files have not reached iCloud yet."
             }
         }
     }
@@ -94,6 +96,15 @@ actor MobileAnimationSiteStore {
             return .local(try await siteAddress(animationID: id))
         } catch is PageError where !isAnimation {
             throw PageError.siteNotArrived
+        }
+    }
+
+    /// A slide's page (`MobileSlidePage` finds the slide on it).
+    func page(forSlideID id: String) async throws -> Page {
+        do {
+            return .local(try await siteAddress(animationID: id))
+        } catch is PageError {
+            throw PageError.slideNotArrived
         }
     }
 
@@ -608,7 +619,7 @@ final class MobileConceptThumbnails {
     /// Pictures by `key`.
     private(set) var images: [String: UIImage] = [:]
     @ObservationIgnored private var order: [String] = []
-    @ObservationIgnored private var waiting: [(key: String, cardID: String, number: Int)] = []
+    @ObservationIgnored private var waiting: [(key: String, cardID: String, number: Int, isSlide: Bool)] = []
     @ObservationIgnored private var asked: Set<String> = []
     @ObservationIgnored private var running = 0
 
@@ -621,10 +632,11 @@ final class MobileConceptThumbnails {
 
     /// Has the card's picture made if it is not ready or on its way. The first cards of every row
     /// come before the rest: `number` is the card's place in its row.
-    func request(cardID: String, revision: String?, number: Int) {
+    /// A slide's picture is the slide alone, not the page around it.
+    func request(cardID: String, revision: String?, number: Int, isSlide: Bool = false) {
         let key = Self.key(cardID: cardID, revision: revision)
         guard images[key] == nil, asked.insert(key).inserted else { return }
-        waiting.insert((key, cardID, number), at: waiting.firstIndex { $0.number > number } ?? waiting.endIndex)
+        waiting.insert((key, cardID, number, isSlide), at: waiting.firstIndex { $0.number > number } ?? waiting.endIndex)
         // Once every row on screen has asked.
         Task { drain() }
     }
@@ -641,7 +653,7 @@ final class MobileConceptThumbnails {
             let job = waiting.removeFirst()
             running += 1
             Task {
-                let image = await Self.picture(of: job.cardID)
+                let image = await Self.picture(of: job.cardID, isSlide: job.isSlide)
                 running -= 1
                 // One that failed (no network, say) is asked for again when it is next on screen.
                 asked.remove(job.key)
@@ -657,7 +669,7 @@ final class MobileConceptThumbnails {
         if order.count > Self.maximumKept { images[order.removeFirst()] = nil }
     }
 
-    private static func picture(of cardID: String) async -> UIImage? {
+    private static func picture(of cardID: String, isSlide: Bool) async -> UIImage? {
         // Also brings the card's files up to its current revision, which drops an older picture.
         guard case .local(let url)? = try? await MobileAnimationSiteStore.shared.page(forArtifactID: cardID, isAnimation: true)
         else { return nil }
@@ -666,14 +678,14 @@ final class MobileConceptThumbnails {
             UIImage(contentsOfFile: file.path)?.preparingForDisplay()
         }.value
         if let held { return held }
-        guard let image = await photograph(url) else { return nil }
+        guard let image = await photograph(url, isSlide: isSlide) else { return nil }
         Task.detached(priority: .utility) {
             try? image.jpegData(compressionQuality: 0.8)?.write(to: file, options: .atomic)
         }
         return image
     }
 
-    private static func photograph(_ url: URL) async -> UIImage? {
+    private static func photograph(_ url: URL, isSlide: Bool) async -> UIImage? {
         // WebKit draws a page only in a window: this one lies behind the app's own views.
         // Cards on screen as the app comes forward ask before its scene is active.
         var active: UIWindow?
@@ -688,9 +700,11 @@ final class MobileConceptThumbnails {
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         configuration.mediaTypesRequiringUserActionForPlayback = .all
-        MobileLocalSiteSchemeHandler.install(on: configuration)
-        let webView = WKWebView(frame: CGRect(origin: .zero, size: layout), configuration: configuration)
+        if isSlide { MobileSlidePage.prepare(configuration) } else { MobileLocalSiteSchemeHandler.install(on: configuration) }
+        let webView = WKWebView(frame: CGRect(origin: .zero, size: isSlide ? MobileSlidePage.layout : layout), configuration: configuration)
         webView.isUserInteractionEnabled = false
+        // The window's safe area would push the slide down.
+        if isSlide { webView.scrollView.contentInsetAdjustmentBehavior = .never }
         webView.accessibilityElementsHidden = true
         let load = PageLoad()
         webView.navigationDelegate = load
@@ -700,6 +714,9 @@ final class MobileConceptThumbnails {
         try? await Task.sleep(for: settleDelay)
         let snapshot = WKSnapshotConfiguration()
         snapshot.snapshotWidth = NSNumber(value: Double(pictureWidth))
+        if isSlide, let slide = await MobileSlidePage.frame(in: webView) {
+            snapshot.rect = slide.intersection(webView.bounds)
+        }
         return try? await webView.takeSnapshot(configuration: snapshot)
     }
 

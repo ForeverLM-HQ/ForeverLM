@@ -442,7 +442,7 @@ notebook that holds it. On the Mac, choose **Walk Through** in the Reader’s
 **⋯** menu or click the speaker at the bottom left to listen. A picture drawn for a walkthrough or a quiz is in no notebook
 and shows where it is used.
 
-On iPhone and iPad, open **Space** for Notebooks, [Board](/board), [Plan](/plan), Pages, Sites and Animations. **All** and shared spaces also list their notebooks and courses alongside Pages. Use **New Ideas List** in the **⋯** menu of **All** or a personal space to keep ideas together. **Images** opens pictures available in iCloud. Standalone images stored on your Mac require a separate sync path.
+On iPhone and iPad, open **Space** for Notebooks, [Board](/board), [Plan](/plan), Pages, Slides, Sites and Animations. **Slides** lists your decks: open one for its slides in order, tap a slide to see it large, and swipe through the rest, with two fingers to enlarge it. Decks are made and changed on the Mac or by an assistant. **All** and shared spaces also list their notebooks and courses alongside Pages. Use **New Ideas List** in the **⋯** menu of **All** or a personal space to keep ideas together. **Images** opens pictures available in iCloud. Standalone images stored on your Mac require a separate sync path.
 
 #### Working in the Space
 

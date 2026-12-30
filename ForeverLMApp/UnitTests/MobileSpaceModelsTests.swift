@@ -147,7 +147,7 @@ struct MobileSpaceModelsTests {
 
     @Test("A place's key round-trips and is the key the Mac's window keeps for the same place")
     func placeKeys() {
-        let places: [MobileSpacePlace] = MobileSpacePlace.places + [.trash, .team("team-1"), .space("psp-1"), .list("lst-1")]
+        let places: [MobileSpacePlace] = MobileSpacePlace.places + [.trash, .team("team-1"), .space("psp-1"), .list("lst-1"), .deck("deck-1")]
         for place in places {
             #expect(MobileSpacePlace(key: place.key) == place)
         }
@@ -157,6 +157,20 @@ struct MobileSpaceModelsTests {
         #expect(MobileSpacePlace(key: "images") == .images)
         #expect(MobileSpacePlace(key: "canvases") == .all)
         #expect(MobileSpacePlace(key: "space:") == .all)
+    }
+
+    @Test("A deck lists the slides the phone holds, nested as if the others were not there")
+    func deckSlides() {
+        let now = Date(timeIntervalSince1970: 1)
+        let deck = LibraryDeck(id: "deck-1", name: "Book", createdAt: now, updatedAt: now,
+                               entries: [.init("A"), .init("b", level: 1), .init("c", level: 2), .init("d")])
+        let held = Dictionary(uniqueKeysWithValues: ["A", "C", "D"].map {
+            ($0.lowercased(), MobileSpaceSlide(id: $0, title: $0, revision: nil))
+        })
+        let slides = MobileSpaceListing.slides(of: deck, held: held)
+        #expect(slides.map(\.slide.id) == ["A", "C", "D"])
+        #expect(slides.map(\.level) == [0, 1, 0])
+        #expect(MobileSpaceListing.slides(of: deck, held: [:]).isEmpty)
     }
 
     @Test("A page open from a space keeps the space lit; else it is listed by what it is")

@@ -150,6 +150,14 @@ struct MobileSpaceTeam: Identifiable, Equatable, Hashable, Sendable {
     let name: String
 }
 
+/// A slide of the learner's decks as the phone lists it: its page is opened by its id, again when
+/// `revision` changes.
+struct MobileSpaceSlide: Identifiable, Equatable, Hashable, Sendable {
+    let id: String
+    let title: String
+    let revision: String?
+}
+
 // MARK: - Errors
 
 /// Why the Space did not do what it was asked, in words for the learner.
@@ -188,6 +196,8 @@ enum MobileSpacePlace: Hashable, Sendable {
     /// The learner's quarter plans (`PlanQuarter`), the Mac's Space › Plan.
     case plan
     case pages
+    /// The learner's decks of slides (`LibraryDecks`), the Mac's Space › Slides.
+    case slides
     case sites
     case animations
     case images
@@ -198,9 +208,11 @@ enum MobileSpacePlace: Hashable, Sendable {
     /// One of the learner's spaces of pages (`PageSpaces`), by its id.
     case space(String)
     case list(String)
+    /// One deck of slides, by its id.
+    case deck(String)
 
     /// The places listed under New page, in the sidebar's order.
-    static let places: [MobileSpacePlace] = [.all, .notebooks, .board, .plan, .pages, .sites, .animations, .images, .drive]
+    static let places: [MobileSpacePlace] = [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .animations, .images, .drive]
 
     /// The place a key names, as the Mac's window remembers one; anything else is All.
     init(key: String) {
@@ -211,6 +223,7 @@ enum MobileSpacePlace: Hashable, Sendable {
         case "images": self = .images
         case "plan": self = .plan
         case "pages": self = .pages
+        case "slides": self = .slides
         case "sites": self = .sites
         case "drive": self = .drive
         case "trash": self = .trash
@@ -221,6 +234,8 @@ enum MobileSpacePlace: Hashable, Sendable {
                 self = .space(String(key.dropFirst(Self.spacePrefix.count)))
             } else if key.hasPrefix(Self.listPrefix), key.count > Self.listPrefix.count {
                 self = .list(String(key.dropFirst(Self.listPrefix.count)))
+            } else if key.hasPrefix(Self.deckPrefix), key.count > Self.deckPrefix.count {
+                self = .deck(String(key.dropFirst(Self.deckPrefix.count)))
             } else {
                 self = .all
             }
@@ -235,6 +250,8 @@ enum MobileSpacePlace: Hashable, Sendable {
         case .animations: return "animations"
         case .images: return "images"
         case .list(let id): return Self.listPrefix + id
+        case .deck(let id): return Self.deckPrefix + id
+        case .slides: return "slides"
         case .plan: return "plan"
         case .pages: return "pages"
         case .sites: return "sites"
@@ -246,6 +263,7 @@ enum MobileSpacePlace: Hashable, Sendable {
     }
 
     private static let listPrefix = "list:"
+    private static let deckPrefix = "deck:"
     private static let teamPrefix = "team:"
     private static let spacePrefix = "space:"
 
@@ -258,6 +276,7 @@ enum MobileSpacePlace: Hashable, Sendable {
         case .animations: return "Concepts"
         case .images: return "Images"
         case .list: return "Ideas"
+        case .slides, .deck: return "Slides"
         case .plan: return "Plan"
         case .pages: return "Pages"
         case .sites: return "Sites"
@@ -275,6 +294,7 @@ enum MobileSpacePlace: Hashable, Sendable {
         case .animations: return "play.rectangle"
         case .images: return "photo"
         case .list: return "lightbulb"
+        case .slides, .deck: return "rectangle.on.rectangle"
         case .plan: return "target"
         case .pages: return "doc.text"
         case .sites: return "globe"
@@ -366,7 +386,7 @@ enum MobileSpaceListing {
         guard !page.isTrashed else { return false }
         switch place {
         case .all: return page.spaceKind != .image
-        case .notebooks, .board, .list: return false
+        case .notebooks, .board, .list, .slides, .deck: return false
         case .animations: return page.spaceKind == .animation
         case .images: return page.spaceKind == .image
         case .plan: return page.isPlan
@@ -402,6 +422,14 @@ enum MobileSpaceListing {
         let listed = pages.filter { lists(place, $0, organization: organization) && passesFilters($0, in: place, query: query) }
         guard place == .animations else { return sorted(listed, by: sort) }
         return conceptOrdered(listed, sort: sort, about: conceptSource, chosen: conceptOrder, sets: conceptSets)
+    }
+
+    // MARK: Decks of slides
+
+    /// The slides of a deck this phone holds, in order, each with its level (the Mac's
+    /// `slides(ofDeck:)`): one that has not arrived is read past, and what is under it moves up.
+    static func slides(of deck: LibraryDeck, held: [String: MobileSpaceSlide]) -> [(slide: MobileSpaceSlide, level: Int)] {
+        deck.entries { held[$0] != nil }.compactMap { entry in held[entry.slideID].map { (slide: $0, level: entry.level) } }
     }
 
     // MARK: Concept cards
