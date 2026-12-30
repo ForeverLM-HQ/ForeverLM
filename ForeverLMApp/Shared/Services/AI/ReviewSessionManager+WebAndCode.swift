@@ -35,6 +35,8 @@ extension ReviewSessionManager {
             return AppToolResult(text: "Error: \(error.localizedDescription)", isError: true)
         }
         if let kind = request.approvalKind {
+            // Checked whether or not the learner is asked: this also refuses a
+            // credential file and an edit that cannot apply.
             let approval: ChatLocalComputer.Approval?
             do {
                 approval = try ChatLocalComputer.approval(for: request)
@@ -42,7 +44,7 @@ extension ReviewSessionManager {
                 return AppToolResult(text: "Error: \(error.localizedDescription)", isError: true)
             }
             let key = sessionID ?? codeFallbackKey
-            if let approval, localApprovalGrants[key]?.contains(kind) != true {
+            if let approval, !ChatLocalComputer.skipsApprovals, localApprovalGrants[key]?.contains(kind) != true {
                 switch await awaitLocalApproval(approval) {
                 case .deny:
                     return AppToolResult(text: ChatLocalComputer.declinedMessage(kind), isError: true)

@@ -263,6 +263,15 @@ enum SettingsSearchCatalog {
                 tint: .yellow
             ),
             SettingsSearchItem(
+                id: "work-without-asking",
+                title: "Work without asking",
+                subtitle: "Learning",
+                keywords: ["approval", "approve", "permission", "allow", "bypass", "commands", "terminal", "file changes", "files and commands"],
+                destination: .learning,
+                icon: "terminal",
+                tint: .gray
+            ),
+            SettingsSearchItem(
                 id: "memory",
                 title: "Memory review",
                 subtitle: "Background",
