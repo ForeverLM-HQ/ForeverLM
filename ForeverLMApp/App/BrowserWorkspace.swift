@@ -1764,6 +1764,14 @@ extension BrowserTabController: WKNavigationDelegate {
             }
             return (.cancel, preferences)
         }
+        // The web form of a link to anything else in the app opens it here.
+        // The page there only hands it over, so it is loaded for nothing else.
+        if let url = navigationAction.request.url, isMainFrame, StudioEntityLink.parse(url) != nil,
+           let vm = AppModelBridge.studio {
+            vm.openAppLink(url)
+            closeIfNothingLoaded(webView)
+            return (.cancel, preferences)
+        }
         if isMainFrame {
             navigationOriginURL = webView.url
             if navigationAction.navigationType == .linkActivated || navigationAction.navigationType == .formSubmitted {
@@ -2229,6 +2237,7 @@ enum WebLinkOpening {
             NSWorkspace.shared.open(url)
             return
         }
+        if let vm = AppModelBridge.studio, vm.openAppLink(url) { return }
         if opensInApp(url), let vm = AppModelBridge.studio {
             vm.openInBrowser(url, profileID: profileID)
             if let state = StudioWindowRegistry.shared.activeState,

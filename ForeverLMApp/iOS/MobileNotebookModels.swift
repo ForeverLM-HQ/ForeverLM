@@ -1801,10 +1801,12 @@ enum MobileChatTranscriptTurns {
     static func modelLine(_ text: String) -> String {
         // Most replies hold none.
         let figureMarker = "\(ChatLookedAtFigure.markerName)=\(ChatLookedAtFigure.markerValue)"
-        guard text.contains("card=page") || text.contains("card=animation")
+        guard writtenPageKinds.contains(where: { text.contains("card=\($0)") })
             || text.contains("://\(ChatSavedCards.host)?") || text.contains(figureMarker) else { return text }
         return ChatLookedAtFigure.prose(of: ChatSavedCards.prose(of: withoutWrittenPageLines(text)))
     }
+
+    private static let writtenPageKinds = ["page", "animation", "slide", "deck"]
 
     private static func withoutWrittenPageLines(_ text: String) -> String {
         var parts: [String] = []
@@ -1826,7 +1828,7 @@ enum MobileChatTranscriptTurns {
     }
 
     /// A line that is exactly `[title](foreverlm://doc/<id>?card=page)` (or
-    /// `card=animation`), in
+    /// another of `writtenPageKinds`), in
     /// the product scheme or the running build's: `ChatWrittenPage`'s
     /// grammar, which the iPhone does not compile.
     private static func isWrittenPageLine(_ line: Substring) -> Bool {
@@ -1842,7 +1844,7 @@ enum MobileChatTranscriptTurns {
               let id = url.pathComponents.dropFirst().first?.removingPercentEncoding,
               !id.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
         return URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?
-            .contains { $0.name == "card" && ($0.value == "page" || $0.value == "animation") } == true
+            .contains { $0.name == "card" && $0.value.map(writtenPageKinds.contains) == true } == true
     }
 }
 
