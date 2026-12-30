@@ -289,7 +289,7 @@ extension MCPDataStore {
             try await downloadPaperPDFForImport(from: pdfDownloadURL, sourceURL: article.url, to: destination)
             attachedFrom = pdfDownloadURL
         } else {
-            let sourceURL = try validateClientProvidedPath(input)
+            let sourceURL = try validateClientProvidedPath(input, readWhole: false)
             guard FileManager.default.fileExists(atPath: sourceURL.path) else {
                 throw MCPError.invalidInput("File not found: \(input)")
             }
@@ -341,7 +341,7 @@ extension MCPDataStore {
             try await downloadPaperPDFForImport(from: remoteURL, sourceURL: article.url, to: download, paperHasPDF: true)
             supplementPath = download.path
         } else {
-            let sourceURL = try validateClientProvidedPath(input)
+            let sourceURL = try validateClientProvidedPath(input, readWhole: false)
             guard FileManager.default.fileExists(atPath: sourceURL.path) else {
                 throw MCPError.invalidInput("File not found: \(input)")
             }

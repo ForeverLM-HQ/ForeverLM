@@ -111,7 +111,7 @@ extension MCPDataStore {
             return try jsonString(try await Self.getSlideDeck(arguments))
         case "save_slide_deck":
             return try jsonString(try await Self.saveSlideDeck(
-                arguments, pdf: try Self.trimmedOrNil(arguments["pdf_path"] as? String).map { try validateClientProvidedPath($0) }
+                arguments, pdf: try Self.trimmedOrNil(arguments["pdf_path"] as? String).map { try validateClientProvidedPath($0, readWhole: false) }
             ))
         case "delete_slide_deck":
             return try jsonString(try await Self.deleteSlideDeck(arguments))
