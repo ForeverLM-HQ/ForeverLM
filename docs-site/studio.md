@@ -415,6 +415,13 @@ move it: between two others, or onto one to put it under that one, with
 everything under it. Right-click for the same moves, **Add to Canvas**, and
 **Remove from Deck**, which leaves the slide in your library.
 
+**Export ▸** in a deck's menu saves it as **PowerPoint…**, a file for
+PowerPoint, Keynote or Google Slides in which each slide is a picture, or as
+**HTML Slides…**, one file that opens in any browser and keeps what moves or can
+be clicked. Right-click a slide in the deck to export only that one with the
+slides under it. The slides of a talk or a PDF, under **Talks and PDFs**, have
+**Export ▸** in their right-click menu too.
+
 Your concept cards are in decks too: a set is a deck, a set that opens from a
 card is under that card with its name over it, and cards in no set are together
 in **Single Slides**. A card in a deck keeps its words, links and sources, and

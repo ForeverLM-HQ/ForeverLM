@@ -53,6 +53,12 @@ struct SlideDecksTests {
         let picture = try #require(DeckSlidePicture.file(of: page))
         let image = try #require(NSBitmapImageRep(data: picture.data))
         #expect(image.pixelsWide >= 1_900 && abs(Double(image.pixelsWide) / Double(image.pixelsHigh) - 16.0 / 9.0) < 0.02)
+        // Exported it is the same file; one PowerPoint can't read is written again.
+        let exported = try #require(CanvasSlidePictures.picture(from: picture.data))
+        #expect(exported.data == picture.data && exported.format == "jpeg" && exported.width == Double(image.pixelsWide))
+        let tiff = try #require(image.tiffRepresentation)
+        #expect(CanvasSlidePictures.picture(from: tiff)?.format == "jpeg")
+        #expect(CanvasSlidePictures.picture(from: Data("words".utf8)) == nil)
     }
 
     @Test("Words find a deck by its title and a slide by what is written on it")
