@@ -57,12 +57,14 @@ extension MCPDataStore {
         return try jsonString([
             "connector": MCPOAuthProvider.sanitizedPluginLabel(connectorLabel),
             "path": inbox.path,
-            "max_file_bytes": Self.maxClientProvidedFileBytes,
+            // A PDF may be any size. The key stays for plugins that compare
+            // against it: the largest whole number JSON carries exactly.
+            "max_file_bytes": 9_007_199_254_740_991,
         ] as [String: Any])
     }
 
     func validatePluginStagedPDF(_ rawPath: String, connectorLabel: String) throws -> URL {
-        let candidate = try validateClientProvidedPath(rawPath)
+        let candidate = try validateClientProvidedPath(rawPath, readWhole: false)
         let inbox = try pluginInboxURL(connectorLabel: connectorLabel)
         guard candidate.path == inbox.path || candidate.path.hasPrefix(inbox.path + "/") else {
             throw MCPError.invalidInput(
