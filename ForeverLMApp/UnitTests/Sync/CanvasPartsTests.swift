@@ -91,15 +91,34 @@ struct CanvasPartsTests {
         #expect(SyncedPreferenceKeys.isSetting(CanvasParts.key("main", 3)))
     }
 
-    @Test("A canvas is not spread out by itself in this build, however large")
-    func staysWhole() throws {
-        let (root, store) = try Self.open("parts-off")
+    @Test("A canvas is spread out by itself once it is large, as it is written or when it was nearly full already, and a small one never is")
+    func spreadsByItself() throws {
+        let (root, store) = try Self.open("parts-itself")
         defer { try? FileManager.default.removeItem(at: root) }
-        #expect(!CanvasParts.spreadsLargeCanvases)
-        try store.writePreference(key: Self.mainKey, valuePlistXML: try #require(PreferenceStore.encodePlist(Self.canvas(6_000).preferenceValue)))
+        func save(_ layout: KnowledgeMapLayout) throws {
+            try store.writePreference(key: Self.mainKey, valuePlistXML: try #require(PreferenceStore.encodePlist(layout.preferenceValue)))
+        }
+        try save(Self.canvas(500))
         try CanvasParts.finishSpreading(store: store)
         #expect(try !CanvasParts.isSpread("main", connection: store))
         #expect(try Self.pendingKeys(store) == [Self.mainKey])
+        let sample = try Self.setting(Self.mainKey, Self.canvas(1_000)).payload.count
+        let whole = Self.canvas(SyncSchema.Limits.payloadMaxBytes / 16 * 15 * 1_000 / sample)
+        try save(whole)
+        #expect(try CanvasParts.isSpread("main", connection: store))
+
+        let (otherRoot, other) = try Self.open("parts-nearly")
+        defer { try? FileManager.default.removeItem(at: otherRoot) }
+        // As a build that does not spread left it.
+        try Self.write(other, whole)
+        try F.sendAll(other)
+        #expect(try CanvasParts.large(connection: other).map(\.hasStopped) == [false])
+        for _ in 0..<3 {
+            try CanvasParts.finishSpreading(store: other)
+            try F.sendAll(other)
+        }
+        #expect(try CanvasParts.isSpread("main", connection: other) && CanvasParts.large(connection: other).isEmpty)
+        #expect(try Self.pendingKeys(other).isEmpty && Self.layout(other) == whole)
     }
 
     // MARK: Two Macs
