@@ -404,7 +404,8 @@ moment. **⋯ › Video › Hide Slides Beside Video** puts the column away.
 **Slides** in the Space's sidebar holds your decks: the slides of one book or
 topic, in order, the deeper ones under the ones they go into. A canvas is for
 the bigger picture; a slide can be in a deck and on a canvas at once, and it is
-the same slide in both.
+the same slide in both. A deck named after a book in your library shows that
+book's cover; any other shows its first slide.
 
 Open a deck to see its slides small on the left and one large beside them. What
 moves or can be clicked on a slide works there. The arrow keys, **Page Up** and

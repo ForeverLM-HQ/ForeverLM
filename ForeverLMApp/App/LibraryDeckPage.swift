@@ -675,12 +675,22 @@ struct LibraryDeckThumb: View {
     }
 }
 
-/// A deck's picture in the Space: its first slide.
+/// A deck's picture in the Space: its book's cover, or its first slide.
 struct LibraryDeckCover: View {
     @Environment(StudioViewModel.self) private var vm
     let deck: LibraryDeck
 
     var body: some View {
+        if let path = deck.bookID(titles: vm.bookTitles).flatMap({ vm.bookCoverPaths[$0] }) {
+            LibraryDeckBookCover(path: path) { slide }
+                .id(path)
+        } else {
+            slide
+        }
+    }
+
+    @ViewBuilder
+    private var slide: some View {
         if let first = vm.firstSlide(ofDeck: deck) {
             LibraryDeckThumb(slide: first)
         } else {
@@ -689,6 +699,54 @@ struct LibraryDeckCover: View {
                 .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+/// A book's cover, whole and upright in the middle of a deck's wide picture;
+/// `other` when its file is not on this Mac.
+private struct LibraryDeckBookCover<Other: View>: View {
+    let path: String
+    @ViewBuilder let other: Other
+    @State private var cover: NSImage?
+    @State private var isMissing = false
+
+    /// The largest it is drawn, whatever the tile's size.
+    private static var size: CGSize { CGSize(width: 200, height: 260) }
+
+    var body: some View {
+        Group {
+            if let cover = cover ?? BookCoverThumbnail.cachedImage(of: path, size: Self.size) {
+                GeometryReader { space in
+                    Image(nsImage: cover)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                        }
+                        .padding(.vertical, space.size.height * 0.07)
+                        .frame(width: space.size.width, height: space.size.height)
+                }
+                .background(Color.secondary.opacity(0.08))
+            } else if isMissing {
+                other
+            } else {
+                Color.secondary.opacity(0.08)
+            }
+        }
+        .task { await read() }
+        // The cover came from iCloud at the path it already had.
+        .onReceive(NotificationCenter.default.publisher(for: .syncedArtworkDidInstall)) { _ in
+            guard cover == nil else { return }
+            Task { await read() }
+        }
+    }
+
+    private func read() async {
+        cover = await BookCoverThumbnail.image(of: path, size: Self.size)
+        isMissing = cover == nil
     }
 }
 

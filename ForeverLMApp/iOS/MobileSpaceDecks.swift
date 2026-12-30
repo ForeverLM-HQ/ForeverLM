@@ -101,6 +101,13 @@ struct MobileSpaceDeckRow: View {
     let deck: LibraryDeck
     @Environment(MobileSpaceStore.self) private var store
     @Environment(\.spaceNavigation) private var navigation
+    @Environment(\.spaceBooks) private var books
+    @State private var cover: UIImage?
+
+    /// The record of the book this is the deck of, which has the book's cover.
+    private var coverRecordName: String? {
+        deck.bookID(titles: books.mapValues(\.title)).flatMap { books[$0]?.recordName }
+    }
 
     var body: some View {
         let count = deck.slideIDs.filter { store.slides[$0] != nil }.count
@@ -117,11 +124,26 @@ struct MobileSpaceDeckRow: View {
                         .accessibilityLabel(count == 1 ? "1 slide" : "\(count) slides")
                 }
             } icon: {
-                Image(systemName: MobileSpacePlace.slides.symbolName)
-                    .foregroundStyle(.secondary)
+                if let cover {
+                    Image(uiImage: cover)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .frame(width: 28, height: 40)
+                } else {
+                    Image(systemName: MobileSpacePlace.slides.symbolName)
+                        .foregroundStyle(.secondary)
+                }
             }
         }
         .tint(.primary)
+        .task(id: coverRecordName) {
+            guard let coverRecordName else {
+                cover = nil
+                return
+            }
+            cover = await MobileSourceArtworkLoader.bookCover(recordName: coverRecordName)
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("space.deck.\(deck.id)")
     }

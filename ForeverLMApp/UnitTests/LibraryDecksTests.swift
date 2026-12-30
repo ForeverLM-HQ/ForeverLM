@@ -64,6 +64,17 @@ struct LibraryDecksTests {
         #expect(SlideTalks.webAddress("mitochondria") == nil && SlideTalks.webAddress("file:///tmp/a.b") == nil)
     }
 
+    @Test("A deck with a book's title is that book's; one that only holds the title, or fits two books, is none")
+    func book() {
+        let titles = ["1": "Cell Physics", "2": "Principles of Cell Physics", "3": "The Turtle\u{2019}s Shell", "4": "Energy", "5": "Energy"]
+        #expect(deck([], name: "Cell Physics").bookID(titles: titles) == "1")
+        #expect(deck([], name: "principles of cell physics ").bookID(titles: titles) == "2")
+        #expect(deck([], name: "The Turtle's Shell").bookID(titles: titles) == "3")
+        #expect(deck([], name: "Cell Physics 4").bookID(titles: titles) == nil)
+        #expect(deck([], name: "Energy").bookID(titles: titles) == nil)
+        #expect(deck([], name: "").bookID(titles: ["6": ""]) == nil)
+    }
+
     // MARK: Concept cards into decks
 
     private func card(_ id: String, source: String? = nil, at: Double = 0) -> ConceptDeckMove.Card {

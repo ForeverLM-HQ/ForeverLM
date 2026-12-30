@@ -58,6 +58,25 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
 
     var isTrashed: Bool { trashedAt != nil }
 
+    // MARK: A book's deck
+
+    /// The book this is the deck of, whose cover is its picture (product owner,
+    /// 2026-12-30: "can the book slides have the book cover in there?"): the one
+    /// with the deck's name as its title. Nil for a deck of anything else, and
+    /// where two books have that title. `titles` are the books' by their ids.
+    func bookID(titles: [String: String]) -> String? {
+        let name = Self.comparable(name)
+        guard !name.isEmpty else { return nil }
+        let books = titles.filter {
+            Self.comparable($0.value).compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        return books.count == 1 ? books.first?.key : nil
+    }
+
+    private static func comparable(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\u{2019}", with: "'")
+    }
+
     // MARK: A slide in no deck
 
     /// A slide in no deck is shown on the same page a deck is, as a deck of
