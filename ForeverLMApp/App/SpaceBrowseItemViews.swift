@@ -417,7 +417,7 @@ private struct SpaceCanvasCover: View {
                 } else {
                     glyph
                 }
-            } else if canvas.cardCount == 0 {
+            } else {
                 glyph
             }
         }
