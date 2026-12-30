@@ -382,6 +382,9 @@ extension StudioViewModel {
         // 50,000-character cap must be restored before the ad pass runs, or
         // that pass spends a model on text that is about to be replaced.
         let detruncationResult = await runPodcastTranscriptAudit()
+        // Beside them, and never on an episode still waiting for its
+        // formatting: speakers left as numbers are looked at again.
+        Task(priority: .utility) { await self.runPodcastSpeakerNaming() }
         // Spend control: a bulk re-queue waits for the learner,
         // and past the daily background cap only a source the learner added
         // is still cleaned; the rest waits for the next local day.

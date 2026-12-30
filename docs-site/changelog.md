@@ -48,6 +48,34 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
+## 1.7.40 (build 440) — 2026-12-30
+
+**Highlights:**
+- **Papers printed on slides are links**, and every talk with slides lists its papers.
+- **Speaker notes on slides**, which PowerPoint files carry too.
+- **Export a deck of slides to PowerPoint or HTML.**
+- **Podcast transcripts show who is talking**, by name.
+- **More papers have clickable citations**, and they open sooner with less memory.
+- **After an update, every full-screen window comes back in full screen.**
+
+- **Speaker notes on slides.** The note button at the top of a deck shows a field under the slide for what you want to say with it. A slide keeps its notes in every deck and on every canvas, where they are in the details of a selected slide, and nothing is drawn on the slide itself. **Export ▸ PowerPoint…** puts them in PowerPoint's own speaker notes. Assistants can read and write them, and the iPhone shows them.
+- **Papers printed on slides are links.** A line such as "Holt et al. Sci Adv 2019" on a slide has a thin line under it: click it to open the paper, in the Reader when it is in your library, else on the web. It works in decks, on canvases, on a talk's slides and on the iPhone. The Mac finds the papers when a slide comes in, and goes through the slides you already have by itself while it is plugged in. When it isn't sure which paper is meant, the line stays plain text.
+- **Every talk with slides lists the papers on them by itself.** The papers printed on a talk's slides stand beside the slide in the transcript and in its **Papers** list, ready to open or add to your library, for new talks and those you already have. A deck of slides has a button at the top that lists its papers, each with its slide.
+- **Podcast transcripts show who is talking.** On the Mac, the reader showed **Speaker 1** and **Speaker 2** even when the names were already stored. It now shows the names. Episodes whose names weren't found the first time are looked at again in the background, and your assistant can do the same for older ones. Someone who isn't clear stays a number.
+- **Export a deck of slides to PowerPoint or HTML.** On the Mac, a deck's menu under **Slides** has **Export ▸ PowerPoint…** and **HTML Slides…**, as a canvas has. Right-click a slide in a deck to export only that one with the slides under it. The slides of talks and PDFs can be exported the same way.
+- **More papers have clickable citations.** The reference lists of some journals could not be read: names set against their initials ("Smith,J."), entries that open "Smith J et al", and a **References** heading printed beside the journal's name. Papers left without a list are read again by themselves.
+- **Papers open their citations sooner, with less memory.** How each number on a page is set is now read only in papers that cite with raised numbers. It took most of the time, and macOS kept several megabytes for every paper read that way.
+- **After an update, every full-screen window comes back in full screen.** One could stay a large ordinary window when you clicked somewhere while ForeverLM was opening.
+
+## 1.7.39 (build 439) — 2026-12-30
+
+**Highlights:**
+- **The Claude limits count only Claude**, no longer other models that ran on your own keys.
+- **Whatever you drag to another window opens there:** a deck at its slide, a course, a canvas or a web page, and items from their lists too.
+
+- **The Claude limits count only Claude.** They went by OpenRouter's total for all your own keys, so GPT answers and images used them up too. ForeverLM now adds up what each Claude call was charged, on your Mac and your iPhone.
+- **Whatever you drag to another window opens there.** On the Mac, a tab dragged from one ForeverLM window to another shows what it showed: a deck at its slide, a course, a canvas, a web page, where it used to open the Space or the place's first page. Decks, single slides, canvases, lists, notebooks, courses, pictures, talks and PDFs of slides, pinned items and recent ones can now be dragged from their lists onto any pane or tab row, in the same window or another, as sources, chats and pages can. A chat still attaches what it can read, and a canvas still sets cards down. A card dragged off a canvas onto a window without one opens there and stays on its canvas.
+
 ## 1.7.38 (build 438) — 2026-12-30
 
 **Highlights:**

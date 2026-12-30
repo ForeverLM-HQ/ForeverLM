@@ -691,6 +691,8 @@ final class MCPToolRegistry: @unchecked Sendable {
         "get_source_audio_status",
         // A source's stored review guide, read.
         "get_source_review_guide",
+        // Who speaks in a podcast's transcript, and which still are numbers.
+        "get_podcast_speakers",
     ]
 
     /// Leave room for a response inside the hosted relay's 60-second deadline.

@@ -49,7 +49,8 @@ extension StudioViewModel {
                         nodes: model.nodesByRef,
                         cardSize: { ref in (model.layout.placements[ref]?.w ?? KnowledgeMap.cardWidth, model.cardHeight(of: ref)) },
                         chosen: refs.map(Set.init),
-                        pictures: pictures
+                        pictures: pictures,
+                        notes: { self.slideNotes.text(ofCard: $0) }
                     )
                 }
                 let planned = slides()
@@ -63,36 +64,84 @@ extension StudioViewModel {
                 ) else { return }
                 showToast("Making the slides…")
                 let made = slides(await CanvasSlidePictures.pictures(in: model, of: Set(planned.map(\.ref))))
-                let data: Data
-                switch format {
-                case .powerPoint:
-                    data = try await Task.detached(priority: .userInitiated) { [made] in
-                        try CanvasSlidePictures.archive(KnowledgeMapSlides.package(made, title: name))
-                    }.value
-                case .html:
-                    guard let page = Bundle.main.url(forResource: "slide-deck", withExtension: "html", subdirectory: "KnowledgeMapResources") else {
-                        throw CocoaError(.fileNoSuchFile)
-                    }
-                    let figures = made.map { model.figureCards[$0.ref] }
-                    let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
-                    let folders = Dictionary(figures.compactMap { $0?.siteID }.map {
-                        ($0, LocalSiteSchemeHandler.siteDirectory(artifactID: $0, contentRoot: root))
-                    }, uniquingKeysWith: { first, _ in first })
-                    data = try await Task.detached(priority: .userInitiated) { [slides = made] in
-                        let pages = CanvasSlidePages.pages(of: figures, in: folders)
-                        let deck = zip(slides, pages).map { slide, page in
-                            var slide = slide
-                            slide.page = page
-                            slide.thumbnail = slide.picture.flatMap { CanvasSlidePictures.thumbnail($0.data) }
-                            return slide
-                        }
-                        return try KnowledgeMapSlides.htmlDeck(
-                            deck, title: name, template: try String(contentsOf: page, encoding: .utf8), focus: LocalSiteServing.figureFocusScript
-                        )
-                    }.value
-                }
+                let data = try await format.file(of: made, figures: made.map { model.figureCards[$0.ref] }, title: name)
                 try await PageExport.write(data, to: url)
                 showToast("Exported \(url.lastPathComponent): \(Self.slideCount(made))")
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    /// **Export ▸** on a deck: its slides in their order, none hidden, saved
+    /// where the learner chooses. With `slideID` (a slide's right-click menu),
+    /// that slide and the ones under it.
+    func exportLibraryDeck(_ deck: LibraryDeck, from slideID: String? = nil, as format: CanvasSlideFormat) {
+        let chosen = slideID.map { Set(deck.block(of: $0).map(\.slideID)) }
+        let slides = self.slides(ofDeck: deck).map { $0.slide }.filter { chosen?.contains($0.id.lowercased()) ?? true }
+        let title = slideID == nil ? deck.name : slides.first.map(\.title).flatMap { $0.isEmpty ? nil : $0 } ?? deck.name
+        exportSlides(count: slides.count, title: title, as: format) { progress in
+            let drawn = await LibraryDeckPictures.drawn(slides, progress: progress)
+            let made = zip(slides, drawn).map { slide, drawn in
+                // Its picture is the slide, its own title in it.
+                KnowledgeMapSlide(
+                    ref: slide.ref, title: slide.title.isEmpty ? Slide.kindName : slide.title,
+                    picture: drawn.picture.flatMap { CanvasSlidePictures.picture(from: $0) },
+                    notes: self.slideNotes.text(of: slide.id), isWhole: drawn.picture != nil
+                )
+            }
+            return (made, drawn.map { $0.figure })
+        }
+    }
+
+    /// **Export ▸** on the slides of a talk, a recording or a PDF: `slides` of
+    /// `deck`, each the picture it is. One whose picture is not on this Mac is
+    /// left out.
+    func exportDeckSlides(_ slides: [DeckSlide], of deck: SlideDeck, as format: CanvasSlideFormat) {
+        let title = slides.count == 1 && deck.slides.count > 1 ? slides[0].title(inDeck: deck.title) : deck.title
+        exportSlides(count: slides.count, title: title, as: format) { _ in
+            let made = await Task.detached(priority: .userInitiated) {
+                slides.compactMap { slide -> KnowledgeMapSlide? in
+                    autoreleasepool { () -> KnowledgeMapSlide? in
+                        DeckSlidePicture.file(of: slide).flatMap { CanvasSlidePictures.picture(from: $0.data) }.map {
+                            KnowledgeMapSlide(ref: slide.key, title: slide.title(inDeck: deck.title), picture: $0, isWhole: true)
+                        }
+                    }
+                }
+            }.value
+            return (made, made.map { _ in nil })
+        }
+    }
+
+    /// Asks where `count` slides go, makes them and writes them there. `make`
+    /// is told whom to tell how many are drawn.
+    private func exportSlides(
+        count: Int, title: String, as format: CanvasSlideFormat,
+        make: @escaping @MainActor (_ progress: @escaping (Int) -> Void) async -> (slides: [KnowledgeMapSlide], figures: [KnowledgeMapFigureCard?])
+    ) {
+        guard count > 0 else {
+            showToast("There are no slides to export")
+            return
+        }
+        Task {
+            guard let url = await CanvasImageExport.chooseDestination(
+                fileName: KnowledgeMapSlides.fileName(for: title, fileExtension: format.fileExtension),
+                type: format.contentType,
+                message: count == 1 ? "1 slide" : "\(count) slides"
+            ) else { return }
+            showToast("Making the slides…")
+            do {
+                // A slide never looked at takes a second or two to draw.
+                let made = await make { [weak self] done in
+                    if done % 25 == 0, done < count { self?.showToast("Making the slides… \(done) of \(count)") }
+                }
+                guard !made.slides.isEmpty else {
+                    showToast(count == 1 ? "This slide’s picture is not on this Mac" : "The pictures of these slides are not on this Mac")
+                    return
+                }
+                try await PageExport.write(try await format.file(of: made.slides, figures: made.figures, title: title), to: url)
+                let missing = count - made.slides.count
+                showToast("Exported \(url.lastPathComponent): \(Self.slideCount(made.slides))" + (missing > 0 ? ". \(missing) left out: not on this Mac" : ""))
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -181,6 +230,53 @@ enum CanvasSlideFormat: CaseIterable {
         case .html: .html
         }
     }
+
+    /// `slides` as this kind of file, made off the main actor. `figures` are
+    /// their pages, for the HTML deck; nil where a slide's picture is all it is.
+    @MainActor
+    func file(of slides: [KnowledgeMapSlide], figures: [KnowledgeMapFigureCard?], title: String) async throws -> Data {
+        switch self {
+        case .powerPoint:
+            return try await Task.detached(priority: .userInitiated) {
+                try CanvasSlidePictures.archive(KnowledgeMapSlides.package(slides, title: title))
+            }.value
+        case .html:
+            guard let page = Bundle.main.url(forResource: "slide-deck", withExtension: "html", subdirectory: "KnowledgeMapResources") else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+            let folders = Dictionary(figures.compactMap { $0?.siteID }.map {
+                ($0, LocalSiteSchemeHandler.siteDirectory(artifactID: $0, contentRoot: root))
+            }, uniquingKeysWith: { first, _ in first })
+            return try await Task.detached(priority: .userInitiated) {
+                let pages = CanvasSlidePages.pages(of: figures, in: folders)
+                let deck = zip(slides, pages).map { slide, page in
+                    var slide = slide
+                    slide.page = page
+                    slide.thumbnail = slide.picture.flatMap { CanvasSlidePictures.thumbnail($0.data) }
+                    return slide
+                }
+                return try KnowledgeMapSlides.htmlDeck(
+                    deck, title: title, template: try String(contentsOf: page, encoding: .utf8), focus: LocalSiteServing.figureFocusScript
+                )
+            }.value
+        }
+    }
+}
+
+/// **Export ▸** in the menu of a deck, of a slide in it, and of a talk's or a
+/// PDF's slides: the two files a canvas is exported as.
+struct SlideExportMenu: View {
+    let export: (CanvasSlideFormat) -> Void
+
+    var body: some View {
+        Menu("Export", systemImage: "square.and.arrow.up") {
+            ForEach(CanvasSlideFormat.allCases, id: \.self) { format in
+                Button(format.menuTitle, systemImage: format.symbolName) { export(format) }
+                    .accessibilityIdentifier("slides.export.\(format.fileExtension)")
+            }
+        }
+    }
 }
 
 /// The save panel for Export as Image.
@@ -257,6 +353,21 @@ enum CanvasSlidePictures {
             return .init(data: data, format: format, width: width, height: height)
         }
         return bitmap.representation(using: .png, properties: [:]).map { .init(data: $0, format: "png", width: width, height: height) }
+    }
+
+    /// A picture file as a slide's picture; one PowerPoint does not read is
+    /// written again as JPEG. Nil for a file that is no picture.
+    nonisolated static func picture(from data: Data) -> KnowledgeMapSlide.Picture? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(source) > 0 else { return nil }
+        let formats: [String: String] = [UTType.png.identifier: "png", UTType.jpeg.identifier: "jpeg", UTType.gif.identifier: "gif"]
+        if let format = (CGImageSourceGetType(source) as String?).flatMap({ formats[$0] }),
+           let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+           let width = properties[kCGImagePropertyPixelWidth] as? Double, let height = properties[kCGImagePropertyPixelHeight] as? Double {
+            return .init(data: data, format: format, width: width, height: height)
+        }
+        guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil),
+              let jpeg = NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.9]) else { return nil }
+        return .init(data: jpeg, format: "jpeg", width: Double(image.width), height: Double(image.height))
     }
 
     /// A slide's picture as small as the HTML deck's list draws it, on Retina.

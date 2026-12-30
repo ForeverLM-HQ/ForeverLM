@@ -8,7 +8,13 @@ import { createRequire } from 'node:module'
 
 const { chromium } = createRequire(import.meta.url)('playwright')
 const stage = await readFile(new URL('../../../App/KnowledgeMapResources/deck-stage.html', import.meta.url), 'utf8')
-const slide = name => `<!doctype html><body>${name}<script>
+const grab = (await readFile(new URL('../../../App/LibraryDeckStage.swift', import.meta.url), 'utf8'))
+  .match(/static let grabScript = """\n([\s\S]*?)\n    """/)[1]
+const held = `<!doctype html><style>body{margin:0;font:40px sans-serif}div,button{position:absolute;height:60px}</style>
+  <body><div style="left:50px;top:50px;width:600px">Words</div><button style="left:50px;top:200px;width:200px">Press</button>
+  <div style="left:50px;top:350px;width:200px;cursor:grab;background:#ccc"></div><script>${grab}
+  setTimeout(() => parent.postMessage({ foreverlmLive: { h: 646, ready: true } }, '*'), 50)</script>`
+const slide = name => name === 'held' ? held : `<!doctype html><body>${name}<script>
   setTimeout(() => parent.postMessage({ foreverlmLive: { h: 646, ready: true } }, '*'), 200)</script>`
 
 const browser = await chromium.launch()
@@ -37,6 +43,23 @@ try {
   await until('three')
   assert.deepEqual(await shown(), ['one', 'three'])
   assert.equal(await page.locator('.slide').count(), 1)
+  // Only a press on nothing the slide uses picks the slide up.
+  await show('held')
+  await until('held')
+  const grabs = async (x, y) => {
+    const box = await page.locator('.slide.shown').boundingBox(), k = box.width / 1104
+    await page.evaluate(() => { told = told.filter(m => !m.grab) })
+    await page.mouse.move(box.x + (x - 8) * k, box.y + (y - 8) * k)
+    await page.mouse.down()
+    await page.waitForTimeout(50)
+    await page.mouse.up()
+    return page.evaluate(() => told.some(m => m.grab))
+  }
+  assert.equal(await grabs(800, 400), true, 'the slide itself')
+  assert.equal(await grabs(500, 75), true, 'beside its words')
+  assert.equal(await grabs(80, 75), false, 'its words, which are selected')
+  assert.equal(await grabs(100, 230), false, 'a button')
+  assert.equal(await grabs(100, 380), false, 'a part that moves')
   await show('')
   assert.equal((await shown()).at(-1), '')
   assert.equal(await page.locator('.slide').count(), 0)

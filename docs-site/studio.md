@@ -385,6 +385,12 @@ right-click menu. It docks as a pane next to your chat, a Page or a canvas
 and draws the compact list, with the same tabs, search and row menus; drag a
 source from it into a chat, or onto a canvas. Close it with its ×.
 
+With two ForeverLM windows open, drag anything from one to the other and it opens
+there: a tab with what it shows, or a paper, book, video, podcast, page, chat,
+notebook, course, canvas, picture, deck or single slide from its list. Let go on
+the page or on the row of tabs. A chat attaches a source instead of opening it,
+and a canvas sets it down as a card.
+
 The slides of your sources are in the Space, under **Slides** › **Talks and PDFs**, newest
 first: talks and meeting recordings whose slides were taken from the video, and
 PDFs whose pages are slides. The search finds a deck by its title and a slide by
@@ -414,6 +420,31 @@ beside a small slide shows or hides the slides under it. Drag a small slide to
 move it: between two others, or onto one to put it under that one, with
 everything under it. Right-click for the same moves, **Add to Canvas**, and
 **Remove from Deck**, which leaves the slide in your library.
+
+**Export ▸** in a deck's menu saves it as **PowerPoint…**, a file for
+PowerPoint, Keynote or Google Slides in which each slide is a picture, or as
+**HTML Slides…**, one file that opens in any browser and keeps what moves or can
+be clicked. Right-click a slide in the deck to export only that one with the
+slides under it. The slides of a talk or a PDF, under **Talks and PDFs**, have
+**Export ▸** in their right-click menu too.
+
+A paper printed on a slide, such as "Holt et al. Sci Adv 2019", is a link: click
+it to open the paper in the Reader when it is in your library, else on the web.
+ForeverLM finds these by itself when a slide comes in, and goes through the
+slides you already have while your Mac is plugged in. The paper button at the top
+of a deck lists all of its papers, each with the slide it is on. The slides of a
+talk or meeting recording have the links too when you open its slides, and its
+papers are listed under **⋯ › Video** and beside the slide in the transcript. A line that names no journal or year, or that
+fits more than one paper, stays plain text.
+
+For what you want to say with a slide, click the note button at the top of the
+deck (**Speaker Notes**) and type under the slide. The notes are saved as
+you write and stay with the slide, in every deck and on every canvas; there,
+select the slide and open the details. They are never drawn on the slide.
+**PowerPoint…** puts them in the file's own speaker notes, which Keynote and
+Google Slides read too; an HTML file leaves them out. An assistant can write them
+for you: ask for speaker notes for the deck. On the iPhone, the same button in an
+open deck shows them under the slide.
 
 Your concept cards are in decks too: a set is a deck, a set that opens from a
 card is under that card with its name over it, and cards in no set are together

@@ -520,39 +520,115 @@ extension StudioViewModel {
     /// A tab dragged from one window's strip onto another window (product
     /// owner, 2026-11-08: "If I have two windows open on two screens side by
     /// side, make it easy to move a tab from one window to the next"). The
-    /// place opens where it was dropped, showing what it showed there — the
-    /// Reader its source, a side reader its source, Pages its page — and
-    /// closes in the window it left, as its × would. A Browser arrives on this
-    /// window's own pages. A chat moves through the windows' chat stores,
-    /// which are view state (`StudioCenterTabGroupsView`), not through here.
+    /// place opens where it was dropped, showing what it showed there (`TabContents`:
+    /// "when i drag slides from 1 window to another; it should open those slides
+    /// there. instead it opens spaces", product owner, 2026-12-30), and closes in
+    /// the window it left, as its × would. A chat moves through the windows' chat
+    /// stores and a Browser's page through their browsers, both view state
+    /// (`StudioCenterTabGroupsView`), so not through here. Returns the pane it
+    /// opened in; nil when nothing moved.
+    @discardableResult
     func moveCenterTab(
         _ tab: StudioCenterTab,
         fromGroup originGroupID: UUID,
         of origin: StudioWindowState,
         arriving arrival: CenterTabArrival,
         in destination: StudioWindowState
-    ) {
-        guard origin !== destination else { return }
+    ) -> UUID? {
+        guard origin !== destination else { return nil }
         // What it shows, read before the window it leaves lets go of it.
-        let sourceID: String?
-        switch tab {
-        case .reader: sourceID = origin.readerArticleID
-        case .secondaryReader: sourceID = origin.sideReaderSources[originGroupID]
-        default: sourceID = nil
-        }
-        let artifactID = tab == .notepad ? origin.openArtifactID : nil
-        let place = destination.centerTabGroups.arrivingPlace(for: tab)
-        guard let paneID = receiveCenterTab(place, arriving: arrival, in: destination) else { return }
+        let contents = tabContents(of: tab, inGroup: originGroupID, of: origin)
+        // A deck shown by the Pages place is the Space's, and opens as the Space.
+        var own = tab
+        if case .space? = contents { own = .artifacts }
+        let place = destination.centerTabGroups.arrivingPlace(for: own)
+        guard let paneID = receiveCenterTab(place, arriving: arrival, in: destination) else { return nil }
         closeCenterTab(tab, fromGroup: originGroupID, in: origin)
-        if let sourceID, articlesById[sourceID] != nil {
-            if place == .secondaryReader {
-                destination.sideReaderSources[paneID] = sourceID
-            } else {
-                Task { await selectArticle(sourceID, in: destination) }
+        if let contents { show(contents, as: place, inPane: paneID, of: destination) }
+        return paneID
+    }
+
+    /// What a center tab shows, carried with it to another window.
+    private enum TabContents {
+        case source(String)
+        case externalPage(StudioExternalReaderPage)
+        case page(String, ArtifactSection)
+        /// Where the Space is, and the slide its deck shows.
+        case space(key: String, slide: StudioWindowState.DeckSlideAsk?)
+        case course(String?)
+        case plugins(PluginsPlaceLocation)
+        case canvas(String)
+        case atlas(Atlas, focus: String?)
+        case memory(MemoryReviewScope, MemoryPaneSection)
+    }
+
+    private func tabContents(of tab: StudioCenterTab, inGroup groupID: UUID, of window: StudioWindowState) -> TabContents? {
+        switch tab {
+        case .reader:
+            if let page = window.externalReaderPage { return .externalPage(page) }
+            return window.readerSourceID(fallingBackTo: selectedArticleId).map { .source($0) }
+        case .secondaryReader:
+            return window.sideReaderSources[groupID].map { .source($0) }
+        case .artifacts:
+            return spaceContents(of: window)
+        case .notepad, .sites:
+            let section: ArtifactSection = tab == .sites ? .sites : .docs
+            if let shown = window.artifactsOnScreen.values.first(where: { $0.pane == groupID }) {
+                return .page(shown.artifactID, section)
             }
+            // In front with no page open, it draws the Space's own place.
+            if SpaceDestination(key: window.spaceDestinationKey).deckID != nil,
+               window.centerTabGroups.groups.contains(where: { $0.id == groupID && $0.activeTab == tab }) {
+                return spaceContents(of: window)
+            }
+            return tab == .notepad ? window.openArtifactID.map { .page($0, section) } : nil
+        case .courses: return .course(window.coursePageID)
+        case .plugins: return .plugins(window.pluginsLocation)
+        case .knowledgeMap: return window.canvasIfMade.map { .canvas($0.mapID) }
+        case .atlas: return window.atlas.current.map { .atlas($0, focus: window.atlas.focusID) }
+        case .memory: return .memory(window.memoryPaneScope, window.memoryPaneSection)
+        default: return nil
         }
-        if let artifactID {
-            artifactRevealRequest = ArtifactRevealRequest(artifactID: artifactID, section: .docs, windowID: destination.id)
+    }
+
+    private func spaceContents(of window: StudioWindowState) -> TabContents {
+        let deckID = SpaceDestination(key: window.spaceDestinationKey).deckID
+        let slide = window.deckSlideShown.flatMap { $0.deckID == deckID ? $0 : nil }
+        return .space(key: window.spaceDestinationKey, slide: slide)
+    }
+
+    private func show(_ contents: TabContents, as place: StudioCenterTab, inPane paneID: UUID, of window: StudioWindowState) {
+        switch contents {
+        case .source(let sourceID):
+            guard articlesById[sourceID] != nil else { return }
+            if place == .secondaryReader {
+                window.sideReaderSources[paneID] = sourceID
+            } else {
+                Task { await selectArticle(sourceID, in: window) }
+            }
+        case .externalPage(let page):
+            // A side reader shows a source only, so there the page is this
+            // window's Reader's.
+            window.externalReaderPage = page
+            if place == .secondaryReader { activateCenterTab(.reader, in: window) }
+        case .page(let artifactID, let section):
+            artifactRevealRequest = ArtifactRevealRequest(
+                artifactID: artifactID, section: section, windowID: window.id, groupID: paneID
+            )
+        case .space(let key, let slide):
+            if let slide { window.deckSlideAsk = slide }
+            if window.spaceDestinationKey != key { window.spaceDestinationKey = key }
+        case .course(let id):
+            if window.coursePageID != id { window.coursePageID = id }
+        case .plugins(let location):
+            if window.pluginsLocation != location { window.pluginsLocation = location }
+        case .canvas(let id):
+            showCanvas(id, in: window)
+        case .atlas(let atlas, let focus):
+            window.atlas.show(atlas, focus: focus)
+        case .memory(let scope, let section):
+            window.memoryPaneScope = scope
+            window.memoryPaneSection = section
         }
     }
 

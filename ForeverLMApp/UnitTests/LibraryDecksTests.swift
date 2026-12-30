@@ -41,6 +41,26 @@ struct LibraryDecksTests {
         #expect(LibraryDecks.deck(id: "deck-1", rowValue: LibraryDecks.rowValue(made))?.names == ["b": "Why it matters"])
     }
 
+    // MARK: Speaker notes
+
+    @Test("A slide's notes are no deck, are read by its id in any case, and empty ones are none")
+    func notes() {
+        let rows: [String: Any] = [
+            LibraryDecks.key(deckID: "deck-1"): LibraryDecks.rowValue(deck([("a", 0)])),
+            LibraryDecks.key(deckID: SlideNotes.rowID("A")): "Say this.\r\n\r\nThen this.\n",
+            LibraryDecks.key(deckID: SlideNotes.rowID("b")): " \n ",
+        ]
+        #expect(LibraryDecks(rows: rows).all.map(\.id) == ["deck-1"])
+        #expect(SlideTalks(rows: rows).addresses.isEmpty)
+        let notes = SlideNotes(rows: rows)
+        #expect(notes.texts == ["a": "Say this.\n\nThen this."])
+        #expect(notes.text(of: "A") == notes.text(of: "a") && notes.text(of: "b") == nil)
+        #expect(notes.text(ofCard: KnowledgeMap.slideRef("A")) == notes.text(of: "a"))
+        #expect(notes.text(ofCard: "doc:a") == notes.text(of: "a") && notes.text(ofCard: "source:a") == nil)
+        #expect(notes.setting("  ", for: "A").texts.isEmpty)
+        #expect(SlideNotes.cleaned(String(repeating: "x", count: SlideNotes.mostLetters + 5))?.count == SlideNotes.mostLetters)
+    }
+
     // MARK: The talk slides are from
 
     @Test("A talk's row is no deck, holds for a deck and a slide alike, and a slide without its own goes by its deck's")

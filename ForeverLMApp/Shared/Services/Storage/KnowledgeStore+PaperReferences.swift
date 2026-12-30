@@ -108,9 +108,10 @@ extension KnowledgeStore {
                 linked_count = 0
             WHERE paper_reference_reads.pdf_path IS NOT excluded.pdf_path
                OR paper_reference_reads.parser_version < ?
+               OR (paper_reference_reads.parser_version < ? AND paper_reference_reads.entry_count = 0)
         """, [
             .text(sourceID), .text(pdfPath), .real(Date().timeIntervalSinceReferenceDate),
-            .integer(Int64(PaperReferenceParser.version)),
+            .integer(Int64(PaperReferenceParser.rereadsListsBefore)), .integer(Int64(PaperReferenceParser.version)),
         ])
     }
 
@@ -123,9 +124,12 @@ extension KnowledgeStore {
         try execute("""
             UPDATE paper_reference_reads SET
                 state = 'queued', attempt_count = 0, last_error = NULL, enqueued_at = ?
-            WHERE state = 'read' AND parser_version < ?
+            WHERE state = 'read' AND (parser_version < ? OR (parser_version < ? AND entry_count = 0))
               AND COALESCE(authored_by, 'app') = 'app'
-        """, [.real(Date().timeIntervalSinceReferenceDate), .integer(Int64(PaperReferenceParser.version))])
+        """, [
+            .real(Date().timeIntervalSinceReferenceDate),
+            .integer(Int64(PaperReferenceParser.rereadsListsBefore)), .integer(Int64(PaperReferenceParser.version)),
+        ])
         return Int(try scalarInteger("SELECT changes()", []) ?? 0)
     }
 

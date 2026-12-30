@@ -247,6 +247,12 @@
       "traits": []
     },
     {
+      "name": "aiSpend.claudeCalls",
+      "reason": "this device's own Claude calls; the days they cost are shared in aiSpend.claudeReadings",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "aiSpend.claudeLimits",
       "scope": "account",
       "synced": true,
@@ -1737,6 +1743,12 @@
     {
       "name": "sites.listVisible",
       "reason": "whether this Mac's Sites pane shows its list",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "slides.notesShown",
+      "reason": "view state: whether this Mac's deck page shows the speaker notes under the slide",
       "scope": "device",
       "synced": false
     },

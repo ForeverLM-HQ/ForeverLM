@@ -118,6 +118,8 @@ enum MobileSpaceReadModel {
         var slides: [String: MobileSpaceSlide] = [:]
         /// The talks decks and slides are from.
         var slideTalks = SlideTalks()
+        /// The slides' speaker notes, to read beside a slide.
+        var slideNotes = SlideNotes()
     }
 
     static func snapshot(in replica: MobileReplica) throws -> Snapshot {
@@ -136,7 +138,8 @@ enum MobileSpaceReadModel {
                         conceptSets: try conceptSets(in: replica.connection),
                         decks: decks,
                         slides: try slides(of: decks, in: replica.connection),
-                        slideTalks: SlideTalks(rows: deckRows))
+                        slideTalks: SlideTalks(rows: deckRows),
+                        slideNotes: SlideNotes(rows: deckRows))
     }
 
     /// The learner's decks of slides, from the account's `slideDeck.<deck id>` Settings.

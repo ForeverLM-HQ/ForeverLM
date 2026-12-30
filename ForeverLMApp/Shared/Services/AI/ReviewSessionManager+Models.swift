@@ -453,6 +453,9 @@ extension ReviewSessionManager {
                 case "delete_source_audio": return "Deleted audio"
                 case "delete_practice": return "Deleted practice"
                 case "get_source_review_guide": return "Read the review guide"
+                case "get_podcast_speakers": return "Checked who speaks"
+                case "set_podcast_speakers": return "Named the speakers"
+                case "identify_podcast_speakers": return "Asked for speaker names"
                 case "delete_source_review_guide": return "Deleted the review guide"
 
                 // Review sessions

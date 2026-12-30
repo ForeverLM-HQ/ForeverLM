@@ -32,7 +32,13 @@ struct LibraryDeckPage: View {
     @State private var renaming: LibraryDeck?
     @State private var review: ConceptReview?
     @State private var linkingTalk: SlideTalkAsk?
+    /// The papers its slides print, once its pages were read.
+    @State private var papers: [DeckPaper] = []
+    @State private var showsPapers = false
     @FocusState private var keysFocused: Bool
+    /// The speaker notes under the slide, shown or not in this window.
+    @WindowStorage(Prefs.Readers.slideNotesShown) private var showsNotes
+    @FocusState private var notesFocused: Bool
 
     private static let listWidth: CGFloat = 232
     /// Under this the slide needs the whole pane.
@@ -67,7 +73,18 @@ struct LibraryDeckPage: View {
                                 .frame(width: Self.listWidth)
                             Divider()
                         }
-                        stage(rows, index: index)
+                        VStack(spacing: 0) {
+                            stage(rows, index: index)
+                            if showsNotes {
+                                Divider()
+                                SlideNotesEditor(
+                                    slideID: rows[index].id, isEditable: !deck.isTrashed && !vm.isActiveLibraryReadOnly,
+                                    focus: $notesFocused, done: { keysFocused = true }
+                                )
+                                .id(rows[index].id)
+                                .frame(height: min(max(space.size.height * 0.24, 96), 220))
+                            }
+                        }
                     }
                 }
             }
@@ -78,10 +95,10 @@ struct LibraryDeckPage: View {
         .focusable()
         .focusEffectDisabled()
         .focused($keysFocused)
-        .onKeyPress(keys: [.leftArrow, .upArrow, .pageUp]) { _ in step(-1, in: rows) }
-        .onKeyPress(keys: [.rightArrow, .downArrow, .pageDown, .space]) { _ in step(1, in: rows) }
-        .onKeyPress(.home) { step(-rows.count, in: rows) }
-        .onKeyPress(.end) { step(rows.count, in: rows) }
+        .onKeyPress(keys: [.leftArrow, .upArrow, .pageUp]) { _ in key(-1, in: rows) }
+        .onKeyPress(keys: [.rightArrow, .downArrow, .pageDown, .space]) { _ in key(1, in: rows) }
+        .onKeyPress(.home) { key(-rows.count, in: rows) }
+        .onKeyPress(.end) { key(rows.count, in: rows) }
         .onAppear {
             shownID = takeAskedSlide() ?? Self.leftAt[deck.id] ?? rows.first?.id
             // A book's first slide holds its chapters: those are listed.
@@ -98,8 +115,16 @@ struct LibraryDeckPage: View {
         .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
         .onChange(of: shownID) { _, shown in
             Self.leftAt[deck.id] = shown
+            windowState?.deckSlideShown = shown.map { .init(deckID: deck.id, slideID: $0) }
             guard let slide = rows.first(where: { $0.id == shown })?.slide else { return }
             LibraryDeckPictures.logger.info("SLIDE_CHOSEN picture=\(LibraryDeckPictures.known(slide), privacy: .public)")
+        }
+        .task(id: rows.map { LibraryDeckCard.Key($0.slide) }) {
+            // The slide shown goes first.
+            try? await Task.sleep(for: .milliseconds(500))
+            guard !Task.isCancelled else { return }
+            let read = await Self.papers(of: rows.map(\.slide))
+            if !Task.isCancelled { papers = read }
         }
         .libraryDeckRenameAlert($renaming)
         .sheet(item: $review) { ConceptReviewSheet(review: $0) }
@@ -143,6 +168,15 @@ struct LibraryDeckPage: View {
                     .help(vm.slideTalkTitle(talk) ?? talk.absoluteString)
                     .accessibilityIdentifier("space.deck.talk")
             }
+            if !papers.isEmpty, !deck.isOneSlide {
+                StudioChromeIconButton(systemImage: "doc.text", label: "Papers in This Deck") { showsPapers = true }
+                    .popover(isPresented: $showsPapers, arrowEdge: .bottom) { papersList(rows) }
+                    .accessibilityIdentifier("space.deck.papers")
+            }
+            if !rows.isEmpty {
+                StudioChromeIconButton(systemImage: "note.text", label: "Speaker Notes", isActive: showsNotes) { showsNotes.toggle() }
+                    .accessibilityIdentifier("space.deck.notes")
+            }
             if rows.contains(where: \.slide.isCard) { reviewMenu(rows) }
             if !rows.isEmpty, !deck.isOneSlide {
                 StudioChromeIconButton(systemImage: "chevron.up", label: "Previous Slide") { step(-1, in: rows) }
@@ -158,6 +192,57 @@ struct LibraryDeckPage: View {
         }
         .padding(.horizontal, StudioDesign.Spacing.medium)
         .padding(.vertical, StudioDesign.Spacing.small)
+    }
+
+    /// Every paper the deck's slides print, in the order they come up.
+    private func papersList(_ rows: [LibraryDeckRow]) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: StudioDesign.Spacing.xSmall) {
+                Text(papers.count == 1 ? "1 paper" : "\(papers.count) papers")
+                    .font(.headline)
+                    .padding(.bottom, StudioDesign.Spacing.xSmall)
+                    .accessibilityAddTraits(.isHeader)
+                ForEach(papers) { paper in
+                    HStack(alignment: .firstTextBaseline, spacing: StudioDesign.Spacing.medium) {
+                        Button {
+                            showsPapers = false
+                            SlideLinkOpening.open(paper.url, beside: .artifacts, vm: vm, in: windowState ?? vm.activeWindowState)
+                        } label: {
+                            Text(paper.title)
+                                .multilineTextAlignment(.leading)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .buttonStyle(.hoverWash)
+                        Button("Slide \(paper.number)") {
+                            showsPapers = false
+                            openAncestors(of: paper.slideID, in: rows)
+                            show(paper.slideID)
+                        }
+                        .buttonStyle(.hoverWash)
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                    }
+                }
+            }
+            .padding(StudioDesign.Spacing.large)
+        }
+        .frame(width: 440)
+        .frame(maxHeight: 480)
+    }
+
+    private static func papers(of slides: [Slide]) async -> [DeckPaper] {
+        let ids = slides.map(\.id)
+        return await Task.detached(priority: .utility) {
+            let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true).appendingPathComponent("Artifacts", isDirectory: true)
+            return DeckPaper.papers(on: ids.map { id in
+                let page = root.appendingPathComponent(id, isDirectory: true)
+                    .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
+                    .appendingPathComponent(SiteFilePath.entryFile)
+                let html = FileManager.default.contents(atPath: page.path).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+                return (slideID: id.lowercased(), html: html)
+            })
+        }.value
     }
 
     /// The two ways to be tested on the cards of a deck, in its order.
@@ -243,26 +328,26 @@ struct LibraryDeckPage: View {
             .disabled(!row.holdsSlides)
             .accessibilityLabel(opened.contains(row.id) ? "Hide the slides under this one" : "Show the slides under this one")
             .accessibilityHidden(!row.holdsSlides)
-            Button {
-                show(row.id)
-            } label: {
-                LibraryDeckThumb(slide: row.slide)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(isShown ? 0.85 : 0.15), lineWidth: isShown ? 2 : 1)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(row.slide.title)
-            .accessibilityAddTraits(isShown ? .isSelected : [])
+            // A tap, not a Button: a Button can keep the press the drag needs.
+            LibraryDeckThumb(slide: row.slide)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(isShown ? 0.85 : 0.15), lineWidth: isShown ? 2 : 1)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { show(row.id) }
+                .accessibilityElement()
+                .accessibilityLabel(row.slide.title)
+                .accessibilityAddTraits(isShown ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { show(row.id) }
             .contextMenu { slideMenu(row.id) }
         }
         .padding(.leading, Self.indent(level: row.level))
         .padding(.vertical, Self.rowPadding)
         .overlay { LibraryDeckDropMark(place: dropAt?.rowID == row.id ? dropAt?.place : nil) }
-        .onDrag { LibraryDeckDrag.provider(row.id) }
+        .onDrag { LibraryDeckDrag.provider(row.id, ofDeck: deck.id) }
         .onDrop(of: [.deckSlide], delegate: LibraryDeckDropDelegate(
-            rowID: row.id, holdsOpenSlides: row.holdsSlides && opened.contains(row.id),
+            deckID: deck.id, rowID: row.id, holdsOpenSlides: row.holdsSlides && opened.contains(row.id),
             isAllowed: !deck.isTrashed, height: Self.rowHeight(level: row.level), drop: $dropAt, move: { move($0, to: $1) }
         ))
     }
@@ -329,7 +414,8 @@ struct LibraryDeckPage: View {
                     askedAt = nil
                     LibraryDeckPictures.logger.info("SLIDE_PAGE_DRAWN after=\(String(describing: ContinuousClock.now - asked), privacy: .public)")
                 },
-                menu: { stageMenu(row.id) }
+                menu: { stageMenu(row.id) },
+                dragged: { (.slide(row.id, deckID: deck.id), LibraryDeckPictures.now(row.slide)) }
             )
             // Its picture at once, until its own page is drawn over there.
             if !isLive(row) {
@@ -404,6 +490,11 @@ struct LibraryDeckPage: View {
         keysFocused = true
     }
 
+    /// A key pressed on the page; one typed in the notes is the notes' own.
+    private func key(_ by: Int, in rows: [LibraryDeckRow]) -> KeyPress.Result {
+        notesFocused ? .ignored : step(by, in: rows)
+    }
+
     @discardableResult
     private func step(_ by: Int, in rows: [LibraryDeckRow]) -> KeyPress.Result {
         guard !rows.isEmpty else { return .ignored }
@@ -446,6 +537,7 @@ struct LibraryDeckPage: View {
 /// A slide's menu in its deck. A view of its own, so a row scrolled into sight
 /// does not work out what its menu would say.
 private struct LibraryDeckSlideMenu: View {
+    @Environment(StudioViewModel.self) private var vm
     let deck: LibraryDeck
     let slideID: String
     let isCard: Bool
@@ -459,6 +551,9 @@ private struct LibraryDeckSlideMenu: View {
         if !deck.isTrashed {
             Divider()
             SlideTalkMenuItems(id: slideID, open: openTalk, link: linkTalk)
+            Divider()
+            // With the slides under it, as on a canvas.
+            SlideExportMenu { vm.exportLibraryDeck(deck, from: slideID, as: $0) }
         }
         if !deck.isTrashed, !deck.isOneSlide {
             Divider()
@@ -474,6 +569,84 @@ private struct LibraryDeckSlideMenu: View {
             // The slide stays in the library, and on the canvases it is on.
             Button("Remove from Deck", systemImage: "minus.circle", action: remove)
         }
+    }
+}
+
+// MARK: - Speaker notes
+
+/// What is said with a slide (`SlideNotes`), written under it on the deck's page
+/// and never on it. Kept a moment after the last letter, and at once when the
+/// field is left, another slide comes up or the pane goes.
+private struct SlideNotesEditor: View {
+    @Environment(StudioViewModel.self) private var vm
+    let slideID: String
+    let isEditable: Bool
+    let focus: FocusState<Bool>.Binding
+    /// Escape gives the keys back to the slides.
+    let done: () -> Void
+
+    @State private var text = ""
+    @State private var hasRead = false
+
+    private var stored: String { vm.slideNotes.text(of: slideID) ?? "" }
+
+    var body: some View {
+        Group {
+            if isEditable {
+                TextEditor(text: $text)
+                    .scrollContentBackground(.hidden)
+                    .focused(focus)
+                    .onKeyPress(.escape) {
+                        done()
+                        return .handled
+                    }
+                    .overlay(alignment: .topLeading) {
+                        if text.isEmpty {
+                            Text("Speaker notes")
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+            } else {
+                ScrollView {
+                    Text(stored.isEmpty ? "No speaker notes" : stored)
+                        .foregroundStyle(stored.isEmpty ? .secondary : .primary)
+                        .textSelection(.enabled)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .font(.body)
+        .padding(.horizontal, StudioDesign.Spacing.large)
+        .padding(.vertical, StudioDesign.Spacing.medium)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear {
+            text = stored
+            hasRead = true
+        }
+        .onChange(of: focus.wrappedValue) { _, isFocused in
+            if !isFocused { keep() }
+        }
+        // Written elsewhere, by an assistant or on another Mac: shown here,
+        // unless they are being typed over.
+        .onChange(of: stored) { _, notes in
+            if !focus.wrappedValue { text = notes }
+        }
+        .task(id: text) {
+            try? await Task.sleep(for: .milliseconds(800))
+            if !Task.isCancelled { keep() }
+        }
+        .onDisappear(perform: keep)
+        .modifier(StudioRunsWhenHidden { keep() })
+        .accessibilityLabel("Speaker notes")
+        .accessibilityIdentifier("space.deck.notes.text")
+    }
+
+    private func keep() {
+        guard hasRead, isEditable, (SlideNotes.cleaned(text) ?? "") != stored else { return }
+        vm.setSlideNotes(text, of: slideID)
     }
 }
 
@@ -599,6 +772,36 @@ enum LibraryDeckPictures {
     /// The same photograph as a JPEG file's bytes, for a page or a model.
     static func jpeg(of slide: Slide) async -> Data? {
         guard let figure = await LibraryDeckCard.figure(of: slide) else { return nil }
+        return await jpeg(of: figure)
+    }
+
+    /// The card and the photograph of each of `slides`, in their order, a few
+    /// at once; `progress` is told how many are done.
+    static func drawn(_ slides: [Slide], progress: (Int) -> Void) async -> [(figure: KnowledgeMapFigureCard?, picture: Data?)] {
+        var drawn = [(figure: KnowledgeMapFigureCard?, picture: Data?)](repeating: (nil, nil), count: slides.count)
+        await withTaskGroup(of: (Int, KnowledgeMapFigureCard?, Data?).self) { group in
+            var next = 0, done = 0
+            func start() {
+                guard next < slides.count else { return }
+                let index = next, slide = slides[next]
+                next += 1
+                group.addTask { @MainActor in
+                    guard let figure = await LibraryDeckCard.figure(of: slide) else { return (index, nil, nil) }
+                    return (index, figure, await jpeg(of: figure))
+                }
+            }
+            for _ in 0..<3 { start() }
+            while let (index, figure, picture) = await group.next() {
+                drawn[index] = (figure, picture)
+                done += 1
+                progress(done)
+                start()
+            }
+        }
+        return drawn
+    }
+
+    private static func jpeg(of figure: KnowledgeMapFigureCard) async -> Data? {
         let pictures = KnowledgeMapFigurePictures.shared, width = KnowledgeMapFigureFiles.wholeWidth
         if let kept = await pictures.readyPictures(for: [figure], width: width)[figure.ref] { return kept.jpeg }
         guard let image = await pictures.smallPicture(for: figure, width: width) else { return nil }
@@ -762,15 +965,19 @@ struct LibraryDeckDrop: Equatable {
 enum LibraryDeckDrag {
     /// The slide being dragged, which a row reads before the drop is made.
     static var slideID: String?
+    /// The deck it is dragged in: only that deck's list moves it.
+    static var deckID: String?
 
-    static func provider(_ slideID: String) -> NSItemProvider {
+    static func provider(_ slideID: String, ofDeck deckID: String) -> NSItemProvider {
         self.slideID = slideID
+        self.deckID = deckID
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: UTType.deckSlide.identifier, visibility: .ownProcess) { completion in
             completion(Data(slideID.utf8), nil)
             return nil
         }
-        return provider
+        // Dropped on another pane or another window, it opens there.
+        return StudioItemDragPayload.carry(.slide(slideID, deckID: deckID), on: provider)
     }
 }
 
@@ -798,6 +1005,7 @@ private struct LibraryDeckDropMark: View {
 }
 
 private struct LibraryDeckDropDelegate: DropDelegate {
+    let deckID: String
     let rowID: String
     /// Its slides are listed right below it: a drop at its foot goes there.
     let holdsOpenSlides: Bool
@@ -807,7 +1015,7 @@ private struct LibraryDeckDropDelegate: DropDelegate {
     let move: (String, LibraryDeck.Place) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        isAllowed && LibraryDeckDrag.slideID != rowID && info.hasItemsConforming(to: [.deckSlide])
+        isAllowed && LibraryDeckDrag.deckID == deckID && LibraryDeckDrag.slideID != rowID && info.hasItemsConforming(to: [.deckSlide])
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {
@@ -859,6 +1067,8 @@ struct LibraryDeckMenuItems: View {
                 vm.setPagePinned(deck.id, pinned: !pinned)
             }
             PageSpaceMenu(itemIDs: [deck.id])
+            Divider()
+            SlideExportMenu { vm.exportLibraryDeck(deck, as: $0) }
             Divider()
             Button("Move to Trash", systemImage: "trash", role: .destructive) {
                 vm.moveLibraryDecksToTrash([deck.id])

@@ -15,6 +15,7 @@ enum LibraryDeckRows {
 
     static func read() -> LibraryDecks { LibraryDecks(rows: rows()) }
     static func readTalks() -> SlideTalks { SlideTalks(rows: rows()) }
+    static func readNotes() -> SlideNotes { SlideNotes(rows: rows()) }
 
     static func rows() -> [String: Any] { PageSpaceRows.storedRows(of: Prefs.Families.slideDeck, in: defaults) }
 
@@ -22,6 +23,14 @@ enum LibraryDeckRows {
     static func writeTalk(_ address: String?, id: String) {
         PageSpaceRows.writeRow(
             address, for: Prefs.Families.slideDeck.key(SlideTalks.rowID(id)),
+            override: PageSpaceRows.overrideDefaults?.defaults
+        )
+    }
+
+    /// Writes a slide's speaker notes; nil removes them.
+    static func writeNotes(_ text: String?, slideID: String) {
+        PageSpaceRows.writeRow(
+            text, for: Prefs.Families.slideDeck.key(SlideNotes.rowID(slideID)),
             override: PageSpaceRows.overrideDefaults?.defaults
         )
     }
@@ -126,7 +135,25 @@ extension StudioViewModel {
         } else {
             return false
         }
-        let key = SpaceDestination.deck(place).key
+        showDeckPlace(place, in: window, beside: companion)
+        return true
+    }
+
+    /// Shows a slide in the deck it was taken from, which need not be the first
+    /// that holds it; as `showSlideOrDeck` does once it has left that deck.
+    func showSlide(_ slideID: String, inDeck deckID: String, in window: StudioWindowState) {
+        let slideID = slideID.lowercased()
+        guard shownLibraryDeck(deckID)?.index(of: slideID) != nil else {
+            showSlideOrDeck(slideID, in: window)
+            return
+        }
+        window.deckSlideAsk = .init(deckID: deckID, slideID: slideID)
+        showDeckPlace(deckID, in: window, beside: nil)
+    }
+
+    /// The Space on a deck, beside `companion` or a chat that is on screen.
+    private func showDeckPlace(_ deckID: String, in window: StudioWindowState, beside companion: StudioCenterTab?) {
+        let key = SpaceDestination.deck(deckID).key
         if window.spaceDestinationKey != key { window.spaceDestinationKey = key }
         let chat: StudioCenterTab? = window.centerTabGroups.groups.contains { $0.activeTab == .chat } ? .chat : nil
         if let companion = companion ?? chat {
@@ -134,7 +161,6 @@ extension StudioViewModel {
         } else {
             activateCenterTab(.artifacts, in: window)
         }
-        return true
     }
 
     // MARK: Changing decks
@@ -203,9 +229,10 @@ extension StudioViewModel {
     /// The rows as stored now, before an act writes over them.
     func refreshLibraryDecksFromRows() {
         let rows = LibraryDeckRows.rows()
-        let stored = LibraryDecks(rows: rows), talks = SlideTalks(rows: rows)
+        let stored = LibraryDecks(rows: rows), talks = SlideTalks(rows: rows), notes = SlideNotes(rows: rows)
         if stored != libraryDecks { libraryDecks = stored }
         if talks != slideTalks { slideTalks = talks }
+        if notes != slideNotes { slideNotes = notes }
     }
 
     @discardableResult
@@ -214,6 +241,16 @@ extension StudioViewModel {
         LibraryDeckRows.write(stored, deckID: stored.id)
         libraryDecks = libraryDecks.setting(stored, for: stored.id)
         return stored
+    }
+
+    // MARK: Speaker notes
+
+    /// Writes what is said with a slide; nil or empty takes its notes away.
+    func setSlideNotes(_ text: String?, of slideID: String) {
+        let text = text.flatMap(SlideNotes.cleaned)
+        guard slideNotes.text(of: slideID) != text else { return }
+        LibraryDeckRows.writeNotes(text, slideID: slideID)
+        slideNotes = slideNotes.setting(text, for: slideID)
     }
 
     // MARK: The talk slides are from

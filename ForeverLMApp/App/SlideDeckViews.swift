@@ -248,6 +248,7 @@ struct SlideDeckShelfView: View {
             SlideDeckCell(slide: first, title: deck.title, detail: deck.count, hint: "Opens the slides") {
                 vm.task(in: windowState) { await vm.openSlideDeck(deck, in: windowState) }
             }
+            .onDrag { StudioItemDragPayload.carry(vm.dragDestination(of: deck), on: NSItemProvider()) }
             .contextMenu {
                 Button("Open", systemImage: "rectangle.stack") {
                     vm.task(in: windowState) { await vm.openSlideDeck(deck, in: windowState) }
@@ -255,6 +256,8 @@ struct SlideDeckShelfView: View {
                 CanvasChoiceMenu(title: "Put All \(deck.count) on Canvas", suggestion: deck.title) { canvasID in
                     vm.task(in: windowState) { await vm.putDeckSlides(deck.slides, of: deck, onCanvas: canvasID, in: windowState) }
                 }
+                Divider()
+                SlideExportMenu { vm.exportDeckSlides(deck.slides, of: deck, as: $0) }
             }
         }
     }
@@ -265,6 +268,7 @@ struct SlideDeckShelfView: View {
         ) {
             vm.task(in: windowState) { await vm.openSlideDeck(deck, at: slide, in: windowState) }
         }
+        .onDrag { StudioItemDragPayload.carry(vm.dragDestination(of: deck, at: slide), on: NSItemProvider()) }
         .contextMenu {
             Button("Open", systemImage: "rectangle.stack") {
                 vm.task(in: windowState) { await vm.openSlideDeck(deck, at: slide, in: windowState) }
@@ -272,6 +276,8 @@ struct SlideDeckShelfView: View {
             CanvasChoiceMenu(title: "Put Slide on Canvas", suggestion: deck.title) { canvasID in
                 vm.task(in: windowState) { await vm.putDeckSlides([slide], of: deck, onCanvas: canvasID, in: windowState) }
             }
+            Divider()
+            SlideExportMenu { vm.exportDeckSlides([slide], of: deck, as: $0) }
         }
     }
 }

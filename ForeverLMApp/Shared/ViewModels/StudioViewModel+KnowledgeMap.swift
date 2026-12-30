@@ -877,6 +877,14 @@ extension StudioViewModel {
         }
     }
 
+    /// A canvas's card let go over a window with no canvas opens there: a slide
+    /// in its deck, anything else as a double-click opens it.
+    func openCarriedCard(_ ref: String, in windowState: StudioWindowState) async {
+        if let item = KnowledgeMap.ItemRef(ref), item.kind == .slide || item.kind == .figure,
+           showSlideOrDeck(item.id, in: windowState) { return }
+        await openKnowledgeMapItem(ref, in: windowState)
+    }
+
     /// ⌘⌫ on the Canvas: an Idea is archived (it leaves the plane and the open
     /// list, and Ideas holds it under Archived to bring back or delete for
     /// good: Ideas have no Trash of their own), and any other card is taken

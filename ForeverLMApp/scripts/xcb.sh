@@ -152,24 +152,31 @@ export FOREVERLM_BUILD_GATE_HELD=1
 # spawns; taskpolicy's policies are inherited) below interactive work and
 # throttles its disk I/O. An idle machine still gives the build every core.
 #
-# That was not enough (2026-12-30): one build under the utility clamp still held
-# load at 25-62 and stopped ForeverLM for up to 10 s at a time. In the background
-# band with 4 jobs, load stayed under 12 without one stop, but a build takes much
-# longer. So a build is gentle while someone is at the Mac (input in the last 10
-# minutes) and quick otherwise. FOREVERLM_BUILD_PACE=gentle|quick decides instead.
-pace="${FOREVERLM_BUILD_PACE:-}"
-if [ -z "${pace}" ]; then
-    idle_ns=$(/usr/sbin/ioreg -c IOHIDSystem -r -d 1 2>/dev/null | awk '/"HIDIdleTime"/ {print $NF; exit}' || true)
-    pace=quick
-    if [[ "${idle_ns}" =~ ^[0-9]+$ ]] && (( idle_ns < 600000000000 )); then pace=gentle; fi
+# That was not enough (2026-12-30): with a compiler per core, one build under the
+# utility clamp still held load at 25-62 and stopped ForeverLM for up to 10 s at
+# a time. The background band with 4 jobs stopped nothing, but took 26 to 47
+# minutes. The utility clamp with 6 jobs took 11, at a load of 6-19 and without
+# one stop. A build is therefore always steady: with nobody at the Mac, a compiler
+# per core saved 3 minutes and still stopped the app for 8 s, and with it the
+# assistants working in it. FOREVERLM_BUILD_PACE decides instead: quick (as many
+# jobs as asked for) or gentle (the background band).
+pace="${FOREVERLM_BUILD_PACE:-steady}"
+most=0
+if [ "${pace}" = steady ]; then most=6; elif [ "${pace}" = gentle ]; then most=4; fi
+if (( most > 0 )); then
+    # xcodebuild takes -jobs once, so a larger number given is brought down.
+    echo "[xcb] building at the ${pace} pace, ${most} jobs at most (FOREVERLM_BUILD_PACE=quick for every core)" >&2
+    given=false
+    for (( i = 0; i < ${#args[@]}; i++ )); do
+        if [ "${args[i]}" = "-jobs" ] && (( i + 1 < ${#args[@]} )); then
+            given=true
+            if (( args[i + 1] > most )); then args[i + 1]="${most}"; fi
+        fi
+    done
+    if [ "${given}" = false ]; then args=(-jobs "${most}" "${args[@]}"); fi
 fi
 if [ -x /usr/sbin/taskpolicy ] && [ "${pace}" = gentle ]; then
-    jobs=(-jobs 4)
-    for arg in "${args[@]}"; do
-        if [ "${arg}" = "-jobs" ]; then jobs=(); fi
-    done
-    echo "[xcb] someone is at the Mac: building gently (FOREVERLM_BUILD_PACE=quick to override)" >&2
-    /usr/sbin/taskpolicy -b xcodebuild ${jobs[@]+"${jobs[@]}"} "${args[@]}"
+    /usr/sbin/taskpolicy -b xcodebuild "${args[@]}"
 elif [ -x /usr/sbin/taskpolicy ]; then
     /usr/sbin/taskpolicy -c utility xcodebuild "${args[@]}"
 else

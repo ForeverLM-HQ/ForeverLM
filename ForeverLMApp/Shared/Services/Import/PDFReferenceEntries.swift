@@ -1258,10 +1258,10 @@ extension PDFReferenceEntries {
 enum ReferenceEntryShape {
     /// A line that opens an author-year entry: a surname, then either a comma and initials
     /// ("Smith, J.", "van der Berg, A.B.", "Lee, K-H.") or initials without the comma
-    /// ("Albamonte MS,", "Allen JF,"), or a lone author's initials and the year in brackets
+    /// ("Albamonte MS,", "Allen JF,", "Allen JF et al"), or a lone author's initials and the year in brackets
     /// ("Gould SJ (1981)", a book's entry in EMBO's style).
     static let authorYearStart: NSRegularExpression? = try? NSRegularExpression(
-        pattern: #"^(?:\p{Lu}[\p{L}'\x{2019}\-]+(?:\s(?:de|van|von|der|den|la|le|del|di|da|el|al|bin|ibn|ten|ter|dos|das|du|\p{Lu}[\p{L}'\x{2019}\-]+)){0,3},\s+\p{Lu}[.\p{L}\-]{0,3}(?:[\s.,]|$)|(?:(?:de|van|von|der|den|la|le|del|di|da|el|al|bin|ibn|ten|ter|dos|das|du)\s)*\p{Lu}[\p{L}'\x{2019}\-]+\s\p{Lu}{1,3}(?:[,.]|\s\((?:1[5-9]|20)\d{2}[a-z]?\)))"#
+        pattern: #"^(?:\p{Lu}[\p{L}'\x{2019}\-]+(?:\s(?:de|van|von|der|den|la|le|del|di|da|el|al|bin|ibn|ten|ter|dos|das|du|\p{Lu}[\p{L}'\x{2019}\-]+)){0,3},\s+\p{Lu}[.\p{L}\-]{0,3}(?:[\s.,]|$)|(?:(?:de|van|von|der|den|la|le|del|di|da|el|al|bin|ibn|ten|ter|dos|das|du|De|Van|Von|Den|La|Le|Del|Di|Da|Du)\s)*\p{Lu}[\p{L}'\x{2019}\-]+\s\p{Lu}{1,3}(?:[,.]|\set\sal\b|\s\((?:1[5-9]|20)\d{2}[a-z]?\)))"#
     )
 
     /// A line of authors a justified column set so tight that the PDF's text has no spaces
@@ -1271,9 +1271,10 @@ enum ReferenceEntryShape {
         pattern: #"^(?:\p{Lu}[\p{Ll}'\x{2019}\-]+\p{Lu}{1,3},){2,}$"#
     )
 
-    /// A glued line of authors with its spaces put back ("Harrison DE, Strong R, …"); any
-    /// other line as it is.
+    /// A glued line of authors with its spaces put back ("Harrison DE, Strong R, …"), and a
+    /// surname set against its initials ("Holt,M. et al.", Bioinformatics); any other line as it is.
     static func unglued(_ line: String) -> String {
+        let line = line.replacingOccurrences(of: #"(?<=\p{Ll}),(?=\p{Lu}\.)"#, with: ", ", options: .regularExpression)
         guard !line.contains(" "),
               gluedAuthors?.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)) != nil else { return line }
         return line
