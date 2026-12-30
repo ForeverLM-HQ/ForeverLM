@@ -60,7 +60,7 @@ enum ArtifactKind: String, CaseIterable, Sendable {
     /// The row's and the caption's word for one of these.
     var label: String {
         switch self {
-        case .animation: return "Concept"
+        case .animation: return Slide.kindName
         case .audioOverview: return AudioOverviewScript.kindLabel
         case .flashcards: return "Cards to check"
         case .mnemonicReading: return MnemonicReading.kindLabel
@@ -723,7 +723,10 @@ enum CanvasCardLink {
 /// "Pages a chat writes"). An animation `save_animation` saved is drawn the
 /// same way, as a card that plays it in the chat (product owner, 2026-11-08:
 /// "make sure they can be rendered from a chat also";
-/// docs/animations-design.md).
+/// docs/animations-design.md). A slide is drawn as its picture, and slides
+/// saved into a deck as that one deck, by its first slide; a click shows either
+/// where slides are shown (product owner, 2026-12-30: "it needs to have the
+/// ability to just generate and then open a deck from there").
 ///
 /// Tool rows are never stored, so the reply keeps one line per page at its
 /// head, `[Title](foreverlm://doc/<id>?card=page)` (`card=animation` for an
@@ -734,11 +737,41 @@ enum CanvasCardLink {
 /// apart from a page link the reply wrote in its own words, which stays
 /// prose.
 struct ChatWrittenPage: Equatable, Hashable, Sendable {
-    /// What the card is of: a Markdown page, or an animation, which plays in
-    /// its card.
-    enum Kind: String, Sendable {
+    /// What the card is of: a Markdown page, an animation, which plays in its
+    /// card, a slide, or a deck of them.
+    enum Kind: String, CaseIterable, Sendable {
         case page
         case animation
+        case slide
+        case deck
+
+        /// What the card of a thing with no title is called, and the kind
+        /// line under one that has a title.
+        var label: String {
+            switch self {
+            case .page: return "Page"
+            case .animation: return Slide.kindName
+            case .slide: return "Slide"
+            case .deck: return "Slides"
+            }
+        }
+
+        var isSlides: Bool { self == .slide || self == .deck }
+    }
+
+    /// The deck a slide was saved into, which its card gives way to once the
+    /// turn shows that deck, or a second slide of it.
+    struct Deck: Equatable, Hashable, Sendable {
+        let id: String
+        let name: String
+
+        /// `deck` in the result of a slide or a deck tool.
+        init?(_ value: Any?) {
+            guard let deck = value as? [String: Any],
+                  let id = (deck["deck_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
+            self.id = id
+            name = (deck["name"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        }
     }
 
     let id: String
@@ -746,20 +779,31 @@ struct ChatWrittenPage: Equatable, Hashable, Sendable {
     /// the page's title as it is now when the library holds it.
     var title: String
     var kind: Kind
+    /// Known while the turn runs; the stored line leaves it out.
+    var deck: Deck?
 
     /// The calls whose result names the page they wrote.
-    static let toolNames: Set<String> = ["create_doc", "write_doc", "edit_doc", "update_doc", animationToolName]
+    static let toolNames: Set<String> = ["create_doc", "write_doc", "edit_doc", "update_doc", animationToolName, slidesToolName, editSlideToolName, deckToolName]
     /// The call that saves an animation; its result's `doc` is the record.
     static let animationToolName = "save_animation"
+    /// The calls that save slides, change one, and make or change a deck.
+    static let slidesToolName = "save_slides"
+    static let editSlideToolName = "edit_slide"
+    static let deckToolName = "save_slide_deck"
     /// The tool name a reopened chat's card row carries: there was no step
     /// behind it, only the line.
     static let cardRowName = "chat_page_card"
     static let markerName = "card"
 
-    init(id: String, title: String, kind: Kind = .page) {
+    init(id: String, title: String, kind: Kind = .page, deck: Deck? = nil) {
         self.id = id
         self.title = title
         self.kind = kind
+        self.deck = deck
+    }
+
+    init(_ deck: Deck) {
+        self.init(id: deck.id, title: deck.name, kind: .deck)
     }
 
     /// The page one of `toolNames` wrote, read from its result's `doc`: a
@@ -770,8 +814,9 @@ struct ChatWrittenPage: Equatable, Hashable, Sendable {
     static func parse(toolName: String, result: String) -> ChatWrittenPage? {
         guard toolNames.contains(toolName),
               let data = result.data(using: .utf8),
-              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
-              let doc = object["doc"] as? [String: Any],
+              let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        if [slidesToolName, editSlideToolName, deckToolName].contains(toolName) { return slides(toolName: toolName, result: object) }
+        guard let doc = object["doc"] as? [String: Any],
               let id = (doc["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !id.isEmpty,
               doc["is_archived"] as? Bool != true,
@@ -783,11 +828,31 @@ struct ChatWrittenPage: Equatable, Hashable, Sendable {
         return ChatWrittenPage(id: id, title: title, kind: kind)
     }
 
+    /// One slide is its own card, several of a deck are the deck's. Several set
+    /// down on the open canvas are in sight there, and get none.
+    private static func slides(toolName: String, result: [String: Any]) -> ChatWrittenPage? {
+        let deck = Deck(result["deck"])
+        if toolName == deckToolName {
+            let isInTrash = (result["deck"] as? [String: Any])?["in_trash"] as? Bool == true
+            return isInTrash ? nil : deck.map(ChatWrittenPage.init)
+        }
+        let rows = toolName == editSlideToolName ? [result] : result["slides"] as? [[String: Any]] ?? []
+        let saved = rows.compactMap { row -> ChatWrittenPage? in
+            guard let id = (row["slide_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !id.isEmpty else { return nil }
+            let title = (row["title"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            return ChatWrittenPage(id: id, title: title, kind: .slide, deck: deck)
+        }
+        return saved.count == 1 ? saved[0] : saved.isEmpty ? nil : deck.map(ChatWrittenPage.init)
+    }
+
     /// The Docs pane's Move to Trash, as a call.
     static let deleteToolName = "delete_doc"
     /// The Animations pane's Remove, as a call; its result names the
     /// animation by `animation_id`.
     static let deleteAnimationToolName = "delete_animation"
+    static let deleteSlideToolName = "delete_slide"
+    static let deleteDeckToolName = "delete_slide_deck"
+    static let deleteToolNames: Set<String> = [deleteToolName, deleteAnimationToolName, deleteSlideToolName, deleteDeckToolName]
 
     /// The page a call put away, which the turn's cards then drop: a
     /// `delete_doc` that moved it to the Trash, a `delete_animation` that
@@ -795,12 +860,18 @@ struct ChatWrittenPage: Equatable, Hashable, Sendable {
     /// Trash or hidden. A card would open a page the same turn took away. Nil
     /// for any other call or result.
     static func removedID(toolName: String, result: String) -> String? {
-        guard toolName == deleteToolName || toolName == deleteAnimationToolName || toolNames.contains(toolName),
+        guard deleteToolNames.contains(toolName) || toolNames.contains(toolName),
               let data = result.data(using: .utf8),
               let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
         if toolName == deleteAnimationToolName {
             let id = (object["animation_id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return object["status"] as? String == "deleted" && !id.isEmpty ? id : nil
+        }
+        switch toolName {
+        case deleteSlideToolName: return object["status"] as? String == "deleted" ? object["slide_id"] as? String : nil
+        case deleteDeckToolName: return object["deleted"] as? Bool == true ? object["deck_id"] as? String : nil
+        case deckToolName: return (object["deck"] as? [String: Any])?["in_trash"] as? Bool == true ? Deck(object["deck"])?.id : nil
+        default: break
         }
         guard let doc = object["doc"] as? [String: Any],
               let id = (doc["id"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -810,11 +881,21 @@ struct ChatWrittenPage: Equatable, Hashable, Sendable {
     }
 
     /// The turn's pages with `page` added: a page written twice is one card,
-    /// under the title it was last given.
+    /// under the title it was last given. Slides of one deck are one card, the
+    /// deck's, however many calls saved them.
     static func adding(_ page: ChatWrittenPage, to pages: [ChatWrittenPage]) -> [ChatWrittenPage] {
         var pages = pages
         if let index = pages.firstIndex(where: { $0.id == page.id }) {
-            pages[index].title = page.title
+            // A changed slide's result does not repeat its title.
+            if !page.title.isEmpty || !page.kind.isSlides { pages[index].title = page.title }
+        } else if page.kind == .deck, let index = pages.firstIndex(where: { $0.deck?.id == page.id }) {
+            pages[index] = page
+            pages.removeAll { $0.deck?.id == page.id }
+        } else if page.kind == .slide, pages.contains(where: { $0.kind == .deck && (page.deck == nil || $0.id == page.deck?.id) }) {
+            // The deck that holds it is there to click; so it is for a slide
+            // of a deck changed after it was made, whose result names no deck.
+        } else if page.kind == .slide, let deck = page.deck, let index = pages.firstIndex(where: { $0.deck?.id == deck.id }) {
+            pages[index] = ChatWrittenPage(deck)
         } else {
             pages.append(page)
         }
@@ -842,8 +923,7 @@ struct ChatWrittenPage: Equatable, Hashable, Sendable {
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "[", with: "\\[")
             .replacingOccurrences(of: "]", with: "\\]")
-        let fallback = kind == .animation ? "Concept" : "Page"
-        return "[\(text.isEmpty ? fallback : text)](\(destination))"
+        return "[\(text.isEmpty ? kind.label : text)](\(destination))"
     }
 
     /// The reply as it is stored: a line per page first, where the cards
@@ -866,7 +946,7 @@ struct ChatWrittenPage: Equatable, Hashable, Sendable {
     /// trimmed and never empty.
     static func split(_ text: String) -> [Part] {
         // Runs on every stored reply a chat reopens; most hold no page line.
-        guard text.contains("\(markerName)=\(Kind.page.rawValue)") || text.contains("\(markerName)=\(Kind.animation.rawValue)") else {
+        guard Kind.allCases.contains(where: { text.contains("\(markerName)=\($0.rawValue)") }) else {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? [] : [.text(trimmed)]
         }
@@ -899,7 +979,7 @@ struct ChatWrittenPage: Equatable, Hashable, Sendable {
     }
 
     /// The page a line names when it is exactly `[title](foreverlm://doc/<id>?card=page)`,
-    /// or an animation's, `?card=animation`.
+    /// or another kind's (`Kind`).
     private static func pageLine(_ line: Substring) -> ChatWrittenPage? {
         let trimmed = line.trimmingCharacters(in: .whitespaces)
         // The last "](" ends the text: a title's own brackets are escaped,

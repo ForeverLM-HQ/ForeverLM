@@ -168,14 +168,20 @@ final class ConceptStoryPictures {
     private var page: WKWebView?
     private var load: PageLoad?
 
-    private static let columns = 6
-    private static let lines = 4
+    private let columns: Int
+    private let lines: Int
     /// In points; twice that in pixels on a screen of today.
-    private static let size = CGSize(width: 150, height: 100)
+    private let size: CGSize
+    private let isLarge: Bool
 
-    init(site: ConceptStorySite, ground: String) {
+    /// `large` makes slides a page shows a few of (Prof's morning), and lets the page go once they
+    /// are made.
+    init(site: ConceptStorySite, ground: String, large: Bool = false) {
         self.site = site
         self.ground = ground
+        isLarge = large
+        (columns, lines) = large ? (2, 3) : (6, 4)
+        size = large ? CGSize(width: 480, height: 270) : CGSize(width: 150, height: 100)
         cache.countLimit = 360
     }
 
@@ -208,7 +214,7 @@ final class ConceptStoryPictures {
         try? await Task.sleep(for: .milliseconds(30))
         while !Task.isCancelled, !asked.isEmpty {
             // The newest first: what is on screen now, before what was scrolled past.
-            let batch = Array(asked.suffix(Self.columns * Self.lines))
+            let batch = Array(asked.suffix(columns * lines))
             asked.removeLast(batch.count)
             let made = await photograph(batch)
             guard !Task.isCancelled else { return }
@@ -220,12 +226,13 @@ final class ConceptStoryPictures {
         }
         guard !Task.isCancelled else { return }
         worker = nil
+        if isLarge { closePage() }
     }
 
     private func photograph(_ ids: [String]) async -> [CGImage?] {
         guard let page = await openPage() else { return [] }
         let pictures = ids.compactMap { site.map[$0].map { ConceptStoryStage.Picture($0.card) } }
-        let sheet = ConceptStoryStage.sheet(pictures, columns: Self.columns, width: Int(Self.size.width), height: Int(Self.size.height), ground: ground)
+        let sheet = ConceptStoryStage.sheet(pictures, columns: columns, width: Int(size.width), height: Int(size.height), ground: ground)
         guard pictures.count == ids.count,
               (try? await page.callAsyncJavaScript(sheet, arguments: [:], in: nil, contentWorld: .page)) != nil else {
             // The page's process may have ended: the next request opens another.
@@ -233,11 +240,11 @@ final class ConceptStoryPictures {
             return []
         }
         let snapshot = WKSnapshotConfiguration()
-        snapshot.rect = CGRect(x: 0, y: 0, width: Self.size.width * CGFloat(Self.columns), height: Self.size.height * CGFloat(Self.lines))
+        snapshot.rect = CGRect(x: 0, y: 0, width: size.width * CGFloat(columns), height: size.height * CGFloat(lines))
         guard let whole = try? await page.takeSnapshot(configuration: snapshot), let image = Self.cgImage(whole) else { return [] }
-        let (width, height) = (image.width / Self.columns, image.height / Self.lines)
+        let (width, height) = (image.width / columns, image.height / lines)
         return ids.indices.map { index in
-            image.cropping(to: CGRect(x: index % Self.columns * width, y: index / Self.columns * height, width: width, height: height))
+            image.cropping(to: CGRect(x: index % columns * width, y: index / columns * height, width: width, height: height))
                 .flatMap(Self.copy)
         }
     }
@@ -265,7 +272,7 @@ final class ConceptStoryPictures {
         configuration.websiteDataStore = .nonPersistent()
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
         ConceptStorySite.install(on: configuration)
-        let frame = CGRect(x: 0, y: 0, width: Self.size.width * CGFloat(Self.columns), height: Self.size.height * CGFloat(Self.lines))
+        let frame = CGRect(x: 0, y: 0, width: size.width * CGFloat(columns), height: size.height * CGFloat(lines))
         let page = WKWebView(frame: frame, configuration: configuration)
         // WebKit draws a page only in a window.
         #if os(macOS)

@@ -73,7 +73,7 @@ private struct LearningChatSkillsSection: View {
                         .accessibilityIdentifier("settings.skills.profNightly")
                 }
                 SettingsLayout.rowDivider
-                SettingsRow("Prof drafts cards at night", detail: "From what came into your library, the sources your Goals draw on first, on your Card Drafting model. They wait in To Check for the morning.") {
+                SettingsRow("Prof drafts cards at night", detail: "Off unless you turn it on: Prof\u{2019}s morning is slides. From what came into your library, the sources your Goals draw on first, on your Card Drafting model. They wait in To Check for the morning.") {
                     Toggle("Prof drafts cards at night", isOn: $profDraftsCards)
                         .labelsHidden()
                         .toggleStyle(.switch)
@@ -329,6 +329,8 @@ struct SettingsThinkFirstSection: View {
     private var thinkFirstLevel: ThinkFirstLevel
     @PreferenceStorage(Prefs.Studio.chatSeesWhatIsOpen)
     private var chatSeesWhatIsOpen: Bool
+    @PreferenceStorage(Prefs.Studio.chatSkipsApprovals)
+    private var chatSkipsApprovals: Bool
 
     var body: some View {
         SettingsSection(title: "Think first") {
@@ -358,6 +360,19 @@ struct SettingsThinkFirstSection: View {
                         .labelsHidden()
                         .toggleStyle(.switch)
                         .accessibilityIdentifier("settings.chat.seesWhatIsOpen")
+                }
+            }
+        }
+        SettingsSection(title: "Files and commands") {
+            SettingsCard {
+                SettingsRow(
+                    "Work without asking",
+                    detail: "Chats on this Mac change files and run commands without waiting for you to allow them. A command can delete files."
+                ) {
+                    Toggle("Work without asking", isOn: $chatSkipsApprovals)
+                        .labelsHidden()
+                        .toggleStyle(.switch)
+                        .accessibilityIdentifier("settings.chat.worksWithoutAsking")
                 }
             }
         }

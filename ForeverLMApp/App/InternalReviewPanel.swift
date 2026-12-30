@@ -186,6 +186,8 @@ struct InternalReviewPanelContent: View {
     @State var isRenamingChatTitle = false
     @State var chatTitleDraft = ""
     @State var profSelectedSourceID: String?
+    /// Prof's page of today shows the conversation in place of the morning (`ProfMorningPane`).
+    @State var profShowsChat = false
     @FocusState var chatTitleFieldFocused: Bool
     /// New Notebook from This Chat, asked from the notebook picker or ⋯.
     @State var notebookFromChatRequest: NotebookFromChatRequest?
@@ -253,7 +255,7 @@ struct InternalReviewPanelContent: View {
     /// The chat panel's height, which the walkthrough card takes at most a
     /// share of.
     @State var transcriptPanelHeight: CGFloat = 0
-    /// The passage a queued message was asked about, kept so the × on its
+    /// The passage a queued message was asked about, kept so its
     /// bubble can hand the passage back along with the words.
     @State var queuedReaderSelections: [UUID: ReaderSelectionExplanationRequest] = [:]
     /// The learner's newest message while Edit has it in the composer: the
@@ -908,6 +910,8 @@ struct InternalReviewPanelContent: View {
             Task { await vm.loadReviewSessionLinks() }
         }
         .onChange(of: manager.isGenerating) { wasGenerating, isGenerating in
+            // What was said to Prof is answered in the conversation.
+            if isGenerating { profShowsChat = true }
             guard wasGenerating, !isGenerating else { return }
             // The answer that asked for the Feynman Technique has ended: it
             // opens now, as a new chat, so that answer is not cut off.
@@ -925,6 +929,7 @@ struct InternalReviewPanelContent: View {
         .onDisappear { MemoryReviewEngagementTracker.shared.dismiss(panel: memoryGoalPanelToken) }
         .onChange(of: manager.currentSessionID) { previousSessionID, sessionID in
             profSelectedSourceID = nil
+            profShowsChat = false
             if paneTabIsShown { updateMemoryGoalPresence(sessionID: sessionID) }
             leaveMemoryReviewFocusIfMovedOff(from: previousSessionID, to: sessionID)
             // The token outlives a send now, so it must not follow the learner

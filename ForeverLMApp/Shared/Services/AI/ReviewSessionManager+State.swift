@@ -3,17 +3,28 @@
 import Foundation
 
 extension ReviewSessionManager {
-    /// A message sent while a turn was still running. It is not in
-    /// `chatMessages`: a user turn appended under a reply that is still being
-    /// written would ride into that reply's next tool round and break the
-    /// alternation the provider expects. It waits here, is drawn above the
-    /// composer (`ReviewChatQueuedMessages`), and becomes a real message the
-    /// moment that turn ends.
+    /// A message sent while a turn was still running. The transcript shows it
+    /// at once, as any sent message (`sentFollowUps`), but it is not in
+    /// `chatMessages`: appended under a reply still being written, that reply
+    /// would land after it. The turn reads it as soon as the step it is on is
+    /// done (`joinSentFollowUps`), or it is asked next when the turn ends.
     struct QueuedFollowUp: Identifiable, Equatable {
         let id: UUID
         let text: String
         let contextualContent: String?
         let docAnchor: ChatDocAnchor?
+        let sentAt: Date
+
+        /// The message as the transcript shows it, under the id it keeps.
+        var message: Message {
+            Message(id: id, role: .user, content: text, createdAt: sentAt, contextualContent: contextualContent)
+        }
+    }
+    /// The messages sent during the running turn that it has not read yet,
+    /// for the transcript to draw after everything else. A More details press
+    /// is the app's line, not the learner's, and draws no bubble.
+    var sentFollowUps: [Message] {
+        queuedFollowUps.map(\.message).filter { !$0.isMoreDetailsRequest }
     }
     /// True when a send made now waits for the running turn rather than
     /// starting one: anything of a turn is still in flight, or earlier sends

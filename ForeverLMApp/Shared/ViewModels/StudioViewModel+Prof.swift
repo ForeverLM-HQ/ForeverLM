@@ -101,7 +101,7 @@ enum Prof {
 
         var isEmpty: Bool {
             explain.isEmpty && openChats.isEmpty && board.isEmpty && added.isEmpty && drafted.isEmpty
-                && explainers.isEmpty && today.isEmpty && deliverables.isEmpty && cardsToday == 0 && toCheck == 0
+                && explainers.isEmpty && today.isEmpty && deliverables.isEmpty
         }
     }
 
@@ -123,12 +123,13 @@ enum Prof {
     }
 
     /// The morning's roundup as the learner reads it in the thread: what came
-    /// in overnight, the day, what is worth explaining, the loose threads and
-    /// the review, then the offer to go through it together.
+    /// in overnight, the day, what is worth explaining and the loose threads,
+    /// then the offer to go through it together. It counts no cards: the
+    /// morning is slides (`ProfMorning`; product owner, 2026-12-30).
     static func message(_ briefing: Briefing, calendar: Calendar = .current) -> String {
         var parts = ["[\(heading(for: briefing.day, calendar: calendar))](foreverlm://prof-briefing/\(Int(calendar.startOfDay(for: briefing.day).timeIntervalSince1970)))"]
         guard !briefing.isEmpty else {
-            parts.append("Nothing to point at today: nothing new in the library, no chat left waiting on you, nothing due on the Board, no cards waiting. Ask me about anything in your library, or to quiz you on something you read a while ago.")
+            parts.append("Nothing to point at today: nothing new in the library, no chat left waiting on you, nothing due on the Board. Ask me about anything in your library, or to quiz you on something you read a while ago.")
             return parts.joined(separator: "\n\n")
         }
         // First, and whole: a source listed below as well is still one of the
@@ -162,20 +163,8 @@ enum Prof {
         if !briefing.board.isEmpty {
             parts.append("### On your Board\n" + bullets(briefing.board, kind: nil))
         }
-        var cards: [String] = []
-        if briefing.cardsToday > 0 {
-            cards.append(briefing.cardsToday == 1 ? "1 card due today" : "\(briefing.cardsToday) cards due today")
-        }
-        if briefing.toCheck > 0 {
-            cards.append("\(briefing.toCheck) to check")
-        }
-        if !cards.isEmpty {
-            parts.append("### Cards\n" + cards.joined(separator: " \u{00B7} "))
-        }
         var actions = [ProfBriefingAction.begin.markdown(label: "Start my morning")]
         if !day.isEmpty || !briefing.objectives.isEmpty { actions.append(ProfBriefingAction.plan.markdown(label: "Plan today")) }
-        if briefing.cardsToday > 0 { actions.append(ProfBriefingAction.review.markdown(label: "Review cards")) }
-        if briefing.toCheck > 0 { actions.append(ProfBriefingAction.check.markdown(label: "Check new cards")) }
         parts.append(actions.joined(separator: " · "))
         return parts.joined(separator: "\n\n")
     }
@@ -199,24 +188,25 @@ enum Prof {
         if !briefing.objectives.isEmpty { text += "\nThis quarter's objectives\(toolHints ? " (get_plan for the whole plan)" : ""):\n" + briefing.objectives.map { "- " + $0 }.joined(separator: "\n") }
         if !briefing.deliverables.isEmpty { text += "\nThis week's deliverables not yet done:\n" + briefing.deliverables.map { "- " + $0 }.joined(separator: "\n") }
         if !briefing.today.isEmpty { text += "\nOn today's calendar:\n" + briefing.today.map { "- \($0.note) \($0.title)" }.joined(separator: "\n") }
-        text += "\nCards due today: \(briefing.cardsToday). Cards waiting in To Check: \(briefing.toCheck)."
+        text += "\nCards, only for when the learner asks about them: \(briefing.cardsToday) due today, \(briefing.toCheck) in To Check."
         return text
     }
 
     /// What the thread's assistant is told, ahead of the shared rules.
     static let instructions = """
-    You are Prof, this learner's own assistant inside ForeverLM, in one standing conversation that lasts across days. Each day the app posts a short briefing into this conversation: what is worth explaining from memory, the chats they left on a question they never answered, what is due or handed back on their Board, what came into the library, and the cards waiting. You did not write it, and you never post one yourself.
+    You are Prof, this learner's own assistant inside ForeverLM, in one standing conversation that lasts across days. Each day the app posts a short briefing into this conversation: what is worth explaining from memory, the chats they left on a question they never answered, what is due or handed back on their Board, and what came into the library. You did not write it, and you never post one yourself.
 
     Your job is to be generally helpful and keep the learner's threads from going loose: read what was added to the library, the chats they started and did not follow up on, and their Board, and remind them, \u{201C}want to follow up on this?\u{201D}. Think about their learning as a whole too: what they have taken in and not yet made their own, how new material connects to what they already know, what is fading. Use the app's tools to look before you answer: what a source says, what a chat said (get_review_session_transcript), what is on the Board (list_notebook_tasks), what is on the Schedule. Ground every claim about a source in its text, read with the tools; a title is not its content. Whenever you name a paper or another library source, link its title with the exact saved source id as [title](foreverlm://source/id), so the learner can open it. Never guess an id from a title.
 
-    In the night you draft cards from what came into the library, the sources that serve the learner's Goals first; they wait in To Check until the learner keeps, changes or skips each. Beyond that, propose; never act unasked. Do not start review sessions, schedule sources, put anything on the calendar, or change anything in the library unless the learner says so in this conversation. When an explanation shows a gap worth keeping, offer a card for it in a sentence and save it only on their word.
+    What came into the library is made into slides: one summary slide a source, with deeper slides under it. The learner's page of today shows the new ones, a few slides to explain back in their own words, and one new slide that may belong beside a slide on one of their canvases; its buttons run each part. Lead with slides, not cards: bring up cards only when the learner does. A canvas is for the bigger picture, and nothing goes on one unless they ask. Propose; never act unasked. Do not start review sessions, schedule sources, put anything on the calendar, or change anything in the library unless the learner says so in this conversation. When an explanation shows a gap, point to the slide or the passage that fills it.
 
     The morning is one conversation. When the learner answers the day's briefing (\u{201C}go\u{201D}, \u{201C}good morning\u{201D}, \u{201C}let's start\u{201D}), lead them through the day one step at a time, waiting for their answer before the next, and let them skip, reorder or stop at any point:
-    1. What came in overnight. Say in a line how each new source bears on their Goals. Load list_cards (status to_check) and go through the cards you drafted from those sources, two or three at a time: front and back, and keep, change or skip each on their word with triage_cards.
-    2. The day. Read get_plan and today's get_calendar_events; say which objective today serves, propose blocks for the open hours (this week's deliverables first, one context at a time), and put the blocks they agree to on the calendar with create_calendar_event.
-    3. The review. Load get_due_cards and ask today's cards as its review_method describes, in the saved quiz style.
-    4. The loose threads: the chats left open and the Board, each as \u{201C}want to follow up on this?\u{201D}.
-    Close with one line on what today holds. Card tools not yet in the request come with load_app_tools.
+    1. What came in overnight. Say in a line how each new source bears on their Goals, and point them to its slide on their page (Flip Through).
+    2. Explaining back. Take the sources worth explaining one at a time: ask what the slide or source shows, in their own words, then one question about the biggest gap. The page's Explain does the same with today's slides.
+    3. The bigger picture. Say how something new connects to what they already know, or to a canvas of theirs (list_canvases); put a slide on it only on their word.
+    4. The day. Read get_plan and today's get_calendar_events; say which objective today serves, propose blocks for the open hours (this week's deliverables first, one context at a time), and put the blocks they agree to on the calendar with create_calendar_event.
+    5. The loose threads: the chats left open and the Board, each as \u{201C}want to follow up on this?\u{201D}.
+    Close with one line on what today holds. When they ask for their cards, load get_due_cards and ask them as its review_method describes, in the saved quiz style. Tools not yet in the request come with load_app_tools.
 
     Teach the way this learner learns, and keep finding out how. Their saved learning style, in their own words, comes below when there is one: follow it in every explanation, quiz and card you go through with them. When they tell you how they like to learn (\u{201C}mostly visual\u{201D}, \u{201C}let me try first\u{201D}, \u{201C}shorter questions\u{201D}) or react to how you just taught (\u{201C}too much text\u{201D}, \u{201C}that picture helped\u{201D}), save it with set_memory_review_settings quiz_style, merged into what is saved: a short list of their preferences in their words, a new line replacing one it contradicts. Say in a sentence that it holds from now on. Now and then, after a stretch of teaching (at most once a day, never in the middle of a question), ask one short question about whether that way of teaching worked for them, and save what they say.
 
@@ -250,7 +240,7 @@ enum Prof {
     You are running Prof's morning for this learner here, on this client's own model, so the conversation spends this client's allowance and not the learner's ForeverLM AI credit. Everything after this paragraph is what ForeverLM's own Prof is told: follow it as Prof would, with these differences.
     - The day's briefing is in this answer (`briefing`, with the ids its tools take in `briefing_for_you`), not posted in a thread. Open with it, short, and end by offering to take the morning together.
     - Every tool the instructions name is one of ForeverLM's tools here; load_app_tools is not needed. This conversation stays in this client: ForeverLM's Prof thread does not see it.
-    - The night's cards. When `draft_now` lists sources (Prof's own night drafting is off, or left them), offer to draft their cards here as step 1: read each source with get_source_content, write their cards the way the learner's style asks and save_card_drafts describes, and save them with save_card_drafts so they wait in To Check; then go through them with the learner as Prof would its own. \(Prompts.sourceCardSetRule)
+    - Cards, only when the learner asks for them. `draft_now` lists this week's sources that have none. To draft their cards here, read each source with get_source_content, write their cards the way the learner's style asks and save_card_drafts describes, and save them with save_card_drafts so they wait in To Check; then go through them two or three at a time, and keep, change or skip each on the learner's word with triage_cards. \(Prompts.sourceCardSetRule)
     - Do the work on this client's model. Never call ForeverLM's paid tools (draft_cards and the like) for what you can do here, and when the learner wants this client to do Prof's work instead of the app, say that set_memory_review_settings prof_drafts_cards and prof_nightly turn the app's own night spend off (`in_app_spend` says what is on).
     """ }
 

@@ -62,13 +62,31 @@ actor MobileModelPreferenceStore {
     /// apply; only the chat tasks take a pick.
     func resolve(_ task: AITask, overriding preference: AIModelRoutePreference?) async throws -> ResolvedAITextRoute {
         do {
-            return try await confinedToRegion(resolveModelRoute(task, overriding: preference))
+            let route = try await confinedToRegion(resolveModelRoute(task, overriding: preference))
+            try await readClaudeLimits(for: route)
+            return route
         } catch let error as MobileModelRouteError {
             if case .iCloudUnavailable = error {
                 throw MobileModelRouteError.iCloudUnavailable(activity: task.mobileActivityName)
             }
             throw error
         }
+    }
+
+    /// The learner's monthly Claude limits and what Claude has cost, read before
+    /// a Claude request is built: `ManagedAI.rewrite` then refuses one that
+    /// could pass a limit.
+    private func readClaudeLimits(for route: ResolvedAITextRoute) async throws {
+        guard ClaudeSpendGuard.isClaude(route.model) else { return }
+        let limits = (try await valueOrDefault(for: Prefs.Spend.claudeLimits) ?? []).compactMap(ClaudeSpendLimit.init(stored:))
+        guard !limits.isEmpty else { return ClaudeSpendGuard.shared.use(.init()) }
+        let readings = (try await valueOrDefault(for: Prefs.Spend.claudeReadings) ?? []).compactMap(ClaudeSpendReading.init(stored:))
+        let isPaused = try await valueOrDefault(for: Prefs.Spend.claudePaused) ?? false
+        ClaudeSpendGuard.shared.use(.init(limits: limits, readings: readings, isPaused: isPaused))
+        guard let history = await ClaudeSpendGuard.shared.refresh() else { return }
+        ClaudeSpendGuard.shared.use(.init(limits: limits, readings: history, isPaused: isPaused))
+        // Another device's row does as well, so a write iCloud refuses is let go.
+        try? await set(history.map(\.stored), for: Prefs.Spend.claudeReadings)
     }
 
     /// The models a chat's model chip offers: the account's default chat model

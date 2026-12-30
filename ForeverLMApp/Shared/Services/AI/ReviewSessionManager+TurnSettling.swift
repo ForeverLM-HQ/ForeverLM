@@ -242,20 +242,26 @@ extension ReviewSessionManager {
     /// replies with the oldest pending row (another Mac, not yet updated)
     /// would otherwise give it the next one.
     private func closePendingExchangeAfterEmptyStop(isFirst: Bool) async {
-        guard !isFirst, let sessionID, let sequence = turnReplySequence,
-              stagedMemoryAttempt == nil, !isTutorLed,
+        guard !isFirst, stagedMemoryAttempt == nil, !isTutorLed,
               let userMessage = chatMessages.last(where: { $0.role == .user })?.content else { return }
+        await closeTurnRowWithoutReply(message: userMessage)
+    }
+
+    /// Closes the running turn's row, which holds `message`, with an empty
+    /// reply: the turn said nothing, or its reply goes to a later message.
+    func closeTurnRowWithoutReply(message: String) async {
+        guard let sessionID, let sequence = turnReplySequence else { return }
         do {
             try await storage.answerPendingReviewExchange(
                 sessionID: sessionID,
                 sequence: sequence,
-                answer: userMessage,
+                answer: message,
                 evaluation: "",
                 sourceRefs: activeSourceIDs
             )
             replyKept()
         } catch {
-            logger.error("Failed to close the exchange of a reply stopped before it began: \(error.localizedDescription)")
+            logger.error("Failed to close the exchange of a message with no reply of its own: \(error.localizedDescription)")
         }
     }
 
@@ -384,7 +390,7 @@ extension ReviewSessionManager {
                                 detail: page.title,
                                 state: .succeeded,
                                 resultPreview: nil,
-                                customTitle: page.kind == .animation ? "Concept" : "Page",
+                                customTitle: page.kind.label,
                                 writtenPage: page
                             )
                         ))

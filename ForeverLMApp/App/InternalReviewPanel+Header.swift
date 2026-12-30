@@ -144,6 +144,14 @@ extension InternalReviewPanelContent {
                 profDayButton("chevron.left", target: around.earlier, help: "The day before")
                 profDayButton("chevron.right", target: around.later, help: "The day after")
             }
+            if isToday, canShowProfMorning {
+                Button(profShowsChat ? "Morning" : "Note and Chat") { profShowsChat.toggle() }
+                    .buttonStyle(.plain)
+                    .font(.subheadline)
+                    .foregroundStyle(Color.accentColor)
+                    .help(profShowsChat ? "Today's slides" : "The briefing, the overnight note and your conversation")
+                    .accessibilityIdentifier("prof.day.morning")
+            }
             if !isToday {
                 Button("Today") { vm.requestProf(in: windowState) }
                     .buttonStyle(.plain)
@@ -156,6 +164,13 @@ extension InternalReviewPanelContent {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Prof, \(ProfThread.dayTitle(day))")
     }
+
+    /// Whether this pane can show Prof's morning: today's page, with room for it.
+    private var canShowProfMorning: Bool {
+        pageSideChat == nil && fillsTranscriptHost && manager.currentSessionID == Prof.sessionID(for: Date())
+    }
+
+    private var showsProfMorning: Bool { canShowProfMorning && !profShowsChat }
 
     private func profDayButton(_ symbol: String, target: String?, help: String) -> some View {
         Button {
@@ -579,6 +594,8 @@ extension InternalReviewPanelContent {
     /// transcript region has a height of its own (`PageSideChatLayout`).
     private var fillsTranscriptHost: Bool { fillsAvailableSpace || pageSideChat != nil }
 
+    private var hidesTranscript: Bool { walkthroughFillsPane || showsProfMorning }
+
     var compactTranscriptPanel: some View {
         VStack(spacing: 0) {
             // The side chat's card draws its own header above this.
@@ -588,6 +605,11 @@ extension InternalReviewPanelContent {
             memoryReviewSourceStrip
             walkthroughPlaybackStrip
             walkthroughCardDeck
+            if showsProfMorning {
+                ProfMorningPane(vm: vm, windowState: windowState) {
+                    prepareProfAction(ProfBriefingAction.plan.prompt, sourceID: nil)
+                }
+            }
             // Kept, not removed, while the card owns the pane, so its scroll
             // position and its handlers survive the first question. A memory
             // review drawn as cards puts the transcript on a card of its own.
@@ -626,10 +648,10 @@ extension InternalReviewPanelContent {
                 columnMaxWidth: chatColumnMaxWidth,
                 gutter: chatHeaderGutter
             ))
-            .frame(height: walkthroughFillsPane ? 0 : nil)
-            .opacity(walkthroughFillsPane ? 0 : 1)
-            .allowsHitTesting(!walkthroughFillsPane)
-            .accessibilityHidden(walkthroughFillsPane)
+            .frame(height: hidesTranscript ? 0 : nil)
+            .opacity(hidesTranscript ? 0 : 1)
+            .allowsHitTesting(!hidesTranscript)
+            .accessibilityHidden(hidesTranscript)
         }
         .animation(.easeInOut(duration: 0.25), value: walkthroughFillsPane)
         // In a fixed host the bottom-aligned layout puts any leftover height

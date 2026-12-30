@@ -441,6 +441,14 @@ enum AIUsageParser {
         return double(upstream) == 0
     }
 
+    /// OpenRouter's `is_byok`: whether the learner's own key at the model's
+    /// maker paid for the call. Nil when the answer didn't say.
+    static func paidByOwnProviderKey(rawUsageJSON: String?) -> Bool? {
+        guard let data = rawUsageJSON?.data(using: .utf8),
+              let usage = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return nil }
+        return usage["is_byok"] as? Bool
+    }
+
     private static func double(_ value: Any?) -> Double? {
         if let double = value as? Double { return double }
         if let number = value as? NSNumber { return number.doubleValue }
@@ -1065,7 +1073,8 @@ enum AIProviderPricing {
         if let price = audioTokenPrice(provider: provider, model: model) {
             add(audioTokenCostUSD(price: price, report: report))
         } else if let rates = tokenRates(provider: provider, model: model, at: date) {
-            add(tokenCostUSD(rates: rates, report: report))
+            let factor = OpenAIDirect.priceFactor(rawUsageJSON: report.rawUsageJSON, model: model)
+            add(tokenCostUSD(rates: rates, report: report).map { $0 * factor })
         }
 
         // A picture model OpenRouter bills by the picture, the megapixel or

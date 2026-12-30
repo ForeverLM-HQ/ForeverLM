@@ -268,26 +268,40 @@ final class StudioMenuRowView: NSView {
     private static let iconSlot: CGFloat = 18
     private static let iconGap: CGFloat = 9
     private static let trailingGap: CGFloat = 24
+    /// Kept free after a detail, so prices line up in ticked rows and others.
+    private static let tickSlot: CGFloat = 22
+    /// A longer detail ends in an ellipsis.
+    private static let detailLimit: CGFloat = 240
+    /// Where a row's title starts, and how far its trailing mark ends from the
+    /// menu's edge: a row with a view of its own lines up with these.
+    static let titleInset = outerInset + innerPadding + iconSlot + iconGap
+    static let trailingInset = outerInset + innerPadding
     private static let titleFont = NSFont.systemFont(ofSize: 13)
     private static let shortcutFont = NSFont.systemFont(ofSize: 12)
 
     private let title: String
     private let icon: NSImage?
     private let shortcut: String?
+    /// The item's second line of text (a model's price), in grey at the
+    /// trailing edge, before the tick.
+    let detail: String?
     private let isTicked: Bool
     /// A row that opens a submenu: a chevron at its trailing edge.
     let opensSubmenu: Bool
 
-    init(title: String, icon: NSImage?, shortcut: String?, isTicked: Bool, opensSubmenu: Bool = false, width: CGFloat) {
+    init(title: String, icon: NSImage?, shortcut: String?, detail: String? = nil, isTicked: Bool, opensSubmenu: Bool = false, width: CGFloat) {
         self.title = title
         self.icon = icon
         self.shortcut = shortcut
+        self.detail = detail
         self.isTicked = isTicked
         self.opensSubmenu = opensSubmenu
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: Self.height))
+        // A heading or another view can make the menu wider than its rows.
+        autoresizingMask = [.width]
         setAccessibilityElement(true)
         setAccessibilityRole(.menuItem)
-        setAccessibilityLabel(title)
+        setAccessibilityLabel([title, detail].compactMap { $0 }.joined(separator: ", "))
     }
 
     convenience init(title: String, systemImage: String?, shortcut: String?, isTicked: Bool, width: CGFloat) {
@@ -301,10 +315,12 @@ final class StudioMenuRowView: NSView {
     }
 
     /// Every row of one menu shares the widest row's width.
-    static func width(titles: [String], shortcuts: [String?]) -> CGFloat {
+    static func width(titles: [String], shortcuts: [String?], details: [String?] = []) -> CGFloat {
         let title = titles.map { ($0 as NSString).size(withAttributes: [.font: titleFont]).width }.max() ?? 0
         let key = shortcuts.compactMap { $0 }.map { ($0 as NSString).size(withAttributes: [.font: shortcutFont]).width }.max() ?? 12
-        return max(200, ceil(2 * (outerInset + innerPadding) + iconSlot + iconGap + title + trailingGap + key))
+        let detail = details.compactMap { $0 }.map { min(detailLimit, ($0 as NSString).size(withAttributes: [.font: shortcutFont]).width) }.max()
+            .map { $0 + tickSlot } ?? 0
+        return max(200, ceil(2 * (outerInset + innerPadding) + iconSlot + iconGap + title + trailingGap + max(key, detail)))
     }
 
     private var isEnabled: Bool { enclosingMenuItem?.isEnabled ?? true }
@@ -348,6 +364,23 @@ final class StudioMenuRowView: NSView {
             let size = (shortcut as NSString).size(withAttributes: attributes)
             (shortcut as NSString).draw(at: NSPoint(x: trailing - size.width, y: bounds.midY - size.height / 2), withAttributes: attributes)
         }
+        if let detail, shortcut == nil {
+            let style = NSMutableParagraphStyle()
+            style.alignment = .right
+            style.lineBreakMode = .byTruncatingTail
+            let attributes: [NSAttributedString.Key: Any] = [
+                .font: Self.shortcutFont,
+                .foregroundColor: isEnabled ? NSColor.secondaryLabelColor : NSColor.tertiaryLabelColor,
+                .paragraphStyle: style,
+            ]
+            let height = (detail as NSString).size(withAttributes: attributes).height
+            let start = x + titleSize.width + Self.iconGap
+            let end = trailing - Self.tickSlot
+            (detail as NSString).draw(
+                in: NSRect(x: start, y: bounds.midY - height / 2, width: max(0, end - start), height: height),
+                withAttributes: attributes
+            )
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -389,7 +422,8 @@ enum QuietMenuStyle {
         }
         guard !styled.isEmpty else { return }
         let shortcuts = styled.map(shortcut(of:))
-        var width = StudioMenuRowView.width(titles: styled.map(\.title), shortcuts: shortcuts)
+        let details = styled.map(detail(of:))
+        var width = StudioMenuRowView.width(titles: styled.map(\.title), shortcuts: shortcuts, details: details)
         width = max(width, ceil(menu.minimumWidth))
         for item in items {
             if let view = item.view, !(view is StudioMenuRowView) { width = max(width, view.frame.width) }
@@ -399,11 +433,21 @@ enum QuietMenuStyle {
                 title: item.title,
                 icon: item.image,
                 shortcut: shortcuts[index],
+                detail: details[index],
                 isTicked: item.state == .on,
                 opensSubmenu: item.submenu != nil,
                 width: width
             )
+            // The row says it now. Left on the item, a closed menu's size still
+            // counts a second line, and a menu placed by that size opens too high.
+            if details[index] != nil, #available(macOS 14.4, *) { item.subtitle = nil }
         }
+    }
+
+    /// The item's subtitle: SwiftUI's second `Text` in a menu row.
+    private static func detail(of item: NSMenuItem) -> String? {
+        guard #available(macOS 14.4, *), let subtitle = item.subtitle, !subtitle.isEmpty else { return nil }
+        return subtitle
     }
 
     /// The item's key as the menu bar writes it: ⌃⌥⇧⌘ then the key.

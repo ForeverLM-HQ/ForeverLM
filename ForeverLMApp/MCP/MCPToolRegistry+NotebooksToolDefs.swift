@@ -3,6 +3,15 @@ import Foundation
 
 extension MCPToolRegistry {
 
+    private static let boardListIDDescription =
+        "Destination list ID from list_notebook_tasks. Omit status when setting list_id. "
+        + "On the personal Board these lists are created on first use, with one card per item. "
+        + "bl_reach_out stores a person and the next contact date (due_date). It sends no messages. "
+        + "bl_want_to_read stores a book, paper or article with title and author in title, why to read it in notes and source_id if available. "
+        + "bl_conferences uses the start date as due_date. Begin notes with a line `Location: City, Country`, then dates, reason to attend and a link. "
+        + "bl_professors uses the professor’s name as title. Begin notes with a line `Location: University, City`, then links to companies founded or advised, patents and licensing or purchase information. "
+        + "For requested handoffs, include a named chat link in notes."
+
     static var notebooksToolDefs: [MCPToolDef] {
         [
             MCPToolDef(
@@ -263,7 +272,7 @@ extension MCPToolRegistry {
                         "notebook_id": ["type": "string", "description": "Optional Notebook ID from list_notebooks. Leave it out for the learner's Board."],
                         "title": ["type": "string", "description": "What is to be done."],
                         "notes": ["type": "string", "description": "Optional detail."],
-                        "list_id": ["type": "string", "description": "Destination list id from list_notebook_tasks, such as the learner’s To review column. Omit status when choosing a list. Include a named link to the agent chat in notes when handing off work. On the Board, bl_reach_out is the learner’s Reach Out list of people to get in touch with (made on first use): one card per person, due_date the day to reach out next. bl_want_to_read is their Want to Read list (made on first use): one card per book, paper or article, its title and author in title, why in notes, and source_id when it is in the library. bl_conferences is their Conferences list (made on first use): one card per conference, due_date the day it starts, and in notes a first line `Location: City, Country`, then the dates, why to go and a link. bl_professors is their Professors list (made on first use): one card per professor, the name in title, and in notes a first line `Location: University, City`, then links to the companies they founded or advise, their patents, and how the technology could be licensed or bought."],
+                        "list_id": ["type": "string", "description": boardListIDDescription],
                         "status": ["type": "string", "enum": ["todo", "doing", "done"], "description": "Defaults to todo."],
                         "assignee_record_name": ["type": "string", "description": "Team Notebooks only: a member's user_record_name from list_teams or list_notebook_tasks, or \"me\" for this account."],
                         "due_date": ["type": "string", "description": "Optional due date, YYYY-MM-DD."],
@@ -282,7 +291,7 @@ extension MCPToolRegistry {
                         "task_id": ["type": "string", "description": "Task ID from list_notebook_tasks."],
                         "title": ["type": "string", "description": "New title."],
                         "notes": ["type": "string", "description": "New notes; pass \"\" to clear."],
-                        "list_id": ["type": "string", "description": "Destination list id from list_notebook_tasks, such as the learner’s To review column. Omit status when choosing a list. Include a named link to the agent chat in notes when handing off work. On the Board, bl_reach_out is the learner’s Reach Out list of people to get in touch with (made on first use): one card per person, due_date the day to reach out next. bl_want_to_read is their Want to Read list (made on first use): one card per book, paper or article, its title and author in title, why in notes, and source_id when it is in the library. bl_conferences is their Conferences list (made on first use): one card per conference, due_date the day it starts, and in notes a first line `Location: City, Country`, then the dates, why to go and a link. bl_professors is their Professors list (made on first use): one card per professor, the name in title, and in notes a first line `Location: University, City`, then links to the companies they founded or advise, their patents, and how the technology could be licensed or bought."],
+                        "list_id": ["type": "string", "description": boardListIDDescription],
                         "status": ["type": "string", "enum": ["todo", "doing", "done"]],
                         "assignee_record_name": ["type": "string", "description": "A member's user_record_name, \"me\", or \"\" to unassign. Team Notebooks only."],
                         "due_date": ["type": "string", "description": "YYYY-MM-DD, or \"\" to clear."],

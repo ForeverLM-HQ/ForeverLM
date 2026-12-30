@@ -220,6 +220,31 @@ window.setMomentFrames = (frames) => keepingPlace(() => {
   }
 });
 
+/// The pictures of the slides on a reply's cards, by the slide and when it last
+/// changed. One that could not be made is asked for again at the next draw.
+const slidePictures = new Map();
+const requestedSlidePictures = new Set();
+window.setSlidePictures = (pictures) => keepingPlace(() => {
+  for (const [key, url] of Object.entries(pictures ?? {})) {
+    if (!url) {
+      requestedSlidePictures.delete(key);
+      continue;
+    }
+    slidePictures.set(key, url);
+    for (const frame of blocksRoot.querySelectorAll(`[data-slide-picture="${CSS.escape(key)}"]`)) {
+      frame.replaceChildren(slideImage(url));
+    }
+  }
+});
+
+function slideImage(url) {
+  const image = document.createElement("img");
+  image.src = url;
+  image.alt = "";
+  image.draggable = false;
+  return image;
+}
+
 /// Selecting words in a reply offers the same three actions the per-reply
 /// pages did; the post says which message the words were read in.
 function selectionMessageID() {
@@ -680,6 +705,10 @@ function pageCards(pages) {
       list.append(animationCard(page));
       continue;
     }
+    if (page.kind === "slide" || page.kind === "deck") {
+      list.append(slideCard(page));
+      continue;
+    }
     const card = element("button", "page-card");
     card.type = "button";
     card.title = `Open ${page.title}`;
@@ -697,10 +726,42 @@ function pageCards(pages) {
   return list;
 }
 
+/// A slide a reply made, or the deck its slides went into, drawn as the slide
+/// itself (a deck's first). The whole card is the button: the app shows it
+/// where slides are shown.
+function slideCard(page) {
+  const card = element("button", "slide-card");
+  card.type = "button";
+  card.title = `Open ${page.title}`;
+  const frame = element("span", "slide-card-picture");
+  if (page.picture) {
+    frame.dataset.slidePicture = page.picture;
+    if (slidePictures.has(page.picture)) {
+      frame.append(slideImage(slidePictures.get(page.picture)));
+    } else if (!requestedSlidePictures.has(page.picture)) {
+      requestedSlidePictures.add(page.picture);
+      post("slidePictures", [page.picture]);
+    }
+  }
+  const row = element("span", "slide-card-row");
+  const words = element("span", "page-card-words");
+  words.append(
+    element("span", "page-card-title", page.title),
+    element("span", "page-card-kind", page.detail ?? (page.kind === "deck" ? "Slides" : "Slide")),
+  );
+  row.append(words, element("span", "page-card-open", "Open"));
+  card.append(frame, row);
+  card.addEventListener("click", (event) => {
+    event.preventDefault();
+    sendAction("openPage", null, { pageID: page.id });
+  });
+  return card;
+}
+
 /// An animation a reply saved (`save_animation`), playing in a frame from its
 /// library address, which the app serves under the card player's policy:
 /// scripts run, sandboxed, and nothing loads from the network. Under it, its
-/// title with Enlarge (a sheet) and Open (the Animations pane).
+/// title with Enlarge (a sheet) and Open (in Slides).
 function animationCard(page) {
   const card = element("div", "animation-card");
   const frame = document.createElement("iframe");
@@ -723,7 +784,7 @@ function animationCard(page) {
   });
   const open = element("button", "page-card-open", "Open");
   open.type = "button";
-  open.title = `Open ${page.title} in Animations`;
+  open.title = `Open ${page.title} in Slides`;
   open.addEventListener("click", (event) => {
     event.preventDefault();
     sendAction("openPage", null, { pageID: page.id });

@@ -247,6 +247,24 @@
       "traits": []
     },
     {
+      "name": "aiSpend.claudeLimits",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "aiSpend.claudePaused",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "aiSpend.claudeReadings",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
       "name": "aiSpend.dismissedStoppedSteps",
       "reason": "Stopped rows this Mac has cleared from Running now; the stop itself still syncs",
       "scope": "device",
@@ -407,6 +425,12 @@
     {
       "name": "chat.recentModels",
       "reason": "the models this Mac's chat picker used last",
+      "scope": "device",
+      "synced": false
+    },
+    {
+      "name": "chat.skipsApprovals.v1",
+      "reason": "what a chat may do to this Mac's files without asking; each Mac is allowed on its own",
       "scope": "device",
       "synced": false
     },
@@ -813,6 +837,12 @@
       "scope": "account",
       "synced": true,
       "traits": []
+    },
+    {
+      "name": "learning.prof.morningSuggestion.v1",
+      "reason": "which of Prof's slides for a canvas were answered on this Mac",
+      "scope": "device",
+      "synced": false
     },
     {
       "name": "learning.prof.nightly",

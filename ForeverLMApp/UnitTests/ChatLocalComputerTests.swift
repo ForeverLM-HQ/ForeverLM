@@ -174,6 +174,25 @@ struct ChatLocalComputerTests {
         #expect(runner.ran.isEmpty)
     }
 
+    @Test("A message sent while a card waits answers it: nothing runs, and the chat is told to read the message")
+    @MainActor
+    func sentMessageAnswersTheCard() async {
+        let runner = StubRunner()
+        let chat = manager(runner)
+        chat.configureNavigationStateForTesting(sessionID: "chat", generationInFlight: false)
+        chat.chatMessages = [.init(role: .user, content: "find the paper")]
+        let task = Task { await chat.runLocalComputerTool(name: ChatLocalComputer.shellTool, arguments: shellArguments) }
+        _ = await waitForCard(chat)
+        chat.enqueueFollowUp("i want to touch on those")
+        let result = await task.value
+        #expect(result.isError)
+        #expect(result.text.contains("sent a message"))
+        #expect(!result.text.contains("declined"))
+        #expect(runner.ran.isEmpty)
+        #expect(chat.pendingLocalApproval == nil)
+        #expect(chat.queuedFollowUps.map(\.text) == ["i want to touch on those"])
+    }
+
     @Test("Allow for this chat stops asking for that kind only")
     @MainActor
     func allowForChatCoversOneKind() async throws {
@@ -198,6 +217,84 @@ struct ChatLocalComputerTests {
         chat.answerLocalApproval(.deny)
         _ = await write.value
         #expect(runner.ran.count == 2)
+    }
+
+    @Test("Work without asking runs commands and changes with no card, and still refuses a credential file")
+    @MainActor
+    func worksWithoutAsking() async throws {
+        let suite = "ChatLocalComputerTests-\(UUID().uuidString)"
+        let storage = try #require(UserDefaults(suiteName: suite))
+        defer { storage.removePersistentDomain(forName: suite) }
+        await Preferences.$binding.withValue(PreferenceStorageBinding(backing: storage)) {
+            #expect(!ChatLocalComputer.skipsApprovals)
+            Preferences.set(true, for: Prefs.Studio.chatSkipsApprovals)
+            let runner = StubRunner()
+            let chat = manager(runner)
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent(suite).path
+
+            let command = await chat.runLocalComputerTool(name: ChatLocalComputer.shellTool, arguments: shellArguments)
+            #expect(!command.isError)
+            let write = await chat.runLocalComputerTool(name: ChatLocalComputer.writeFileTool, arguments: ["path": folder + "/a.txt", "content": "x"])
+            #expect(!write.isError)
+            #expect(chat.pendingLocalApproval == nil)
+            #expect(runner.ran.count == 2)
+
+            let secret = await chat.runLocalComputerTool(name: ChatLocalComputer.writeFileTool, arguments: ["path": folder + "/.env", "content": "K=1"])
+            #expect(secret.isError)
+            #expect(runner.ran.count == 2)
+        }
+    }
+
+    @Test("The model is told whether the learner is asked")
+    func toolsSayWhetherTheLearnerIsAsked() {
+        func text(_ skips: Bool) -> String {
+            ChatLocalComputer.toolSpecs(skipsApprovals: skips).map(\.description).joined(separator: "\n")
+        }
+        #expect(text(false).contains("must allow it before it runs"))
+        #expect(!text(true).contains("must allow"))
+        #expect(text(true).contains("without asking the learner"))
+    }
+
+    @Test("A chat can turn Work without asking off, never on")
+    @MainActor
+    func chatCannotAllowItself() async throws {
+        let suite = "ChatLocalComputerTests-\(UUID().uuidString)"
+        let storage = try #require(UserDefaults(suiteName: suite))
+        defer { storage.removePersistentDomain(forName: suite) }
+        try await Preferences.$binding.withValue(PreferenceStorageBinding(backing: storage)) {
+            let entry = try #require(MCPDataStore.appSettingsCatalog().first { $0.id == "chat.works_without_asking" })
+            await #expect(throws: MCPError.self) { try await entry.write(true) }
+            #expect(!ChatLocalComputer.skipsApprovals)
+            Preferences.set(true, for: Prefs.Studio.chatSkipsApprovals)
+            try await entry.write(false)
+            #expect(!ChatLocalComputer.skipsApprovals)
+        }
+    }
+
+    @Test("A library source's PDF is found by its id, with no card and no command")
+    @MainActor
+    func findsSourcePDF() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ChatLocalComputerTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pdf = folder.appendingPathComponent("paper.pdf")
+        try Data("%PDF-1.4".utf8).write(to: pdf)
+        var paper = StudioArticle(url: "https://example.org/paper", title: "Paper", sourceType: .paper, discoveryOrigin: .manual, id: "src-paper")
+        paper.localFilePath = pdf.path
+        let bare = StudioArticle(url: "https://example.org/bare", title: "Bare", sourceType: .paper, discoveryOrigin: .manual, id: "src-bare")
+
+        let runner = StubRunner()
+        let chat = manager(runner)
+        chat.activeSourceIDs = [paper.id, bare.id]
+        chat.activeArticles = [paper, bare]
+
+        let found = await chat.runLocalComputerTool(name: ChatLocalComputer.sourcePDFTool, arguments: ["source_id": paper.id])
+        #expect(!found.isError)
+        #expect(found.text.hasSuffix("/paper.pdf"))
+        let missing = await chat.runLocalComputerTool(name: ChatLocalComputer.sourcePDFTool, arguments: ["source_id": bare.id])
+        #expect(missing.isError)
+        #expect(chat.pendingLocalApproval == nil)
+        #expect(runner.ran.isEmpty)
     }
 
     @Test("Stopping the reply answers a waiting card with Deny")

@@ -986,6 +986,20 @@ extension ChatRobustnessTests {
         #expect(OpenAIDirect.billed(rawUsageJSON: report.rawUsageJSON))
         #expect(report.providerReportedCost == nil)
 
+        // A fast answer is priced as one: OpenAI names the tier, not the price.
+        func factor(_ tier: String) throws -> Double {
+            let answer = OpenAIDirect.chatCompletion(from: [
+                "object": "response", "status": "completed", "service_tier": tier, "output": [[String: Any]](),
+                "usage": ["input_tokens": 10, "output_tokens": 10],
+            ])
+            let usage = try #require(AIUsageParser.report(from: answer))
+            return OpenAIDirect.priceFactor(rawUsageJSON: usage.rawUsageJSON, model: "openai/gpt-tier-test")
+        }
+        #expect(try factor("priority") == 2)
+        #expect(try factor("flex") == 0.5)
+        #expect(try factor("default") == 1)
+        #expect(OpenAIDirect.priceFactor(rawUsageJSON: #"{"service_tier":"priority"}"#, model: "openai/gpt-tier-test") == 1)
+
         var calls = AIToolCallStreamAccumulator()
         var text = ""
         for event: [String: Any] in [

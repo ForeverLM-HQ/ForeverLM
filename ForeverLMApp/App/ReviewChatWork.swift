@@ -724,6 +724,8 @@ struct ReviewChatPageCards: View {
             ForEach(pages, id: \.id) { page in
                 if let url = page.animationURL {
                     ReviewChatAnimationCard(page: page, url: url)
+                } else if page.kind.isSlides {
+                    ReviewChatSlideCard(page: page)
                 } else {
                     ReviewChatPageCard(page: page)
                 }
@@ -734,7 +736,7 @@ struct ReviewChatPageCards: View {
 
 /// An animation the reply saved, playing in the chat from its library
 /// address under the card player's policy, with its title, Enlarge and Open
-/// (into the Animations pane) under it (product owner, 2026-11-08: "make sure
+/// (in Slides) under it (product owner, 2026-11-08: "make sure
 /// they can be rendered from a chat also").
 private struct ReviewChatAnimationCard: View {
     @Environment(StudioViewModel.self) private var vm
@@ -746,12 +748,7 @@ private struct ReviewChatAnimationCard: View {
 
     private static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
-    private var title: String {
-        let current = vm.artifacts.first(where: { $0.id == page.id })?.title
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if let current, !current.isEmpty { return current }
-        return page.title.isEmpty ? "Concept" : page.title
-    }
+    private var title: String { vm.currentTitle(of: page) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -776,7 +773,7 @@ private struct ReviewChatAnimationCard: View {
                 Button("Open") { vm.revealArtifact(page.id, in: windowState) }
                     .font(.caption.weight(.medium))
                     .buttonStyle(.hoverWash)
-                    .help("Open \(title) in Animations")
+                    .help("Open \(title) in Slides")
             }
             .textSelection(.disabled)
         }
@@ -786,6 +783,78 @@ private struct ReviewChatAnimationCard: View {
         .sheet(isPresented: $isEnlarged) {
             WalkthroughAnimationSheet(title: title, content: .hosted(url: url), restrictsNetwork: true)
         }
+    }
+}
+
+extension StudioViewModel {
+    /// A written page's title as the library holds it now, else the one its
+    /// tool gave, else the word for its kind.
+    func currentTitle(of page: ChatWrittenPage) -> String {
+        let held = switch page.kind {
+        case .page, .animation: artifacts.first(where: { $0.id == page.id })?.title
+        case .slide: slide(id: page.id)?.title
+        case .deck: libraryDecks.deck(page.id)?.name
+        }
+        let current = held?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        if !current.isEmpty { return current }
+        return !page.title.isEmpty ? page.title : page.kind == .page ? "Untitled" : page.kind.label
+    }
+
+    /// The slide a card of slides is drawn by: the slide itself, or the first
+    /// of the deck.
+    func coverSlide(of page: ChatWrittenPage) -> Slide? {
+        page.kind == .slide ? slide(id: page.id) : libraryDecks.deck(page.id).flatMap(firstSlide(ofDeck:))
+    }
+
+    func chatSlideCard(_ page: ChatWrittenPage) -> ChatTranscriptPage.SlideCard {
+        let count = page.kind == .deck ? libraryDecks.deck(page.id).map { slides(ofDeck: $0).count } : nil
+        return ChatTranscriptPage.SlideCard(
+            detail: count.map { $0 == 1 ? "1 slide" : "\($0) slides" },
+            picture: coverSlide(of: page).map { .init(slideID: $0.id, updatedAt: $0.updatedAt) }
+        )
+    }
+}
+
+/// A slide the reply made, or the deck its slides went into, as the picture of
+/// the slide, or of the deck's first. A click shows it where slides are shown.
+private struct ReviewChatSlideCard: View {
+    @Environment(StudioViewModel.self) private var vm
+    @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
+
+    let page: ChatWrittenPage
+
+    private static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
+
+    var body: some View {
+        let title = vm.currentTitle(of: page)
+        Button {
+            vm.revealArtifact(page.id, in: windowState)
+        } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                if let cover = vm.coverSlide(of: page) { LibraryDeckThumb(slide: cover) }
+                HStack(spacing: 8) {
+                    Text(title)
+                        .font(.callout.weight(.medium))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                    Text(vm.chatSlideCard(page).detail ?? page.kind.label)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                    Spacer(minLength: 12)
+                    Text("Open")
+                        .font(.caption.weight(.medium))
+                }
+            }
+            .padding(10)
+            .frame(maxWidth: 480, alignment: .leading)
+            .overlay(Self.shape.strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5))
+            .contentShape(Self.shape)
+        }
+        .buttonStyle(.hoverWash(in: Self.shape, inset: 0))
+        .textSelection(.disabled)
+        .help("Open \(title)")
+        .accessibilityLabel("Open \(title)")
+        .accessibilityIdentifier("mac.chatSlideCard")
     }
 }
 
@@ -799,12 +868,7 @@ private struct ReviewChatPageCard: View {
     private static let maxWidth: CGFloat = 420
     private static let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
 
-    private var title: String {
-        let current = vm.artifacts.first(where: { $0.id == page.id })?.title
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        if let current, !current.isEmpty { return current }
-        return page.title.isEmpty ? "Untitled" : page.title
-    }
+    private var title: String { vm.currentTitle(of: page) }
 
     var body: some View {
         Button {
@@ -1226,6 +1290,7 @@ private extension ReviewSessionManager.Message.ToolActivity {
         case ChatLocalComputer.writeFileTool: return "doc.badge.plus"
         case ChatLocalComputer.editFileTool: return "pencil.line"
         case ChatLocalComputer.shellTool: return "terminal"
+        case ChatLocalComputer.sourcePDFTool: return "doc.richtext"
         case "list_sources", "filter_sources": return "list.bullet"
         case "list_shows": return "mic"
         case "get_app_context": return "info.circle"

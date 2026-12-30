@@ -573,6 +573,7 @@ extension StudioViewModel {
             showToast("Could not open this web source")
             return
         }
+        if openAppLink(citedURL, in: destinationWindowState) { return }
         // YouTube opens one video at a time (`YouTubeContainment`), never one
         // of YouTube's surrounding browse pages.
         let rawURL: URL
@@ -594,6 +595,32 @@ extension StudioViewModel {
         // unsaved address always belongs to Browser, where it can be explored
         // and explicitly saved for offline reading.
         openInBrowser(rawURL, in: destinationWindowState)
+    }
+
+    /// A web address that names something in this app opens as that thing: the
+    /// web form of a link to it, https://foreverlm.com/open/…, whose page
+    /// would only send the learner back here (product owner, 2026-12-30: "in
+    /// the browser i have to click 'proceed to foreverlm'"), and the address a
+    /// slide's own page is served at on this Mac. False for any other address.
+    @discardableResult
+    func openAppLink(_ url: URL, in destinationWindowState: StudioWindowState? = nil) -> Bool {
+        let window = destinationWindowState ?? activeWindowState
+        if let id = LocalSiteWebAddress.siteID(from: url) {
+            // The page itself, not a picture or another file beside it.
+            let file = url.pathComponents.dropFirst(2)
+            return (file.isEmpty || Array(file) == [SiteFilePath.entryFile]) && showSlideOrDeck(id, in: window)
+        }
+        if let source = ChatMarkdownView.sourceLink(from: url) {
+            task(in: window) {
+                _ = await self.openLinkedSourceInReader(
+                    source.sourceID, at: source.seconds, passage: source.passage, page: source.page, figure: source.figure
+                )
+            }
+            return true
+        }
+        guard let entity = StudioEntityLink.parse(url) else { return false }
+        task(in: window) { await self.open(entity, at: ConceptCardLink.part(from: url)) }
+        return true
     }
 
     /// The saved source a web page turned out to be, opened where the page

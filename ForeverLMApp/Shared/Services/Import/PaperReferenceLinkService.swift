@@ -289,6 +289,10 @@ actor PaperReferenceLinkService {
                 sourceID: sourceID,
                 entries: entries.map { Self.initialReference(for: $0, sourceID: sourceID, now: now) }
             )
+            // An open paper's citations work from here on; the catalogs take a minute or more.
+            if !entries.isEmpty {
+                NotificationCenter.default.post(name: .paperReferencesDidChange, object: sourceID)
+            }
         }
 
         let unanswered = try await askCatalogs(sourceID: sourceID)

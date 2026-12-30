@@ -30,6 +30,18 @@ extension MCPToolRegistry {
                 ]
             ),
             MCPToolDef(
+                name: "check_paper_citations",
+                description: "Find the papers whose citations can't be clicked. In the Mac app's Reader a citation in a paper's text (\"[26]\", \"(26)\", a raised 26, \"(Yang et al., 2021)\") opens the reference it names, through the PDF's own link or the paper's stored reference list. This opens each paper's PDF, finds the citations it prints, and lists the papers with a problem: no_reference_list (no entries are stored, so nothing can open: run resolve_paper_references with force, and if that reads none, save the list with save_paper_references), few_citations_open (the citations found name less than half of the list: it may have been read wrongly, or the paper cites in a way the reader does not know), no_text (a scanned PDF), no_pdf (no PDF on this Mac) and not_checked (a very long PDF that took too long among others: pass its id alone). Each has its entry_count, how many entries its citations reach (cited_entry_count) and the styles found. A call checks as many papers as it can in about 25 seconds and returns next_offset while papers are left: call again with that offset. Pass source_ids to check only those. Read-only, no model, no web.",
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "offset": ["type": "integer", "minimum": 0, "description": "Where to go on: next_offset of the call before. Defaults to 0."],
+                        "source_ids": ["type": "array", "items": ["type": "string"], "description": "Only these papers, by source ID. Defaults to every paper in the library."] as [String: Any],
+                    ] as [String: Any],
+                    "required": [String](),
+                ]
+            ),
+            MCPToolDef(
                 name: "resolve_paper_references",
                 description: "Read a paper's reference list from its PDF and find the link of each entry, free and with no model: an entry's printed DOI or address is its link, and one that prints none is matched against Crossref and OpenAlex and takes a record only when the entry prints that record's title (or its volume and first page beside the author) and the year agrees; a record with no DOI that PubMed indexes links to its PubMed page. This is what runs by itself when a paper is added; call it for a paper added before that existed, or to ask the catalogs again after they were down. A paper already read and answered is returned as it stands; pass force to read its PDF again (entries a catalog linked keep their link, entries left without one are asked again, and entries you saved with save_paper_references are never replaced). Makes web requests to Crossref and OpenAlex, so a long list takes a minute or more. Returns the counts and what was left unanswered; get_paper_references shows the entries. Needs the paper's PDF on the learner's Mac.",
                 inputSchema: [
@@ -90,6 +102,11 @@ extension MCPDataStore {
                 sourceID: arguments["source_id"] as? String ?? "",
                 includeReferenceText: arguments["include_reference_text"] as? Bool ?? false,
                 onlyUnlinked: arguments["only_unlinked"] as? Bool ?? false
+            )
+        case "check_paper_citations":
+            return try await checkPaperCitations(
+                offset: arguments["offset"] as? Int ?? 0,
+                sourceIDs: arguments["source_ids"] as? [String]
             )
         case "resolve_paper_references":
             return try await resolvePaperReferences(
@@ -199,6 +216,85 @@ extension MCPDataStore {
         return section.count > maximumReferenceTextCharacters
             ? String(section.prefix(maximumReferenceTextCharacters))
             : section
+    }
+
+    // MARK: check_paper_citations
+
+    /// One paper as the check found it; `problem` nil when its citations open.
+    private struct CitationCheck: Sendable {
+        let sourceID: String
+        let title: String
+        let problem: PrintedCitationReader.Problem?
+        let entryCount: Int
+        let citedCount: Int
+        let styles: [String]
+    }
+
+    private func checkPaperCitations(offset: Int, sourceIDs: [String]?) async throws -> String {
+        let storage = notebookFileStorage
+        let ids: [String]
+        if let sourceIDs { ids = sourceIDs } else { ids = try await storage.activePaperIDs() }
+        let began = ContinuousClock.now
+        let atOnce = 4
+        // A call is given up on after a minute, with everything it found: no paper may hold the
+        // others' answers past it.
+        let patience: Duration = ids.count == 1 ? .seconds(40) : .seconds(12)
+        var next = max(0, offset)
+        var checks: [CitationCheck] = []
+        while next < ids.count, ContinuousClock.now - began < .seconds(25) {
+            try Task.checkCancellation()
+            let batch = Array(ids[next..<min(next + atOnce, ids.count)])
+            next += batch.count
+            checks += try await withThrowingTaskGroup(of: CitationCheck?.self) { group in
+                for id in batch {
+                    group.addTask(priority: .utility) { try await Self.citationCheck(of: id, in: storage, patience: patience) }
+                }
+                var found: [CitationCheck] = []
+                for try await check in group { if let check { found.append(check) } }
+                return found
+            }
+        }
+        let flagged = checks.filter { $0.problem != nil }.sorted { $0.sourceID < $1.sourceID }
+        var payload: [String: Any] = [
+            "paper_count": ids.count,
+            "checked": checks.count,
+            "clickable": checks.count - flagged.count,
+            "problem_counts": Dictionary(grouping: flagged, by: { $0.problem?.rawValue ?? "" }).mapValues(\.count),
+            "problems": flagged.map { check in
+                [
+                    "source_id": check.sourceID, "title": check.title, "problem": check.problem?.rawValue ?? "",
+                    "entry_count": check.entryCount, "cited_entry_count": check.citedCount, "styles": check.styles,
+                ] as [String: Any]
+            },
+        ]
+        if next < ids.count { payload["next_offset"] = next }
+        return try jsonString(payload)
+    }
+
+    private static func citationCheck(
+        of sourceID: String, in storage: StorageService, patience: Duration
+    ) async throws -> CitationCheck? {
+        guard let article = try await storage.loadSourceWithoutContent(sourceID), article.sourceType == .paper else { return nil }
+        let references = try await storage.loadPaperReferences(sourceID: sourceID)
+        let pdf = article.pdfPages
+        let work = Task.detached(priority: .utility) {
+            pdf?.document().map { PrintedCitationReader.read($0, references: references) }
+        }
+        let limit = Task {
+            try await Task.sleep(for: patience)
+            work.cancel()
+        }
+        let reading = await withTaskCancellationHandler { await work.value } onCancel: { work.cancel() }
+        limit.cancel()
+        return CitationCheck(
+            sourceID: sourceID,
+            title: article.title,
+            problem: work.isCancelled
+                ? .notChecked : PrintedCitationReader.problem(of: reading, entryCount: references.count),
+            entryCount: references.count,
+            citedCount: reading?.citedOrdinals.count ?? 0,
+            styles: Set((reading?.citations ?? []).map(\.style.rawValue)).sorted()
+        )
     }
 
     // MARK: resolve_paper_references

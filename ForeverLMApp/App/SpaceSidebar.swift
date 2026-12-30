@@ -94,7 +94,7 @@ enum SpaceDestination: Hashable, Sendable {
     case deck(String)
 
     /// The places listed under New page, in the sidebar's order.
-    static let places: [SpaceDestination] = [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .animations, .canvases, .images, .drive]
+    static let places: [SpaceDestination] = [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .canvases, .images, .drive]
 
     /// The places the sidebar keeps under More, folded by default: the ones
     /// visited now and then. Claude's sidebar leads with four rows and
@@ -102,8 +102,8 @@ enum SpaceDestination: Hashable, Sendable {
     /// Space read as busy (product owner, 2026-12-09: "That sidebar and stuff
     /// makes it feel way too busy"). Notebooks, Plan, Board and Pages stay
     /// out, and Trash joins these rather than standing alone at the foot.
-    /// Concepts stays out too: the first, visual pass over what comes in
-    /// (product owner, 2026-12-18).
+    /// Slides stays out too: the concept cards, the first, visual pass over what
+    /// comes in (product owner, 2026-12-18), are in its decks.
     static let sidebarMorePlaces: [SpaceDestination] = [.sites, .canvases, .images, .drive, .trash]
 
     /// The places this Mac lists: Canvases only where canvases are listed
@@ -280,7 +280,7 @@ enum SpaceDestination: Hashable, Sendable {
         if artifact.linkedKind == .googleDoc { return .drive }
         switch artifact.section {
         case .sites: return .sites
-        case .animations: return .animations
+        case .animations: return .slides
         default: return .pages
         }
     }
@@ -730,7 +730,7 @@ struct SpaceSidebar: View {
     private func placeRow(_ place: SpaceDestination) -> some View {
         let row = SpaceSidebarRow(
             title: place.title,
-            isSelected: selection == place || (place == .slides && isDeckLitUnderSlides),
+            isSelected: selection == place || (place == .slides && (isDeckLitUnderSlides || selection == .animations)),
             accessibilityIdentifier: "space.sidebar.\(place.key)",
             badge: place.badge,
             badgeNote: place.badgeNote,

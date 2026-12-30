@@ -203,7 +203,7 @@ enum OpenAIDirect {
         var completion: [String: Any] = ["choices": [["index": 0, "message": message, "finish_reason": finishReason(json)] as [String: Any]]]
         completion["id"] = json["id"]
         completion["model"] = json["model"]
-        if let usage = json["usage"] as? [String: Any] { completion["usage"] = markedUsage(usage) }
+        if let usage = json["usage"] as? [String: Any] { completion["usage"] = markedUsage(usage, tier: json["service_tier"]) }
         return completion
     }
 
@@ -242,7 +242,7 @@ enum OpenAIDirect {
                 "choices": [["index": 0, "delta": [String: Any](), "finish_reason": finishReason(response)] as [String: Any]],
             ]
             last["model"] = response["model"]
-            if let usage = response["usage"] as? [String: Any] { last["usage"] = markedUsage(usage) }
+            if let usage = response["usage"] as? [String: Any] { last["usage"] = markedUsage(usage, tier: response["service_tier"]) }
             return last
         case "response.failed":
             return failure(response["error"])
@@ -281,12 +281,36 @@ enum OpenAIDirect {
 
     /// OpenAI's usage block, marked as billed on the learner's own key. It
     /// names no price, so the ledger prices it from the model's list price.
-    static func markedUsage(_ usage: [String: Any]) -> [String: Any] {
+    /// `tier` is the service tier the answer says it ran on.
+    static func markedUsage(_ usage: [String: Any], tier: Any? = nil) -> [String: Any] {
         var marked = usage
         if let details = usage["input_tokens_details"] { marked["prompt_tokens_details"] = details }
         marked["is_byok"] = true
         marked[billedByField] = billedByOpenAI
+        if let tier = tier as? String { marked["service_tier"] = tier }
         return marked
+    }
+
+    /// What a call OpenAI billed costs against the model's list price: a fast
+    /// answer about twice as much, a flex one half (OpenAI's price list,
+    /// 2026-12-29). The model's own tier prices decide once they are read.
+    static func priceFactor(rawUsageJSON: String?, model: String) -> Double {
+        guard let data = rawUsageJSON?.data(using: .utf8),
+              let usage = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              usage[billedByField] as? String == billedByOpenAI,
+              let name = usage["service_tier"] as? String else { return 1 }
+        #if os(macOS)
+        // The endpoint list is the Mac's; the iPhone target has none.
+        let slug = model.contains("/") ? model : "openai/\(model)"
+        let speed: AISpeed? = ["priority": .fast, "fast": .fast, "ultrafast": .ultrafast, "flex": .flex][name]
+        if let speed,
+           let tier = OpenRouterEndpointTierCatalog.cachedTier(slug: slug, speed: speed),
+           let standard = OpenRouterEndpointTierCatalog.cachedTier(slug: slug, speed: .standard),
+           standard.outputUSDPerMTokens > 0 {
+            return tier.outputUSDPerMTokens / standard.outputUSDPerMTokens
+        }
+        #endif
+        return ["priority": 2, "fast": 2, "ultrafast": 6, "flex": 0.5][name] ?? 1
     }
 
     /// Whether a stored usage block says OpenAI billed the call.

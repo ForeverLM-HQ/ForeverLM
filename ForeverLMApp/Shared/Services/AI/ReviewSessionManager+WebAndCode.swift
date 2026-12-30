@@ -28,6 +28,9 @@ extension ReviewSessionManager {
         guard let localComputer else {
             return AppToolResult(text: "Error: This chat cannot read the learner's computer.", isError: true)
         }
+        if name == ChatLocalComputer.sourcePDFTool {
+            return await findSourcePDF(arguments: arguments)
+        }
         let request: ChatLocalComputer.Request
         do {
             request = try ChatLocalComputer.parse(toolName: name, arguments: arguments)
@@ -35,6 +38,8 @@ extension ReviewSessionManager {
             return AppToolResult(text: "Error: \(error.localizedDescription)", isError: true)
         }
         if let kind = request.approvalKind {
+            // Checked whether or not the learner is asked: this also refuses a
+            // credential file and an edit that cannot apply.
             let approval: ChatLocalComputer.Approval?
             do {
                 approval = try ChatLocalComputer.approval(for: request)
@@ -42,10 +47,15 @@ extension ReviewSessionManager {
                 return AppToolResult(text: "Error: \(error.localizedDescription)", isError: true)
             }
             let key = sessionID ?? codeFallbackKey
-            if let approval, localApprovalGrants[key]?.contains(kind) != true {
+            if let approval, !ChatLocalComputer.skipsApprovals, localApprovalGrants[key]?.contains(kind) != true {
                 switch await awaitLocalApproval(approval) {
                 case .deny:
-                    return AppToolResult(text: ChatLocalComputer.declinedMessage(kind), isError: true)
+                    return AppToolResult(
+                        text: nextFollowUpCanJoinTurn
+                            ? ChatLocalComputer.supersededMessage(kind)
+                            : ChatLocalComputer.declinedMessage(kind),
+                        isError: true
+                    )
                 case .allowForChat:
                     localApprovalGrants[key, default: []].insert(kind)
                 case .allowOnce:
@@ -60,10 +70,27 @@ extension ReviewSessionManager {
         return AppToolResult(text: outcome.text, isError: outcome.isError)
     }
 
+    /// `find_source_pdf`: where a library source's PDF is on this Mac.
+    private func findSourcePDF(arguments: [String: Any]) async -> AppToolResult {
+        let requestedID = ((arguments["source_id"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !requestedID.isEmpty else {
+            return AppToolResult(text: "Error: find_source_pdf needs a source_id, from the attached catalog or a search result.", isError: true)
+        }
+        guard let article = await librarySourceArticle(forRequestedID: requestedID) else {
+            return AppToolResult(text: Self.sourceNotInLibraryMessage(requestedID), isError: true)
+        }
+        // Off the main actor: resolving the path looks at the disk.
+        guard let path = await Task.detached(operation: { article.resolvedPDFPath }).value else {
+            return AppToolResult(text: "Error: \"\(article.title)\" has no PDF on this Mac. Its text is still there to read with the source tools.", isError: true)
+        }
+        return AppToolResult(text: path, isError: false)
+    }
+
     /// Shows the card and waits for the learner's answer. Stopping the reply
     /// answers Deny, so a stopped chat never leaves a change waiting.
     private func awaitLocalApproval(_ approval: ChatLocalComputer.Approval) async -> ChatLocalComputer.ApprovalAnswer {
-        if Task.isCancelled { return .deny }
+        // A message the learner has sent is read first (`enqueueFollowUp`).
+        if Task.isCancelled || nextFollowUpCanJoinTurn { return .deny }
         return await withTaskCancellationHandler {
             await withCheckedContinuation { (continuation: CheckedContinuation<ChatLocalComputer.ApprovalAnswer, Never>) in
                 localApprovalContinuation?.resume(returning: .deny)

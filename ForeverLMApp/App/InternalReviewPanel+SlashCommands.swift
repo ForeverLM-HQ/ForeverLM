@@ -543,8 +543,8 @@ extension InternalReviewPanelContent {
         }
     }
 
-    /// `/reasoning <effort>`: the chat's effort, as the model chip's Effort
-    /// submenu sets it, and the effort later chats start on. A bare
+    /// `/reasoning <effort>`: the chat's effort, as the model chip's effort
+    /// slider sets it, and the effort later chats start on. A bare
     /// `/reasoning` offers the efforts; one the model does not take is
     /// refused with the ones it does.
     @MainActor
@@ -723,13 +723,6 @@ extension InternalReviewPanelContent {
         for item in returned.reversed() {
             returnQueuedFollowUpToComposer(item)
         }
-    }
-
-    /// Delete on a queued message: it is not sent, and nothing of it is kept.
-    @MainActor
-    func deleteQueuedFollowUp(_ item: ReviewSessionManager.QueuedFollowUp) {
-        manager.removeQueuedFollowUp(item.id)
-        queuedReaderSelections.removeValue(forKey: item.id)
     }
 
     /// One queued message back into the composer: its words join the draft on

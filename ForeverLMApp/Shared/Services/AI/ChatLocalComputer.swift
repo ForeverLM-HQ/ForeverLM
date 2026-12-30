@@ -18,7 +18,8 @@ import Foundation
 /// is not something to publish there. The reads run at once. Writing a file,
 /// editing one, and running a shell command (product owner, 2026-12-10: "Yes,
 /// add them") each wait for the learner to allow them on a card above the
-/// composer (`Approval`), once or for the rest of the chat; git and gh stay
+/// composer (`Approval`), once or for the rest of the chat, unless the learner
+/// turned the cards off for this Mac (`skipsApprovals`); git and gh stay
 /// read-only, and a change on GitHub goes through `run_shell`. Credential stores stay
 /// withheld even from a read (SSH and GPG keys, keychains, cloud and GitHub
 /// tokens, `.env` files, browser profiles), because a page the chat read can
@@ -36,10 +37,15 @@ enum ChatLocalComputer {
     static let writeFileTool = "write_local_file"
     static let editFileTool = "edit_local_file"
     static let shellTool = "run_shell"
+    /// Where a library source's PDF is on this Mac. A chat that wanted a
+    /// paper's PDF for a command had no way to its path and searched the disk
+    /// with a shell command, which the learner had to allow (2026-12-30). It
+    /// reads the library, so the chat answers it, not the runner.
+    static let sourcePDFTool = "find_source_pdf"
 
     static let toolNames: Set<String> = [
         listFolderTool, readFileTool, searchFilesTool, gitTool, githubCLITool,
-        writeFileTool, editFileTool, shellTool,
+        writeFileTool, editFileTool, shellTool, sourcePDFTool,
     ]
 
     static func isTool(_ name: String) -> Bool { toolNames.contains(name) }
@@ -463,6 +469,14 @@ enum ChatLocalComputer {
         }
     }
 
+    /// Settings › Learning › Work without asking: changes and commands run at
+    /// once, with no card. Only the learner turns it on, in Settings
+    /// (`chat.works_without_asking`); a chat may only turn it off, or a page it
+    /// read could talk it past the cards.
+    static var skipsApprovals: Bool {
+        Preferences.value(Prefs.Studio.chatSkipsApprovals)
+    }
+
     enum ApprovalAnswer: Equatable, Sendable {
         case allowOnce
         case allowForChat
@@ -567,6 +581,12 @@ enum ChatLocalComputer {
         path == home ? "~" : path.hasPrefix(home + "/") ? "~" + path.dropFirst(home.count) : path
     }
 
+    /// The learner sent a message instead of answering the card.
+    static func supersededMessage(_ kind: ApprovalKind) -> String {
+        let what = kind == .fileChange ? "file change was not made" : "command did not run"
+        return "This \(what): the learner sent a message instead of answering. Read that message first, and ask for this again only if it is still needed."
+    }
+
     static func declinedMessage(_ kind: ApprovalKind) -> String {
         switch kind {
         case .fileChange:
@@ -597,6 +617,7 @@ enum ChatLocalComputer {
         case writeFileTool: return "Wrote file"
         case editFileTool: return "Edited file"
         case shellTool: return "Ran command"
+        case sourcePDFTool: return "Found PDF"
         default: return nil
         }
     }
@@ -663,8 +684,20 @@ enum ChatLocalComputer {
 
     // MARK: Tool specs
 
-    static func toolSpecs() -> [AIToolSpec] {
-        [
+    /// The tools as the model reads them. What it is told about the learner's
+    /// yes follows the setting: with no card, nobody reads a command before it
+    /// runs, so the model is asked for the care the card stood for.
+    static func toolSpecs(skipsApprovals: Bool = ChatLocalComputer.skipsApprovals) -> [AIToolSpec] {
+        let writeRule = skipsApprovals
+            ? "It is written at once, without asking the learner: replace a file only when what they asked for needs it, and say which files you wrote."
+            : "The learner sees the file's path and text and must allow it before anything is written, so call it once with the finished content rather than in pieces."
+        let editRule = skipsApprovals
+            ? "The change is written at once, without asking the learner, so change only what they asked for and say what you changed."
+            : "The learner sees the lines removed and added and must allow the change before it is written."
+        let shellRule = skipsApprovals
+            ? "It runs at once, without asking the learner. Delete, overwrite, publish or send something only when they asked for that; otherwise ask in your reply first. Prefer"
+            : "The learner sees the exact command and the folder and must allow it before it runs, so prefer"
+        return [
             AIToolSpec(
                 name: listFolderTool,
                 description: """
@@ -692,6 +725,19 @@ enum ChatLocalComputer {
                         "limit": ["type": "integer", "minimum": 1, "maximum": maxReadLines, "description": "Lines to read (default \(defaultReadLines), at most \(maxReadLines))."],
                     ] as [String: Any],
                     "required": ["path"],
+                ]
+            ),
+            AIToolSpec(
+                name: sourcePDFTool,
+                description: """
+                Get the path of a library source's PDF on the learner's Mac, by its source_id (from the attached catalog or a search result; it need not be attached). Use it when a command or script needs the file itself, such as cropping a page for a slide; never search the disk for a library paper. To look at a figure or a page use inspect_paper_figure or show_source_image, and for its text the source tools: they need no path. Read the file only: never move, change or delete it.
+                """,
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "source_id": ["type": "string", "description": "The source's id."],
+                    ] as [String: Any],
+                    "required": ["source_id"],
                 ]
             ),
             AIToolSpec(
@@ -742,7 +788,7 @@ enum ChatLocalComputer {
             AIToolSpec(
                 name: writeFileTool,
                 description: """
-                Create a file on the learner's Mac, or replace one with new text. The learner sees the file's path and text and must allow it before anything is written, so call it once with the finished content rather than in pieces. Folders on the way are made. To change part of an existing file, use edit_local_file instead, which shows only what changes. Paths are absolute or start with ~/. Credential files are withheld and never written.
+                Create a file on the learner's Mac, or replace one with new text. \(writeRule) Folders on the way are made. To change part of an existing file, use edit_local_file instead, which shows only what changes. Paths are absolute or start with ~/. Credential files are withheld and never written.
                 """,
                 inputSchema: [
                     "type": "object",
@@ -756,7 +802,7 @@ enum ChatLocalComputer {
             AIToolSpec(
                 name: editFileTool,
                 description: """
-                Change part of a text file on the learner's Mac by replacing exact text. Read the file with read_local_file first and copy old_text exactly as it appears, without line numbers, with enough surrounding lines that it occurs once (or set replace_all). The learner sees the lines removed and added and must allow the change before it is written. Make one focused change per call.
+                Change part of a text file on the learner's Mac by replacing exact text. Read the file with read_local_file first and copy old_text exactly as it appears, without line numbers, with enough surrounding lines that it occurs once (or set replace_all). \(editRule) Make one focused change per call.
                 """,
                 inputSchema: [
                     "type": "object",
@@ -772,7 +818,7 @@ enum ChatLocalComputer {
             AIToolSpec(
                 name: shellTool,
                 description: """
-                Run a shell command on the learner's Mac (zsh, as in Terminal, with their PATH) and get what it printed: build or test a project, run a script, install a package, move files, commit with git. The learner sees the exact command and the folder and must allow it before it runs, so prefer the read tools (list_local_folder, read_local_file, search_local_files, run_git, run_github_cli) for looking around, and keep to one clear command per call. It cannot read input: pass flags that skip prompts. It stops after timeout_seconds. Never use it to read or send credentials (keys, tokens, .env files, keychains).
+                Run a shell command on the learner's Mac (zsh, as in Terminal, with their PATH) and get what it printed: build or test a project, run a script, install a package, move files, commit with git. \(shellRule) the read tools (list_local_folder, read_local_file, search_local_files, run_git, run_github_cli) for looking around, and keep to one clear command per call. It cannot read input: pass flags that skip prompts. It stops after timeout_seconds. Never use it to read or send credentials (keys, tokens, .env files, keychains).
                 """,
                 inputSchema: [
                     "type": "object",

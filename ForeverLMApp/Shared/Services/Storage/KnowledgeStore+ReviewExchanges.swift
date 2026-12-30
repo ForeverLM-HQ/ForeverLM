@@ -235,7 +235,7 @@ extension KnowledgeStore {
     /// The chat always passes it. Without it the reply takes the oldest
     /// pending row after the last evaluated exchange, which is right only
     /// while every earlier message got its reply: a turn that ended with
-    /// none (a quiz grade cut short by Send now, a failure the learner
+    /// none (a quiz grade cut short by Stop, a failure the learner
     /// answered past) left its row pending, and every later
     /// reply in a course quiz would land on an earlier message than its own.
     @discardableResult

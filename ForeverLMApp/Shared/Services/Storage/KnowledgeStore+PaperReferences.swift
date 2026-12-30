@@ -135,8 +135,9 @@ extension KnowledgeStore {
         try execute("DELETE FROM paper_reference_reads WHERE source_id = ?", [.text(sourceID)])
     }
 
-    /// The next papers to read, newest queued first (a paper just added before the backlog),
-    /// least tried first.
+    /// The next papers to read: least tried first, then a paper with no list yet, whose citations
+    /// open nothing, before one that only has its list read again by a newer parser (that queues
+    /// the whole library at once, as the newest), then the newest queued.
     func paperReferenceReadCandidates(limit: Int) throws -> [PaperReferenceReadCandidate] {
         guard limit > 0 else { return [] }
         var candidates: [PaperReferenceReadCandidate] = []
@@ -146,13 +147,25 @@ extension KnowledgeStore {
             JOIN papers p ON p.source_id = r.source_id
             JOIN sources s ON s.id = r.source_id
             WHERE r.state = 'queued' AND r.attempt_count < ? AND s.status = 'active'
-            ORDER BY r.attempt_count ASC, r.enqueued_at DESC, r.source_id ASC
+            ORDER BY r.attempt_count ASC, r.entry_count > 0 ASC, r.enqueued_at DESC, r.source_id ASC
             LIMIT ?
         """, [.integer(Int64(Self.maximumPaperReferenceReadAttempts)), .integer(Int64(limit))]) { row in
             guard let sourceID = row.text(0) else { return }
             candidates.append(PaperReferenceReadCandidate(sourceID: sourceID, attemptCount: Int(row.integer(1) ?? 0)))
         }
         return candidates
+    }
+
+    /// Every paper in the library, in an order that holds from one call to the next.
+    func activePaperIDs() throws -> [String] {
+        var ids: [String] = []
+        try query("""
+            SELECT p.source_id FROM papers p JOIN sources s ON s.id = p.source_id
+            WHERE s.status = 'active' ORDER BY p.source_id ASC
+        """, []) { row in
+            if let id = row.text(0) { ids.append(id) }
+        }
+        return ids
     }
 
     func paperReferenceReadQueueCount() throws -> Int {

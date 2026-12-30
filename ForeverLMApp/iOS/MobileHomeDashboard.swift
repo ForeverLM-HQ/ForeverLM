@@ -29,21 +29,21 @@ import SwiftUI
 ///
 /// It draws only what it is handed, so Home (`MobileNotebookHomeView`) and the
 /// DEBUG harness (`MobileHomeHarness`) draw the same screen.
-struct MobileHomeDashboard<Top: View, Concepts: View>: View {
+struct MobileHomeDashboard<Top: View, Slides: View>: View {
     /// Whether the drawer offers the Space (it opens on generation 2), and
-    /// with it the Space's Concepts.
+    /// with it the Space's Slides.
     let showsSpaces: Bool
-    /// Whether there are concept cards, and so a Concepts tab beside Chat.
+    /// Whether there are slides, and so a Slides tab beside Chat.
     /// Without any, Home is the chat alone and draws no switch.
-    let hasConcepts: Bool
+    let hasSlides: Bool
     /// The notebooks worked in last, newest first, for the drawer's list.
     var recents: [MobileHomeRecent] = []
     let actions: MobileHomeActions
     /// What sits under the menu button while it matters: a running bout.
     @ViewBuilder let top: () -> Top
-    /// The Concepts tab's page (`MobileHomeConcepts`): everything under the
+    /// The Slides tab's page (`MobileHomeSlides`): everything under the
     /// top row while that tab is shown.
-    @ViewBuilder let concepts: () -> Concepts
+    @ViewBuilder let slides: () -> Slides
 
     @State private var tab = MobileHomeTab.chat
     @State private var drawerIsOpen = false
@@ -121,7 +121,7 @@ struct MobileHomeDashboard<Top: View, Concepts: View>: View {
                     MobileHomeMenuGlyph()
                 }
                 Spacer(minLength: 0)
-                if hasConcepts {
+                if hasSlides {
                     MobileHomeTabSwitch(selection: shownTab) { picked in
                         // The keyboard belongs to the chat's composer.
                         if picked != .chat { composerIsFocused = false }
@@ -154,8 +154,8 @@ struct MobileHomeDashboard<Top: View, Concepts: View>: View {
                     composer
                 }
                 .mobileReadableWidth()
-            case .concepts:
-                concepts()
+            case .slides:
+                slides()
                     .padding(.top, MobileDesign.Spacing.medium)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
@@ -163,10 +163,10 @@ struct MobileHomeDashboard<Top: View, Concepts: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    /// The tab on screen: Chat whenever there are no concept cards to show,
+    /// The tab on screen: Chat whenever there are no slides to show,
     /// whichever was picked last.
     private var shownTab: MobileHomeTab {
-        hasConcepts ? tab : .chat
+        hasSlides ? tab : .chat
     }
 
     /// Three ways in, each a place Home can open, in ChatGPT's suggestion rows:
@@ -323,16 +323,16 @@ enum MobileHomeMetrics {
     })
 }
 
-/// Home's two tabs: the chat, and the concept cards.
+/// Home's two tabs: the chat, and the decks of slides.
 enum MobileHomeTab: String, CaseIterable, Identifiable {
-    case chat, concepts
+    case chat, slides
 
     var id: Self { self }
 
     var title: String {
         switch self {
         case .chat: "Chat"
-        case .concepts: "Concepts"
+        case .slides: "Slides"
         }
     }
 
@@ -497,15 +497,14 @@ struct MobileHomeDrawer: View {
                 identifier: "home.drawer.prof"
             ),
         ]
-        // The concept cards under Prof, as the Mac's sidebar has them
-        // (`StudioRailItem.concepts`): the Space's Concepts, which an iPad
-        // opens on its newest card. They are Space pages, so they come with it.
+        // The decks under Prof, as the Mac's sidebar has them
+        // (`StudioRailItem.slides`): the Space's Slides, so they come with it.
         if showsSpaces {
             places.append(Place(
-                title: MobileSpacePlace.animations.title,
-                symbol: MobileSpacePlace.animations.symbolName,
-                route: .space(.animations),
-                identifier: "home.drawer.concepts"
+                title: MobileSpacePlace.slides.title,
+                symbol: MobileSpacePlace.slides.symbolName,
+                route: .space(.slides),
+                identifier: "home.drawer.slides"
             ))
         }
         places += [

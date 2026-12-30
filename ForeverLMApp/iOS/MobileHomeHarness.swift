@@ -21,7 +21,7 @@ struct MobileHomeHarnessView: View {
         NavigationStack(path: $path) {
             MobileHomeDashboard(
                 showsSpaces: true,
-                hasConcepts: true,
+                hasSlides: true,
                 recents: [
                     MobileHomeRecent(id: "n1", title: "Mitochondrial disease programs"),
                     MobileHomeRecent(id: "n2", title: "Power analysis"),
@@ -30,9 +30,9 @@ struct MobileHomeHarnessView: View {
                 actions: MobileHomeActions(open: { path.append($0) }, talk: {}, send: { _ in })
             ) {
                 EmptyView()
-            } concepts: {
-                ContentUnavailableView("Concepts", systemImage: MobileSpacePlace.animations.symbolName)
-                    .accessibilityIdentifier("home.harness.concepts")
+            } slides: {
+                ContentUnavailableView(MobileSpacePlace.slides.title, systemImage: MobileSpacePlace.slides.symbolName)
+                    .accessibilityIdentifier("home.harness.slides")
             }
             .navigationTitle("")
             .toolbar(.hidden, for: .navigationBar)
