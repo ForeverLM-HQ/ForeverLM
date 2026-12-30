@@ -596,7 +596,7 @@ struct AIActivitySettingsSection: View {
             if let task = summary.task {
                 switch AIUsageTaskNeed.of(taskKey: task) {
                 case .needed:
-                    EmptyView()
+                    ActivityStopControl(task: task, canStop: false)
                 case .optional:
                     if let control = Self.offSwitch(for: task) {
                         Button("Turn Off…") {
@@ -605,6 +605,9 @@ struct AIActivitySettingsSection: View {
                             .buttonStyle(.link)
                             .font(.caption)
                             .help(control.help)
+                        ActivityStopControl(task: task, canStop: false)
+                    } else {
+                        ActivityStopControl(task: task, canStop: true)
                     }
                 case .requested:
                     EmptyView()
@@ -1114,6 +1117,37 @@ struct AIActivitySettingsSection: View {
         subjectOffsetsByActivityKey[summary.key] = offset
     }
 
+}
+
+/// Stop on the Activity row of a task that runs on its own and has no switch
+/// in Settings, and Resume on any task that is stopped. A task's row under
+/// Running now lasts only as long as a request, so this is where one that
+/// costs too much is stopped between them. A view of its own, so that only it
+/// is drawn again when the running work changes.
+private struct ActivityStopControl: View {
+    let task: String
+    /// False where only Resume is offered: a task the library needs, or one
+    /// with a switch.
+    let canStop: Bool
+    @ObservedObject private var monitor = BackgroundWorkMonitor.shared
+
+    private var name: String { AIInFlightCalls.stepName(task) }
+
+    var body: some View {
+        if monitor.isHeld(task) {
+            Button("Resume") { monitor.resume(AIInFlightCalls.StoppedStep(step: task)) }
+                .buttonStyle(.link)
+                .font(.caption)
+                .help("Let \(name) run again")
+                .accessibilityLabel("Resume \(name)")
+        } else if canStop {
+            Button("Stop") { monitor.stop(step: task) }
+                .buttonStyle(.link)
+                .font(.caption)
+                .help("Stop \(name) for every source until you resume it")
+                .accessibilityLabel("Stop \(name)")
+        }
+    }
 }
 
 // MARK: - The panel
