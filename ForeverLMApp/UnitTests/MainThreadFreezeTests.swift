@@ -35,12 +35,13 @@ struct MainThreadFreezeTests {
             lastTurn = now
         }
 
-        /// The longest hold since the last call, once the loop has turned.
-        func take(_ part: String) async throws -> TimeInterval {
+        /// Judges the longest hold since the last call, once the loop has turned.
+        func check(_ part: String) async throws {
             try await Task.sleep(for: .milliseconds(100))
-            defer { longest = 0 }
-            print("MAIN_THREAD_HELD \(part) longest=\(String(format: "%.3f", longest))s")
-            return longest
+            let held = longest
+            longest = 0
+            print("MAIN_THREAD_HELD \(part) longest=\(String(format: "%.3f", held))s")
+            #expect(held < MainThreadFreezeTests.limit, "\(part) held the main thread for \(held) s")
         }
 
         func stop() { timer?.invalidate() }
@@ -129,7 +130,7 @@ struct MainThreadFreezeTests {
 
             await vm.refreshKnowledgeMapContent(for: map)
             #expect(map.nodesByRef.count >= refs.count, "the cards are made")
-            #expect(try await meter.take("canvas read") < Self.limit)
+            try await meter.check("canvas read")
 
             // Each save changes a slide and asks for a read nobody waits for.
             var reads: [Task<Void, Never>] = []
@@ -140,7 +141,7 @@ struct MainThreadFreezeTests {
                 try await Task.sleep(for: .milliseconds(100))
             }
             for read in reads { await read.value }
-            #expect(try await meter.take("canvas while slides are saved") < Self.limit)
+            try await meter.check("canvas while slides are saved")
 
             for step in 0..<10 {
                 map.place([(ref: refs[step], x: Double(step) * 400, y: -900)])
@@ -150,7 +151,7 @@ struct MainThreadFreezeTests {
                 map.undo()
                 try await Task.sleep(for: .milliseconds(20))
             }
-            #expect(try await meter.take("canvas edits and undo") < Self.limit)
+            try await meter.check("canvas edits and undo")
         }
     }
 
@@ -211,7 +212,7 @@ struct MainThreadFreezeTests {
         window.contentView = NSHostingView(rootView: Host(destination: .slides, deck: oneDeck ? whole : nil).environment(vm).environment(state))
         window.orderFrontRegardless()
         try await Task.sleep(for: .seconds(1))
-        #expect(try await meter.take("\(part), opened") < Self.limit)
+        try await meter.check("\(part), opened")
 
         let content = try #require(window.contentView)
         let scroll = try #require(Self.tallestScrollView(in: content))
@@ -228,7 +229,7 @@ struct MainThreadFreezeTests {
             }
             try await Task.sleep(for: .milliseconds(30))
         }
-        #expect(try await meter.take("\(part), scrolled") < Self.limit)
+        try await meter.check("\(part), scrolled")
     }
 }
 #endif
