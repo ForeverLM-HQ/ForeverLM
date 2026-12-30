@@ -1156,6 +1156,15 @@ final class StudioWindowState: Identifiable {
     /// The Space turns to Concepts for it, and Concepts takes it and clears
     /// it. Presentation, so not in `Snapshot`.
     var conceptViewerNextCardID: String?
+    /// The slide a deck is asked to show: a link or a chat opened a concept card
+    /// that is in it (`StudioViewModel.showConceptCard`). The deck's page takes
+    /// it and clears it. Presentation, so not in `Snapshot`.
+    var deckSlideAsk: DeckSlideAsk?
+
+    struct DeckSlideAsk: Equatable {
+        let deckID: String
+        let slideID: String
+    }
     /// The Page, Site or animation each Pages, Sites or Space view in this
     /// window shows right now, by the view (`ArtifactCanvas`'s own key), with
     /// the pane it stands in (`StudioCenterTabGroups.Group.id`). Each canvas

@@ -420,6 +420,12 @@ struct ArtifactCanvas: View {
             .onChange(of: windowState.pendingArtifactID) { _, _ in
                 openPendingArtifactIfNeeded()
             }
+            // A slide asked for in this window (`showSlideOrDeck`): the Space turns
+            // to the deck that shows it.
+            .onChange(of: windowState.deckSlideAsk, initial: true) { _, ask in
+                guard isSpaceCanvas, let ask, !(showsSpaceList && spaceDestination.deckID == ask.deckID) else { return }
+                showSpacePlace(.deck(ask.deckID))
+            }
             // A concept card asked for in this window (`showConceptCard`):
             // the Space turns to Concepts, which takes the card.
             .onChange(of: windowState.conceptViewerNextCardID, initial: true) { _, cardID in

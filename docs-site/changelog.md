@@ -6,14 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A slide under another says something new.** Claude, ChatGPT and chat in the app put a slide under another only when it adds something, such as a mechanism, an experiment, a number, an example or a limit, and no longer make one that repeats it in other words.
-- **An update never restarts ForeverLM while you may be reading.** With **Automatic updates** on, the Mac app installed a new version after five minutes without a key or pointer move, which a page of a paper can easily take. It now waits until the screen is locked or asleep, or until nobody has touched the Mac for an hour.
-- **Prof opens only when you open it.** A new window, or the app coming back after an update, used to go to Prof's page by itself, also over what you were reading. It now stays on what you had open, or on a blank chat. **Home** is a new chat again, and **Prof** has a row of its own under **New chat**. If you open Prof and go on to something else while it is loading, it no longer comes to the front afterwards.
-- **Prof's overnight note is always a note.** Some mornings it was a line of code with an id in it instead of sentences. Such a line is no longer written, and one already there is hidden.
-- **Slides of new talks come out as slides.** When a talk was filmed in a room or beside a webcam, its slides are now cut out and squared up as they are taken. Moments that show only people are hidden, and a video of people talking gets no slides. The whole pictures are kept.
-- **A canvas of figures from papers shows them in your Space.** A canvas's picture in the grid now also comes from figures you cut out of a paper, slides cut out of a talk and pages of a PDF. Such a canvas used to show only white boxes.
-- **An assistant can add a PDF of any size.** PDFs over 100 MB were refused when your assistant made a deck of slides from one, imported it as a paper, an article or a book, or attached it to a paper. The limit was meant for files ForeverLM reads into memory in one go, and a PDF is read from disk page by page. It is also gone for EPUB and Kindle books and for videos. Text files, pictures and meeting transcripts keep it.
-- **Your concept cards are in decks under Slides.** A set of concept cards is a deck now, with the sets that open from a card under that card and their names kept; cards in no set are together in **Single Slides**, and your stories are listed there too. A card looks and works as it did, with its words, links, sources and quiz, and what you were graded on stays. **Review** at the top of a deck asks you about its cards. New cards are put in by themselves. Concepts stays for now.
+- **Slides made in a chat open in ForeverLM.** Ask a chat for a slide or a deck and the reply shows it as a picture; click it and it opens beside the chat, where slides are shown. The slides go into a deck by themselves, and the chat looks at each one and fixes its layout before it answers. A link to a slide no longer opens a page in the Browser first, and neither does any other foreverlm.com link to something in your library.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
@@ -55,6 +48,24 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.32 (build 432) — 2026-12-30
+
+**Highlights:**
+- **An update never restarts ForeverLM while you may be reading.**
+- **Prof opens only when you open it.**
+- **Your concept cards are in decks under Slides.**
+- **Slides of new talks come out as slides.**
+- **An assistant can add a PDF of any size.**
+
+- **A slide under another says something new.** Claude, ChatGPT and chat in the app put a slide under another only when it adds something, such as a mechanism, an experiment, a number, an example or a limit, and no longer make one that repeats it in other words.
+- **An update never restarts ForeverLM while you may be reading.** With **Automatic updates** on, the Mac app installed a new version after five minutes without a key or pointer move, which a page of a paper can easily take. It now waits until the screen is locked or asleep, or until nobody has touched the Mac for an hour.
+- **Prof opens only when you open it.** A new window, or the app coming back after an update, used to go to Prof's page by itself, also over what you were reading. It now stays on what you had open, or on a blank chat. **Home** is a new chat again, and **Prof** has a row of its own under **New chat**. If you open Prof and go on to something else while it is loading, it no longer comes to the front afterwards.
+- **Prof's overnight note is always a note.** Some mornings it was a line of code with an id in it instead of sentences. Such a line is no longer written, and one already there is hidden.
+- **Slides of new talks come out as slides.** When a talk was filmed in a room or beside a webcam, its slides are now cut out and squared up as they are taken. Moments that show only people are hidden, and a video of people talking gets no slides. The whole pictures are kept.
+- **A canvas of figures from papers shows them in your Space.** A canvas's picture in the grid now also comes from figures you cut out of a paper, slides cut out of a talk and pages of a PDF. Such a canvas used to show only white boxes.
+- **An assistant can add a PDF of any size.** PDFs over 100 MB were refused when your assistant made a deck of slides from one, imported it as a paper, an article or a book, or attached it to a paper. The limit was meant for files ForeverLM reads into memory in one go, and a PDF is read from disk page by page. It is also gone for EPUB and Kindle books and for videos. Text files, pictures and meeting transcripts keep it.
+- **Your concept cards are in decks under Slides.** A set of concept cards is a deck now, with the sets that open from a card under that card and their names kept; cards in no set are together in **Single Slides**, and your stories are listed there too. A card looks and works as it did, with its words, links, sources and quiz, and what you were graded on stays. **Review** at the top of a deck asks you about its cards. New cards are put in by themselves. Concepts stays for now.
 
 ## 1.7.31 (build 431) — 2026-12-30
 

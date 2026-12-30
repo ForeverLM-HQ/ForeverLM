@@ -232,6 +232,8 @@ extension StudioViewModel {
     /// are clicking").
     func revealArtifact(_ artifactID: String, in destinationWindowState: StudioWindowState? = nil, beside companion: StudioCenterTab? = nil, pane: UUID? = nil) {
         let destination = destinationWindowState ?? activeWindowState
+        // A slide or a deck is shown where slides are, not as a page.
+        if showSlideOrDeck(artifactID, in: destination, beside: companion) { return }
         if let record = pageRecord(id: artifactID), openSiteInBrowser(record, in: destination) {
             return
         }
