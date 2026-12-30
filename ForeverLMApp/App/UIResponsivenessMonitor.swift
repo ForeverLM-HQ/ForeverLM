@@ -65,8 +65,9 @@ final class UIResponsivenessMonitor {
     private let checkInterval: TimeInterval = 0.1
     /// When a delay becomes a stall worth reporting and sampling.
     private let stallThreshold: TimeInterval = 1.0
-    /// Minimum gap between samples that are actually retained.
-    private let retainedSampleCooldown: TimeInterval = 30.0
+    /// Minimum gap between samples that are actually retained. Freezes come in
+    /// runs with different causes: at 30 seconds, 12 of 16 had no sample.
+    private let retainedSampleCooldown: TimeInterval = 5.0
     private let maximumRetainedSampleCount = 20
     private let maximumRetainedSampleBytes = 50 * 1024 * 1024
 

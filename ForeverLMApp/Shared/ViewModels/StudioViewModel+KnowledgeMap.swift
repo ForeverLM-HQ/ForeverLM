@@ -75,8 +75,8 @@ extension StudioViewModel {
             "\(knowledgeMap.picturesRevision)",
             // A site written or graded (its figures and which are due), and a
             // figure's shape learned from its photograph.
-            "\(knowledgeMapFigureSites.map { "\($0.id)\(Int($0.updatedAt.timeIntervalSince1970))" }.joined().hashValue)",
-            "\(slides.map { "\($0.id)\(Int($0.updatedAt.timeIntervalSince1970))" }.joined().hashValue)",
+            "\(readFigureSites().stamp)",
+            "\(slidesStamp)",
             "\(siteRecallGeneration)",
             "\(siteFilesGeneration)",
             "\(knowledgeMap.figureShapesRevision)",
@@ -92,11 +92,27 @@ extension StudioViewModel {
     /// among them (its files are in the team library, which the page server
     /// does not serve), and neither is a Codex site or a Claude artifact.
     var knowledgeMapFigureSites: [ArtifactRecord] {
-        guard activeTeamID == nil else { return [] }
-        return artifacts.filter { artifact in
+        readFigureSites().sites
+    }
+
+    /// Those sites and a number that moves when one is added, written or
+    /// removed, worked out once per change of `artifacts`.
+    private func readFigureSites() -> (sites: [ArtifactRecord], stamp: Int) {
+        let artifacts = artifacts
+        guard activeTeamID == nil else { return ([], 0) }
+        if let figureSitesCache { return figureSitesCache }
+        let sites = artifacts.filter { artifact in
             artifact.archivedAt == nil && artifact.teamID == nil && artifact.linkedKind == .foreverlmSite
                 && LinkedPage.localSiteID(fromURLString: artifact.linkedURL) != nil
         }
+        var hasher = Hasher()
+        for site in sites {
+            hasher.combine(site.id)
+            hasher.combine(Int(site.updatedAt.timeIntervalSince1970))
+        }
+        let read = (sites: sites, stamp: hasher.finalize())
+        figureSitesCache = read
+        return read
     }
 
     /// The figures the sites mark (`data-recall` or `data-canvas`, and an
@@ -108,30 +124,36 @@ extension StudioViewModel {
     /// on `map` has each page's content read too (`contentStamp`).
     private func knowledgeMapFigureCards(for map: KnowledgeMapModel) async -> [KnowledgeMapFigureCard] {
         let generation = siteFilesGeneration
-        let sites = knowledgeMapFigureSites
-        let placedSites = Set(map.layout.placements.keys.compactMap { KnowledgeMap.ItemRef($0)?.pictureRecordID })
+        let (sites, sitesStamp) = readFigureSites()
+        let placedRefs = Array(map.layout.placements.keys)
+        let placedSites = Set(placedRefs.compactMap { KnowledgeMap.ItemRef($0)?.pictureRecordID })
         let slides = slides
-        let stamp = sites.map { "\($0.id):\(Int($0.updatedAt.timeIntervalSince1970))" }.joined(separator: ",")
-            + "|" + slides.map { "\($0.id):\(Int($0.updatedAt.timeIntervalSince1970))" }.joined(separator: ",")
-            + "|\(siteRecallGeneration)|\(siteFilesGeneration)|" + placedSites.sorted().joined(separator: ",")
+        let stamp = "\(sitesStamp)|\(slidesStamp)|\(siteRecallGeneration)|\(siteFilesGeneration)|" + placedSites.sorted().joined(separator: ",")
         if let library = map.figureLibrary, library.stamp == stamp { return library.cards }
         let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
         let now = Date()
-        // The placed figures by site, and the cards shown for them so far.
-        let placed = Dictionary(grouping: map.layout.placements.keys.sorted().compactMap { KnowledgeMap.ItemRef($0)?.figureParts }, by: \.artifactID)
+        // The cards shown for the placed figures so far.
         let shown = map.figureCards
-        let wanted: [(record: ArtifactRecord, siteID: String, folder: URL, state: SiteRecallState)] = sites.compactMap { site in
+        let wanted: [(record: ArtifactRecord, siteID: String, folder: URL)] = sites.compactMap { site in
             guard let siteID = LinkedPage.localSiteID(fromURLString: site.linkedURL) else { return nil }
             let folder = root
                 .appendingPathComponent("Artifacts", isDirectory: true)
                 .appendingPathComponent(siteID, isDirectory: true)
                 .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
-            return (site, siteID, folder, SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key(site.id))))
+            return (site, siteID, folder)
         }
-        let ownSlides = slides.map { ($0, SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key($0.id)))) }
+        let preferences = Preferences.binding
         let cards: [KnowledgeMapFigureCard] = await Task.detached(priority: .utility) {
+            // The placed figures by site.
+            let placed = Dictionary(grouping: placedRefs.sorted().compactMap { KnowledgeMap.ItemRef($0)?.figureParts }, by: \.artifactID)
+            // All the grades at once: one read for each of thousands of slides
+            // took seconds.
+            let grades = Prefs.Families.siteRecall.rows(in: preferences.backing)
+            func recallState(_ id: String) -> SiteRecallState { SiteRecallState(storedValue: grades[id] ?? nil) }
             var cards: [KnowledgeMapFigureCard] = []
-            for site in wanted {
+            // Each site and slide lets go of the pages it read before the next.
+            for site in wanted { autoreleasepool {
+                let state = recallState(site.record.id)
                 let title = site.record.title.isEmpty ? (site.record.isAnimation ? "Untitled animation" : "Untitled site") : site.record.title
                 // Every card of a story is a slide, whatever its page marks.
                 let slides = site.record.isAnimation ? ConceptStorySlide.all(inSite: site.folder) : []
@@ -162,7 +184,7 @@ extension StudioViewModel {
                             question: figure.question,
                             // Called due only once graded: a figure never
                             // reviewed is due everywhere, which says nothing.
-                            isDue: figure.recalls && site.state.entries[figure.key] != nil && site.state.isDue(figure, at: now),
+                            isDue: figure.recalls && state.entries[figure.key] != nil && state.isDue(figure, at: now),
                             recalls: figure.recalls,
                             contentStamp: contents[page],
                             story: !slides.isEmpty && figure.id != KnowledgeMap.wholePageFigureID ? true : nil,
@@ -183,21 +205,20 @@ extension StudioViewModel {
                             )
                     }
                 }
-            }
-            for (slide, state) in ownSlides {
+            } }
+            for slide in slides { autoreleasepool {
+                let state = recallState(slide.id)
                 let folder = root
                     .appendingPathComponent("Artifacts", isDirectory: true)
                     .appendingPathComponent(slide.id, isDirectory: true)
                     .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
                 // A slide whose files have not reached this Mac keeps its card,
                 // blank until they arrive unless it was shown before.
-                guard let html = FileManager.default.contents(atPath: folder.appendingPathComponent(SiteFilePath.entryFile).path)
-                    .flatMap({ String(data: $0, encoding: .utf8) }),
-                    let mark = try? SlidePage.slide(inHTML: html) else {
+                guard let mark = SlideMarkCache.shared.mark(ofPage: folder.appendingPathComponent(SiteFilePath.entryFile)) else {
                     if placedSites.contains(slide.id) {
                         cards.append(shown[slide.ref] ?? KnowledgeMapFigureCard(slide, mark: nil))
                     }
-                    continue
+                    return
                 }
                 var card = KnowledgeMapFigureCard(slide, mark: mark)
                 card.isDue = mark.recalls && state.entries[mark.key] != nil && state.isDue(mark, at: now)
@@ -205,7 +226,7 @@ extension StudioViewModel {
                     card.contentStamp = SiteRecallFigures.contentStamps(inSite: folder, pages: [SiteFilePath.entryFile])[SiteFilePath.entryFile]
                 }
                 cards.append(card)
-            }
+            } }
             return cards
         }.value
         if generation == siteFilesGeneration {
@@ -473,20 +494,33 @@ extension StudioViewModel {
         map.showKeptCards(kept)
     }
 
-    /// Keeps a canvas's cards as they are now, off the main actor, when they
-    /// changed since they were last kept.
+    /// Keeps a canvas's cards for the next launch when they changed since they
+    /// were last kept: a second later and off the main actor, one write at a
+    /// time and only the newest cards, however often this is asked meanwhile.
     func keepKnowledgeMapCards(of map: KnowledgeMapModel) {
-        guard let folder = knowledgeMapKeptCardsFolder, let cards = map.cardsToKeep, cards != map.cardsLastKept else { return }
-        map.cardsLastKept = cards
+        guard let folder = knowledgeMapKeptCardsFolder else { return }
+        map.cardsMayDiffer = true
+        guard map.keepingCards == nil else { return }
         let file = KnowledgeMapKeptCards.fileURL(mapID: map.mapID, in: folder)
-        let previous = map.keepingCards
-        map.keepingCards = Task.detached(priority: .utility) { [logger] in
-            await previous?.value
-            do {
-                try cards.write(to: file)
-            } catch {
-                logger.error("Keeping a canvas's cards failed: \(error.localizedDescription)")
+        map.keepingCards = Task { [logger] in
+            while map.cardsMayDiffer {
+                try? await Task.sleep(for: .seconds(1))
+                map.cardsMayDiffer = false
+                guard let cards = map.cardsToKeep else { continue }
+                let last = map.cardsLastKept
+                let kept = await Task.detached(priority: .utility) {
+                    guard cards != last else { return true }
+                    do {
+                        try cards.write(to: file)
+                        return true
+                    } catch {
+                        logger.error("Keeping a canvas's cards failed: \(error.localizedDescription)")
+                        return false
+                    }
+                }.value
+                if kept { map.cardsLastKept = cards }
             }
+            map.keepingCards = nil
         }
     }
 
@@ -496,9 +530,26 @@ extension StudioViewModel {
     /// window that turns to another canvas or loses the key while this reads
     /// still gets its own cards. Each window's pane asks for its own when
     /// its signature moves (`knowledgeMapContentSignature(for:)`), which is
-    /// how a library change reaches every window.
+    /// how a library change reaches every window. One read of a canvas runs at
+    /// a time, and one follows for all who asked meanwhile
+    /// (`KnowledgeMapModel.readContent`).
     func refreshKnowledgeMapContent(for model: KnowledgeMapModel? = nil) async {
-        let knowledgeMap = model ?? self.knowledgeMap
+        let map = model ?? knowledgeMap
+        await map.readContent { await self.readKnowledgeMapContent(for: map) }
+    }
+
+    /// The same for a pane whose signature moved, which nobody waits for: it
+    /// lets the app rest after the last read. False when the signature moved
+    /// again meanwhile, and the pane's next task has it.
+    func refreshKnowledgeMapContentWhenRested(for map: KnowledgeMapModel) async -> Bool {
+        let rest = map.contentReadRest
+        if rest > 0 { try? await Task.sleep(for: .seconds(rest)) }
+        guard !Task.isCancelled else { return false }
+        await refreshKnowledgeMapContent(for: map)
+        return !Task.isCancelled
+    }
+
+    private func readKnowledgeMapContent(for knowledgeMap: KnowledgeMapModel) async {
         // The Docs and sites are read by the first pane that needs them. A
         // launch that opens on a canvas has no other, and its slides came only
         // once something else read them, a sync most often.
@@ -513,27 +564,10 @@ extension StudioViewModel {
             .map { Set($0.map(canonicalSourceID)) } ?? []
         do {
             let highlights = try await storage.sourceHighlights(sourceIDs: sources.map(\.id))
-            for (sourceID, list) in highlights {
-                let quote = list.lazy
-                    .map { $0.quote.trimmingCharacters(in: .whitespacesAndNewlines) }
-                    .first { !$0.isEmpty }
-                if let quote { firstHighlights[sourceID] = String(quote.prefix(240)) }
-                // Clips are filed under the id the source is shown by.
-                for clip in list where ReaderClip.isClip(clip) {
-                    clips.append(ReaderClip.filed(clip, under: sourceID))
-                }
-                // A passage is a card once it is on a canvas, was just made for
-                // one, or is in a source of the open canvas's notebook, whose
-                // Library offers it. Not every highlight in the library.
-                for mark in list where ReaderClip.isPassage(mark) {
-                    let ref = KnowledgeMap.ItemRef(kind: .clip, id: mark.id).description
-                    if knowledgeMap.layout.placements[ref] != nil
-                        || knowledgeMap.pendingPassageIDs.contains(mark.id)
-                        || notebookSources.contains(sourceID) {
-                        clips.append(ReaderClip.filed(mark, under: sourceID))
-                    }
-                }
-            }
+            let placed = Set(knowledgeMap.layout.placements.keys), pending = knowledgeMap.pendingPassageIDs
+            (firstHighlights, clips) = await Task.detached(priority: .userInitiated) {
+                Self.knowledgeMapHighlights(highlights, placed: placed, pending: pending, notebookSources: notebookSources)
+            }.value
         } catch {
             // A card shows without its highlight rather than the Map without
             // its cards; the failure is logged, not hidden.
@@ -541,14 +575,13 @@ extension StudioViewModel {
         }
         await findPassagePages(for: clips, on: knowledgeMap)
         await loadKnowledgeMapPageShapes(for: knowledgeMap)
-        await loadKnowledgeMapPageFaces(for: knowledgeMap)
+        let papersWithPages = await knowledgeMapPapersWithPages()
+        await loadKnowledgeMapPageFaces(for: knowledgeMap, papersWithPages: papersWithPages)
         let captions = await knowledgeMapFigureCaptions(for: clips)
         var groupTitles: [String: String] = [:]
         var origins: [String: SourceArtwork.Origin] = [:]
-        for source in sources {
-            if let group = source.parentGroup, groupTitles[group] == nil, let title = groupDisplayTitle(group) {
-                groupTitles[group] = title
-            }
+        for group in Set(sources.compactMap(\.parentGroup)) {
+            groupTitles[group] = groupDisplayTitle(group)
         }
         for (id, origin) in await SourceArtwork.origins(for: sources) {
             origins[KnowledgeMap.ItemRef(kind: .source, id: id).description] = origin
@@ -572,7 +605,7 @@ extension StudioViewModel {
         if knowledgeMap.pagePicture == nil {
             knowledgeMap.pagePicture = { [weak self] sourceID, page in await self?.knowledgeMapPagePicture(sourceID: sourceID, page: page) }
         }
-        knowledgeMap.rebuildContent(
+        await knowledgeMap.rebuildContent(from: KnowledgeMapLibrary(
             articles: sources,
             ideas: ideas,
             notebooks: notebooks,
@@ -591,11 +624,39 @@ extension StudioViewModel {
             pictures: pictures,
             figures: figures,
             libraryIsRead: libraryIsRead
-        )
+        ), papersWithPages: papersWithPages)
         keepKnowledgeMapCards(of: knowledgeMap)
         shareKnowledgeMapCards(of: knowledgeMap)
         knowledgeMap.linkNotebookRegions()
         knowledgeMap.takeUntickedOffFrames(notebookChatExclusions)
+    }
+
+    /// Each source's first highlight, and the clips and passages that are
+    /// cards, out of every highlight in the library.
+    nonisolated private static func knowledgeMapHighlights(
+        _ highlights: [String: [SourceHighlight]], placed: Set<String>, pending: Set<String>, notebookSources: Set<String>
+    ) -> (first: [String: String], clips: [SourceHighlight]) {
+        var first: [String: String] = [:], clips: [SourceHighlight] = []
+        for (sourceID, list) in highlights {
+            let quote = list.lazy
+                .map { $0.quote.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .first { !$0.isEmpty }
+            if let quote { first[sourceID] = String(quote.prefix(240)) }
+            // Clips are filed under the id the source is shown by.
+            for clip in list where ReaderClip.isClip(clip) {
+                clips.append(ReaderClip.filed(clip, under: sourceID))
+            }
+            // A passage is a card once it is on a canvas, was just made for
+            // one, or is in a source of the open canvas's notebook, whose
+            // Library offers it. Not every highlight in the library.
+            for mark in list where ReaderClip.isPassage(mark) {
+                let ref = KnowledgeMap.ItemRef(kind: .clip, id: mark.id).description
+                if placed.contains(ref) || pending.contains(mark.id) || notebookSources.contains(sourceID) {
+                    clips.append(ReaderClip.filed(mark, under: sourceID))
+                }
+            }
+        }
+        return (first, clips)
     }
 
     /// The printed caption of the figure each clip was cut from, by highlight
@@ -605,11 +666,21 @@ extension StudioViewModel {
     /// figure's label ("Figure 2", "Figure 2B"); the longest label wins. A
     /// clip that names no figure has no caption.
     private func knowledgeMapFigureCaptions(for clips: [SourceHighlight]) async -> [String: String] {
-        var captions: [String: String] = [:]
-        let figureClips = clips.filter { ReaderClip.isClip($0) && ReaderClip.page(of: $0) != nil }
-        for (sourceID, group) in Dictionary(grouping: figureClips, by: \.sourceID) {
+        let bySource = await Task.detached(priority: .userInitiated) {
+            Dictionary(grouping: clips.filter { ReaderClip.isClip($0) && ReaderClip.page(of: $0) != nil }, by: \.sourceID)
+        }.value
+        var read: [(clips: [SourceHighlight], figures: [PaperFigureRecord])] = []
+        for (sourceID, group) in bySource {
             guard let figures = await loggedRead("paper figures", { try await storage.paperFigures(sourceID: sourceID) }), !figures.isEmpty else { continue }
-            for clip in group {
+            read.append((group, figures))
+        }
+        return await Task.detached(priority: .userInitiated) { [read] in Self.figureCaptions(read) }.value
+    }
+
+    nonisolated private static func figureCaptions(_ read: [(clips: [SourceHighlight], figures: [PaperFigureRecord])]) -> [String: String] {
+        var captions: [String: String] = [:]
+        for (clips, figures) in read {
+            for clip in clips {
                 let name = ReaderClip.title(of: clip).lowercased()
                 guard let figure = figures
                     .filter({ name.hasPrefix($0.figureLabel.lowercased()) })

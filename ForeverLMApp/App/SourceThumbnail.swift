@@ -205,25 +205,27 @@ enum SourceArtwork {
         nonempty(article.artworkURL).flatMap { $0.contains("://") ? nil : $0 }
     }
 
-    /// The pictures of many sources, by source id. Finding a stored artwork's
-    /// file asks the filesystem and has no cache, so those are looked up off
-    /// the main actor: a canvas reads the whole library each time it changes.
-    @MainActor
+    /// The pictures of many sources, by source id, all of it off the main
+    /// actor: a canvas reads the whole library each time it changes, and
+    /// working out thousands of paths there froze the app for seconds. A
+    /// document's path comes from the known paths alone, as it would on the
+    /// main actor (`documentPath`): no file is asked for.
     static func origins(for articles: [StudioArticle]) async -> [String: Origin] {
-        var origins: [String: Origin] = [:], stored: [String: String] = [:]
-        for article in articles {
-            if let path = documentPath(for: article) {
-                origins[article.id] = .file(path)
-            } else {
-                if let url = remoteURL(for: article) { origins[article.id] = .remote(url) }
-                stored[article.id] = storedArtwork(of: article)
+        await Task.detached(priority: .userInitiated) {
+            var origins: [String: Origin] = [:]
+            for article in articles {
+                if let pdfPath = article.cachedResolvedPDFPath {
+                    origins[article.id] = .file(SourcePDFPages.stored(path: pdfPath, pages: article.bookPages))
+                } else if article.cachedIsEPUBChapter, let path = article.cachedResolvedLocalPath {
+                    origins[article.id] = .file(path)
+                } else if let path = storedArtwork(of: article).flatMap(MeetingIconService.localArtworkPath) {
+                    origins[article.id] = .file(path)
+                } else if let url = remoteURL(for: article) {
+                    origins[article.id] = .remote(url)
+                }
             }
-        }
-        guard !stored.isEmpty else { return origins }
-        let found = await Task.detached(priority: .userInitiated) { [stored] in
-            stored.compactMapValues { MeetingIconService.localArtworkPath(for: $0) }
+            return origins
         }.value
-        return origins.merging(found.mapValues(Origin.file)) { _, file in file }
     }
 
     /// The picture a source carries as a URL to load. Stored artwork wins, but

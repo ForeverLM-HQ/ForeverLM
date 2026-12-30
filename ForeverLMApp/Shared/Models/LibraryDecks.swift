@@ -164,32 +164,37 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
 
     enum Step: Equatable, Sendable { case up, down, deeper, out }
 
-    /// A slide with everything under it, moved one step: past the slide beside
-    /// it, under the slide above it, or out from under the one it is under.
-    /// Nil when there is no such step.
-    func moved(_ slideID: String, _ step: Step) -> LibraryDeck? {
-        guard let index = index(of: slideID) else { return nil }
-        let span = span(at: index)
+    /// Where a step takes the slide at `index`: past the slide beside it, under
+    /// the slide above it, or out from under the one it is under. Nil when there
+    /// is no such step.
+    private func place(for step: Step, at index: Int) -> Place? {
         let level = entries[index].level
-        let block = entries[span].map { Entry($0.slideID, level: $0.level - level) }
-        // The slide beside it, under the same one, before or after.
-        let before = entries[..<index].lastIndex { $0.level <= level }.flatMap { entries[$0].level == level ? $0 : nil }
-        let after = span.upperBound < entries.count && entries[span.upperBound].level == level ? span.upperBound : nil
-        var copy = self
         switch step {
-        case .up:
-            guard let before else { return nil }
-            copy.insert(block, at: .before(entries[before].slideID))
+        case .up, .deeper:
+            // The slide before it, under the same one.
+            guard let before = entries[..<index].lastIndex(where: { $0.level <= level }), entries[before].level == level else { return nil }
+            return step == .up ? .before(entries[before].slideID) : .under(entries[before].slideID)
         case .down:
-            guard let after else { return nil }
-            copy.insert(block, at: .after(entries[after].slideID))
-        case .deeper:
-            guard let before else { return nil }
-            copy.insert(block, at: .under(entries[before].slideID))
+            let after = span(at: index).upperBound
+            guard after < entries.count, entries[after].level == level else { return nil }
+            return .after(entries[after].slideID)
         case .out:
-            guard let parent = parentIndex(of: index) else { return nil }
-            copy.insert(block, at: .after(entries[parent].slideID))
+            return parentIndex(of: index).map { .after(entries[$0].slideID) }
         }
+    }
+
+    /// Whether `moved` would move the slide. It makes no deck to find out, so a
+    /// menu can ask.
+    func canMove(_ slideID: String, _ step: Step) -> Bool {
+        index(of: slideID).flatMap { place(for: step, at: $0) } != nil
+    }
+
+    /// A slide with everything under it, moved one step; nil when there is no
+    /// such step.
+    func moved(_ slideID: String, _ step: Step) -> LibraryDeck? {
+        guard let index = index(of: slideID), let place = place(for: step, at: index) else { return nil }
+        var copy = self
+        copy.insert(block(of: slideID), at: place)
         return copy
     }
 

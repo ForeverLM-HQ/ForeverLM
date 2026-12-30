@@ -569,10 +569,11 @@ enum KnowledgeMapLint {
         }
 
         // A card half outside the region its middle is in.
+        let holders = cards.reduce(into: [String: Set<String>]()) { $0[$1.key] = standing.regions(holding: $1.key) }
         for (ref, card) in visible.sorted(by: { $0.key < $1.key }) {
-            for (id, region) in regions where !region.isCollapsed {
-                let frame = rect(region)
-                guard standing.region(id, holds: ref), !frame.holds(card) else { continue }
+            guard let around = holders[ref], !around.isEmpty else { continue }
+            for (id, region) in regions where !region.isCollapsed && around.contains(id) {
+                guard !rect(region).holds(card) else { continue }
                 issues.append(.init(
                     kind: .cardOutsideRegion, refs: [ref], regionID: id,
                     message: "“\(title(ref))” sits half outside the region “\(layout.regionTitle(id, title: title))”."
@@ -626,11 +627,11 @@ enum KnowledgeMapLint {
 
         // A region that holds nothing: no card, no region inside it. A
         // notebook's frame draws the notebook's own cards, so it is not empty.
-        for (id, region) in regions where region.notebookID == nil {
+        let holding = holders.values.reduce(into: Set<String>()) { $0.formUnion($1) }
+        for (id, region) in regions where region.notebookID == nil && !holding.contains(id) {
             let frame = rect(region)
-            let holdsCard = cards.keys.contains { standing.region(id, holds: $0) }
             let holdsRegion = regions.contains { $0.key != id && frame.holds(rect($0.value)) && rect($0.value) != frame }
-            guard !holdsCard, !holdsRegion else { continue }
+            guard !holdsRegion else { continue }
             issues.append(.init(
                 kind: .emptyRegion, regionID: id,
                 message: "The region “\(layout.regionTitle(id, title: title))” holds no cards."

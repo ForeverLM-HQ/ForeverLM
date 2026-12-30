@@ -28,10 +28,10 @@ enum CanvasParts {
     /// The version of the layout in `map.layout.<id>` once the entries are in the parts.
     static let headVersion = 2
 
-    /// Whether this build spreads a canvas out by itself when it grows past `spreadsAboveBytes`. Off
-    /// until every client in use reads the form; reading it, and editing a canvas that has it, are
-    /// always on.
-    static let spreadsLargeCanvases = false
+    /// Whether this build spreads a canvas out by itself, when it grows past `spreadsAboveBytes` or is
+    /// nearly full already. On since every client in use reads the form (2026-12-30); reading it, and
+    /// editing a canvas that has it, do not depend on this.
+    static let spreadsLargeCanvases = true
     static let spreadsAboveBytes = SyncSchema.Limits.payloadMaxBytes / 4 * 3
     /// From here a canvas that still has one record is named as nearly full.
     static let nearlyFullBytes = SyncSchema.Limits.payloadMaxBytes / 8 * 7
@@ -305,11 +305,11 @@ enum CanvasParts {
     // MARK: Between rounds
 
     /// Before each pass that sends: a canvas that became spread gets its remaining parts and, once they
-    /// are all in iCloud, its head; and a canvas iCloud refused as too large is spread out, in a build
-    /// that does so.
+    /// are all in iCloud, its head; and a canvas whose record is nearly full, or refused as too large, is
+    /// spread out, in a build that does so.
     static func finishSpreading(spreadsLarge: Bool = spreadsLargeCanvases, now: Date = Date(), store: KnowledgeStore) throws {
-        if spreadsLarge, try store.scalarInteger("SELECT EXISTS(SELECT 1 FROM ck_quarantine WHERE reason = ?)", [.text(OutboxFeeder.payloadTooLargeReason)]) == 1 {
-            for canvas in try large(connection: store) where canvas.hasStopped && !canvas.isShared {
+        if spreadsLarge {
+            for canvas in try large(connection: store) where !canvas.isShared {
                 try store.inDerivationTransaction { try spread(canvas.id, now: now, connection: $0) }
             }
         }

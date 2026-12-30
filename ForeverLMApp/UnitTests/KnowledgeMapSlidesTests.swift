@@ -314,6 +314,16 @@ struct KnowledgeMapSlidesTests {
         #expect(before.placements.keys.filter { standing.isFoldedAway($0) }.sorted() == ["b1", "b2", "c1"])
         #expect(before.placements.keys.filter { standing.region("under-b", holds: $0) }.sorted() == ["b1", "b2", "c1"])
         #expect(before.placements.keys.filter { standing.region("under-a", holds: $0) }.sorted() == ["a1", "a2"])
+        // All of a card's regions at once are those asked for one by one, also with a plain region around some.
+        var framed = layout
+        framed.setRegion("frame", .init(name: "Frame", x: -200, y: -200, w: 2400, h: 2000, color: "#7F77DD", at: 3))
+        for plane in [layout, framed, Self.twoStacks()] {
+            let within = KnowledgeMapMembership(plane)
+            for ref in plane.placements.keys {
+                let oneByOne = Set(plane.regions.keys.filter { within.region($0, holds: ref) })
+                #expect(within.regions(holding: ref) == oneByOne, "\(ref)")
+            }
+        }
         let places = KnowledgeMapSlides.order(layout: layout, isKnown: { _ in true }, isSlide: { _ in true }, cardSize: Self.size(in: layout))
         let read = Dictionary(uniqueKeysWithValues: places.map { ($0.ref, "\($0.level)\($0.isHidden ? " hidden" : "")") })
         #expect(read == ["a": "1", "a1": "2", "a2": "2", "b": "1", "b1": "2 hidden", "b2": "2 hidden", "c1": "3 hidden", "free": "1"])

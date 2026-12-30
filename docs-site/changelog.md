@@ -6,9 +6,8 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A slide on a canvas no longer stays only a title because its page was slow to load.** While the Mac was busy, a slide whose page took too long was passed over until the next start, and a page that never finished loading could hold up all the pictures after it. Such a page now gives up its place after 20 seconds and is tried again.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
-- **Slides have a place of their own in the Space.** A book's or a topic's slides are one deck now, with no canvas needed: its slides are listed small on the left, each under the one it goes deeper into, and the one you are on is large beside them and can be clicked. The arrow keys go through the whole deck. Drag a slide in the list to move it or put it under another. The slides of your talks, recordings and PDFs are in the same place, under **Talks and PDFs**. A slide can be in a deck and on a canvas at once.
-- **Assistants can save slides straight into a deck.** `save_slides` takes a `deck`, and `save_slide_deck` makes one from slides you have, from a slide on a canvas with everything under it, or from a talk or a PDF, each page a slide.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
 - **On the iPhone, voice finishes its sentences.** On the phone's own speaker or in the car, the microphone took ForeverLM's own voice for yours and cut it off. It now waits while a reply plays, and **Interrupt** stops the reply when you want to talk. With headphones you still just talk over it. The voice screen shows a still symbol in place of the moving logo, and voice no longer asks you to open a canvas so it can look at it.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
@@ -48,6 +47,33 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.29 (build 429) — 2026-12-30
+
+**Highlights:**
+- **Scrolling through Slides no longer holds up the app.**
+- **A canvas can hold far more than 5,000 cards and still sync.**
+
+- **Scrolling through Slides no longer holds up the app.** Slides that had no picture yet were all drawn at once as they went by. Now a few are at a time, the ones on screen first.
+- **A canvas can hold far more than 5,000 cards and still sync.** A large canvas now goes to iCloud in 32 pieces instead of one, and a change sends only the pieces it touches. A canvas that is nearly full moves over by itself when you open this version, with every card where it was. A canvas shared with a team keeps the limit of about 5,000 cards, and Settings › Data & Privacy › iCloud says when one gets near it. A Mac on a version before 1.7.25 doesn't show later changes to a canvas kept this way.
+
+## 1.7.28 (build 428) — 2026-12-30
+
+**Highlights:**
+- **A canvas with thousands of slides keeps up:** a change to it, or a slide an assistant saves, no longer holds up the app.
+
+- **A change on a canvas with thousands of slides no longer holds up the app.** The Mac now gives the canvas only the cards that changed, where it gave it all of them again each time, and an assistant's check of the layout (`lint_canvas`) takes far less time on a canvas with many stacks.
+- **Saving slides no longer holds up the app.** Each slide an assistant saved made the canvas look up how you had graded every slide you have, one by one, which took seconds with thousands of them.
+
+## 1.7.27 (build 427) — 2026-12-30
+
+**Highlights:**
+- **Slides have a place of their own in the Space.** The slides of one book or topic are a deck, with no canvas needed: slides small at the left, one large beside them, arrow keys through them all.
+- **Assistants can save slides straight into a deck,** and make one from slides on a canvas, a talk or a PDF.
+
+- **Slides have a place of their own in the Space.** A book's or a topic's slides are one deck now, with no canvas needed: its slides are listed small on the left, each under the one it goes deeper into, and the one you are on is large beside them and can be clicked. The arrow keys go through the whole deck. Drag a slide in the list to move it or put it under another. The slides of your talks, recordings and PDFs are in the same place, under **Talks and PDFs**. A slide can be in a deck and on a canvas at once.
+- **Assistants can save slides straight into a deck.** `save_slides` takes a `deck`, and `save_slide_deck` makes one from slides you have, from a slide on a canvas with everything under it, or from a talk or a PDF, each page a slide.
+- **An update installs by itself on every Mac that has automatic updates on.** Where updates were already set to download in the background, one could wait, ready, for an hour or longer after you had left the Mac.
 - **Less to wait for when the Mac wakes.** Two small pieces of work, for the day's plan and for the bell, no longer add to a pause as you come back to the Mac.
 
 ## 1.7.26 (build 426) — 2026-12-30

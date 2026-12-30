@@ -294,7 +294,7 @@ struct KnowledgeMapPane: View {
             .task(id: ShownKeyed(paneTabIsShown, "\(map.mapID)|\(vm.knowledgeMapContentSignature(for: map))")) {
                 guard paneTabIsShown else { return }
                 await vm.withWindow(windowState) {
-                    await vm.refreshKnowledgeMapContent(for: map)
+                    guard await vm.refreshKnowledgeMapContentWhenRested(for: map) else { return }
                     vm.task(in: windowState) { await vm.refreshKnowledgeMapFaces() } // Faces (WP-B1)
                     await vm.refreshKnowledgeMapSummaries()
                 }
@@ -473,7 +473,7 @@ struct KnowledgeMapPane: View {
     /// most `levelMenuLimit`).
     @ViewBuilder
     private var levelsMenu: some View {
-        let depth = map.layout.treeDepth()
+        let depth = map.outline.levels
         if depth > 1 {
             Menu("Levels", systemImage: "list.bullet.indent") {
                 Button("Show All Levels") { canvasHandle.coordinator?.call("showLevels", "0") }
@@ -596,7 +596,7 @@ struct KnowledgeMapPane: View {
     /// "Adding to the canvas", part 4).
     @ViewBuilder
     private var regionsMenuSection: some View {
-        let rows = Array(map.layout.regionOutline().prefix(Self.regionMenuLimit))
+        let rows = Array(map.outline.regions.prefix(Self.regionMenuLimit))
         if !rows.isEmpty {
             Section("Regions") {
                 ForEach(rows, id: \.id) { row in
