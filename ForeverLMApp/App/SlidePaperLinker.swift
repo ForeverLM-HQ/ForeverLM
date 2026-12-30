@@ -27,17 +27,43 @@ actor SlidePaperLinker {
         struct Paper: Codable { var link: SlidePaperLink?; var asked: Date }
         /// A talk's slide that a model was given, by its picture. `failures` is 0 once it was read.
         struct Scan: Codable { var failures: Int; var last: Date }
-        struct Picture: Codable { var changed: Double; var areas: [SlidePaperArea]; var isOpen: Bool; var read: Date }
+        struct Picture: Codable {
+            var changed: Double
+            var areas: [SlidePaperArea]
+            var isOpen: Bool
+            var read: Date
+            /// Whether its words hint at a paper (`SlidePaperText.mayShowPapers`). Not in a file from before 1.7.44.
+            var hints: Bool?
+        }
+        /// Whether a slide's own words name a paper, as the slide was at `changed`.
+        struct Name: Codable { var changed: Double; var names: Bool }
 
         /// Raised when the lines are read in a new way: everything is read again.
         /// 2: under 1, a paper whose lookup was refused could be written down as unknown.
         static let currentRule = 2
         var rule = Ledger.currentRule
+        /// Raised when more papers can be found from the same line: those nobody knew are
+        /// asked for again, and only what names them is read again. 2: more journals' short names.
+        static let currentLookup = 2
+        var lookup: Int?
         var slides: [String: Slide] = [:]
         var papers: [String: Paper] = [:]
         var pictures: [String: Picture] = [:]
         /// Kept when the rule is raised: these cost model calls. Not in a file from before 1.7.42.
         var scans: [String: Scan]?
+        var names: [String: Name]?
+
+        /// What still holds under the rules of now.
+        var current: Ledger {
+            guard rule == Self.currentRule else { return Ledger(lookup: Self.currentLookup, scans: scans) }
+            guard lookup != Self.currentLookup else { return self }
+            var ledger = self
+            ledger.lookup = Self.currentLookup
+            ledger.papers = papers.filter { $0.value.link != nil }
+            ledger.slides = slides.filter { !$0.value.isOpen }
+            ledger.pictures = pictures.filter { !$0.value.isOpen }
+            return ledger
+        }
     }
 
     /// A slide no model could read this often waits as long as an unknown paper does.
@@ -100,7 +126,30 @@ actor SlidePaperLinker {
         return Page(html: autoreleasepool { SlidePaperPage.linked(html, links: links) }, isOpen: isOpen)
     }
 
+    /// Whether the words of `slide` name a paper; nil when it was not looked at since it last changed.
+    func namesPapers(_ slide: Slide) -> Bool? {
+        guard let known = remembered().names?[slide.id], abs(known.changed - slide.updatedAt.timeIntervalSince1970) < 1 else { return nil }
+        return known.names
+    }
+
+    func note(_ slide: Slide, namesPapers names: Bool) {
+        var ledger = remembered()
+        kept = nil
+        ledger.names = ledger.names ?? [:]
+        ledger.names?[slide.id] = Ledger.Name(changed: slide.updatedAt.timeIntervalSince1970, names: names)
+        kept = ledger
+        isChanged = true
+    }
+
     // MARK: Slides of a talk
+
+    /// Whether the picture at `path` was read before, as far as this Mac remembers.
+    func hasRead(pictureAt path: String) -> Bool { remembered().pictures[path] != nil }
+
+    /// Whether the words read from the picture at `path` hint at a paper. False until it was read.
+    func hintsAtPapers(pictureAt path: String) -> Bool {
+        remembered().pictures[path].map { $0.hints ?? true } ?? false
+    }
 
     /// The papers on a talk's slide, its picture at `path` as the talk's text names
     /// it. None when the picture is not on this Mac or a paper can't be looked up now.
@@ -114,7 +163,7 @@ actor SlidePaperLinker {
         guard let data = FileManager.default.contents(atPath: place), let read = await Self.read(data),
               let found = await areas(of: read.papers) else { return [] }
         var ledger = remembered()
-        ledger.pictures[path] = Ledger.Picture(changed: changed, areas: found.areas, isOpen: found.isOpen, read: Date())
+        ledger.pictures[path] = Ledger.Picture(changed: changed, areas: found.areas, isOpen: found.isOpen, read: Date(), hints: read.hints)
         kept = ledger
         isChanged = true
         return found.areas
@@ -145,9 +194,11 @@ actor SlidePaperLinker {
     // MARK: A model's look at a talk
 
     /// Those of `frames` that no model has read yet and whose picture is on this Mac.
-    func unscanned(among frames: [YouTubeSlideFrameContext]) -> [YouTubeSlideFrameContext] {
+    /// `hintingAtPapers`: only those whose words, read here before, hint at a paper.
+    func unscanned(among frames: [YouTubeSlideFrameContext], hintingAtPapers: Bool = false) -> [YouTubeSlideFrameContext] {
         let scans = remembered().scans ?? [:]
         return frames.filter { frame in
+            if hintingAtPapers, !hintsAtPapers(pictureAt: frame.imagePath) { return false }
             if let scan = scans[frame.imagePath] {
                 guard scan.failures > 0,
                       scan.failures < Self.triesPerScan || Date().timeIntervalSince(scan.last) > Self.askAgain else { return false }
@@ -212,13 +263,15 @@ actor SlidePaperLinker {
     private struct Found: Sendable { let paper: PrintedPaper; let boxes: [CGRect] }
 
     /// The papers named on a picture, and its width for each part of its height.
-    private static func read(_ data: Data) async -> (papers: [Found], shape: CGFloat)? {
+    private static func read(_ data: Data) async -> (papers: [Found], shape: CGFloat, hints: Bool)? {
         await Task.detached(priority: .utility) {
-            autoreleasepool { () -> (papers: [Found], shape: CGFloat)? in
+            autoreleasepool { () -> (papers: [Found], shape: CGFloat, hints: Bool)? in
                 guard let source = CGImageSourceCreateWithData(data as CFData, nil),
                       let image = CGImageSourceCreateImageAtIndex(source, 0, nil), image.height > 0 else { return nil }
-                let papers = SlidePaperText.papers(on: lines(in: image)).map { Found(paper: $0.paper, boxes: $0.boxes) }
-                return (papers, CGFloat(image.width) / CGFloat(image.height))
+                let printed = Self.lines(in: image)
+                let papers = SlidePaperText.papers(on: printed).map { Found(paper: $0.paper, boxes: $0.boxes) }
+                let hints = SlidePaperText.mayShowPapers(printed.map(\.text).joined(separator: "\n"))
+                return (papers, CGFloat(image.width) / CGFloat(image.height), hints)
             }
         }.value
     }
@@ -247,7 +300,7 @@ actor SlidePaperLinker {
     private func remembered() -> Ledger {
         if let kept { return kept }
         let read = file.flatMap { try? Data(contentsOf: $0) }.flatMap { try? JSONDecoder().decode(Ledger.self, from: $0) }
-        let ledger = read.map { $0.rule == Ledger.currentRule ? $0 : Ledger(scans: $0.scans) } ?? Ledger()
+        let ledger = read?.current ?? Ledger(lookup: Ledger.currentLookup)
         kept = ledger
         return ledger
     }
@@ -272,9 +325,6 @@ final class SlidePaperPass {
     var task: Task<Void, Never>?
     /// The slides are being read again because of links this pass made.
     var isReloading = false
-    /// Whether a slide's own words name a paper, and when the slide was last changed then.
-    /// A pass starts over with every new slide and doesn't open all pages again for it.
-    var namesPapers: [String: (changed: Date, names: Bool)] = [:]
     /// When every talk was last gone through.
     var talksRead: Date?
     /// A model is reading talks. `scansAgain` when another talk came in meanwhile.
@@ -314,7 +364,7 @@ extension StudioViewModel {
         // What names a paper goes first: a library holds thousands of slides that name none.
         let new = unread.prefix(Self.slidesReadAtOnce).prefix { Date().timeIntervalSince($0.updatedAt) < 86_400 }
         guard await linkPapers(onAll: Array(new), with: linker, waitsForPower: false) else { return }
-        let (naming, others) = await slidesByWhetherTheyNamePapers(unread.dropFirst(new.count))
+        let (naming, others) = await slidesByWhetherTheyNamePapers(unread.dropFirst(new.count), with: linker)
         guard !Task.isCancelled else { return }
         slidePaperLogger.notice("\(naming.count) of them name a paper in their words")
         guard await linkPapers(onAll: naming, with: linker, waitsForPower: false) else { return }
@@ -335,24 +385,25 @@ extension StudioViewModel {
 
     /// Those whose page has the words of a paper's line, a picture's description
     /// included, and the others, each in the same order.
-    private func slidesByWhetherTheyNamePapers(_ slides: ArraySlice<Slide>) async -> (naming: [Slide], others: [Slide]) {
+    private func slidesByWhetherTheyNamePapers(_ slides: ArraySlice<Slide>, with linker: SlidePaperLinker) async -> (naming: [Slide], others: [Slide]) {
         var naming: [Slide] = [], others: [Slide] = []
         for slide in slides {
             guard !Task.isCancelled else { break }
             let names: Bool
-            if let known = slidePaperPass.namesPapers[slide.id], known.changed == slide.updatedAt {
-                names = known.names
+            if let known = await linker.namesPapers(slide) {
+                names = known
             } else if let data = try? await storage.readLocalSiteFile(artifactID: slide.id, path: SiteFilePath.entryFile) {
                 names = await Task.detached(priority: .utility) {
                     // Thousands of pages in a row: what the search makes of each goes with it.
                     autoreleasepool { SlidePaperText.mayNamePapers(String(decoding: data, as: UTF8.self)) }
                 }.value
-                slidePaperPass.namesPapers[slide.id] = (slide.updatedAt, names)
+                await linker.note(slide, namesPapers: names)
             } else {
                 names = false
             }
             if names { naming.append(slide) } else { others.append(slide) }
         }
+        await linker.save()
         return (naming, others)
     }
 
@@ -431,7 +482,7 @@ extension StudioViewModel {
                 let frames = deck.slides.compactMap { slide -> YouTubeSlideFrameContext? in
                     if case .frame(let frame) = slide.place { frame } else { nil }
                 }
-                await listPapers(on: frames, ofTalk: deck.sourceID, with: linker)
+                await listPapers(on: frames, ofTalk: deck.sourceID, with: linker, waitsForPower: true)
             case .document:
                 await listPapers(ofPDF: deck, with: linker)
             }
@@ -501,10 +552,9 @@ extension StudioViewModel {
         for deck in decks.filter({ $0.kind == .video }).sorted(by: { $0.added > $1.added }) {
             guard let article = articles.first(where: { $0.id == deck.sourceID }), article.teamID == nil,
                   article.sourceType != .meeting, YouTubeTranscriptService.isYouTubeURL(article.url) else { continue }
-            let frames = await linker.unscanned(among: deck.slides.compactMap { slide in
-                guard case .frame(let frame) = slide.place, SlidePaperText.mayShowPapers(frame.recognizedText) else { return nil }
-                return frame
-            })
+            let frames = await linker.unscanned(among: deck.slides.compactMap { slide -> YouTubeSlideFrameContext? in
+                if case .frame(let frame) = slide.place { frame } else { nil }
+            }, hintingAtPapers: true)
             for start in stride(from: 0, to: frames.count, by: Self.slidesPerScan) {
                 guard !Task.isCancelled, activeTeamID == nil, screenRecordScope == nil, !ScreenRecordMode.isEffective,
                       await backgroundAISpendAllowed() else { return }
@@ -534,10 +584,13 @@ extension StudioViewModel {
     }
 
     /// Puts the papers printed on a talk's slides in its list of cited papers, each
-    /// once, with the slide it is on.
-    func listPapers(on frames: [YouTubeSlideFrameContext], ofTalk sourceID: String, with linker: SlidePaperLinker) async {
+    /// once, with the slide it is on. Every picture is read: a talk's text holds no words of its slides.
+    func listPapers(on frames: [YouTubeSlideFrameContext], ofTalk sourceID: String, with linker: SlidePaperLinker, waitsForPower: Bool = false) async {
         var found: [VideoCitedPaper] = []
-        for frame in frames where SlidePaperText.mayNamePapers(frame.recognizedText) {
+        for frame in frames {
+            if waitsForPower, !(await linker.hasRead(pictureAt: frame.imagePath)) {
+                guard await hasPowerToReadSlides() else { return }
+            }
             guard !Task.isCancelled else { return }
             for area in await linker.areas(onPictureAt: frame.imagePath) {
                 found.append(Self.citedPaper(area.link, in: sourceID, on: frame))
