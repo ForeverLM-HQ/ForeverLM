@@ -2114,6 +2114,60 @@ struct KnowledgeMapMCPParityTests {
         }
     }
 
+    @Test("Slides for many slides go down in one write, a level at a time, where one write for each would put them")
+    func slidesUnderManySlides() async throws {
+        let figures = (0..<40).map {
+            KnowledgeMapFigureCard(artifactID: "S", siteID: "s", siteTitle: "S", revision: 1, page: "\($0).html", figureID: "why", question: "\($0)", recalls: false)
+        }
+        let refs = figures.map(\.ref)
+        // 0 over 1 to 3, each of those over three more, and so on down; 39 stands below them all.
+        var steps: [(under: String, names: [String])] = []
+        for slide in 0..<13 { steps.append((under: refs[slide], names: Array(refs[(slide * 3 + 1)..<min(slide * 3 + 4, 39)]))) }
+        func stand(_ map: KnowledgeMapModel) -> [String: [Double]] {
+            var found: [String: [Double]] = [:]
+            for (ref, spot) in map.layout.placements {
+                let box = spot.box.flatMap { map.layout.regions[$0] }
+                var numbers: [Double] = [spot.x, spot.y, spot.w ?? 0]
+                if let box { numbers += [box.x, box.y, box.w, box.h] }
+                found[ref + " under " + (box?.slide ?? "none")] = numbers
+            }
+            return found
+        }
+        func start(_ map: KnowledgeMapModel) {
+            map.rebuildContent(articles: [], ideas: [], notebooks: [], chats: [], artifacts: [], firstHighlights: [:], figures: figures)
+            map.updateLayout { row, at in
+                row = KnowledgeMapLayout()
+                row.setPlacement(refs[0], .init(x: 0, y: 0, at: at, w: 720))
+                row.setPlacement(refs[39], .init(x: 0, y: 500, at: at, w: 720))
+            }
+        }
+        var apart: [String: [Double]] = [:]
+        try await withMap { map in
+            start(map)
+            for step in steps { _ = try Store.putCanvasSlides([step], map: map) }
+            apart = stand(map)
+        }
+        try await withMap { map in
+            start(map)
+            let before = map.layout.placements
+            var writes = 0
+            map.onLayoutWritten = { _, _ in writes += 1 }
+            map.beginEditGroup()
+            let made = try Store.putCanvasSlides(steps, map: map)
+            map.endEditGroup()
+            #expect(writes == 1)
+            #expect(made.map(\.refs) == steps.map(\.names) && Set(made.map(\.region)).count == 13)
+            #expect(map.layout.placements.count == 40 && stand(map) == apart)
+
+            // One step that cannot be, and none of them moves a slide.
+            let settled = map.layout
+            #expect(refusal { try Store.putCanvasSlides([(under: refs[39], names: [refs[1]]), (under: refs[4], names: [refs[39]])], map: map) }?.contains("cannot go under it") == true)
+            #expect(map.layout == settled && writes == 1)
+            map.undo()
+            #expect(map.layout.placements.keys.sorted() == before.keys.sorted())
+        }
+    }
+
     @Test("Regions take a lock, a layout, a fit and a grow; a locked region refuses geometry unless the call unlocks it")
     func regions() async throws {
         try await withMap { map in
