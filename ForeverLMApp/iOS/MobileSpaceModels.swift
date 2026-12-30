@@ -156,6 +156,8 @@ struct MobileSpaceSlide: Identifiable, Equatable, Hashable, Sendable {
     let id: String
     let title: String
     let revision: String?
+    /// A concept card in a deck, which opens as a card does: with its words, links and quiz.
+    var isCard = false
 }
 
 // MARK: - Errors
