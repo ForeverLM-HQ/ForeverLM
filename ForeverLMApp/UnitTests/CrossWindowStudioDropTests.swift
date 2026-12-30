@@ -991,10 +991,25 @@ struct DocsFreshChatNavigationTests {
 @Suite("Dragging between two windows with the mouse", .serialized, .enabled(if: NSUserName() == "runner"))
 @MainActor
 struct WindowMouseDragTests {
-    enum Held: String, CaseIterable { case row, button, slideOnStage }
+    private enum Held { case row, button, slideOnStage }
 
-    @Test("A thing picked up in one window opens in the pane of the other it is let go on", arguments: Held.allCases)
-    func dragsAcross(_ held: Held) async throws {
+    @Test("A row of a list, dragged to a pane of another window")
+    func rowDragsAcross() async throws { try await drag(.row) }
+
+    @Test("A row that is a Button, dragged to a pane of another window")
+    func buttonDragsAcross() async throws { try await drag(.button) }
+
+    @Test("The slide shown large, dragged to a pane of another window")
+    func largeSlideDragsAcross() async throws { try await drag(.slideOnStage) }
+
+    private func drag(_ held: Held) async throws {
+        // What happened on the way, for a run read from its log alone.
+        var steps: [String] = ["may post events: \(CGPreflightPostEventAccess())"]
+        let heard = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseUp]) { event in
+            steps.append("\(event.type == .leftMouseDown ? "down" : "up") clicks \(event.clickCount) at \(event.locationInWindow)")
+            return event
+        }
+        defer { if let heard { NSEvent.removeMonitor(heard) } }
         let dragged = StudioWindowDestination.slide("slide-7", deckID: "deck-cells")
         var opened: StudioPaneDropDestination?
         let from = window(at: 100), to = window(at: 560)
@@ -1003,15 +1018,15 @@ struct WindowMouseDragTests {
         switch held {
         case .row:
             from.contentView = NSHostingView(rootView: Color.blue.contentShape(Rectangle()).onTapGesture {}
-                .onDrag { StudioItemDragPayload.carry(dragged, on: NSItemProvider()) })
+                .onDrag { steps.append("picked up"); return StudioItemDragPayload.carry(dragged, on: NSItemProvider()) })
         case .button:
             from.contentView = NSHostingView(rootView: Button {} label: { Color.blue.contentShape(Rectangle()) }.buttonStyle(.plain)
-                .onDrag { StudioItemDragPayload.carry(dragged, on: NSItemProvider()) })
+                .onDrag { steps.append("picked up"); return StudioItemDragPayload.carry(dragged, on: NSItemProvider()) })
         case .slideOnStage:
             let page = WKWebView(frame: .zero)
             page.loadHTMLString("<body style='background:#ccc'>", baseURL: nil)
             from.contentView = page
-            let out = SlideDragOut { (dragged, nil) }
+            let out = SlideDragOut { steps.append("picked up"); return (dragged, nil) }
             out.watch(page)
             dragOut = out
         }
@@ -1025,6 +1040,7 @@ struct WindowMouseDragTests {
             pane.addSubview(view)
         }
         over.paneID = UUID()
+        over.onTargeted = { steps.append("over the pane: \($0 != nil)") }
         over.onDrop = { destination, _ in opened = destination }
         NSApp.activate(ignoringOtherApps: true)
         for window in [to, from] { window.makeKeyAndOrderFront(nil) }
@@ -1044,7 +1060,7 @@ struct WindowMouseDragTests {
         try await Task.sleep(for: .milliseconds(300))
         post(.leftMouseUp, end)
         for _ in 0..<30 where opened == nil { try await Task.sleep(for: .milliseconds(100)) }
-        #expect(opened == .item(dragged))
+        #expect(opened == .item(dragged), "\(steps.joined(separator: "; "))")
     }
 
     private func window(at x: CGFloat) -> NSWindow {
@@ -1060,6 +1076,8 @@ struct WindowMouseDragTests {
     }
 
     private func post(_ type: CGEventType, _ point: CGPoint) {
-        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+        let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)
+        if type != .mouseMoved { event?.setIntegerValueField(.mouseEventClickState, value: 1) }
+        event?.post(tap: .cghidEventTap)
     }
 }

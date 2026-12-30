@@ -237,7 +237,7 @@ final class SlideDragOut: NSObject, NSDraggingSource {
             isArmed = false
             press = nil
             // On the page itself, not on something over it.
-            guard event.window === window, event.clickCount == 1,
+            guard event.window === window, event.clickCount < 2,
                   let hit = window.contentView?.superview?.hitTest(event.locationInWindow), hit.isDescendant(of: view) else { return false }
             press = event
             return false
