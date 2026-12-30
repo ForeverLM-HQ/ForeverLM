@@ -46,6 +46,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+- **A canvas of figures from papers shows them in your Space.** A canvas's picture in the grid now also comes from figures you cut out of a paper, slides cut out of a talk and pages of a PDF. Such a canvas used to show only white boxes.
 
 ## 1.7.30 (build 430) — 2026-12-30
 

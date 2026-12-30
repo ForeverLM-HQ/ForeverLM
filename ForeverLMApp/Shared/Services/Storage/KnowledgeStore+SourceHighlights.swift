@@ -79,6 +79,17 @@ extension KnowledgeStore {
         return marks
     }
 
+    /// The figures and slides cut out as pictures among these highlights, each
+    /// filed under the source it is on here; one whose source this Mac does
+    /// not hold is left out.
+    func pictureClips(ids: [String]) throws -> [SourceHighlight] {
+        try ids.compactMap { id in
+            guard let clip = try sourceHighlight(id: id), ReaderClip.isClip(clip),
+                  let local = try localSourceID(forWireKey: clip.sourceID) else { return nil }
+            return ReaderClip.filed(clip, under: local)
+        }
+    }
+
     /// Highlights by the source id their rows hold.
     private func sourceHighlightRows(sourceIDs: [String]) throws -> [String: [SourceHighlight]] {
         var results: [String: [SourceHighlight]] = [:]
