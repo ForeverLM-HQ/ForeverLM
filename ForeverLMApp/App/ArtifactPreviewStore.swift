@@ -696,6 +696,10 @@ final class KnowledgeMapFigurePictures {
     /// not photographed again until their page changes.
     private var missing: Set<String> = []
     private var pagesUnderWay: [String: Task<[String: NSImage], Never>] = [:]
+    /// The slides of a deck's list waiting to be photographed. Each takes a web
+    /// view, made on the main thread: scrolling through a deck made one for
+    /// every row that went by, all at once.
+    private let line = NewestFirstLine(limit: 3)
 
     private init() {}
 
@@ -753,8 +757,12 @@ final class KnowledgeMapFigurePictures {
         var wanted: [KnowledgeMapFigureCard] = []
         for figure in figures {
             let key = Self.cacheKey(figure)
-            if let image = KnowledgeMapFigureFiles.whole(for: key).flatMap(NSImage.init(data:)) {
-                result[figure.ref] = image
+            // Read off the main actor: a whole photograph can be a megabyte.
+            let kept = await Task.detached(priority: .userInitiated) {
+                KnowledgeMapFigureFiles.whole(for: key).flatMap(NSImage.init(data:))
+            }.value
+            if let kept {
+                result[figure.ref] = kept
             } else if !missing.contains(key) {
                 wanted.append(figure)
             }
@@ -779,10 +787,14 @@ final class KnowledgeMapFigurePictures {
     }
 
     /// A slide's photograph no wider than `width` pixels, for a deck's list: it
-    /// shows hundreds, and the whole ones would fill the memory.
+    /// shows hundreds, and the whole ones would fill the memory. One never
+    /// photographed waits its turn (`line`), and leaves the line when its row
+    /// is scrolled away.
     func smallPicture(for figure: KnowledgeMapFigureCard, width: Int = 480) async -> NSImage? {
         if let kept = await readyPictures(for: [figure], width: width)[figure.ref] { return NSImage(data: kept.jpeg) }
-        guard let taken = await pictures(for: [figure])[figure.ref] else { return nil }
+        guard await line.enter() else { return nil }
+        defer { line.leave() }
+        guard !Task.isCancelled, let taken = await pictures(for: [figure])[figure.ref] else { return nil }
         // Now kept on disk, unless the disk is full.
         return await readyPictures(for: [figure], width: width)[figure.ref].flatMap { NSImage(data: $0.jpeg) } ?? taken
     }
@@ -826,6 +838,57 @@ final class KnowledgeMapFigurePictures {
         let size = image.size
         guard size.width > 0, size.height > 0 else { return nil }
         return Double(size.width / size.height)
+    }
+}
+
+/// Lets a few through at once; of those waiting, the last to come goes first,
+/// since it is the one on screen. One whose task is cancelled leaves the line.
+@MainActor
+final class NewestFirstLine {
+    private let limit: Int
+    private var running = 0
+    private var lastID = 0
+    private var waiting: [(id: Int, continuation: CheckedContinuation<Bool, Never>)] = []
+
+    init(limit: Int) { self.limit = limit }
+
+    /// How many wait.
+    var count: Int { waiting.count }
+
+    /// True once it is the caller's turn, who then calls `leave()`; false when
+    /// its task was cancelled first.
+    func enter() async -> Bool {
+        guard !Task.isCancelled else { return false }
+        if running < limit {
+            running += 1
+            return true
+        }
+        lastID += 1
+        let id = lastID
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                if Task.isCancelled {
+                    continuation.resume(returning: false)
+                } else {
+                    waiting.append((id, continuation))
+                }
+            }
+        } onCancel: {
+            Task { @MainActor in self.withdraw(id) }
+        }
+    }
+
+    func leave() {
+        if let next = waiting.popLast() {
+            next.continuation.resume(returning: true)
+        } else {
+            running -= 1
+        }
+    }
+
+    private func withdraw(_ id: Int) {
+        guard let index = waiting.firstIndex(where: { $0.id == id }) else { return }
+        waiting.remove(at: index).continuation.resume(returning: false)
     }
 }
 

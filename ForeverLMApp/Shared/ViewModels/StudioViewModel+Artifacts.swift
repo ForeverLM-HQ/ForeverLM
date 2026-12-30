@@ -22,7 +22,9 @@ extension StudioViewModel {
     /// Reads the slides again, for a tool that just saved some and puts them on
     /// a canvas before the library's own refresh.
     func reloadSlides() async throws {
-        slides = activeTeamID == nil ? try await storage.loadSlides() : []
+        let read = activeTeamID == nil ? try await storage.loadSlides() : []
+        // Set only when it differs: every deck and canvas on screen is drawn again.
+        if read != slides { slides = read }
     }
 
     /// Which teams each My Library artifact is in (`artifactTeamIDs`). A team
