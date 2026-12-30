@@ -319,16 +319,30 @@ enum PrintedCitationReader {
             }
         }
         if list.isNumbered, !citesWithoutRaisedNumbers(marks.values.flatMap { $0 }, entryCount: references.count) {
-            var reached: Set<Int> = []
-            for pageIndex in marks.keys.sorted() {
+            var found = RaisedNumbers()
+            for pageIndex in marks.keys {
                 if Task.isCancelled { return Reading() }
-                if onlyUntilHalfIsCited, reached.count >= max(3, (references.count + 1) / 2) { break }
                 autoreleasepool {
-                    guard let page = document.page(at: pageIndex), let text = page.string else { return }
-                    let found = raised(on: page, text: text, isFirstPage: pageIndex == 0, list: list)
-                    reached.formUnion(found.flatMap(\.ordinals))
-                    marks[pageIndex, default: []] += found
+                    guard let text = document.page(at: pageIndex)?.string else { return }
+                    found.glued[pageIndex] = gluedNumbers(in: text, isFirstPage: pageIndex == 0, list: list)
                 }
+            }
+            found.glued = withoutNames(found.glued)
+            // A check only asks whether half is cited: numbers glued to words that reach it answer.
+            if !(onlyUntilHalfIsCited && reachesHalf(found.glued, entryCount: references.count)) {
+                for pageIndex in marks.keys.sorted() {
+                    if Task.isCancelled { return Reading() }
+                    if onlyUntilHalfIsCited, reachesHalf(found.up, entryCount: references.count) { break }
+                    autoreleasepool {
+                        guard let page = document.page(at: pageIndex), let text = page.string else { return }
+                        let set = raised(on: page, text: text, isFirstPage: pageIndex == 0, list: list)
+                        found.up[pageIndex] = set.up
+                        found.down[pageIndex] = set.down
+                    }
+                }
+            }
+            for (pageIndex, chosen) in found.citations(entryCount: references.count) {
+                marks[pageIndex, default: []] += chosen.map(\.mark)
             }
         }
         let styles = stylesInUse(marks.values.flatMap { $0 }, entryCount: references.count)
@@ -363,6 +377,11 @@ enum PrintedCitationReader {
         }
     }
 
+    /// How many entries a style has to name to be how a paper cites: three, and three in ten.
+    static func leastCited(entryCount: Int) -> Int {
+        max(3, Int((Double(entryCount) * 0.3).rounded(.up)))
+    }
+
     /// The styles whose marks are citations in this paper. Parentheses and raised numbers have
     /// to name at least three entries and three in ten of the list, and more of it than the
     /// other numbered styles do.
@@ -370,7 +389,7 @@ enum PrintedCitationReader {
         func coverage(_ style: Style) -> Int {
             Set(marks.lazy.filter { $0.style == style }.flatMap(\.ordinals)).count
         }
-        let needed = max(3, Int((Double(entryCount) * 0.3).rounded(.up)))
+        let needed = leastCited(entryCount: entryCount)
         let brackets = coverage(.brackets), parentheses = coverage(.parentheses), raised = coverage(.superscript)
         var styles: Set<Style> = [.brackets, .authorYear]
         if raised >= needed, raised > brackets, raised >= parentheses { styles.insert(.superscript) }
@@ -408,28 +427,102 @@ enum PrintedCitationReader {
     /// selection cannot say it: a raised number's box is as high as the line's.
     private static let baselineOffset = NSAttributedString.Key("CTBaselineOffset")
 
+    /// A number that may be a raised citation, and the word it stands after.
+    struct RaisedNumber: Equatable {
+        let mark: Mark
+        let word: String
+    }
+
+    /// A paper's numbers that may be raised citations, by page and by what says so.
+    struct RaisedNumbers {
+        /// Set smaller and above the line.
+        var up: [Int: [RaisedNumber]] = [:]
+        /// Set smaller and, by PDFKit's word, below the line. In some papers it says that of the
+        /// raised numbers (measured 2026-12-30), as it does of the 2 in "O2".
+        var down: [Int: [RaisedNumber]] = [:]
+        /// Set like the text and with no space after a word ("loss4"): some papers' text keeps
+        /// nothing else of a raised number (measured 2026-12-30).
+        var glued: [Int: [RaisedNumber]] = [:]
+
+        /// The surest kind that names enough of the list to be how the paper cites. The glued
+        /// ones are a guess from the text alone, so they have to reach half of it.
+        func citations(entryCount: Int) -> [Int: [RaisedNumber]] {
+            let needed = PrintedCitationReader.leastCited(entryCount: entryCount)
+            if PrintedCitationReader.citedCount(up) >= needed { return up }
+            if PrintedCitationReader.citedCount(down) >= needed { return down }
+            return PrintedCitationReader.reachesHalf(glued, entryCount: entryCount) ? glued : up
+        }
+    }
+
+    private static func citedCount(_ numbers: [Int: [RaisedNumber]]) -> Int {
+        Set(numbers.values.flatMap { $0 }.flatMap(\.mark.ordinals)).count
+    }
+
+    static func reachesHalf(_ numbers: [Int: [RaisedNumber]], entryCount: Int) -> Bool {
+        citedCount(numbers) >= max(3, (entryCount + 1) / 2)
+    }
+
+    /// The numbers with no space after an ordinary word ("mice15", "loss4,7"), or after the
+    /// punctuation that closes one ("in mice.15"). A word with a capital or a digit is a name
+    /// ("SOD1", "CB6F1").
+    static func gluedNumbers(in text: String, isFirstPage: Bool, list: ReferenceList) -> [RaisedNumber] {
+        guard list.isNumbered else { return [] }
+        let ns = text as NSString
+        return raisedCandidates(in: text, isFirstPage: isFirstPage).compactMap { range in
+            let start = max(0, range.location - 40)
+            let lead = ns.substring(with: NSRange(location: start, length: range.location - start))
+            guard let found = lead.range(
+                of: #"(?<![\p{L}\d])(?:\p{Ll}{3,}|\p{Ll}{4,}[.,;:)”"’'])$"#, options: .regularExpression
+            ) else { return nil }
+            let word = lead[found].filter(\.isLetter)
+            guard !["fig", "figs", "ref", "refs", "eqs", "vol", "vols", "table", "tables", "pages"].contains(word),
+                  let ordinals = list.ordinals(named: ns.substring(with: range)) else { return nil }
+            return RaisedNumber(mark: Mark(range: range, ordinals: ordinals, style: .superscript), word: word)
+        }
+    }
+
+    /// Less the words that stand before one and the same number twice or more, and before no
+    /// other: a name in small letters ("unc13", "daf16"), not a citation.
+    static func withoutNames(_ numbers: [Int: [RaisedNumber]]) -> [Int: [RaisedNumber]] {
+        let byWord = Dictionary(grouping: numbers.values.flatMap { $0 }, by: \.word)
+        let names = Set(byWord.filter { _, found in
+            found.count >= 2 && Set(found.map(\.mark.ordinals)).count == 1
+        }.keys)
+        return numbers.mapValues { $0.filter { !names.contains($0.word) } }
+    }
+
     /// The raised numbers on a page that name entries. The text only says where a number
     /// stands; that it is raised is read from how it is set beside the character before it.
-    private static func raised(on page: PDFPage, text: String, isFirstPage: Bool, list: ReferenceList) -> [Mark] {
-        guard list.isNumbered else { return [] }
+    private static func raised(
+        on page: PDFPage, text: String, isFirstPage: Bool, list: ReferenceList
+    ) -> (up: [RaisedNumber], down: [RaisedNumber]) {
+        guard list.isNumbered else { return ([], []) }
         let ns = text as NSString
         let named = raisedCandidates(in: text, isFirstPage: isFirstPage).compactMap { range in
             list.ordinals(named: ns.substring(with: range)).map { (range: range, ordinals: $0) }
         }
-        guard !named.isEmpty, let set = page.attributedString, set.length == ns.length else { return [] }
+        guard !named.isEmpty, let set = page.attributedString, set.length == ns.length else { return ([], []) }
         func setting(_ index: Int) -> (size: CGFloat, offset: CGFloat)? {
             let attributes = set.attributes(at: index, effectiveRange: nil)
             guard let font = attributes[.font] as? NSFont else { return nil }
             let offset = (attributes[baselineOffset] ?? attributes[.baselineOffset]) as? NSNumber
             return (font.pointSize, CGFloat(offset?.doubleValue ?? 0))
         }
-        return named.compactMap { range, ordinals -> Mark? in
+        var up: [RaisedNumber] = [], down: [RaisedNumber] = []
+        for (range, ordinals) in named {
             var before = range.location - 1
             while before >= 0, let scalar = Unicode.Scalar(ns.character(at: before)), CharacterSet.whitespaces.contains(scalar) { before -= 1 }
-            guard before >= 0, let own = setting(range.location), let word = setting(before),
-                  isRaised(size: own.size, offset: own.offset, besideSize: word.size, offset: word.offset) else { return nil }
-            return Mark(range: range, ordinals: ordinals, style: .superscript)
+            guard before >= 0, let own = setting(range.location), let word = setting(before) else { continue }
+            let number = RaisedNumber(mark: Mark(range: range, ordinals: ordinals, style: .superscript), word: "")
+            if isRaised(size: own.size, offset: own.offset, besideSize: word.size, offset: word.offset) {
+                up.append(number)
+            } else if isRaised(size: own.size, offset: -own.offset, besideSize: word.size, offset: -word.offset),
+                      Unicode.Scalar(ns.character(at: before)).map({ !CharacterSet.uppercaseLetters.contains($0) }) ?? false {
+                // After a capital it is a formula's ("CO2", "pCO2").
+                down.append(number)
+            }
         }
+        return (up, down)
     }
 
     /// Smaller than the text and well above its line. Measured in a Nature Communications
