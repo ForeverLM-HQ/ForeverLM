@@ -714,6 +714,8 @@ class StudioViewModel {
     /// rows (`LibraryDecks`), reseeded in `reloadSyncedPreferences`. The
     /// `StudioViewModel+LibraryDecks` actions are its only writers.
     var libraryDecks = LibraryDeckRows.read()
+    /// The next pass that puts new concept cards into decks (`moveConceptsIntoDecksSoon`).
+    @ObservationIgnored var conceptDeckMove: Task<Void, Never>?
 
     /// Which page each nested page is under: mirrors the `page.parent.*` rows
     /// (`PageParents`), reseeded in `reloadSyncedPreferences`. `setPageParent`
@@ -1088,7 +1090,29 @@ class StudioViewModel {
             ArtifactPreviewStore.shared.prepare(changedFrom: oldValue, to: artifacts)
             #endif
             figureSitesCache = nil
+            let cards = artifacts.filter { Slide(card: $0) != nil }
+            if cards != conceptCards { conceptCards = cards }
         }
+    }
+    /// The concept cards among `artifacts` that a deck can hold. Kept apart, so
+    /// a page saved meanwhile does not draw every deck again.
+    private(set) var conceptCards: [ArtifactRecord] = [] {
+        didSet {
+            conceptSlidesByIDCache = nil
+            deckSlidesCache = [:]
+        }
+    }
+    @ObservationIgnored private var conceptSlidesByIDCache: [String: Slide]?
+
+    /// The concept cards as slides, by id in lower case (`slidesByID`).
+    var conceptSlidesByID: [String: Slide] {
+        let cards = conceptCards
+        if let conceptSlidesByIDCache { return conceptSlidesByIDCache }
+        let byID = Dictionary(
+            cards.compactMap { card in Slide(card: card).map { (card.id.lowercased(), $0) } }, uniquingKeysWith: { first, _ in first }
+        )
+        conceptSlidesByIDCache = byID
+        return byID
     }
     /// The sites whose figures can be cards (`knowledgeMapFigureSites`) and
     /// their stamp, as last read from `artifacts`.
