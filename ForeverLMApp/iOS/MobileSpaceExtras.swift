@@ -17,6 +17,10 @@ struct MobileSpacePlaceScreen: View {
             MobilePlanList(selection: selection)
         case .list(let id):
             MobileSpaceIdeaList(listID: id)
+        case .slides:
+            MobileSpaceDecksScreen()
+        case .deck(let id):
+            MobileSpaceDeckScreen(deckID: id)
         default:
             MobileSpacePlaceList(place: place, selection: selection)
         }

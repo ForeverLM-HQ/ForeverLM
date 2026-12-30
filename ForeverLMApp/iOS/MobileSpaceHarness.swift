@@ -23,6 +23,8 @@ import SwiftUI
 // - `-foreverlm-uitest-space-story <card>` adds a story made of cards (`ConceptStorySample`) and opens it at
 //   the card named, such as `chapter-1`, `voltage` or `quench`; with `-foreverlm-uitest-space-web story`
 //   it opens in One by One. With `-foreverlm-uitest-space-explain` that card is being explained.
+// - `-foreverlm-uitest-space-deck <what>` adds a deck of slides: `list` opens where the place argument says
+//   (`slides`, or `deck:deck-harness` for the deck), `slide` opens its second slide.
 // - `-foreverlm-uitest-space-sheet move-to-page` opens Move to Page… for the open page.
 enum MobileSpaceHarness {
     static let launchArgument = "-foreverlm-uitest-space"
@@ -32,6 +34,7 @@ enum MobileSpaceHarness {
     static let webArgument = "-foreverlm-uitest-space-web"
     static let storyArgument = "-foreverlm-uitest-space-story"
     static let explainArgument = "-foreverlm-uitest-space-explain"
+    static let deckArgument = "-foreverlm-uitest-space-deck"
     static let boardArgument = "-foreverlm-uitest-space-board"
 
     /// The scope the launch line opens the Board under.
@@ -93,7 +96,7 @@ struct MobileSpaceHarnessView: View {
         .task {
             do {
                 let made = try await MobileSpaceHarnessLibrary.make()
-                if [MobileSpaceHarness.webArgument, MobileSpaceHarness.storyArgument].contains(where: { MobileSpaceHarness.value(of: $0) != nil }) {
+                if [MobileSpaceHarness.webArgument, MobileSpaceHarness.storyArgument, MobileSpaceHarness.deckArgument].contains(where: { MobileSpaceHarness.value(of: $0) != nil }) {
                     // A card's page is read through the shared satellites, so they read this library.
                     MobileAppHarness.backend = MobileAppHarness.Backend(projection: made.projection, writer: made.writer,
                                                                        satellites: made.satellites)
@@ -130,7 +133,14 @@ struct MobileSpaceHarnessView: View {
                 MobileConceptWebMap(web: web, root: root, openCard: web.set(MobileSpaceHarnessLibrary.webMiddle)?.cardIDs.first) { _ in }
             }
         default:
-            space
+            if MobileSpaceHarness.value(of: MobileSpaceHarness.deckArgument) == "slide",
+               let deck = library.store.decks.deck(MobileSpaceHarnessLibrary.deckID) {
+                MobileDeckPlayer(showing: MobileDeckShowing(
+                    slides: MobileSpaceListing.slides(of: deck, held: library.store.slides).map(\.slide), index: 1
+                )) { _ in }
+            } else {
+                space
+            }
         }
     }
 
@@ -375,6 +385,9 @@ final class MobileSpaceHarnessLibrary {
         if MobileSpaceHarness.value(of: MobileSpaceHarness.webArgument) != nil {
             try await makeWeb(in: store, startingWith: concept.id)
         }
+        if MobileSpaceHarness.value(of: MobileSpaceHarness.deckArgument) != nil {
+            try await makeDeck(in: store)
+        }
         clock.now = Date().addingTimeInterval(-3 * 3600)
         let today = try await store.ensureDailyNote(dayKey: DailyNote.dayKey(for: Date()))
         try await store.saveBody(Samples.daily, of: today.id, expectedRevision: today.bodyRevision)
@@ -439,6 +452,40 @@ final class MobileSpaceHarnessLibrary {
             for set in sets {
                 try writer.writePreference(Prefs.Families.conceptSet.prefix + set.id, ConceptSets.storedValue(set))
             }
+        }
+    }
+
+    static let deckID = "deck-harness"
+
+    /// A deck of five slides, two of them under the first. One stands lower on a page with a margin
+    /// and a heading, as a slide taken out of a site does: the heading must not show.
+    private static func makeDeck(in store: MobileSpaceStore) async throws {
+        let titles = ["How mitochondria make ATP", "The chain pumps protons out", "Protons turn the rotor", "Where the heat goes", "What a cell spends it on"]
+        var entries: [LibraryDeck.Entry] = []
+        for (index, title) in titles.enumerated() {
+            let page = index == 1 ? """
+            <!DOCTYPE html><html><body style="margin:0;padding:24px"><h1>Not part of the slide</h1>
+            <figure id="slide" data-canvas="\(title)" style="margin:0;aspect-ratio:16/9">\(Samples.conceptPicture)</figure></body></html>
+            """ : """
+            <!DOCTYPE html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0">
+            <section id="slide" data-canvas="\(title)" style="box-sizing:border-box;width:100%;aspect-ratio:16/9;padding:72px;background:#1E3A8A;color:#fff;font:600 64px -apple-system">\(title)</section></body></html>
+            """
+            let slide = try await store.saveConceptCard(
+                title: title, markdown: title + ".",
+                siteFiles: [SiteFile(path: SiteFilePath.entryFile, data: Data(page.utf8))], sourceIDs: []
+            )
+            entries.append(LibraryDeck.Entry(slide.id, level: index == 1 || index == 2 ? 1 : 0))
+        }
+        let made = entries
+        let now = Date()
+        _ = try await store.writeSpaceItems { write in
+            for entry in made {
+                var slide = RecordPatch(.artifact, id: entry.slideID)
+                slide.changes["kind"] = .value(.string("slide"))
+                try write.write(slide, in: PrivateSyncZones.libraryKey)
+            }
+            let deck = LibraryDeck(id: deckID, name: "Power in the cell", createdAt: now, updatedAt: now, entries: made)
+            try write.writePageRow(LibraryDecks.key(deckID: deck.id), LibraryDecks.rowValue(deck))
         }
     }
 
