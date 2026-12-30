@@ -9,6 +9,8 @@ The Chat panel lets you review sources inside ForeverLM instead of opening Claud
 
 ## Prof
 
+Open Prof from its row under **New chat** in Home's sidebar on the Mac, or from the menu on the iPhone. It never opens by itself.
+
 Reading Prof’s briefing does not require an API key; a key is needed when you ask for a model reply. Prof’s daily briefing uses compact cards for new papers, today’s calendar, and what is worth explaining. A paper’s title opens that exact source in the Reader. **Explain**, **Plan today**, **Review cards**, and **Check new cards** prepare a message in the composer; edit it or send it to continue. **Newest in your library** always comes first and lists the last eight things you added, newest first; it updates while the page is open, and a book counts once. Longer lists have **Show More**. The Mac and web share these widgets; iPhone briefings keep the same paper links and actions in the message.
 
 

@@ -182,19 +182,21 @@ enum Prof {
 
     /// The same briefing for the model, with the source ids its tools take
     /// (`Prompts.hiddenIDs` keeps them out of what it writes back).
-    static func modelBriefing(_ briefing: Briefing, calendar: Calendar = .current) -> String {
+    /// `toolHints` names the tool that reads more, for a chat that has tools;
+    /// the night's note has none.
+    static func modelBriefing(_ briefing: Briefing, toolHints: Bool = true, calendar: Calendar = .current) -> String {
         func lines(_ items: [Briefing.Line], _ kind: String) -> String {
             items.map { "- \($0.title) (\(kind) id \($0.id)): \($0.note)" }.joined(separator: "\n")
         }
         var text = "Today's briefing, posted in the thread as \(heading(for: briefing.day, calendar: calendar)) (worked out by the app from its records, not written by you):"
         if !briefing.explain.isEmpty { text += "\nWorth explaining from memory:\n" + lines(briefing.explain, "source") }
-        if !briefing.openChats.isEmpty { text += "\nChats the learner left open (read one with get_review_session_transcript before you talk about it):\n" + lines(briefing.openChats, "chat") }
-        if !briefing.board.isEmpty { text += "\nOn the Board (list_notebook_tasks for the rest):\n" + lines(briefing.board, "Board card") }
+        if !briefing.openChats.isEmpty { text += "\nChats the learner left open\(toolHints ? " (read one with get_review_session_transcript before you talk about it)" : ""):\n" + lines(briefing.openChats, "chat") }
+        if !briefing.board.isEmpty { text += "\nOn the Board\(toolHints ? " (list_notebook_tasks for the rest)" : ""):\n" + lines(briefing.board, "Board card") }
         if !briefing.added.isEmpty { text += "\nNewest in the library, newest first:\n" + lines(briefing.added, "source") }
-        if !briefing.explainers.isEmpty { text += "\nConcept cards (one idea as one picture) made for what came in since yesterday (the learner rates them with thumbs; rate_explainer records what they say about one):\n" + lines(briefing.explainers, "animation") }
-        if !briefing.drafted.isEmpty { text += "\nYou drafted cards from these overnight; they wait in To Check (list_cards status to_check):\n" + lines(briefing.drafted, "source") }
+        if !briefing.explainers.isEmpty { text += "\nConcept cards (one idea as one picture) made for what came in since yesterday (the learner rates them with thumbs\(toolHints ? "; rate_explainer records what they say about one" : "")):\n" + lines(briefing.explainers, "animation") }
+        if !briefing.drafted.isEmpty { text += "\nYou drafted cards from these overnight; they wait in To Check\(toolHints ? " (list_cards status to_check)" : ""):\n" + lines(briefing.drafted, "source") }
         if !briefing.goals.isEmpty { text += "\nThe learner's open Goals:\n" + lines(briefing.goals, "goal") }
-        if !briefing.objectives.isEmpty { text += "\nThis quarter's objectives (get_plan for the whole plan):\n" + briefing.objectives.map { "- " + $0 }.joined(separator: "\n") }
+        if !briefing.objectives.isEmpty { text += "\nThis quarter's objectives\(toolHints ? " (get_plan for the whole plan)" : ""):\n" + briefing.objectives.map { "- " + $0 }.joined(separator: "\n") }
         if !briefing.deliverables.isEmpty { text += "\nThis week's deliverables not yet done:\n" + briefing.deliverables.map { "- " + $0 }.joined(separator: "\n") }
         if !briefing.today.isEmpty { text += "\nOn today's calendar:\n" + briefing.today.map { "- \($0.note) \($0.title)" }.joined(separator: "\n") }
         text += "\nCards due today: \(briefing.cardsToday). Cards waiting in To Check: \(briefing.toCheck)."
@@ -759,23 +761,37 @@ extension StudioViewModel {
     /// panel posts today's briefing once. Earlier days are Prof's header's
     /// ‹ ›. The row never carries a dot or badge (product owner, 2026-12-09:
     /// "I really don't like notifications").
+    ///
+    /// Only ever called from something the learner clicked (product owner,
+    /// 2026-12-30: "please don't automatically open the prof; it should only
+    /// be opened when i want to"). The briefing takes a while to work out, so
+    /// a learner who has gone on to something else by then is left there.
     func requestProf(in window: StudioWindowState? = nil) {
         let window = window ?? chatRequestOriginWindow ?? activeWindowState
         closeNotebook(in: window)
         reviewChatPanelMode = .chat
         isChatTabActive = true
         let targetWindowID = window.id
+        let request = UUID()
+        latestProfRequestID = request
         Task { [weak self] in
             guard let self else { return }
             let briefing = await profBriefing()
-            pendingProf = briefing
             await splitProfThreadIntoDays()
             await loadReviewSessionLinks()
+            guard latestProfRequestID == request, Prof.isChatShown(in: window) else {
+                logger.notice("Prof was asked for and left before it was ready; it stays closed")
+                return
+            }
+            pendingProf = briefing
+            pendingProfStartID = nil
             let today = Prof.sessionID(for: briefing.day)
             if reviewSessionLinks.contains(where: { $0.id == today }) {
                 inWindow(window) { self.requestResumeReviewSession(today) }
             } else {
-                reviewChatAutoStartRequestID = UUID()
+                let start = UUID()
+                pendingProfStartID = start
+                reviewChatAutoStartRequestID = start
                 reviewChatTargetWindowID = targetWindowID
             }
         }
@@ -833,6 +849,12 @@ extension StudioViewModel {
 }
 
 extension Prof {
+    /// Whether the window that asked for Prof still has its chat on screen.
+    @MainActor
+    static func isChatShown(in window: StudioWindowState) -> Bool {
+        window.isChatPoppedOut || window.centerTabGroups.groups.contains { $0.activeTab == .chat }
+    }
+
     /// The day a post's opening heading names ("**Monday 7 December**", the
     /// linked form of it, or "**Overnight: Monday 7 December**"); nil when
     /// it opens with none. Headings carry no year: the latest such day not
@@ -932,13 +954,13 @@ extension Prof {
 
     static func hasNote(for day: Date, inAssistantMessages messages: [String], calendar: Calendar = .current) -> Bool {
         let heading = noteHeading(for: day, calendar: calendar)
-        return messages.contains { $0.hasPrefix(heading) }
+        return messages.contains { $0.hasPrefix(heading) && !ProfNote.isUnreadable($0) }
     }
 
     /// The instruction for the night's note: the briefing with its ids, the
     /// opening of each source in it, and what to write.
     static func nightlyRequest(_ briefing: Briefing, excerpts: [String: String], calendar: Calendar = .current) -> String {
-        var parts = [modelBriefing(briefing, calendar: calendar)]
+        var parts = [modelBriefing(briefing, toolHints: false, calendar: calendar)]
         var seen = Set<String>()
         let titled = (briefing.drafted + briefing.added + briefing.explain).filter { seen.insert($0.id).inserted }.compactMap { line -> String? in
             guard let text = excerpts[line.id]?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
@@ -956,8 +978,15 @@ extension Prof {
     /// What the night's note is written under. The id rule every chat carries
     /// has to be here too: the note is not a chat, and the briefing it reads
     /// is full of ids (one opened "Chat left open (F3DFECD0-…)", 2026-12-28).
+    ///
+    /// Not `sessionInstructions`: those tell Prof to look with its tools
+    /// before it answers, and the note is one plain call that has none, so the
+    /// model wrote the tool call out as its note
+    /// ("get_review_session_transcript(chat_id=…)", 2026-12-30).
     static var nightlySystem: String {
-        sessionInstructions + "\n" + Prompts.hiddenIDs + (QuizStyle.promptBlock() ?? "")
+        """
+        You are Prof, this learner's own assistant inside ForeverLM. You write one short note that the learner reads in the morning. This is not a conversation, and you have no tools: everything you may use is in the message below, and nothing can be looked up. Never write a tool call, a command, code or JSON. Say only what the message below supports: of a chat you know its title and the question it ended on, of a source its title and the opening shown to you. When there is nothing worth following up, say so in one plain sentence.
+        """ + "\n" + Prompts.hiddenIDs + (QuizStyle.promptBlock() ?? "")
     }
 
     /// The note with each id it printed all the same as a link to what the
@@ -1048,8 +1077,11 @@ extension StudioViewModel {
             let note = try await AIUsageAttribution.$sessionID.withValue(page) {
                 try await aiService.call(config: config, system: system, user: request, maxTokens: 900, allowsResponseCache: false)
             }
-            let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return .briefingOnly }
+            let trimmed = ProfNote.withoutToolCalls(note)
+            guard !trimmed.isEmpty else {
+                logger.error("Prof's nightly note held no sentence to read; it was not posted")
+                return .briefingOnly
+            }
             let linked = Prof.linkingIDs(in: trimmed, briefing: briefing)
             _ = try await storage.addReviewPrompt(sessionID: page, question: Prof.noteMessage(linked, day: now), sourceRefs: ids)
             return .done
