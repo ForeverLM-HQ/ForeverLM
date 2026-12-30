@@ -284,6 +284,8 @@ extension KnowledgeMapCanvasView.Coordinator {
         if let refs, let data = try? JSONSerialization.data(withJSONObject: refs) {
             refsArgument = String(decoding: data, as: UTF8.self)
         }
+        try await bringExportPictures(scale: scale, refs: refsArgument)
+        defer { call("endExport") }
         let script = "window.knowledgeMap ? window.knowledgeMap.exportImage(\(scale), \(refsArgument)) : null"
         let result = try await webView.evaluateJavaScript(script)
         let prefix = "data:image/png;base64,"
