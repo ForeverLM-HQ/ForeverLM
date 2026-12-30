@@ -349,6 +349,8 @@ enum PrintedCitationReader {
         case noText = "no_text"
         case noReferenceList = "no_reference_list"
         case fewCitationsOpen = "few_citations_open"
+        /// The paper took longer to read than one call may; says nothing about its citations.
+        case notChecked = "not_checked"
     }
 
     /// `reading` nil when the paper has no file here. A paper cites every entry of its list, so

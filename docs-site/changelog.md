@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **A paper you open gets its clickable citations right away.** A paper whose reference list had not been read yet waited for its turn behind the rest of the library, and its citations did nothing until then. Its list is now read as you open it, and papers without a list go first in the background.
 - **Chat finds a paper's PDF by itself.** When a chat on the Mac needs the file of a paper in your library, to crop a page for a slide for example, it gets it from the library. It used to search your disk with a command you had to allow.
 - **New talks keep all their slides, and interviews keep none.** Where the presenter stands on the slide itself, a slide that stayed on for several minutes could be taken for a room and left out. And a few moments of an interview could still be kept as slides.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
