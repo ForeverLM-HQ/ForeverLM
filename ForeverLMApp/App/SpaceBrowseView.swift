@@ -483,7 +483,7 @@ struct SpaceBrowseView: View {
         } else if destination == .plan {
             SpacePlanPage()
                 .environment(\.spacePlaceNamedBySidebar, !showsPlaceMenu)
-        } else if let deckID = destination.deckID, let deck = vm.listedLibraryDecks.first(where: { $0.id == deckID }) {
+        } else if let deckID = destination.deckID, let deck = vm.shownLibraryDeck(deckID) {
             LibraryDeckPage(deck: deck, showDecks: { onSelectPlace(.slides) })
                 .id(deck.id)
         } else {

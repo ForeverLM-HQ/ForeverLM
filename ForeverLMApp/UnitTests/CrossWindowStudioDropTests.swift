@@ -252,6 +252,52 @@ struct CrossWindowStudioDropTests {
         #expect(vm.artifactIndexRequest?.windowID == vm.activeWindowState.id)
     }
 
+    @Test("A slide opens where slides are shown, beside the chat, by its id, its link or its local address, never in Browser (product owner, 2026-12-30)")
+    func aSlideOpensInItsDeck() async throws {
+        let window = StudioWindowState(snapshot: .init(
+            centerTabGroups: ["chat*|reader|browser|artifacts"], navigationRailVisible: true
+        ))
+        let vm = makeViewModel()
+        let now = Date()
+        vm.slides = ["s1", "0a6f2f98-3fad-4ec3-87e2-e4d431190001"].compactMap { id in
+            Slide(ArtifactRecord(
+                id: id, title: "A slide", homeNotebookID: nil, linkedNotebookIDs: [], isDraft: false,
+                linkedURL: LinkedPage.localSiteURL(artifactID: id).absoluteString, teamID: nil,
+                kind: .slide, sourceIDs: [], createdAt: now, updatedAt: now
+            ))
+        }
+        #expect(vm.slides.count == 2)
+        vm.libraryDecks = LibraryDecks().setting(
+            LibraryDeck(id: "deck-1", name: "Allostasis", createdAt: now, updatedAt: now, entries: [.init("s1")]), for: "deck-1"
+        )
+
+        vm.revealArtifact("s1", in: window)
+        #expect(window.spaceDestinationKey == SpaceDestination.deck("deck-1").key)
+        #expect(window.deckSlideAsk == .init(deckID: "deck-1", slideID: "s1"))
+        #expect(Set(window.centerTabGroups.groups.map(\.activeTab)) == [.chat, .artifacts])
+
+        // In no deck: alone, on the same page.
+        let loose = vm.slides[1].id, alone = LibraryDeck.oneSlideDeckID(loose)
+        #expect(vm.openAppLink(LocalSiteWebAddress.url(artifactID: loose), in: window))
+        #expect(window.spaceDestinationKey == SpaceDestination.deck(alone).key)
+        #expect(vm.shownLibraryDeck(alone)?.slideIDs == [loose])
+        #expect(vm.shownLibraryDeck(alone)?.isOneSlide == true)
+
+        // The link an assistant writes; and the deck by its own id.
+        window.deckSlideAsk = nil
+        vm.openWebCitation(try #require(URL(string: "https://foreverlm.com/open/site/s1")), in: window)
+        for _ in 0..<200 where window.deckSlideAsk == nil { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(window.deckSlideAsk?.slideID == "s1")
+        window.spaceDestinationKey = SpaceDestination.all.key
+        vm.revealArtifact("deck-1", in: window)
+        #expect(window.spaceDestinationKey == SpaceDestination.deck("deck-1").key)
+        #expect(vm.browserOpenRequest == nil)
+
+        // A picture beside the slide's page is no slide, nor is another site.
+        #expect(!vm.openAppLink(LocalSiteWebAddress.url(artifactID: loose).appendingPathComponent("scan.webp"), in: window))
+        #expect(!vm.openAppLink(try #require(URL(string: "https://foreverlm.com/docs/studio")), in: window))
+    }
+
     @Test("a web citation opens in Browser without entering the library")
     func webCitationOpensInBrowserUntilSaved() async throws {
         let destination = StudioWindowState(snapshot: .init(

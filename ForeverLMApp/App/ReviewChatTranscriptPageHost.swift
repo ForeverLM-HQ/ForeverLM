@@ -190,12 +190,12 @@ struct ReviewChatTranscriptPageHost: View {
         let parts: [ChatTranscriptPage.Part] = ReviewChatAnswerLayout.items(block.answerMessages).compactMap { item in
             switch item {
             case .work(let work):
-                return ChatTranscriptPage.workPart(work, isLive: context.isLive, pageTitle: lookups.pageTitle)
+                return ChatTranscriptPage.workPart(work, isLive: context.isLive, pageTitle: lookups.pageTitle, slides: lookups.slideCard)
             case .pages(let id, let pages):
                 return ChatTranscriptPage.Part(
                     kind: .pages,
                     id: id.uuidString,
-                    pages: ChatTranscriptPage.pageCards(pages, title: lookups.pageTitle)
+                    pages: ChatTranscriptPage.pageCards(pages, slides: lookups.slideCard, title: lookups.pageTitle)
                 )
             case .entry(let entry):
                 return entryPart(entry)

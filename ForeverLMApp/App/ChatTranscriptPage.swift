@@ -165,9 +165,34 @@ struct ChatTranscriptPage: NSViewRepresentable {
         let id: String
         let title: String
         /// `animation` for an animation `save_animation` saved, which the card
-        /// plays in a frame at `url`; nil for a page.
+        /// plays in a frame at `url`; `slide` or `deck` for one the reply made,
+        /// shown as a picture; nil for a page.
         var kind: String?
         var url: String?
+        /// "12 slides", under a deck's name.
+        var detail: String?
+        /// The slide whose picture it shows and when it last changed
+        /// (`SlidePicture.key`), which the page asks for (`slidePictures`).
+        var picture: String?
+    }
+
+    /// The slide a card of slides shows, as it is now.
+    struct SlidePicture: Equatable {
+        let slideID: String
+        let updatedAt: Date
+
+        var key: String { "\(slideID)@\(Int(updatedAt.timeIntervalSince1970 * 1000))" }
+
+        static func slideID(ofKey key: String) -> String {
+            key.lastIndex(of: "@").map { String(key[..<$0]) } ?? key
+        }
+    }
+
+    /// What the library holds of the slide or the deck a card is of.
+    struct SlideCard: Equatable {
+        var detail: String?
+        /// Nil while no slide of it is here to draw.
+        var picture: SlidePicture?
     }
 
     /// A plugin a failed step needed (`ChatPluginSetupCard`).
@@ -286,6 +311,8 @@ struct ChatTranscriptPage: NSViewRepresentable {
     struct Resolvers {
         let sourceCard: @MainActor (String) async -> ChatSourceCard?
         let sourceImage: @MainActor (String) async -> ChatSourceImage?
+        /// A slide's photograph, by its id; made when there is none yet.
+        let slidePicture: @MainActor (String) async -> Data?
         let openSource: (ChatSourceLink) -> Void
         let openWebURL: (URL, String?) -> Void
         let selection: (ChatReplySelectionAction, String, UUID, ChatSelectionAnchor?) -> Void
@@ -311,14 +338,22 @@ struct ChatTranscriptPage: NSViewRepresentable {
     }
 
     /// Pages as their cards, each by its title as it stands now; an
-    /// animation's carries the library address its frame plays.
-    static func pageCards(_ pages: [ChatWrittenPage], title: (ChatWrittenPage) -> String) -> [PageCard] {
+    /// animation's carries the library address its frame plays, a slide's and
+    /// a deck's the picture they show.
+    static func pageCards(
+        _ pages: [ChatWrittenPage],
+        slides: (ChatWrittenPage) -> SlideCard = { _ in SlideCard() },
+        title: (ChatWrittenPage) -> String
+    ) -> [PageCard] {
         pages.map { page in
-            PageCard(
+            let card = page.kind.isSlides ? slides(page) : SlideCard()
+            return PageCard(
                 id: page.id,
                 title: title(page),
-                kind: page.kind == .animation ? page.kind.rawValue : nil,
-                url: page.animationURL?.absoluteString
+                kind: page.kind == .page ? nil : page.kind.rawValue,
+                url: page.animationURL?.absoluteString,
+                detail: card.detail,
+                picture: card.picture?.key
             )
         }
     }
@@ -330,7 +365,8 @@ struct ChatTranscriptPage: NSViewRepresentable {
     static func workPart(
         _ work: ReviewChatWork,
         isLive: Bool,
-        pageTitle: (ChatWrittenPage) -> String = { $0.title.isEmpty ? "Untitled" : $0.title }
+        pageTitle: (ChatWrittenPage) -> String = { $0.title.isEmpty ? "Untitled" : $0.title },
+        slides: (ChatWrittenPage) -> SlideCard = { _ in SlideCard() }
     ) -> Part {
         let working = isLive && !work.answerHasBegun
         let failedCount = work.steps.filter { $0.state == .failed }.count
@@ -364,7 +400,7 @@ struct ChatTranscriptPage: NSViewRepresentable {
             setup: setup.isEmpty ? nil : setup.map { need in
                 Setup(title: need.title, body: need.body, action: need.actionTitle, help: need.actionHelp)
             },
-            pages: work.pages.isEmpty ? nil : pageCards(work.pages, title: pageTitle)
+            pages: work.pages.isEmpty ? nil : pageCards(work.pages, slides: slides, title: pageTitle)
         )
     }
 
@@ -486,7 +522,7 @@ struct ChatTranscriptPage: NSViewRepresentable {
 
     static let messageNames = [
         "ready", "action", "sourceCards", "sourceImages", "zoomSourceImage",
-        "openSourceImageBeside", "openSource", "webLinks", "selectionAction", "momentFrames",
+        "openSourceImageBeside", "openSource", "webLinks", "selectionAction", "momentFrames", "slidePictures",
     ]
 
     func makeCoordinator() -> Coordinator {
@@ -745,6 +781,8 @@ struct ChatTranscriptPage: NSViewRepresentable {
                 parent.resolvers.openWebURL(url, title?.isEmpty == false ? title : nil)
             case "momentFrames":
                 resolveMomentFrames(message.body)
+            case "slidePictures":
+                resolveSlidePictures(message.body, resolver: parent.resolvers.slidePicture)
             case "selectionAction":
                 guard let body = message.body as? [String: Any],
                       let action = (body["action"] as? String).flatMap(ChatReplySelectionAction.init(rawValue:)),
@@ -886,6 +924,25 @@ struct ChatTranscriptPage: NSViewRepresentable {
                       let data = try? encoder.encode(frames),
                       let json = String(data: data, encoding: .utf8) else { return }
                 _ = try? await webView.evaluateJavaScript("window.setMomentFrames(\(json));")
+            }
+        }
+
+        /// The pictures of the slides on the page's cards, by `SlidePicture.key`,
+        /// each sent when it is there: one never photographed takes a moment.
+        /// Null for one that cannot be made now, which the page asks for again
+        /// the next time it draws the card.
+        private func resolveSlidePictures(_ body: Any, resolver: @escaping @MainActor (String) async -> Data?) {
+            guard let keys = body as? [String], !keys.isEmpty else { return }
+            Task { @MainActor [weak self] in
+                for key in keys {
+                    let picture = await resolver(SlidePicture.slideID(ofKey: key))
+                    let answer: [String: String?] = [key: picture.map(ChatTranscriptPage.dataURL)]
+                    let encoder = JSONEncoder()
+                    encoder.outputFormatting = .withoutEscapingSlashes
+                    guard let webView = self?.webView, let data = try? encoder.encode(answer),
+                          let json = String(data: data, encoding: .utf8) else { return }
+                    _ = try? await webView.evaluateJavaScript("window.setSlidePictures(\(json));")
+                }
             }
         }
 

@@ -69,6 +69,53 @@ extension StudioViewModel {
         openArtifactsInReader(in: window)
     }
 
+    /// The deck a place of the Space shows: one of the learner's, or the slide
+    /// in no deck it stands for.
+    func shownLibraryDeck(_ deckID: String) -> LibraryDeck? {
+        guard let slideID = LibraryDeck.slideID(ofOneSlideDeck: deckID) else {
+            return listedLibraryDecks.first { $0.id == deckID }
+        }
+        guard let slide = slide(id: slideID) else { return nil }
+        return LibraryDeck(
+            id: deckID, name: slide.title.isEmpty ? Slide.kindName : slide.title,
+            createdAt: slide.createdAt, updatedAt: slide.updatedAt, entries: [.init(slide.id)]
+        )
+    }
+
+    /// Shows a slide or a deck by its id where slides are shown, in the
+    /// window's Space, never as a page in the Browser (product owner,
+    /// 2026-12-30: "it should just natively be able to render a slide"). A
+    /// slide comes up in the deck that holds it, the one on screen first, and
+    /// alone when none does. It stands beside a chat that is on screen, so the
+    /// conversation it was opened from stays. False when the id is neither.
+    @discardableResult
+    func showSlideOrDeck(
+        _ id: String, in destinationWindowState: StudioWindowState? = nil, beside companion: StudioCenterTab? = nil
+    ) -> Bool {
+        let window = destinationWindowState ?? activeWindowState
+        let place: String
+        if listedLibraryDecks.contains(where: { $0.id == id }) {
+            place = id
+        } else if let slide = slide(id: id), siteRecallRequest?.artifactID != slide.id {
+            let slideID = slide.id.lowercased()
+            let holding = listedLibraryDecks.filter { !$0.isTrashed && $0.index(of: slideID) != nil }
+            let onScreen = SpaceDestination(key: window.spaceDestinationKey).deckID
+            place = (holding.first { $0.id == onScreen } ?? holding.first)?.id ?? LibraryDeck.oneSlideDeckID(slideID)
+            window.deckSlideAsk = .init(deckID: place, slideID: slideID)
+        } else {
+            return false
+        }
+        let key = SpaceDestination.deck(place).key
+        if window.spaceDestinationKey != key { window.spaceDestinationKey = key }
+        let chat: StudioCenterTab? = window.centerTabGroups.groups.contains { $0.activeTab == .chat } ? .chat : nil
+        if let companion = companion ?? chat {
+            revealCenterTab(.artifacts, beside: companion, in: window)
+        } else {
+            activateCenterTab(.artifacts, in: window)
+        }
+        return true
+    }
+
     // MARK: Changing decks
 
     @discardableResult

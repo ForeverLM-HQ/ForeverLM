@@ -413,6 +413,10 @@ move it: between two others, or onto one to put it under that one, with
 everything under it. Right-click for the same moves, **Add to Canvas**, and
 **Remove from Deck**, which leaves the slide in your library.
 
+Ask for slides in a chat and they go into a deck. The reply shows it as its
+first slide; click that, or a link to a slide in any chat or page, and the
+slide opens here, beside the chat.
+
 A deck is made by an assistant: ask it to save the slides of a book as a deck,
 to make one from a slide on a canvas with everything under it, or from a PDF of
 slides, each page a slide. Rename it, pin it, put it in a space or move it to
