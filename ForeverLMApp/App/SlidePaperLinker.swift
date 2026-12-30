@@ -28,7 +28,8 @@ actor SlidePaperLinker {
         struct Picture: Codable { var changed: Double; var areas: [SlidePaperArea]; var isOpen: Bool; var read: Date }
 
         /// Raised when the lines are read in a new way: everything is read again.
-        static let currentRule = 1
+        /// 2: under 1, a paper whose lookup was refused could be written down as unknown.
+        static let currentRule = 2
         var rule = Ledger.currentRule
         var slides: [String: Slide] = [:]
         var papers: [String: Paper] = [:]
@@ -42,6 +43,8 @@ actor SlidePaperLinker {
     private let lookUp: LookUp
     private var kept: Ledger?
     private var isChanged = false
+    /// Papers that could not be looked up since the app started, so what names them is still to do.
+    private(set) var unanswered = 0
 
     init(ledger file: URL?, lookUp: @escaping LookUp = SlidePaperLinker.crossref) {
         self.file = file
@@ -50,8 +53,6 @@ actor SlidePaperLinker {
 
     static let crossref: LookUp = { paper in
         guard !ForeverLMRuntimeIdentity.isTestHost else { return .unanswered }
-        // An easy pace for a service that is free to all.
-        try? await Task.sleep(for: .milliseconds(250))
         return await SlideCitationService.paper(printedAs: paper)
     }
 
@@ -160,7 +161,9 @@ actor SlidePaperLinker {
         switch await lookUp(paper) {
         case .paper(let record): link = SlidePaperLink(doi: record.doi, title: record.title, authors: record.authors, journal: record.journal, year: record.year)
         case .noPaper: link = nil
-        case .unanswered: return .unanswered
+        case .unanswered:
+            unanswered += 1
+            return .unanswered
         }
         // Stopped halfway, a lookup fails and says nothing about the paper.
         guard link != nil || !Task.isCancelled else { return .unanswered }
@@ -270,6 +273,7 @@ extension StudioViewModel {
         guard hasCompletedInitialQueueLoad, activeTeamID == nil, screenRecordScope == nil, !ScreenRecordMode.isEffective else { return }
         let unread = await linker.unread(among: slides.filter { !$0.isCard }.sorted { $0.updatedAt > $1.updatedAt })
         if !unread.isEmpty { slidePaperLogger.notice("Looking for papers on \(unread.count) slide(s)") }
+        let unansweredBefore = await linker.unanswered
 
         // What names a paper goes first: a library holds thousands of slides that name none.
         let new = unread.prefix(Self.slidesReadAtOnce).prefix { Date().timeIntervalSince($0.updatedAt) < 86_400 }
@@ -282,11 +286,14 @@ extension StudioViewModel {
             await readPapersOnTalks(with: linker)
             await linker.save()
             guard !Task.isCancelled else { return }
-            slidePaperPass.talksRead = Date()
+            if await linker.unanswered == unansweredBefore { slidePaperPass.talksRead = Date() }
         }
         // The rest is read from the pictures alone, in case their words were taken down wrong.
         guard await linkPapers(onAll: others, with: linker, waitsForPower: true) else { return }
-        if !unread.isEmpty { slidePaperLogger.notice("Went through the slides") }
+        let left = await linker.unanswered - unansweredBefore
+        if !unread.isEmpty { slidePaperLogger.notice("Went through the slides; \(left) paper(s) could not be looked up") }
+        guard left > 0, (try? await Task.sleep(for: AutomaticSlideCapture.waitForRoom)) != nil else { return }
+        linkPapersOnSlidesSoon()
     }
 
     /// Those whose page has the words of a paper's line, a picture's description

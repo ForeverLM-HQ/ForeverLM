@@ -1703,12 +1703,14 @@ actor SlideCitationService {
     /// lead to another one. A record that fits is not enough: every paper of that name in that
     /// journal around that year is asked for, and the line has to fit one of them alone.
     static func paper(printedAs printed: PrintedPaper) async -> PrintedPaperAnswer {
-        func withoutPaper() async -> PrintedPaperAnswer {
-            await crossrefWorkList([URLQueryItem(name: "rows", value: "0")]) == nil ? .unanswered : .noPaper
-        }
+        let unanswered = UnansweredRequests()
+        let found = await UnansweredRequests.$current.withValue(unanswered) { await answer(printedAs: printed) }
+        return found == .noPaper && !unanswered.isEmpty ? .unanswered : found
+    }
+
+    private static func answer(printedAs printed: PrintedPaper) async -> PrintedPaperAnswer {
         if let doi = printed.doi {
-            if let record = await crossrefRecord(doi: doi) { return .paper(record) }
-            return await withoutPaper()
+            return await crossrefRecord(doi: doi).map(PrintedPaperAnswer.paper) ?? .noPaper
         }
         let journal = SlidePaperText.fullName(ofJournal: printed.journal)
         let read = VideoCitedPaper(
@@ -1724,7 +1726,7 @@ actor SlideCitationService {
         }
         // The journal is printed in a form of its own: a record that fits says its full name.
         guard !isPreprint, let match = await bestVenueAttributionMatch(for: read, locator: locator), let name = match.journal,
-              let pool = await completeOutput(of: surname, in: name, around: year) else { return await withoutPaper() }
+              let pool = await completeOutput(of: surname, in: name, around: year) else { return .noPaper }
         guard let only = attributionMatch(read: read, locator: locator, pool: pool), only.identityKey == match.identityKey else { return .noPaper }
         return .paper(only)
     }
@@ -2279,10 +2281,17 @@ actor SlideCitationService {
         // Crossref and OpenAlex both ask for a contact address and give politer rate limits
         // to requests that carry one.
         request.setValue("ForeverLM (mailto:support@foreverlm.com)", forHTTPHeaderField: "User-Agent")
-        guard let (data, response) = try? await URLSession.shared.data(for: request),
-              let http = response as? HTTPURLResponse,
-              (200...299).contains(http.statusCode) else { return nil }
-        return try? JSONSerialization.jsonObject(with: data)
+        let answer = try? await (CrossrefQueue.serves(url) ? CrossrefQueue.shared.data(for: request) : URLSession.shared.data(for: request))
+        guard let (data, response) = answer, let status = (response as? HTTPURLResponse)?.statusCode else {
+            UnansweredRequests.current?.add()
+            return nil
+        }
+        guard (200...299).contains(status), let json = try? JSONSerialization.jsonObject(with: data) else {
+            // Not found, and a question it can't read, are answers.
+            if status != 404, status != 400 { UnansweredRequests.current?.add() }
+            return nil
+        }
+        return json
     }
 
     /// Whether a title read off a slide or out of a reference list names the same paper as a
