@@ -1008,11 +1008,11 @@ struct MobileConceptReviewView: View {
                             .lineLimit(2)
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.mainAction)
                     .accessibilityIdentifier("concepts.story.back")
                     quizButton.buttonStyle(.bordered)
                 } else {
-                    quizButton.buttonStyle(.borderedProminent)
+                    quizButton.buttonStyle(.mainAction)
                 }
                 Button {
                     testing = ConceptReview(cards: lookCards, mode: .recall, heading: lookHeading)
@@ -1057,7 +1057,7 @@ struct MobileConceptReviewView: View {
                             .buttonStyle(.bordered)
                             .frame(maxWidth: .infinity)
                         Button("Had It") { grade(holdsIt: true) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.mainAction)
                             .frame(maxWidth: .infinity)
                     }
                     .controlSize(.large)
@@ -1073,7 +1073,7 @@ struct MobileConceptReviewView: View {
                     Text("Picture it, then show it.")
                         .foregroundStyle(.secondary)
                     Button("Show") { revealed = true }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.mainAction)
                         .controlSize(.large)
                     Spacer()
                 }

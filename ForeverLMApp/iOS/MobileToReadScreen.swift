@@ -106,7 +106,7 @@ private struct MobileToReadRow: View {
                 } label: {
                     Label("Mark as Read", systemImage: "checkmark.circle")
                 }
-                .tint(.accentColor)
+                .tint(.swipeBlue)
             }
         }
     }

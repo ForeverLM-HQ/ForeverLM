@@ -247,7 +247,7 @@ private struct MobileSpaceRowActions: ViewModifier {
                         } label: {
                             Label("Restore", systemImage: "arrow.uturn.backward")
                         }
-                        .tint(.accentColor)
+                        .tint(.swipeBlue)
                     }
                 } else if MobileSpaceListing.canPin(page) {
                     let pinned = store.organization.isPinned(page.id)
@@ -256,7 +256,7 @@ private struct MobileSpaceRowActions: ViewModifier {
                     } label: {
                         Label(pinned ? "Unpin" : "Pin", systemImage: pinned ? "pin.slash" : "pin")
                     }
-                    .tint(.orange)
+                    .tint(.swipeOrange)
                 }
             }
             .swipeActions(edge: .trailing, allowsFullSwipe: true) {
@@ -268,7 +268,7 @@ private struct MobileSpaceRowActions: ViewModifier {
                         } label: {
                             Label("Delete Forever", systemImage: "trash")
                         }
-                        .tint(.red)
+                        .tint(.swipeRed)
                     } else {
                         Button(role: .destructive) {
                             actions.run("Couldn’t Move the Page to Trash") {

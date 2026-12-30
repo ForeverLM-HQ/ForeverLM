@@ -414,7 +414,7 @@ struct MobileNotebookStudioTab: View {
         HStack(alignment: .top, spacing: MobileDesign.Spacing.medium) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.body)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.warningText)
                 .frame(width: noticeGlyphWidth)
                 .padding(.top, 1)
                 .accessibilityHidden(true)

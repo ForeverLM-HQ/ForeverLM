@@ -177,6 +177,9 @@ struct MobileSpaceSidebar: View {
                 }
             }
         }
+        // A split view fills the selected row with the tint and turns its text
+        // white, so that fill stays the system blue in Dark Mode.
+        .tint(selection == nil ? nil : Color.blue)
         .searchable(text: $query, prompt: "Search Space")
         .refreshable { await store.refresh() }
         .spaceActions(actions)
@@ -439,6 +442,9 @@ struct MobileSpacePlaceList: View {
             ForEach(ideas) { MobileSpaceIdeaListRow(list: $0) }
             ForEach(items) { MobileSpaceLibraryRow(item: $0) }
         }
+        // A split view fills the selected row with the tint and turns its text
+        // white, so that fill stays the system blue in Dark Mode.
+        .tint(selection == nil ? nil : Color.blue)
         .overlay {
             if entries.isEmpty && stories == nil && ideas.isEmpty && items.isEmpty { emptyState }
         }
@@ -656,7 +662,7 @@ struct MobileSpacePlaceList: View {
                     Button("New Page") {
                         actions.newPage(store: store, navigation: navigation, inSpace: place.pageSpaceID)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.mainAction)
                 }
             }
         }
@@ -849,10 +855,10 @@ enum MobileSpacePageTitle {
 enum MobileSpaceKindStyle {
     static func tint(_ page: MobileSpacePage) -> Color {
         switch page.spaceKind {
-        case .page: return Color(red: 0.03, green: 0.54, blue: 0.93)
-        case .googleDoc: return Color(red: 0.26, green: 0.52, blue: 0.96)
-        case .site: return .teal
-        case .animation: return .orange
+        case .page: return .accentColor
+        case .googleDoc: return .accentColor
+        case .site: return .tealText
+        case .animation: return .warningText
         case .image: return .pink
         case .reading: return .purple
         }

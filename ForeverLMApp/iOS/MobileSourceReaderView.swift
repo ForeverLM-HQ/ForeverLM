@@ -342,7 +342,7 @@ struct MobileSourceReaderView: View {
         let banner = HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.warningText)
             Text(message)
                 .font(.caption)
                 .foregroundStyle(.primary)
@@ -424,7 +424,7 @@ struct MobileSourceReaderView: View {
             Button("Try Again") {
                 Task { await viewModel.retry() }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.mainAction)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
