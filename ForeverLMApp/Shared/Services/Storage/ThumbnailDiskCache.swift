@@ -2,6 +2,7 @@ import Foundation
 
 #if os(macOS)
 import AppKit
+import ImageIO
 #else
 import UIKit
 #endif
@@ -58,12 +59,36 @@ final class ThumbnailDiskCache: @unchecked Sendable {
         return cacheDirectory.appendingPathComponent(hash + ".jpg")
     }
 
-    /// Read a cached thumbnail from disk.
+    /// Whether a thumbnail is kept for `key`. One look at the disk.
+    func holds(_ key: String) -> Bool {
+        FileManager.default.fileExists(atPath: cacheFileURL(for: key).path)
+    }
+
+    /// Read a cached thumbnail from disk, off the main actor. On the Mac its
+    /// pixels are read here too: an `NSImage` made from a file reads them when it
+    /// is first drawn, on the main thread, while its row is scrolled into sight.
     func cachedImage(for key: String) -> PlatformImage? {
         let fileURL = cacheFileURL(for: key)
+        #if os(macOS)
+        return Self.decoded(CGImageSourceCreateWithURL(fileURL as CFURL, nil))
+        #else
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
         return PlatformImage(contentsOfFile: fileURL.path)
+        #endif
     }
+
+    #if os(macOS)
+    /// A picture with its pixels already read; nil when it is none.
+    static func decoded(_ data: Data) -> NSImage? {
+        decoded(CGImageSourceCreateWithData(data as CFData, nil))
+    }
+
+    private static func decoded(_ source: CGImageSource?) -> NSImage? {
+        let options = [kCGImageSourceShouldCacheImmediately: true] as CFDictionary
+        guard let source, let image = CGImageSourceCreateImageAtIndex(source, 0, options) else { return nil }
+        return NSImage(cgImage: image, size: NSSize(width: image.width, height: image.height))
+    }
+    #endif
 
     /// Write a thumbnail image to disk as JPEG. Fire-and-forget: encoding and
     /// the write run on a background queue, never on the caller's thread.
