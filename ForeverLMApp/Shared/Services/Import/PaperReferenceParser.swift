@@ -34,7 +34,15 @@ enum PaperReferenceParser {
     /// spaces, and a title no longer cut from its authors where the line ends on the year.
     /// 5 (2026-11-24): a list numbered in full-width brackets ("［1］", "［ 18 ］") is read; an
     /// SSRN preprint's 152 entries read as none.
-    static let version = 5
+    /// 6 (2026-12-30): "Holt,M. et al." with no space after its comma, "Holt ZB et al" and
+    /// "Van den Holt C" open an entry; a heading printed in one line with the page's running head
+    /// is one; an entry never carries the number 0, which kept a whole list from being stored.
+    static let version = 6
+
+    /// The last version that changed what a list already read holds. A list an older one read is
+    /// read again; a version since then only finds lists where none was found, so only a paper
+    /// without a list is.
+    static let rereadsListsBefore = 5
 
     struct Entry: Equatable, Sendable {
         /// The citation number of a numbered list; the position of an author-year one.
@@ -111,10 +119,23 @@ enum PaperReferenceParser {
                 // A running head set as "524 | Nature | Vol 604 | 21 April 2022".
                 if atEdge, line.count <= 90, line.filter({ $0 == "|" }).count >= 2 { continue }
                 if atEdge, let key = runningKey(of: line), running.contains(key) { continue }
+                // The heading on the running head's own line ("J Example (2008) 40:59–67 References").
+                if atEdge, let heading = headingAfterRunningHead(line, running: running) {
+                    kept.append(heading)
+                    continue
+                }
                 kept.append(line)
             }
         }
         return kept
+    }
+
+    private static func headingAfterRunningHead(_ line: String, running: Set<String>) -> String? {
+        guard let space = line.lastIndex(of: " ") else { return nil }
+        let last = String(line[line.index(after: space)...])
+        guard last.first?.isUppercase == true, SlideCitationService.isReferenceHeadingLine(last),
+              let key = runningKey(of: line[..<space].trimmingCharacters(in: .whitespaces)), running.contains(key) else { return nil }
+        return last
     }
 
     /// A line's letters, lower-cased with its digits and punctuation gone, so "1562 n engl j
@@ -212,7 +233,7 @@ enum PaperReferenceParser {
         for style in NumberStyle.allCases {
             var openers: [(index: Int, number: Int)] = []
             for index in lines.indices {
-                guard let opened = table.start(index, style) else { continue }
+                guard let opened = table.start(index, style), opened.number >= 1 else { continue }
                 if opened.number == 1 || openers.isEmpty { openers.append((index, opened.number)) }
             }
             for opener in openers {

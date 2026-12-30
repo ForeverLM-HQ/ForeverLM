@@ -271,7 +271,7 @@ actor PaperReferenceLinkService {
         // A paper's first list: none was stored before this read.
         let hadNoList = (state?.entryCount ?? 0) == 0
         let readByOlderParser = state.map {
-            $0.parserVersion < PaperReferenceParser.version && ($0.authoredBy ?? "app") == "app"
+            $0.parserVersion < PaperReferenceParser.rereadsListsBefore && ($0.authoredBy ?? "app") == "app"
         } ?? false
         if force || state == nil || state?.entryCount == 0 || readByOlderParser {
             guard let text = await readText(article) else {

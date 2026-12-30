@@ -31,7 +31,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "check_paper_citations",
-                description: "Find the papers whose citations can't be clicked. In the Mac app's Reader a citation in a paper's text (\"[26]\", \"(26)\", a raised 26, \"(Yang et al., 2021)\") opens the reference it names, through the PDF's own link or the paper's stored reference list. This opens each paper's PDF, finds the citations it prints, and lists the papers with a problem: no_reference_list (no entries are stored, so nothing can open: run resolve_paper_references with force, and if that reads none, save the list with save_paper_references), few_citations_open (the citations found name less than half of the list: it may have been read wrongly, or the paper cites in a way the reader does not know), no_text (a scanned PDF), no_pdf (no PDF on this Mac) and not_checked (a very long PDF that took too long among others: pass its id alone). Each has its entry_count, how many entries its citations reach (cited_entry_count) and the styles found. A call checks as many papers as it can in about 25 seconds and returns next_offset while papers are left: call again with that offset. Pass source_ids to check only those. Read-only, no model, no web.",
+                description: "Find the papers whose citations can't be clicked. In the Mac app's Reader a citation in a paper's text (\"[26]\", \"(26)\", a raised 26, \"(Yang et al., 2021)\") opens the reference it names, through the PDF's own link or the paper's stored reference list. This opens each paper's PDF, finds the citations it prints, and lists the papers with a problem: no_reference_list (no entries are stored, so nothing can open: run resolve_paper_references with force, and if that reads none, save the list with save_paper_references), few_citations_open (the citations found name less than half of the list: it may have been read wrongly, or the paper cites in a way the reader does not know), no_text (a scanned PDF), no_pdf (no PDF on this Mac) and not_checked (a very long PDF that took too long among others: pass its id alone). Each has its entry_count, how many entries its citations reach (cited_entry_count), how many links to a place in the paper the PDF has itself (file_link_count; as many as entries counts as clickable) and the styles found. A call checks as many papers as it can in about 25 seconds and returns next_offset while papers are left: call again with that offset. Pass source_ids to check only those. Read-only, no model, no web.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -227,6 +227,7 @@ extension MCPDataStore {
         let problem: PrintedCitationReader.Problem?
         let entryCount: Int
         let citedCount: Int
+        let fileLinkCount: Int
         let styles: [String]
     }
 
@@ -263,7 +264,8 @@ extension MCPDataStore {
             "problems": flagged.map { check in
                 [
                     "source_id": check.sourceID, "title": check.title, "problem": check.problem?.rawValue ?? "",
-                    "entry_count": check.entryCount, "cited_entry_count": check.citedCount, "styles": check.styles,
+                    "entry_count": check.entryCount, "cited_entry_count": check.citedCount,
+                    "file_link_count": check.fileLinkCount, "styles": check.styles,
                 ] as [String: Any]
             },
         ]
@@ -278,7 +280,7 @@ extension MCPDataStore {
         let references = try await storage.loadPaperReferences(sourceID: sourceID)
         let pdf = article.pdfPages
         let work = Task.detached(priority: .utility) {
-            pdf?.document().map { PrintedCitationReader.read($0, references: references) }
+            pdf?.document().map { PrintedCitationReader.read($0, references: references, onlyUntilHalfIsCited: true) }
         }
         let limit = Task {
             try await Task.sleep(for: patience)
@@ -293,6 +295,7 @@ extension MCPDataStore {
                 ? .notChecked : PrintedCitationReader.problem(of: reading, entryCount: references.count),
             entryCount: references.count,
             citedCount: reading?.citedOrdinals.count ?? 0,
+            fileLinkCount: reading?.fileLinkCount ?? 0,
             styles: Set((reading?.citations ?? []).map(\.style.rawValue)).sorted()
         )
     }
