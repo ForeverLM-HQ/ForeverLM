@@ -183,7 +183,7 @@ struct MeetingRecordingReaderView: View {
     @State private var slideExtractionAttempted = false
     /// The captured slides while their deck covers the reader.
     @State private var slideDeck: YouTubeSlideContent?
-    /// The slide the Library's Slides list opened the deck at.
+    /// The slide the Space's Slides opened the deck at.
     @State private var slideDeckSeconds: Double?
     @State private var scanningSlideID: Int?
 
@@ -961,7 +961,7 @@ struct MeetingRecordingReaderView: View {
         }
     }
 
-    /// The Library's Slides list asked for this recording's slides, which are
+    /// The Space's Slides asked for this recording's slides, which are
     /// in its text: they come up once that is read.
     private func openRequestedSlideDeck() {
         guard let windowState, let request = windowState.slideDeckToOpen, request.sourceID == article.id,
