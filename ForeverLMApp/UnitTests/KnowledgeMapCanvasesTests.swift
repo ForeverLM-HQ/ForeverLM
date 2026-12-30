@@ -220,3 +220,44 @@ struct KnowledgeMapCanvasActTests {
         }
     }
 }
+
+/// What stands for a canvas in the Space's grid (`KnowledgeMapCover`).
+@Suite("Canvases in the Space: a canvas's picture")
+struct KnowledgeMapCoverTests {
+    @Test("The slides under a slide are left out, in its box or on a branch, and the rest read in order")
+    func topSlidesInOrder() {
+        var layout = KnowledgeMapLayout()
+        layout.place("slide:b", x: 800, y: 10, at: 1)
+        layout.place("slide:a", x: 0, y: 0, at: 1)
+        layout.placements["slide:a"]?.cover = "logo"
+        layout.place("slide:boxed", x: 40, y: 200, at: 1)
+        layout.placements["slide:boxed"]?.box = "r1"
+        layout.regions["r1"] = .init(name: "", x: 20, y: 180, w: 400, h: 300, color: KnowledgeMapLayout.slideBoxColor, at: 1, slide: "slide:a")
+        layout.place("picture:branch", x: 1200, y: 0, at: 1)
+        layout.edges["e1"] = .init(from: "slide:b", to: "picture:branch", label: "", at: 1, tree: true)
+        layout.place("idea:words", x: -400, y: -400, at: 1)
+        let cover = KnowledgeMapCover(layout)
+        #expect(cover.cards == [.init(ref: "slide:a", cover: "logo"), .init(ref: "slide:b", cover: nil)])
+        #expect(cover.blocks.count == 5)
+    }
+
+    @Test("A canvas of ideas has no pictures, and is drawn from its cards and arrows")
+    func ideasAreDrawn() {
+        var layout = KnowledgeMapLayout()
+        layout.place("idea:a", x: 0, y: 0, at: 1)
+        layout.place("source:b", x: 400, y: 0, at: 1)
+        layout.edges["e1"] = .init(from: "idea:a", to: "source:b", label: "", at: 1)
+        let cover = KnowledgeMapCover(layout)
+        #expect(cover.cards.isEmpty)
+        #expect(cover.blocks.map(\.isIdea) == [true, false])
+        #expect(cover.lines.count == 1)
+        #expect(KnowledgeMapCover(KnowledgeMapLayout()).blocks.isEmpty)
+    }
+
+    @Test("Four pictures are shown, or the first alone")
+    func fourOrOne() {
+        #expect(KnowledgeMapCover.shown([1, 2, 3, 4, 5]) == [1, 2, 3, 4])
+        #expect(KnowledgeMapCover.shown([1, 2, 3]) == [1])
+        #expect(KnowledgeMapCover.shown([Int]()).isEmpty)
+    }
+}

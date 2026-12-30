@@ -1,6 +1,7 @@
 // Rows, cards and pictures the Space browse view draws, and the styles that go with them.
 #if os(macOS)
 import AppKit
+import ImageIO
 import SwiftUI
 
 // MARK: - Row
@@ -191,7 +192,7 @@ struct SpaceGridCard<Menu: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: open) {
                 SpaceItemPicture(item: item, previews: previews, loadExcerpt: loadExcerpt)
-                    .aspectRatio(item.kind == .image ? 1 : item.kind == .slideDeck ? 16 / 9 : 16 / 10, contentMode: .fit)
+                    .aspectRatio(item.kind == .image ? 1 : item.kind == .slideDeck || item.kind == .canvas ? 16 / 9 : 16 / 10, contentMode: .fit)
                     .frame(maxWidth: .infinity)
                     .clipShape(shape)
                     .overlay {
@@ -258,8 +259,8 @@ private struct SpaceSelectedCheck: View {
     }
 }
 
-/// The top of a grid card: a picture's thumbnail, a site's photograph, or a
-/// page drawn as a sheet with its opening lines, on the kind's colour.
+/// The top of a grid card: a picture's thumbnail, a site's photograph, a
+/// canvas's first slides, or a page drawn as a sheet with its opening lines, on the kind's colour.
 private struct SpaceItemPicture: View {
     @Environment(StudioViewModel.self) private var vm
     let item: SpaceItem
@@ -284,6 +285,8 @@ private struct SpaceItemPicture: View {
                     CourseCoverImage(artworkURL: vm.courseArtworkURL(courseID))
                 } else if let deck = item.deck {
                     LibraryDeckCover(deck: deck)
+                } else if let canvas = item.canvas {
+                    SpaceCanvasCover(canvas: canvas)
                 } else if item.kind == .page || item.kind == .reading {
                     pageSheet
                 } else if let image = previews.image(for: previewKey) {
@@ -364,6 +367,207 @@ private struct SpaceItemPicture: View {
             )
         }
         .clipped()
+    }
+}
+
+/// A canvas's picture in the Space (`KnowledgeMapCover`): its first slide, its
+/// first four where four stand side by side, or its cards drawn small.
+private struct SpaceCanvasCover: View {
+    @Environment(StudioViewModel.self) private var vm
+    let canvas: KnowledgeMapCanvas
+    @State private var made: Made?
+
+    final class Made {
+        let pictures: [NSImage]
+        let cover: KnowledgeMapCover
+
+        init(pictures: [NSImage], cover: KnowledgeMapCover) {
+            self.pictures = pictures
+            self.cover = cover
+        }
+    }
+
+    private struct Key: Hashable {
+        let id: String
+        let updatedAt: Date
+        /// The slides and sites are read a moment after the canvases.
+        let hasSlides: Bool
+        let hasSites: Bool
+    }
+
+    /// Those made lately, so a list scrolled back is not blank first.
+    private static let recent: NSCache<NSString, Made> = {
+        let cache = NSCache<NSString, Made>()
+        cache.countLimit = 100
+        return cache
+    }()
+
+    /// How long a canvas being worked on rests before its picture is made again.
+    private static let settleDelay: Duration = .seconds(2)
+
+    var body: some View {
+        Group {
+            if let made = made ?? Self.recent.object(forKey: canvas.id as NSString) {
+                if made.pictures.count == 1 {
+                    picture(made.pictures[0])
+                } else if !made.pictures.isEmpty {
+                    grid(made.pictures)
+                } else if !made.cover.blocks.isEmpty {
+                    sketch(made.cover)
+                } else {
+                    glyph
+                }
+            } else if canvas.cardCount == 0 {
+                glyph
+            }
+        }
+        .task(id: Key(id: canvas.id, updatedAt: canvas.updatedAt, hasSlides: !vm.slides.isEmpty, hasSites: !vm.artifacts.isEmpty)) {
+            await make()
+        }
+    }
+
+    private var glyph: some View {
+        Image(systemName: SpaceKindStyle.symbol(.canvas))
+            .font(.system(size: 30, weight: .light))
+            .foregroundStyle(SpaceKindStyle.tint(.canvas).opacity(0.6))
+    }
+
+    /// Slides and figures are drawn on white, in Dark Mode too.
+    private func picture(_ image: NSImage) -> some View {
+        Color.white.overlay {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+        }
+    }
+
+    private func grid(_ images: [NSImage]) -> some View {
+        GeometryReader { proxy in
+            let gap = proxy.size.width * 0.03
+            let width = max(0, (proxy.size.width - 3 * gap) / 2)
+            VStack(spacing: gap) {
+                ForEach(0..<2, id: \.self) { row in
+                    HStack(spacing: gap) {
+                        ForEach(0..<2, id: \.self) { column in
+                            picture(images[row * 2 + column])
+                                .frame(width: width, height: width * 9 / 16)
+                                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        }
+                    }
+                }
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+        }
+    }
+
+    private func sketch(_ cover: KnowledgeMapCover) -> some View {
+        Canvas { context, size in
+            let bounds = cover.blocks.dropFirst().reduce(cover.blocks[0].rect) { $0.union($1.rect) }
+            let room = CGSize(width: size.width * 0.84, height: size.height * 0.8)
+            // A canvas of a few cards is not blown up to fill the picture.
+            let scale = min(room.width / max(bounds.width, 1), room.height / max(bounds.height, 1), 0.25)
+            func at(_ point: CGPoint) -> CGPoint {
+                CGPoint(x: size.width / 2 + (point.x - bounds.midX) * scale, y: size.height / 2 + (point.y - bounds.midY) * scale)
+            }
+            var arrows = Path()
+            for line in cover.lines {
+                arrows.move(to: at(line.from))
+                arrows.addLine(to: at(line.to))
+            }
+            context.stroke(arrows, with: .color(.primary.opacity(0.25)), lineWidth: 0.75)
+            for block in cover.blocks {
+                let rect = CGRect(
+                    origin: at(block.rect.origin),
+                    size: CGSize(width: max(2, block.rect.width * scale), height: max(1.5, block.rect.height * scale))
+                )
+                let shape = Path(roundedRect: rect, cornerRadius: min(3, rect.height / 5))
+                context.fill(shape, with: .color(block.isIdea ? Color(red: 1, green: 0.86, blue: 0.45) : Color(nsColor: .textBackgroundColor)))
+                context.stroke(shape, with: .color(.primary.opacity(0.22)), lineWidth: 0.5)
+            }
+        }
+    }
+
+    // MARK: Making it
+
+    private func make() async {
+        let id = canvas.id
+        if let kept = Self.recent.object(forKey: id as NSString) {
+            made = kept
+            try? await Task.sleep(for: Self.settleDelay)
+            guard !Task.isCancelled else { return }
+        }
+        // A canvas of thousands of cards takes a while to read.
+        let cover = await Task.detached(priority: .userInitiated) {
+            KnowledgeMapRows.storedLayout(mapID: id).map { KnowledgeMapCover($0) }
+        }.value
+        guard let cover, !Task.isCancelled else { return }
+        var pictures: [NSImage] = []
+        for card in cover.cards where pictures.count < KnowledgeMapCover.pictureCount {
+            if let picture = await image(of: card) { pictures.append(picture) }
+            guard !Task.isCancelled else { return }
+        }
+        let result = Made(pictures: KnowledgeMapCover.shown(pictures), cover: cover)
+        Self.recent.setObject(result, forKey: id as NSString)
+        made = result
+    }
+
+    /// A card as the canvas shows it: the cover that lies over it, else itself.
+    private func image(of card: KnowledgeMapCover.Card) async -> NSImage? {
+        if let cover = card.cover, let image = await Self.libraryImage(cover) { return image }
+        guard let item = KnowledgeMap.ItemRef(card.ref) else { return nil }
+        switch item.kind {
+        case .picture:
+            return await Self.libraryImage(item.id)
+        case .slide:
+            guard let slide = vm.slides.first(where: { $0.id.caseInsensitiveCompare(item.id) == .orderedSame }),
+                  let figure = await LibraryDeckCard.figure(of: slide) else { return nil }
+            return await KnowledgeMapFigurePictures.shared.smallPicture(for: figure)
+        case .figure:
+            guard let figure = await siteFigure(item) else { return nil }
+            return await KnowledgeMapFigurePictures.shared.smallPicture(for: figure)
+        default:
+            return nil
+        }
+    }
+
+    /// An image of the Images library, small.
+    private static func libraryImage(_ id: String) async -> NSImage? {
+        let small = await Task.detached(priority: .userInitiated) { () -> CGImage? in
+            guard let shown = GeneratedImageStore.readShown(id: id),
+                  let source = CGImageSourceCreateWithData(shown.image.data as CFData, nil) else { return nil }
+            let options: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 560,
+            ]
+            return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        }.value
+        return small.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+    }
+
+    /// A site's figure as its canvas's card is, so both share one photograph.
+    private func siteFigure(_ item: KnowledgeMap.ItemRef) async -> KnowledgeMapFigureCard? {
+        guard let parts = item.figureParts,
+              let site = vm.knowledgeMapFigureSites.first(where: { $0.id == parts.artifactID }),
+              let siteID = LinkedPage.localSiteID(fromURLString: site.linkedURL) else { return nil }
+        let folder = LocalSiteSchemeHandler.siteDirectory(
+            artifactID: siteID, contentRoot: URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        )
+        return await Task.detached(priority: .userInitiated) {
+            let isWhole = parts.figureID == KnowledgeMap.wholePageFigureID
+            let told = site.isAnimation && !isWhole ? ConceptStorySlide.all(inSite: folder) : []
+            let marked = told.isEmpty && !isWhole
+                ? SiteRecallFigures.figuresByPage(inSite: folder, canvasMarks: true).first { $0.page == parts.page }?.figures.first { $0.id == parts.figureID }
+                : nil
+            guard isWhole || marked != nil || told.contains(where: { $0.id == parts.figureID }) else { return nil }
+            return KnowledgeMapFigureCard(
+                artifactID: site.id, siteID: siteID, siteTitle: site.title, revision: Int(site.updatedAt.timeIntervalSince1970),
+                page: parts.page, figureID: parts.figureID, question: marked?.question ?? site.title, recalls: marked?.recalls ?? false,
+                contentStamp: SiteRecallFigures.contentStamps(inSite: folder, pages: [parts.page])[parts.page],
+                story: told.isEmpty ? nil : true
+            )
+        }.value
     }
 }
 
