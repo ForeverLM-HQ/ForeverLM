@@ -438,6 +438,11 @@ final class AppUpdateController: NSObject, ObservableObject {
     /// Set when an unattended download failed, so it is not started again at
     /// every look.
     private var unattendedPausedUntil: Date?
+    /// Since when assistants alone have held the update back, nil while they
+    /// do not (`UnattendedUpdatePolicy.heldByAssistants`).
+    private var heldByAssistantsSince: Date?
+    /// A plain restart is making way for itself.
+    private var isMakingWayForRelaunch = false
     private var canCheckObservation: NSKeyValueObservation?
     private var didRequestLaunchBackgroundCheck = false
     private var activityObservers: [NSObjectProtocol] = []
@@ -503,6 +508,10 @@ final class AppUpdateController: NSObject, ObservableObject {
             driver.mayInstallUnattended = { [weak self] build in
                 self?.mayInstallUnattended(build) ?? false
             }
+            driver.makeWayForRestart = { [weak self] in
+                await self?.makeWayForRestart() ?? false
+            }
+            driver.onRestartCalledOff = { MCPRunningWork.shared.reopen() }
             driver.onUnattendedRestart = { build in
                 let seen = UnattendedUpdateConditions.current()
                 Self.logger.notice("Nobody is at the Mac: restarting into build \(build, privacy: .public); no input for \(Int(seen.secondsSinceInput), privacy: .public) s, screen off: \(seen.isScreenOff, privacy: .public)")
@@ -656,11 +665,36 @@ final class AppUpdateController: NSObject, ObservableObject {
     @MainActor
     private func mayInstallUnattended(_ build: String) -> Bool {
         if let pausedUntil = unattendedPausedUntil, Date() < pausedUntil { return false }
-        return UnattendedUpdatePolicy.mayInstall(
-            build: build,
-            lastTriedBuild: Preferences.value(Prefs.Lifecycle.appUpdateLastUnattendedBuild),
-            conditions: .current()
+        return mayRestartUnattended(into: build, conditions: .current())
+    }
+
+    @MainActor
+    private func mayRestartUnattended(into build: String, conditions seen: UnattendedUpdateConditions) -> Bool {
+        let lastTriedBuild = Preferences.value(Prefs.Lifecycle.appUpdateLastUnattendedBuild)
+        let now = Date()
+        var conditions = seen
+        let since = UnattendedUpdatePolicy.heldByAssistants(
+            since: heldByAssistantsSince, now: now, build: build, lastTriedBuild: lastTriedBuild, conditions: conditions
         )
+        if heldByAssistantsSince == nil, since != nil {
+            Self.logger.notice("Build \(build, privacy: .public) waits for assistants to pause")
+        }
+        heldByAssistantsSince = since
+        conditions.secondsHeldByAssistants = since.map { now.timeIntervalSince($0) } ?? 0
+        return UnattendedUpdatePolicy.mayInstall(build: build, lastTriedBuild: lastTriedBuild, conditions: conditions)
+    }
+
+    /// Lets the calls assistants have running finish, with new ones waiting.
+    /// When one takes too long, assistants get their ten minutes again before
+    /// the next try.
+    @MainActor
+    private func makeWayForRestart() async -> Bool {
+        guard await MCPRunningWork.shared.drainCalls(within: UnattendedUpdatePolicy.callDrainSeconds) else {
+            Self.logger.notice("An assistant's call did not finish in time; the update waits")
+            heldByAssistantsSince = Date()
+            return false
+        }
+        return true
     }
 
     /// Starts a silent check, which finds the update again (the newest there
@@ -675,14 +709,20 @@ final class AppUpdateController: NSObject, ObservableObject {
             updater.checkForUpdatesInBackground()
         case .relaunchToFinish:
             // Another account on this Mac installed it; only the restart is left.
-            guard let installed = InstalledAppCopy.newerBuildOnDisk(),
-                  UnattendedUpdatePolicy.mayInstall(
-                      build: installed.build,
-                      lastTriedBuild: Preferences.value(Prefs.Lifecycle.appUpdateLastUnattendedBuild),
-                      conditions: Self.relaunchConditions()
-                  ) else { return }
-            Preferences.set(installed.build, for: Prefs.Lifecycle.appUpdateLastUnattendedBuild)
-            relaunchIntoInstalledBuild(installed)
+            guard !isMakingWayForRelaunch,
+                  let installed = InstalledAppCopy.newerBuildOnDisk(),
+                  mayRestartUnattended(into: installed.build, conditions: Self.relaunchConditions()) else { return }
+            isMakingWayForRelaunch = true
+            Task { @MainActor in
+                defer { isMakingWayForRelaunch = false }
+                guard await makeWayForRestart() else { return }
+                guard mayRestartUnattended(into: installed.build, conditions: Self.relaunchConditions()) else {
+                    MCPRunningWork.shared.reopen()
+                    return
+                }
+                Preferences.set(installed.build, for: Prefs.Lifecycle.appUpdateLastUnattendedBuild)
+                relaunchIntoInstalledBuild(installed)
+            }
         case .idle, .downloading, .preparing:
             return
         }
