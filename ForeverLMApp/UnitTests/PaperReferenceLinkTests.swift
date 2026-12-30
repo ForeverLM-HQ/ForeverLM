@@ -86,6 +86,24 @@ struct PaperReferenceParserTests {
         #expect(entries.last?.label == "Wells 1999")
     }
 
+    @Test("The heading is found beside a head of few letters, when three pages print that head")
+    func headingBesideShortHead() {
+        let filler = (1...3).map {
+            "J Moss 592.15 Page title \($0)\nBody text about mosses (Holt 1999).\nMore of it.\nAnd more.\nAnd more still.\nLast words of page \($0)."
+        }
+        let list = """
+        J Moss 592.15 References
+        Alder E, Dalton M & Shaw S (1991). Mosses under a hedge.
+        Example 337, 508\u{2013}510.
+        Birch HD & Scholte HR (1996). How hedges grow. J Example 128, 683\u{2013}687.
+        Morrow AA (1998). Leaves in autumn. J Example 28, 556\u{2013}563.
+        Poole J, Fenn R & Elm S (1994). A walk by the water. Example 3, 1763\u{2013}1769.
+        Wells DC (1999). What the moss knew. Example 283, 1482\u{2013}1488.
+        """
+        let entries = PaperReferenceParser.entries(inPaperText: (filler + [list]).joined(separator: "\u{000C}"))
+        #expect(entries.map(\.label) == ["Alder 1991", "Birch 1996", "Morrow 1998", "Poole 1994", "Wells 1999"])
+    }
+
     @Test("The heading is found where the head's page number adds a space, and in the middle of a page's text")
     func headingBesideCitationLine() {
         let body = "Body text about mosses (Holt 1999).\nMore of it."
