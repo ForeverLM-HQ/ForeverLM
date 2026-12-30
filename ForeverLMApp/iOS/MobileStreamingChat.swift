@@ -97,7 +97,8 @@ enum MobileStreamingChat {
             let payload = line.dropFirst("data:".count).trimmingCharacters(in: .whitespaces)
             if payload == "[DONE]" { break }
             guard let data = payload.data(using: .utf8),
-                  let chunk = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+                  let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
+            let chunk = OpenAIDirect.chatChunk(from: event)
 
             if let served = AIUsageParser.servedModel(from: chunk) {
                 servedModel = served

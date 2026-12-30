@@ -356,6 +356,18 @@ enum ManagedAI {
         return own.router.sendsDirect && own.router.host == host
     }
 
+    /// The learner's own OpenAI key when it may pay for OpenAI's models
+    /// (`OpenAIDirect`). Nil in a unit test that pins none, so no test spends
+    /// the developer's credits.
+    static var directOpenAIKey: String? {
+        guard routeAllowsOwnKey else { return nil }
+        #if DEBUG
+        if let override = ownOpenAIVoiceKeyOverrideForTesting { return override }
+        if usesTestCredentials, !liveSuiteReadsKeychainSession { return nil }
+        #endif
+        return ownOpenAIVoiceKey
+    }
+
     private static var routeAllowsOwnKey: Bool {
         #if DEBUG
         if let override = ownKeyAllowedOverrideForTesting { return override }
@@ -669,6 +681,9 @@ enum ManagedAI {
     static func rewrite(_ request: inout URLRequest) {
         let originalURL = request.url
         let host = originalURL?.host?.lowercased()
+
+        // An OpenAI model runs on the learner's own OpenAI key, at OpenAI.
+        if host == "openrouter.ai", OpenAIDirect.reroute(&request) { return }
 
         // A call the learner's own key pays for goes straight to that router.
         // The proxy collects nothing on it, enforces no cap on it and lends it
@@ -1154,7 +1169,8 @@ extension URLSession {
     /// forgotten at a call site.
     func foreverLMData(for request: URLRequest) async throws -> (Data, URLResponse) {
         do {
-            return try await data(for: request)
+            let (data, response) = try await data(for: request)
+            return (OpenAIDirect.openRouterShaped(data, for: request), response)
         } catch {
             throw ManagedAI.namingUnreachableService(error)
         }

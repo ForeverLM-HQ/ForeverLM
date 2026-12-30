@@ -520,6 +520,7 @@
 		3263A6BF2706FDBA910E1D05 /* CardRecordLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FF982047FBAE70FE963938B /* CardRecordLifecycleTests.swift */; };
 		326A58932F7B9A2717D00913 /* ChatOpenPanes+Studio.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018F48F0C195488751FC33C8 /* ChatOpenPanes+Studio.swift */; };
 		327F0B61F90EE0E71ADFDC7B /* ManagedAI+RealtimeVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBBAA6AB300D69147665868F /* ManagedAI+RealtimeVoice.swift */; };
+		0DA1C0DE00000000000000F2 /* OpenAIDirect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DA1C0DE00000000000000F1 /* OpenAIDirect.swift */; };
 		3296A87D8DB72C8F08251401 /* SpaceWriteGuardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB206F4EA883B1E436C72551 /* SpaceWriteGuardTests.swift */; };
 		32A255E803C60FE52403C542 /* LearningBoutSittingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EF8913583172E90E5BA11321 /* LearningBoutSittingTests.swift */; };
 		32B0DBEC68B31A60C8AA347F /* MigrationServices.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB832E207B7D1B10BC1F4D3E /* MigrationServices.swift */; };
@@ -1630,6 +1631,7 @@
 		A38E3912B3E77D800001CF6D /* PaperDeduplicationByDOIAndURLTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C677631901AC56A9C8FA8F21 /* PaperDeduplicationByDOIAndURLTests.swift */; };
 		A3CD2AC7F2CDA9E5124A0034 /* MobileShareInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1E704CB20F768845A4B297C5 /* MobileShareInbox.swift */; };
 		A3FA3500DDAB0693E141B21C /* ManagedAI+RealtimeVoice.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBBAA6AB300D69147665868F /* ManagedAI+RealtimeVoice.swift */; };
+		0DA1C0DE00000000000000F3 /* OpenAIDirect.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DA1C0DE00000000000000F1 /* OpenAIDirect.swift */; };
 		A40E0A8440ACE9CAE7F0E945 /* RealtimeVoiceProtocol.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AC80046AE505C997B70D5D5 /* RealtimeVoiceProtocol.swift */; };
 		A417B02A15CD019193FC7D99 /* MemorySyncFixture.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB62D24E26151EC8B5EF125E /* MemorySyncFixture.swift */; };
 		A41BC61E0267B1E812609B37 /* OpenRouterProviderDirectoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80FC49ACAB3748DA21ED357F /* OpenRouterProviderDirectoryTests.swift */; };
@@ -4555,6 +4557,7 @@
 		DB8763FB89B978F791E22951 /* MobileAudioReviewViewModel+Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "MobileAudioReviewViewModel+Library.swift"; sourceTree = "<group>"; };
 		DB8D6D133C58D33E8194F94A /* QuickAssistantShortcutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickAssistantShortcutTests.swift; sourceTree = "<group>"; };
 		DBBAA6AB300D69147665868F /* ManagedAI+RealtimeVoice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ManagedAI+RealtimeVoice.swift"; sourceTree = "<group>"; };
+		0DA1C0DE00000000000000F1 /* OpenAIDirect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenAIDirect.swift; sourceTree = "<group>"; };
 		DBBB67330F89DF90EBE076F0 /* MobileSourceReaderViewModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileSourceReaderViewModel.swift; sourceTree = "<group>"; };
 		DBC3FBB0E6ABB6D6B7DF7DC6 /* KnowledgeMapCanvasView+Live.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "KnowledgeMapCanvasView+Live.swift"; sourceTree = "<group>"; };
 		DC02F9958E72B0F9C713636E /* MobileSatellites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileSatellites.swift; sourceTree = "<group>"; };
@@ -5073,6 +5076,7 @@
 				1AAEAF030A1225AFE69C96B5 /* LiveMeetingChatContext.swift */,
 				746D8EF7C0EB6DA552BF6E51 /* ManagedAI.swift */,
 				DBBAA6AB300D69147665868F /* ManagedAI+RealtimeVoice.swift */,
+				0DA1C0DE00000000000000F1 /* OpenAIDirect.swift */,
 				FF642CEB9533C4AA1567450A /* ManagedAIAppAccess.swift */,
 				946A7918A568A984004117BC /* ManagedImageGeneration.swift */,
 				F1FD6C170BED7BBE06180FCF /* ManagedTranscriptionClient.swift */,
@@ -8816,6 +8820,7 @@
 				C0093574A72C81F185D136F1 /* LoadingIndicatorSpeed.swift in Sources */,
 				C44C019EDE7FA36BE7F2FD50 /* LocalSiteServing.swift in Sources */,
 				A3FA3500DDAB0693E141B21C /* ManagedAI+RealtimeVoice.swift in Sources */,
+				0DA1C0DE00000000000000F3 /* OpenAIDirect.swift in Sources */,
 				50EA7691D28E602C9C68AABF /* ManagedAI.swift in Sources */,
 				375C9B3B72920C37583065B6 /* ManagedAIAppAccess.swift in Sources */,
 				FE143F509EE215B9AA2E5BF2 /* ManagedTranscriptionClient.swift in Sources */,
@@ -9862,6 +9867,7 @@
 				2964FBF5916E121F8E68F52E /* MaintenanceService.swift in Sources */,
 				2800D5066D5336277E360697 /* MakeMnemonicReadingSheet.swift in Sources */,
 				327F0B61F90EE0E71ADFDC7B /* ManagedAI+RealtimeVoice.swift in Sources */,
+				0DA1C0DE00000000000000F2 /* OpenAIDirect.swift in Sources */,
 				F63F83CA09F5A39334DF3091 /* ManagedAI.swift in Sources */,
 				D5F992085F319F6DC5D63E04 /* ManagedAIAccountModel.swift in Sources */,
 				F20C8F3FF0D7B0085CB9F72A /* ManagedAIAppAccess.swift in Sources */,
