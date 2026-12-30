@@ -153,6 +153,12 @@ struct SlideDeckBrowser: View {
             }
             Spacer(minLength: 0)
             if let slide {
+                SlideExplainMenu { story in
+                    vm.inWindow(windowState) {
+                        vm.explainTalk(article, slides: slides, said: spoken, asStory: story, at: shownIndex) { index = $0 }
+                    }
+                } items: { EmptyView() }
+                .accessibilityIdentifier("studio.reader.slideDeck.explain")
                 // The icon alone: a narrow pane has no room for the words.
                 canvasMenu(for: slide)
                     .labelStyle(.iconOnly)
@@ -275,6 +281,30 @@ struct SlideDeckBrowser: View {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.writeObjects([image])
         }
+    }
+}
+
+/// **Explain ▸** over the slides of a deck or a talk: what the one shown says, or the story they tell
+/// together, written down from the slides alone and then held against the talk and the papers.
+struct SlideExplainMenu<Items: View>: View {
+    /// True for the whole story.
+    let explain: (_ story: Bool) -> Void
+    /// What stands between the two.
+    @ViewBuilder let items: () -> Items
+
+    var body: some View {
+        Menu {
+            Button("This Slide") { explain(false) }
+            items()
+            Button("The Whole Story") { explain(true) }
+        } label: {
+            Label(SlideReview.title, systemImage: "person.bubble").labelStyle(.iconOnly)
+        }
+        .menuStyle(.button)
+        .buttonStyle(.hoverWash)
+        .fixedSize()
+        .help("Write down what the slides tell, then compare it with the talk and the papers")
+        .accessibilityLabel(SlideReview.title)
     }
 }
 

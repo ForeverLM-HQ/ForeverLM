@@ -67,6 +67,245 @@ extension StudioViewModel {
         )
     }
 
+    // MARK: The slides of a deck
+
+    /// **Explain ▸** on a deck's page, at the slide shown there.
+    enum DeckExplaining {
+        /// What the one slide shows.
+        case slide
+        /// The story of the slides under it.
+        case under
+        /// The story of the whole deck, a long one in parts, from the part that slide is in.
+        case story
+    }
+
+    /// `show` is given the slide the review was left at.
+    func explainDeck(_ deck: LibraryDeck, _ asked: DeckExplaining, at slideID: String, show: @escaping (String) -> Void) async {
+        let all = slides(ofDeck: deck)
+        guard let at = all.firstIndex(where: { $0.slide.id.lowercased() == slideID.lowercased() }) else { return }
+        let end = all[(at + 1)...].firstIndex { $0.level <= all[at].level } ?? all.count
+        let chosen = asked == .story ? Array(all) : Array(all[at..<end])
+        var figures: [(figure: KnowledgeMapFigureCard, level: Int)] = [], names: [String: String] = [:], shown: [String: Slide] = [:]
+        for entry in chosen {
+            guard let figure = await LibraryDeckCard.figure(of: entry.slide) else { continue }
+            figures.append((figure, entry.level))
+            let id = "s\(figures.count)"
+            shown[id] = entry.slide
+            if let name = deck.names[entry.slide.id.lowercased()] { names[id] = name }
+        }
+        let talk = slideTalks.url(of: deck.id).flatMap { slideTalkSourceID($0) }
+        let source = figures.count > 1 ? talk.flatMap { id in articlesById[id].map { ConceptStory.Source(id: id, name: $0.title) } } : nil
+        let isStory = asked == .story
+        let read = await slideDeck(title: deck.name, slides: figures, source: source) { slides in
+            isStory ? SlideReviewDeck.parts(slides, names: names) : slides
+        }
+        let here = shown.first { $0.value.id.lowercased() == slideID.lowercased() }?.key
+        let items: [SlideReview.Item] = switch asked {
+        case .slide: here.map { [SlideReview.Item(card: $0)] } ?? []
+        case .under: here.map { [SlideReview.Item(card: $0, isLine: true)] } ?? []
+        case .story: SlideReviewDeck.stories(in: read.map, from: here)
+        }
+        guard !items.isEmpty else {
+            showToast("These slides could not be read")
+            return
+        }
+        let slides = shown
+        let pictures = SlideReviewPictures(still: { id in
+            guard let slide = slides[id] else { return nil }
+            return await LibraryDeckPictures.prepare(slide)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+        })
+        presentSlideReview(map: read.map, pictures: pictures, items: items, start: asked == .story ? here : nil, placeID: deck.id, host: slideReviewHost(read, subjectID: deck.id, deckID: deck.id)) { id in
+            if let slide = slides[id] { show(slide.id.lowercased()) }
+        }
+    }
+
+    /// The same for the slides taken from a talk's picture, whose words are known to the second.
+    func explainTalk(_ article: StudioArticle, slides frames: [YouTubeSlideFrameContext], said: [Int: String], asStory: Bool,
+                     at index: Int, show: @escaping (Int) -> Void) {
+        guard frames.indices.contains(index) else { return }
+        let title = displayTitle(for: article)
+        let slides = frames.enumerated().map { offset, frame in
+            SlideReviewDeck.Slide(
+                id: "s\(offset + 1)", level: 0,
+                title: DeckSlide(sourceID: article.id, number: offset + 1, place: .frame(frame), text: frame.recognizedText).title(inDeck: title),
+                words: frame.recognizedText
+            )
+        }
+        let map = SlideReviewDeck.map(
+            title: title, slides: asStory ? SlideReviewDeck.parts(slides) : slides,
+            source: frames.count > 1 ? ConceptStory.Source(id: article.id, name: title) : nil
+        )
+        let here = "s\(index + 1)"
+        let items = asStory ? SlideReviewDeck.stories(in: map, from: here) : [SlideReview.Item(card: here)]
+        guard !items.isEmpty else {
+            showToast("One slide alone tells no story")
+            return
+        }
+        let byID = Dictionary(uniqueKeysWithValues: zip(slides.map(\.id), frames))
+        var host = slideReviewHost(title: title, subjectID: article.id, subjectType: "source")
+        host.address = { byID[$0].flatMap { SlideTalks.address(ofSource: article.id, seconds: $0.timeSeconds) } }
+        host.background = { [weak self] in
+            var background = SlideReview.Background()
+            for (id, frame) in byID { background.said[id] = said[frame.index] }
+            guard let self else { return background }
+            var printed: [PrintedOnSlides] = []
+            for paper in await self.loadCitedPapers(forSourceID: article.id) where paper.status != .dismissed {
+                let cards = slides.map(\.id).filter { byID[$0]?.imagePath == paper.slideImagePath }
+                if !cards.isEmpty { printed.append(PrintedOnSlides(doi: paper.doi, title: paper.title, cards: cards)) }
+            }
+            background.papers = await self.papers(printed)
+            return background
+        }
+        let pictures = SlideReviewPictures(still: { id in
+            guard let path = byID[id]?.imagePath else { return nil }
+            return await Task.detached(priority: .userInitiated) {
+                SlideMarginThumb.loadThumbnail(path: path, maxPixel: 1_600)?.cgImage(forProposedRect: nil, context: nil, hints: nil)
+            }.value
+        })
+        presentSlideReview(map: map, pictures: pictures, items: items, start: here, placeID: article.id, host: host) { id in
+            if let at = slides.firstIndex(where: { $0.id == id }) { show(at) }
+        }
+    }
+
+    /// One slide in a sheet; a story over the whole window, with room to write (`SlideStoryView`).
+    private func presentSlideReview(map: ConceptStoryMap, pictures: SlideReviewPictures, items: [SlideReview.Item], start: String?, placeID: String,
+                                    host: SlideReviewHost, close: @escaping (String) -> Void) {
+        let depth = ConceptStoryPlace.held(for: placeID).depth ?? 0
+        guard items.first?.isLine != true else {
+            let window = (NSApp.keyWindow ?? NSApp.mainWindow)?.contentLayoutRect.size ?? Self.slideSheetSize
+            let size = NSSize(width: max(Self.slideSheetSize.width, window.width), height: max(Self.slideSheetSize.height, window.height))
+            CanvasSheetPresenter.present(self, size: size) { end in
+                SlideStoryView(map: map, pictures: pictures, items: items, start: start, placeID: placeID, depth: depth, host: host,
+                               onDepth: { ConceptStoryPlace.keepDepth($0, for: placeID) }) { id in
+                    end()
+                    close(id)
+                }
+            }
+            return
+        }
+        CanvasSheetPresenter.present(self, size: Self.slideSheetSize) { end in
+            SlideReviewView(map: map, pictures: pictures, items: items, depth: depth, host: host,
+                            onDepth: { ConceptStoryPlace.keepDepth($0, for: placeID) }) { id in
+                end()
+                close(id)
+            }
+        }
+    }
+
+    // MARK: What the slides are from
+
+    /// A paper named on slides, before anything of it was read.
+    private struct PrintedOnSlides {
+        let doi: String?
+        let title: String
+        let cards: [String]
+    }
+
+    /// The talk and the papers behind slides of the library: the words said over the moment a slide
+    /// was taken from, or over the frames of its linked talk that show it, and the papers it links.
+    private func slideBackground(_ deck: KnowledgeMapSlideReview.Deck, deckID: String) async -> SlideReview.Background {
+        struct Page: Sendable {
+            let id: String
+            let slideID: String
+            let text: String
+            /// `<source>#t=<seconds>` for a slide taken from a video (`DeckSlide.key`).
+            let key: String?
+            let papers: [DeckPaper]
+        }
+        let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+        let asked = deck.map.order.compactMap { id -> (id: String, slideID: String, page: URL, text: String)? in
+            guard let figure = deck.figures[id], figure.own == true else { return nil }
+            let page = LocalSiteSchemeHandler.siteDirectory(artifactID: figure.siteID, contentRoot: root).appendingPathComponent(figure.page)
+            return (id, figure.artifactID, page, (deck.map[id]?.card.words ?? []).joined(separator: " "))
+        }
+        let pages = await Task.detached(priority: .userInitiated) {
+            asked.map { slide -> Page in
+                let html = (try? String(contentsOf: slide.page, encoding: .utf8)) ?? ""
+                return Page(id: slide.id, slideID: slide.slideID, text: slide.text, key: DeckSlidePage.key(inHTML: html),
+                            papers: DeckPaper.papers(on: [(slideID: slide.slideID, html: html)]))
+            }
+        }.value
+
+        var background = SlideReview.Background()
+        // A slide's own moment is certain; the others are looked for in the talk they are linked to.
+        var moments: [String: [(id: String, place: String)]] = [:], linked: [String: [Page]] = [:]
+        for page in pages {
+            let parts = (page.key ?? "").split(separator: "#", maxSplits: 1).map(String.init)
+            if parts.count == 2, !parts[1].hasPrefix("page=") {
+                moments[canonicalSourceID(parts[0]), default: []].append((page.id, parts[1]))
+            } else if let url = slideTalks.url(ofSlide: page.slideID, inDeck: deckID), let talk = slideTalkSourceID(url) {
+                linked[talk, default: []].append(page)
+            }
+        }
+        for talk in Set(moments.keys).union(linked.keys) {
+            guard let content = await storage.loadSourceContent(talk) else { continue }
+            let isMeeting = articlesById[talk]?.sourceType == .meeting
+            let slides = (linked[talk] ?? []).map { (id: $0.id, text: $0.text) }, exact = moments[talk] ?? []
+            let read = await Task.detached(priority: .userInitiated) { () -> (said: [String: String], whole: String) in
+                let parsed = YouTubeSlideContentParser.parse(content)
+                let transcript = isMeeting ? TranscriptReaderView.normalizedMeetingTranscript(parsed.transcriptContent) : parsed.transcriptContent
+                let frames = parsed.displaySlides
+                let spoken = SourceImageCatalog.spokenWords(during: frames, transcript: transcript)
+                var said: [String: String] = [:]
+                for slide in exact {
+                    let frame = frames.first { frame in
+                        frame.timeSeconds.map { slide.place == "t=\(Int($0))" } ?? (slide.place == "slide=\(frame.index)")
+                    }
+                    if let words = frame.flatMap({ spoken[$0.index] }) { said[slide.id] = words }
+                }
+                let shown = SlideReviewDeck.matches(slides, frames: frames.map { (index: $0.index, text: $0.recognizedText) })
+                for frame in frames {
+                    guard let id = shown[frame.index], let words = spoken[frame.index] else { continue }
+                    said[id] = said[id].map { $0 + " " + words } ?? words
+                }
+                let whole = slides.isEmpty ? "" : YouTubeTranscriptDisplayParser.parse(transcript).segments.map(\.text).joined(separator: " ")
+                return (said, whole)
+            }.value
+            background.said.merge(read.said) { first, _ in first }
+            if !read.whole.isEmpty { background.transcript += (background.transcript.isEmpty ? "" : "\n\n") + read.whole }
+        }
+        // What the speaker means to say stands in where no recording says it.
+        for page in pages where background.said[page.id] == nil { background.said[page.id] = slideNotes.text(of: page.slideID) }
+
+        var order: [String] = [], printed: [String: PrintedOnSlides] = [:]
+        for page in pages {
+            for paper in page.papers {
+                if printed[paper.id] == nil { order.append(paper.id) }
+                let before = printed[paper.id]?.cards ?? []
+                let doi = paper.url.absoluteString.replacingOccurrences(of: "https://doi.org/", with: "")
+                printed[paper.id] = PrintedOnSlides(doi: doi.removingPercentEncoding ?? doi, title: paper.title, cards: before + [page.id])
+            }
+        }
+        background.papers = await papers(order.compactMap { printed[$0] })
+        return background
+    }
+
+    /// The papers with their abstracts from PubMed; for one it has none of, how the library's copy
+    /// begins. Without a connection the titles and the library have to do.
+    private func papers(_ printed: [PrintedOnSlides]) async -> [SlideReview.Background.Paper] {
+        let dois = Array(Set(printed.compactMap { $0.doi?.lowercased() }).sorted().prefix(100))
+        var abstracts: [String: String] = [:]
+        if !dois.isEmpty {
+            do {
+                abstracts = try await LiteratureSearch.abstracts(dois: dois)
+            } catch {
+                logger.error("The abstracts of the papers on slides could not be read: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+        var papers: [SlideReview.Background.Paper] = []
+        for paper in printed {
+            var text = paper.doi.flatMap { abstracts[$0.lowercased()] } ?? ""
+            if text.isEmpty, let doi = paper.doi, let source = librarySourceID(forURL: "https://doi.org/\(doi)"),
+               let content = await storage.loadSourceContent(source) {
+                let opening = String(content.prefix(8_000))
+                let start = opening.range(of: "abstract", options: .caseInsensitive)?.lowerBound ?? opening.startIndex
+                text = String(opening[start...].prefix(SlideReview.mostLettersOfPaper))
+            }
+            papers.append(.init(title: paper.title, text: text, cards: paper.cards))
+        }
+        return papers
+    }
+
     /// Slides explained before from a canvas, due again: over the window Memory's Review is in.
     func explainSlides(_ due: SiteRecallDue) async {
         guard let review = await slideReview(due) else { return }
@@ -145,7 +384,8 @@ extension StudioViewModel {
         let slides = marked.filter { wanted.contains($0.id) }.map { figure in
             (figure: KnowledgeMapFigureCard(
                 artifactID: site.id, siteID: siteID, siteTitle: site.title, revision: Int(site.updatedAt.timeIntervalSince1970),
-                page: due.page, figureID: figure.id, question: figure.question, recalls: figure.recalls
+                page: due.page, figureID: figure.id, question: figure.question, recalls: figure.recalls,
+                own: site.kind == .slide ? true : nil
             ), level: 0)
         }
         guard !slides.isEmpty else { return nil }
@@ -157,19 +397,27 @@ extension StudioViewModel {
 
     /// Each slide comes back on its site's own schedule, wherever it was explained. A line told on a
     /// canvas has none: it is the canvas's order, which no site holds.
-    private func slideReviewHost(_ deck: KnowledgeMapSlideReview.Deck, subjectID: String) -> SlideReviewHost {
+    private func slideReviewHost(_ deck: KnowledgeMapSlideReview.Deck, subjectID: String, deckID: String = "") -> SlideReviewHost {
         var host = slideReviewHost(title: deck.map.story.title, subjectID: subjectID, subjectType: "canvas")
         host.grade = { [weak self] item, grade in
             guard !item.isLine, let figure = deck.figures[item.card] else { return }
             self?.recordSiteRecall(artifactID: figure.artifactID, page: figure.page, figureID: figure.figureID, grade: grade)
         }
         host.address = { deck.figures[$0].map { ConceptCardLink.address($0.artifactID, part: $0.figureID) } }
+        host.background = { [weak self] in
+            // Figures of a site say what they are about on their own page.
+            guard deck.figures.values.contains(where: { $0.own == true }) else { return nil }
+            return await self?.slideBackground(deck, deckID: deckID)
+        }
         return host
     }
 
     /// The slides with their words, read from the pages they are on; one that shows a story's card
     /// has that card's own title and words.
-    private func slideDeck(title: String, slides: [(figure: KnowledgeMapFigureCard, level: Int)]) async -> KnowledgeMapSlideReview.Deck {
+    private func slideDeck(
+        title: String, slides: [(figure: KnowledgeMapFigureCard, level: Int)], source: ConceptStory.Source? = nil,
+        arranged: ([SlideReviewDeck.Slide]) -> [SlideReviewDeck.Slide] = { $0 }
+    ) async -> KnowledgeMapSlideReview.Deck {
         let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
         var folders: [String: URL] = [:]
         for slide in slides { folders[slide.figure.siteID] = LocalSiteSchemeHandler.siteDirectory(artifactID: slide.figure.siteID, contentRoot: root) }
@@ -191,12 +439,13 @@ extension StudioViewModel {
                 if pages[key] == nil, let folder = sites[figure.siteID] {
                     pages[key] = (try? String(contentsOf: folder.appendingPathComponent(figure.page), encoding: .utf8)) ?? ""
                 }
+                let html = pages[key] ?? ""
                 return SlideReviewDeck.Slide(id: id, level: slide.level, title: figure.question,
-                                             words: SlideReviewDeck.words(ofElement: figure.figureID, inHTML: pages[key] ?? ""))
+                                             words: DeckSlidePage.words(inHTML: html) ?? SlideReviewDeck.words(ofElement: figure.figureID, inHTML: html))
             }
         }.value
         let figures = Dictionary(uniqueKeysWithValues: slides.enumerated().map { ("s\($0.offset + 1)", $0.element.figure) })
-        return KnowledgeMapSlideReview.Deck(map: SlideReviewDeck.map(title: title, slides: read), figures: figures)
+        return KnowledgeMapSlideReview.Deck(map: SlideReviewDeck.map(title: title, slides: arranged(read), source: source), figures: figures)
     }
 }
 
