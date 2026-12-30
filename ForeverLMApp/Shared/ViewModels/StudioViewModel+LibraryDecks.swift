@@ -57,16 +57,20 @@ extension StudioViewModel {
 
     /// The slides of a deck the library holds, in order, each with its level.
     func slides(ofDeck deck: LibraryDeck) -> [(slide: Slide, level: Int)] {
-        // A deck of concept cards alone, or of slides alone, needs no look at the others.
-        let wanted = Set(deck.slideIDs)
-        var byID: [String: Slide] = [:]
-        for slide in slides where wanted.contains(slide.id.lowercased()) { byID[slide.id.lowercased()] = slide }
-        if byID.count < wanted.count {
-            for card in artifacts where wanted.contains(card.id.lowercased()) { byID[card.id.lowercased()] = Slide(card: card) }
+        // Both read first, so whoever draws from this is drawn again when they change.
+        let byID = slidesByID, cards = conceptSlidesByID
+        if let read = deckSlidesCache[deck.id], read.deck == deck { return read.slides }
+        let read = deck.entries { byID[$0] != nil || cards[$0] != nil }.compactMap { entry in
+            (byID[entry.slideID] ?? cards[entry.slideID]).map { (slide: $0, level: entry.level) }
         }
-        return deck.entries { byID[$0] != nil }.compactMap { entry in
-            byID[entry.slideID].map { (slide: $0, level: entry.level) }
-        }
+        deckSlidesCache[deck.id] = (deck, read)
+        return read
+    }
+
+    /// The first slide of a deck the library holds, which is its cover.
+    func firstSlide(ofDeck deck: LibraryDeck) -> Slide? {
+        let byID = slidesByID, cards = conceptSlidesByID
+        return deck.entries.lazy.compactMap { byID[$0.slideID] ?? cards[$0.slideID] }.first
     }
 
     /// Shows a deck in the window's Space, as `openSpaceList` does a list.
@@ -356,7 +360,7 @@ enum ConceptDeckMove {
 
 extension StudioViewModel {
     /// What a deck can hold: the library's slides, and the learner's concept cards.
-    var deckableSlides: [Slide] { slides + (activeTeamID == nil ? artifacts.compactMap(Slide.init(card:)) : []) }
+    var deckableSlides: [Slide] { slides + (activeTeamID == nil ? conceptCards.compactMap(Slide.init(card:)) : []) }
 
     /// Everything some deck in use holds, by lowercased id.
     var slideIDsInDecks: Set<String> { Set(listedLibraryDecks.filter { !$0.isTrashed }.flatMap(\.slideIDs)) }

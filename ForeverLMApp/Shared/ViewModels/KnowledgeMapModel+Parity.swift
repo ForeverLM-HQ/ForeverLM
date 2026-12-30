@@ -697,11 +697,25 @@ extension KnowledgeMapModel {
     /// does not join, and a region that holds nothing. A card the library no
     /// longer holds is not drawn and is left out.
     func lint() -> [KnowledgeMapLintIssue] {
+        let (layout, cards, titles) = lintInput()
+        return KnowledgeMapLint.issues(layout: layout, cards: cards, title: { titles[$0] ?? $0 })
+    }
+
+    /// The same off the main actor: a canvas of thousands of cards takes over
+    /// a second.
+    func lintInBackground() async -> [KnowledgeMapLintIssue] {
+        let (layout, cards, titles) = lintInput()
+        return await Task.detached(priority: .userInitiated) {
+            KnowledgeMapLint.issues(layout: layout, cards: cards, title: { titles[$0] ?? $0 })
+        }.value
+    }
+
+    private func lintInput() -> (layout: KnowledgeMapLayout, cards: [String: Rect], titles: [String: String]) {
         var cards: [String: Rect] = [:]
         for (ref, placement) in layout.placements where nodesByRef.isEmpty || nodesByRef[ref] != nil {
             cards[ref] = Rect(x: placement.x, y: placement.y, w: cardWidth(of: ref), h: cardHeight(of: ref))
         }
-        return KnowledgeMapLint.issues(layout: layout, cards: cards, title: { title(of: $0) })
+        return (layout, cards, nodesByRef.mapValues(\.title))
     }
 
     // MARK: Region ends and locks, for the tools

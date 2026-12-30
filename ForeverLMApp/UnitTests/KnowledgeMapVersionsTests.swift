@@ -326,4 +326,33 @@ struct KnowledgeMapVersionsTests {
         #expect(undone.placements["idea:a"]?.x == 50)
         #expect(undone.placements["idea:b"]?.x == 60)
     }
+
+    @Test("An edit kept for Undo holds only what it changed, and two joined undo and redo as one")
+    func trimmedEdits() {
+        var start = KnowledgeMapLayout()
+        for card in ["a", "b", "c", "still"] { start.place("idea:\(card)", x: 1, y: 1, at: 1) }
+        // The first moves a, adds d and removes b; the second moves a and c, removes d and brings b back.
+        var middle = start
+        middle.place("idea:a", x: 2, y: 2, at: 2)
+        middle.place("idea:d", x: 2, y: 2, at: 2)
+        middle.unplace("idea:b", at: 2)
+        var end = middle
+        end.place("idea:a", x: 3, y: 3, at: 3)
+        end.place("idea:c", x: 3, y: 3, at: 3)
+        end.unplace("idea:d", at: 3)
+        end.place("idea:b", x: 3, y: 3, at: 3)
+
+        let first = KnowledgeMapEdit(before: start, after: middle, at: Date()).trimmed
+        let second = KnowledgeMapEdit(before: middle, after: end, at: Date()).trimmed
+        #expect(first.changes && first.before.placements["idea:still"] == nil && first.after.placements.count == 2)
+        let both = first.joined(with: second)
+        #expect(both == KnowledgeMapEdit(before: start, after: end, at: second.at).trimmed)
+
+        var undone = end
+        both.restore(both.before, into: &undone, at: 4)
+        #expect(Set(undone.placements.keys) == Set(start.placements.keys))
+        #expect(undone.placements.values.allSatisfy { $0.x == 1 })
+        both.restore(both.after, into: &undone, at: 5)
+        #expect(undone.placements.mapValues(\.x) == end.placements.mapValues(\.x))
+    }
 }

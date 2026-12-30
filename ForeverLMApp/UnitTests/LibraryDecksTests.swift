@@ -144,6 +144,11 @@ struct LibraryDecksTests {
         #expect(book.moved("c", .down) == nil)
         #expect(book.moved("a", .deeper) == nil)
         #expect(book.moved("a", .out) == nil)
+        for slide in book.slideIDs + ["gone"] {
+            for step in [LibraryDeck.Step.up, .down, .deeper, .out] {
+                #expect(book.canMove(slide, step) == (book.moved(slide, step) != nil))
+            }
+        }
     }
 
     @Test("What was under a slide taken out, or not here, moves up a level")
@@ -166,5 +171,33 @@ struct LibraryDecksTests {
         #expect(outline(LibraryDecks.entries(from: order, top: "slide:b")) == "b >b1")
         #expect(outline(LibraryDecks.entries(from: order, top: "slide:a1")) == "a1")
         #expect(LibraryDecks.entries(from: order, top: "slide:gone").isEmpty)
+    }
+
+    @Test("Slides waiting to be photographed go newest first, and one scrolled away leaves the line")
+    @MainActor
+    func newestFirst() async {
+        @MainActor final class Order { var names: [String] = [] }
+        let line = NewestFirstLine(limit: 1)
+        let order = Order()
+        let first = await line.enter()
+        #expect(first)
+        func waiter(_ name: String) -> Task<Void, Never> {
+            Task { @MainActor in
+                guard await line.enter() else { return }
+                order.names.append(name)
+                line.leave()
+            }
+        }
+        var tasks: [Task<Void, Never>] = []
+        for (index, name) in ["a", "b", "c"].enumerated() {
+            tasks.append(waiter(name))
+            while line.count < index + 1 { await Task.yield() }
+        }
+        tasks[1].cancel()
+        await tasks[1].value
+        #expect(line.count == 2)
+        line.leave()
+        for task in tasks { await task.value }
+        #expect(order.names == ["c", "a"])
     }
 }

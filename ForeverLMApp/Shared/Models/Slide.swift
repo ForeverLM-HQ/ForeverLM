@@ -218,6 +218,38 @@ extension KnowledgeMapFigureCard {
     }
 }
 
+/// The one slide each slide's page marks, read again only when its file
+/// changed: a canvas asks for every slide of the library, thousands, each
+/// time one is saved.
+final class SlideMarkCache: @unchecked Sendable {
+    static let shared = SlideMarkCache()
+
+    private let lock = AppLock()
+    private var pages: [String: (state: String, mark: SiteRecallFigure?)] = [:]
+
+    /// Nil when there is no page, or it marks no slide or several.
+    func mark(ofPage page: URL) -> SiteRecallFigure? {
+        let path = page.path
+        // Looked at before it is read: a save meanwhile shows next time.
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: path) else { return nil }
+        let size = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+        let saved = (attributes[.modificationDate] as? Date)?.timeIntervalSinceReferenceDate ?? 0
+        let number = (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0
+        let state = "\(size):\(saved):\(number)"
+        lock.lock()
+        let known = pages[path]
+        lock.unlock()
+        if let known, known.state == state { return known.mark }
+        // A page that cannot be read now is asked for again.
+        guard let html = FileManager.default.contents(atPath: path).flatMap({ String(data: $0, encoding: .utf8) }) else { return nil }
+        let mark = try? SlidePage.slide(inHTML: html)
+        lock.lock()
+        pages[path] = (state, mark)
+        lock.unlock()
+        return mark
+    }
+}
+
 extension KnowledgeMapLayout {
     /// Gives cards new refs where they are: each keeps its place, size, fold,
     /// colour, words and cover, the slides under it and its arrows. What a

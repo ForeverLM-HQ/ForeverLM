@@ -198,10 +198,31 @@ struct SpaceSelection: Equatable {
 /// Every Space item the open library holds, built once a pass.
 @MainActor
 enum SpaceCatalog {
-    static func items(vm: StudioViewModel, images: [GeneratedImageStore.ImageGroup]) -> [SpaceItem] {
+    /// The learner's decks of slides, each its own name and dates.
+    static func deckItems(vm: StudioViewModel) -> [SpaceItem] {
+        vm.listedLibraryDecks.map { deck in
+            SpaceItem(
+                id: deck.id,
+                kind: .slideDeck,
+                title: deck.name,
+                createdAt: deck.createdAt,
+                updatedAt: deck.updatedAt,
+                deck: deck
+            )
+        }
+    }
+
+    /// The concept cards in no deck: the stories, each a deck of its own, and a
+    /// card until it is put in one.
+    static func storyItems(vm: StudioViewModel) -> [SpaceItem] {
+        let inDecks = vm.slideIDsInDecks
+        return pageItems(vm.conceptCards.filter { !inDecks.contains($0.id.lowercased()) }, vm: vm)
+    }
+
+    private static func pageItems(_ artifacts: [ArtifactRecord], vm: StudioViewModel) -> [SpaceItem] {
         var items: [SpaceItem] = []
-        items.reserveCapacity(vm.artifacts.count + images.count)
-        for artifact in vm.artifacts {
+        items.reserveCapacity(artifacts.count)
+        for artifact in artifacts {
             // A member's draft opens through Edit on the team copy; an audio
             // overview is its notebook's; a card deck is a source's private
             // drafts. An animation is listed, in a place of its own
@@ -242,6 +263,11 @@ enum SpaceCatalog {
                 isOwnedHere: vm.activeTeamID != nil || artifact.teamID == nil
             ))
         }
+        return items
+    }
+
+    static func items(vm: StudioViewModel, images: [GeneratedImageStore.ImageGroup]) -> [SpaceItem] {
+        var items = pageItems(vm.artifacts, vm: vm)
         // The learner's canvases, where the Space lists them: each its own
         // name and dates, in no notebook and no team.
         for canvas in vm.listedCanvases {
@@ -255,16 +281,7 @@ enum SpaceCatalog {
             ))
         }
         // The learner's decks of slides, each its own name and dates.
-        for deck in vm.listedLibraryDecks {
-            items.append(SpaceItem(
-                id: deck.id,
-                kind: .slideDeck,
-                title: deck.name,
-                createdAt: deck.createdAt,
-                updatedAt: deck.updatedAt,
-                deck: deck
-            ))
-        }
+        items += deckItems(vm: vm)
         // The learner's lists of goals and ideas, in no notebook (the
         // column under Notebook stays empty), with the latest change to one
         // of what they hold as their activity.
@@ -489,11 +506,14 @@ struct SpaceBrowseView: View {
     @ViewBuilder
     private var placeList: some View {
         // Chats lists the chats and nothing else, and no other place lists one.
-        let all = destination == .chats
-            ? SpaceCatalog.chatItems(vm: vm)
-            : SpaceCatalog.items(vm: vm, images: listsImages ? images : [])
-        let inDecks = destination == .slides ? vm.slideIDsInDecks : []
-        let inPlace = all.filter { lists($0) && !inDecks.contains($0.id.lowercased()) }
+        // Slides lists the decks and the stories alone, so a page saved meanwhile
+        // neither builds the catalog for it nor draws it again.
+        let all = switch destination {
+        case .chats: SpaceCatalog.chatItems(vm: vm)
+        case .slides: SpaceCatalog.deckItems(vm: vm) + SpaceCatalog.storyItems(vm: vm)
+        default: SpaceCatalog.items(vm: vm, images: listsImages ? images : [])
+        }
+        let inPlace = all.filter { lists($0) }
         // Read once for the whole list: the notebook filter asks for every
         // notebook's id, and asking per item rebuilt the notebook list for
         // each row on every redraw.

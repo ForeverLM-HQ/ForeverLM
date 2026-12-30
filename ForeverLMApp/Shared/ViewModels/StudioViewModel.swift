@@ -1089,13 +1089,77 @@ class StudioViewModel {
             // card in Space has its picture before it is drawn.
             ArtifactPreviewStore.shared.prepare(changedFrom: oldValue, to: artifacts)
             #endif
+            figureSitesCache = nil
+            let cards = artifacts.filter { Slide(card: $0) != nil }
+            if cards != conceptCards { conceptCards = cards }
         }
     }
+    /// The concept cards among `artifacts` that a deck can hold. Kept apart, so
+    /// a page saved meanwhile does not draw every deck again.
+    private(set) var conceptCards: [ArtifactRecord] = [] {
+        didSet {
+            conceptSlidesByIDCache = nil
+            deckSlidesCache = [:]
+        }
+    }
+    @ObservationIgnored private var conceptSlidesByIDCache: [String: Slide]?
+
+    /// The concept cards as slides, by id in lower case (`slidesByID`).
+    var conceptSlidesByID: [String: Slide] {
+        let cards = conceptCards
+        if let conceptSlidesByIDCache { return conceptSlidesByIDCache }
+        let byID = Dictionary(
+            cards.compactMap { card in Slide(card: card).map { (card.id.lowercased(), $0) } }, uniquingKeysWith: { first, _ in first }
+        )
+        conceptSlidesByIDCache = byID
+        return byID
+    }
+    /// The sites whose figures can be cards (`knowledgeMapFigureSites`) and
+    /// their stamp, as last read from `artifacts`.
+    @ObservationIgnored var figureSitesCache: (sites: [ArtifactRecord], stamp: Int)?
     /// The library's slides (`Slide`), which no list of pages or sites holds:
     /// they are in decks and on canvases. Read with `artifacts`; empty in a team's library.
-    var slides: [Slide] = []
+    var slides: [Slide] = [] {
+        didSet {
+            slidesByIDCache = nil
+            slidesStampCache = nil
+            deckSlidesCache = [:]
+        }
+    }
+    @ObservationIgnored private var slidesByIDCache: [String: Slide]?
+    @ObservationIgnored private var slidesStampCache: Int?
 
-    func slide(id: String) -> Slide? { slides.first { $0.id == id } }
+    /// Moves when a slide is added, written or removed. Every open canvas
+    /// compares it each time its pane is drawn, and there are thousands.
+    var slidesStamp: Int {
+        let slides = slides
+        if let slidesStampCache { return slidesStampCache }
+        var hasher = Hasher()
+        for slide in slides {
+            hasher.combine(slide.id)
+            hasher.combine(Int(slide.updatedAt.timeIntervalSince1970))
+        }
+        let stamp = hasher.finalize()
+        slidesStampCache = stamp
+        return stamp
+    }
+    /// Each deck's slides as last read, for the deck they were read for
+    /// (`slides(ofDeck:)`).
+    @ObservationIgnored var deckSlidesCache: [String: (deck: LibraryDeck, slides: [(slide: Slide, level: Int)])] = [:]
+
+    /// The slides by id in lower case, built once per change of `slides`:
+    /// every deck's cover and page reads it while it is drawn, and there are
+    /// thousands of slides.
+    var slidesByID: [String: Slide] {
+        // Read first, so whoever draws from this is drawn again when they change.
+        let slides = slides
+        if let slidesByIDCache { return slidesByIDCache }
+        let byID = Dictionary(slides.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        slidesByIDCache = byID
+        return byID
+    }
+
+    func slide(id: String) -> Slide? { slidesByID[id.lowercased()] }
 
     /// The record of a page, a site, a concept card or a slide.
     func pageRecord(id: String) -> ArtifactRecord? {

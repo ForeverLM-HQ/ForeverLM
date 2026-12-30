@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import os
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -23,6 +24,10 @@ struct LibraryDeckPage: View {
     @State private var shownID: String?
     @State private var opened: Set<String> = []
     @State private var card: LibraryDeckCard?
+    /// The address of the slide whose own page is drawn on the stage.
+    @State private var liveAddress: String?
+    /// When the slide shown was asked for, until its page is drawn.
+    @State private var askedAt: ContinuousClock.Instant?
     @State private var dropAt: LibraryDeckDrop?
     @State private var renaming: LibraryDeck?
     @State private var review: ConceptReview?
@@ -85,7 +90,11 @@ struct LibraryDeckPage: View {
             if paneTabIsShown { keysFocused = true }
         }
         .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
-        .onChange(of: shownID) { _, shown in Self.leftAt[deck.id] = shown }
+        .onChange(of: shownID) { _, shown in
+            Self.leftAt[deck.id] = shown
+            guard let slide = rows.first(where: { $0.id == shown })?.slide else { return }
+            LibraryDeckPictures.logger.info("SLIDE_CHOSEN picture=\(LibraryDeckPictures.known(slide), privacy: .public)")
+        }
         .libraryDeckRenameAlert($renaming)
         .sheet(item: $review) { ConceptReviewSheet(review: $0) }
         .accessibilityElement(children: .contain)
@@ -240,10 +249,10 @@ struct LibraryDeckPage: View {
     @ViewBuilder
     private func stage(_ rows: [LibraryDeckRow], index: Int) -> some View {
         let row = rows[index]
-        if row.slide.isCard, let card = vm.artifacts.first(where: { $0.id == row.slide.id }) {
+        if row.slide.isCard, let card = vm.conceptCards.first(where: { $0.id == row.slide.id }) {
             conceptCard(card, row: row, in: rows)
         } else {
-            slideStage(row, in: rows)
+            slideStage(rows, index: index)
         }
     }
 
@@ -274,8 +283,9 @@ struct LibraryDeckPage: View {
         .accessibilityIdentifier("space.deck.card")
     }
 
-    private func slideStage(_ row: LibraryDeckRow, in rows: [LibraryDeckRow]) -> some View {
-        ZStack {
+    private func slideStage(_ rows: [LibraryDeckRow], index: Int) -> some View {
+        let row = rows[index]
+        return ZStack {
             LibraryDeckStage(
                 address: card?.figure?.liveAddress,
                 title: row.slide.title,
@@ -290,8 +300,20 @@ struct LibraryDeckPage: View {
                 onLink: { url in
                     SlideLinkOpening.open(url, beside: .artifacts, vm: vm, in: windowState ?? vm.activeWindowState)
                 },
+                onShown: { address in
+                    liveAddress = address
+                    guard address != nil, address == card?.figure?.liveAddress, let asked = askedAt else { return }
+                    askedAt = nil
+                    LibraryDeckPictures.logger.info("SLIDE_PAGE_DRAWN after=\(String(describing: ContinuousClock.now - asked), privacy: .public)")
+                },
                 menu: { stageMenu(row.id) }
             )
+            // Its picture at once, until its own page is drawn over there.
+            if !isLive(row) {
+                LibraryDeckStagePicture(slide: row.slide)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             if let card, card.slideID == row.id, card.figure == nil {
                 Text("This slide is not on this Mac yet.")
                     .font(.callout)
@@ -301,13 +323,30 @@ struct LibraryDeckPage: View {
         .padding(StudioDesign.Spacing.large)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .task(id: LibraryDeckCard.Key(row.slide)) {
+            askedAt = .now
+            // Keys held down go past slides whose pages nobody waits for.
+            if LibraryDeckPictures.now(row.slide) != nil {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled else { return }
+            }
             let figure = await LibraryDeckCard.figure(of: row.slide)
             guard !Task.isCancelled else { return }
             card = LibraryDeckCard(slideID: row.id, figure: figure)
+            // The slides beside it are ready before they are asked for.
+            for near in [index + 1, index - 1, index + 2] where rows.indices.contains(near) {
+                guard !Task.isCancelled else { return }
+                await LibraryDeckPictures.prepare(rows[near].slide)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.slide.title)
         .accessibilityIdentifier("space.deck.slide")
+    }
+
+    /// Whether the slide's own page is what the stage shows.
+    private func isLive(_ row: LibraryDeckRow) -> Bool {
+        guard let card, card.slideID == row.id, let address = card.figure?.liveAddress else { return false }
+        return address == liveAddress
     }
 
     private func stageMenu(_ slideID: String) -> NSMenu? {
@@ -315,30 +354,8 @@ struct LibraryDeckPage: View {
         return NSHostingMenu(rootView: slideMenu(slideID).environment(vm).environment(windowState))
     }
 
-    @ViewBuilder
     private func slideMenu(_ slideID: String) -> some View {
-        let isCard = !vm.slides.contains { $0.id.lowercased() == slideID }
-        KnowledgeMapAddToCanvasMenu(refs: [isCard ? KnowledgeMap.ItemRef(kind: .doc, id: slideID).description : KnowledgeMap.slideRef(slideID)])
-        if !deck.isTrashed {
-            Divider()
-            Button("Move Up", systemImage: "arrow.up") { move(slideID, .up) }
-                .disabled(deck.moved(slideID, .up) == nil)
-            Button("Move Down", systemImage: "arrow.down") { move(slideID, .down) }
-                .disabled(deck.moved(slideID, .down) == nil)
-            Button("Put Under the Slide Above", systemImage: "increase.indent") { move(slideID, .deeper) }
-                .disabled(deck.moved(slideID, .deeper) == nil)
-            Button("Move Out a Level", systemImage: "decrease.indent") { move(slideID, .out) }
-                .disabled(deck.moved(slideID, .out) == nil)
-            Divider()
-            // The slide stays in the library, and on the canvases it is on.
-            Button("Remove from Deck", systemImage: "minus.circle") {
-                let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
-                if shownID == slideID, let at = rows.firstIndex(where: { $0.id == slideID }) {
-                    shownID = (rows.indices.contains(at + 1) ? rows[at + 1] : rows.indices.contains(at - 1) ? rows[at - 1] : nil)?.id
-                }
-                vm.updateLibraryDeck(deck.id) { $0.remove([slideID]) }
-            }
-        }
+        LibraryDeckSlideMenu(deck: deck, slideID: slideID, isCard: vm.conceptSlidesByID[slideID] != nil, move: { move(slideID, $0) }, remove: { remove(slideID) })
     }
 
     // MARK: Acts
@@ -367,6 +384,14 @@ struct LibraryDeckPage: View {
         }
     }
 
+    private func remove(_ slideID: String) {
+        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
+        if shownID == slideID, let at = rows.firstIndex(where: { $0.id == slideID }) {
+            shownID = (rows.indices.contains(at + 1) ? rows[at + 1] : rows.indices.contains(at - 1) ? rows[at - 1] : nil)?.id
+        }
+        vm.updateLibraryDeck(deck.id) { $0.remove([slideID]) }
+    }
+
     private func move(_ slideID: String, _ step: LibraryDeck.Step) {
         vm.updateLibraryDeck(deck.id) { if let moved = $0.moved(slideID, step) { $0 = moved } }
         openAncestors(of: slideID, in: LibraryDeckRow.rows(vm.slides(ofDeck: vm.libraryDecks.deck(deck.id) ?? deck)))
@@ -376,6 +401,34 @@ struct LibraryDeckPage: View {
     private func move(_ slideID: String, to place: LibraryDeck.Place) {
         vm.updateLibraryDeck(deck.id) { $0.insert($0.block(of: slideID), at: place) }
         openAncestors(of: slideID, in: LibraryDeckRow.rows(vm.slides(ofDeck: vm.libraryDecks.deck(deck.id) ?? deck)))
+    }
+}
+
+/// A slide's menu in its deck. A view of its own, so a row scrolled into sight
+/// does not work out what its menu would say.
+private struct LibraryDeckSlideMenu: View {
+    let deck: LibraryDeck
+    let slideID: String
+    let isCard: Bool
+    let move: (LibraryDeck.Step) -> Void
+    let remove: () -> Void
+
+    var body: some View {
+        KnowledgeMapAddToCanvasMenu(refs: [isCard ? KnowledgeMap.ItemRef(kind: .doc, id: slideID).description : KnowledgeMap.slideRef(slideID)])
+        if !deck.isTrashed {
+            Divider()
+            Button("Move Up", systemImage: "arrow.up") { move(.up) }
+                .disabled(!deck.canMove(slideID, .up))
+            Button("Move Down", systemImage: "arrow.down") { move(.down) }
+                .disabled(!deck.canMove(slideID, .down))
+            Button("Put Under the Slide Above", systemImage: "increase.indent") { move(.deeper) }
+                .disabled(!deck.canMove(slideID, .deeper))
+            Button("Move Out a Level", systemImage: "decrease.indent") { move(.out) }
+                .disabled(!deck.canMove(slideID, .out))
+            Divider()
+            // The slide stays in the library, and on the canvases it is on.
+            Button("Remove from Deck", systemImage: "minus.circle", action: remove)
+        }
     }
 }
 
@@ -458,27 +511,92 @@ struct LibraryDeckCard: Equatable {
     }
 }
 
+/// The pictures of the slides read lately: the small ones of the lists, and a
+/// few large, the slide on a deck's stage and those beside it.
+@MainActor
+enum LibraryDeckPictures {
+    /// How long a slide takes to show: `SLIDE_CHOSEN` says whether a picture
+    /// was there at once, `SLIDE_PAGE_DRAWN` when its own page took over.
+    static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? ForeverLMRuntimeIdentity.keychainService, category: "Slides")
+
+    private static let small = cache(of: 300), large = cache(of: 8)
+
+    private static func cache(of count: Int) -> NSCache<NSString, NSImage> {
+        let cache = NSCache<NSString, NSImage>()
+        cache.countLimit = count
+        return cache
+    }
+
+    private static func key(_ slide: Slide) -> NSString { "\(slide.id)|\(slide.updatedAt.timeIntervalSince1970)" as NSString }
+
+    static func small(_ slide: Slide) -> NSImage? { small.object(forKey: key(slide)) }
+    static func keepSmall(_ image: NSImage, of slide: Slide) { small.setObject(image, forKey: key(slide)) }
+
+    /// The best picture there is without waiting.
+    static func now(_ slide: Slide) -> NSImage? { large.object(forKey: key(slide)) ?? small(slide) }
+
+    static func known(_ slide: Slide) -> String {
+        large.object(forKey: key(slide)) != nil ? "large" : small(slide) != nil ? "small" : "none"
+    }
+
+    /// The slide's photograph whole; nil when there is none yet and `makes` is
+    /// false, or it cannot be made.
+    @discardableResult
+    static func prepare(_ slide: Slide, makes: Bool = true) async -> NSImage? {
+        if let ready = large.object(forKey: key(slide)) { return ready }
+        guard let figure = await LibraryDeckCard.figure(of: slide), !Task.isCancelled else { return nil }
+        let pictures = KnowledgeMapFigurePictures.shared, width = KnowledgeMapFigureFiles.wholeWidth
+        let image = makes ? await pictures.smallPicture(for: figure, width: width) : await pictures.keptPicture(for: figure, width: width)
+        if let image { large.setObject(image, forKey: key(slide)) }
+        return image
+    }
+}
+
+/// A slide's picture where its page will be drawn (deck-stage.html): as large
+/// as fits, in the middle, with the same corners.
+private struct LibraryDeckStagePicture: View {
+    let slide: Slide
+    /// The large picture, once read, and the slide it is of.
+    @State private var read: (key: LibraryDeckCard.Key, image: NSImage)?
+
+    var body: some View {
+        let key = LibraryDeckCard.Key(slide)
+        GeometryReader { space in
+            if let image = read.flatMap({ $0.key == key ? $0.image : nil }) ?? LibraryDeckPictures.now(slide),
+               image.size.width > 0, image.size.height > 0 {
+                let scale = min(space.size.width / image.size.width, space.size.height / image.size.height)
+                let width = image.size.width * scale
+                // Over the slide before, which is still up.
+                Color(nsColor: .textBackgroundColor)
+                Image(nsImage: image)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: width, height: image.size.height * scale)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 10 * width / 1104))
+                    .position(x: space.size.width / 2, y: space.size.height / 2)
+            }
+        }
+        .task(id: key) {
+            // The page itself is on its way: only a picture made before helps.
+            guard let image = await LibraryDeckPictures.prepare(slide, makes: false), !Task.isCancelled else { return }
+            read = (key, image)
+        }
+    }
+}
+
 /// A slide's picture, small. The one before it stays up until a changed slide's
 /// is made.
 struct LibraryDeckThumb: View {
     let slide: Slide
     @State private var image: NSImage?
 
-    /// Those read lately, so a list scrolled back is not blank first.
-    private static let recent: NSCache<NSString, NSImage> = {
-        let cache = NSCache<NSString, NSImage>()
-        cache.countLimit = 300
-        return cache
-    }()
-
-    private var key: NSString { "\(slide.id)|\(slide.updatedAt.timeIntervalSince1970)" as NSString }
-
     var body: some View {
         Rectangle()
             .fill(Color.secondary.opacity(0.08))
             .aspectRatio(16.0 / 9.0, contentMode: .fit)
             .overlay {
-                if let image = image ?? Self.recent.object(forKey: key) {
+                if let image = image ?? LibraryDeckPictures.small(slide) {
                     Image(nsImage: image)
                         .resizable()
                         .interpolation(.high)
@@ -487,14 +605,13 @@ struct LibraryDeckThumb: View {
             }
             .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
             .task(id: LibraryDeckCard.Key(slide)) {
-                let key = key
-                if let ready = Self.recent.object(forKey: key) {
+                if let ready = LibraryDeckPictures.small(slide) {
                     image = ready
                     return
                 }
                 guard let figure = await LibraryDeckCard.figure(of: slide), !Task.isCancelled,
                       let made = await KnowledgeMapFigurePictures.shared.smallPicture(for: figure) else { return }
-                Self.recent.setObject(made, forKey: key)
+                LibraryDeckPictures.keepSmall(made, of: slide)
                 if !Task.isCancelled { image = made }
             }
     }
@@ -506,7 +623,7 @@ struct LibraryDeckCover: View {
     let deck: LibraryDeck
 
     var body: some View {
-        if let first = vm.slides(ofDeck: deck).first?.slide {
+        if let first = vm.firstSlide(ofDeck: deck) {
             LibraryDeckThumb(slide: first)
         } else {
             Image(systemName: Slide.symbolName)

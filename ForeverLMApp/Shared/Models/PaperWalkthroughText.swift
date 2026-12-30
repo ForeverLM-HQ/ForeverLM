@@ -25,10 +25,7 @@ enum PaperFigureCaptionTitle {
     /// was printed.
     static func words(from caption: String) -> String {
         var text = collapsed(caption)
-        if let regex = try? NSRegularExpression(
-            pattern: #"^\s*(?:(?:supplementary|supplemental|extended\s+data)\s+)?(?:figure|fig\.?)\s*[A-Za-z]?\d+(?:[.\-–]\d+)?[A-Za-z]?\s*[.|:\-–—]?\s*"#,
-            options: [.caseInsensitive]
-        ) {
+        if let regex = openingLabelRegex {
             let range = NSRange(text.startIndex..<text.endIndex, in: text)
             if let match = regex.firstMatch(in: text, range: range), let labelRange = Range(match.range, in: text) {
                 text.removeSubrange(labelRange)
@@ -36,6 +33,13 @@ enum PaperFigureCaptionTitle {
         }
         return text.trimmingCharacters(in: .whitespaces)
     }
+
+    // Built once: a canvas reads thousands of captions at a time.
+    private static let openingLabelRegex = try? NSRegularExpression(
+        pattern: #"^\s*(?:(?:supplementary|supplemental|extended\s+data)\s+)?(?:figure|fig\.?)\s*[A-Za-z]?\d+(?:[.\-–]\d+)?[A-Za-z]?\s*[.|:\-–—]?\s*"#,
+        options: [.caseInsensitive]
+    )
+    private static let brokenWordRegex = try? NSRegularExpression(pattern: #"-[ \t]*\n[ \t]*(?=[a-z])"#)
 
     /// "Fig. 1. Atlas of lysosomal changes during aging reveals accumulation
     /// of cystine and GPDs. (A) …" → "Atlas of lysosomal changes during aging
@@ -251,7 +255,7 @@ enum PaperFigureCaptionTitle {
     /// rather than reading "para- aminoblebbistatin".
     static func collapsed(_ text: String) -> String {
         var joined = text
-        if let regex = try? NSRegularExpression(pattern: #"-[ \t]*\n[ \t]*(?=[a-z])"#) {
+        if let regex = brokenWordRegex {
             let range = NSRange(joined.startIndex..<joined.endIndex, in: joined)
             joined = regex.stringByReplacingMatches(in: joined, range: range, withTemplate: "-")
         }
