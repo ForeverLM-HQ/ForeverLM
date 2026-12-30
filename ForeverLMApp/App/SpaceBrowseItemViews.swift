@@ -520,7 +520,7 @@ private struct SpaceCanvasCover: View {
         case .picture:
             return await Self.libraryImage(item.id)
         case .slide:
-            guard let slide = vm.slides.first(where: { $0.id.caseInsensitiveCompare(item.id) == .orderedSame }),
+            guard let slide = vm.slide(id: item.id),
                   let figure = await LibraryDeckCard.figure(of: slide) else { return nil }
             return await KnowledgeMapFigurePictures.shared.smallPicture(for: figure)
         case .figure:
