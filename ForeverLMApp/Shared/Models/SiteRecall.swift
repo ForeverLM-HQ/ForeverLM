@@ -115,9 +115,12 @@ struct SiteRecallState: Equatable, Sendable {
     /// The schedule after the learner graded `figure` on `now`. Missed comes
     /// back tomorrow; Partly a little later than last time; Got it waits two
     /// and a half times as long as last time, three days the first time.
-    func graded(_ figure: SiteRecallFigure, _ grade: SiteRecallGrade, at now: Date, calendar: Calendar = .current) -> SiteRecallState {
+    /// `rests` is for a slide that need not come back soon: nothing brings it up again for a year,
+    /// unless it was on a schedule already.
+    func graded(_ figure: SiteRecallFigure, _ grade: SiteRecallGrade, at now: Date, rests: Bool = false, calendar: Calendar = .current) -> SiteRecallState {
         let previous = entries[figure.key]
-        let interval = Self.nextInterval(after: previous?.intervalDays, grade: grade)
+        let isResting = rests && (previous.map { $0.intervalDays >= Self.restingDays } ?? true)
+        let interval = isResting ? Self.restingDays : Self.nextInterval(after: previous?.intervalDays, grade: grade)
         let today = calendar.startOfDay(for: now)
         let due = calendar.date(byAdding: .day, value: interval, to: today) ?? today.addingTimeInterval(Double(interval) * 86_400)
         var next = entries
@@ -160,6 +163,8 @@ struct SiteRecallState: Equatable, Sendable {
     /// Where it is written that a card's schedule was taken over by a slide, so it is counted once. No
     /// page has such a figure, so nothing asks it.
     static func movedKey(cardID: String, slideKey: String) -> String { slideKey + "<" + cardID }
+
+    static let restingDays = 365
 
     static func nextInterval(after previous: Int?, grade: SiteRecallGrade) -> Int {
         switch grade {
@@ -326,7 +331,8 @@ enum SiteRecallFigures {
 struct SiteRecallDue: Identifiable, Equatable, Sendable {
     /// How it is reviewed: on the page with its figures covered, or explained (`SlideReview`), as a
     /// story's cards and lines, or as slides that were explained from a canvas.
-    enum Kind: String, Sendable { case page, story, slides }
+    /// `set` is a deck or a talk the learner has begun to explain (`SlideSet`): `artifactID` is its id.
+    enum Kind: String, Sendable { case page, story, slides, set }
 
     let artifactID: String
     let title: String
@@ -401,6 +407,15 @@ extension SiteRecallFigures {
             let slides = own.filter { !$0.recalls && state.entries[$0.key] != nil }
             let dueSlides = state.due(slides, at: now, calendar: calendar).map(\.id)
             if !dueSlides.isEmpty { result.append(explained(dueSlides, of: slides.count)) }
+        }
+        // What was explained today counts toward the day's slides, wherever it was. A story counts its own.
+        let today = isSlide && story == nil ? state.gradedToday(at: now, calendar: calendar) : (all: 0, new: 0)
+        if today.all > 0 {
+            if result.isEmpty {
+                result.append(SiteRecallDue(artifactID: artifactID, title: title, page: SiteFilePath.entryFile, figureIDs: [], figureCount: 0, kind: .slides))
+            }
+            result[0].explainedToday = today.all
+            result[0].introducedToday = today.new
         }
         return result
     }
@@ -632,11 +647,11 @@ extension SiteRecallState {
     /// the figure id or page is not one a page may name. The iPhone writes
     /// the same row through its own store (`MobileConceptCardPage`).
     @discardableResult
-    static func record(artifactID: String, page: String, figureID: String, grade: SiteRecallGrade, at now: Date = Date()) -> Bool {
+    static func record(artifactID: String, page: String, figureID: String, grade: SiteRecallGrade, rests: Bool = false, at now: Date = Date()) -> Bool {
         guard LocalSiteServing.isFigureID(figureID), let page = SiteFilePath.normalize(page) else { return false }
         let key = Prefs.Families.siteRecall.key(artifactID)
         let figure = SiteRecallFigure(page: page, id: figureID, question: "")
-        let next = SiteRecallState(storedValue: Preferences.value(key)).graded(figure, grade, at: now)
+        let next = SiteRecallState(storedValue: Preferences.value(key)).graded(figure, grade, at: now, rests: rests)
         Preferences.set(next.storedValue, for: key)
         return true
     }
