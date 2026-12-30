@@ -25,7 +25,9 @@ extension StudioViewModel {
     func reloadSlides() async throws {
         let read = activeTeamID == nil ? try await storage.loadSlides() : []
         // Set only when it differs: every deck and canvas on screen is drawn again.
-        if read != slides { slides = read }
+        guard read != slides else { return }
+        slides = read
+        if !slidePaperPass.isReloading { linkPapersOnSlidesSoon() }
     }
 
     /// Which teams each My Library artifact is in (`artifactTeamIDs`). A team

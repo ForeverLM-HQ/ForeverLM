@@ -94,6 +94,26 @@ struct SlideDecksTests {
         #expect(DeckSlidePage.html(for: document, title: "T", deck: Self.deck("deck", "D"), picture: "slide.jpg").contains("foreverlm://source/deck?page=9"))
     }
 
+    @Test("Links to its papers lie over its picture and leave it the same slide")
+    func paperLinks() throws {
+        let slide = Self.frame(1, at: nil, text: "Fusion")
+        let html = DeckSlidePage.html(for: slide, title: "Fusion", deck: Self.deck("talk", "A talk"), picture: "slide.jpg")
+        let area = SlidePaperArea(
+            box: CGRect(x: 0.5, y: 0.9, width: 0.4, height: 0.05),
+            link: SlidePaperLink(doi: "10.1000/x<1>", title: "Fusion & \"fission\"")
+        )
+        // A picture of 4 by 3 stands in the middle three quarters.
+        let linked = SlidePaperBlock.set([area], in: html, shape: 4.0 / 3.0)
+        #expect(linked.contains("href=\"https://doi.org/10.1000/x%3C1%3E\"") && linked.contains("Open paper: Fusion &amp; &quot;fission&quot;"))
+        let box = try #require(SlidePaperBlock.boxes(in: linked).first)
+        #expect(abs(box.minX - 0.5) < 0.001 && abs(box.width - 0.3) < 0.001 && abs(box.minY - 0.9) < 0.001)
+        #expect(DeckSlidePage.picture(inHTML: linked) == "slide.jpg" && DeckSlidePage.key(inHTML: linked) == slide.key)
+        // Set again they take the place of the ones before; with none the page is as it was.
+        #expect(SlidePaperBlock.set([area], in: linked, shape: 4.0 / 3.0) == linked)
+        #expect(SlidePaperBlock.set([], in: linked, shape: 4.0 / 3.0) == html)
+        #expect(try SlidePage.slide(inHTML: linked).id == SlidePage.fragmentID)
+    }
+
     @Test("A PDF that is no source is a deck of all its pages, whose slides lead to it on the web")
     func fileDeck() throws {
         let path = try Self.pdf(Array(repeating: CGSize(width: 960, height: 540), count: 2))

@@ -153,6 +153,7 @@ extension StudioViewModel {
         do {
             let frames = try await automaticSlideCapture.readSlides(article)
             await saveSlides(SlideFrameExtraction.formatSlideMarkdown(frames), for: sourceID, over: content)
+            linkPapersOnSlidesSoon()
             automaticSlideCapture.outcomes[sourceID] = .done
             slideCitationLogger.info("Took \(frames.filter(\.isShown).count) slide(s) of \(sourceID, privacy: .public)")
         } catch SlideExtractionError.videoShowsNoSlides {

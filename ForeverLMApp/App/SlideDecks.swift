@@ -284,7 +284,9 @@ enum DeckSlidePage {
 
     /// The picture's path on such a page, when the page is still exactly as it
     /// was made; nil for one written on since, and for any other.
-    static func picture(inHTML html: String) -> String? {
+    /// The links to the papers it prints (`SlidePaperBlock`) are no change to it.
+    static func picture(inHTML page: String) -> String? {
+        let html = SlidePaperBlock.removed(from: page)
         func part(_ start: String, _ end: String) -> String? {
             guard let from = html.range(of: start),
                   let to = html.range(of: end, range: from.upperBound..<html.endIndex) else { return nil }
@@ -297,7 +299,7 @@ enum DeckSlidePage {
               let words = part("\" alt=\"", "\">"),
               let deck = part(" hidden><p>", "</p>"),
               let link = part("<p>\(deck)</p>", "</div>"),
-              page(title: title, key: key, picture: picture, words: words, deck: deck, link: link) == html else { return nil }
+              Self.page(title: title, key: key, picture: picture, words: words, deck: deck, link: link) == html else { return nil }
         return picture
     }
 
@@ -328,6 +330,12 @@ enum DeckSlidePage {
         let scale = min(width / CGFloat(picture.width), height / CGFloat(picture.height))
         let size = CGSize(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
         context.draw(picture, in: CGRect(x: (width - size.width) / 2, y: (height - size.height) / 2, width: size.width, height: size.height))
+        // The line under each paper, as the page draws it.
+        context.setFillColor(red: 47 / 255, green: 142 / 255, blue: 244 / 255, alpha: 1)
+        for box in SlidePaperBlock.boxes(in: html) {
+            let line = width * 0.0016
+            context.fill(CGRect(x: box.minX * width, y: height - box.maxY * height, width: box.width * width, height: line))
+        }
         drawSources(in: context, width: width)
         return context.makeImage()
     }
