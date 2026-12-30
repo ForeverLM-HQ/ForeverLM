@@ -102,6 +102,9 @@ enum UnattendedUpdatePolicy {
     static let assistantQuietSeconds: TimeInterval = 2 * 60
     /// How often a waiting update looks whether it may install now.
     static let checkInterval: TimeInterval = 60
+    /// How often a Mac signed up for beta releases asks the feed for one: a
+    /// small file, and a beta comes out several times a day.
+    static let betaLookInterval: TimeInterval = 10 * 60
     /// How long a download that failed is left alone.
     static let retryAfterFailure: TimeInterval = 60 * 60
 
@@ -116,6 +119,10 @@ enum UnattendedUpdatePolicy {
             && conditions.secondsSinceInput >= idleSeconds
             && conditions.secondsSinceAssistantCall >= assistantQuietSeconds
             && !conditions.isBusy
+    }
+
+    static func looksForBeta(isSignedUp: Bool, secondsSinceLastLook: TimeInterval) -> Bool {
+        isSignedUp && secondsSinceLastLook >= betaLookInterval
     }
 
     /// Whether the learner is told of a found update with a banner. One that
