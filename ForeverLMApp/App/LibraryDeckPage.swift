@@ -250,29 +250,8 @@ struct LibraryDeckPage: View {
         return NSHostingMenu(rootView: slideMenu(slideID).environment(vm).environment(windowState))
     }
 
-    @ViewBuilder
     private func slideMenu(_ slideID: String) -> some View {
-        KnowledgeMapAddToCanvasMenu(refs: [KnowledgeMap.slideRef(slideID)])
-        if !deck.isTrashed {
-            Divider()
-            Button("Move Up", systemImage: "arrow.up") { move(slideID, .up) }
-                .disabled(deck.moved(slideID, .up) == nil)
-            Button("Move Down", systemImage: "arrow.down") { move(slideID, .down) }
-                .disabled(deck.moved(slideID, .down) == nil)
-            Button("Put Under the Slide Above", systemImage: "increase.indent") { move(slideID, .deeper) }
-                .disabled(deck.moved(slideID, .deeper) == nil)
-            Button("Move Out a Level", systemImage: "decrease.indent") { move(slideID, .out) }
-                .disabled(deck.moved(slideID, .out) == nil)
-            Divider()
-            // The slide stays in the library, and on the canvases it is on.
-            Button("Remove from Deck", systemImage: "minus.circle") {
-                let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
-                if shownID == slideID, let at = rows.firstIndex(where: { $0.id == slideID }) {
-                    shownID = (rows.indices.contains(at + 1) ? rows[at + 1] : rows.indices.contains(at - 1) ? rows[at - 1] : nil)?.id
-                }
-                vm.updateLibraryDeck(deck.id) { $0.remove([slideID]) }
-            }
-        }
+        LibraryDeckSlideMenu(deck: deck, slideID: slideID, move: { move(slideID, $0) }, remove: { remove(slideID) })
     }
 
     // MARK: Acts
@@ -301,6 +280,14 @@ struct LibraryDeckPage: View {
         }
     }
 
+    private func remove(_ slideID: String) {
+        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
+        if shownID == slideID, let at = rows.firstIndex(where: { $0.id == slideID }) {
+            shownID = (rows.indices.contains(at + 1) ? rows[at + 1] : rows.indices.contains(at - 1) ? rows[at - 1] : nil)?.id
+        }
+        vm.updateLibraryDeck(deck.id) { $0.remove([slideID]) }
+    }
+
     private func move(_ slideID: String, _ step: LibraryDeck.Step) {
         vm.updateLibraryDeck(deck.id) { if let moved = $0.moved(slideID, step) { $0 = moved } }
         openAncestors(of: slideID, in: LibraryDeckRow.rows(vm.slides(ofDeck: vm.libraryDecks.deck(deck.id) ?? deck)))
@@ -310,6 +297,33 @@ struct LibraryDeckPage: View {
     private func move(_ slideID: String, to place: LibraryDeck.Place) {
         vm.updateLibraryDeck(deck.id) { $0.insert($0.block(of: slideID), at: place) }
         openAncestors(of: slideID, in: LibraryDeckRow.rows(vm.slides(ofDeck: vm.libraryDecks.deck(deck.id) ?? deck)))
+    }
+}
+
+/// A slide's menu in its deck. A view of its own, so a row scrolled into sight
+/// does not work out what its menu would say.
+private struct LibraryDeckSlideMenu: View {
+    let deck: LibraryDeck
+    let slideID: String
+    let move: (LibraryDeck.Step) -> Void
+    let remove: () -> Void
+
+    var body: some View {
+        KnowledgeMapAddToCanvasMenu(refs: [KnowledgeMap.slideRef(slideID)])
+        if !deck.isTrashed {
+            Divider()
+            Button("Move Up", systemImage: "arrow.up") { move(.up) }
+                .disabled(!deck.canMove(slideID, .up))
+            Button("Move Down", systemImage: "arrow.down") { move(.down) }
+                .disabled(!deck.canMove(slideID, .down))
+            Button("Put Under the Slide Above", systemImage: "increase.indent") { move(.deeper) }
+                .disabled(!deck.canMove(slideID, .deeper))
+            Button("Move Out a Level", systemImage: "decrease.indent") { move(.out) }
+                .disabled(!deck.canMove(slideID, .out))
+            Divider()
+            // The slide stays in the library, and on the canvases it is on.
+            Button("Remove from Deck", systemImage: "minus.circle", action: remove)
+        }
     }
 }
 
@@ -428,7 +442,7 @@ struct LibraryDeckCover: View {
     let deck: LibraryDeck
 
     var body: some View {
-        if let first = vm.slides(ofDeck: deck).first?.slide {
+        if let first = vm.firstSlide(ofDeck: deck) {
             LibraryDeckThumb(slide: first)
         } else {
             Image(systemName: Slide.symbolName)

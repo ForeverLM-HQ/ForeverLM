@@ -1091,9 +1091,30 @@ class StudioViewModel {
     }
     /// The library's slides (`Slide`), which no list of pages or sites holds:
     /// they are in decks and on canvases. Read with `artifacts`; empty in a team's library.
-    var slides: [Slide] = []
+    var slides: [Slide] = [] {
+        didSet {
+            slidesByIDCache = nil
+            deckSlidesCache = [:]
+        }
+    }
+    @ObservationIgnored private var slidesByIDCache: [String: Slide]?
+    /// Each deck's slides as last read, for the deck they were read for
+    /// (`slides(ofDeck:)`).
+    @ObservationIgnored var deckSlidesCache: [String: (deck: LibraryDeck, slides: [(slide: Slide, level: Int)])] = [:]
 
-    func slide(id: String) -> Slide? { slides.first { $0.id == id } }
+    /// The slides by id in lower case, built once per change of `slides`:
+    /// every deck's cover and page reads it while it is drawn, and there are
+    /// thousands of slides.
+    var slidesByID: [String: Slide] {
+        // Read first, so whoever draws from this is drawn again when they change.
+        let slides = slides
+        if let slidesByIDCache { return slidesByIDCache }
+        let byID = Dictionary(slides.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        slidesByIDCache = byID
+        return byID
+    }
+
+    func slide(id: String) -> Slide? { slidesByID[id.lowercased()] }
 
     /// The record of a page, a site, a concept card or a slide.
     func pageRecord(id: String) -> ArtifactRecord? {
