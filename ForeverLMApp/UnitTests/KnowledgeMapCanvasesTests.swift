@@ -30,6 +30,54 @@ struct KnowledgeMapCanvasRowTests {
         #expect(read == layout)
     }
 
+    /// Prints what the text of an edit takes, whole and from the text before it (`LAYOUT_TEXT`).
+    @Test("The text of an edit, made from the text before it, is what encoding the whole canvas gives")
+    func textOfAnEditIsTheWholeText() throws {
+        var layout = KnowledgeMapLayout()
+        for index in 0..<3_000 { layout.place("source:\(index)", x: Double(index) * 0.1, y: -Double(index) / 3, at: 100) }
+        // Keys and words the text has to escape, and that look like the text itself.
+        let odd = ["", "a\"b\":{},", "back\\slash", "new\nline", "https://example.com/é?a=1", "Source:10", "source:2:page", "🧬"]
+        for (index, key) in odd.enumerated() {
+            layout.place(key, x: Double(index), y: 0, at: 100)
+            layout.regions[key] = .init(name: "\"edges\":{} \(key)", x: 0, y: 0, w: 10, h: 10, color: "red", at: 100)
+        }
+        var held = try #require(KnowledgeMapLayoutText(layout))
+        #expect(held.text == layout.preferenceValue)
+
+        let edits: [(inout KnowledgeMapLayout) -> Void] = [
+            { _ in },
+            { $0.placements["source:7"]?.x = 12.5 },
+            { $0.placements["source:8"]?.annotation = "said \"so\", {twice}" },
+            { $0.name = .init(text: "\"placements\":{}", at: 200) },
+            { $0.place("source:3001", x: 1, y: 1, at: 200) },
+            { $0.placements["source:9"] = nil; $0.removed["p:source:9"] = 200 },
+            { $0.edges["one"] = .init(from: "source:1", to: "source:2", label: "\\", at: 200) },
+            { $0.edges["one"] = nil; $0.regions["🧬"]?.collapsed = true },
+            { $0.regions = [:]; $0.trash = .init(since: 300, at: 300) },
+            { $0 = KnowledgeMapLayout() },
+            { $0.place("source:1", x: 0, y: 0, at: 300) },
+        ]
+        for (number, edit) in edits.enumerated() {
+            edit(&layout)
+            held = try #require(held.changed(to: layout))
+            #expect(held.text == layout.preferenceValue, "edit \(number)")
+            #expect(KnowledgeMapLayout(preferenceValue: held.text) == layout, "edit \(number)")
+        }
+        var unwritable = layout
+        unwritable.placements["source:1"]?.x = .nan
+        #expect(held.changed(to: unwritable) == nil)
+
+        for index in 0..<4_000 { layout.place("source:\(index)", x: Double(index) / 7, y: Double(index) / 3, at: 100) }
+        held = try #require(KnowledgeMapLayoutText(layout))
+        layout.placements["source:5"]?.x = 3
+        let clock = ContinuousClock()
+        var texts: [String] = []
+        let whole = clock.measure { texts.append(layout.preferenceValue) }
+        let changed = clock.measure { texts.append(held.changed(to: layout)?.text ?? "") }
+        print("LAYOUT_TEXT cards=\(layout.placements.count) whole=\(whole) changed=\(changed)")
+        #expect(texts[0] == texts[1])
+    }
+
     @Test("Two copies merge: the newer name and Trash mark win, the earlier made time stays, either way round")
     func mergeCanvasFacts() {
         var mine = KnowledgeMapLayout()

@@ -8168,6 +8168,10 @@
     "description" : "Quiz the learner on the slides of a deck or a talk, one slide at a time: opens one slide alone in their ForeverLM window and gives you its picture, its words, what the speaker said over it and for how long, and the papers printed on it, with the rules for asking and grading. Call it at once when they want to be quizzed on slides, a deck or a talk, or to go through slides and explain them (\"quiz me on this deck\", \"let's walk through each slide\"), and again for every next slide. Without deck_id and source_id it takes the deck or talk on screen in ForeverLM. It brings all you need for a slide: write no plan first, and do not read the transcript or open the source yourself. A score is kept on the slide's review schedule.",
     "inputSchema" : {
       "properties" : {
+        "comes_back" : {
+          "description" : "Whether the graded slide comes back in their daily review: true for one the argument rests on or whose point they missed, false for one shown in passing.",
+          "type" : "boolean"
+        },
         "deck_id" : {
           "description" : "A deck, from list_slide_decks. Leave out both ids for what is on screen.",
           "type" : "string"
