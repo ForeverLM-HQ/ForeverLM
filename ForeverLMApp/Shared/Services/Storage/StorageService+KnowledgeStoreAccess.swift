@@ -317,6 +317,11 @@ extension StorageService {
         return try knowledgeStore().sourceHighlights(sourceIDs: sourceIDs)
     }
 
+    func pictureClips(ids: [String]) throws -> [SourceHighlight] {
+        try ensureStoreExists()
+        return try knowledgeStore().pictureClips(ids: ids)
+    }
+
     /// The marks the learner set aside to follow up or doubt, across the library.
     func openSourceHighlights() throws -> [FollowUpMark] {
         try ensureStoreExists()
