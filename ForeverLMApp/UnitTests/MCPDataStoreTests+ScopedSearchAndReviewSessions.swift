@@ -11,7 +11,7 @@ import SQLite3
 #if os(macOS)
 
 private extension SourceVectorIndex {
-    func load(_ vectors: [String: [Float]], sourceIDForChunk: (String) -> String?) {
+    func load(_ vectors: [String: [Float]], sourceIDForChunk: @escaping (String) -> String?) {
         load(expectedRows: vectors.count, sourceIDForChunk: sourceIDForChunk) { add in
             for (id, vector) in vectors { vector.withUnsafeBufferPointer { add(id, $0) } }
         }

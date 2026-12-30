@@ -70,7 +70,7 @@ final class SourceVectorIndex {
     /// reading fails.
     func load(
         expectedRows: Int,
-        sourceIDForChunk: (String) -> String?,
+        sourceIDForChunk: @escaping (String) -> String?,
         read: ((_ id: String, _ vector: UnsafeBufferPointer<Float>) -> Void) throws -> Void
     ) rethrows {
         invalidate()
