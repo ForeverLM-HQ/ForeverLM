@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import ForeverLM
 
@@ -110,6 +111,34 @@ struct AppUpdateOfferPolicyTests {
         #expect(!mayInstall { $0.secondsSinceAssistantCall = 30 })
         #expect(mayInstall { $0.secondsSinceAssistantCall = 120 })
         #expect(!mayInstall { $0.canReplaceApp = false })
+    }
+
+    @Test("Assistants that never pause hold an update back for ten minutes, and nothing else gives way to that")
+    func assistantsHoldItForAWhile() {
+        #expect(!mayInstall { $0.secondsSinceAssistantCall = 0; $0.secondsHeldByAssistants = 599 })
+        #expect(mayInstall { $0.secondsSinceAssistantCall = 0; $0.secondsHeldByAssistants = 600 })
+        #expect(!mayInstall { $0.secondsHeldByAssistants = 600; $0.isBusy = true })
+        #expect(!mayInstall { $0.secondsHeldByAssistants = 600; $0.secondsSinceInput = 5 })
+    }
+
+    @Test("The wait counts from when only assistants were in the way, until someone is back")
+    func countsTheWaitForAssistants() {
+        let start = Date(timeIntervalSince1970: 1_000)
+        let now = start.addingTimeInterval(60)
+        func held(since: Date?, _ change: (inout UnattendedUpdateConditions) -> Void = { _ in }) -> Date? {
+            var conditions = Self.nobodyThere
+            conditions.secondsSinceAssistantCall = 0
+            change(&conditions)
+            return UnattendedUpdatePolicy.heldByAssistants(
+                since: since, now: now, build: "82", lastTriedBuild: nil, conditions: conditions
+            )
+        }
+        #expect(held(since: nil) == now)
+        #expect(held(since: start) == start)
+        #expect(held(since: nil) { $0.isBusy = true } == nil)
+        #expect(held(since: start) { $0.isBusy = true } == start)
+        #expect(held(since: nil) { $0.secondsSinceAssistantCall = 120 } == nil)
+        #expect(held(since: start) { $0.secondsSinceInput = 5 } == nil)
     }
 
     @Test("A build that did not take is not restarted for again, and the next one is")
