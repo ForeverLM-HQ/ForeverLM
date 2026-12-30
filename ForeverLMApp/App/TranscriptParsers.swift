@@ -524,6 +524,8 @@ struct YouTubeSlideFrameContext: Equatable, Identifiable, Sendable {
     /// shows, which is what stops a slide and a camera shot of it appearing twice. Carried in
     /// the stored block as a `Non-slide: true` line — see `YouTubeSlideContentParser`.
     let isNonSlide: Bool
+    /// The part of the video's frame the picture is (`SlideDeckCutting`); nil for all of it.
+    let cut: SlideCutout.Quad?
 
     init(
         index: Int,
@@ -531,7 +533,8 @@ struct YouTubeSlideFrameContext: Equatable, Identifiable, Sendable {
         windows: [SlideTimeWindow],
         imagePath: String,
         recognizedText: String,
-        isNonSlide: Bool = false
+        isNonSlide: Bool = false,
+        cut: SlideCutout.Quad? = nil
     ) {
         self.index = index
         self.timeSeconds = timeSeconds
@@ -539,6 +542,7 @@ struct YouTubeSlideFrameContext: Equatable, Identifiable, Sendable {
         self.imagePath = imagePath
         self.recognizedText = recognizedText
         self.isNonSlide = isNonSlide
+        self.cut = cut
     }
 
     var id: Int { index }
@@ -640,7 +644,8 @@ enum YouTubeSlideContentParser {
                 windows: windows,
                 imagePath: imagePath,
                 recognizedText: recognizedText,
-                isNonSlide: isNonSlide
+                isNonSlide: isNonSlide,
+                cut: lines.lazy.compactMap(SlideDeckCutting.quad(fromLine:)).first
             )
         }
     }

@@ -392,6 +392,11 @@ what is written on it. A click opens the deck; right-click to put one slide, or
 the whole deck, on a canvas. A PowerPoint or Keynote file can't be added itself:
 save it as a PDF and add that. The Space's **Slides** has them too, under **Talks and PDFs**.
 
+Slides taken from a video are cut out of the picture: the room, the speaker and
+the webcams around them are left out, and so are moments that show only people.
+Beside a playing video its slides stand in a column; click one to go to that
+moment. **⋯ › Video › Hide Slides Beside Video** puts the column away.
+
 ### Slides
 
 **Slides** in the Space's sidebar holds your decks: the slides of one book or

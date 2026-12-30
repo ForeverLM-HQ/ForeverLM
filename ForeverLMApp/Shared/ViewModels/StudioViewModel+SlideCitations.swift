@@ -27,7 +27,13 @@ extension StudioViewModel {
         guard let article = articles.first(where: { $0.id == sourceID }),
               YouTubeTranscriptService.isYouTubeURL(article.url),
               !Self.videosWithoutSlides.contains(sourceID) else { return }
-        if let content = article.content, SlideFrameExtraction.containsSlideSection(content) { return }
+        if let content = article.content, SlideFrameExtraction.containsSlideSection(content) {
+            // Taken before slides were cut out: the one on screen does not wait its turn.
+            if opened, !content.contains(SlideDeckCutting.marker) {
+                Task(priority: .utility) { await self.cutOutStoredSlides(of: sourceID) }
+            }
+            return
+        }
         guard !waitsForTranscript(sourceID, opened: opened) else { return }
         automaticSlideCapture.add(sourceID, first: opened) { [weak self] id in
             await self?.captureSlidesIfTalk(id)
@@ -128,6 +134,11 @@ extension StudioViewModel {
         Preferences.value(Prefs.Readers.videosWithoutSlides) ?? []
     }
 
+    static func rememberVideoWithoutSlides(_ sourceID: String) {
+        let known = videosWithoutSlides.filter { $0 != sourceID } + [sourceID]
+        Preferences.set(Array(known.suffix(rememberedVideosWithoutSlides)), for: Prefs.Readers.videosWithoutSlides)
+    }
+
     private func captureSlidesIfTalk(_ sourceID: String) async {
         // A fetch can have begun while the video waited its turn.
         guard !waitsForTranscript(sourceID, opened: false),
@@ -147,8 +158,7 @@ extension StudioViewModel {
         } catch SlideExtractionError.videoShowsNoSlides {
             automaticSlideCapture.outcomes[sourceID] = .done
             slideCitationLogger.info("\(sourceID, privacy: .public) shows no slides")
-            let known = Self.videosWithoutSlides.filter { $0 != sourceID } + [sourceID]
-            Preferences.set(Array(known.suffix(Self.rememberedVideosWithoutSlides)), for: Prefs.Readers.videosWithoutSlides)
+            Self.rememberVideoWithoutSlides(sourceID)
         } catch {
             // Nobody asked, so nobody is told; opening the video tries again.
             automaticSlideCapture.outcomes[sourceID] = error is URLError ? .offline : .failed
