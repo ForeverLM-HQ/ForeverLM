@@ -159,6 +159,20 @@ enum LiteratureSearch {
         return Result(query: query, hitCount: found.count, works: found.ids.compactMap { byID[$0] })
     }
 
+    /// The abstracts of the papers with these DOIs, by the DOI in lower case. One PubMed does not
+    /// have, or has without an abstract, is left out.
+    static func abstracts(dois: [String], session: URLSession = .shared) async throws -> [String: String] {
+        var found: [String: String] = [:]
+        for start in stride(from: 0, to: dois.count, by: maximumResults) {
+            let some = dois[start..<min(start + maximumResults, dois.count)]
+            let query = some.map { "\"\($0)\"[AID]" }.joined(separator: " OR ")
+            for work in try await search(query: query, limit: maximumResults, session: session).works {
+                if let doi = work.doi?.lowercased(), let abstract = work.abstract { found[doi] = abstract }
+            }
+        }
+        return found
+    }
+
     private static func send(_ request: URLRequest, session: URLSession) async throws -> Data {
         await pacer.wait()
         let data: Data

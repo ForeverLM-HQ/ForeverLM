@@ -377,6 +377,12 @@ enum DeckSlidePage {
         return SiteRecallFigures.attribute(marker, in: String(html[tag])).map(unescaped)
     }
 
+    /// What is written on such a slide, which its page holds beside the picture; nil for any other page.
+    static func words(inHTML html: String) -> String? {
+        guard html.contains(marker), let picture = html.range(of: "<img [^>]*>", options: .regularExpression) else { return nil }
+        return SiteRecallFigures.attribute("alt", in: String(html[picture])).map(unescaped)
+    }
+
     private static func escaped(_ text: String) -> String {
         text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;").replacingOccurrences(of: "\"", with: "&quot;")

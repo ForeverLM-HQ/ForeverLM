@@ -177,6 +177,7 @@ struct LibraryDeckPage: View {
                 StudioChromeIconButton(systemImage: "note.text", label: "Speaker Notes", isActive: showsNotes) { showsNotes.toggle() }
                     .accessibilityIdentifier("space.deck.notes")
             }
+            if rows.indices.contains(index), !rows[index].slide.isCard, !deck.isOneSlide, !deck.isTrashed { explainMenu(rows[index]) }
             if rows.contains(where: \.slide.isCard) { reviewMenu(rows) }
             if !rows.isEmpty, !deck.isOneSlide {
                 StudioChromeIconButton(systemImage: "chevron.up", label: "Previous Slide") { step(-1, in: rows) }
@@ -243,6 +244,23 @@ struct LibraryDeckPage: View {
                 return (slideID: id.lowercased(), html: html)
             })
         }.value
+    }
+
+    private func explainMenu(_ row: LibraryDeckRow) -> some View {
+        SlideExplainMenu { explain($0 ? .story : .slide, at: row.id) } items: {
+            if row.holdsSlides { Button("The Slides Under This One") { explain(.under, at: row.id) } }
+        }
+        .accessibilityIdentifier("space.deck.explain")
+    }
+
+    private func explain(_ asked: StudioViewModel.DeckExplaining, at slideID: String) {
+        let rows = LibraryDeckRow.rows(vm.slides(ofDeck: deck))
+        vm.task(in: windowState) {
+            await vm.explainDeck(deck, asked, at: slideID) { left in
+                openAncestors(of: left, in: rows)
+                show(left)
+            }
+        }
     }
 
     /// The two ways to be tested on the cards of a deck, in its order.
