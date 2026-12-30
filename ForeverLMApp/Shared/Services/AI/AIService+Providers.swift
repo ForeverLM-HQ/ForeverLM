@@ -898,6 +898,9 @@ extension AIService {
     static func primeOpenRouterRegion(provider: AIProvider, model: String) async {
         guard routesThroughOpenRouter(provider) else { return }
         let slug = openAICompatibleModelID(provider: provider, model: model)
+        // What Claude has cost, read before the send for the learner's monthly
+        // limits: `ManagedAI.rewrite` decides, and can't wait for an answer.
+        if ClaudeSpendGuard.isClaude(slug) { await ClaudeSpendGuard.shared.refresh() }
         if slug.hasPrefix("openai/"),
            ManagedAI.sendsOwnKeyDirect(toHost: ManagedAI.OwnKeyRouter.openRouter.host) {
             _ = try? await CancellableWait.run {

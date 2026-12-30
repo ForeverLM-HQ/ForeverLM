@@ -255,6 +255,8 @@ struct AIUsageAccountSections: View {
                     }
                     rowDivider
                     BackgroundAIDailyCapRow()
+                    rowDivider
+                    ClaudeSpendLimitRows()
                 }
             }
         }
