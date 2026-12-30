@@ -229,7 +229,9 @@ struct UnattendedUpdateConditions: Equatable {
 
     static var isOnNow: Bool { Preferences.value(Prefs.Lifecycle.installsUpdatesAutomatically) }
 
-    private static var isScreenOffNow: Bool {
+    /// Locked, asleep, or another account's. macOS takes no window into full
+    /// screen then.
+    static var isScreenOffNow: Bool {
         if CGDisplayIsAsleep(CGMainDisplayID()) != 0 { return true }
         guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else { return false }
         // The lock key is there only while the screen is locked; the other is
