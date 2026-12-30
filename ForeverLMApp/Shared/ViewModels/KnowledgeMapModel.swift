@@ -55,6 +55,23 @@ enum KnowledgeMapRows {
             if rows.count > Self.most { rows.removeFirst() }
         }
 
+        /// The canvases last written, for the text of their next edit.
+        private var written: [(mapID: String, text: KnowledgeMapLayoutText)] = []
+
+        /// The row's text for a layout, made from the last one written.
+        func text(of layout: KnowledgeMapLayout, mapID: String) -> String {
+            lock.lock()
+            let last = written.first { $0.mapID == mapID }?.text
+            lock.unlock()
+            guard let made = last?.changed(to: layout) ?? KnowledgeMapLayoutText(layout) else { return layout.preferenceValue }
+            lock.lock()
+            written.removeAll { $0.mapID == mapID }
+            written.append((mapID, made))
+            if written.count > Self.most { written.removeFirst() }
+            lock.unlock()
+            return made.text
+        }
+
         /// Every canvas as the list shows it, with the text it was read from.
         private var listed: [String: (text: String, canvas: KnowledgeMapCanvas)] = [:]
 
@@ -131,7 +148,7 @@ enum KnowledgeMapRows {
         change(&layout)
         layout.pruneTombstones(now: now.timeIntervalSince1970)
         let key = Prefs.Families.mapLayout.key(mapID)
-        let text = layout.preferenceValue
+        let text = LastRead.shared.text(of: layout, mapID: mapID)
         if let override = overrideDefaults {
             override.defaults.set(text, forKey: key.name)
         } else {

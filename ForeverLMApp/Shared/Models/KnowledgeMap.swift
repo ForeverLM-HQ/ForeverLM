@@ -887,6 +887,165 @@ struct KnowledgeMapLayout: Codable, Equatable, Sendable {
     }
 }
 
+/// A layout with its row's text, and where each card, region, arrow and tombstone
+/// stands in that text, so the text of the next edit is made from this one: only
+/// what changed is encoded. Every edit is written at once, on the main thread, and
+/// encoding a canvas of thousands of cards whole held it up each time (2026-12-30:
+/// an assistant's edit of one region, on a busy Mac, for 2 seconds). The text is
+/// exactly `KnowledgeMapLayout.preferenceValue`.
+struct KnowledgeMapLayoutText: Sendable {
+    let layout: KnowledgeMapLayout
+    let text: String
+    /// By the name of the layout's dictionary.
+    private let fields: [String: Field]
+
+    private struct Field: Sendable {
+        /// The keys, in the encoder's order.
+        var order: [String] = []
+        /// Where each key's `"key":value` stands in the text, in UTF-8.
+        var pieces: [String: Range<Int>] = [:]
+    }
+
+    private static let fieldNames = ["edges", "placements", "regions", "removed"]
+
+    private static func encoded(_ value: some Encodable) throws -> [UInt8] {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        return Array(try encoder.encode(value))
+    }
+
+    /// Encodes the whole layout. Nil when it cannot be written.
+    init?(_ layout: KnowledgeMapLayout) {
+        guard let bytes = try? Self.encoded(layout) else { return nil }
+        var fields: [String: Field] = [:]
+        do {
+            let keys = [
+                "edges": Array(layout.edges.keys), "placements": Array(layout.placements.keys),
+                "regions": Array(layout.regions.keys), "removed": Array(layout.removed.keys),
+            ]
+            let members = Self.members(of: bytes, in: 0..<bytes.count)
+            for name in Self.fieldNames {
+                let start = Array("\"\(name)\":".utf8)
+                guard let member = members.first(where: { bytes[$0].starts(with: start) }) else { return nil }
+                let order = try Self.order(of: keys[name] ?? [])
+                let pieces = Self.members(of: bytes, in: (member.lowerBound + start.count)..<member.upperBound)
+                guard pieces.count == order.count else { return nil }
+                fields[name] = Field(order: order, pieces: Dictionary(uniqueKeysWithValues: zip(order, pieces)))
+            }
+        } catch {
+            return nil
+        }
+        self.init(layout: layout, text: String(decoding: bytes, as: UTF8.self), fields: fields)
+    }
+
+    private init(layout: KnowledgeMapLayout, text: String, fields: [String: Field]) {
+        self.layout = layout
+        self.text = text
+        self.fields = fields
+    }
+
+    /// The text of the layout as an edit left it. Nil when it cannot be written.
+    func changed(to new: KnowledgeMapLayout) -> KnowledgeMapLayoutText? {
+        // The name, the dates and the rest, with the dictionaries empty.
+        var rest = new
+        rest.placements = [:]
+        rest.regions = [:]
+        rest.edges = [:]
+        rest.removed = [:]
+        guard let frame = try? Self.encoded(rest) else { return nil }
+        let made = text.utf8.withContiguousStorageIfAvailable { old -> KnowledgeMapLayoutText? in
+            var out: [UInt8] = []
+            out.reserveCapacity(old.count + 4_096)
+            var made: [String: Field] = [:]
+            out.append(UInt8(ascii: "{"))
+            for (position, member) in Self.members(of: frame, in: 0..<frame.count).enumerated() {
+                if position > 0 { out.append(UInt8(ascii: ",")) }
+                guard let name = Self.fieldNames.first(where: { frame[member].elementsEqual("\"\($0)\":{}".utf8) }) else {
+                    out.append(contentsOf: frame[member])
+                    continue
+                }
+                out.append(contentsOf: frame[member].dropLast())
+                do {
+                    switch name {
+                    case "edges": made[name] = try write(new.edges, was: layout.edges, name, from: old, to: &out)
+                    case "placements": made[name] = try write(new.placements, was: layout.placements, name, from: old, to: &out)
+                    case "regions": made[name] = try write(new.regions, was: layout.regions, name, from: old, to: &out)
+                    default: made[name] = try write(new.removed, was: layout.removed, name, from: old, to: &out)
+                    }
+                } catch {
+                    return nil
+                }
+                out.append(UInt8(ascii: "}"))
+            }
+            out.append(UInt8(ascii: "}"))
+            guard made.count == Self.fieldNames.count else { return nil }
+            return KnowledgeMapLayoutText(layout: new, text: String(decoding: out, as: UTF8.self), fields: made)
+        }
+        return made ?? nil
+    }
+
+    /// Writes one dictionary's entries: those that are as they were from the old text.
+    private func write<Value: Encodable & Equatable>(
+        _ new: [String: Value], was before: [String: Value], _ name: String,
+        from old: UnsafeBufferPointer<UInt8>, to out: inout [UInt8]
+    ) throws -> Field {
+        let known = fields[name] ?? Field()
+        let sameKeys = new.count == known.order.count && known.order.allSatisfy { new[$0] != nil }
+        var field = Field(order: sameKeys ? known.order : try Self.order(of: Array(new.keys)))
+        field.pieces.reserveCapacity(new.count)
+        for (position, key) in field.order.enumerated() {
+            guard let value = new[key] else { continue }
+            if position > 0 { out.append(UInt8(ascii: ",")) }
+            let start = out.count
+            if let piece = known.pieces[key], before[key] == value {
+                out.append(contentsOf: UnsafeBufferPointer(rebasing: old[piece]))
+            } else {
+                out.append(contentsOf: try Self.encoded([key: value]).dropFirst().dropLast())
+            }
+            field.pieces[key] = start..<out.count
+        }
+        return field
+    }
+
+    /// The keys as the encoder sorts them, which only it knows.
+    private static func order(of keys: [String]) throws -> [String] {
+        guard keys.count > 1 else { return keys }
+        let places = Dictionary(uniqueKeysWithValues: keys.enumerated().map { ($1, $0) })
+        let bytes = try encoded(places)
+        return members(of: bytes, in: 0..<bytes.count).compactMap { member in
+            let digits = bytes[member].reversed().prefix { $0 != UInt8(ascii: ":") }.reversed()
+            return Int(String(decoding: digits, as: UTF8.self)).map { keys[$0] }
+        }
+    }
+
+    /// Where each `"key":value` of a JSON object stands, the object being `range` of `bytes`.
+    private static func members(of bytes: [UInt8], in range: Range<Int>) -> [Range<Int>] {
+        var found: [Range<Int>] = []
+        bytes.withUnsafeBufferPointer { bytes in
+            var depth = 0, inString = false, escaped = false, start = range.lowerBound + 1
+            for at in range {
+                let byte = bytes[at]
+                if inString {
+                    if escaped { escaped = false } else if byte == UInt8(ascii: "\\") { escaped = true } else if byte == UInt8(ascii: "\"") { inString = false }
+                    continue
+                }
+                switch byte {
+                case UInt8(ascii: "\""): inString = true
+                case UInt8(ascii: "{"), UInt8(ascii: "["): depth += 1
+                case UInt8(ascii: "}"), UInt8(ascii: "]"):
+                    depth -= 1
+                    if depth == 0, at > start { found.append(start..<at) }
+                case UInt8(ascii: ",") where depth == 1:
+                    found.append(start..<at)
+                    start = at + 1
+                default: break
+                }
+            }
+        }
+        return found
+    }
+}
+
 // MARK: - Lenses
 
 /// A view ForeverLM lays the cards out in for a while, asked for in a chat:
