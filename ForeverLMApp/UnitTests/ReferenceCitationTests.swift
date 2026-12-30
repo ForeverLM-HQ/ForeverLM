@@ -444,6 +444,11 @@ struct PrintedReferenceCitationTests {
         #expect(PrintedCitationReader.problem(of: PrintedCitationReader.read(document, references: numberedList(10), onlyUntilHalfIsCited: true), entryCount: 10) == nil)
         #expect(PrintedCitationReader.problem(of: reading, entryCount: 0) == .noReferenceList)
         #expect(PrintedCitationReader.problem(of: nil, entryCount: 10) == .noPDF)
+        var linked = PrintedCitationReader.Reading()
+        linked.hasText = true
+        #expect(PrintedCitationReader.problem(of: linked, entryCount: 10) == .fewCitationsOpen)
+        linked.fileLinkCount = 10
+        #expect(PrintedCitationReader.problem(of: linked, entryCount: 10) == nil)
     }
 
     @Test("Numbers in parentheses are citations only in a paper that cites that way")

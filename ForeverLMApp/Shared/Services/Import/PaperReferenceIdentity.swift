@@ -287,6 +287,9 @@ enum PrintedCitationReader {
         var pages: [Int: [Citation]] = [:]
         /// Whether the file has any text to find a citation in.
         var hasText = false
+        /// Links of the PDF's own that lead to a place in it: a publisher's PDF has one on
+        /// each citation, and they open its entry with no help from the text.
+        var fileLinkCount = 0
 
         var citations: [Citation] { pages.values.flatMap { $0 } }
         var citedOrdinals: Set<Int> { Set(citations.flatMap(\.ordinals)) }
@@ -309,6 +312,10 @@ enum PrintedCitationReader {
                 guard let page = document.page(at: pageIndex), let text = page.string, !text.isEmpty else { return }
                 reading.hasText = true
                 marks[pageIndex] = list.marks(in: text)
+                reading.fileLinkCount += page.annotations.filter { annotation in
+                    (annotation.type ?? "").lowercased().contains("link") && annotation.url == nil
+                        && (annotation.destination != nil || annotation.action is PDFActionGoTo)
+                }.count
             }
         }
         if list.isNumbered, !citesWithoutRaisedNumbers(marks.values.flatMap { $0 }, entryCount: references.count) {
@@ -387,7 +394,8 @@ enum PrintedCitationReader {
         guard let reading else { return .noPDF }
         guard reading.hasText else { return .noText }
         guard entryCount > 0 else { return .noReferenceList }
-        return reading.citedOrdinals.count * 2 < entryCount ? .fewCitationsOpen : nil
+        // The PDF's own links count too: one for every entry or more is a publisher's set.
+        return reading.citedOrdinals.count * 2 < entryCount && reading.fileLinkCount < entryCount ? .fewCitationsOpen : nil
     }
 
     // MARK: Raised numbers
