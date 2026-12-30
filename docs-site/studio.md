@@ -385,6 +385,12 @@ right-click menu. It docks as a pane next to your chat, a Page or a canvas
 and draws the compact list, with the same tabs, search and row menus; drag a
 source from it into a chat, or onto a canvas. Close it with its ×.
 
+With two ForeverLM windows open, drag anything from one to the other and it opens
+there: a tab with what it shows, or a paper, book, video, podcast, page, chat,
+notebook, course, canvas, picture, deck or single slide from its list. Let go on
+the page or on the row of tabs. A chat attaches a source instead of opening it,
+and a canvas sets it down as a card.
+
 The slides of your sources are in the Space, under **Slides** › **Talks and PDFs**, newest
 first: talks and meeting recordings whose slides were taken from the video, and
 PDFs whose pages are slides. The search finds a deck by its title and a slide by

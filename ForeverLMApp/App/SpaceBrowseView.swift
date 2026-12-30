@@ -698,6 +698,13 @@ struct SpaceBrowseView: View {
         } message: { _ in
             Text("The chat and its transcript are deleted. This can’t be undone; Hide keeps it out of the list instead.")
         }
+        // A picture dropped on a pane opens once Images has read its files.
+        .onChange(of: "\(windowState?.imageAsk ?? "")|\(images.count)", initial: true) { _, _ in
+            guard destination == .images, let asked = windowState?.imageAsk,
+                  let group = images.first(where: { $0.imageID == asked }) else { return }
+            windowState?.imageAsk = nil
+            openedImage = group
+        }
         .sheet(item: $openedImage, onDismiss: {
             Task { await loadImages() }
         }) { group in
@@ -2426,10 +2433,16 @@ struct SpaceBrowseView: View {
     }
 
     private func dragProvider(for item: SpaceItem) -> NSItemProvider {
-        // A canvas, a list or a deck is no record a pane or a space row takes by
-        // dragging.
-        if item.canvas != nil || item.spaceList != nil || item.deck != nil || item.notebook != nil || item.courseID != nil || item.pageSpace != nil {
-            return NSItemProvider()
+        // A canvas, a list, a deck, a notebook or a course opens on the pane it is
+        // dropped on, in this window or another (product owner, 2026-12-30: "when
+        // i drag slides from 1 window to another; it should open those slides
+        // there"). A space in Trash has nowhere to open.
+        if item.pageSpace != nil { return NSItemProvider() }
+        if item.canvas != nil || item.spaceList != nil || item.deck != nil || item.notebook != nil || item.courseID != nil {
+            guard let destination = item.otherWindowDestination, !item.isInTrash else { return NSItemProvider() }
+            let provider = StudioItemDragPayload.carry(destination, on: NSItemProvider())
+            provider.suggestedName = item.title
+            return provider
         }
         // A chat drags as the rail's row does: to a pane's edge, or onto a notebook.
         if let chat = item.chat {

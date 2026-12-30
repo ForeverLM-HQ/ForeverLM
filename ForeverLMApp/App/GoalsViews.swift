@@ -580,7 +580,8 @@ struct GoalRow: View {
             // finished work stays in its quiet line.
             guard isOpen else { return NSItemProvider() }
             StudioDragVisibility.shared.begin(goalID: goal.id)
-            return goalDragProvider(for: StudioGoalTransfer(goalID: goal.id), title: goal.title)
+            let provider = goalDragProvider(for: StudioGoalTransfer(goalID: goal.id), title: goal.title)
+            return StudioItemDragPayload.carry(.goals, on: provider, besideContent: true)
         }
         .onDrop(of: mcpSourceContextDropTypes + [.studioGoal], isTargeted: Binding(
             get: { isTargeted },
