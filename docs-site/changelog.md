@@ -48,12 +48,20 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
 
-## 1.7.29 (build 429) — 2026-12-30
+## 1.7.30 (build 430) — 2026-12-30
 
 **Highlights:**
+- **A slide you click in a deck shows at once.**
+- **The app keeps going while slides are saved, and uses less memory.**
 - **Scrolling through Slides no longer holds up the app.**
+- **A slide on a canvas no longer stays only a title because its page was slow to load.**
+- **A canvas has a picture in your Space.**
 - **A canvas can hold far more than 5,000 cards and still sync.**
 
+- **A slide you click in a deck shows at once.** The large slide in the middle waited until its own page was drawn. Its picture now stands there right away, and the live page takes its place when it is ready. The slides next to it are made ready ahead of time, and a new deck of pictures or PDF pages appears sooner.
+- **The app keeps going while slides are saved, and uses less memory.** Every slide saved had an open canvas read the whole library again, several times at once and partly on the thread that draws the app, so it could stop for seconds. A canvas now reads the library once at a time and in the background, and a slide's page is opened again only when it changed. **Undo** keeps only what each edit changed, where it kept the whole canvas twice for every edit.
+- **A slide on a canvas no longer stays only a title because its page was slow to load.** While the Mac was busy, a slide whose page took too long was passed over until the next start, and a page that never finished loading could hold up all the pictures after it. Such a page now gives up its place after 20 seconds and is tried again.
+- **A canvas has a picture in your Space.** In the grid, a canvas showed only an orange symbol. It now shows its first slide, or its first four where it has several side by side, with a slide's cover when it has one. A canvas of ideas and sources shows a small drawing of how its cards lie.
 - **Scrolling through Slides no longer holds up the app.** Slides that had no picture yet were all drawn at once as they went by. Now a few are at a time, the ones on screen first.
 - **A canvas can hold far more than 5,000 cards and still sync.** A large canvas now goes to iCloud in 32 pieces instead of one, and a change sends only the pieces it touches. A canvas that is nearly full moves over by itself when you open this version, with every card where it was. A canvas shared with a team keeps the limit of about 5,000 cards, and Settings › Data & Privacy › iCloud says when one gets near it. A Mac on a version before 1.7.25 doesn't show later changes to a canvas kept this way.
 

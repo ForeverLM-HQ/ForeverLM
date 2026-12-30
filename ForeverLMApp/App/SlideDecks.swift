@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import PDFKit
 
 // MARK: - The slide decks in the library
@@ -234,13 +235,21 @@ enum DeckSlidePage {
         } else {
             link = "<a href=\"foreverlm://source/\(source)\(place.link)\">\(place.words)</a>"
         }
-        return """
+        return page(
+            title: escaped(title), key: escaped(slide.key), picture: picture,
+            words: escaped(slide.text.isEmpty ? title : String(slide.text.prefix(600))), deck: escaped(deck.title), link: link
+        )
+    }
+
+    /// The page around these parts, each as it is written in it.
+    private static func page(title: String, key: String, picture: String, words: String, deck: String, link: String) -> String {
+        """
         <!DOCTYPE html>
         <html lang="en">
         <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
-        <title>\(escaped(title))</title>
+        <title>\(title)</title>
         <style>
         body{margin:0;background:#fff;font-family:-apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
         #slide{position:relative;box-sizing:border-box;width:100%;aspect-ratio:16/9;margin:0;overflow:hidden;background:#fff;container-type:inline-size}
@@ -254,10 +263,10 @@ enum DeckSlidePage {
         </style>
         </head>
         <body>
-        <section id="slide" data-canvas="\(escaped(title))" \(marker)="\(escaped(slide.key))">
-        <img src="\(picture)" alt="\(escaped(slide.text.isEmpty ? title : String(slide.text.prefix(600))))">
+        <section id="slide" data-canvas="\(title)" \(marker)="\(key)">
+        <img src="\(picture)" alt="\(words)">
         <button id="sources" type="button" aria-label="Sources" aria-haspopup="dialog" aria-expanded="false" aria-controls="from"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6.6 9.4a2.8 2.8 0 0 0 4 0l2.3-2.3a2.8 2.8 0 0 0-4-4l-.9.9M9.4 6.6a2.8 2.8 0 0 0-4 0L3.1 8.9a2.8 2.8 0 0 0 4 4l.9-.9"/></svg></button>
-        <div id="from" role="dialog" aria-label="Sources" hidden><p>\(escaped(deck.title))</p>\(link)</div>
+        <div id="from" role="dialog" aria-label="Sources" hidden><p>\(deck)</p>\(link)</div>
         </section>
         <script>
         (function () {
@@ -271,6 +280,86 @@ enum DeckSlidePage {
         </body>
         </html>
         """
+    }
+
+    /// The picture's path on such a page, when the page is still exactly as it
+    /// was made; nil for one written on since, and for any other.
+    static func picture(inHTML html: String) -> String? {
+        func part(_ start: String, _ end: String) -> String? {
+            guard let from = html.range(of: start),
+                  let to = html.range(of: end, range: from.upperBound..<html.endIndex) else { return nil }
+            return String(html[from.upperBound..<to.lowerBound])
+        }
+        guard html.contains(marker),
+              let title = part("<title>", "</title>"),
+              let key = part("\(marker)=\"", "\">"),
+              let picture = part("<img src=\"", "\" alt=\""),
+              let words = part("\" alt=\"", "\">"),
+              let deck = part(" hidden><p>", "</p>"),
+              let link = part("<p>\(deck)</p>", "</div>"),
+              page(title: title, key: key, picture: picture, words: words, deck: deck, link: link) == html else { return nil }
+        return picture
+    }
+
+    /// The size its slide is photographed at, in points.
+    static let drawnSize = CGSize(width: 1120, height: 630)
+
+    /// The slide of such a page as a web view would draw it, at two pixels a
+    /// point; nil for any other page. Reads the disk: call it off the main actor.
+    static func drawing(inSite folder: URL) -> CGImage? {
+        guard let html = try? String(contentsOf: folder.appendingPathComponent(SiteFilePath.entryFile), encoding: .utf8),
+              let path = picture(inHTML: html).flatMap(SiteFilePath.normalize),
+              let source = CGImageSourceCreateWithURL(folder.appendingPathComponent(path) as CFURL, nil) else { return nil }
+        let width = drawnSize.width * 2, height = drawnSize.height * 2
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: width,
+        ]
+        guard let picture = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let context = CGContext(
+                  data: nil, width: Int(width), height: Int(height), bitsPerComponent: 8, bytesPerRow: 0,
+                  space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue
+              ) else { return nil }
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        context.interpolationQuality = .high
+        let scale = min(width / CGFloat(picture.width), height / CGFloat(picture.height))
+        let size = CGSize(width: CGFloat(picture.width) * scale, height: CGFloat(picture.height) * scale)
+        context.draw(picture, in: CGRect(x: (width - size.width) / 2, y: (height - size.height) / 2, width: size.width, height: size.height))
+        drawSources(in: context, width: width)
+        return context.makeImage()
+    }
+
+    /// The page's Sources icon in the corner, so the slide looks the same once
+    /// its page takes over from the picture.
+    private static func drawSources(in context: CGContext, width: CGFloat) {
+        let unit = width / 100
+        let button = CGRect(x: width - 3.8 * unit, y: unit, width: 2.8 * unit, height: 2.8 * unit)
+        context.setFillColor(red: 1, green: 1, blue: 1, alpha: 0.82)
+        context.fillEllipse(in: button)
+        context.setStrokeColor(red: 0.2, green: 0.2, blue: 0.2, alpha: 1)
+        context.setLineCap(.round)
+        // One link of the chain in the icon's 16 by 16, y down; the other is
+        // the same turned half round.
+        let link = CGMutablePath()
+        link.move(to: CGPoint(x: 6.6, y: 9.4))
+        link.addArc(center: CGPoint(x: 8.6, y: 7.44), radius: 2.8, startAngle: atan2(1.96, -2), endAngle: atan2(1.96, 2), clockwise: true)
+        link.addLine(to: CGPoint(x: 12.9, y: 7.1))
+        link.addArc(center: CGPoint(x: 10.9, y: 5.1), radius: 2.83, startAngle: .pi / 4, endAngle: -.pi * 3 / 4, clockwise: true)
+        link.addLine(to: CGPoint(x: 8, y: 4))
+        for turned in [false, true] {
+            context.saveGState()
+            context.translateBy(x: button.midX, y: button.midY)
+            context.scaleBy(x: unit / 10, y: turned ? unit / 10 : -unit / 10)
+            if turned { context.scaleBy(x: -1, y: 1) }
+            context.translateBy(x: -8, y: -8)
+            context.setLineWidth(1.6)
+            context.addPath(link)
+            context.strokePath()
+            context.restoreGState()
+        }
     }
 
     /// The deck's slide a page was made from; nil for any other slide.
