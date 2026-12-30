@@ -28,6 +28,9 @@ extension ReviewSessionManager {
         guard let localComputer else {
             return AppToolResult(text: "Error: This chat cannot read the learner's computer.", isError: true)
         }
+        if name == ChatLocalComputer.sourcePDFTool {
+            return await findSourcePDF(arguments: arguments)
+        }
         let request: ChatLocalComputer.Request
         do {
             request = try ChatLocalComputer.parse(toolName: name, arguments: arguments)
@@ -60,6 +63,22 @@ extension ReviewSessionManager {
         }
         let outcome = await localComputer.run(request)
         return AppToolResult(text: outcome.text, isError: outcome.isError)
+    }
+
+    /// `find_source_pdf`: where a library source's PDF is on this Mac.
+    private func findSourcePDF(arguments: [String: Any]) async -> AppToolResult {
+        let requestedID = ((arguments["source_id"] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !requestedID.isEmpty else {
+            return AppToolResult(text: "Error: find_source_pdf needs a source_id, from the attached catalog or a search result.", isError: true)
+        }
+        guard let article = await librarySourceArticle(forRequestedID: requestedID) else {
+            return AppToolResult(text: Self.sourceNotInLibraryMessage(requestedID), isError: true)
+        }
+        // Off the main actor: resolving the path looks at the disk.
+        guard let path = await Task.detached(operation: { article.resolvedPDFPath }).value else {
+            return AppToolResult(text: "Error: \"\(article.title)\" has no PDF on this Mac. Its text is still there to read with the source tools.", isError: true)
+        }
+        return AppToolResult(text: path, isError: false)
     }
 
     /// Shows the card and waits for the learner's answer. Stopping the reply

@@ -252,6 +252,32 @@ struct ChatLocalComputerTests {
         }
     }
 
+    @Test("A library source's PDF is found by its id, with no card and no command")
+    @MainActor
+    func findsSourcePDF() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ChatLocalComputerTests-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let pdf = folder.appendingPathComponent("paper.pdf")
+        try Data("%PDF-1.4".utf8).write(to: pdf)
+        var paper = StudioArticle(url: "https://example.org/paper", title: "Paper", sourceType: .paper, discoveryOrigin: .manual, id: "src-paper")
+        paper.localFilePath = pdf.path
+        let bare = StudioArticle(url: "https://example.org/bare", title: "Bare", sourceType: .paper, discoveryOrigin: .manual, id: "src-bare")
+
+        let runner = StubRunner()
+        let chat = manager(runner)
+        chat.activeSourceIDs = [paper.id, bare.id]
+        chat.activeArticles = [paper, bare]
+
+        let found = await chat.runLocalComputerTool(name: ChatLocalComputer.sourcePDFTool, arguments: ["source_id": paper.id])
+        #expect(!found.isError)
+        #expect(found.text.hasSuffix("/paper.pdf"))
+        let missing = await chat.runLocalComputerTool(name: ChatLocalComputer.sourcePDFTool, arguments: ["source_id": bare.id])
+        #expect(missing.isError)
+        #expect(chat.pendingLocalApproval == nil)
+        #expect(runner.ran.isEmpty)
+    }
+
     @Test("Stopping the reply answers a waiting card with Deny")
     @MainActor
     func cancellationDenies() async {

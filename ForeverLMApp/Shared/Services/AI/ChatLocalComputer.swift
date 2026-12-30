@@ -37,10 +37,15 @@ enum ChatLocalComputer {
     static let writeFileTool = "write_local_file"
     static let editFileTool = "edit_local_file"
     static let shellTool = "run_shell"
+    /// Where a library source's PDF is on this Mac. A chat that wanted a
+    /// paper's PDF for a command had no way to its path and searched the disk
+    /// with a shell command, which the learner had to allow (2026-12-30). It
+    /// reads the library, so the chat answers it, not the runner.
+    static let sourcePDFTool = "find_source_pdf"
 
     static let toolNames: Set<String> = [
         listFolderTool, readFileTool, searchFilesTool, gitTool, githubCLITool,
-        writeFileTool, editFileTool, shellTool,
+        writeFileTool, editFileTool, shellTool, sourcePDFTool,
     ]
 
     static func isTool(_ name: String) -> Bool { toolNames.contains(name) }
@@ -606,6 +611,7 @@ enum ChatLocalComputer {
         case writeFileTool: return "Wrote file"
         case editFileTool: return "Edited file"
         case shellTool: return "Ran command"
+        case sourcePDFTool: return "Found PDF"
         default: return nil
         }
     }
@@ -713,6 +719,19 @@ enum ChatLocalComputer {
                         "limit": ["type": "integer", "minimum": 1, "maximum": maxReadLines, "description": "Lines to read (default \(defaultReadLines), at most \(maxReadLines))."],
                     ] as [String: Any],
                     "required": ["path"],
+                ]
+            ),
+            AIToolSpec(
+                name: sourcePDFTool,
+                description: """
+                Get the path of a library source's PDF on the learner's Mac, by its source_id (from the attached catalog or a search result; it need not be attached). Use it when a command or script needs the file itself, such as cropping a page for a slide; never search the disk for a library paper. To look at a figure or a page use inspect_paper_figure or show_source_image, and for its text the source tools: they need no path. Read the file only: never move, change or delete it.
+                """,
+                inputSchema: [
+                    "type": "object",
+                    "properties": [
+                        "source_id": ["type": "string", "description": "The source's id."],
+                    ] as [String: Any],
+                    "required": ["source_id"],
                 ]
             ),
             AIToolSpec(
