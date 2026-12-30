@@ -126,7 +126,6 @@ const sourceEditorPrefix = 'https://foreverlm.invalid/source/'
 // Sources attached to a passage rather than named in it. The address carries the
 // whole list, so "what does this sentence stand on" is answered by the passage
 // itself and survives every edit that moves the passage.
-const groundingMarkdownPrefix = 'foreverlm://grounding/'
 const groundingEditorPrefix = 'https://foreverlm.invalid/grounding/'
 const attachmentMarkdownPrefix = 'foreverlm://attachment/'
 const attachmentEditorPrefix = 'https://foreverlm.invalid/attachment/'
