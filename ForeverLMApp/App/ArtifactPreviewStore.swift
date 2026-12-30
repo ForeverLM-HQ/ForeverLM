@@ -1,5 +1,6 @@
 #if os(macOS)
 import AppKit
+import ImageIO
 import Observation
 import SwiftUI
 import WebKit
@@ -568,44 +569,133 @@ extension ArtifactPagePhotographer {
     }
 }
 
-/// A figure's photograph as the Canvas's page is given it.
+/// A figure's photograph as the Canvas's page is given it: at one width, with
+/// the size its page drew it at.
 struct KnowledgeMapFigurePicture: Sendable {
-    /// Nil when it could not be encoded.
-    var dataURL: String?
+    var jpeg: Data
     /// The width its page laid it out at, in points.
     var width: Double
     /// Its width over its height; 0 for a picture of no size.
     var aspect: Double
 
-    init(dataURL: String?, size: CGSize) {
-        self.dataURL = dataURL
+    init(jpeg: Data, size: CGSize) {
+        self.jpeg = jpeg
         width = Double(size.width)
         aspect = size.width > 0 && size.height > 0 ? Double(size.width / size.height) : 0
     }
 
-    /// A photograph kept as a JPEG file: its own bytes, not decoded and
-    /// encoded again. Nil when they are no picture.
-    init?(jpeg: Data) {
-        guard let image = NSImage(data: jpeg) else { return nil }
-        self.init(dataURL: SourceArtwork.jpegDataURL(of: jpeg), size: image.size)
+    var dataURL: String { SourceArtwork.jpegDataURL(of: jpeg) }
+}
+
+/// The photographs' files, for use off the main actor. Each figure has two:
+/// its photograph whole, and a small one the Canvas keeps for every card, with
+/// the whole one's size noted in it. The whole one can be thrown out when they
+/// fill their folder; its card then still has its picture, and is photographed
+/// again only when it is looked at up close.
+enum KnowledgeMapFigureFiles {
+    /// The narrowest a picture is asked for, and the widest: whole
+    /// (`TIERS` in knowledge-map.js).
+    static let smallWidth = 160, wholeWidth = 4096
+
+    /// The photograph no wider than `width` pixels; nil when there is none.
+    static func picture(for key: String, width: Int) async -> KnowledgeMapFigurePicture? {
+        if width <= smallWidth {
+            if let kept = (try? Data(contentsOf: ThumbnailDiskCache.smallSlides.cacheFileURL(for: key))).flatMap(small(kept:)) { return kept }
+            guard let whole = whole(for: key), let made = narrowed(whole, to: smallWidth) else { return nil }
+            await ThumbnailDiskCache.smallSlides.store(jpeg: made.jpeg, for: key)
+            return made
+        }
+        return whole(for: key).flatMap { narrowed($0, to: width) }
+    }
+
+    /// Keeps a photograph taken just now, both ways.
+    static func keep(_ image: CGImage, size: CGSize, for key: String) async {
+        guard let jpeg = jpeg(of: image, quality: 0.85, size: size) else { return }
+        await ThumbnailDiskCache.slides.store(jpeg: jpeg, for: key)
+        guard let small = narrowed(jpeg, to: smallWidth) else { return }
+        await ThumbnailDiskCache.smallSlides.store(jpeg: small.jpeg, for: key)
+    }
+
+    /// The whole photograph's file. One made before slides had a folder of
+    /// their own is moved there from among the thumbnails.
+    static func whole(for key: String) -> Data? {
+        let file = ThumbnailDiskCache.slides.cacheFileURL(for: key)
+        if let data = try? Data(contentsOf: file) { return data }
+        let earlier = ThumbnailDiskCache.shared.cacheFileURL(for: key)
+        guard let data = try? Data(contentsOf: earlier) else { return nil }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? FileManager.default.moveItem(at: earlier, to: file)
+        return data
+    }
+
+    private static func small(kept data: Data) -> KnowledgeMapFigurePicture? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let size = size(of: source) else { return nil }
+        return KnowledgeMapFigurePicture(jpeg: data, size: size)
+    }
+
+    /// `data` no wider than `width`: its own bytes when it already is.
+    static func narrowed(_ data: Data, to width: Int) -> KnowledgeMapFigurePicture? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let size = size(of: source),
+              let pixels = pixels(of: source) else { return nil }
+        if Int(pixels.width) <= width { return KnowledgeMapFigurePicture(jpeg: data, size: size) }
+        // The longer side is what ImageIO is told.
+        let longer = (Double(width) * max(1, Double(pixels.height / pixels.width))).rounded()
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: longer,
+        ]
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+              let jpeg = jpeg(of: image, quality: 0.85, size: size) else { return nil }
+        return KnowledgeMapFigurePicture(jpeg: jpeg, size: size)
+    }
+
+    private static func pixels(of source: CGImageSource) -> CGSize? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = properties[kCGImagePropertyPixelWidth] as? Double, let height = properties[kCGImagePropertyPixelHeight] as? Double,
+              width > 0, height > 0 else { return nil }
+        return CGSize(width: width, height: height)
+    }
+
+    /// The size its page drew it at, noted in the file. A file from before
+    /// that goes by its pixels: no figure is wider than the page it was
+    /// photographed on, so a wider picture is of a Retina display, two to a point.
+    private static func size(of source: CGImageSource) -> CGSize? {
+        guard let pixels = pixels(of: source) else { return nil }
+        let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        let exif = properties?[kCGImagePropertyExifDictionary] as? [CFString: Any]
+        let noted = (exif?[kCGImagePropertyExifUserComment] as? String)?.split(separator: "x").compactMap { Double($0) } ?? []
+        if noted.count == 2, noted[0] > 0, noted[1] > 0 { return CGSize(width: noted[0], height: noted[1]) }
+        let scale: CGFloat = pixels.width > ArtifactPagePhotographer.viewportSize.width ? 2 : 1
+        return CGSize(width: pixels.width / scale, height: pixels.height / scale)
+    }
+
+    static func jpeg(of image: CGImage, quality: Double, size: CGSize) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }
+        let properties: [CFString: Any] = [
+            kCGImageDestinationLossyCompressionQuality: quality,
+            kCGImagePropertyExifDictionary: [kCGImagePropertyExifUserComment: "\(Double(size.width))x\(Double(size.height))"],
+        ]
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 }
 
 /// The photographs of site figures the Canvas draws as cards
 /// (`KnowledgeMapFigureCard`): each made once per version of its page and
-/// kept in `ThumbnailDiskCache`, so a canvas reopened draws its figures from
-/// JPEGs without loading a page. A page's figures are photographed together
+/// kept on disk (`KnowledgeMapFigureFiles`), so a canvas reopened draws its
+/// figures from JPEGs without loading a page. None is kept in memory: a canvas
+/// can hold thousands. A page's figures are photographed together
 /// from one load of the page, and a page asked for twice while it is being
 /// photographed is photographed once.
 @MainActor
 final class KnowledgeMapFigurePictures {
     static let shared = KnowledgeMapFigurePictures()
 
-    private var images: [String: NSImage] = [:]
     /// Figures looked for on their page and not found there, by cache key:
     /// not photographed again until their page changes.
     private var missing: Set<String> = []
-    private var pagesUnderWay: [String: Task<Void, Never>] = [:]
+    private var pagesUnderWay: [String: Task<[String: NSImage], Never>] = [:]
 
     private init() {}
 
@@ -614,39 +704,39 @@ final class KnowledgeMapFigurePictures {
         "site-figure:\(figure.story == true ? "v3" : figure.recalls ? "v1" : "v2"):\(figure.artifactID):\(figure.version):\(figure.page)#\(figure.figureID)"
     }
 
-    /// The photograph of each figure of `figures` as its page is now, by ref,
-    /// for those made before. Read off the main actor and not kept in memory:
-    /// a canvas can hold thousands.
-    func readyPictures(for figures: [KnowledgeMapFigureCard]) async -> [String: KnowledgeMapFigurePicture] {
-        var taken: [String: NSImage] = [:]
-        var files: [String: URL] = [:]
-        for figure in figures {
-            let key = Self.cacheKey(figure)
-            if let image = images[key] {
-                taken[figure.ref] = image
-            } else {
-                files[figure.ref] = ThumbnailDiskCache.shared.cacheFileURL(for: key)
-            }
-        }
-        let kept = await Task.detached(priority: .userInitiated) { [files] in
-            files.compactMapValues { url in
-                (try? Data(contentsOf: url)).flatMap(KnowledgeMapFigurePicture.init(jpeg:))
+    /// The photograph of each figure of `figures` as its page is now, by ref
+    /// and no wider than `width` pixels, for those made before. Read off the
+    /// main actor, a few at once.
+    func readyPictures(for figures: [KnowledgeMapFigureCard], width: Int) async -> [String: KnowledgeMapFigurePicture] {
+        let keys = figures.map { ($0.ref, Self.cacheKey($0)) }
+        return await Task.detached(priority: .userInitiated) {
+            await withTaskGroup(of: [String: KnowledgeMapFigurePicture].self) { group in
+                let lanes = 4
+                for lane in 0..<min(lanes, keys.count) {
+                    group.addTask {
+                        var read: [String: KnowledgeMapFigurePicture] = [:]
+                        for index in stride(from: lane, to: keys.count, by: lanes) {
+                            read[keys[index].0] = await KnowledgeMapFigureFiles.picture(for: keys[index].1, width: width)
+                        }
+                        return read
+                    }
+                }
+                return await group.reduce(into: [:]) { $0.merge($1) { first, _ in first } }
             }
         }.value
-        guard !taken.isEmpty else { return kept }
-        return await Self.encoded(taken).merging(kept) { first, _ in first }
     }
 
-    /// `images` as the Canvas's page is given them, encoded off the main actor.
-    static func encoded(_ images: [String: NSImage]) async -> [String: KnowledgeMapFigurePicture] {
-        var pictures: [String: KnowledgeMapFigurePicture] = [:]
-        for (ref, image) in images {
-            pictures[ref] = KnowledgeMapFigurePicture(
-                dataURL: await SourceArtwork.encodedDataURL(from: image, quality: 0.9),
-                size: image.size
-            )
+    /// `images` small, as the Canvas keeps every card's, made off the main actor.
+    static func small(_ images: [String: NSImage]) async -> [String: KnowledgeMapFigurePicture] {
+        let taken = images.compactMapValues { image in
+            image.cgImage(forProposedRect: nil, context: nil, hints: nil).map { ($0, image.size) }
         }
-        return pictures
+        return await Task.detached(priority: .userInitiated) {
+            taken.compactMapValues { image, size in
+                KnowledgeMapFigureFiles.jpeg(of: image, quality: 0.9, size: size)
+                    .flatMap { KnowledgeMapFigureFiles.narrowed($0, to: KnowledgeMapFigureFiles.smallWidth) }
+            }
+        }.value
     }
 
     /// Whether `figure` was looked for on its page and is not there.
@@ -655,7 +745,7 @@ final class KnowledgeMapFigurePictures {
     }
 
     /// The photograph of each figure of `figures` there is one of, by ref:
-    /// from memory, else the disk, else photographed from its page now. A
+    /// from the disk, else photographed from its page now. A
     /// figure its page does not hold is left out, and so is one whose page
     /// was saved again while it was photographed.
     func pictures(for figures: [KnowledgeMapFigureCard]) async -> [String: NSImage] {
@@ -663,8 +753,7 @@ final class KnowledgeMapFigurePictures {
         var wanted: [KnowledgeMapFigureCard] = []
         for figure in figures {
             let key = Self.cacheKey(figure)
-            if let image = images[key] ?? ThumbnailDiskCache.shared.cachedImage(for: key) {
-                images[key] = image
+            if let image = KnowledgeMapFigureFiles.whole(for: key).flatMap(NSImage.init(data:)) {
                 result[figure.ref] = image
             } else if !missing.contains(key) {
                 wanted.append(figure)
@@ -673,25 +762,27 @@ final class KnowledgeMapFigurePictures {
         // One load per page: its figures together.
         let byPage = Dictionary(grouping: wanted) { "\($0.siteID)|\($0.version)|\($0.page)" }
         for (pageKey, group) in byPage.sorted(by: { $0.key < $1.key }) {
+            let shot: [String: NSImage]
             if let underWay = pagesUnderWay[pageKey] {
-                await underWay.value
+                shot = await underWay.value
             } else {
                 let task = Task { @MainActor in await self.photograph(group) }
                 pagesUnderWay[pageKey] = task
-                await task.value
+                shot = await task.value
                 pagesUnderWay[pageKey] = nil
             }
             for figure in group {
-                if let image = images[Self.cacheKey(figure)] { result[figure.ref] = image }
+                if let image = shot[Self.cacheKey(figure)] { result[figure.ref] = image }
             }
         }
         return result
     }
 
-    private func photograph(_ group: [KnowledgeMapFigureCard]) async {
+    /// Photographs `group`, figures of one page, and keeps them: by cache key.
+    private func photograph(_ group: [KnowledgeMapFigureCard]) async -> [String: NSImage] {
         guard let first = group.first,
               let url = URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)?v=\(first.version)"
-                + (first.story == true ? "&slides=" + group.map(\.figureID).joined(separator: ",") : "")) else { return }
+                + (first.story == true ? "&slides=" + group.map(\.figureID).joined(separator: ",") : "")) else { return [:] }
         let shot = await ArtifactPagePhotographer.shared.figures(url: url, elementIDs: group.map(\.figureID))
         // Saved again meanwhile: the photograph may be of either page.
         if let stamp = first.contentStamp {
@@ -701,17 +792,24 @@ final class KnowledgeMapFigurePictures {
             )
             let page = first.page
             let now = await Task.detached(priority: .utility) { SiteRecallFigures.contentStamps(inSite: folder, pages: [page])[page] }.value
-            guard now == stamp else { return }
+            guard now == stamp else { return [:] }
         }
+        var taken: [String: NSImage] = [:]
         for figure in group {
             let key = Self.cacheKey(figure)
             if let image = shot[figure.figureID] {
-                images[key] = image
-                ThumbnailDiskCache.shared.store(image, for: key)
+                taken[key] = image
+                if let snapshot = image.cgImage(forProposedRect: nil, context: nil, hints: nil) {
+                    let size = image.size
+                    await Task.detached(priority: .userInitiated) {
+                        await KnowledgeMapFigureFiles.keep(snapshot, size: size, for: key)
+                    }.value
+                }
             } else {
                 missing.insert(key)
             }
         }
+        return taken
     }
 
     /// A photograph's width over its height.

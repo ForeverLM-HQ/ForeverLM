@@ -364,48 +364,60 @@ struct SiteRecallTests {
         #expect(isRed(await store.pictures(for: [red])[red.ref]) == true)
         let blue = try paint("#0000ff")
         #expect(blue.liveAddress != red.liveAddress)
-        #expect(await store.readyPictures(for: [blue]).isEmpty)
+        #expect(await store.readyPictures(for: [blue], width: KnowledgeMapFigureFiles.wholeWidth).isEmpty)
         // Asked for as the red page was, after a save made it blue again.
         var outdated = red
         outdated.contentStamp = "outdated"
         #expect(await store.pictures(for: [outdated]).isEmpty)
         #expect(!store.isMissing(outdated))
         #expect(isRed(await store.pictures(for: [blue])[blue.ref]) == false)
-        let ready = await store.readyPictures(for: [blue])
-        let encoded = try #require(ready[blue.ref]?.dataURL?.split(separator: ",").last)
-        let bytes = try #require(Data(base64Encoded: String(encoded)))
-        #expect(isRed(NSImage(data: bytes)) == false)
+        let ready = await store.readyPictures(for: [blue], width: KnowledgeMapFigureFiles.wholeWidth)
+        let encoded = try #require(ready[blue.ref])
+        #expect(isRed(NSImage(data: encoded.jpeg)) == false)
     }
 
-    @Test("A slide's kept picture goes to the canvas as its file holds it, with its shape; a file that is no picture is not one")
+    @Test("A slide's kept picture goes to the canvas no wider than it is asked for, with the size its page drew it at; one kept among the thumbnails moves to the slides; a file that is no picture is not one")
     @MainActor
     func keptSlidePictures() async throws {
         func card(_ id: String) -> KnowledgeMapFigureCard {
             KnowledgeMapFigureCard(artifactID: "kept-\(UUID().uuidString)", siteID: "s", siteTitle: "S", revision: 1, page: "index.html", figureID: id, question: "Q")
         }
-        let kept = card("kept"), broken = card("broken"), never = card("never")
+        let kept = card("kept"), earlier = card("earlier"), broken = card("broken"), never = card("never")
         let bitmap = try #require(NSBitmapImageRep(
-            bitmapDataPlanes: nil, pixelsWide: 320, pixelsHigh: 180, bitsPerSample: 8, samplesPerPixel: 3,
+            bitmapDataPlanes: nil, pixelsWide: 2240, pixelsHigh: 1260, bitsPerSample: 8, samplesPerPixel: 3,
             hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
         ))
+        let image = try #require(bitmap.cgImage)
+        let caches = [ThumbnailDiskCache.shared, .slides, .smallSlides]
+        let keys = [kept, earlier, broken].map(KnowledgeMapFigurePictures.cacheKey)
+        defer { for cache in caches { for key in keys { try? FileManager.default.removeItem(at: cache.cacheFileURL(for: key)) } } }
+        await KnowledgeMapFigureFiles.keep(image, size: CGSize(width: 1120, height: 630), for: keys[0])
         let jpeg = try #require(bitmap.representation(using: .jpeg, properties: [:]))
-        let keptFile = ThumbnailDiskCache.shared.cacheFileURL(for: KnowledgeMapFigurePictures.cacheKey(kept))
-        let brokenFile = ThumbnailDiskCache.shared.cacheFileURL(for: KnowledgeMapFigurePictures.cacheKey(broken))
-        try FileManager.default.createDirectory(at: keptFile.deletingLastPathComponent(), withIntermediateDirectories: true)
-        defer {
-            try? FileManager.default.removeItem(at: keptFile)
-            try? FileManager.default.removeItem(at: brokenFile)
-        }
-        try jpeg.write(to: keptFile)
-        try Data("no picture".utf8).write(to: brokenFile)
+        await ThumbnailDiskCache.shared.store(jpeg: jpeg, for: keys[1])
+        await ThumbnailDiskCache.slides.store(jpeg: Data("no picture".utf8), for: keys[2])
 
-        let ready = await KnowledgeMapFigurePictures.shared.readyPictures(for: [kept, broken, never])
-        #expect(Set(ready.keys) == [kept.ref])
-        let picture = try #require(ready[kept.ref])
-        let expected = "data:image/jpeg;base64," + jpeg.base64EncodedString()
-        #expect(picture.dataURL == expected)
-        #expect(picture.width == 320)
-        #expect(picture.aspect == 320.0 / 180.0)
+        let store = KnowledgeMapFigurePictures.shared
+        for (asked, drawn) in [(160, 160), (640, 640), (KnowledgeMapFigureFiles.wholeWidth, 2240)] {
+            let ready = await store.readyPictures(for: [kept, earlier, broken, never], width: asked)
+            #expect(Set(ready.keys) == [kept.ref, earlier.ref])
+            for picture in ready.values {
+                #expect(NSBitmapImageRep(data: picture.jpeg)?.pixelsWide == drawn)
+                #expect(picture.width == 1120)
+                #expect(picture.aspect == 1120.0 / 630.0)
+            }
+        }
+        #expect(!FileManager.default.fileExists(atPath: ThumbnailDiskCache.shared.cacheFileURL(for: keys[1]).path))
+        // Its whole photograph thrown out, a slide still has its small one.
+        try FileManager.default.removeItem(at: ThumbnailDiskCache.slides.cacheFileURL(for: keys[0]))
+        #expect(await store.readyPictures(for: [kept], width: 160).count == 1)
+        #expect(await store.readyPictures(for: [kept], width: 640).isEmpty)
+    }
+
+    @Test("What the canvas's page asks for is read as cards and widths, and anything else is left out")
+    func pictureWants() {
+        let list = KnowledgeMapPictureWant.list([["slide:a", 640], ["slide:b"], [3, 4], ["slide:c", 0], ["slide:d", 160]] as [Any])
+        #expect(list == [KnowledgeMapPictureWant(ref: "slide:a", width: 640), KnowledgeMapPictureWant(ref: "slide:d", width: 160)])
+        #expect(KnowledgeMapPictureWant.list(nil).isEmpty)
     }
 
     @Test("The shapes of many kept pictures build the cards again once, not at each few")
