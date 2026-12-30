@@ -490,7 +490,10 @@ enum PrintedCitationReader {
                     let others = names.dropFirst(position + 1)
                     let withOthers = candidates.filter { candidate in
                         let head = PrintedCitationReader.letters(String(candidate.text.prefix(300)))
-                        return others.allSatisfy { head.contains(PrintedCitationReader.letters($0)) }
+                        // A particle may be printed apart from its name ("Moal M, Le").
+                        return others.allSatisfy { other in
+                            head.contains(PrintedCitationReader.letters(other.components(separatedBy: .whitespacesAndNewlines).last ?? other))
+                        }
                     }
                     // "Holt and Lee, 2004" is not "Holt, Park, 2004", unless the entry stops at "et al.".
                     candidates = withOthers.isEmpty && position == 0
@@ -529,7 +532,7 @@ enum PrintedCitationReader {
     /// "Holt, Lee, & Park 2004", "Kiecolt-⏎Glaser et al., 1984, 1995", "Picard et al., 2018a, b".
     /// Any of it may run over a line's end.
     private static let authorYearPattern: NSRegularExpression = {
-        let name = #"(?:(?:van|von|de|der|den|di|da|del|la|le|el|al|ten|ter|dos|du)\s+)*\p{Lu}[\p{L}'\x{2019}\x{2010}\x{2011}\-]+(?:(?<=[\-\x{2010}\x{2011}\x{00AD}])\s*\n\s*\p{L}[\p{L}'\x{2019}\x{2010}\x{2011}\-]+)?"#
+        let name = #"(?:(?:[Vv]an|[Vv]on|[Dd]e|[Dd]er|[Dd]en|[Dd]i|[Dd]a|[Dd]el|[Ll]a|[Ll]e|[Ee]l|[Aa]l|[Tt]en|[Tt]er|[Dd]os|[Dd]u)\s+)*\p{Lu}[\p{L}'\x{2019}\x{2010}\x{2011}\-]+(?:(?<=[\-\x{2010}\x{2011}\x{00AD}])\s*\n\s*\p{L}[\p{L}'\x{2019}\x{2010}\x{2011}\-]+)?"#
         let year = #"(?:1[5-9]|20)\d{2}(?:[a-z](?:\s*,\s*[a-z](?![\p{L}\d]))*)?(?![\p{L}\d])"#
         return try! NSRegularExpression(pattern:
             "(?<![\\p{L}\\-])(\(name)(?:(?:\\s*,\\s*\(name)){0,5}\\s*,?\\s*(?:and|&)\\s+\(name))?(?:\\s*,?\\s*et\\s*al(?![\\p{L}])\\.?)?)"

@@ -385,6 +385,7 @@ struct PrintedReferenceCitationTests {
             ("Damas 2018", "Damas A, 2018. The strange order."),
             ("Holt-Glover 1984", "Holt-Glover JK, Garner W, 1984. Immunity."),
             ("Holt-Glover 1995", "Holt-Glover JK, Marsh PT, 1995. Slowing."),
+            ("Kolb 2001", "Kolb GF, Mool M, Le, 2001. Dysregulation."),
             ("Pike 2018a", "Pike M, Epps ES, 2018a. An energetic view."),
             ("Pike 2018b", "Pike M, Prater AA, 2018b. A mitochondrial index."),
             ("Yang 2021", "Yang X, Heiman M, 2021. Physical bioenergetics."),
@@ -398,16 +399,17 @@ struct PrintedReferenceCitationTests {
     @Test("A citation by name and year names its entry, in parentheses or in the sentence")
     func namesAndYears() {
         let text = "ability to transform\nenergy (Yang et al., 2021). The cost of life (Damas,\n2018); Yang and Heiman (2021) agree."
-        #expect(cited(text, in: authorYearList) == [[8], [3], [8]])
+        #expect(cited(text, in: authorYearList) == [[9], [3], [9]])
         let mark = PrintedCitationReader.ReferenceList(authorYearList).marks(in: text)[0]
         #expect((text as NSString).substring(with: mark.range) == "Yang et al., 2021")
     }
 
     @Test("Several years, year letters, and a name broken at the line's end")
     func yearsAndBreaks() {
-        #expect(cited("(Pike et al., 2018a, b; Pike et al. 2018b)", in: authorYearList) == [[6, 7], [7]])
+        #expect(cited("(Pike et al., 2018a, b; Pike et al. 2018b)", in: authorYearList) == [[7, 8], [8]])
         #expect(cited("wounds heal slower (Holt-\nGlover et al., 1984, 1995)", in: authorYearList) == [[4, 5]])
-        #expect(cited("as Yang\u{2019}s (2021) review, and in 2021 again", in: authorYearList) == [[8]])
+        #expect(cited("as Yang\u{2019}s (2021) review, and in 2021 again", in: authorYearList) == [[9]])
+        #expect(cited("(Kolb and Le Mool, 2001)", in: authorYearList) == [[6]])
     }
 
     @Test("The second author tells two papers of one author and year apart; a stranger names nothing")
