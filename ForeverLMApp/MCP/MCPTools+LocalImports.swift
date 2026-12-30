@@ -93,7 +93,7 @@ extension MCPDataStore {
     ) async throws -> LocalPaperStaging {
         let path = filePath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !path.isEmpty else { throw MCPError.invalidInput("file_path is required.") }
-        let fileURL = try validateClientProvidedPath(path)
+        let fileURL = try validateClientProvidedPath(path, readWhole: false)
         guard FileManager.default.fileExists(atPath: fileURL.path) else {
             throw MCPError.invalidInput("File not found: \(path)")
         }
@@ -454,7 +454,7 @@ extension MCPDataStore {
     ) async throws -> String {
         let path = filePath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !path.isEmpty else { throw MCPError.invalidInput("file_path is required.") }
-        let fileURL = try validateClientProvidedPath(path)
+        let fileURL = try validateClientProvidedPath(path, readWhole: false)
         var isDirectory: ObjCBool = false
         // An unpacked .epub (Apple Books keeps them as folders) is a book too.
         guard FileManager.default.fileExists(atPath: fileURL.path, isDirectory: &isDirectory) else {
@@ -490,7 +490,8 @@ extension MCPDataStore {
                 spendLimitUSD: approvedSpendUSD
             )
         case .text:
-            return try await Self.importLocalTextFile(fileURL: fileURL)
+            // Its text is loaded whole.
+            return try await Self.importLocalTextFile(fileURL: try validateClientProvidedPath(path))
         case .article:
             return try await Self.importLocalPDFAsArticle(fileURL: fileURL, title: title)
         }
