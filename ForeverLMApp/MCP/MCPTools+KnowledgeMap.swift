@@ -1315,7 +1315,7 @@ extension MCPDataStore {
     @MainActor
     static func lintOpenCanvas(_ arguments: [String: Any]) async throws -> [String: Any] {
         let (_, map) = try await preparedMap(opening: false)
-        return lintCanvas(arguments, map: map)
+        return lintCanvas(arguments, map: map, issues: await map.lintInBackground())
     }
 
     /// screenshot_canvas on the open canvas: a picture saved under Exports/
