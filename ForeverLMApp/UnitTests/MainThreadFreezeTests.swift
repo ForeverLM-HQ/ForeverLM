@@ -44,6 +44,39 @@ struct MainThreadFreezeTests {
             #expect(held < MainThreadFreezeTests.limit, "\(part) held the main thread for \(held) s")
         }
 
+        /// As `check`, for work begun by `work`; where it held the thread for
+        /// half the limit or more, what the thread was doing is printed too.
+        func check(_ part: String, within wait: Duration, of work: () throws -> Void) async throws {
+            let (captures, capture) = AsyncStream.makeStream(of: MainThreadSampler.Capture.self)
+            let sampler = MainThreadSampler.shared
+            let samples = sampler?.begin(stalledFor: 0) {
+                capture.yield($0)
+                capture.finish()
+            } ?? false
+            try work()
+            try await Task.sleep(for: wait)
+            sampler?.end()
+            let held = max(longest, ProcessInfo.processInfo.systemUptime - lastTurn)
+            try await check(part)
+            guard samples, held >= MainThreadFreezeTests.limit / 2 else { return }
+            for await taken in captures {
+                let lines = await Task.detached { Self.stacks(MainThreadStallReport(capture: taken).render()) }.value
+                for line in lines { print("MAIN_THREAD_STACK \(line)") }
+            }
+        }
+
+        /// The calls seen in at least 20 samples (0.1 s), each after its depth.
+        private nonisolated static func stacks(_ report: String) -> [String] {
+            report.split(separator: "\n").drop { !$0.hasPrefix("Call graph:") }.prefix { !$0.hasPrefix("Binary Images:") }
+                .compactMap { line in
+                    let indent = line.prefix { " +!:|".contains($0) }.count
+                    let text = line.dropFirst(indent)
+                    guard let first = text.split(separator: " ").first, let last = text.split(separator: " ").last,
+                          (Int(first) ?? Int(last) ?? 0) >= 20 else { return nil }
+                    return "\(indent / 2) \(text.prefix(220))"
+                }
+        }
+
         func stop() { timer?.invalidate() }
     }
 
@@ -209,10 +242,13 @@ struct MainThreadFreezeTests {
             window.orderOut(nil)
             window.contentView = nil
         }
-        window.contentView = NSHostingView(rootView: Host(destination: .slides, deck: oneDeck ? whole : nil).environment(vm).environment(state))
-        window.orderFrontRegardless()
-        try await Task.sleep(for: .seconds(1))
-        try await meter.check("\(part), opened")
+        func open(_ deck: LibraryDeck?) {
+            window.contentView = NSHostingView(rootView: Host(destination: .slides, deck: deck).environment(vm).environment(state))
+            window.orderFrontRegardless()
+        }
+        // What the first deck opened costs whatever its size, and what the size adds.
+        if oneDeck { try await meter.check("a deck of ten slides, opened", within: .seconds(2)) { open(parts[0]) } }
+        try await meter.check("\(part), opened", within: .seconds(2)) { open(oneDeck ? whole : nil) }
 
         let content = try #require(window.contentView)
         let scroll = try #require(Self.tallestScrollView(in: content))
