@@ -1115,6 +1115,89 @@ private extension KnowledgeMapLayout.Region {
     func holds(x px: Double, y py: Double) -> Bool { px >= x && px <= x + w && py >= y && py <= y + h }
 }
 
+// MARK: - A canvas's picture in the Space
+
+/// What stands for a canvas in the Space's grid: its first cards that are
+/// pictures, or, where it has none, a small drawing of how its cards lie.
+/// Read from the layout alone, so a canvas need not be open. Pure; the
+/// pictures are the caller's.
+struct KnowledgeMapCover: Equatable, Sendable {
+    /// A card that can be shown as a picture.
+    struct Card: Equatable, Sendable {
+        var ref: String
+        /// The image that lies over the slide, by its image id.
+        var cover: String?
+    }
+
+    struct Block: Equatable, Sendable {
+        var rect: CGRect
+        var isIdea: Bool
+    }
+
+    struct Line: Equatable, Sendable {
+        var from: CGPoint
+        var to: CGPoint
+    }
+
+    /// The pictures one cover holds: this many, or the first alone.
+    static let pictureCount = 4
+    /// How many are tried: one may be missing from this Mac.
+    private static let cardLimit = 12
+
+    /// In the canvas's reading order, and none that is under another card: a
+    /// book's canvas starts with the book's own slide.
+    let cards: [Card]
+    /// Every card and arrow, for a canvas with no picture to show.
+    let blocks: [Block]
+    let lines: [Line]
+
+    init(_ layout: KnowledgeMapLayout) {
+        let pictured = layout.placements.keys.filter { ref in
+            switch KnowledgeMap.ItemRef(ref)?.kind {
+            case .slide, .picture, .figure: return true
+            default: return false
+            }
+        }
+        let branches = Set(layout.edges.values.filter { $0.isTree && layout.placements[$0.from] != nil }.map(\.to))
+        let standing = KnowledgeMapMembership(layout)
+        func isUnderSlide(_ ref: String) -> Bool {
+            var next = standing.home(of: ref)
+            var seen: Set<String> = []
+            while let id = next, seen.insert(id).inserted {
+                if let slide = layout.regions[id]?.slide, layout.placements[slide] != nil { return true }
+                next = standing.parent(of: id)
+            }
+            return false
+        }
+        let top = pictured.filter { !branches.contains($0) && !isUnderSlide($0) }
+        cards = KnowledgeMapMarkdown.readingOrder(
+            top.isEmpty ? Array(pictured) : top,
+            position: { ref in layout.placements[ref].map { ($0.x, $0.y) } ?? (0, 0) },
+            rowHeight: KnowledgeMap.cardHeight / 2
+        )
+        .prefix(Self.cardLimit)
+        .map { Card(ref: $0, cover: layout.placements[$0]?.cover) }
+
+        let rects = layout.placements.mapValues { spot in
+            CGRect(
+                x: spot.x, y: spot.y, width: spot.w ?? KnowledgeMap.cardWidth,
+                height: spot.isFolded ? KnowledgeMap.foldedCardHeight : spot.h ?? KnowledgeMap.cardHeight
+            )
+        }
+        blocks = rects.sorted { $0.key < $1.key }.map { Block(rect: $0.value, isIdea: KnowledgeMap.ItemRef($0.key)?.kind == .idea) }
+        lines = layout.edges.sorted { $0.key < $1.key }.compactMap { _, edge in
+            guard let from = rects[edge.from], let to = rects[edge.to] else { return nil }
+            return Line(from: CGPoint(x: from.midX, y: from.midY), to: CGPoint(x: to.midX, y: to.midY))
+        }
+    }
+
+    /// The pictures shown of those there are: four, or one. Two or three would
+    /// leave a hole.
+    static func shown<Picture>(_ pictures: [Picture]) -> [Picture] {
+        pictures.count >= pictureCount ? Array(pictures.prefix(pictureCount)) : Array(pictures.prefix(1))
+    }
+}
+
 // MARK: - What stands in what
 
 /// Which region each card stands in. What is under a slide says so itself
