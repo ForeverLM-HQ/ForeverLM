@@ -31,7 +31,7 @@ extension AIModelQualification {
         }
         let message = error.localizedDescription
         // The learner's OpenRouter privacy settings refuse every free model
-        // alike; setup asks about that separately (`FreeModelAccess`).
+        // alike, so the refusal says nothing about this one.
         if AIDataPolicy.isTrainingPolicyRefusal(message) || AIDataPolicy.isDataPolicyRefusal(message) {
             return nil
         }

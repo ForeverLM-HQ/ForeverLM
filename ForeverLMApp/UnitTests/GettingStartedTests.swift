@@ -39,7 +39,6 @@ struct GettingStartedTests {
         #expect(GettingStartedStep.onboardingOrder.last == .subscriptions)
         // The tour left setup on 2026-09-24; its cases stay for their bits.
         #expect(GettingStartedSection.workspace.steps.isEmpty)
-        #expect(!GettingStartedSection.sources.steps.contains { $0.isTour })
     }
 
     @Test("Setup is seven screens: every other step is a More sources row or retired")
@@ -208,7 +207,7 @@ struct GettingStartedTests {
 
     @Test("Every moment and page of the welcome story has a real symbol")
     func welcomeStoryIconsExist() {
-        let icons = WelcomeStory.day.map(\.icon) + [WelcomeStory.rememberIcon, WelcomeStory.yourAIIcon, WelcomeStory.yourDataIcon]
+        let icons = WelcomeStory.day.map(\.icon) + [WelcomeStory.rememberIcon, WelcomeStory.yourDataIcon]
         for icon in icons {
             #expect(
                 NSImage(systemSymbolName: icon, accessibilityDescription: nil) != nil,

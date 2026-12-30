@@ -285,8 +285,6 @@ final class StudioSidebarStore {
 
     /// The No Cards pill's count — the tab's sources no card covers —
     /// memoized per tab, library and coverage read; one set test a source.
-    @ObservationIgnored var sourcesWithoutCardsCountCacheKey: StudioViewModel.SourcesWithoutCardsCountCacheKey?
-    @ObservationIgnored var sourcesWithoutCardsCountCache: Int?
 
     /// Books-tab group list memoized per filter revision and book metadata. The
     /// sidebar body reads it several times per render and the chapter filter once
@@ -327,8 +325,6 @@ final class StudioSidebarStore {
         filteredSidebarCacheKey = nil
         totalFilteredCountCache = nil
         totalFilteredCountCacheKey = nil
-        sourcesWithoutCardsCountCache = nil
-        sourcesWithoutCardsCountCacheKey = nil
         filteredBookGroupNamesCache = nil
         filteredBookGroupNamesCacheKey = nil
         filteredPaperItemsCacheKey = nil

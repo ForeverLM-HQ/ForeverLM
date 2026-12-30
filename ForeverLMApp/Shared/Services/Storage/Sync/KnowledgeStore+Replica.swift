@@ -273,12 +273,6 @@ extension KnowledgeStore {
         }
     }
 
-    private func rowCount(_ table: String) throws -> Int {
-        var count = 0
-        try query("SELECT COUNT(*) FROM \(table)") { count = Int(sqlite3_column_int64($0, 0)) }
-        return count
-    }
-
     // MARK: - A deleted notebook's files
 
     /// A deleted notebook's files stay, unfiled, as its Docs do (§5.2).

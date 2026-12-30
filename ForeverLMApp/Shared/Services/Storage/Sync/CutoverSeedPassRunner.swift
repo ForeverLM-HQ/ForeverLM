@@ -112,8 +112,6 @@ struct SeedPassTally: Equatable, Sendable {
 /// The engine's feeder then encodes, places and stamps exactly as for any edit, and acknowledges into the
 /// replica; the cursor moves once a batch is sent, so a launch after a kill resumes at the next row.
 struct SeedPassRunner: Sendable {
-    private static let logger = Logger(subsystem: Bundle.main.bundleIdentifier ?? "ForeverLM", category: "CutoverSeed")
-
     let store: PrivateSyncLocalStore
     let registry: ProjectionRegistry
     /// Sends what the outbox holds through the engine until it has nothing pending.

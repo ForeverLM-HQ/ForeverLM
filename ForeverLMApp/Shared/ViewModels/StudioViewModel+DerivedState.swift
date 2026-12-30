@@ -966,30 +966,6 @@ extension StudioViewModel {
         sourceCardFilter = .all
     }
 
-    /// The No Cards pill's count: the tab's sources no card covers, before
-    /// the search and the other filters, so the pill says what it would list.
-    /// Memoized per tab, library and coverage read (the tab's membership test
-    /// is the only work; the coverage answers from a set).
-    var sourcesWithoutCardsCountInTab: Int {
-        let key = SourcesWithoutCardsCountCacheKey(
-            tab: sidebarTab,
-            selectedBookKind: selectedBookKind,
-            articlesRevision: articlesRevision,
-            coverageRevision: sourceCardCoverageRevision
-        )
-        if let cached = sidebarStore.sourcesWithoutCardsCountCache,
-           sidebarStore.sourcesWithoutCardsCountCacheKey == key {
-            return cached
-        }
-        let coverage = sourceCardCoverage
-        let count = coverage.isEmpty ? 0 : activeArticles.reduce(0) { total, article in
-            total + (coverage.isWithoutCards(article.id) && matchesCurrentTab(article) ? 1 : 0)
-        }
-        sidebarStore.sourcesWithoutCardsCountCache = count
-        sidebarStore.sourcesWithoutCardsCountCacheKey = key
-        return count
-    }
-
     /// Active items for the current tab, filtered by search text (before pagination)
     var filteredActiveItems: [StudioArticle] {
         let key = currentSidebarFilterCacheKey

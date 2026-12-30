@@ -899,11 +899,10 @@ struct ScheduleChatNavigationTests {
             notebook("oldest", offset: 0),
         ]
 
-        vm.reorderNotebook(from: "oldest", to: "newest")
+        vm.notebookOrder = ["oldest", "newest", "middle"]
         #expect(vm.notebooks.map(\.id) == ["oldest", "newest", "middle"])
-        #expect(vm.notebookOrder == ["oldest", "newest", "middle"])
 
-        vm.reorderNotebook(from: "oldest", to: "middle")
+        vm.notebookOrder = ["newest", "middle", "oldest"]
         #expect(vm.notebooks.map(\.id) == ["newest", "middle", "oldest"])
 
         vm.learningGoals.append(notebook("added-later", offset: 3))

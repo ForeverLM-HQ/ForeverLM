@@ -333,13 +333,8 @@ struct MobileWalkthroughDeck: Decodable, Equatable, Sendable {
         let countInStep: Int
         let face: Face
 
-        var isLastOfStep: Bool { indexInStep == countInStep - 1 }
         var isQuestion: Bool {
             if case .question = face { return true }
-            return false
-        }
-        var isRecap: Bool {
-            if case .recap = face { return true }
             return false
         }
         var isAnimation: Bool {

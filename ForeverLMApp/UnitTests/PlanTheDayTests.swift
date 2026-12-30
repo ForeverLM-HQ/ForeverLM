@@ -194,11 +194,11 @@ struct CornerNoticeReadMarkTests {
     func readTucks() {
         let tray = CornerNoticeTray()
         tray.markRead(.planTheDay, subject: ["2026-10-10"])
-        #expect(tray.isTucked(.planTheDay))
-        #expect(!tray.isTucked(.cardsToCheck))
+        #expect(tray.tucked.contains(.planTheDay))
+        #expect(!tray.tucked.contains(.cardsToCheck))
         tray.markUnread(.planTheDay)
         #expect(!tray.isRead(.planTheDay, subject: ["2026-10-10"]))
-        #expect(tray.isTucked(.planTheDay))
+        #expect(tray.tucked.contains(.planTheDay))
     }
 
     @Test("A day's plan is about its day, and the cards pile about its sources and today")

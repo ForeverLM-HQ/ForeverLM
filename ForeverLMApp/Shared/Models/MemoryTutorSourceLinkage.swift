@@ -398,10 +398,4 @@ struct SourceConsumptionEntry: Identifiable, Equatable, Sendable {
         if engagedSeconds > 0 { return engagedSeconds }
         return max(0, lastActivityAt.timeIntervalSince(firstActivityAt))
     }
-
-    /// Whether the learner went through the material itself on this day, rather
-    /// than only talking about it or being quizzed on it.
-    var isConsumption: Bool {
-        !kinds.isDisjoint(with: SourceActivityDay.consumptionKinds)
-    }
 }

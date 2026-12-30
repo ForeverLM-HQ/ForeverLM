@@ -936,7 +936,6 @@ struct MakeCardsViewModelTests {
     func makeCardsWritesNoChat() {
         let (vm, root) = makeViewModel()
         defer { try? FileManager.default.removeItem(at: root) }
-        #expect(NotebookStudioTile.cards.isMenu)
         #expect(!NotebookStudioTile.cards.makesIntoNotebook)
         let window = StudioWindowState()
         vm.inWindow(window) { vm.requestWriteCards(notebookID: nil, sourceIDs: ["a", " a ", "b", ""]) }

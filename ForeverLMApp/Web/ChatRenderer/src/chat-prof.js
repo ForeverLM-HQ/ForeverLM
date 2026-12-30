@@ -22,7 +22,6 @@ export function profAction(href) {
   return { prompt: "Ask me to explain the selected paper from memory. Read it first, then ask one question and wait for my answer.", sourceID: id };
 }
 
-export function profActionPrompt(href) { return profAction(href)?.prompt ?? null; }
 
 export function renderProfBriefing(content, { onAction = null, onLayoutChange = null } = {}) {
   content.classList.remove("prof-briefing");

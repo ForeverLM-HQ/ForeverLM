@@ -161,7 +161,7 @@ final class StudioChatBrowserAgent: ChatBrowserAgent {
         host(webView)
         let outline = await outline(of: webView)
         let query = (arguments["query"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let text = page.lead + pageHeading(page, outline: outline) + "\n\n"
+        let text = pageHeading(page, outline: outline) + "\n\n"
             + outlineText(outline, limit: ChatBrowsing.outlineCharacterLimit, query: query.flatMap { $0.isEmpty ? nil : $0 })
         return ChatBrowserToolOutcome(text: text, isError: false, preview: await preview(of: webView))
     }
@@ -279,7 +279,7 @@ final class StudioChatBrowserAgent: ChatBrowserAgent {
         if let preview = await preview(of: webView) { onPreview(preview) }
         let outline = await outline(of: webView)
         let inView = outline.lines.filter(\.inView)
-        var text = page.lead + "Scrolled \(request.direction.rawValue). " + scrollPosition(outline) + "\n\n"
+        var text = "Scrolled \(request.direction.rawValue). " + scrollPosition(outline) + "\n\n"
         text += inView.isEmpty
             ? "Nothing of the outline is in view here; the page may draw itself on a canvas or in a frame — browser_screenshot shows it."
             : "In view now:\n" + joinedLines(inView, limit: ChatBrowsing.outlineCharacterLimit)
@@ -317,7 +317,7 @@ final class StudioChatBrowserAgent: ChatBrowserAgent {
         }
         let line = reference.markdown(alt: alt)
         let text = """
-        \(page.lead)Screenshot of \(pageHeading(page, outline: nil)).
+        Screenshot of \(pageHeading(page, outline: nil)).
         \(line)
 
         The picture is attached to this result when the selected model reads images. Include the Markdown image line above verbatim, on its own line, where the picture belongs in your answer when the learner asked to see the page.
@@ -332,19 +332,14 @@ final class StudioChatBrowserAgent: ChatBrowserAgent {
 
     // MARK: - Tab and hosting
 
-    /// The page a step acts on: the chat's own tab, or the web page open in
-    /// the learner's Reader.
+    /// The page a step acts on: the chat's own tab.
     @MainActor
     struct DrivenPage {
         let webView: WKWebView
-        /// The chat's tab; nil for the Reader's page.
-        let tab: BrowserTab?
+        let tab: BrowserTab
 
-        var title: String { tab?.title ?? webView.title ?? "" }
-        var loadErrorMessage: String? { tab?.loadErrorMessage }
-        /// Said first in a Reader step's result, so neither the model nor the
-        /// learner mistakes which page was acted on.
-        var lead: String { tab == nil ? "In the learner's Reader: " : "" }
+        var title: String { tab.title }
+        var loadErrorMessage: String? { tab.loadErrorMessage }
     }
 
     enum PageLookup {
@@ -355,13 +350,11 @@ final class StudioChatBrowserAgent: ChatBrowserAgent {
     private func drivenPage(_ arguments: [String: Any]) -> PageLookup {
         switch ChatBrowsing.Page.parse(arguments) {
         case .reader:
-            guard let webView = ReaderWebPages.frontmost() else {
-                return .failed(ChatBrowserToolOutcome(
-                    text: "Error: The learner's Reader is not showing a web page — it is closed, or the source open there is a PDF, a book or a video rather than a page. Omit page to use the chat's own Browser tab.",
-                    isError: true
-                ))
-            }
-            return .found(DrivenPage(webView: webView, tab: nil))
+            // The Reader shows saved copies only; web pages open in the Browser.
+            return .failed(ChatBrowserToolOutcome(
+                text: "Error: The learner's Reader is not showing a web page — it is closed, or the source open there is a PDF, a book or a video rather than a page. Omit page to use the chat's own Browser tab.",
+                isError: true
+            ))
         case .chat:
             guard let tab = liveTab, let webView = tab.webView else { return .failed(noTab()) }
             return .found(DrivenPage(webView: webView, tab: tab))
@@ -369,13 +362,9 @@ final class StudioChatBrowserAgent: ChatBrowserAgent {
     }
 
     private func noTab() -> ChatBrowserToolOutcome {
-        var text = tab == nil
+        let text = tab == nil
             ? "Error: No page is open in the chat's Browser tab. Call browser_open with a URL first."
             : "Error: The chat's Browser tab was closed. Call browser_open with a URL to open a new one."
-        if let reader = ReaderWebPages.frontmost() {
-            let title = reader.title?.isEmpty == false ? "“\(reader.title!)”" : (reader.url?.host ?? "a page")
-            text += " The learner's Reader is showing \(title); pass page reader to act on that page instead."
-        }
         return ChatBrowserToolOutcome(text: text, isError: true)
     }
 
@@ -559,7 +548,7 @@ final class StudioChatBrowserAgent: ChatBrowserAgent {
             return ChatBrowserToolOutcome(text: "Error: \(verb), but the page that followed could not be loaded. \(failure)", isError: true, preview: await preview(of: webView))
         }
         let outline = await outline(of: webView)
-        var text = page.lead + "\(verb). "
+        var text = "\(verb). "
         text += webView.url != before ? "The page navigated to \(pageHeading(page, outline: outline))." : "Still on \(pageHeading(page, outline: outline))."
         text += "\n\n" + outlineText(outline, limit: Self.actionOutlineLimit, query: nil)
         if outline.lines.count > 0 {
@@ -573,49 +562,6 @@ final class StudioChatBrowserAgent: ChatBrowserAgent {
     /// The row's thumbnail: the page at 480 points wide.
     private func preview(of webView: WKWebView) async -> Data? {
         await ChatBrowserSnapshot.png(of: webView, width: 480)
-    }
-}
-
-// MARK: - The Reader's page
-
-/// The web page open in the learner's Reader, found the way the learner sees
-/// it: in the windows on screen, front to back. Nothing registers itself —
-/// a reader's page moves between hosts and is parked when its pane goes
-/// (`ReaderWebViewPark`), so a list kept beside it would drift; the view
-/// tree never does. Within a window, the reader holding the keyboard focus
-/// wins, then the first one.
-@MainActor
-enum ReaderWebPages {
-    static func frontmost() -> WKWebView? {
-        var seen = Set<ObjectIdentifier>()
-        let windows = [NSApp.keyWindow, NSApp.mainWindow].compactMap { $0 } + NSApp.orderedWindows
-        for window in windows where window.isVisible && seen.insert(ObjectIdentifier(window)).inserted {
-            guard let content = window.contentView else { continue }
-            var hosts: [ReaderWebViewHost] = []
-            collect(in: content, into: &hosts)
-            let pages = hosts.compactMap { host -> WKWebView? in
-                guard let webView = host.webView, !host.isHiddenOrHasHiddenAncestor,
-                      webView.url != nil else { return nil }
-                return webView
-            }
-            guard !pages.isEmpty else { continue }
-            if let focused = window.firstResponder as? NSView,
-               let page = pages.first(where: { focused.isDescendant(of: $0) }) {
-                return page
-            }
-            return pages.first
-        }
-        return nil
-    }
-
-    private static func collect(in view: NSView, into hosts: inout [ReaderWebViewHost]) {
-        if let host = view as? ReaderWebViewHost {
-            hosts.append(host)
-            return
-        }
-        for subview in view.subviews {
-            collect(in: subview, into: &hosts)
-        }
     }
 }
 

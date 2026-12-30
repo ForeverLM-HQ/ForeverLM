@@ -234,7 +234,6 @@ struct SidebarAlertsGroup2: ViewModifier {
     @Binding var deletingBookGroup: String?
 
     func body(content: Content) -> some View {
-        @Bindable var bindableVM = vm
         content
             .alert("Attach PDF from URL", isPresented: $showPDFURLAlert) {
                 TextField("PDF URL", text: $pdfURLText)

@@ -516,7 +516,7 @@ struct BrowserPane: View {
               let pageURL = addablePageURL(for: tab) else { return }
         Task { @MainActor [weak webView] in
             guard let webView, webView.url?.absoluteString == pageURL.absoluteString,
-                  let head = await WebViewReader.Coordinator.renderedPageHead(of: webView) else { return }
+                  let head = await RenderedWebPage.head(of: webView) else { return }
             await vm.notePageDeclaredIdentity(pageURLs: [pageURL], headHTML: head)
         }
     }
@@ -588,7 +588,7 @@ struct BrowserPane: View {
         _ = await vm.waitForSourceFetch(articleID, timeout: .seconds(90))
         guard webView.url == expectedURL || webView.url?.absoluteString == expectedURL.absoluteString,
               vm.readerPageCanSupplySourceContent(articleID),
-              let page = await WebViewReader.Coordinator.renderedPageSnapshot(of: webView, expectedPage: expectedURL) else { return }
+              let page = await RenderedWebPage.snapshot(of: webView, expectedPage: expectedURL) else { return }
         let adoption = await vm.adoptRenderedReaderPage(
             articleId: articleID,
             html: page.html,
@@ -598,6 +598,71 @@ struct BrowserPane: View {
         if adoption == .adoptedArticle {
             vm.showToast("Saved the page as you see it")
         }
+    }
+}
+
+// MARK: - The page as this browser rendered it
+
+/// Reads the document a web view holds: signed in, past a bot check, with
+/// whatever its scripts filled in.
+@MainActor
+private enum RenderedWebPage {
+    private static let snapshotJS = """
+    (function() {
+        return {
+            html: document.documentElement ? document.documentElement.outerHTML : '',
+            title: document.title || '',
+            text: document.body ? (document.body.innerText || '') : '',
+            location: document.location ? document.location.href : ''
+        };
+    })()
+    """
+
+    /// The document the web view holds, as the learner sees it. Nil when
+    /// the page has no markup to hand over, or when `expectedPage` is given
+    /// and the document is another page. `webView.url` names the page a
+    /// navigation is heading to as soon as it starts, while the document is
+    /// still the one before it: a source added from one page of a site and
+    /// then another was saved with the first page's text (2026-10-08,
+    /// "Explaining major evolutionary change" holding "Constraints on
+    /// evolutionary change"). The document's own address says which it is.
+    static func snapshot(
+        of webView: WKWebView,
+        expectedPage: URL? = nil
+    ) async -> (html: String, title: String?, text: String)? {
+        let result = try? await webView.evaluateJavaScript(snapshotJS)
+        guard let page = result as? [String: Any],
+              let html = page["html"] as? String,
+              !html.isEmpty else { return nil }
+        if let expectedPage {
+            let documentURL = (page["location"] as? String).flatMap(URL.init(string:))
+            guard isSamePage(documentURL, expectedPage) else { return nil }
+        }
+        return (html, page["title"] as? String, page["text"] as? String ?? "")
+    }
+
+    /// The document's `<head>` as rendered — where a publisher or index
+    /// page declares which paper it is (`citation_doi`, `dc.identifier`).
+    /// Only the head: the body is not needed to answer identity, and a
+    /// full-page snapshot of a long article is work this check must not
+    /// cost on every load.
+    static func head(of webView: WKWebView) async -> String? {
+        let snapshot = try? await webView.evaluateJavaScript(
+            "(function(){ return document.head ? document.head.outerHTML : ''; })()"
+        )
+        guard let head = snapshot as? String, !head.isEmpty else { return nil }
+        return head
+    }
+
+    /// The same document, whatever part of it the address points at.
+    private static func isSamePage(_ lhs: URL?, _ rhs: URL?) -> Bool {
+        guard let lhs, let rhs else { return false }
+        if lhs == rhs { return true }
+        var lhsParts = URLComponents(url: lhs, resolvingAgainstBaseURL: false)
+        var rhsParts = URLComponents(url: rhs, resolvingAgainstBaseURL: false)
+        lhsParts?.fragment = nil
+        rhsParts?.fragment = nil
+        return lhsParts?.url == rhsParts?.url
     }
 }
 

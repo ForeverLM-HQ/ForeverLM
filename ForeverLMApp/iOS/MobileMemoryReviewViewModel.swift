@@ -209,8 +209,6 @@ final class MobileMemoryReviewViewModel: ObservableObject {
         sendTask?.cancel()
     }
 
-    func clearError() { errorMessage = nil }
-
     // MARK: - Turns
 
     func send() async {

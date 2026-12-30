@@ -350,62 +350,6 @@ extension StudioViewModel {
         return true
     }
 
-    /// Save a PDF printed from the publisher's page as the paper's file. The
-    /// paper's text, metadata and attestation are already in place from the page,
-    /// so unlike a downloaded PDF this neither re-queues metadata extraction nor
-    /// re-reads the text: the file is what was missing. Returns whether it saved.
-    @discardableResult
-    func attachRenderedPublisherPagePDF(to articleId: String, data: Data) async -> Bool {
-        guard let idx = articles.firstIndex(where: { $0.id == articleId }),
-              articles[idx].sourceType == .paper,
-              articles[idx].resolvedPDFPath == nil else { return false }
-        guard SourceService.looksLikePDFData(data), await Self.canOpenPDFData(data) else {
-            logger.warning("The printed page for \(articleId) is not a readable PDF; not saved")
-            return false
-        }
-        let article = articles[idx]
-        let papersDir = (knowledgeBasePath as NSString).appendingPathComponent("Papers")
-        await Self.ensureDirectoryExists(at: papersDir)
-        let doi = Self.paperDOI(for: article, sourceURL: article.url)
-        let filename = Self.preferredPaperFilename(doi: doi, url: article.url)
-        let destPath = (papersDir as NSString).appendingPathComponent(filename)
-        do {
-            try await Self.installDownloadedPDFData(data, at: destPath)
-        } catch {
-            logger.warning("Could not save the printed page for \(articleId): \(error.localizedDescription)")
-            return false
-        }
-        StudioArticle.recordExistingLocalPath(destPath)
-
-        guard let current = articles.firstIndex(where: { $0.id == articleId }) else { return false }
-        articles[current].localFilePath = destPath
-        if articles[current].doi == nil, let doi, !doi.isEmpty {
-            articles[current].doi = doi
-        }
-        guard await persistSource(
-            articles[current],
-            context: "Save PDF printed from the publisher's page",
-            showErrorToast: false,
-            syncImmediately: true
-        ) else { return false }
-        let pageCount = await Task.detached(priority: .utility) {
-            #if os(macOS)
-            return PublisherPagePDFRenderer.pdfPageCount(of: data)
-            #else
-            return 0
-            #endif
-        }.value
-        PaperIngestionDiagnostics.recordRenderedPublisherPagePDF(
-            sourceID: articleId,
-            title: articles[current].title,
-            pageCount: pageCount
-        )
-        logger.info("Saved the publisher's page for \(articleId) as a \(pageCount)-page PDF: \(filename)")
-        kickSourceEmbeddingIndexing()
-        showToast("Saved a PDF of the publisher's page")
-        return true
-    }
-
     /// Store text recovered for a paper that has no readable text yet — from a
     /// preserved extraction, its PDF, the publisher's page, or the page the
     /// reader has on screen — through the same cleanup and metadata gates a

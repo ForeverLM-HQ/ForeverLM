@@ -320,14 +320,6 @@ extension ReviewSessionManager {
         Preferences.value(Prefs.Studio.chatSeesWhatIsOpen)
     }
 
-    /// Whether the chat is told of the open item with this key: everything
-    /// not left out while the setting is on, only what was brought in while
-    /// it is off.
-    func chatSeesOpenItem(_ key: String) -> Bool {
-        guard !onScreenSourcesLeftOut.contains(key) else { return false }
-        return Self.chatSeesWhatIsOpen || onScreenBroughtIn.contains(key)
-    }
-
     /// The chip's ×: this chat stops seeing the source while it stays open.
     func leaveOutOnScreenSource(_ sourceID: String) {
         onScreenSourcesLeftOut.insert(sourceID)

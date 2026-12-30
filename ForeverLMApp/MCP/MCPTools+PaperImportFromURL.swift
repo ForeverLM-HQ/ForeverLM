@@ -171,31 +171,8 @@ extension MCPDataStore {
         )
     }
 
-    /// Imports a paper whose PDF is served at one address and whose identity is
-    /// another — a Slack file's `download_url` and its permalink, for instance.
-    ///
-    /// The download address is transport, so it is never stored: the paper's
-    /// canonical URL and dedup key is `sourceURL`, the same rule
-    /// `import_connector_paper` applies to a staged PDF. The bytes are fetched
-    /// through the importer's ordinary PDF download (which carries the managed
-    /// session when the host is ForeverLM's own gateway), staged under the
-    /// temporary directory, and filed by the local-PDF path so identity, dedup
-    /// and the required metadata step are the ones every paper goes through.
-    func importPaperFromDownloadURLOutcome(
-        _ rawURL: String,
-        sourceURL rawSourceURL: String,
-        title: String?
-    ) async throws -> PaperImportOutcome {
-        switch try await stagePaperFromDownloadURL(rawURL, sourceURL: rawSourceURL, title: title) {
-        case .settled(let outcome):
-            return outcome
-        case .staged(let staged):
-            return try await finishStagedLocalPaper(staged)
-        }
-    }
-
-    /// `importPaperFromDownloadURLOutcome` up to the models: the PDF
-    /// downloaded, holding nothing, and staged as a local PDF
+    /// A paper import up to the models: the PDF downloaded, holding nothing,
+    /// and staged as a local PDF
     /// (`stageLocalPDFAsPaper`), which saves it as a pending paper in a
     /// stretch of its own.
     func stagePaperFromDownloadURL(

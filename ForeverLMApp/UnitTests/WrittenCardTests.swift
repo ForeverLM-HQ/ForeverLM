@@ -26,8 +26,6 @@ struct WrittenCardTests {
         let movedPastLast = session.advance()
         #expect(!movedPastLast, "the last source stays")
         #expect(session.sourceID == "c")
-        session.noteSaved()
-        #expect(session.savedInAll == 3)
 
         let one = try #require(CardWritingSession(sourceIDs: ["a"], notebookID: nil))
         #expect(one.progressLabel == nil)

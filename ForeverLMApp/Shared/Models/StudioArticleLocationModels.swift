@@ -478,29 +478,6 @@ extension StudioArticle {
         isWebArticle(archived: cachedIsArchivedArticle)
     }
 
-    /// Whether an archived web article should render its live page rather than
-    /// the document saved at fetch time.
-    ///
-    /// The archive is the offline snapshot, not the preferred rendering.
-    /// `SourceService.readerHTML` keeps no stylesheet and only an allow list of
-    /// tags, so the saved file is a reconstruction of the page rather than a
-    /// copy of it — nav links lose their layout, hidden elements become visible,
-    /// and the site's own typography is gone. Whenever the page is still
-    /// reachable, the learner should read the page; the archive answers only
-    /// when the live load fails, and keeps carrying the text everything
-    /// downstream derives from.
-    ///
-    /// Two captures keep the saved document as their primary rendering, because
-    /// for them it holds text the live URL will not produce: a paywalled
-    /// article, and a local HTML import, whose identity is a file path rather
-    /// than an HTTP URL. A source whose URL resolves to a publisher PDF keeps
-    /// its existing reader too, which is the PDF itself.
-    var cachedPrefersLiveWebPage: Bool {
-        guard cachedIsArchivedArticle else { return false }
-        guard !isPaywalled, !cachedHasRemotePDFURL else { return false }
-        return cachedIsWebArticle
-    }
-
     private func isWebArticle(archived: Bool) -> Bool {
         guard url.hasPrefix("http://") || url.hasPrefix("https://") else { return false }
         if isPDF { return false }

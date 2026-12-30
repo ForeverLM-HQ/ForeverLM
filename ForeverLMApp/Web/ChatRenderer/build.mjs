@@ -16,7 +16,7 @@
 // and the fix for math-mode italics had to be applied to each separately.
 
 import { build } from 'esbuild'
-import { copyFile, cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 

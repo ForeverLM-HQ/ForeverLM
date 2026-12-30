@@ -1300,26 +1300,11 @@ extension StudioViewModel {
         readerAbandonedRemotePDFSourceIDs.insert(articleId)
     }
 
-    /// Whether this source's reader has given up on its remote PDF.
-    func readerAbandonedRemotePDF(_ articleId: String) -> Bool {
-        readerAbandonedRemotePDFSourceIDs.contains(articleId)
-    }
-
     /// Whether the reader showing this source should offer its page as content
     /// on its own, without the learner asking. Never true for a paper.
     func readerPageCanSupplySourceContent(_ articleId: String) -> Bool {
         guard let article = articles.first(where: { $0.id == articleId }) else { return false }
         return Self.canAdoptRenderedReaderPage(article)
-            && !contentFetchInFlight.contains(articleId)
-            && !resolvingPaperPDFIds.contains(articleId)
-    }
-
-    /// Whether the reader should offer **Save Paper from Page** for this
-    /// source: a paper with no PDF on record, whose page the reader can show.
-    func readerCanSavePaperFromPage(_ articleId: String) -> Bool {
-        guard let article = articles.first(where: { $0.id == articleId }),
-              article.sourceType == .paper else { return false }
-        return Self.canAdoptRenderedReaderPage(article, learnerAsked: true)
             && !contentFetchInFlight.contains(articleId)
             && !resolvingPaperPDFIds.contains(articleId)
     }

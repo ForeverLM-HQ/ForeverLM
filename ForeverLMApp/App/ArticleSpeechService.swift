@@ -363,8 +363,8 @@ final class ArticleSpeechService: NSObject, ObservableObject {
     override init() {
         // Deliberately reads no Keychain-backed setting. `shared` is created
         // during SwiftUI view construction — StudioListeningSessionHost sits in
-        // StudioView's overlay chain, and SourceReaderPanel, ArticleReaderView
-        // and SourceReaderWindow each hold it as a stored `@ObservedObject` —
+        // StudioView's overlay chain, and SourceReaderPanel and
+        // SourceReaderWindow each hold it as a stored `@ObservedObject` —
         // so anything blocking here blocks a view body. Reading the provider
         // from the keychain reaches `SecItemCopyMatching`, which raises a system
         // authorization dialog for an ACL-protected vault item and never

@@ -1182,41 +1182,6 @@ enum YouTubeWatchPageIdentity {
     }
 }
 
-/// A YouTube video opened from a link — a chat's citation, a page in the Browser
-/// or the Reader — that the library does not hold: the one-video player alone,
-/// with no transcript, notes or progress, until Add to Sources saves it
-/// (`YouTubeContainment`).
-struct ExternalYouTubeVideoView: View {
-    let watchURL: URL
-    let zoomScale: CGFloat
-    @Environment(StudioViewModel.self) private var vm
-    @State private var playbackTime: Double?
-    @State private var duration: Double?
-    @State private var pageURL: URL?
-
-    var body: some View {
-        YouTubeWatchPageView(
-            watchURL: watchURL,
-            currentTime: $playbackTime,
-            duration: $duration,
-            currentURL: $pageURL,
-            seekRequest: nil,
-            initialResumeSeconds: nil,
-            zoomScale: zoomScale,
-            isSavedVideo: { vm.librarySourceID(forURL: $0.absoluteString) != nil }
-        )
-        .background(Color.black)
-    }
-}
-
-/// A saved address that is one of YouTube's own pages — a channel, a playlist,
-/// search — which ForeverLM does not open (`YouTubeContainment`).
-struct YouTubePageNotShownView: View {
-    var body: some View {
-        ContentUnavailableView("ForeverLM opens YouTube one video at a time", systemImage: "play.rectangle")
-    }
-}
-
 /// A WKWebView that acts on the click which (re)activates the app window instead
 /// of swallowing it to become first responder first. The reader's video is one
 /// view among the transcript and side panels, so when the user clicks back into

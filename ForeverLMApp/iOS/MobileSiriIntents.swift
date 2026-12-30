@@ -67,16 +67,8 @@ struct MobileSiriCommand: Codable, Equatable {
         MobileSiriCommand(action: .askAboutSource, query: question, sourceID: source.id)
     }
 
-    static func listSources(_ query: String? = nil) -> MobileSiriCommand {
-        MobileSiriCommand(action: .listSources, query: query)
-    }
-
     static func playSource(_ title: String, sourceID: String? = nil) -> MobileSiriCommand {
         MobileSiriCommand(action: .playSource, query: title, sourceID: sourceID)
-    }
-
-    static func playLatestSource() -> MobileSiriCommand {
-        MobileSiriCommand(action: .playLatestSource, query: nil)
     }
 
     static func playLatestPaper() -> MobileSiriCommand {
@@ -99,10 +91,6 @@ final class MobileSiriCommandCenter {
     private let decoder = JSONDecoder()
 
     private init() {}
-
-    var hasPendingCommand: Bool {
-        Preferences.value(Prefs.Mobile.siriPendingCommand) != nil
-    }
 
     func enqueue(_ command: MobileSiriCommand) {
         guard let data = try? encoder.encode(command) else {

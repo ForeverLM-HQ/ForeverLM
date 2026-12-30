@@ -210,7 +210,6 @@ struct ReaderRemotePDFAbandonmentTests {
         // No text and no page: the failure view, where attaching a PDF lives.
         #expect(!vm.readerShouldAbandonRemotePDF(bare.id))
         #expect(!vm.readerShouldAbandonRemotePDF(given.id))
-        #expect(vm.readerAbandonedRemotePDF(given.id))
     }
 }
 
@@ -397,8 +396,8 @@ struct RenderedReaderPageAdoptionTests {
         #expect(!StudioViewModel.canAdoptRenderedReaderPage(paywalledArticle, learnerAsked: true))
     }
 
-    @Test("The reader offers Save Paper from Page for a paper without a PDF, and for nothing else")
-    func readerOffersSavePaperFromPage() throws {
+    @Test("The reader offers an article's page on its own, and never a paper's")
+    func readerOffersOnlyArticlePages() throws {
         let vm = makeViewModel()
         let paper = makeArticle(
             url: "https://www.nature.com/articles/s41586-023-06600-9",
@@ -417,9 +416,6 @@ struct RenderedReaderPageAdoptionTests {
         let article = blockedArticle()
         vm.articles = [paper, withPDF, article]
 
-        #expect(vm.readerCanSavePaperFromPage(paper.id))
-        #expect(!vm.readerCanSavePaperFromPage(withPDF.id))
-        #expect(!vm.readerCanSavePaperFromPage(article.id))
         // The automatic route never offers a paper's page.
         #expect(!vm.readerPageCanSupplySourceContent(paper.id))
         #expect(vm.readerPageCanSupplySourceContent(article.id))

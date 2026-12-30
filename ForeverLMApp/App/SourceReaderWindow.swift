@@ -861,10 +861,6 @@ struct SourceReaderWindow: View {
         return articleReaderChrome.canGoBack || articleReaderChrome.canGoForward
     }
 
-    private func hasAttachedPaywallText(_ article: StudioArticle) -> Bool {
-        article.isPaywalled && article.content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
-    }
-
     private func supportsReaderZoom(_ article: StudioArticle) -> Bool {
         (article.isPDF && article.cachedResolvedPDFPath != nil)
             || article.cachedIsEPUBChapter

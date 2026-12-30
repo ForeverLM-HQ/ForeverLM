@@ -135,8 +135,8 @@ struct RailChatRow: View {
         .frame(minHeight: StudioDesign.Metrics.navigationRowMinHeight)
         .background(StudioSelectionBackground(isSelected: isSelected, isHovered: hovering))
         .overlay {
-            // Same rest-cost rule as RailNotebookRow: no drag in flight that
-            // this row could accept means no overlay nodes at all.
+            // Nothing at rest: no drag in flight that this row could accept
+            // means no overlay nodes at all.
             if canAcceptCurrentDrag || isTargeted {
                 StudioDropZoneOverlay(
                     isActive: isTargeted && canAcceptCurrentDrag,
@@ -319,10 +319,6 @@ struct RailChatRow: View {
             forType: .string
         )
         vm.showToast("Link copied")
-    }
-
-    private func notebookTitle(_ notebook: LearningGoalRecord) -> String {
-        notebook.title.isEmpty ? "Untitled notebook" : notebook.title
     }
 }
 
