@@ -1065,7 +1065,8 @@ enum AIProviderPricing {
         if let price = audioTokenPrice(provider: provider, model: model) {
             add(audioTokenCostUSD(price: price, report: report))
         } else if let rates = tokenRates(provider: provider, model: model, at: date) {
-            add(tokenCostUSD(rates: rates, report: report))
+            let factor = OpenAIDirect.priceFactor(rawUsageJSON: report.rawUsageJSON, model: model)
+            add(tokenCostUSD(rates: rates, report: report).map { $0 * factor })
         }
 
         // A picture model OpenRouter bills by the picture, the megapixel or

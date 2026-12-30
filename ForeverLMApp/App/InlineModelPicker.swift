@@ -94,7 +94,8 @@ extension View {
 /// One control for the model and its effort, as ChatGPT's composer names both
 /// on one chip ("GPT-5.6 Sol High ▾"; the product owner, 2026-10-06: "make the app more
 /// slick; kind of like the chatgpt app"): the label reads "<model> · <effort>"
-/// for a model that takes an effort, and the menu's Effort submenu sets it.
+/// for a model that takes an effort, and the menu's effort slider sets it
+/// (a submenu before macOS 14.4).
 struct InlineModelPicker: View {
     // Safe placeholders only. Keychain and catalog work is loaded off-main by
     // `syncSelectionFromStorage`; a SwiftUI state initializer runs on the main
@@ -130,7 +131,7 @@ struct InlineModelPicker: View {
     @State private var openRouterDirectory: [OpenRouterDirectoryModel] = []
     /// Endpoint tiers this picker last fetched for the selected model. The
     /// menu reads the process-wide `OpenRouterEndpointTierCatalog` cache for
-    /// both the Speed submenu's presence and its prices — one source, so the
+    /// both the speed rows' presence and their prices — one source, so the
     /// two can never disagree — and this copy exists so the body re-renders
     /// when the fetch lands, and as the fallback when the cache was cleared.
     @State private var speedTiers: [OpenRouterEndpointTier] = []
@@ -331,7 +332,7 @@ struct InlineModelPicker: View {
         return "\(pricePart) · \(promotion.label)"
     }
 
-    /// Header over the model rows and the Speed submenu's rows, naming the
+    /// Header over the model rows and the speed rows, naming the
     /// unit of the bare "$2/$10" pairs under it. No measured output speed
     /// anywhere in the picker (product owner, 2026-11-30).
     static let priceUnitHeader = "Price per million tokens, input/output"
@@ -356,14 +357,14 @@ struct InlineModelPicker: View {
         return directory.first { $0.id.lowercased() == slug }?.promotion
     }
 
-    /// What the Speed submenu prints under one speed: the price and, when the
+    /// What a speed row shows beside its speed: the price and, when the
     /// row carries one, OpenRouter's promotion on it.
     struct SpeedQuote: Equatable {
         let input: Double
         let output: Double
         let promotion: RouterModelPromotion?
 
-        /// The price and promotion, as both the Speed submenu and the model
+        /// The price and promotion, as both the speed rows and the model
         /// row quote it.
         var priceLine: String {
             InlineModelPicker.menuSubtitle(rates: (input, output), promotion: promotion)
@@ -398,9 +399,9 @@ struct InlineModelPicker: View {
 
     /// The gray line under a model row. The selected model, on a route with
     /// speed tiers, is priced from the endpoint row of the speed it is set to
-    /// — the same figure the Speed submenu puts a checkmark beside — so the
+    /// — the same figure the ticked speed row shows — so the
     /// two lines can never disagree. Every other row quotes the directory's
-    /// model-level price. No speed: that is the Speed submenu's. Nil when
+    /// model-level price. No speed: the speed rows name it. Nil when
     /// neither source has a price.
     static func modelRowSubtitle(
         rates: (input: Double, output: Double)?,
@@ -426,7 +427,7 @@ struct InlineModelPicker: View {
     /// The price of the speed the selected model is set to, from the shared
     /// tier cache; nil off the OpenRouter route or before the endpoint list
     /// has arrived (the row then falls back to the directory price, as the
-    /// Speed submenu's Standard row does).
+    /// speed rows do).
     private var currentSpeedQuote: SpeedQuote? {
         guard tunesEffortAndSpeed, let slug = speedSlug else { return nil }
         let tiers = OpenRouterEndpointTierCatalog.cachedTiers(slug: slug) ?? speedTiers
@@ -441,7 +442,7 @@ struct InlineModelPicker: View {
         )
     }
 
-    /// Slug whose endpoint list drives the Speed submenu for the current pick.
+    /// Slug whose endpoint list drives the speed rows for the current pick.
     private var speedSlug: String? {
         AIRequestOptionSupport.openRouterSpeedSlug(
             provider: selectedProvider, model: selectedModel, routingMode: routingMode)
@@ -454,7 +455,7 @@ struct InlineModelPicker: View {
 
     private var currentSpeed: AISpeed { selectedSpeed ?? .standard }
 
-    /// The speed the chip names: the one the Speed submenu checks, for a model
+    /// The speed the chip names: the one the menu checks, for a model
     /// that submenu is offered on; none otherwise.
     private var chipSpeed: AISpeed? {
         guard tunesEffortAndSpeed, showsSelectedModel, isEntryAvailableForCurrentSelection,
@@ -464,7 +465,7 @@ struct InlineModelPicker: View {
 
     /// The efforts the current model takes, fastest first; empty for a model
     /// with no effort parameter, or a picker that is not task-scoped, where
-    /// the chip names the model alone and the menu has no Effort submenu.
+    /// the chip names the model alone and the menu has no effort slider.
     private var supportedEfforts: [AIEffort] {
         guard tunesEffortAndSpeed, showsSelectedModel, isEntryAvailableForCurrentSelection else { return [] }
         return AIRequestOptionSupport.supportedEfforts(provider: selectedProvider, model: selectedModel)
@@ -475,7 +476,7 @@ struct InlineModelPicker: View {
         AIRequestOptionSupport.displayDefaultEffort(provider: selectedProvider, model: selectedModel) ?? .medium
     }
 
-    /// The effort the chip names and the Effort submenu checks.
+    /// The effort the chip names and the effort slider stands at.
     private var currentEffort: AIEffort? {
         Self.chipEffort(selected: selectedEffort, supported: supportedEfforts, modelDefault: defaultEffort)
     }
@@ -565,7 +566,10 @@ struct InlineModelPicker: View {
     private var modelMenu: some View {
         if #available(macOS 14.4, *) {
             // ⌃⇧M opens the chat's chip, Codex's key for its model picker.
-            UpwardMenuChip(opensOn: task == .chat ? .openChatModelPicker : nil) {
+            UpwardMenuChip(
+                opensOn: task == .chat ? .openChatModelPicker : nil,
+                prepare: effortSliderInstaller
+            ) {
                 modelMenuItems
             } label: {
                 modelMenuLabel
@@ -671,79 +675,41 @@ struct InlineModelPicker: View {
                 }
             }
 
-            // Effort for the current model, the chip's second word. A pick
+            // Effort for the current model, the chip's second word: a slider in
+            // the menu itself (product owner, 2026-12-30: "gimme an effort slider here").
+            // A SwiftUI menu can't hold one, so the item here only keeps its
+            // place, and `effortSliderInstaller` gives it the slider. A pick
             // writes the chat's own effort, and the effort every later chat starts
             // on (`selectEffort`).
             let efforts = supportedEfforts
             if !efforts.isEmpty {
-                let current = currentEffort
-                let modelDefault = defaultEffort
                 Divider()
-                Menu {
-                    // Fastest first. A Toggle for the state column, as the
-                    // model rows.
-                    ForEach(efforts) { effort in
-                        Toggle(isOn: Binding(
-                            get: { effort == current },
-                            set: { _ in selectEffort(effort) }
-                        )) {
-                            Text(effort.displayName)
-                            if effort == modelDefault {
-                                Text("The model's default")
-                            }
-                        }
-                    }
-                } label: {
-                    Text("Effort: \((current ?? modelDefault).displayName)")
-                }
-            }
-
-            // Speed submenu for the current model, offered only on a route
-            // where OpenRouter lists a tier endpoint (Flex or Fast) for it.
-            // Each speed is priced from its own endpoint row, so the
-            // learner sees what a tier costs before picking it. Presence
-            // and prices both come from the shared tier cache: the view's
-            // own copy is only the fallback. Task-scoped like the model
-            // pick.
-            if tunesEffortAndSpeed, isEntryAvailableForCurrentSelection, let slug = speedSlug {
-                let speeds = supportedSpeeds
-                if !speeds.isEmpty {
-                    let tiers = OpenRouterEndpointTierCatalog.cachedTiers(slug: slug) ?? speedTiers
-                    let currentEntry = AIModelCatalog.entry(provider: selectedProvider, modelID: selectedModel)
-                    let standardRates = currentEntry.flatMap { displayedRates(for: $0) }
-                    let standardPromotion = currentEntry.flatMap {
-                        Self.promotion(for: $0, routingMode: routingMode, directory: openRouterDirectory)
-                    }
-                    // Under Effort when the model takes one: the two tune
-                    // the same model, so they share a group.
-                    if efforts.isEmpty { Divider() }
+                if #available(macOS 14.4, *) {
+                    Button(EffortSliderRowView.itemTitle) {}
+                } else {
+                    let current = currentEffort
+                    let modelDefault = defaultEffort
                     Menu {
-                        Section(Self.priceUnitHeader) {
-                            ForEach(speeds) { speed in
-                                Button {
-                                    selectSpeed(speed)
-                                } label: {
-                                    // Flat siblings again: title, price
-                                    // subtitle, state column.
-                                    Text(speed.displayName)
-                                    if let quote = Self.speedRates(
-                                        for: speed, slug: slug, tiers: tiers,
-                                        standardFallback: standardRates,
-                                        standardFallbackPromotion: standardPromotion
-                                    ) {
-                                        Text(quote.priceLine)
-                                    }
-                                    if speed == currentSpeed {
-                                        Image(systemName: "checkmark")
-                                    }
+                        // Fastest first. A Toggle for the state column, as the
+                        // model rows.
+                        ForEach(efforts) { effort in
+                            Toggle(isOn: Binding(
+                                get: { effort == current },
+                                set: { _ in selectEffort(effort) }
+                            )) {
+                                Text(effort.displayName)
+                                if effort == modelDefault {
+                                    Text("The model's default")
                                 }
                             }
                         }
                     } label: {
-                        Text("Speed: \(currentSpeed.displayName)")
+                        Text("Effort: \((current ?? modelDefault).displayName)")
                     }
                 }
             }
+
+            speedMenuItems(followsEffort: !efforts.isEmpty)
 
             Divider()
         } else {
@@ -759,6 +725,83 @@ struct InlineModelPicker: View {
         }
     }
 
+    /// Fast mode for the current model, on or off, at its own price, and under
+    /// it any other tier OpenRouter lists (Flex, Ultrafast). A model with no
+    /// fast tier says so: the choice used to vanish with the model that had it
+    /// (product owner, 2026-12-30: "where did the fast mode go?"). Presence and
+    /// prices come from the shared tier cache, the view's own copy being the
+    /// fallback; before either is read, nothing is claimed.
+    @ViewBuilder
+    private func speedMenuItems(followsEffort: Bool) -> some View {
+        if tunesEffortAndSpeed, isEntryAvailableForCurrentSelection, let slug = speedSlug {
+            let tiers = OpenRouterEndpointTierCatalog.cachedTiers(slug: slug) ?? speedTiers
+            if !tiers.isEmpty {
+                // Under Effort when the model takes one: the two tune the same
+                // model, so they share a group.
+                if !followsEffort { Divider() }
+                if let fast = Self.speedRates(for: .fast, slug: slug, tiers: tiers, standardFallback: nil) {
+                    Toggle(isOn: Binding(
+                        get: { currentSpeed == .fast },
+                        set: { selectSpeed($0 ? .fast : .standard) }
+                    )) {
+                        Text("Fast mode")
+                        Text(fast.priceLine)
+                    }
+                } else {
+                    Button {} label: {
+                        Text("Fast mode")
+                        Text("Not offered for this model")
+                    }
+                    .disabled(true)
+                }
+                let others = Self.otherSpeeds(slug: slug, tiers: tiers)
+                if !others.isEmpty {
+                    Menu {
+                        Section(Self.priceUnitHeader) {
+                            ForEach(others) { speed in
+                                Toggle(isOn: Binding(
+                                    get: { speed == currentSpeed },
+                                    set: { selectSpeed($0 ? speed : .standard) }
+                                )) {
+                                    Text(speed.displayName)
+                                    if let quote = Self.speedRates(
+                                        for: speed, slug: slug, tiers: tiers, standardFallback: nil
+                                    ) {
+                                        Text(quote.priceLine)
+                                    }
+                                }
+                            }
+                        }
+                    } label: {
+                        Text(others.contains(currentSpeed) ? "Speed: \(currentSpeed.displayName)" : "Other speeds")
+                    }
+                }
+            }
+        }
+    }
+
+    /// The tiers a model has beside Standard and Fast, cheapest first.
+    static func otherSpeeds(slug: String, tiers: [OpenRouterEndpointTier]) -> [AISpeed] {
+        [.flex, .ultrafast].filter { OpenRouterSpeedTier.tier(for: $0, slug: slug, in: tiers) != nil }
+    }
+
+    /// Puts the effort slider into the menu's Effort item. It holds the model's
+    /// levels as they stand when the menu is built, and sets each level the
+    /// thumb reaches, so the chip follows it while the menu stays open.
+    private var effortSliderInstaller: (@MainActor (NSMenu) -> Void)? {
+        let efforts = supportedEfforts
+        guard !efforts.isEmpty else { return nil }
+        let modelDefault = defaultEffort
+        // The menu may ask for its row twice; the second starts where the first got to.
+        var current = currentEffort ?? modelDefault
+        return { menu in
+            EffortSliderRowView.install(in: menu, efforts: efforts, current: current, modelDefault: modelDefault) {
+                current = $0
+                selectEffort($0)
+            }
+        }
+    }
+
     private var modelMenuLabel: some View {
         HStack(spacing: 5) {
             providerMark
@@ -768,7 +811,7 @@ struct InlineModelPicker: View {
                 .foregroundStyle(.primary.opacity(0.85))
                 .lineLimit(1)
             // The effort, ChatGPT's "GPT-5.6 Sol High": the picker's second
-            // word. A model whose Speed submenu exists names its speed as the
+            // word. A model with speed rows in its menu names its speed as the
             // third ("Opus 5.5 · Low · Fast"; product owner, 2026-10-29: "for
             // models where speed is supported, that should also be shown
             // here"), as the menu's Speed row checks it.
@@ -1019,6 +1062,9 @@ struct UpwardMenuChip<Items: View, Label: View>: View {
     /// the key window (the model chip's ⌃⇧M). The request's object is a token
     /// one chip takes, so two chats side by side open one menu, not two.
     var opensOn: Notification.Name? = nil
+    /// Gives items views of their own that SwiftUI has no way to state (the
+    /// model chip's effort slider). It can run twice for one menu.
+    var prepare: (@MainActor (NSMenu) -> Void)? = nil
     @ViewBuilder var items: () -> Items
     @ViewBuilder var label: () -> Label
 
@@ -1026,7 +1072,7 @@ struct UpwardMenuChip<Items: View, Label: View>: View {
 
     var body: some View {
         Button {
-            anchor.present(NSHostingMenu(rootView: items()))
+            anchor.present(NSHostingMenu(rootView: items()), prepare: prepare)
         } label: {
             label()
         }
@@ -1035,7 +1081,7 @@ struct UpwardMenuChip<Items: View, Label: View>: View {
         .onReceive(NotificationCenter.default.publisher(for: opensOn ?? .upwardMenuChipNeverOpens)) { note in
             guard opensOn != nil, anchor.view?.window?.isKeyWindow == true,
                   let token = note.object as? UUID, UpwardMenuAnchor.claim(token) else { return }
-            anchor.present(NSHostingMenu(rootView: items()))
+            anchor.present(NSHostingMenu(rootView: items()), prepare: prepare)
         }
     }
 }
@@ -1117,9 +1163,28 @@ final class UpwardMenuAnchor {
         return true
     }
 
+    /// Draws the menu's rows, with `prepare`'s own among them, so its height is
+    /// the one it opens at.
     @MainActor
-    func present(_ menu: NSMenu) {
+    static func dress(_ menu: NSMenu, prepare: (@MainActor (NSMenu) -> Void)?) {
+        // Asking for the size fills a menu written in SwiftUI.
+        _ = menu.size
+        prepare?(menu)
+        QuietMenuStyle.apply(to: menu)
+    }
+
+    @MainActor
+    func present(_ menu: NSMenu, prepare: (@MainActor (NSMenu) -> Void)? = nil) {
         guard let view else { return }
+        Self.dress(menu, prepare: prepare)
+        // SwiftUI may make its items anew as the menu opens, without the views
+        // they were just given.
+        let opening = NotificationCenter.default.addObserver(
+            forName: NSMenu.didBeginTrackingNotification, object: menu, queue: nil
+        ) { _ in
+            MainActor.assumeIsolated { prepare?(menu) }
+        }
+        defer { NotificationCenter.default.removeObserver(opening) }
         menu.popUp(
             positioning: nil,
             at: Self.origin(in: view.bounds, isFlipped: view.isFlipped, menuHeight: menu.size.height),
@@ -1139,6 +1204,115 @@ private struct UpwardMenuAnchorView: NSViewRepresentable {
 
     func updateNSView(_ nsView: NSView, context: Context) {
         anchor.view = nsView
+    }
+}
+
+// MARK: - Effort slider
+
+/// The model menu's Effort row: the level by name, and a slider with one stop
+/// per level the model takes, fastest at the leading end. A slider moves
+/// without closing the menu, so the level can be tried and changed in one go.
+/// Grey like the menu's other rows (`QuietMenuStyle`), which leaves an item that
+/// has a view alone.
+final class EffortSliderRowView: NSView {
+    /// The title of the item the row takes the place of; VoiceOver and typing a
+    /// letter find the row by it.
+    static let itemTitle = "Effort"
+    static let height: CGFloat = 72
+    private static let minimumWidth: CGFloat = 240
+
+    let slider = NSSlider()
+    private let name = NSTextField(labelWithString: EffortSliderRowView.itemTitle)
+    private let level = NSTextField(labelWithString: "")
+    private let fastest = NSTextField(labelWithString: "Faster")
+    private let smartest = NSTextField(labelWithString: "Smarter")
+    private let efforts: [AIEffort]
+    private let modelDefault: AIEffort
+    private let onChange: @MainActor (AIEffort) -> Void
+    private(set) var effort: AIEffort
+
+    /// Gives `menu`'s Effort item the slider, unless it has it already.
+    static func install(
+        in menu: NSMenu, efforts: [AIEffort], current: AIEffort, modelDefault: AIEffort,
+        onChange: @escaping @MainActor (AIEffort) -> Void
+    ) {
+        guard let item = menu.items.first(where: { $0.title == itemTitle }),
+              !(item.view is EffortSliderRowView) else { return }
+        item.view = EffortSliderRowView(
+            efforts: efforts, current: current, modelDefault: modelDefault, onChange: onChange)
+    }
+
+    init(
+        efforts: [AIEffort], current: AIEffort, modelDefault: AIEffort,
+        onChange: @escaping @MainActor (AIEffort) -> Void
+    ) {
+        self.efforts = efforts
+        self.modelDefault = modelDefault
+        self.onChange = onChange
+        effort = current
+        super.init(frame: NSRect(x: 0, y: 0, width: Self.minimumWidth, height: Self.height))
+        // The menu stretches the row to its own width.
+        autoresizingMask = [.width]
+
+        slider.minValue = 0
+        slider.maxValue = Double(max(efforts.count - 1, 1))
+        slider.numberOfTickMarks = efforts.count
+        slider.allowsTickMarkValuesOnly = true
+        slider.isContinuous = true
+        slider.trackFillColor = .secondaryLabelColor
+        slider.doubleValue = Double(efforts.firstIndex(of: current) ?? 0)
+        slider.target = self
+        slider.action = #selector(moved)
+        slider.setAccessibilityLabel(Self.itemTitle)
+
+        name.font = .systemFont(ofSize: 13)
+        level.font = .systemFont(ofSize: 13)
+        level.textColor = .secondaryLabelColor
+        level.alignment = .right
+        for end in [fastest, smartest] {
+            end.font = .systemFont(ofSize: 11)
+            end.textColor = .secondaryLabelColor
+        }
+        smartest.alignment = .right
+        for view in [name, level, slider, fastest, smartest] { addSubview(view) }
+        showLevel()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override var isFlipped: Bool { true }
+
+    override func layout() {
+        super.layout()
+        let left = StudioMenuRowView.titleInset
+        let width = bounds.width - left - StudioMenuRowView.trailingInset
+        // A label draws its text 2 points inside its frame.
+        let label = NSRect(x: left - 2, y: 0, width: width + 4, height: 0)
+        func place(_ view: NSTextField, y: CGFloat, from: CGFloat, to: CGFloat) {
+            let height = view.intrinsicContentSize.height
+            view.frame = NSRect(x: label.minX + label.width * from, y: y, width: label.width * (to - from), height: height)
+        }
+        place(name, y: 6, from: 0, to: 0.35)
+        place(level, y: 6, from: 0.35, to: 1)
+        slider.frame = NSRect(x: left, y: 25, width: width, height: 24)
+        place(fastest, y: 50, from: 0, to: 0.5)
+        place(smartest, y: 50, from: 0.5, to: 1)
+    }
+
+    /// Each stop sets its level once; a drag reports the stop it is on many times.
+    @objc private func moved() {
+        let index = min(max(Int(slider.doubleValue.rounded()), 0), efforts.count - 1)
+        guard efforts[index] != effort else { return }
+        effort = efforts[index]
+        showLevel()
+        onChange(effort)
+    }
+
+    private func showLevel() {
+        level.stringValue = effort == modelDefault ? "\(effort.displayName) (default)" : effort.displayName
+        slider.setAccessibilityValueDescription(level.stringValue)
     }
 }
 
