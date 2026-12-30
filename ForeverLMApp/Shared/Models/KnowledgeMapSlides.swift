@@ -1228,6 +1228,19 @@ final class KnowledgeMapMembership {
         }
     }
 
+    /// Every region that holds a card, itself or in what stands in it: those
+    /// `region(_:holds:)` says yes for, found in one walk rather than asked
+    /// one by one, which on a canvas of thousands of slides took seconds.
+    func regions(holding ref: String) -> Set<String> {
+        var out: Set<String> = []
+        for step in above(ref) {
+            if let box = step.box { out.insert(box) }
+            guard let at = middles[step.ref] else { continue }
+            for one in loose[step.box] ?? [] where one.region.holds(x: at.x, y: at.y) { out.insert(one.id) }
+        }
+        return out
+    }
+
     /// The cards a region holds (`region(_:holds:)`).
     func cards(in id: String) -> [String] {
         guard layout.regions[id] != nil else { return [] }

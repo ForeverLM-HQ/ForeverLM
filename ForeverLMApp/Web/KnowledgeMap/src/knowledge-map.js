@@ -9517,6 +9517,19 @@
         tryPendingFocus()
         tryPendingEdit()
       },
+      // Only what changed since (`KnowledgeMapContentChange`): the cards that
+      // are new or changed, those gone, and the order when it is another.
+      changeContent(change) {
+        const nodes = new Map(state.nodes.map(n => [n.ref, n]))
+        for (const ref of change.gone || []) nodes.delete(ref)
+        for (const node of change.nodes || []) nodes.set(node.ref, node)
+        this.setContent({
+          nodes: change.order ? change.order.map(ref => nodes.get(ref)).filter(Boolean) : [...nodes.values()],
+          links: change.links || state.links,
+          notebooks: change.notebooks || [...state.notebooks.values()],
+          partial: change.partial,
+        })
+      },
       setLayout(layout) {
         // While cards, a region or a size are being carried, the layout under
         // them is not replaced (the drop would write to what is gone): it waits

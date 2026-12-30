@@ -212,7 +212,10 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         /// are being read or photographed for it: what a picture of the canvas
         /// waits for.
         private(set) var lastPicturesAt: ContinuousClock.Instant?
-        var isMakingPictures: Bool { photographing || readsUnderWay > 0 }
+        var isMakingPictures: Bool { photographing || readsUnderWay > 0 || firstCards != nil }
+        /// The cards the page has, and the first ones on their way to it.
+        private var sentContent: KnowledgeMapContent?
+        private var firstCards: Task<Void, Never>?
 
         init(
             model: KnowledgeMapModel,
@@ -233,8 +236,16 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
         func sync() {
             guard isReady else { return }
             if pushedContent != model.contentRevision {
+                // Nothing goes before the first cards: all else is about them.
+                guard let sent = sentContent else { return sendFirstCards() }
                 pushedContent = model.contentRevision
-                call("setContent", json(model.content))
+                let content = model.content
+                sentContent = content
+                if let change = KnowledgeMapContentChange(from: sent, to: content) {
+                    if !change.isEmpty { call("changeContent", json(change)) }
+                } else {
+                    call("setContent", json(content))
+                }
                 sendThumbnails()
             }
             if pushedLayout != model.layoutRevision {
@@ -296,6 +307,40 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             for command in model.takeCommands(for: window) {
                 perform(command.action)
             }
+        }
+
+        /// All the cards at once, only for a page that has none: with
+        /// thousands, writing them out holds up the app, so it is done off the
+        /// main actor. What changed meanwhile follows (`sync`).
+        private func sendFirstCards() {
+            guard firstCards == nil else { return }
+            let content = model.content
+            firstCards = Task { [weak self] in
+                let text = await Task.detached(priority: .userInitiated) {
+                    (try? JSONEncoder().encode(content)).map { String(decoding: $0, as: UTF8.self) } ?? "null"
+                }.value
+                guard let self, !Task.isCancelled else { return }
+                self.firstCards = nil
+                guard self.isReady else { return }
+                self.sentContent = content
+                self.call("setContent", text)
+                self.sync()
+                self.goBackToLostView()
+            }
+        }
+
+        /// Where the learner was when the page was lost, not the whole canvas,
+        /// which is what a page shows once it has its first cards.
+        private func goBackToLostView() {
+            if let lostView, let webView, lostView.span.w > 0 {
+                let scale = Double(webView.bounds.width) / lostView.span.w
+                callRenderer("setCamera", jsonObject: [
+                    "scale": scale, "stays": true,
+                    "ox": Double(webView.bounds.width) / 2 - lostView.center.x * scale,
+                    "oy": Double(webView.bounds.height) / 2 - lostView.center.y * scale,
+                ])
+            }
+            lostView = nil
         }
 
         /// The pictures the page has not been given yet, of the cards it can
@@ -792,7 +837,15 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
             webView.evaluateJavaScript(script) { [weak self] _, error in
                 Task { @MainActor in done() }
                 if let error {
-                    Task { @MainActor in self?.model.rendererError = "The Canvas could not draw: \(error.localizedDescription)" }
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.model.rendererError = "The Canvas could not draw: \(error.localizedDescription)"
+                        // Which cards the page has is not known now: it gets them all next.
+                        if method == "setContent" || method == "changeContent" {
+                            self.sentContent = nil
+                            self.pushedContent = -1
+                        }
+                    }
                 }
             }
         }
@@ -817,6 +870,9 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 wantedPictures.removeAll()
                 awaitingPhotograph.removeAll()
                 pushedContent = -1
+                sentContent = nil
+                firstCards?.cancel()
+                firstCards = nil
                 pushedLayout = -1
                 pushedLens = -1
                 pushedSummaries = -1
@@ -831,16 +887,6 @@ struct KnowledgeMapCanvasView: NSViewRepresentable {
                 // whole map on its own.
                 if role != .agent { KnowledgeMapDisplayExtension.shared.canvasReady(self) }
                 sync()
-                if let lostView, let webView, lostView.span.w > 0 {
-                    // Where the learner was, not the whole canvas.
-                    let scale = Double(webView.bounds.width) / lostView.span.w
-                    callRenderer("setCamera", jsonObject: [
-                        "scale": scale, "stays": true,
-                        "ox": Double(webView.bounds.width) / 2 - lostView.center.x * scale,
-                        "oy": Double(webView.bounds.height) / 2 - lostView.center.y * scale,
-                    ])
-                }
-                lostView = nil
                 installRendererHooks()
                 followAgents()
             case "camera":
