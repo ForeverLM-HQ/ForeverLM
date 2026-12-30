@@ -689,12 +689,16 @@ enum InboundSourceFiles {
         // The paper's reference list is read from the file it now has, as a paper saved with a
         // file is (`enqueuePaperReferenceRead`): without this a paper whose PDF came from another
         // Mac had no citations to hover. A list another Mac published already counts as read,
-        // and is left as it is.
+        // and is left as it is; a read that found no file here is owed again.
         try connection.execute("""
             INSERT INTO paper_reference_reads (source_id, state, pdf_path, enqueued_at)
             SELECT source_id, 'queued', local_file_path, ? FROM papers
             WHERE source_id = ? AND local_file_path = ?
-            ON CONFLICT(source_id) DO NOTHING
+            ON CONFLICT(source_id) DO UPDATE SET
+                state = 'queued', pdf_path = excluded.pdf_path, enqueued_at = excluded.enqueued_at,
+                attempt_count = 0, last_error = NULL
+            WHERE COALESCE(paper_reference_reads.authored_by, 'app') = 'app'
+              AND NOT EXISTS (SELECT 1 FROM paper_references e WHERE e.source_id = excluded.source_id)
         """, [.real(Date().timeIntervalSinceReferenceDate), .text(sourceID), .text(installedPath)])
         waiting[pdfRole] = nil
         try save(waiting, sourceID: sourceID, connection: connection)

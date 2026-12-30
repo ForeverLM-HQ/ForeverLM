@@ -1045,6 +1045,36 @@ struct PaperReferenceRequeueTests {
         #expect(try store.requeueOlderPaperReferenceReads() == 0)
     }
 
+    @Test("A paper with no list yet is read before the library's lists are read again")
+    func papersWithoutAListComeFirst() throws {
+        let (store, root) = try store("paper-references-order")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for id in ["reread", "never", "tried"] { try addPaper(store, id, path: "Papers/\(id).pdf") }
+        try store.execForTesting("""
+            INSERT INTO paper_reference_reads (source_id, state, enqueued_at, attempt_count, entry_count) VALUES
+                ('reread', 'queued', 200, 0, 40), ('never', 'queued', 100, 0, 0), ('tried', 'queued', 300, 1, 0);
+        """)
+        #expect(try store.paperReferenceReadCandidates(limit: 5).map(\.sourceID) == ["never", "reread", "tried"])
+    }
+
+    @Test("A PDF that arrives after a read that found no file is read; a stored list is left alone")
+    func latePDFIsQueuedAgain() throws {
+        let (store, root) = try store("paper-references-late-pdf")
+        defer { try? FileManager.default.removeItem(at: root) }
+        for id in ["empty", "listed"] { try addPaper(store, id, path: nil) }
+        try store.savePaperReference(PaperReference(sourceID: "listed", ordinal: 1, label: "1", text: "Smith J. A title. Cell 2019."))
+        for id in ["empty", "listed"] {
+            try store.finishPaperReferenceRead(sourceID: id, pdfPath: nil, failure: nil, authoredBy: "app")
+            let bytes = Data("%PDF-\(id)".utf8)
+            let ref = FileRef(owner: id, role: "pdf", hash: SyncIdentity.sha256Hex(bytes), size: Int64(bytes.count),
+                              mime: "application/pdf", encoding: "identity", storedParts: [bytes])
+            try InboundSourceFiles.save([InboundSourceFiles.pdfRole: ref.value], sourceID: id, connection: store)
+            #expect(try InboundSourceFiles.receivedPDF(bytes, installedPath: "Papers/\(id).pdf", sourceID: id, connection: store))
+        }
+        #expect(try store.paperReferenceReadCandidates(limit: 5).map(\.sourceID) == ["empty"])
+        #expect(try store.paperReferenceReadState(sourceID: "listed")?.state == .read)
+    }
+
     @Test("A paper whose PDF arrives from another Mac is queued for its reference list")
     func syncedPDFIsQueued() throws {
         let (store, root) = try store("paper-references-synced-pdf")

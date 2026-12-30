@@ -1,6 +1,9 @@
 import AppKit
+import OSLog
 import PDFKit
 import SwiftUI
+
+private let printedCitationLogger = Logger(subsystem: "com.foreverlm", category: "PrintedCitations")
 
 /// The popover a citation link shows under the pointer in the PDF reader, and
 /// at once when the link is clicked: a click reads the reference where it is
@@ -84,6 +87,9 @@ final class ReaderPDFReferencePreview {
     /// What each paper's text cites, read once a document, off the main actor.
     private var printedReadings: [String: PrintedReading] = [:]
     private var printedLoading: [String: Task<Void, Never>] = [:]
+    /// Papers opened without a reference list, whose list this reader has asked for. Once each:
+    /// a paper that prints none would be read again at every change.
+    private var listsAskedFor: Set<String> = []
     private var referencesObserver: NSObjectProtocol?
     private var visiblePagesObserver: NSObjectProtocol?
 
@@ -490,6 +496,23 @@ final class ReaderPDFReferencePreview {
                 pages: pages
             )
             self.linkPrintedCitations()
+            if references.isEmpty { self.readReferenceList(of: sourceID, in: library) }
+        }
+    }
+
+    /// The paper in front of the reader doesn't wait for its turn in the background queue
+    /// (`PaperReferenceLinkService.drain`): its list is read now, and `paperReferencesDidChange`
+    /// lays its links. Not cancelled when the reader closes; the list is owed to the paper.
+    private func readReferenceList(of sourceID: String, in library: StudioViewModel) {
+        guard listsAskedFor.insert(sourceID).inserted else { return }
+        Task(priority: .utility) {
+            do {
+                try await library.resolveReferenceLinks(forSource: sourceID)
+            } catch {
+                printedCitationLogger.error(
+                    "Could not read the references of \(sourceID, privacy: .public): \(error.localizedDescription, privacy: .public)"
+                )
+            }
         }
     }
 
