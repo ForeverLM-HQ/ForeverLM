@@ -52,8 +52,10 @@
 	<dict>
 		<key>UIColorName</key>
 		<string>LaunchBackground</string>
+		<!-- An image set, in the size it is drawn (it is not scaled down), rather
+		     than AppIcon, which is an icon set. -->
 		<key>UIImageName</key>
-		<string>AppIcon</string>
+		<string>LaunchMark</string>
 		<key>UIImageRespectsSafeAreaInsets</key>
 		<true/>
 	</dict>

@@ -42,7 +42,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "save_slide_deck",
-                description: "Make a deck of slides in the learner's Space, or change one. The slides of one book or topic belong in a deck; a canvas is for the bigger picture, where slides of different decks are joined, and a slide can be in a deck and on a canvas at once. Pass name for a new deck, deck_id to change one. Put saved slides in it with add, each at the end or under another slide of the deck. Pass canvas_id to take in the slides of a canvas in the order and nesting it shows them, with top_slide only that slide and everything under it; source_id to take in the slides a talk or a PDF of slides in the library has, as they are; or pdf_path, a PDF of slides on the Mac that answers, to take in every page as a slide, with nothing else added to the library. One call makes up to limit new slides from a source or a PDF and answers how many remain: call it again with the returned deck_id and the same source_id or pdf_path until none do. All of these go at the end. slides sets the whole deck, in order. talk links the deck to the recording of the talk its slides are from. The canvas, the source and the slides themselves are not changed. New slides are written with save_slides, whose deck puts them here in the same call. Returns the deck, how many slides came in, and how many could not.",
+                description: "Make a deck of slides in the learner's Space, or change one. The slides of one book or topic belong in a deck; a canvas is for the bigger picture, where slides of different decks are joined, and a slide can be in a deck and on a canvas at once. Pass name for a new deck, deck_id to change one. Put saved slides in it with add, each at the end or under another slide of the deck. Pass canvas_id to take in the slides of a canvas in the order and nesting it shows them, with top_slide only that slide and everything under it; source_id to take in the slides a talk or a PDF of slides in the library has, as they are, or a paper's figures, one a slide, in one call and at no cost: never look at the figures or fetch them from the web first (figures names some of them); or pdf_path, a PDF of slides on the Mac that answers, to take in every page as a slide, with nothing else added to the library. One call makes up to limit new slides from a source or a PDF and answers how many remain: call it again with the returned deck_id and the same source_id or pdf_path until none do. All of these go at the end. slides sets the whole deck, in order. talk links the deck to the recording of the talk its slides are from. The canvas, the source and the slides themselves are not changed. New slides are written with save_slides, whose deck puts them here in the same call. Returns the deck, how many slides came in, and how many could not.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -50,7 +50,8 @@ extension MCPToolRegistry {
                         "name": ["type": "string", "description": "What the slides are about, in plain words, such as the book's title. Required for a new deck."],
                         "canvas_id": ["type": "string", "description": "Take in the slides of this canvas, from list_canvases."],
                         "top_slide": slide("With canvas_id: only this slide and everything under it"),
-                        "source_id": ["type": "string", "description": "Take in the slides of this video, recording or PDF of slides."],
+                        "source_id": ["type": "string", "description": "Take in the slides of this video, recording or PDF of slides, or the figures of this paper."],
+                        "figures": ["type": "array", "items": ["type": "string"], "description": "With the source_id of a paper: only these figures, in this order, by printed label, such as Figure 2 or Extended Data Fig. 1. Left out, all of them."],
                         "pdf_path": ["type": "string", "description": "Take in every page of this PDF, inside Desktop, Documents, Downloads or the library. With source_id too, the slides name that source, for a source whose own file is not the PDF."],
                         "web_address": ["type": "string", "description": "With pdf_path: where the PDF is on the web, which a slide's Sources icon opens."],
                         "limit": ["type": "integer", "description": "With source_id or pdf_path: how many new slides to make in this call (default 40, at most 200)."],
@@ -293,6 +294,7 @@ extension MCPDataStore {
         let before = Set(draft.slideIDs)
         var leftOut = 0
         var remaining: Int?
+        var uncut: [String] = []
         if let raw = arguments["slides"] {
             guard let rows = raw as? [[String: Any]] else { throw MCPError.invalidInput("slides is a list of objects, each with slide.") }
             draft.replace(with: try rows.map { row in
@@ -317,6 +319,10 @@ extension MCPDataStore {
             throw MCPError.invalidInput("top_slide goes with canvas_id, the canvas it is on.")
         }
         let sourceID = trimmedOrNil(arguments["source_id"] as? String)
+        let figures = arguments["figures"] as? [String]
+        guard arguments["figures"] == nil || figures?.isEmpty == false && sourceID != nil && pdf == nil else {
+            throw MCPError.invalidInput("Nothing was changed. figures is a list of printed labels, such as Figure 2, and goes with the source_id of their paper.")
+        }
         if sourceID != nil || pdf != nil {
             let found: SlideDeck
             if let pdf {
@@ -335,10 +341,19 @@ extension MCPDataStore {
                     throw MCPError.invalidInput("Nothing was changed. \(pdf.lastPathComponent) could not be opened as a PDF.")
                 }
                 found = read
-            } else if let sourceID, let read = await studio.sourceDeck(sourceID) {
+            } else if let sourceID, figures == nil, let read = await studio.sourceDeck(sourceID) {
                 found = read
+            } else if let sourceID, let read = try await studio.figureDeck(sourceID, labels: figures) {
+                guard read.unknown.isEmpty else {
+                    throw MCPError.invalidInput("Nothing was changed. The paper prints no figure labelled \(read.unknown.joined(separator: ", ")); leave figures out to take in all it has.")
+                }
+                guard !read.deck.slides.isEmpty else {
+                    throw MCPError.invalidInput("Nothing was changed. No figure could be cut from this PDF. show_source_image shows its pages; put one on a slide with save_slides, passing the picture's address as image in files.")
+                }
+                found = read.deck
+                uncut = read.uncut
             } else {
-                throw MCPError.notFound("Nothing was changed. No video, recording or PDF of slides in the library has source_id \(sourceID ?? ""), or its slides were not taken yet (extract_video_slides). For a source whose slides are in a PDF on the Mac, pass pdf_path too.")
+                throw MCPError.notFound("Nothing was changed. No video, recording, PDF of slides or paper with a PDF in the library has source_id \(sourceID ?? ""), or its slides were not taken yet (extract_video_slides). For a source whose slides are in a PDF on the Mac, pass pdf_path too.")
             }
             let limit = min(max(try intArgument(arguments, "limit") ?? 40, 1), 200)
             let read = try await studio.deckEntries(from: found, known: Set(draft.slideIDs), limit: limit)
@@ -400,6 +415,10 @@ extension MCPDataStore {
             "message": "‘\(saved.name)’ is under Slides in the learner's Space.",
         ]
         if leftOut > 0 { answer["left_out"] = leftOut }
+        if !uncut.isEmpty {
+            answer["figures_not_added"] = uncut
+            answer["figures_not_added_help"] = "Their place on the page could not be found. Look at each with show_source_image, then put it on a slide with save_slides, passing the picture's address as image in files."
+        }
         if let remaining {
             answer["remaining"] = remaining
             if remaining > 0 { answer["message"] = "\(remaining) more slides to take in: call save_slide_deck again with this deck_id and the same source_id or pdf_path." }

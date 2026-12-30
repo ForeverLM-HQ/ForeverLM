@@ -67,7 +67,7 @@ actor CrossrefQueue {
 final class UnansweredRequests: @unchecked Sendable {
     @TaskLocal static var current: UnansweredRequests?
 
-    private let lock = NSLock()
+    private let lock = AppLock()
     private var count = 0
 
     func add() { lock.withLock { count += 1 } }

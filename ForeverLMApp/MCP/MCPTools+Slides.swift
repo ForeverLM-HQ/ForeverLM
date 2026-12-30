@@ -35,8 +35,9 @@ extension MCPToolRegistry {
                     "type": "object",
                     "properties": [
                         "path": ["type": "string", "description": "The file's path beside the slide's page, such as deck.css or images/map.jpg."],
-                        "content": ["type": "string", "description": "The file's text. Pass exactly one of content and content_base64."],
+                        "content": ["type": "string", "description": "The file's text. Pass exactly one of content, content_base64 and image."],
                         "content_base64": ["type": "string", "description": "The file's bytes as base64, for a picture or font (at most 2 MB)."],
+                        "image": ["type": "string", "description": "The address of a picture ForeverLM has shown (foreverlm://image/..., as show_source_image, inspect_paper_figure and generate_image return it), in place of content: ForeverLM puts the picture itself in the file, sharp enough for a full screen. Never download or re-encode a library picture."],
                     ],
                     "required": ["path"],
                 ] as [String: Any],
@@ -45,7 +46,7 @@ extension MCPToolRegistry {
         return [
             MCPToolDef(
                 name: "save_slides",
-                description: "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown in a deck, on a canvas, or both. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. \(Prompts.slideRule) The slides of one book or topic belong in a deck of their own, under Slides in the learner's Space: pass deck, the deck_id from save_slide_deck or list_slide_decks, and the new slides go into it in order; no canvas is needed. Pass on_canvas true instead to put them on the open canvas, together where there is room, when the learner asks for them there. under puts one below another slide: the slide_id or item_id of a slide already in the deck (or, without deck, on the open canvas), or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave all three out to only save the slides. For many slides at once, write them to a folder on the Mac that answers and pass folder instead of slides: it holds slides.json, {\"shared\": \"shared\", \"slides\": [{\"key\", \"title\", \"folder\", \"sources\", \"notes\", \"under\"}]}, where each slide's folder holds its index.html and what that loads, shared (optional) names a folder whose files every slide gets, key is that slide's own name and under the key of an earlier one, used with deck or on_canvas; an entry with slide, a slide_id or item_id, changes that saved slide where it is, its folder replacing all its files. One call saves up to limit of them in order and answers how many remain; call it again with the same folder until none do. The keys already saved are kept in slides.saved.json there and are skipped. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
+                description: "Save slides in ForeverLM, or change ones saved before. A slide is kept in the learner's library, syncs through their own iCloud and is shown in a deck, on a canvas, or both. It is written in HTML, so it can be clicked and can move: pass title and html, either the slide's own markup (ForeverLM wraps it in a 16:9 page) or a whole page that holds exactly one element with an id and data-canvas=\"<title>\". files are the style sheets, scripts and pictures its page loads by relative path; shared_files are added to every slide of the call, so a deck shares one style without sending it again for each. A picture from the library goes in as a file with image, its foreverlm://image address; to put a paper's figures on slides as they are, all in one call, use save_slide_deck with the paper's source_id. \(Prompts.slideRule) The slides of one book or topic belong in a deck of their own, under Slides in the learner's Space: pass deck, the deck_id from save_slide_deck or list_slide_decks, and the new slides go into it in order; no canvas is needed. Pass on_canvas true instead to put them on the open canvas, together where there is room, when the learner asks for them there. under puts one below another slide: the slide_id or item_id of a slide already in the deck (or, without deck, on the open canvas), or the key of an earlier slide in the same call, so a slide and its deeper slides are saved in one call. Leave all three out to only save the slides. For many slides at once, write them to a folder on the Mac that answers and pass folder instead of slides: it holds slides.json, {\"shared\": \"shared\", \"slides\": [{\"key\", \"title\", \"folder\", \"sources\", \"notes\", \"under\"}]}, where each slide's folder holds its index.html and what that loads, shared (optional) names a folder whose files every slide gets, key is that slide's own name and under the key of an earlier one, used with deck or on_canvas; an entry with slide, a slide_id or item_id, changes that saved slide where it is, its folder replacing all its files. One call saves up to limit of them in order and answers how many remain; call it again with the same folder until none do. The keys already saved are kept in slides.saved.json there and are skipped. To change a slide, pass slide and only what changes: its other files are kept, remove_files drops named ones. For one part of it, edit_slide is shorter. Returns each slide's slide_id and item_id (its card on a canvas).",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -243,7 +244,7 @@ extension MCPDataStore {
         guard rawSlides.count <= Self.maxSlidesPerCall else {
             throw MCPError.invalidInput("At most \(Self.maxSlidesPerCall) slides in one call; save the rest in another.")
         }
-        let shared = try Self.inlineSiteFiles(html: nil, files: sharedFiles, requireEntry: false)
+        let shared = try await slideFiles(html: nil, files: sharedFiles)
         guard !shared.contains(where: { $0.path == LocalSite.entryFile }) else {
             throw MCPError.invalidInput("shared_files cannot hold an \(LocalSite.entryFile): each slide has its own page.")
         }
@@ -499,7 +500,8 @@ extension MCPDataStore {
         guard let title = given ?? existing?.title else { throw MCPError.invalidInput("title is required for a new slide.") }
 
         let html = (fields["html"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        var files = try read ?? Self.inlineSiteFiles(html: html, files: fields["files"] as? [Any], requireEntry: false)
+        var files: [SiteFile]
+        if let read { files = read } else { files = try await slideFiles(html: html, files: fields["files"] as? [Any]) }
         let own = Set(files.map { $0.path.lowercased() })
         files += shared.filter { !own.contains($0.path.lowercased()) }
         // A folder holds the whole slide; a call names only the files that change.
@@ -534,6 +536,35 @@ extension MCPDataStore {
             talk: try await Self.talkAddress(fields["talk"] as? String), notes: notes,
             changesSlide: existing == nil || read != nil || !shared.isEmpty || ownFields.contains { fields[$0] != nil }
         )
+    }
+
+    /// The files a call passes, with each picture it names by its address in
+    /// ForeverLM (`image`) drawn from the library.
+    private func slideFiles(html: String?, files raw: [Any]?) async throws -> [SiteFile] {
+        var written: [Any] = []
+        var pictures: [SiteFile] = []
+        for entry in raw ?? [] {
+            guard let fields = entry as? [String: Any], let address = Self.trimmedOrNil(fields["image"] as? String) else {
+                written.append(entry)
+                continue
+            }
+            guard fields["content"] == nil, fields["content_base64"] == nil else {
+                throw MCPError.invalidInput("pass exactly one of content, content_base64 and image for a file.")
+            }
+            guard let path = (fields["path"] as? String).flatMap(LocalSite.normalizePath), path != LocalSite.entryFile else {
+                throw MCPError.invalidInput("a file with image needs a path beside the slide's page, such as figure.jpg.")
+            }
+            let line = address.contains("](") ? address : "![](\(address))"
+            let drawn = await notebookFileStorage.renderDocPictures(in: line, forSlide: true)
+            guard let picture = drawn.pictures.values.first else {
+                throw MCPError.invalidInput("\(path): \(drawn.failures.first?.reason ?? "image is not a foreverlm://image address").")
+            }
+            pictures.append(SiteFile(path: path, data: picture.data))
+        }
+        let files = try Self.inlineSiteFiles(html: html, files: written, requireEntry: false)
+        let paths = (files + pictures).map { $0.path.lowercased() }
+        guard Set(paths).count == paths.count else { throw MCPError.invalidInput("two files have the same path.") }
+        return files + pictures
     }
 
     /// The files are one slide's: a page that marks one, within a record's size.

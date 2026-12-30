@@ -10,7 +10,8 @@ private let slideCitationLogger = Logger(subsystem: "com.foreverlm", category: "
 /// (`captureSlidesAutomatically(for:)`); a video that shows no slides is left
 /// alone, and "Show Slides" (`extractSlideFrames`) takes its frames anyway. A
 /// meeting's are taken only when asked, since that can download its recording.
-/// The paper scan spends a vision call per slide, so it always waits for a click.
+/// The paper scan here reads a deck again on the learner's click; every YouTube talk is
+/// read once by itself (`scanTalksForPapersSoon()`).
 extension StudioViewModel {
 
     // MARK: - Slides on their own
@@ -708,7 +709,7 @@ extension StudioViewModel {
         }
     }
 
-    private func slideCitationVideoContext(for sourceID: String) -> String? {
+    func slideCitationVideoContext(for sourceID: String) -> String? {
         guard let article = articles.first(where: { $0.id == sourceID }) else { return nil }
         return SlideCitationService.videoContext(title: article.title, channel: article.domain)
     }

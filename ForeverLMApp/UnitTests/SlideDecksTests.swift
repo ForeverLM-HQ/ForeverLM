@@ -100,6 +100,33 @@ struct SlideDecksTests {
         #expect(DeckSlidePage.html(for: document, title: "T", deck: Self.deck("deck", "D"), picture: "slide.jpg").contains("foreverlm://source/deck?page=9"))
     }
 
+    @Test("A paper's figures become slides, each once, called by its caption and leading back to it")
+    func paperFigures() throws {
+        func figure(_ label: String, page: Int, _ caption: String) -> PaperFigureRecord {
+            PaperFigureRecord(id: "\(label)-\(page)", sourceID: "paper", figureLabel: label, pageIndex: page, caption: caption, analysis: nil)
+        }
+        let figures = [
+            figure("Fig. 1", page: 2, "Fig. 1. Stress raises energy use. (A) Design."),
+            figure("Fig. 2", page: 4, "Fig. 2. Cells age faster. (A) Telomeres."),
+            figure("Fig. 2", page: 5, "Fig. 2. (continued)"),
+        ]
+        #expect(PaperFigureSlides.chosen(nil, from: figures).figures.map(\.pageIndex) == [2, 4])
+        let named = PaperFigureSlides.chosen(["2", "Figure 1", "Figure 9"], from: figures)
+        #expect(named.figures.map(\.pageIndex) == [4, 2] && named.unknown == ["Figure 9"])
+
+        let crop = PaperFigureRect(x: 0, y: 0.5, width: 0.5, height: 0.5)
+        let path = try Self.pdf([CGSize(width: 600, height: 800)])
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let slide = DeckSlide(sourceID: "paper", number: 1, place: .figure("Fig. 1", page: 1, crop: crop, path: path), text: figures[0].caption)
+        let title = slide.title(inDeck: "A paper")
+        #expect(title == "Stress raises energy use")
+        let html = DeckSlidePage.html(for: slide, title: title, deck: Self.deck("paper", "A paper"), picture: "slide.jpg")
+        #expect(html.contains("href=\"foreverlm://source/paper?figure=Fig%2E%201\"") && html.contains(">Open Fig. 1<"))
+        #expect(DeckSlidePage.key(inHTML: html) == "paper#figure=fig. 1" && DeckSlidePage.picture(inHTML: html) == "slide.jpg")
+        let image = try #require(DeckSlidePicture.file(of: slide).flatMap { NSBitmapImageRep(data: $0.data) })
+        #expect(image.pixelsHigh == 2_400 && image.pixelsWide == 1_800)
+    }
+
     @Test("Links to its papers lie over its picture and leave it the same slide")
     func paperLinks() throws {
         let slide = Self.frame(1, at: nil, text: "Fusion")
