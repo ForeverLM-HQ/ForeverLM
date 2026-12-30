@@ -1171,6 +1171,27 @@ final class UpwardMenuAnchor {
         _ = menu.size
         prepare?(menu)
         QuietMenuStyle.apply(to: menu)
+        hideUnseenSeparators(in: menu)
+    }
+
+    /// Hides the separators an open menu leaves out: the first, the last and
+    /// all but one of several in a row, which SwiftUI's sections produce. A
+    /// closed menu's size counts them, 11 points each, and the menu would open
+    /// that much too high.
+    @MainActor
+    static func hideUnseenSeparators(in menu: NSMenu) {
+        var waiting: NSMenuItem?
+        var hasRowAbove = false
+        for item in menu.items {
+            if item.isSeparatorItem {
+                item.isHidden = true
+                if hasRowAbove, waiting == nil { waiting = item }
+            } else if !item.isHidden {
+                waiting?.isHidden = false
+                waiting = nil
+                hasRowAbove = true
+            }
+        }
     }
 
     @MainActor
