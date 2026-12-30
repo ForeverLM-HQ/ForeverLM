@@ -6,6 +6,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **ForeverLM works less in the background while assistants save.** Every save had it look through the whole library for text to index, even when there was none. It now rests between looks. Something you save meanwhile can be found by search up to a minute later.
 - **A beta reaches your Mac within minutes.** With beta releases on, ForeverLM on the Mac now looks for a new one every ten minutes instead of every hour, and installs it by itself once you are away from the Mac.
 - **A talk's slides can be cut out of the picture.** Where a talk was filmed in a room or beside a webcam, an assistant can look at its frames, cut the slide out and square it up, so the deck looks like the speaker's own, and leave out moments that show only people. The whole pictures are kept, so a cut can be corrected or taken back.
 - **A talk's slides stand beside the playing video.** Click one to go to that moment; the one on screen is outlined. **⋯ › Video › Hide Slides Beside Video** puts them away.
