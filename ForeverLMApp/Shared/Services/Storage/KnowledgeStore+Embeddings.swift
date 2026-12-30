@@ -83,19 +83,6 @@ extension KnowledgeStore {
         return result
     }
 
-    /// Return just the entity IDs that have embeddings (no vector data loaded).
-    func embeddedEntityIds(entityType: KnowledgeEntityType, model: String = EmbeddingSettings.modelID) throws -> Set<String> {
-        var result = Set<String>()
-        try queryBind("SELECT entity_id FROM embeddings WHERE entity_type = ? AND model = ?", bind: { stmt in
-            self.bind(stmt, 1, entityType.rawValue)
-            self.bind(stmt, 2, model)
-        }) { stmt in
-            guard let idPtr = sqlite3_column_text(stmt, 0) else { return }
-            result.insert(String(cString: idPtr))
-        }
-        return result
-    }
-
     /// Load all embeddings for a given entity type as a dictionary.
     func loadAllEmbeddings(entityType: KnowledgeEntityType, model: String = EmbeddingSettings.modelID) throws -> [String: [Float]] {
         var result: [String: [Float]] = [:]

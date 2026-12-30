@@ -17,7 +17,6 @@ import SwiftUI
 struct MobileMemoryReviewView: View {
     @ObservedObject var viewModel: MobileMemoryReviewViewModel
 
-    @StateObject private var dictation = MobileComposerDictation()
     @ObservedObject private var goal = MobileMemoryGoalModel.shared
     @Environment(\.scenePhase) private var scenePhase
     @FocusState private var isComposerFocused: Bool

@@ -232,10 +232,6 @@ struct CohortSessionPlan: Codable, Equatable, Sendable {
         }
         return CohortSessionPlan(opening: opening, moves: moves, topics: topics)
     }
-
-    var connectsAcrossSources: Bool {
-        moves.contains { $0.sourceIDs.count > 1 }
-    }
 }
 
 /// The closer's output: rewritten understanding, plus what stayed open.

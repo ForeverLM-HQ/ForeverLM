@@ -43,20 +43,6 @@ extension StudioViewModel {
         return ordered
     }
 
-    /// Move one visible Notebook to another row's position, matching the Courses
-    /// panel's established drop-target behavior. Hidden archived ids follow active ids so
-    /// restoring a Notebook never loses it from the persisted order entirely.
-    func reorderNotebook(from sourceID: String, to destinationID: String) {
-        guard sourceID != destinationID else { return }
-        var activeIDs = notebooks.map(\.id)
-        guard let sourceIndex = activeIDs.firstIndex(of: sourceID),
-              let destinationIndex = activeIDs.firstIndex(of: destinationID) else { return }
-        activeIDs.remove(at: sourceIndex)
-        activeIDs.insert(sourceID, at: destinationIndex)
-        let archivedIDs = archivedNotebooks.map(\.id).filter { !activeIDs.contains($0) }
-        notebookOrder = activeIDs + archivedIDs
-    }
-
     static func deduplicated(_ ids: [String]) -> [String] {
         var seen = Set<String>()
         return ids.filter { seen.insert($0).inserted }

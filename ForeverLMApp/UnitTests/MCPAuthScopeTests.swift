@@ -478,21 +478,6 @@ struct MCPAuthScopeTests {
         #expect(!MCPDataStore.existingPaperTakesArrivingPDF(article))
     }
 
-    @Test("A paper imported from a download address is identified by its provenance URL")
-    func importFromDownloadAddressRequiresProvenance() async {
-        let store = MCPDataStore()
-        await #expect(throws: MCPError.self) {
-            try await store.importPaperFromDownloadURLOutcome(
-                "https://plugin.foreverlm.com/slack/files/F1/x.pdf",
-                sourceURL: "not a url",
-                title: nil
-            )
-        }
-        await #expect(throws: MCPError.self) {
-            try await store.importPaperFromDownloadURLOutcome("", sourceURL: "https://acmelab.slack.com/files/U1/F1/x.pdf", title: nil)
-        }
-    }
-
     @Test("A Slack channel id is validated before any network call")
     func slackReadRejectsMalformedChannelIDs() async {
         let store = MCPDataStore()

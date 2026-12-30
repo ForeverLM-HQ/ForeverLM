@@ -59,7 +59,6 @@ struct WelcomeStory: View {
         static func < (lhs: Beat, rhs: Beat) -> Bool { lhs.rawValue < rhs.rawValue }
     }
 
-    static let yourAIIcon = "slider.horizontal.3"
     static let rememberIcon = "rectangle.stack"
     static let yourDataIcon = "lock.shield"
 

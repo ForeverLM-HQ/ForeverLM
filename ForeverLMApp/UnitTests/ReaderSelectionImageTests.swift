@@ -247,7 +247,7 @@ struct ReaderSelectionImageTests {
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(recorder, name: "foreverlm")
         configuration.userContentController.addUserScript(WKUserScript(
-            source: WebViewReader.selectionDetectionJS,
+            source: ReaderPageScripts.selection,
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: true
         ))
@@ -525,12 +525,12 @@ struct ReaderSelectionImageTests {
     @MainActor
     func articleReaderHandlerIsOutOfThePagesReach() async throws {
         let recorder = WorldRecorder()
-        let world = WebViewReader.scriptWorld
-        let handler = WebViewReader.messageHandlerName
+        let world = WKContentWorld.world(name: "ForeverLMArticleReader")
+        let handler = ReaderPageScripts.handlerName
         let configuration = WKWebViewConfiguration()
         configuration.userContentController.add(recorder, contentWorld: world, name: handler)
         configuration.userContentController.addUserScript(WKUserScript(
-            source: WebViewReader.selectionDetectionJS,
+            source: ReaderPageScripts.selection,
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: true,
             in: world
@@ -579,3 +579,14 @@ struct ReaderSelectionImageTests {
 }
 
 #endif
+
+/// The selection, highlight and passage scripts a web reader installs, posting
+/// to one handler.
+enum ReaderPageScripts {
+    static let handlerName = "foreverlm"
+    static let selection = [
+        ReaderSelectionCalloutJavaScript.injectionScript(handlerName: handlerName),
+        ReaderWebHighlightSupport.installerScript(handlerName: handlerName),
+        ReaderPassageFlash.webInstallerScript,
+    ].joined(separator: "\n")
+}

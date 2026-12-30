@@ -435,7 +435,6 @@ struct MemoryCardQueueTests {
         // Five minutes at 30 seconds a due card: ten of the twelve.
         let five = queue(budgetMinutes: 5)
         #expect(five.entries.map(\.id) == (0..<10).map { String(format: "due-%02d", $0) })
-        #expect(five.estimatedSeconds == 300)
         #expect(five.dueLeftOver == 2)
         #expect(five.newLeftOver == 2)
 
@@ -451,7 +450,6 @@ struct MemoryCardQueueTests {
         #expect(whole.entries.count == 14)
         #expect(whole.dueLeftOver == 0)
         #expect(whole.newLeftOver == 0)
-        #expect(whole.estimatedSeconds == 12 * MemoryCardQueue.secondsPerDueCard + 2 * MemoryCardQueue.secondsPerNewCard)
     }
 
     @Test("Retired cards are skipped, a repeated card is dealt once, and input order changes nothing")

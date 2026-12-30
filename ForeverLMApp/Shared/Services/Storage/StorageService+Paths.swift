@@ -240,7 +240,7 @@ extension StorageService {
 
         // The same roots once more, matched without their `/Users/<name>` prefix.
         //
-        // `normalizedSourceKey` has always promised that a path from another Mac
+        // This function has always promised that a path from another Mac
         // reduces to the same relative key as a local one, and for every root
         // under `Documents/ForeverLM` the component scan above delivers that.
         // The local content root broke the promise: `Library/Application

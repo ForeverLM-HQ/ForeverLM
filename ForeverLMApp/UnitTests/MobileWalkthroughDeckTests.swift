@@ -139,7 +139,6 @@ struct MobileWalkthroughDeckTests {
         #expect(cards.map(\.stepIndex) == [0, 0, 1, 1, 1, 2, 3])
         #expect(cards.map(\.indexInStep) == [0, 1, 0, 1, 2, 0, 0])
         #expect(cards.map(\.countInStep) == [2, 2, 3, 3, 3, 1, 1])
-        #expect(cards[1].isLastOfStep && !cards[2].isLastOfStep && cards[4].isLastOfStep)
         #expect(cards[5].face == .question("Why does sodium rise?", context: "Before the next figure:"))
         #expect(cards[5].isQuestion)
         // A wordless step still takes one card, its title.
@@ -196,8 +195,8 @@ struct MobileWalkthroughDeckTests {
         #expect(cards.count == record.cardCount)
         #expect(cards.count == 4)
         #expect(cards[2].face == .recap(claim: "Raising sodium lowers ATP.", chapterTitle: "The energy hit"))
-        #expect(cards[2].isRecap && cards[2].isLastOfStep && cards[2].stepIndex == 1)
-        #expect(cards[1].countInStep == 2 && !cards[1].isLastOfStep)
+        #expect(cards[2].stepIndex == 1)
+        #expect(cards[1].countInStep == 2)
         #expect(MobileWalkthroughDeck.figure(for: cards[2], of: deck.steps[1], in: []) == nil)
     }
 

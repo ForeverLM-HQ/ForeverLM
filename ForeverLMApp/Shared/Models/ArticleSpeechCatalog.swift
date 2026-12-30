@@ -2470,16 +2470,6 @@ enum SourceAudioAutomation {
             )
             return "\(type.prefix(1).uppercased())\(type.dropFirst()) · \(title)"
         }
-
-        var currentSourceSystemImage: String {
-            switch currentSourceType {
-            case "paper": return "doc.text.magnifyingglass"
-            case "book": return "book.closed"
-            case "course": return "graduationcap"
-            case SourceAudioAutomation.explainerKind: return "lightbulb"
-            default: return "doc.richtext"
-            }
-        }
     }
 
     /// One kind automation covers, with the words every surface uses for it. A

@@ -833,26 +833,6 @@ extension KnowledgeStore {
         }
     }
 
-    /// Record that a set of sources were quizzed today: bump quiz_count, stamp
-    /// last_quizzed_at, store last_score, and set the goal's last_quiz_date.
-    func recordCompanionQuiz(goalID: String, sourceIDs: [String], score: Double?, quizDate: String) throws {
-        let now = Date()
-        try exec("BEGIN IMMEDIATE")
-        do {
-            try recordCompanionQuizRows(
-                goalID: goalID,
-                sourceIDs: sourceIDs,
-                score: score,
-                quizDate: quizDate,
-                recordedAt: now
-            )
-            try exec("COMMIT")
-        } catch {
-            try? exec("ROLLBACK")
-            throw error
-        }
-    }
-
     /// Transaction-free row helper used by the review-completion correctness
     /// boundary. Callers must already own the surrounding SQLite transaction.
     func recordCompanionQuizRows(

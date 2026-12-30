@@ -25,7 +25,6 @@ struct ArtifactsHomePane: View {
     @Environment(StudioViewModel.self) private var vm
     /// The window this pane is in; the place it shows is the window's.
     @Environment(StudioWindowState.self) private var windowState: StudioWindowState?
-    @Environment(\.studioCenterPaneHeaderLeadingInset) private var headerLeadingInset
     /// The pane this Space shows in: a page opened from it opens here, beside
     /// one another pane already shows.
     @Environment(\.studioPaneGroupID) private var paneGroupID

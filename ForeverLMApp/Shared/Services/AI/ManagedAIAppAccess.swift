@@ -189,16 +189,6 @@ extension ManagedAI {
             }
         }
 
-        /// The iPhone's status row: "Free, 6 days left", and on the last day
-        /// "Free, last day".
-        static func phoneFreeDaysStatus(daysLeft: Int) -> String {
-            switch daysLeft {
-            case ...0: return "Free, last day"
-            case 1: return "Free, 1 day left"
-            default: return "Free, \(daysLeft) days left"
-            }
-        }
-
         init(
             state: State,
             prices: Prices = .unknown,

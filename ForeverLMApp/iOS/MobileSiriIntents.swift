@@ -100,10 +100,6 @@ final class MobileSiriCommandCenter {
 
     private init() {}
 
-    var hasPendingCommand: Bool {
-        Preferences.value(Prefs.Mobile.siriPendingCommand) != nil
-    }
-
     func enqueue(_ command: MobileSiriCommand) {
         guard let data = try? encoder.encode(command) else {
             return

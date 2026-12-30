@@ -156,10 +156,6 @@ enum GettingStartedStep: Int, CaseIterable, Identifiable {
         }
     }
 
-    /// Workspace steps explain where something lives; nothing has to happen
-    /// before Continue.
-    var isTour: Bool { section == .workspace }
-
     var title: String {
         switch self {
         case .podcasts: return "Podcasts"

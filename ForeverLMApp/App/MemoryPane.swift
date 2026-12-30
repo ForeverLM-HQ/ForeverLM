@@ -33,7 +33,6 @@ import SwiftUI
 struct MemoryPane: View {
     @Environment(StudioViewModel.self) private var vm
     @Environment(StudioWindowState.self) private var windowState
-    @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @PreferenceStorage(Prefs.Memory.morningExplanation)
     private var offersMorningExplanation: Bool
 

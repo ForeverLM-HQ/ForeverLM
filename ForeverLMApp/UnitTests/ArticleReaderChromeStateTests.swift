@@ -1,5 +1,4 @@
 import Foundation
-import SwiftUI
 import Testing
 import WebKit
 @testable import ForeverLM
@@ -83,57 +82,6 @@ private final class ReaderNavigationTargetStub: ArticleReaderNavigationTarget {
     }
 }
 
-@Suite("Back to article")
-@MainActor
-struct ArticleReaderReturnStateTests {
-    @Test("Back to article goes to the article's latest visit, past every page after it")
-    func returnsToLatestArticleVisit() {
-        let back = ["article#1", "linked-a", "article#2", "linked-b", "linked-c"]
-        let entry = ArticleReaderReturnState.articleEntry(back: back, forward: []) {
-            $0.hasPrefix("article")
-        }
-        #expect(entry == "article#2")
-    }
-
-    @Test("An article ahead in history is found when none is behind")
-    func findsArticleAhead() {
-        let entry = ArticleReaderReturnState.articleEntry(
-            back: ["sign-in"],
-            forward: ["linked", "article", "article-later"]
-        ) { $0.hasPrefix("article") }
-        #expect(entry == "article")
-    }
-
-    @Test("With no article in history there is nothing to go to")
-    func noArticleInHistory() {
-        let entry = ArticleReaderReturnState.articleEntry(back: ["a", "b"], forward: ["c"]) {
-            $0 == "article"
-        }
-        #expect(entry == nil)
-    }
-
-    @Test("The button follows the page and runs the latest way back")
-    func offerFollowsPage() {
-        let state = ArticleReaderReturnState()
-        var calls: [String] = []
-
-        state.update(isAwayFromArticle: true) { calls.append("first") }
-        #expect(state.isAwayFromArticle)
-        state.update(isAwayFromArticle: true) { calls.append("second") }
-        state.returnToArticle()
-        #expect(calls == ["second"])
-
-        state.update(isAwayFromArticle: false) { calls.append("third") }
-        #expect(!state.isAwayFromArticle)
-    }
-
-    @Test("A paper says paper; every other page says article")
-    func titleNamesTheSource() {
-        #expect(ArticleReaderReturnState.title(for: .paper) == "Back to paper")
-        #expect(ArticleReaderReturnState.title(for: .article) == "Back to article")
-    }
-}
-
 @Suite("Reader and Browser boundary")
 struct ReaderWebLinkRoutingTests {
     @Test("Reader keeps source locations and sends other web documents to Browser")
@@ -160,120 +108,6 @@ struct ReaderWebLinkRoutingTests {
             URL(fileURLWithPath: "/tmp/chapter.xhtml"),
             sourceDocument: source
         ))
-    }
-}
-
-@Suite("Article reader initial-load stall fallback")
-@MainActor
-struct ArticleReaderStallFallbackTests {
-    @Test("A stalled first load swaps in the saved copy")
-    func stalledLoadSwapsInSavedCopy() async throws {
-        let cached = try makeCachedArticleFile()
-        let (coordinator, webView) = makeReaderCoordinator(
-            cachedHTMLPath: cached.path,
-            stallSeconds: 0.05
-        )
-
-        coordinator.webView(webView, didStartProvisionalNavigation: nil)
-
-        try await waitUntil { webView.url?.isFileURL == true }
-        #expect(webView.url?.isFileURL == true)
-        #expect(webView.url?.lastPathComponent == cached.lastPathComponent)
-        withExtendedLifetime(coordinator) {}
-    }
-
-    @Test("A committed live page is never replaced by the saved copy")
-    func committedPageIsNotReplaced() async throws {
-        let cached = try makeCachedArticleFile()
-        let (coordinator, webView) = makeReaderCoordinator(
-            cachedHTMLPath: cached.path,
-            stallSeconds: 0.05
-        )
-
-        coordinator.webView(webView, didStartProvisionalNavigation: nil)
-        coordinator.webView(webView, didCommit: nil)
-        try await Task.sleep(nanoseconds: 300_000_000)
-
-        #expect(webView.url == nil)
-        withExtendedLifetime(coordinator) {}
-    }
-
-    @Test("Without a saved copy a stalled load keeps waiting")
-    func missingSavedCopyLeavesLoadAlone() async throws {
-        let (coordinator, webView) = makeReaderCoordinator(
-            cachedHTMLPath: nil,
-            stallSeconds: 0.05
-        )
-
-        coordinator.webView(webView, didStartProvisionalNavigation: nil)
-        try await Task.sleep(nanoseconds: 300_000_000)
-
-        #expect(webView.url == nil)
-        withExtendedLifetime(coordinator) {}
-    }
-
-    private func makeCachedArticleFile() throws -> URL {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ReaderStallTests_\(UUID().uuidString)")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        let fileURL = dir.appendingPathComponent("article.html")
-        try "<html><body>saved copy</body></html>".write(to: fileURL, atomically: true, encoding: .utf8)
-        return fileURL
-    }
-
-    private func makeReaderCoordinator(
-        cachedHTMLPath: String?,
-        stallSeconds: TimeInterval
-    ) -> (WebViewReader.Coordinator, WKWebView) {
-        let storeRoot = FileManager.default.temporaryDirectory
-            .appendingPathComponent("ReaderStallTests_\(UUID().uuidString)")
-        try? FileManager.default.createDirectory(at: storeRoot, withIntermediateDirectories: true)
-        let reader = WebViewReader(
-            urlString: "https://example.com/article",
-            articleId: "article-1",
-            vm: StudioViewModel(storageService: StorageService(storeRoot: storeRoot)),
-            cachedHTMLPath: cachedHTMLPath,
-            initialScrollFraction: nil,
-            scrollFractionChanged: { _ in },
-            readingCompletionReached: {},
-            selectedText: .constant(""),
-            isLoading: .constant(true),
-            canGoBack: .constant(false),
-            canGoForward: .constant(false),
-            currentDomain: .constant(""),
-            currentURL: .constant(nil),
-            webViewRef: .constant(nil),
-            loadError: .constant(nil),
-            zoomScale: ArticleReaderZoom.defaultScale,
-            findState: ReaderFindState(),
-            findRevision: 0,
-            zoomPasscodeRevision: 0,
-            chromeState: nil,
-            zoomInAction: nil,
-            zoomOutAction: nil,
-            resetZoomAction: nil,
-            textToSpeechAction: nil,
-            explainSelectionAction: nil,
-            openInSafariAction: nil,
-            markPaywalledAction: nil
-        )
-        let coordinator = WebViewReader.Coordinator(parent: reader)
-        coordinator.initialLoadStallFallbackSeconds = stallSeconds
-        let webView = WKWebView()
-        webView.navigationDelegate = coordinator
-        return (coordinator, webView)
-    }
-
-    private func waitUntil(
-        timeoutNanoseconds: UInt64 = 2_000_000_000,
-        _ condition: () -> Bool
-    ) async throws {
-        let step: UInt64 = 20_000_000
-        var waited: UInt64 = 0
-        while !condition() && waited < timeoutNanoseconds {
-            try await Task.sleep(nanoseconds: step)
-            waited += step
-        }
     }
 }
 

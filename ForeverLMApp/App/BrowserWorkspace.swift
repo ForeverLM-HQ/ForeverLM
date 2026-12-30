@@ -836,22 +836,6 @@ enum WebPagePolicy {
         }?.id
     }
 
-    /// The paper a source's reader gives the PDFs its pages lead to: the
-    /// source itself, and only when it is a paper. An article or a post links
-    /// to papers as its references; a PDF one of those links opens is that
-    /// other paper, and taking it as the source's turned the article being
-    /// read into that paper and archived the library's own copy of it.
-    ///
-    /// The one exception is an article the app could not read — a publisher
-    /// check or a paywall answered its fetch — which is waiting for the
-    /// learner to hand it its document. Its reader is where the learner gets
-    /// past the check, so the PDF they download there is the article's
-    /// (`attachDocumentPDF`); it stays an article, never becoming a paper.
-    static func readerPaperID(sourceID: String, sourceType: StudioSourceType?, isUnreadable: Bool = false) -> String? {
-        if sourceType == .paper { return sourceID }
-        return awaitsDocumentPDF(sourceType: sourceType, isUnreadable: isUnreadable) ? sourceID : nil
-    }
-
     /// An article the app could not read (`isUnreadable`: an error state or a
     /// paywall marker), which takes a PDF the learner brings as its document.
     static func awaitsDocumentPDF(sourceType: StudioSourceType?, isUnreadable: Bool) -> Bool {

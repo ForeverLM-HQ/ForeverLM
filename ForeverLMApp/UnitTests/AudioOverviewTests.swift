@@ -313,7 +313,6 @@ struct AudioOverviewTests {
         #expect(body.contains("Read condensed: Talk C."))
         #expect(settings.headline == "Critique · 3 sources · about 5 min")
         #expect(settings.recipe == "Made from 3 sources · the methods · 1 read from their ideas · 1 condensed")
-        #expect(settings.notReadWhole.map(\.sourceID) == ["b", "c"])
 
         let kindless = ArtifactRecord(id: "o-1", title: "T", homeNotebookID: "p", linkedNotebookIDs: ["p"], createdAt: Date(), updatedAt: Date())
         #expect(AudioOverviewScript.isOverview(kindless, markdown: body))

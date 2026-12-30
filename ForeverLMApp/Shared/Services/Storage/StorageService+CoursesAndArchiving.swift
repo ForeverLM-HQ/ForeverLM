@@ -174,52 +174,6 @@ extension StorageService {
     /// Sources a sweep takes out of the vectors in memory one by one; more drop the index.
     static let searchSweepInPlaceRemovals = 4
 
-    /// Check all active sources with local file paths.
-    /// Archive any whose file no longer exists on disk.
-    /// Returns the count of archived sources.
-    func reconcileLocalFiles() throws -> Int {
-        try ensureStoreExists()
-        let ks = try knowledgeStore()
-        let sources = try ks.loadActiveSources()
-        let fm = FileManager.default
-        var archivedCount = 0
-
-        for source in sources {
-            guard let filePath = source.localFilePath, !filePath.isEmpty else { continue }
-
-            // Resolve through the app's single list of relocation rules rather
-            // than a local existence check. This pass decides whether to archive
-            // a source, so a rule it doesn't know about is a source it would
-            // wrongly declare gone — a file iCloud hasn't downloaded yet is
-            // present.
-            if let located = Self.locateSourceFile(filePath) {
-                if !fm.fileExists(atPath: located) {
-                    try? fm.startDownloadingUbiquitousItem(at: URL(fileURLWithPath: located))
-                }
-                continue
-            }
-
-            if Self.isAppManagedSourcePath(filePath) {
-                continue
-            }
-
-            // If the source has a web URL, don't archive — just clear the local
-            // file path. The web URL is still valid and the PDF can be re-downloaded.
-            let sourceURL = source.url
-            if sourceURL.hasPrefix("http://") || sourceURL.hasPrefix("https://") {
-                var updated = source
-                updated.localFilePath = nil
-                try ks.saveSource(updated)
-                continue
-            }
-
-            try ks.archiveSource(source.id)
-            archivedCount += 1
-        }
-
-        return archivedCount
-    }
-
     /// Save content for a source and update its state to 'ready'. See
     /// `KnowledgeStore.saveTranscript` for the podcast clean-up parameters.
     func saveTranscript(

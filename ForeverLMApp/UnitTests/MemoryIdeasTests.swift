@@ -104,8 +104,6 @@ struct MemoryIdeasTests {
         #expect(grade.coverage.map(\.ideaID) == ["src::idea::h::0", "src::idea::h::1"])
         #expect(grade.verdict == .sound)
         #expect(grade.operation == .recall)
-        #expect(grade.producedFractionForLadder == 0.5)
-        #expect(grade.missingIdeaIDs == ["src::idea::h::1"])
 
         #expect(validate(["score": 0.5, "idea_coverage": []]) == .failure(.missingSource))
         #expect(validate(["source_id": "other", "score": 0.5]) == .failure(.unknownSource("other")))
@@ -153,7 +151,6 @@ struct MemoryIdeasTests {
         }
         #expect(blamed.verdict == .ambiguous)
         #expect(blamed.operation == .contrast)
-        #expect(blamed.producedFractionForLadder == nil)
     }
 
     @Test("Drafts get deterministic ids and are wanted where they overlap a highlight")

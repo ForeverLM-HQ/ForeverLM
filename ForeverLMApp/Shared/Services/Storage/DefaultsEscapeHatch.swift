@@ -59,13 +59,6 @@ enum DefaultsEscapeHatch {
         _ = foreignDomain()
     }
 
-    static func foreignBoolValues(for keys: [String]) -> [String: Bool] {
-        let values = foreignDomain()
-        return Dictionary(uniqueKeysWithValues: keys.compactMap { key in
-            (values[key] as? Bool).map { (key, $0) }
-        })
-    }
-
     // MARK: - Foreign domain
 
     private static let lock = AppLock()

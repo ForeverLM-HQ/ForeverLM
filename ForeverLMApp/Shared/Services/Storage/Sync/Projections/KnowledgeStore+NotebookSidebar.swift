@@ -97,10 +97,6 @@ enum NotebookSidebarSync {
         enqueue { try $0.setNotebookPinned(pinned) }
     }
 
-    static func setExpanded(_ ids: Set<String>) {
-        enqueue { try $0.setNotebookExpanded(ids) }
-    }
-
     static func reload() {
         enqueue { store in
             let state = try store.notebookSidebarState()

@@ -359,15 +359,6 @@ extension StorageService {
         return (try? ks.podcastRawTTML(forSourceID: sourceID)) ?? nil
     }
 
-    /// Return the source IDs that already have at least one chunk embedding.
-    func embeddedChunkSourceIds() -> Set<String> {
-        guard let ks = try? knowledgeStore(),
-              let chunkIds = try? ks.embeddedEntityIds(entityType: .sourceChunk, model: Self.sourceEmbeddingModel) else {
-            return []
-        }
-        return Set(chunkIds.compactMap(Self.sourceId(fromSourceChunkEmbeddingId:)))
-    }
-
     /// Find the nearest source chunks. Callers can use this when they need chunk-level evidence.
     /// Served from the in-memory `SourceVectorIndex` — one BLAS pass, no per-query SQLite read.
     func findSimilarSourceChunks(queryVector: [Float], topK: Int = 120, threshold: Float = EmbeddingSettings.similarityThreshold) -> [(sourceId: String, chunkId: String, score: Float)] {

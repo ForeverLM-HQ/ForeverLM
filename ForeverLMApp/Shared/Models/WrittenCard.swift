@@ -45,7 +45,6 @@ struct CardWritingSession: Equatable, Sendable {
     var count: Int { sourceIDs.count }
     var isLast: Bool { index == sourceIDs.count - 1 }
     var savedHere: Int { savedBySource[sourceID] ?? 0 }
-    var savedInAll: Int { savedBySource.values.reduce(0, +) }
 
     /// "2 of 10" while there is more than one source; nil for one.
     var progressLabel: String? {

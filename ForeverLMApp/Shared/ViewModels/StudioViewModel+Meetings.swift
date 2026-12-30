@@ -153,15 +153,6 @@ extension StudioViewModel {
         return providers.sorted { $0.sortRank < $1.sortRank }
     }
 
-    /// Active session count per provider, for the filter menu's counts.
-    var meetingSessionCountsByProvider: [MeetingProvider: Int] {
-        var counts: [MeetingProvider: Int] = [:]
-        for article in activeArticles where article.sourceType == .meeting {
-            counts[MeetingProvider.forOrigin(article.discoveryOrigin), default: 0] += 1
-        }
-        return counts
-    }
-
     // MARK: - Zoom Recordings
 
     /// Put a Zoom cloud recording in the meeting series it belongs to, creating

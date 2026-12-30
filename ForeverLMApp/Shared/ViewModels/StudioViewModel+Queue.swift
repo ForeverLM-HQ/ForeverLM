@@ -2242,10 +2242,6 @@ extension StudioViewModel {
         return counts
     }
 
-    var hasHiddenBookItems: Bool {
-        !hiddenBookGroupNames.isEmpty || !hiddenBookChapterArticles.isEmpty
-    }
-
     func isBookHidden(_ groupName: String) -> Bool {
         let sources = bookSourceArticles(for: groupName)
         return !sources.isEmpty && sources.allSatisfy { isSourceHidden($0) }

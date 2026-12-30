@@ -81,7 +81,6 @@ struct SourceReaderPanel: View {
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     @Environment(\.studioCenterPaneHeaderLeadingInset) private var headerLeadingInset
     @Environment(\.studioCenterTabStripVisible) private var centerTabStripVisible
-    @Environment(\.studioChromeLineReservation) private var chromeReservation
     @Environment(\.studioPanelTrailingOverflow) private var panelTrailingOverflow
     /// The pane a side reader stands in, whose source a drop replaces.
     @Environment(\.studioPaneGroupID) private var paneGroupID
@@ -1804,10 +1803,6 @@ struct SourceReaderPanel: View {
 
     private func hasBrowserURL(_ article: StudioArticle) -> Bool {
         article.url.hasPrefix("http://") || article.url.hasPrefix("https://")
-    }
-
-    private func hasAttachedPaywallText(_ article: StudioArticle) -> Bool {
-        article.isPaywalled && article.content?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false
     }
 
     /// The visible center strip owns close at toolbar height. When that strip is

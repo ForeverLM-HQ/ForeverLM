@@ -868,7 +868,6 @@ struct LearningGoalPersistenceTests {
             discoveryEnabled: false,
             seedSourceIDs: ["src-a", "src-b", "src-c"]
         )
-        try store.recordCompanionQuiz(goalID: parent.id, sourceIDs: ["src-a"], score: 0.8, quizDate: "2026-06-22")
         let gap = LearningGoalGap(
             id: "gap-1",
             goalID: parent.id,

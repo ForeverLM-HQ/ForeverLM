@@ -17,16 +17,6 @@ struct MemoryContourGrade: Equatable, Sendable {
     let operation: MemoryQuestionOperation
     let evaluation: String?
 
-    /// What moves the source's rung. nil when the question was ambiguous: the
-    /// answer is graded on the idea, but the schedule does not hear about it.
-    var producedFractionForLadder: Double? {
-        verdict == .ambiguous ? nil : MemoryIdeaCoverage.producedFraction(coverage)
-    }
-
-    var missingIdeaIDs: [String] {
-        coverage.filter { $0.status != .produced }.map(\.ideaID)
-    }
-
     enum ValidationError: Error, Equatable, Sendable {
         case missingSource
         case unknownSource(String)

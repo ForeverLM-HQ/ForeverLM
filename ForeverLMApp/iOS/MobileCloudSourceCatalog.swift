@@ -717,36 +717,6 @@ actor MobileCloudSourceCatalog {
         )
     }
 
-    private func dueMemoryItems(
-        _ items: [MemoryItem],
-        attempts: [MemoryAttempt],
-        now: Date,
-        limit: Int
-    ) -> [DueMemoryItem] {
-        let attemptsByItemID = Dictionary(grouping: attempts) {
-            $0.memoryItemID
-        }
-        let schedules = Dictionary(uniqueKeysWithValues: items.map { item in
-            (
-                item.id,
-                MemoryTutorScheduler.schedule(
-                    item: item,
-                    attempts: attemptsByItemID[item.id] ?? []
-                )
-            )
-        })
-        // Recency is supplied here, where the pool is bounded, and not only to
-        // the downstream selection: a pool capped by "most overdue" alone cannot
-        // be reordered into containing this week's material afterwards.
-        return MemoryTutorScheduler.dueItems(
-            items: Array(items),
-            schedules: schedules,
-            now: now,
-            limit: limit,
-            recentSourceActivity: currentRecentSourceAttention(now: now)
-        )
-    }
-
     /// Resolve a bounded set of already-synced source identities without a
     /// network refresh. MemoryItem anchors remain authoritative; this supplies
     /// portable URL metadata for an atomic phone-authored session payload.

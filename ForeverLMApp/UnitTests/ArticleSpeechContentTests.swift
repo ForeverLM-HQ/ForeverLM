@@ -82,10 +82,6 @@ struct ArticleSpeechContentTests {
             == "readAloud.autoGenerate.constraint.explainer")
         #expect(SyncedPreferenceKeys.isSynced(SourceAudioAutomation.explainersPreferenceKey))
         #expect(SyncedPreferenceKeys.isSynced("readAloud.autoGenerate.constraint.explainer"))
-        #expect(SourceAudioAutomation.GenerationProgress(
-            completedCount: 0, totalCount: 1,
-            currentSourceType: SourceAudioAutomation.explainerKind, currentTitle: "Explainer: A paper"
-        ).currentSourceSystemImage == "lightbulb")
 
         // The Articles switch alone never narrates an explainer, and the
         // Explainers switch alone never narrates an article.
@@ -161,7 +157,6 @@ struct ArticleSpeechContentTests {
         #expect(progress.fractionCompleted == 111.0 / 468.0)
         #expect(progress.currentTitle == "Feed Forward Loops")
         #expect(progress.currentSourceLabel == "Paper · Feed Forward Loops")
-        #expect(progress.currentSourceSystemImage == "doc.text.magnifyingglass")
 
         #expect(SourceAudioAutomation.GenerationProgress(
             completedCount: 3,

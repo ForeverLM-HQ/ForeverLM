@@ -96,53 +96,6 @@ struct RailSectionHeader: View {
     }
 }
 
-/// Section header that doubles as a destination: it titles the run of rows
-/// beneath it but still opens its browse-all view on click. Same type treatment
-/// as `RailSectionHeader`, with a hover wash hugging the text so it
-/// reads as clickable without turning back into a full row. Open Beside is
-/// on its menu, and it drags to the
-/// center's edge.
-struct RailSectionHeaderButton: View {
-    let title: String
-    var identifier: String? = nil
-    var isSelected = false
-    let action: () -> Void
-    @State private var hovering = false
-
-    private var textStyle: HierarchicalShapeStyle {
-        isSelected || hovering ? .primary : .secondary
-    }
-
-    var body: some View {
-        HStack(spacing: 2) {
-            Button(action: action) {
-                Text(title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(textStyle)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 3)
-                    .background(
-                        RoundedRectangle(cornerRadius: 5, style: .continuous)
-                            .fill(Color.primary.opacity(hovering ? 0.05 : 0))
-                    )
-            }
-            .buttonStyle(.plain)
-            .accessibilityIdentifier(identifier ?? "")
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
-
-            Spacer(minLength: 0)
-        }
-        .contentShape(Rectangle())
-        .onHover { hovering = $0 }
-        // 5pt outer leading + 5pt wash inset keeps the text at the same 10pt
-        // leading as the plain headers; 10pt top + 3pt wash inset lands the
-        // text on the same 13pt/3pt vertical rhythm.
-        .padding(.leading, 5)
-        .padding(.trailing, 6)
-        .padding(.top, 10)
-    }
-}
-
 struct RailPlaceholderRow: View {
     let text: String
     var indent: CGFloat = 8

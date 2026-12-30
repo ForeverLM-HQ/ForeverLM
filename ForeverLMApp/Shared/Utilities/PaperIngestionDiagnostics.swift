@@ -74,21 +74,6 @@ enum PaperIngestionDiagnostics {
         }
     }
 
-    /// The publisher's page, read with the learner's own session, was printed
-    /// to a PDF because the publisher served the text but not the file.
-    static func recordRenderedPublisherPagePDF(
-        sourceID: String,
-        title: String,
-        pageCount: Int
-    ) {
-        Task(priority: .utility) {
-            await writer.append(
-                "PDF_RENDERED_FROM_PAGE source_id=\(quoted(sourceID)) title=\(quoted(title)) "
-                    + "pages=\(pageCount)"
-            )
-        }
-    }
-
     /// The publisher refused the app's own client and the file came through
     /// the reader's web session instead (`WebSessionPDFDownloader`).
     static func recordWebSessionPDFDownload(

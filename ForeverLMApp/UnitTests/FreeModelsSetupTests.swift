@@ -112,14 +112,6 @@ struct FreeModelsSetupTests {
         #expect(chat?.id != "google/gemma-4-31b-it:free")
     }
 
-    @Test("Setup's free-model check reads OpenRouter's privacy refusal, and nothing else, as not allowed")
-    func accessVerdict() {
-        #expect(FreeModelAccess.verdict(forFailure: "No endpoints found matching your data policy (Free model training). Configure: https://openrouter.ai/settings/privacy") == .refused)
-        #expect(FreeModelAccess.verdict(forFailure: "0 endpoints out of 1 requested are available: Free model training violation (account settings)") == .refused)
-        #expect(FreeModelAccess.verdict(forFailure: AIDataPolicy.trainingRefusalExplanation(providerMessage: nil)) == .refused)
-        #expect(FreeModelAccess.verdict(forFailure: "Rate limit exceeded: free-models-per-min") == .unknown("Rate limit exceeded: free-models-per-min"))
-    }
-
     @Test("Free model ids are recognised by their suffix")
     func freeIDs() {
         #expect(FreeModelsSetup.isFreeModelID("google/gemma-4-31b-it:free"))

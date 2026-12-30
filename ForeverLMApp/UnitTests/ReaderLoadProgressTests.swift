@@ -85,42 +85,4 @@ struct ReaderLoadProgressTests {
         nan.update(isLoading: true, estimatedProgress: .nan)
         #expect(nan.presentation == .loading(fraction: ReaderLoadProgressModel.minimumVisibleFraction))
     }
-
-    @Test("The host's bar tracks the installed web view and lets go on release")
-    @MainActor
-    func hostObservesInstalledWebView() async throws {
-        let host = ReaderWebViewHost(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
-        let webView = ForeverLMWebView()
-        host.install(webView)
-        #expect(host.progressBar.presentationForTesting == .hidden)
-
-        webView.loadHTMLString("<html><body>hello</body></html>", baseURL: nil)
-        // KVO on `isLoading` fires as the load is queued.
-        var sawLoading = false
-        for _ in 0..<50 {
-            if case .loading = host.progressBar.presentationForTesting {
-                sawLoading = true
-                break
-            }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(sawLoading)
-
-        var settled = false
-        for _ in 0..<200 {
-            switch host.progressBar.presentationForTesting {
-            case .completed, .hidden:
-                settled = true
-            case .loading:
-                break
-            }
-            if settled { break }
-            try await Task.sleep(for: .milliseconds(20))
-        }
-        #expect(settled)
-
-        _ = host.releaseWebView()
-        #expect(host.progressBar.presentationForTesting == .hidden)
-        #expect(host.webView == nil)
-    }
 }

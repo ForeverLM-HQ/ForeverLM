@@ -92,10 +92,6 @@ extension StudioViewModel {
             ?? learningGoals.first
     }
 
-    func learningGoalSource(for sourceID: String) -> StudioArticle? {
-        articles.first { $0.id == sourceID }
-    }
-
     func scheduleDays(for goal: LearningGoalRecord, containing date: Date) -> [ScheduleDay] {
         // The schedule reads the shared-placement model (`scheduled_sources`), filtered
         // to the placements tagged with this goal — the same model every schedule write
