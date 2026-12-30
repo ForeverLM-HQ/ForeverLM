@@ -65,6 +65,10 @@ enum SpaceDestination: Hashable, Sendable {
     /// holds it, so no sidebar row, shortcut or stored window place names it.
     case chats
     case pages
+    /// The learner's decks of slides (`LibraryDecks`): a book's slides as one
+    /// item, in order and nested (product owner, 2026-12-30: "slides should
+    /// also be in spaces as a standalone thing").
+    case slides
     case sites
     /// Every animation (`ArtifactKind.animation`), the moving explanations a
     /// chat or an assistant drew from sources and saved with save_animation
@@ -86,9 +90,11 @@ enum SpaceDestination: Hashable, Sendable {
     /// One of the learner's lists of goals or ideas (`SpaceLists`), shown as
     /// its page: what it holds.
     case list(String)
+    /// One deck of slides, shown as its page: its slides, one large.
+    case deck(String)
 
     /// The places listed under New page, in the sidebar's order.
-    static let places: [SpaceDestination] = [.all, .notebooks, .board, .plan, .pages, .sites, .animations, .canvases, .images, .drive]
+    static let places: [SpaceDestination] = [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .animations, .canvases, .images, .drive]
 
     /// The places the sidebar keeps under More, folded by default: the ones
     /// visited now and then. Claude's sidebar leads with four rows and
@@ -120,6 +126,7 @@ enum SpaceDestination: Hashable, Sendable {
         case "board": self = .board
         case "plan": self = .plan
         case "pages": self = .pages
+        case "slides": self = .slides
         case "sites": self = .sites
         case "animations": self = .animations
         case "canvases": self = .canvases
@@ -133,6 +140,8 @@ enum SpaceDestination: Hashable, Sendable {
                 self = .space(String(key.dropFirst(Self.spacePrefix.count)))
             } else if key.hasPrefix(Self.listPrefix), key.count > Self.listPrefix.count {
                 self = .list(String(key.dropFirst(Self.listPrefix.count)))
+            } else if key.hasPrefix(Self.deckPrefix), key.count > Self.deckPrefix.count {
+                self = .deck(String(key.dropFirst(Self.deckPrefix.count)))
             } else {
                 self = .all
             }
@@ -148,6 +157,7 @@ enum SpaceDestination: Hashable, Sendable {
         case .plan: return "plan"
         case .chats: return "chats"
         case .pages: return "pages"
+        case .slides: return "slides"
         case .sites: return "sites"
         case .animations: return "animations"
         case .canvases: return "canvases"
@@ -157,12 +167,20 @@ enum SpaceDestination: Hashable, Sendable {
         case .team(let id): return Self.teamPrefix + id
         case .space(let id): return Self.spacePrefix + id
         case .list(let id): return Self.listPrefix + id
+        case .deck(let id): return Self.deckPrefix + id
         }
     }
 
     private static let teamPrefix = "team:"
     private static let spacePrefix = "space:"
     private static let listPrefix = "list:"
+    private static let deckPrefix = "deck:"
+
+    /// The deck this place shows, nil for every other place.
+    var deckID: String? {
+        if case .deck(let id) = self { return id }
+        return nil
+    }
 
     /// The list this place shows, nil for every other place.
     var spaceListID: String? {
@@ -186,6 +204,7 @@ enum SpaceDestination: Hashable, Sendable {
         case .plan: return "Plan"
         case .chats: return "Home"
         case .pages: return "Pages"
+        case .slides: return "Slides"
         case .sites: return "Sites"
         case .animations: return "Concepts"
         case .canvases: return "Canvases"
@@ -194,6 +213,7 @@ enum SpaceDestination: Hashable, Sendable {
         case .trash: return "Trash"
         case .team, .space: return "Space"
         case .list: return "List"
+        case .deck: return "Slides"
         }
     }
 
@@ -205,6 +225,7 @@ enum SpaceDestination: Hashable, Sendable {
         case .plan: return "target"
         case .chats: return "house"
         case .pages: return "doc.text"
+        case .slides, .deck: return Slide.symbolName
         case .sites: return "globe"
         case .animations: return ArtifactKind.animation.symbolName
         case .canvases: return KnowledgeMap.symbolName
@@ -453,6 +474,8 @@ struct SpaceSidebar: View {
     @State private var renamingCanvas: KnowledgeMapCanvas?
     /// The list whose Rename… is asking, from a Pinned or Recents row.
     @State private var renamingList: SpaceList?
+    /// The deck whose Rename… is asking, from a Pinned or Recents row.
+    @State private var renamingDeck: LibraryDeck?
     /// Recents folds under its header, as ChatGPT's does. This Mac's own
     /// arrangement, like the list it folds.
     @WindowStorage(Prefs.Space.sidebarRecentsFolded) private var recentsFolded
@@ -493,6 +516,7 @@ struct SpaceSidebar: View {
         .accessibilityLabel("Space")
         .canvasRenameAlert($renamingCanvas)
         .spaceListRenameAlert($renamingList)
+        .libraryDeckRenameAlert($renamingDeck)
         .alert(
             "Rename Page",
             isPresented: Binding(
@@ -695,11 +719,18 @@ struct SpaceSidebar: View {
         }
     }
 
+    /// Whether the deck on screen has no row of its own to light: then Slides,
+    /// where it is listed, is lit.
+    private var isDeckLitUnderSlides: Bool {
+        guard let id = selection?.deckID else { return false }
+        return !vm.pagePins.orderedPageIDs.contains(id) && !shownRecents.contains { $0.deck?.id == id }
+    }
+
     @ViewBuilder
     private func placeRow(_ place: SpaceDestination) -> some View {
         let row = SpaceSidebarRow(
             title: place.title,
-            isSelected: selection == place,
+            isSelected: selection == place || (place == .slides && isDeckLitUnderSlides),
             accessibilityIdentifier: "space.sidebar.\(place.key)",
             badge: place.badge,
             badgeNote: place.badgeNote,
@@ -755,6 +786,7 @@ struct SpaceSidebar: View {
         let artifact: ArtifactRecord?
         var canvas: KnowledgeMapCanvas? = nil
         var list: SpaceList? = nil
+        var deck: LibraryDeck? = nil
         var id: String { "\(item.kind.rawValue):\(item.id)" }
     }
 
@@ -797,6 +829,10 @@ struct SpaceSidebar: View {
                 guard vm.activeTeamID == nil, let list = vm.spaceLists.list(item.id), !list.isTrashed,
                       vm.isVisibleInRecordingMode(list) else { continue }
                 shown.append(RecentRow(item: item, title: list.name, artifact: nil, list: list))
+            case .deck:
+                guard vm.activeTeamID == nil, let deck = vm.libraryDecks.deck(item.id), !deck.isTrashed,
+                      vm.isVisibleInRecordingMode(deck) else { continue }
+                shown.append(RecentRow(item: item, title: deck.name, artifact: nil, deck: deck))
             }
         }
         return shown
@@ -807,12 +843,14 @@ struct SpaceSidebar: View {
         case page(ArtifactRecord)
         case canvas(KnowledgeMapCanvas)
         case list(SpaceList)
+        case deck(LibraryDeck)
 
         var id: String {
             switch self {
             case .page(let artifact): return artifact.id
             case .canvas(let canvas): return canvas.id
             case .list(let list): return list.id
+            case .deck(let deck): return deck.id
             }
         }
     }
@@ -825,6 +863,7 @@ struct SpaceSidebar: View {
         for artifact in vm.pinnedPages { byID[artifact.id] = .page(artifact) }
         for canvas in vm.pinnedCanvases { byID[canvas.id] = .canvas(canvas) }
         for list in vm.pinnedSpaceLists { byID[list.id] = .list(list) }
+        for deck in vm.pinnedLibraryDecks { byID[deck.id] = .deck(deck) }
         return vm.pagePins.orderedPageIDs.compactMap { byID[$0] }
     }
 
@@ -887,6 +926,8 @@ struct SpaceSidebar: View {
             canvasRow(canvas, identifier: "space.sidebar.pinned.\(canvas.id)")
         case .list(let list):
             listRow(list, identifier: "space.sidebar.pinned.\(list.id)")
+        case .deck(let deck):
+            deckRow(deck, identifier: "space.sidebar.pinned.\(deck.id)")
         }
     }
 
@@ -953,6 +994,42 @@ struct SpaceSidebar: View {
         }
         .contextMenu {
             SpaceListMenuItems(list: list, onRename: { renamingList = list })
+            SpaceRemoveFromRecentsItem(action: onRemoveFromRecents)
+        }
+    }
+
+    /// A row for a deck of slides: its glyph and name, lit while its page
+    /// shows, and a deck's menu under the ⋯ and on right-click
+    /// (`LibraryDeckMenuItems`).
+    private func deckRow(_ deck: LibraryDeck, identifier: String, onRemoveFromRecents: (() -> Void)? = nil) -> some View {
+        SpaceSidebarRow(
+            title: deck.name,
+            isSelected: selection == .deck(deck.id),
+            accessibilityIdentifier: identifier,
+            action: { onSelect(.deck(deck.id)) }
+        ) {
+            Image(systemName: Slide.symbolName)
+                .zoomedSystemFont(size: 13, weight: .regular)
+        } trailing: {
+            Menu {
+                LibraryDeckMenuItems(deck: deck, onRename: { renamingDeck = deck })
+                SpaceRemoveFromRecentsItem(action: onRemoveFromRecents)
+            } label: {
+                Image(systemName: "ellipsis")
+                    .zoomedSystemFont(size: 11, weight: .semibold)
+                    .foregroundStyle(.secondary)
+                    .frame(width: 22, height: 20)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.hoverWash(cornerRadius: 6, inset: 0, opacity: 0.10))
+            .fixedSize()
+            .help("Deck options")
+            .accessibilityLabel("Deck options")
+        }
+        .contextMenu {
+            LibraryDeckMenuItems(deck: deck, onRename: { renamingDeck = deck })
             SpaceRemoveFromRecentsItem(action: onRemoveFromRecents)
         }
     }
@@ -1068,6 +1145,8 @@ struct SpaceSidebar: View {
                         canvasRow(canvas, identifier: "space.sidebar.recent.\(entry.item.id)", onRemoveFromRecents: forget)
                     } else if let list = entry.list {
                         listRow(list, identifier: "space.sidebar.recent.\(entry.item.id)", onRemoveFromRecents: forget)
+                    } else if let deck = entry.deck {
+                        deckRow(deck, identifier: "space.sidebar.recent.\(entry.item.id)", onRemoveFromRecents: forget)
                     } else {
                         SpaceSidebarRow(
                             title: entry.title,
@@ -1827,6 +1906,8 @@ struct SpaceFrame<Content: View>: View {
             vm.openCanvas(item.id, in: window)
         case .list:
             showPlace(.list(item.id))
+        case .deck:
+            showPlace(.deck(item.id))
         case .image:
             showPlace(.images)
         }

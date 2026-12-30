@@ -380,7 +380,7 @@ extension StudioViewModel {
         guard activeTeamID == nil else { return [] }
         let ordered = pageSpaces.ordered
         guard screenRecordScope != nil else { return ordered }
-        let shownIDs = artifacts.map(\.id) + listedCanvases.map(\.id) + listedSpaceLists.map(\.id)
+        let shownIDs = artifacts.map(\.id) + listedCanvases.map(\.id) + listedSpaceLists.map(\.id) + listedLibraryDecks.map(\.id)
         let holding = Set(shownIDs.compactMap { pageSpaces.spaceID(ofPage: $0) })
         return ordered.filter { holding.contains($0.id) }
     }
@@ -544,10 +544,12 @@ extension StudioViewModel {
             Prefs.Families.mapLayout.prefix,
             Prefs.Families.spaceList.prefix,
             Prefs.Families.spaceListItem.prefix,
+            Prefs.Families.slideDeck.prefix,
         ]
         guard keys.isEmpty || keys.contains(where: { key in prefixes.contains(where: key.hasPrefix) }) else { return }
         refreshCanvasesFromRows()
         refreshSpaceListsFromRows()
+        refreshLibraryDecksFromRows()
         refreshPageSpacesFromRows()
         let pins = PagePinRows.read()
         if pins != pagePins { pagePins = pins }

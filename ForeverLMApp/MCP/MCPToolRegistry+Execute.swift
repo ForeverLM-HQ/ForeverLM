@@ -74,6 +74,9 @@ extension MCPToolRegistry {
             if let result = try await store.executeSlideTool(name: name, arguments: arguments) {
                 return result
             }
+            if let result = try await store.executeSlideDeckTool(name: name, arguments: arguments) {
+                return result
+            }
             if let result = try await store.executeSpaceListTool(name: name, arguments: arguments) {
                 return result
             }

@@ -378,12 +378,18 @@ extension KnowledgeMapCanvasView.Coordinator: WKNavigationDelegate, WKUIDelegate
         return nil
     }
 
-    /// Opens a slide's link beside the Canvas: a source of the library in the
-    /// Reader, however the link names it, a page of ForeverLM's own as itself,
-    /// and any other address where Settings says links open.
     private func openLink(_ url: URL) {
         guard let actions else { return }
-        let vm = actions.vm, windowState = actions.windowState
+        SlideLinkOpening.open(url, beside: .knowledgeMap, vm: actions.vm, in: actions.windowState)
+    }
+}
+
+/// Opens a slide's link beside the pane it is shown in: a source of the
+/// library in the Reader, however the link names it, a page of ForeverLM's own
+/// as itself, and any other address where Settings says links open.
+@MainActor
+enum SlideLinkOpening {
+    static func open(_ url: URL, beside pane: StudioCenterTab, vm: StudioViewModel, in windowState: StudioWindowState) {
         vm.task(in: windowState) {
             var source = ChatMarkdownView.sourceLink(from: url)
             if source == nil {
@@ -402,7 +408,7 @@ extension KnowledgeMapCanvasView.Coordinator: WKNavigationDelegate, WKUIDelegate
             if let source {
                 await vm.openLinkedSourceInReader(
                     source.sourceID, at: source.seconds, passage: source.passage,
-                    page: source.page, figure: source.figure, beside: .knowledgeMap
+                    page: source.page, figure: source.figure, beside: pane
                 )
                 return
             }
@@ -412,7 +418,7 @@ extension KnowledgeMapCanvasView.Coordinator: WKNavigationDelegate, WKUIDelegate
             case .notYouTube:
                 let address = LocalSiteWebAddress.webURL(forLibraryURL: url) ?? url
                 guard WebLinkOpening.opensInApp(address) else { return WebLinkOpening.open(address) }
-                vm.revealCenterTab(.browser, beside: .knowledgeMap, in: windowState)
+                vm.revealCenterTab(.browser, beside: pane, in: windowState)
                 vm.browserOpenRequest = BrowserOpenRequest(url: address, windowID: windowState.id)
             }
         }

@@ -639,6 +639,30 @@ final class KnowledgeMapFigurePictures {
         return result
     }
 
+    /// A slide's photograph at most `width` points wide, kept small on the disk:
+    /// a deck's list shows hundreds, and the large ones would fill the memory.
+    func smallPicture(for figure: KnowledgeMapFigureCard, width: CGFloat = 480) async -> NSImage? {
+        let key = "deck-slide:v1:\(Int(width)):" + Self.cacheKey(figure)
+        if let image = ThumbnailDiskCache.shared.cachedImage(for: key) { return image }
+        let large = Self.cacheKey(figure)
+        let wasHeld = images[large] != nil
+        guard let image = await pictures(for: [figure])[figure.ref] else { return nil }
+        if !wasHeld { images[large] = nil }
+        guard image.size.width > width, let source = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return image }
+        let scale = width / CGFloat(source.width)
+        let size = CGSize(width: width, height: (CGFloat(source.height) * scale).rounded())
+        guard let context = CGContext(
+            data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else { return image }
+        context.interpolationQuality = .high
+        context.draw(source, in: CGRect(origin: .zero, size: size))
+        guard let drawn = context.makeImage() else { return image }
+        let small = NSImage(cgImage: drawn, size: size)
+        ThumbnailDiskCache.shared.store(small, for: key)
+        return small
+    }
+
     private func photograph(_ group: [KnowledgeMapFigureCard]) async {
         guard let first = group.first,
               let url = URL(string: "\(LocalSiteServing.scheme)://\(first.siteID.lowercased())/\(first.page)?v=\(first.version)"

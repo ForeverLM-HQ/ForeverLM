@@ -47,6 +47,9 @@ extension UTType {
     /// Custom UTType for a row of the Space sidebar's Pinned dragged onto
     /// another to reorder the pins (`PagePins.rowsAfterMoving`): its id.
     static let spacePin = UTType(exportedAs: "com.foreverlm.space-pin")
+    /// Custom UTType for a slide dragged in its deck's list (`LibraryDeckPage`):
+    /// its id.
+    static let deckSlide = UTType(exportedAs: "com.foreverlm.deck-slide")
     /// Custom UTType for a Board card dragged to another column or another
     /// place in its column (`SpaceBoardDropDelegate`): the task's id.
     static let boardCard = UTType(exportedAs: "com.foreverlm.board-card")

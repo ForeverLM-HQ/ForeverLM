@@ -50,6 +50,8 @@ extension ArtifactCanvas {
             vm.openCanvas(item.id, in: windowState)
         case .list:
             showSpacePlace(.list(item.id))
+        case .deck:
+            showSpacePlace(.deck(item.id))
         case .image:
             showSpacePlace(.images)
         }
