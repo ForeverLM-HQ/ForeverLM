@@ -63,6 +63,7 @@ extension MCPToolRegistry {
                                     "files": fileList("Files only this slide loads."),
                                     "remove_files": ["type": "array", "items": ["type": "string"], "description": "Stored files of a saved slide to drop."],
                                     "sources": ["type": "array", "items": ["type": "string"], "description": "The library sources it is drawn from, by id. A source its page links is added by itself."],
+                                    "talk": ["type": "string", "description": "The talk this one slide is from, when its deck's talk (save_slide_deck) is not the one: a source_id, or a web address, with t= to open it at a moment. \"\" takes the link away."],
                                     "key": ["type": "string", "description": "A name for this slide within the call, for the under of a later one."],
                                     "under": ["type": "string", "description": "The slide it goes under in the deck, or without deck on the open canvas: a slide_id or item_id there, or the key of an earlier slide in this call."],
                                 ] as [String: Any],
@@ -93,7 +94,7 @@ extension MCPToolRegistry {
             ),
             MCPToolDef(
                 name: "get_slide",
-                description: "Read one slide: its title, sources, page (html), the paths of its other files, and the decks and canvases that hold it. Pass path to read one of the other files. Read a slide already in the deck before making another, so they look and work the same.",
+                description: "Read one slide: its title, sources, the talk it is linked to, page (html), the paths of its other files, and the decks and canvases that hold it. Pass path to read one of the other files. Read a slide already in the deck before making another, so they look and work the same.",
                 inputSchema: [
                     "type": "object",
                     "properties": [
@@ -225,6 +226,8 @@ extension MCPDataStore {
         var sources: [String]?
         var key: String?
         var under: String?
+        /// Nil keeps the talk a saved slide has; "" takes it away.
+        var talk: String?
     }
 
     func saveSlides(_ rawSlides: [Any]?, sharedFiles: [Any]?, onCanvas: Bool, deck: String? = nil) async throws -> String {
@@ -514,7 +517,8 @@ extension MCPDataStore {
         }
         return SlideDraft(
             existing: existing, title: title, files: files, sources: sources,
-            key: Self.trimmedOrNil(fields["key"] as? String), under: Self.trimmedOrNil(fields["under"] as? String)
+            key: Self.trimmedOrNil(fields["key"] as? String), under: Self.trimmedOrNil(fields["under"] as? String),
+            talk: try await Self.talkAddress(fields["talk"] as? String)
         )
     }
 
@@ -555,6 +559,7 @@ extension MCPDataStore {
             if draft.existing != nil {
                 record = try await notebookFileStorage.setArtifactGrounding(artifactID: record.id, sourceIDs: sourceIDs)
             }
+            try await Self.setTalk(draft.talk, of: record.id)
             return (record, files, unresolved)
         } catch let error as ArtifactError {
             throw MCPError.invalidInput(error.localizedDescription)
@@ -658,6 +663,7 @@ extension MCPDataStore {
         row["updated_at"] = KnowledgeStore.iso8601Formatter.string(from: slide.updatedAt)
         row["open_url"] = ConceptCardLink.address(slide.id)
         row["html"] = html
+        if let talk = await Self.talk(ofSlide: slide.id) { row["talk"] = talk }
         row["slide_rule"] = Prompts.oneSlideRule
         row["file_paths"] = paths
         if html == nil { row["note"] = "The slide's page has not reached this Mac from iCloud yet." }
@@ -678,6 +684,7 @@ extension MCPDataStore {
         let slide = try await librarySlide(raw)
         let canvases = await Self.canvases(holding: slide.id)
         try await notebookFileStorage.deleteArtifact(slide.id)
+        if await Self.talk(ofSlide: slide.id) != nil { try await Self.setTalk("", of: slide.id) }
         return try jsonString([
             "status": "deleted", "slide_id": slide.id, "was_on": canvases,
             "message": "‘\(slide.title)’ was deleted with its files.",

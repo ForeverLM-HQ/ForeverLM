@@ -303,38 +303,10 @@ struct EffortSliderRowTests {
         #expect(openHeight == measured)
     }
 
-    // PROBE-BEGIN (temporary): AppKit's own slider beside the app's, in the same menu.
-    @Test("Drag probe")
-    func dragProbe() async throws {
-        guard #available(macOS 14.4, *) else { return }
-        var report = ["os \(ProcessInfo.processInfo.operatingSystemVersionString) canPost \(CGPreflightPostEventAccess())"]
-        for (name, make) in [("stock", { NSSlider() }), ("app", { EffortSlider() }), ("own loop", { OwnLoopSlider() })] as [(String, () -> NSSlider)] {
-            report.append("\(name): \(await MenuDrag.run(make))")
-        }
-        Issue.record(Comment(rawValue: report.joined(separator: " || ")))
-    }
-
-    private final class OwnLoopSlider: NSSlider {
-        override func mouseDown(with event: NSEvent) {
-            follow(event)
-            window?.trackEvents(matching: [.leftMouseDragged, .leftMouseUp], timeout: NSEvent.foreverDuration, mode: .eventTracking) { event, stop in
-                guard let event else { stop.pointee = true; return }
-                self.follow(event)
-                if event.type == .leftMouseUp { stop.pointee = true }
-            }
-        }
-        private func follow(_ event: NSEvent) {
-            let x = convert(event.locationInWindow, from: nil).x
-            doubleValue = (min(max((x - 10) / (bounds.width - 20), 0), 1) * (maxValue - minValue) + minValue).rounded()
-            sendAction(action, to: target)
-        }
-    }
-    // PROBE-END
-
     @Test("The mouse drags the slider in the menu a click on the chip opened, also past the menu's edge")
     func mouseDragsInTheOpenMenu() async throws {
         guard #available(macOS 14.4, *) else { return }
-        let drag = await MenuDrag.run(nil)
+        let drag = await MenuDrag.run()
         #expect(drag.opened && drag.closed)
         // Three stops to the right, let go outside the menu, then back to the first.
         #expect(drag.stops.first == [.high, .extraHigh, .max])
@@ -357,32 +329,12 @@ struct EffortSliderRowTests {
 
         struct Chip: View {
             @ObservedObject var picked: Picked
-            /// Another slider in the row's place, to compare with.
-            let slider: (() -> NSSlider)?
 
             var body: some View {
                 UpwardMenuChip(prepare: { menu in
                     EffortSliderRowView.install(
                         in: menu, efforts: EffortSliderRowTests.efforts, current: .medium, modelDefault: .high
                     ) { picked.efforts.append($0) }
-                    guard let slider, let row = menu.items.compactMap({ $0.view as? EffortSliderRowView }).first,
-                          !row.subviews.contains(where: { $0.identifier?.rawValue == "other" }) else { return }
-                    let other = slider()
-                    other.identifier = .init("other")
-                    other.minValue = 0
-                    other.maxValue = row.slider.maxValue
-                    other.numberOfTickMarks = row.slider.numberOfTickMarks
-                    other.allowsTickMarkValuesOnly = true
-                    other.doubleValue = row.slider.doubleValue
-                    other.isContinuous = true
-                    row.layoutSubtreeIfNeeded()
-                    other.frame = row.slider.frame
-                    other.autoresizingMask = [.width]
-                    row.slider.isHidden = true
-                    row.addSubview(other)
-                    other.target = Forward.shared
-                    other.action = #selector(Forward.moved(_:))
-                    Forward.shared.row = row
                 }) {
                     Button(EffortSliderRowView.itemTitle) {}
                     Divider()
@@ -391,17 +343,6 @@ struct EffortSliderRowTests {
                     Text("Model \(picked.efforts.last?.displayName ?? "")")
                 }
                 .frame(width: 300, height: 40)
-            }
-        }
-
-        @MainActor
-        final class Forward: NSObject {
-            static let shared = Forward()
-            weak var row: EffortSliderRowView?
-            @objc func moved(_ sender: NSSlider) {
-                guard let row else { return }
-                row.slider.doubleValue = sender.doubleValue
-                row.slider.sendAction(row.slider.action, to: row.slider.target)
             }
         }
 
@@ -426,12 +367,12 @@ struct EffortSliderRowTests {
             RunLoop.main.add(timer, forMode: .eventTracking)
         }
 
-        static func run(_ slider: (() -> NSSlider)?) async -> Result {
+        static func run() async -> Result {
             let seen = Seen()
             let picked = Picked()
             let window = NSWindow(contentRect: NSRect(x: 300, y: 200, width: 300, height: 40), styleMask: [.borderless], backing: .buffered, defer: false)
             window.isReleasedWhenClosed = false
-            window.contentView = NSHostingView(rootView: Chip(picked: picked, slider: slider))
+            window.contentView = NSHostingView(rootView: Chip(picked: picked))
             NSApp.activate()
             window.orderFrontRegardless()
             defer { window.close() }
@@ -444,7 +385,7 @@ struct EffortSliderRowTests {
                     seen.result.opened = true
                     @MainActor func control() -> NSSlider? {
                         let row = menu.items.compactMap { $0.view as? EffortSliderRowView }.first
-                        return row?.subviews.compactMap { $0 as? NSSlider }.first { !$0.isHidden }
+                        return row?.slider
                     }
                     /// A stop's middle in the menu's window, moved by `offset`.
                     @MainActor func send(_ type: NSEvent.EventType, _ stop: Double, offset: NSSize = .zero) {

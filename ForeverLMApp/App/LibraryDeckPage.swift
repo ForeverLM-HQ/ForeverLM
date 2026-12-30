@@ -31,6 +31,7 @@ struct LibraryDeckPage: View {
     @State private var dropAt: LibraryDeckDrop?
     @State private var renaming: LibraryDeck?
     @State private var review: ConceptReview?
+    @State private var linkingTalk: SlideTalkAsk?
     @FocusState private var keysFocused: Bool
 
     private static let listWidth: CGFloat = 232
@@ -102,6 +103,7 @@ struct LibraryDeckPage: View {
         }
         .libraryDeckRenameAlert($renaming)
         .sheet(item: $review) { ConceptReviewSheet(review: $0) }
+        .sheet(item: $linkingTalk) { SlideTalkSheet(ask: $0) }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("space.deck.\(deck.id)")
     }
@@ -120,6 +122,10 @@ struct LibraryDeckPage: View {
             } else {
                 Menu {
                     LibraryDeckMenuItems(deck: deck, onRename: { renaming = deck })
+                    if !deck.isTrashed {
+                        Divider()
+                        SlideTalkMenuItems(id: deck.id, open: openTalk) { linkingTalk = SlideTalkAsk(id: deck.id, name: deck.name) }
+                    }
                 } label: {
                     Text(deck.name)
                         .font(.headline)
@@ -132,6 +138,11 @@ struct LibraryDeckPage: View {
                 .accessibilityIdentifier("space.deck.menu")
             }
             Spacer(minLength: StudioDesign.Spacing.medium)
+            if let talk = rows.indices.contains(index) ? vm.slideTalks.url(ofSlide: rows[index].id, inDeck: deck.id) : vm.slideTalks.url(of: deck.id) {
+                StudioChromeIconButton(systemImage: "play.rectangle", label: "Open Talk") { openTalk(talk) }
+                    .help(vm.slideTalkTitle(talk) ?? talk.absoluteString)
+                    .accessibilityIdentifier("space.deck.talk")
+            }
             if rows.contains(where: \.slide.isCard) { reviewMenu(rows) }
             if !rows.isEmpty, !deck.isOneSlide {
                 StudioChromeIconButton(systemImage: "chevron.up", label: "Previous Slide") { step(-1, in: rows) }
@@ -367,10 +378,19 @@ struct LibraryDeckPage: View {
     }
 
     private func slideMenu(_ slideID: String) -> some View {
-        LibraryDeckSlideMenu(deck: deck, slideID: slideID, isCard: vm.conceptSlidesByID[slideID] != nil, move: { move(slideID, $0) }, remove: { remove(slideID) })
+        LibraryDeckSlideMenu(
+            deck: deck, slideID: slideID, isCard: vm.conceptSlidesByID[slideID] != nil,
+            move: { move(slideID, $0) }, remove: { remove(slideID) }, openTalk: openTalk,
+            linkTalk: { linkingTalk = SlideTalkAsk(id: slideID, name: vm.slidesByID[slideID]?.title ?? vm.conceptSlidesByID[slideID]?.title ?? Slide.kindName) }
+        )
     }
 
     // MARK: Acts
+
+    /// The talk beside the slides, at the moment its link names.
+    private func openTalk(_ url: URL) {
+        SlideLinkOpening.open(url, beside: .artifacts, vm: vm, in: windowState ?? vm.activeWindowState)
+    }
 
     /// The slide this window was asked to show in this deck (`showConceptCard`).
     private func takeAskedSlide() -> String? {
@@ -431,9 +451,15 @@ private struct LibraryDeckSlideMenu: View {
     let isCard: Bool
     let move: (LibraryDeck.Step) -> Void
     let remove: () -> Void
+    let openTalk: (URL) -> Void
+    let linkTalk: () -> Void
 
     var body: some View {
         KnowledgeMapAddToCanvasMenu(refs: [isCard ? KnowledgeMap.ItemRef(kind: .doc, id: slideID).description : KnowledgeMap.slideRef(slideID)])
+        if !deck.isTrashed {
+            Divider()
+            SlideTalkMenuItems(id: slideID, open: openTalk, link: linkTalk)
+        }
         if !deck.isTrashed, !deck.isOneSlide {
             Divider()
             Button("Move Up", systemImage: "arrow.up") { move(.up) }
@@ -649,12 +675,22 @@ struct LibraryDeckThumb: View {
     }
 }
 
-/// A deck's picture in the Space: its first slide.
+/// A deck's picture in the Space: its book's cover, or its first slide.
 struct LibraryDeckCover: View {
     @Environment(StudioViewModel.self) private var vm
     let deck: LibraryDeck
 
     var body: some View {
+        if let path = deck.bookID(titles: vm.bookTitles).flatMap({ vm.bookCoverPaths[$0] }) {
+            LibraryDeckBookCover(path: path) { slide }
+                .id(path)
+        } else {
+            slide
+        }
+    }
+
+    @ViewBuilder
+    private var slide: some View {
         if let first = vm.firstSlide(ofDeck: deck) {
             LibraryDeckThumb(slide: first)
         } else {
@@ -663,6 +699,54 @@ struct LibraryDeckCover: View {
                 .foregroundStyle(.tertiary)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+/// A book's cover, whole and upright in the middle of a deck's wide picture;
+/// `other` when its file is not on this Mac.
+private struct LibraryDeckBookCover<Other: View>: View {
+    let path: String
+    @ViewBuilder let other: Other
+    @State private var cover: NSImage?
+    @State private var isMissing = false
+
+    /// The largest it is drawn, whatever the tile's size.
+    private static var size: CGSize { CGSize(width: 200, height: 260) }
+
+    var body: some View {
+        Group {
+            if let cover = cover ?? BookCoverThumbnail.cachedImage(of: path, size: Self.size) {
+                GeometryReader { space in
+                    Image(nsImage: cover)
+                        .resizable()
+                        .interpolation(.high)
+                        .aspectRatio(contentMode: .fit)
+                        .clipShape(RoundedRectangle(cornerRadius: 3, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+                        }
+                        .padding(.vertical, space.size.height * 0.07)
+                        .frame(width: space.size.width, height: space.size.height)
+                }
+                .background(Color.secondary.opacity(0.08))
+            } else if isMissing {
+                other
+            } else {
+                Color.secondary.opacity(0.08)
+            }
+        }
+        .task { await read() }
+        // The cover came from iCloud at the path it already had.
+        .onReceive(NotificationCenter.default.publisher(for: .syncedArtworkDidInstall)) { _ in
+            guard cover == nil else { return }
+            Task { await read() }
+        }
+    }
+
+    private func read() async {
+        cover = await BookCoverThumbnail.image(of: path, size: Self.size)
+        isMissing = cover == nil
     }
 }
 
@@ -811,6 +895,168 @@ private struct LibraryDeckRenameAlert: ViewModifier {
 extension View {
     func libraryDeckRenameAlert(_ deck: Binding<LibraryDeck?>) -> some View {
         modifier(LibraryDeckRenameAlert(deck: deck))
+    }
+}
+
+// MARK: - The talk slides are from
+
+/// A deck's or a slide's own link to its talk, in its menu.
+private struct SlideTalkMenuItems: View {
+    @Environment(StudioViewModel.self) private var vm
+    let id: String
+    let open: (URL) -> Void
+    let link: () -> Void
+
+    var body: some View {
+        if let talk = vm.slideTalks.url(of: id) {
+            Button("Open Talk", systemImage: "play.rectangle") { open(talk) }
+            Button("Change Talk…", systemImage: "link", action: link)
+            Button("Remove Link to Talk", systemImage: "minus.circle") { vm.setSlideTalk(nil, of: id) }
+        } else {
+            Button("Link to Talk…", systemImage: "link", action: link)
+        }
+    }
+}
+
+/// The deck or slide a talk is being chosen for.
+struct SlideTalkAsk: Identifiable {
+    let id: String
+    let name: String
+}
+
+/// **Link to Talk…**: a talk of the library by its title, or any address on the
+/// web, pasted into the same field.
+private struct SlideTalkSheet: View {
+    @Environment(StudioViewModel.self) private var vm
+    @Environment(\.dismiss) private var dismiss
+    let ask: SlideTalkAsk
+    @State private var text = ""
+    @State private var rows: [ArtifactSourcePickerRow] = []
+    @FocusState private var isTyping: Bool
+
+    /// What a talk can be in the library.
+    private static let kinds: [ArtifactSourcePickerFilter] = [.video, .podcast, .meeting, .course]
+
+    private var webAddress: String? { SlideTalks.webAddress(text.trimmingCharacters(in: .whitespacesAndNewlines)) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: StudioDesign.Spacing.small) {
+                Text("Link to Talk")
+                    .font(.headline)
+                Text(ask.name)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                TextField("Search your talks, or paste a link", text: $text)
+                    .textFieldStyle(.roundedBorder)
+                    .focused($isTyping)
+                    .onSubmit { if let webAddress { choose(webAddress) } }
+                    .accessibilityIdentifier("slideTalk.search")
+            }
+            .padding(StudioDesign.Spacing.large)
+            Divider()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let webAddress {
+                        row(title: vm.slideTalkAddress(webAddress).flatMap { URL(string: $0) }.flatMap { vm.slideTalkTitle($0) } ?? webAddress, subtitle: "Link to this address") {
+                            Image(systemName: "link")
+                                .foregroundStyle(.secondary)
+                                .frame(width: 34, height: 34)
+                        } action: { choose(webAddress) }
+                    } else {
+                        ForEach(rows) { source in
+                            row(title: source.title, subtitle: source.subtitle) {
+                                if let article = vm.articlesById[source.sourceID] {
+                                    SourceThumbnail(source: article, size: 34, bookCoverPath: nil)
+                                }
+                            } action: { choose(source.sourceID) }
+                        }
+                    }
+                }
+                .padding(StudioDesign.Spacing.small)
+            }
+            .overlay {
+                if webAddress == nil, rows.isEmpty, !text.isEmpty {
+                    Text("No talk in your library has that title.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            Divider()
+            HStack {
+                Spacer()
+                Button("Cancel", role: .cancel) { dismiss() }
+                    .keyboardShortcut(.cancelAction)
+            }
+            .padding(StudioDesign.Spacing.medium)
+        }
+        .frame(width: 460, height: 480)
+        .onAppear { isTyping = true }
+        .task(id: text) {
+            let query = text
+            let index = await vm.artifactSourcePickerIndex()
+            let found = await Task.detached(priority: .userInitiated) {
+                index.rows(matching: query).filter { row in
+                    row.bookID == nil && Self.kinds.contains { $0.includes(sourceType: row.sourceType) }
+                }
+            }.value
+            if !Task.isCancelled { rows = found }
+        }
+    }
+
+    private func row(
+        title: String, subtitle: String, @ViewBuilder picture: () -> some View, action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(spacing: StudioDesign.Spacing.small) {
+                picture()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .lineLimit(1)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, StudioDesign.Spacing.small)
+            .padding(.vertical, 4)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.hoverWash(inset: 0))
+    }
+
+    private func choose(_ talk: String) {
+        guard let address = vm.slideTalkAddress(talk) else { return }
+        vm.setSlideTalk(address, of: ask.id)
+        dismiss()
+    }
+}
+
+/// A talk's slides in the Reader's ⋯: the decks and slides linked to it, opened
+/// beside it. Nothing for a talk that has none.
+struct TalkSlidesMenuItems: View {
+    @Environment(StudioViewModel.self) private var vm
+    let article: StudioArticle
+    let windowState: StudioWindowState?
+
+    var body: some View {
+        let slides = vm.slidesOfTalk(article.id)
+        if let only = slides.first, slides.count == 1 {
+            Button("Open Slides of This Talk", systemImage: Slide.symbolName) { open(only.id) }
+        } else if !slides.isEmpty {
+            Menu("Slides of This Talk", systemImage: Slide.symbolName) {
+                ForEach(slides, id: \.id) { item in
+                    Button(item.name) { open(item.id) }
+                }
+            }
+        }
+    }
+
+    private func open(_ id: String) {
+        vm.showSlideOrDeck(id, in: windowState, beside: .reader)
     }
 }
 #endif

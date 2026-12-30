@@ -1230,15 +1230,40 @@ private struct UpwardMenuAnchorView: NSViewRepresentable {
 
 // MARK: - Effort slider
 
-/// A slider that follows the mouse in an open menu. From macOS 27 AppKit's own
-/// slider is dragged by gesture recognizers, and only one view hierarchy may
-/// have a gesture at a time: the press on the chip that opened the menu isn't
-/// over until the menu closes, so the thumb never moved. A control that
-/// overrides `mouseDown` keeps AppKit's tracking loop (Apple's TN3212), which
-/// works in a menu.
+/// A slider with stops that follows the mouse in an open menu. On macOS 27
+/// AppKit's own slider took the first drag in a menu and none after it, and
+/// one that only passed `mouseDown` on took the first not at all (measured
+/// 2026-12-30), so this one follows the press itself until it is let go,
+/// wherever the pointer is by then.
 final class EffortSlider: NSSlider {
     override func mouseDown(with event: NSEvent) {
-        super.mouseDown(with: event)
+        guard isEnabled, let window else { return }
+        move(to: event)
+        window.trackEvents(
+            matching: [.leftMouseDragged, .leftMouseUp],
+            timeout: NSEvent.foreverDuration,
+            mode: .eventTracking
+        ) { [weak self] event, stop in
+            guard let self, let event else {
+                stop.pointee = true
+                return
+            }
+            self.move(to: event)
+            if event.type == .leftMouseUp { stop.pointee = true }
+        }
+    }
+
+    /// Puts the thumb on the stop nearest the pointer, and says so when that is
+    /// another one than before.
+    private func move(to event: NSEvent) {
+        let x = convert(event.locationInWindow, from: nil).x
+        guard let stop = (0..<numberOfTickMarks).min(by: {
+            abs(rectOfTickMark(at: $0).midX - x) < abs(rectOfTickMark(at: $1).midX - x)
+        }) else { return }
+        let value = tickMarkValue(at: stop)
+        guard value != doubleValue else { return }
+        doubleValue = value
+        sendAction(action, to: target)
     }
 }
 

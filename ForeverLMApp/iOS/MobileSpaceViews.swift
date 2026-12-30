@@ -59,7 +59,17 @@ private struct MobileSpaceNotebookTitlesKey: EnvironmentKey {
     static let defaultValue: [String: String] = [:]
 }
 
+private struct MobileSpaceBooksKey: EnvironmentKey {
+    static let defaultValue: [String: MobileCloudBook] = [:]
+}
+
 extension EnvironmentValues {
+    /// The books the phone knows, by id: a book's deck wears its cover.
+    var spaceBooks: [String: MobileCloudBook] {
+        get { self[MobileSpaceBooksKey.self] }
+        set { self[MobileSpaceBooksKey.self] = newValue }
+    }
+
     var spaceNavigation: MobileSpaceNavigation {
         get { self[MobileSpaceNavigationKey.self] }
         set { self[MobileSpaceNavigationKey.self] = newValue }

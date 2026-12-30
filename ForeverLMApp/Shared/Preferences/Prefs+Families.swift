@@ -155,7 +155,8 @@ extension Prefs {
         static let spaceListItem = AccountFamily<String, Any?>(prefix: "spaceListItem.", coding: .any)
         /// `slideDeck.<deckID>` (a deck of slides in the Space: its name, made
         /// time, Trash mark and its slides in order with their nesting),
-        /// `LibraryDecks`. Per member.
+        /// `LibraryDecks`. Per member. `slideDeck.talk.<deck or slide id>` is the
+        /// address of the talk it is from (`SlideTalks`).
         static let slideDeck = AccountFamily<String, Any?>(prefix: "slideDeck.", coding: .any)
         /// `reader.pdfRotations.<sourceID>` — the pages of one PDF source the
         /// learner turned, as JSON `{"<page>": <degrees>}`
