@@ -95,6 +95,11 @@ extension StudioViewModel {
         isVisibleInRecordingMode(createdAt: list.createdAt)
     }
 
+    /// A deck of slides, by the same rule as a list.
+    func isVisibleInRecordingMode(_ deck: LibraryDeck) -> Bool {
+        isVisibleInRecordingMode(createdAt: deck.createdAt)
+    }
+
     /// The Notebook ids an item linked to `goalIDs` is filed under: the ids
     /// themselves and each Goal's parent Notebook, so work filed under a Goal
     /// nested in the recording Notebook counts as filed under the Notebook —

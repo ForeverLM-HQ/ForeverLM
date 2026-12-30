@@ -5,11 +5,13 @@ import PDFKit
 //
 // "where can i find the existing slide decks extracted from e.g. youtube videos
 // or ingested as such", "add slides from existing slide decks also on the
-// canvas" (product owner, 2026-12-29). A deck is no item of its own: it is a
+// canvas" (product owner, 2026-12-29). A deck here is a
 // source that has slides, a talk or recording whose slides were taken from the
 // picture, or a PDF whose pages are slides. The Library's Slides list and the
 // canvas's Slides search both read them here. A deck's slide put on a canvas
 // becomes a slide of the library (`Slide`) that leads back to its moment or page.
+// The learner's own decks, such as a book's, are `LibraryDecks`; the Space's
+// Slides lists both.
 
 /// One slide of a deck, still only in its source.
 struct DeckSlide: Identifiable, Equatable, Sendable {
@@ -74,6 +76,8 @@ struct SlideDeck: Identifiable, Equatable, Sendable {
     let kind: Kind
     let added: Date
     let slides: [DeckSlide]
+    /// Where a PDF that is no source of the library is on the web.
+    var address: String?
 
     var id: String { sourceID }
     var count: String { slides.count == 1 ? "1 slide" : "\(slides.count) slides" }
@@ -101,6 +105,18 @@ enum SlideDeckSearch {
 // MARK: - A PDF of slides
 
 enum SlidePDF {
+    /// What stands for a source where a deck is read from a file that is none.
+    static let filePrefix = "file:"
+
+    /// A PDF on this Mac as a deck, whatever its shape: the learner said it is
+    /// one. Nil when it can't be opened.
+    static func deck(at url: URL, sourceID: String?, title: String, address: String?) -> SlideDeck? {
+        guard let document = CGPDFDocument(url as CFURL), !document.isEncrypted || document.isUnlocked, document.numberOfPages > 0 else { return nil }
+        let id = sourceID ?? filePrefix + url.lastPathComponent
+        let slides = (1...document.numberOfPages).map { DeckSlide(sourceID: id, number: $0, place: .page($0, path: url.path), text: "") }
+        return SlideDeck(sourceID: id, title: title, kind: .document, added: Date(), slides: slides, address: address)
+    }
+
     /// How many pages a PDF of slides has; nil for any other PDF. Slides are
     /// pages wider than tall, all of one shape: a paper or book stands upright,
     /// and a poster is a single page.
@@ -182,9 +198,10 @@ enum DeckSlidePicture {
             let suffix = (path as NSString).pathExtension.lowercased()
             return SiteFile(path: "slide." + (suffix.isEmpty ? "jpg" : suffix), data: data)
         case .page:
-            guard let image = image(of: slide, maxPixel: 2_400),
+            // Sharp on a large display; a whole deck stays a fraction of its PDF.
+            guard let image = image(of: slide, maxPixel: 2_000),
                   let bitmap = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-                  let data = NSBitmapImageRep(cgImage: bitmap).representation(using: .jpeg, properties: [.compressionFactor: 0.9]) else { return nil }
+                  let data = NSBitmapImageRep(cgImage: bitmap).representation(using: .jpeg, properties: [.compressionFactor: 0.82]) else { return nil }
             return SiteFile(path: "slide.jpg", data: data)
         }
     }
@@ -206,6 +223,16 @@ enum DeckSlidePage {
             place = (seconds.map { "?t=\(Int($0))" } ?? "", seconds.map { "Play from \(YouTubeTranscriptTime.display($0))" } ?? "Open the source")
         case .page(let page, _):
             place = ("?page=\(page)", "Open page \(page)")
+        }
+        // A file that is no source of the library leads to its page on the web.
+        let link: String
+        if let address = deck.address {
+            let page = if case .page(let page, _) = slide.place { "#page=\(page)" } else { "" }
+            link = "<a href=\"\(escaped(address + page))\">\(place.words)</a>"
+        } else if slide.sourceID.hasPrefix(SlidePDF.filePrefix) {
+            link = ""
+        } else {
+            link = "<a href=\"foreverlm://source/\(source)\(place.link)\">\(place.words)</a>"
         }
         return """
         <!DOCTYPE html>
@@ -230,7 +257,7 @@ enum DeckSlidePage {
         <section id="slide" data-canvas="\(escaped(title))" \(marker)="\(escaped(slide.key))">
         <img src="\(picture)" alt="\(escaped(slide.text.isEmpty ? title : String(slide.text.prefix(600))))">
         <button id="sources" type="button" aria-label="Sources" aria-haspopup="dialog" aria-expanded="false" aria-controls="from"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M6.6 9.4a2.8 2.8 0 0 0 4 0l2.3-2.3a2.8 2.8 0 0 0-4-4l-.9.9M9.4 6.6a2.8 2.8 0 0 0-4 0L3.1 8.9a2.8 2.8 0 0 0 4 4l.9-.9"/></svg></button>
-        <div id="from" role="dialog" aria-label="Sources" hidden><p>\(escaped(deck.title))</p><a href="foreverlm://source/\(source)\(place.link)">\(place.words)</a></div>
+        <div id="from" role="dialog" aria-label="Sources" hidden><p>\(escaped(deck.title))</p>\(link)</div>
         </section>
         <script>
         (function () {
@@ -439,10 +466,19 @@ extension StudioViewModel {
     /// The library's slides for these slides of decks, as cards, in the same
     /// order: the one made before, else a new one. A slide whose picture is not
     /// on this Mac is left out.
-    private func slidesOfLibrary(for chosen: [(slide: DeckSlide, deck: SlideDeck)]) async throws -> [String] {
+    func slidesOfLibrary(for chosen: [(slide: DeckSlide, deck: SlideDeck)]) async throws -> [String] {
+        try await slidesOfLibrary(for: chosen, among: [], newAtMost: .max).refs
+    }
+
+    /// The same, looking for slides made before `among` these as well, and
+    /// making no more than `newAtMost`; `reached` is how many of `chosen` it
+    /// came to.
+    func slidesOfLibrary(
+        for chosen: [(slide: DeckSlide, deck: SlideDeck)], among known: Set<String>, newAtMost: Int
+    ) async throws -> (refs: [String], reached: Int) {
         try await reloadSlides()
         let sources = Set(chosen.map { $0.slide.sourceID })
-        let candidates = slides.filter { !sources.isDisjoint(with: $0.sourceIDs) }.map(\.id)
+        let candidates = slides.filter { !sources.isDisjoint(with: $0.sourceIDs) || known.contains($0.id.lowercased()) }.map(\.id)
         let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
         var made: [String: String] = await Task.detached(priority: .userInitiated) {
             var made: [String: String] = [:]
@@ -468,11 +504,14 @@ extension StudioViewModel {
         }
 
         var refs: [String] = []
-        for (slide, deck) in chosen {
+        var new = 0
+        for (index, (slide, deck)) in chosen.enumerated() {
             if let id = made[slide.key] {
                 refs.append(KnowledgeMap.slideRef(id))
                 continue
             }
+            guard new < newAtMost else { return (refs, index) }
+            new += 1
             let read = await Task.detached(priority: .userInitiated) { () -> (slide: DeckSlide, picture: SiteFile)? in
                 guard let picture = DeckSlidePicture.file(of: slide) else { return nil }
                 guard slide.text.isEmpty, case .page(let page, let path) = slide.place else { return (slide, picture) }
@@ -485,11 +524,11 @@ extension StudioViewModel {
             let record = try await storage.saveLocalSite(
                 artifactID: nil, title: title,
                 files: [SiteFile(path: SiteFilePath.entryFile, data: Data(html.utf8)), read.picture],
-                textCopy: read.slide.text.isEmpty ? title : read.slide.text, kind: .slide, sourceIDs: [slide.sourceID]
+                textCopy: read.slide.text.isEmpty ? title : read.slide.text, kind: .slide, sourceIDs: slide.sourceID.hasPrefix(SlidePDF.filePrefix) ? [] : [slide.sourceID]
             )
             made[slide.key] = record.id
             refs.append(KnowledgeMap.slideRef(record.id))
         }
-        return refs
+        return (refs, chosen.count)
     }
 }

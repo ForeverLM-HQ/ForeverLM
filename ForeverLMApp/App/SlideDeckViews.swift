@@ -163,9 +163,16 @@ struct CanvasChoiceMenu: View {
 /// its title and a slide by what is written on it. A click opens the deck.
 struct SlideDeckShelfView: View {
     @Environment(StudioViewModel.self) private var vm
-    @Environment(StudioWindowState.self) private var windowState
+    @Environment(StudioWindowState.self) private var optionalWindowState: StudioWindowState?
     @Environment(\.studioPaneTabIsShown) private var paneTabIsShown
     let query: String
+    /// In the Space's Slides, under the learner's own decks: part of that
+    /// page's scroll, with a heading.
+    var isInSpace = false
+    /// Something else is listed over it, so nothing found here needs no word.
+    var hidesEmpty = false
+
+    private var windowState: StudioWindowState { optionalWindowState ?? vm.activeWindowState }
 
     private let shelf = SlideDeckShelf.shared
     private let columns = [GridItem(.adaptive(minimum: 170, maximum: 280), spacing: 8, alignment: .top)]
@@ -176,15 +183,17 @@ struct SlideDeckShelfView: View {
             if let all {
                 let found = SlideDeckSearch.matches(query, in: all)
                 if found.decks.isEmpty, found.slides.isEmpty {
-                    Text(all.isEmpty
-                        ? "No slides yet. The slides of a talk are taken by themselves once it is in your library, and a PDF of slides is listed here too."
-                        : "No slides match.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .frame(maxWidth: 360)
-                        .padding(24)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    if !hidesEmpty {
+                        Text(all.isEmpty
+                            ? "No slides yet. The slides of a talk are taken by themselves once it is in your library, and a PDF of slides is listed here too."
+                            : "No slides match.")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: 360)
+                            .padding(24)
+                            .frame(maxWidth: .infinity, maxHeight: isInSpace ? nil : .infinity)
+                    }
                 } else {
                     grid(found, decks: Dictionary(all.map { ($0.sourceID, $0) }, uniquingKeysWith: { first, _ in first }))
                 }
@@ -207,32 +216,40 @@ struct SlideDeckShelfView: View {
         .accessibilityIdentifier("library.slideDecks")
     }
 
+    @ViewBuilder
     private func grid(_ found: (decks: [SlideDeck], slides: [DeckSlide]), decks: [String: SlideDeck]) -> some View {
-        ScrollView {
-            LazyVStack(spacing: 8) {
-                if !found.decks.isEmpty {
-                    LazyVGrid(columns: columns, spacing: 8) {
-                        ForEach(found.decks) { deck in cell(deck) }
-                    }
-                }
-                if !found.slides.isEmpty {
-                    SlideDeckHeading(title: "Slides that mention it")
-                    LazyVGrid(columns: columns, spacing: 8) {
-                        ForEach(found.slides.prefix(SlideDeckSearch.shown)) { slide in
-                            if let deck = decks[slide.sourceID] { cell(slide, of: deck) }
-                        }
-                    }
-                    if found.slides.count > SlideDeckSearch.shown {
-                        Text("Showing \(SlideDeckSearch.shown) of \(found.slides.count) slides. Type more to narrow them down.")
-                            .zoomedSystemFont(size: 11.5)
-                            .foregroundStyle(.secondary)
-                            .padding(.vertical, 8)
-                    }
+        if isInSpace {
+            gridContent(found, decks: decks)
+        } else {
+            ScrollView { gridContent(found, decks: decks) }
+        }
+    }
+
+    private func gridContent(_ found: (decks: [SlideDeck], slides: [DeckSlide]), decks: [String: SlideDeck]) -> some View {
+        LazyVStack(spacing: 8) {
+            if !found.decks.isEmpty {
+                if isInSpace { SlideDeckHeading(title: "Talks and PDFs") }
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(found.decks) { deck in cell(deck) }
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            if !found.slides.isEmpty {
+                SlideDeckHeading(title: "Slides that mention it")
+                LazyVGrid(columns: columns, spacing: 8) {
+                    ForEach(found.slides.prefix(SlideDeckSearch.shown)) { slide in
+                        if let deck = decks[slide.sourceID] { cell(slide, of: deck) }
+                    }
+                }
+                if found.slides.count > SlideDeckSearch.shown {
+                    Text("Showing \(SlideDeckSearch.shown) of \(found.slides.count) slides. Type more to narrow them down.")
+                        .zoomedSystemFont(size: 11.5)
+                        .foregroundStyle(.secondary)
+                        .padding(.vertical, 8)
+                }
+            }
         }
+        .padding(.horizontal, isInSpace ? 0 : 12)
+        .padding(.vertical, 6)
     }
 
     @ViewBuilder

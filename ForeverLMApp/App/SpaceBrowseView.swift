@@ -9,7 +9,7 @@ import SwiftUI
 /// while it is in Trash, which Trash alone lists.
 struct SpaceItem: Identifiable {
     enum Kind: Equatable {
-        case page, googleDoc, site, animation, reading, canvas, goalList, ideaList, image, notebook, course, chat, space
+        case page, googleDoc, site, animation, reading, canvas, slideDeck, goalList, ideaList, image, notebook, course, chat, space
     }
 
     /// The record's id, or `image:<image id>` for a picture.
@@ -26,6 +26,8 @@ struct SpaceItem: Identifiable {
     var canvas: KnowledgeMapCanvas?
     /// The list, for a list of goals or ideas.
     var spaceList: SpaceList?
+    /// The deck, for a deck of slides.
+    var deck: LibraryDeck?
     /// The notebook, for a notebook.
     var notebook: LearningGoalRecord?
     /// The course's id (its group name), for a course.
@@ -54,7 +56,7 @@ struct SpaceItem: Identifiable {
     /// In Trash: a record archived, a canvas or a list trashed, or a notebook
     /// archived (Trash is the notebooks' archive).
     var isArchived: Bool {
-        artifact?.isArchived == true || canvas?.isTrashed == true || spaceList?.isTrashed == true
+        artifact?.isArchived == true || canvas?.isTrashed == true || spaceList?.isTrashed == true || deck?.isTrashed == true
             || notebook?.isArchived == true || pageSpace != nil
     }
     var isHidden: Bool { artifact?.isHidden == true || chat?.isHidden == true }
@@ -66,6 +68,7 @@ struct SpaceItem: Identifiable {
     var otherWindowDestination: StudioWindowDestination? {
         if let canvas { return .canvas(canvas.id) }
         if let spaceList { return .spaceList(spaceList.id) }
+        if let deck { return .deck(deck.id) }
         if let notebook { return .notebook(notebook.id) }
         if let courseID { return .course(courseID) }
         if let chat { return .chat(chat.id) }
@@ -249,6 +252,17 @@ enum SpaceCatalog {
                 createdAt: canvas.createdAt,
                 updatedAt: canvas.updatedAt,
                 canvas: canvas
+            ))
+        }
+        // The learner's decks of slides, each its own name and dates.
+        for deck in vm.listedLibraryDecks {
+            items.append(SpaceItem(
+                id: deck.id,
+                kind: .slideDeck,
+                title: deck.name,
+                createdAt: deck.createdAt,
+                updatedAt: deck.updatedAt,
+                deck: deck
             ))
         }
         // The learner's lists of goals and ideas, in no notebook (the
@@ -464,6 +478,9 @@ struct SpaceBrowseView: View {
         } else if destination == .plan {
             SpacePlanPage()
                 .environment(\.spacePlaceNamedBySidebar, !showsPlaceMenu)
+        } else if let deckID = destination.deckID, let deck = vm.listedLibraryDecks.first(where: { $0.id == deckID }) {
+            LibraryDeckPage(deck: deck, showDecks: { onSelectPlace(.slides) })
+                .id(deck.id)
         } else {
             placeList
         }
@@ -582,6 +599,10 @@ struct SpaceBrowseView: View {
                 SpaceRecents.shared.note(.list, id: id)
             }
         }
+        // A deck shown draws its own page; one gone since shows the others.
+        .onChange(of: destination.deckID, initial: true) { _, id in
+            if id != nil { onSelectPlace(.slides) }
+        }
         .spaceListRenameAlert($renamingList)
         .notebookCollectionNamePrompt($collectionNameRequest)
         .conceptSetNamePrompt($conceptSetNameRequest)
@@ -691,14 +712,16 @@ struct SpaceBrowseView: View {
             Button(deletingForever.count == 1 ? "Delete Forever" : "Delete All Forever", role: .destructive) {
                 let ids = deletingForever
                 deletingForever = []
-                // A canvas and a list are rows, not records: each goes on its
+                // A canvas, a list and a deck are rows, not records: each goes on its
                 // own route.
                 let canvasIDs = ids.filter { vm.canvases.canvas($0) != nil }
                 let listIDs = ids.filter { vm.spaceLists.list($0) != nil }
+                let deckIDs = ids.filter { vm.libraryDecks.deck($0) != nil }
                 let spaceIDs = ids.filter { vm.pageSpaces.isTrashed($0) }
-                let artifactIDs = ids.filter { !canvasIDs.contains($0) && !listIDs.contains($0) && !spaceIDs.contains($0) }
+                let artifactIDs = ids.filter { !canvasIDs.contains($0) && !listIDs.contains($0) && !deckIDs.contains($0) && !spaceIDs.contains($0) }
                 if !canvasIDs.isEmpty { vm.deleteCanvasesForever(canvasIDs) }
                 if !listIDs.isEmpty { vm.deleteSpaceListsForever(listIDs) }
+                if !deckIDs.isEmpty { vm.deleteLibraryDecksForever(deckIDs) }
                 for spaceID in spaceIDs { vm.deletePageSpace(spaceID) }
                 guard !artifactIDs.isEmpty else { return }
                 Task {
@@ -707,7 +730,7 @@ struct SpaceBrowseView: View {
                 }
             }
         } message: {
-            Text("This can’t be undone. A linked Google Doc or site is only unlinked; the page itself is not touched. A list’s goals and ideas are kept, and a space’s pages stay in All.")
+            Text("This can’t be undone. A linked Google Doc or site is only unlinked; the page itself is not touched. A list’s goals and ideas and a deck’s slides are kept, and a space’s pages stay in All.")
         }
     }
 
@@ -731,6 +754,15 @@ struct SpaceBrowseView: View {
                 if let list = openList {
                     SpaceListPage(list: list, query: searchText)
                         .padding(.top, 16)
+                } else if destination == .slides {
+                    if !shown.isEmpty {
+                        grid(runs, headings: sections != nil, order: drawn, selected: selected)
+                            .padding(.top, 18)
+                    }
+                    // A talk's or a PDF's slides are that source's own; one
+                    // place lists them all (product owner, 2026-12-30).
+                    SlideDeckShelfView(query: query, isInSpace: true, hidesEmpty: !shown.isEmpty)
+                        .padding(.top, shown.isEmpty ? 18 : 28)
                 } else if shown.isEmpty {
                     emptyState
                         .frame(maxWidth: .infinity)
@@ -937,13 +969,14 @@ struct SpaceBrowseView: View {
         case .notebooks: return item.kind == .notebook
         case .chats: return item.kind == .chat
         case .pages: return item.kind == .page || item.kind == .reading
+        case .slides: return item.kind == .slideDeck
         case .sites: return item.kind == .site
         case .animations: return item.kind == .animation
         case .canvases: return item.kind == .canvas
         case .images: return item.kind == .image
         case .drive: return item.kind == .googleDoc
         // A list's page draws what it holds (`SpaceListPage`), not items.
-        case .trash, .list, .board, .plan: return false
+        case .trash, .list, .deck, .board, .plan: return false
         case .team(let id): return item.teamIDs.contains(id)
         case .space(let id): return item.kind != .image && vm.pageSpaces.spaceID(ofPage: item.id) == id
         }
@@ -1203,7 +1236,7 @@ struct SpaceBrowseView: View {
     /// Hidden only while something is hidden there.
     private func scopes(inPlace: [SpaceItem]) -> [SpaceScope] {
         // A canvas is the learner's own, never shared, published or hidden.
-        guard destination != .trash, destination != .images, destination != .canvases,
+        guard destination != .trash, destination != .images, destination != .canvases, destination != .slides,
               destination.spaceListID == nil else { return [.all] }
         var scopes: [SpaceScope] = [.all]
         // The learner's chats are their own; a team's transcripts are in its library.
@@ -1320,11 +1353,12 @@ struct SpaceBrowseView: View {
         var trashArtifactIDs: [String] = []
         var trashCanvasIDs: [String] = []
         var trashListIDs: [String] = []
+        var trashDeckIDs: [String] = []
         var archiveNotebookIDs: [String] = []
         var restorable: [SpaceItem] = []
         var deletableIDs: [String] = []
 
-        var trashCount: Int { trashArtifactIDs.count + trashCanvasIDs.count + trashListIDs.count + archiveNotebookIDs.count }
+        var trashCount: Int { trashArtifactIDs.count + trashCanvasIDs.count + trashListIDs.count + trashDeckIDs.count + archiveNotebookIDs.count }
     }
 
     private func selectionTargets(_ items: [SpaceItem]) -> SelectionTargets {
@@ -1334,7 +1368,7 @@ struct SpaceBrowseView: View {
             if destination == .trash {
                 guard item.isOwnedHere else { continue }
                 if restoreAction(for: item) != nil { targets.restorable.append(item) }
-                if let id = item.artifact?.id ?? item.canvas?.id ?? item.spaceList?.id ?? item.pageSpace?.id { targets.deletableIDs.append(id) }
+                if let id = item.artifact?.id ?? item.canvas?.id ?? item.spaceList?.id ?? item.deck?.id ?? item.pageSpace?.id { targets.deletableIDs.append(id) }
                 continue
             }
             if let artifact = item.artifact {
@@ -1349,6 +1383,10 @@ struct SpaceBrowseView: View {
                 targets.filedIDs.append(list.id)
                 targets.pinIDs.append(list.id)
                 targets.trashListIDs.append(list.id)
+            } else if let deck = item.deck {
+                targets.filedIDs.append(deck.id)
+                targets.pinIDs.append(deck.id)
+                targets.trashDeckIDs.append(deck.id)
             } else if let goal = item.notebook, item.isOwnedHere, !goal.isArchived {
                 // Trash is the notebooks' archive.
                 targets.archiveNotebookIDs.append(goal.id)
@@ -1410,6 +1448,7 @@ struct SpaceBrowseView: View {
         selection.clear()
         if !targets.trashCanvasIDs.isEmpty { vm.moveCanvasesToTrash(targets.trashCanvasIDs) }
         if !targets.trashListIDs.isEmpty { vm.moveSpaceListsToTrash(targets.trashListIDs) }
+        if !targets.trashDeckIDs.isEmpty { vm.moveLibraryDecksToTrash(targets.trashDeckIDs) }
         let artifactIDs = targets.trashArtifactIDs
         let notebookIDs = targets.archiveNotebookIDs
         Task {
@@ -1422,11 +1461,13 @@ struct SpaceBrowseView: View {
         selection.clear()
         let canvasIDs = items.compactMap { $0.canvas?.id }
         let listIDs = items.compactMap { $0.spaceList?.id }
+        let deckIDs = items.compactMap { $0.deck?.id }
         let artifactIDs = items.compactMap { $0.artifact?.id }
         let notebookIDs = items.compactMap { $0.notebook?.id }
         let spaceIDs = items.compactMap { $0.pageSpace?.id }
         if !canvasIDs.isEmpty { vm.restoreCanvases(canvasIDs) }
         if !listIDs.isEmpty { vm.restoreSpaceLists(listIDs) }
+        if !deckIDs.isEmpty { vm.restoreLibraryDecks(deckIDs) }
         if !spaceIDs.isEmpty { vm.restorePageSpaces(spaceIDs) }
         Task {
             if !artifactIDs.isEmpty { await vm.restoreArtifactsFromTrash(artifactIDs) }
@@ -1669,7 +1710,7 @@ struct SpaceBrowseView: View {
     private func primaryActions(shown: [SpaceItem]) -> some View {
         switch destination {
         case .trash:
-            let deletable = shown.filter(\.isOwnedHere).compactMap { $0.artifact?.id ?? $0.canvas?.id ?? $0.spaceList?.id ?? $0.pageSpace?.id }
+            let deletable = shown.filter(\.isOwnedHere).compactMap { $0.artifact?.id ?? $0.canvas?.id ?? $0.spaceList?.id ?? $0.deck?.id ?? $0.pageSpace?.id }
             if !deletable.isEmpty {
                 Button("Empty Trash", role: .destructive) { deletingForever = deletable }
                     .buttonStyle(.bordered)
@@ -1685,7 +1726,8 @@ struct SpaceBrowseView: View {
         // in a chat or drawn by an assistant, and a button for it sat over
         // every card (product owner, 2026-12-21: "get rid of that animate a
         // source button").
-        case .images, .board, .plan, .animations:
+        // Nor has Slides: a deck comes from a canvas's slides or an assistant.
+        case .images, .board, .plan, .animations, .slides, .deck:
             EmptyView()
         case .notebooks:
             // The place lists only notebooks, so its one next step makes
@@ -2188,6 +2230,9 @@ struct SpaceBrowseView: View {
         if let list = item.spaceList {
             return { vm.restoreSpaceLists([list.id]) }
         }
+        if let deck = item.deck {
+            return { vm.restoreLibraryDecks([deck.id]) }
+        }
         // An archived notebook comes back active, into All.
         if let goal = item.notebook {
             return { Task { await vm.setGoalStatus(goalID: goal.id, status: .active) } }
@@ -2200,7 +2245,7 @@ struct SpaceBrowseView: View {
     /// by its last change, which archiving is — else the sort's.
     private func date(for item: SpaceItem) -> Date {
         if destination == .trash,
-           let archivedAt = item.artifact?.archivedAt ?? item.canvas?.trashedAt ?? item.spaceList?.trashedAt
+           let archivedAt = item.artifact?.archivedAt ?? item.canvas?.trashedAt ?? item.spaceList?.trashedAt ?? item.deck?.trashedAt
             ?? item.notebook?.updatedAt ?? (item.pageSpace == nil ? nil : item.updatedAt) {
             return archivedAt
         }
@@ -2321,6 +2366,8 @@ struct SpaceBrowseView: View {
             vm.inWindow(windowState ?? vm.activeWindowState) { vm.requestResumeReviewSession(chat.id) }
         } else if let list = item.spaceList {
             onSelectPlace(.list(list.id))
+        } else if let deck = item.deck {
+            onSelectPlace(.deck(deck.id))
         } else if let group = item.image {
             SpaceRecents.shared.note(.image, id: group.imageID, title: GeneratedImageActions.title(for: group), createdAt: group.updatedAt)
             openedImage = group
@@ -2339,9 +2386,9 @@ struct SpaceBrowseView: View {
     }
 
     private func dragProvider(for item: SpaceItem) -> NSItemProvider {
-        // A canvas or a list is no record a pane or a space row takes by
+        // A canvas, a list or a deck is no record a pane or a space row takes by
         // dragging.
-        if item.canvas != nil || item.spaceList != nil || item.notebook != nil || item.courseID != nil || item.pageSpace != nil {
+        if item.canvas != nil || item.spaceList != nil || item.deck != nil || item.notebook != nil || item.courseID != nil || item.pageSpace != nil {
             return NSItemProvider()
         }
         // A chat drags as the rail's row does: to a pane's edge, or onto a notebook.
@@ -2412,6 +2459,21 @@ struct SpaceBrowseView: View {
                 Divider()
                 Button("Delete Forever…", systemImage: "trash", role: .destructive) {
                     deletingForever = [list.id]
+                }
+            }
+        } else if let deck = item.deck {
+            LibraryDeckMenuItems(
+                deck: deck,
+                onOpen: { open(item) },
+                onRename: {
+                    renameDraft = item.title
+                    renaming = item
+                }
+            )
+            if deck.isTrashed {
+                Divider()
+                Button("Delete Forever…", systemImage: "trash", role: .destructive) {
+                    deletingForever = [deck.id]
                 }
             }
         } else if let group = item.image {
@@ -2591,6 +2653,8 @@ struct SpaceBrowseView: View {
             vm.renameCanvas(canvas.id, to: title)
         } else if let list = item.spaceList {
             vm.renameSpaceList(list.id, to: title)
+        } else if let deck = item.deck {
+            vm.renameLibraryDeck(deck.id, to: title)
         } else if let chat = item.chat {
             Task { await vm.renameReviewSession(chat.id, title: title) }
         } else if let group = item.image {
@@ -2607,7 +2671,7 @@ struct SpaceBrowseView: View {
 
     private func title(ofArtifact id: String) -> String {
         vm.artifacts.first { $0.id == id }?.title ?? vm.canvases.canvas(id)?.name ?? vm.spaceLists.list(id)?.name
-            ?? vm.pageSpaces.space(id).map { NotebookTitle($0.name).text } ?? "this item"
+            ?? vm.libraryDecks.deck(id)?.name ?? vm.pageSpaces.space(id).map { NotebookTitle($0.name).text } ?? "this item"
     }
 
     // MARK: Empty
@@ -2668,7 +2732,9 @@ struct SpaceBrowseView: View {
                     if !vm.isActiveLibraryReadOnly {
                         SpaceDarkPillButton(title: "New Page", systemImage: nil, image: nil, action: onNewPage)
                     }
-                case .list, .board, .plan:
+                case .slides:
+                    emptyLine(systemImage: SpaceDestination.slides.symbolName, "No decks yet")
+                case .list, .deck, .board, .plan:
                     EmptyView()
                 }
             }

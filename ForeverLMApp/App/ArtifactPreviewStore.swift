@@ -778,6 +778,15 @@ final class KnowledgeMapFigurePictures {
         return result
     }
 
+    /// A slide's photograph no wider than `width` pixels, for a deck's list: it
+    /// shows hundreds, and the whole ones would fill the memory.
+    func smallPicture(for figure: KnowledgeMapFigureCard, width: Int = 480) async -> NSImage? {
+        if let kept = await readyPictures(for: [figure], width: width)[figure.ref] { return NSImage(data: kept.jpeg) }
+        guard let taken = await pictures(for: [figure])[figure.ref] else { return nil }
+        // Now kept on disk, unless the disk is full.
+        return await readyPictures(for: [figure], width: width)[figure.ref].flatMap { NSImage(data: $0.jpeg) } ?? taken
+    }
+
     /// Photographs `group`, figures of one page, and keeps them: by cache key.
     private func photograph(_ group: [KnowledgeMapFigureCard]) async -> [String: NSImage] {
         guard let first = group.first,
