@@ -111,7 +111,7 @@ extension MCPDataStore {
             return try jsonString(try await Self.getSlideDeck(arguments))
         case "save_slide_deck":
             return try jsonString(try await Self.saveSlideDeck(
-                arguments, pdf: try Self.trimmedOrNil(arguments["pdf_path"] as? String).map { try validateClientProvidedPath($0) }
+                arguments, pdf: try Self.trimmedOrNil(arguments["pdf_path"] as? String).map { try validateClientProvidedPath($0, readWhole: false) }
             ))
         case "delete_slide_deck":
             return try jsonString(try await Self.deleteSlideDeck(arguments))
@@ -192,7 +192,13 @@ extension MCPDataStore {
             slides = Array(slides[start..<end])
         }
         var entry = deckEntry(deck, in: studio)
-        entry["slides"] = slides.map { ["slide_id": $0.slide.id, "title": $0.slide.title, "level": $0.level] as [String: Any] }
+        entry["slides"] = slides.map { slide, level in
+            var row: [String: Any] = ["slide_id": slide.id, "title": slide.title, "level": level]
+            // A concept card: read_doc and list_animations read it, get_slide does not.
+            if slide.isCard { row["concept_card"] = true }
+            if let name = deck.names[slide.id.lowercased()] { row["name"] = name }
+            return row
+        }
         let missing = deck.entries.count - studio.slides(ofDeck: deck).count
         if missing > 0 { entry["not_in_library"] = missing }
         return entry
@@ -214,7 +220,7 @@ extension MCPDataStore {
         let inTrash = try strictBoolArgument(arguments["in_trash"], "in_trash")
 
         // All of it is settled on a copy before anything is written.
-        var held = Set(studio.slides.map { $0.id.lowercased() })
+        var held = Set(studio.deckableSlides.map { $0.id.lowercased() })
         var draft = existing ?? LibraryDeck(id: "", name: "", createdAt: .distantPast, updatedAt: .distantPast)
         let before = Set(draft.slideIDs)
         var leftOut = 0
@@ -273,7 +279,7 @@ extension MCPDataStore {
             draft.insert(read.entries.filter { draft.index(of: $0.slideID) == nil }, at: .end)
             leftOut += read.leftOut
             remaining = read.remaining
-            held = Set(studio.slides.map { $0.id.lowercased() })
+            held = Set(studio.deckableSlides.map { $0.id.lowercased() })
         }
         if let raw = arguments["add"] {
             guard let rows = raw as? [[String: Any]] else { throw MCPError.invalidInput("add is a list of objects, each with slide.") }
@@ -390,6 +396,81 @@ extension MCPDataStore {
         guard let studio = AppModelBridge.studio else { return [] }
         studio.refreshLibraryDecksFromRows()
         return studio.libraryDecks.holding(slideID).map { ["deck_id": $0.id, "name": $0.name] }
+    }
+}
+
+// MARK: - Slides made in the app's own chat
+
+/// A chat in the app shows what it made as a card that opens it
+/// (`ChatWrittenPage`), so slides saved there never end up in the library with
+/// nothing to click (product owner, 2026-12-30: "it needs to have the ability
+/// to just generate and then open a deck from there"). An agent outside is
+/// answered as it always was: it decides where its slides go.
+@MainActor
+enum ChatSlides {
+    /// The deck each chat put slides into last, while the app runs.
+    private static var decks: [String: String] = [:]
+    /// As many slides as one answer shows the model.
+    static let picturesShown = 4
+
+    /// A slide tool's answer as a chat gets it: new slides that were put
+    /// nowhere are in the chat's deck, and the slides saved or changed come
+    /// with their pictures, so the model sees what it made.
+    static func answer(
+        toolName: String, onCanvas: Bool, text: String, chatID: String?
+    ) async -> (text: String, pictures: [Data]) {
+        guard [ChatWrittenPage.slidesToolName, ChatWrittenPage.editSlideToolName, ChatWrittenPage.deckToolName].contains(toolName),
+              var answer = object(text), let studio = AppModelBridge.studio, studio.activeTeamID == nil else { return (text, []) }
+        if let chatID, let deck = ChatWrittenPage.Deck(answer["deck"]) { decks[chatID] = deck.id }
+        guard toolName != ChatWrittenPage.deckToolName else { return (text, []) }
+        try? await studio.reloadSlides()
+        let rows = toolName == ChatWrittenPage.editSlideToolName ? [answer] : answer["slides"] as? [[String: Any]] ?? []
+        if toolName == ChatWrittenPage.slidesToolName, !onCanvas, answer["deck"] == nil, answer["canvas"] == nil {
+            studio.refreshLibraryDecksFromRows()
+            let new = rows.compactMap { row -> Slide? in
+                guard row["status"] as? String != "updated", let slide = (row["slide_id"] as? String).flatMap({ studio.slide(id: $0) }),
+                      studio.libraryDecks.holding(slide.id).isEmpty else { return nil }
+                return slide
+            }
+            if let deck = put(new, inDeckOf: chatID, studio: studio) {
+                await PreferenceStore.flushPendingWrites()
+                answer["deck"] = ["deck_id": deck.id, "name": deck.name, "slide_count": studio.slides(ofDeck: deck).count] as [String: Any]
+                let said = (answer["message"] as? String ?? "").replacingOccurrences(of: MCPDataStore.savedNowhere, with: "")
+                answer["message"] = said + " In the deck ‘\(deck.name)’, under Slides in the learner's Space. If that name does not say what the slides are about, rename it with save_slide_deck."
+            }
+        }
+        var pictures: [Data] = []
+        for row in rows.prefix(picturesShown) {
+            guard !Task.isCancelled else { break }
+            if let slide = (row["slide_id"] as? String).flatMap({ studio.slide(id: $0) }), let picture = await LibraryDeckPictures.jpeg(of: slide) {
+                pictures.append(picture)
+            }
+        }
+        answer["shown_in_chat"] = "The learner sees this as a card that opens in ForeverLM: give no link to it."
+        if !pictures.isEmpty {
+            answer["pictures"] = "The \(pictures.count == 1 ? "picture is the slide" : "\(pictures.count) pictures are the first slides, in order,") as the learner sees \(pictures.count == 1 ? "it" : "them"). Look for text that is cut off, overlaps or is too small, and put it right with edit_slide before you answer."
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject: answer, options: [.sortedKeys, .withoutEscapingSlashes]),
+              let patched = String(data: data, encoding: .utf8) else { return (text, pictures) }
+        return (patched, pictures)
+    }
+
+    /// New slides at the end of the chat's own deck, or in one made for them,
+    /// named after the first.
+    static func put(_ slides: [Slide], inDeckOf chatID: String?, studio: StudioViewModel) -> LibraryDeck? {
+        guard let first = slides.first else { return nil }
+        let entries = slides.map { LibraryDeck.Entry($0.id) }
+        if let id = chatID.flatMap({ decks[$0] }), let deck = studio.libraryDecks.deck(id), !deck.isTrashed,
+           deck.entries.count + entries.count <= LibraryDecks.slideLimit {
+            return studio.updateLibraryDeck(id) { $0.insert(entries, at: .end) }
+        }
+        let deck = studio.createLibraryDeck(named: first.title, entries: entries)
+        if let chatID { decks[chatID] = deck.id }
+        return deck
+    }
+
+    private static func object(_ text: String) -> [String: Any]? {
+        text.data(using: .utf8).flatMap { try? JSONSerialization.jsonObject(with: $0) } as? [String: Any]
     }
 }
 #endif

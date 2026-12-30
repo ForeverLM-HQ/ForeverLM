@@ -310,9 +310,11 @@ final class MCPDataStore {
 
     // MARK: - Client-Supplied Path Validation
 
-    /// Largest file an MCP client may hand to an attach/import tool. Reads load the
-    /// whole file into memory, so this bounds a single tool call's footprint.
-    static let maxClientProvidedFileBytes = 100 * 1024 * 1024
+    /// Largest file an MCP client may hand to a tool that reads it whole into
+    /// memory: text, JSON, a picture. A PDF, a book or a video is copied and
+    /// opened from disk a page or a part at a time, so it may be any size
+    /// (`readWhole: false`).
+    static let maxClientFileBytesReadWhole = 100 * 1024 * 1024
 
     /// Most .json files one import_meeting_transcript_files call will process.
     static let maxClientProvidedFolderFiles = 500
@@ -358,7 +360,7 @@ final class MCPDataStore {
     /// `allowedClientPathRoots()` are accepted, symlinks are resolved BEFORE the
     /// check so a link inside an allowed folder can't smuggle a read from elsewhere,
     /// known credential locations are refused outright as defense in depth, and
-    /// oversized files are rejected. Returns the fully resolved URL — callers must
+    /// files too large to read whole are rejected. Returns the fully resolved URL — callers must
     /// perform the actual read through it, never through the raw input.
     @discardableResult
     /// An integer argument as JSON delivers it — an Int, or a Double when the
@@ -392,7 +394,7 @@ final class MCPDataStore {
     /// lets a client read: a client can file any url, so the url alone never opens a file elsewhere.
     func clientReadableLocalURL(_ url: String) -> String? {
         guard Self.isLocalPathURL(url) else { return nil }
-        return (try? validateClientProvidedPath(url))?.path
+        return (try? validateClientProvidedPath(url, readWhole: !Self.isPDFPath(url)))?.path
     }
 
     /// A url naming a file on this Mac rather than a page on the web.
@@ -401,7 +403,13 @@ final class MCPDataStore {
         return trimmed.hasPrefix("/") || trimmed.hasPrefix("~") || trimmed.lowercased().hasPrefix("file:")
     }
 
-    func validateClientProvidedPath(_ rawPath: String, additionalRoots: [String] = []) throws -> URL {
+    /// Whether a path names a PDF, which is read page by page from disk.
+    static func isPDFPath(_ path: String) -> Bool {
+        path.trimmingCharacters(in: .whitespacesAndNewlines).lowercased().hasSuffix(".pdf")
+    }
+
+    /// `readWhole` is false where the caller never loads the whole file, which may then be any size.
+    func validateClientProvidedPath(_ rawPath: String, additionalRoots: [String] = [], readWhole: Bool = true) throws -> URL {
         var candidate = rawPath.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !candidate.isEmpty else {
             throw MCPError.invalidInput("file_path is required.")
@@ -440,9 +448,9 @@ final class MCPDataStore {
             throw MCPError.invalidInput("Refusing to read from a protected location: \(rawPath)")
         }
 
-        if let size = try? resolved.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-           size > Self.maxClientProvidedFileBytes {
-            throw MCPError.invalidInput("File is too large to import (\(size / (1024 * 1024)) MB; limit \(Self.maxClientProvidedFileBytes / (1024 * 1024)) MB): \(rawPath)")
+        if readWhole, let size = try? resolved.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+           size > Self.maxClientFileBytesReadWhole {
+            throw MCPError.invalidInput("File is too large to read as text or a picture (\(size / (1024 * 1024)) MB; limit \(Self.maxClientFileBytesReadWhole / (1024 * 1024)) MB): \(rawPath)")
         }
         return resolved
     }

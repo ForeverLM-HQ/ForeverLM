@@ -149,11 +149,13 @@ enum MobileSpaceReadModel {
         guard !wanted.isEmpty else { return [:] }
         var slides: [String: MobileSpaceSlide] = [:]
         try connection.query("""
-            SELECT id, title, body_hash FROM m_artifacts
-            WHERE zone_key = ? AND kind = 'slide' AND COALESCE(status, '') != 'archived'
+            SELECT id, title, body_hash, kind FROM m_artifacts
+            WHERE zone_key = ? AND kind IN ('slide', 'animation') AND COALESCE(status, '') != 'archived'
         """, [.text(libraryKey)]) { row in
             guard let id = row.text(0), wanted.contains(id.lowercased()) else { return }
-            slides[id.lowercased()] = MobileSpaceSlide(id: id, title: row.text(1) ?? "", revision: row.text(2))
+            slides[id.lowercased()] = MobileSpaceSlide(
+                id: id, title: row.text(1) ?? "", revision: row.text(2), isCard: row.text(3) == "animation"
+            )
         }
         return slides
     }

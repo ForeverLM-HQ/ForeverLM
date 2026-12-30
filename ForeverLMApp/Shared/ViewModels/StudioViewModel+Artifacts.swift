@@ -17,6 +17,7 @@ extension StudioViewModel {
         await refreshArtifactWalkthroughIDs()
         await refreshArtifactTeamIDs()
         hasLoadedArtifactsOnce = true
+        moveConceptsIntoDecksSoon()
     }
 
     /// Reads the slides again, for a tool that just saved some and puts them on
@@ -354,7 +355,7 @@ extension StudioViewModel {
     /// False when it did not come, which is said, or when another link was
     /// followed meanwhile, which is not.
     private func waitForArtifact(_ id: String, attempts: Int = 20) async -> Bool {
-        func isHere() -> Bool { pageRecord(id: id) != nil }
+        func isHere() -> Bool { pageRecord(id: id) != nil || libraryDecks.deck(id) != nil }
         if isHere() { return true }
         await loadArtifacts()
         if isHere() { return true }

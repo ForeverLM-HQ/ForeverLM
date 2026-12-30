@@ -304,7 +304,7 @@ extension MCPDataStore {
                 message += " They are in the library, but not on the canvas: \(error.localizedDescription) Put them there with place_on_canvas or canvas_region."
             }
         } else {
-            message += " In no deck and on no canvas: save_slide_deck puts them in a deck, place_on_canvas on a canvas."
+            message += Self.savedNowhere
         }
         // Each slide with its link on every canvas that holds it now, a slide
         // saved again included.
@@ -329,6 +329,8 @@ extension MCPDataStore {
         payload["message"] = message
         return try jsonString(payload)
     }
+
+    static let savedNowhere = " In no deck and on no canvas: save_slide_deck puts them in a deck, place_on_canvas on a canvas."
 
     // MARK: A folder of slides
 

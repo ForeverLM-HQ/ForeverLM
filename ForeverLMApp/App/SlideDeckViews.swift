@@ -112,7 +112,7 @@ private struct SlideDeckCell: View {
     }
 }
 
-private struct SlideDeckHeading: View {
+struct SlideDeckHeading: View {
     let title: String
 
     var body: some View {

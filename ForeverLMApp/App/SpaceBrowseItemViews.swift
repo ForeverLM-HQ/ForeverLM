@@ -498,13 +498,18 @@ private struct SpaceCanvasCover: View {
             guard !Task.isCancelled else { return }
         }
         // A canvas of thousands of cards takes a while to read.
+        let layout = await Task.detached(priority: .userInitiated) { KnowledgeMapRows.storedLayout(mapID: id) }.value
+        guard let layout, !Task.isCancelled else { return }
+        let clipIDs = layout.placements.keys.compactMap { KnowledgeMap.ItemRef($0) }.filter { $0.kind == .clip }.map(\.id)
+        let cut = clipIDs.isEmpty ? [] : (try? await vm.storage.pictureClips(ids: clipIDs)) ?? []
+        let clips = Dictionary(cut.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let cover = await Task.detached(priority: .userInitiated) {
-            KnowledgeMapRows.storedLayout(mapID: id).map { KnowledgeMapCover($0) }
+            KnowledgeMapCover(layout, clips: Set(clips.keys))
         }.value
-        guard let cover, !Task.isCancelled else { return }
+        guard !Task.isCancelled else { return }
         var pictures: [NSImage] = []
         for card in cover.cards where pictures.count < KnowledgeMapCover.pictureCount {
-            if let picture = await image(of: card) { pictures.append(picture) }
+            if let picture = await image(of: card, clips: clips) { pictures.append(picture) }
             guard !Task.isCancelled else { return }
         }
         let result = Made(pictures: KnowledgeMapCover.shown(pictures), cover: cover)
@@ -513,7 +518,7 @@ private struct SpaceCanvasCover: View {
     }
 
     /// A card as the canvas shows it: the cover that lies over it, else itself.
-    private func image(of card: KnowledgeMapCover.Card) async -> NSImage? {
+    private func image(of card: KnowledgeMapCover.Card, clips: [String: SourceHighlight]) async -> NSImage? {
         if let cover = card.cover, let image = await Self.libraryImage(cover) { return image }
         guard let item = KnowledgeMap.ItemRef(card.ref) else { return nil }
         switch item.kind {
@@ -526,6 +531,13 @@ private struct SpaceCanvasCover: View {
         case .figure:
             guard let figure = await siteFigure(item) else { return nil }
             return await KnowledgeMapFigurePictures.shared.smallPicture(for: figure)
+        case .clip:
+            guard let clip = clips[item.id], let url = await vm.knowledgeMapClipPicture(clip) else { return nil }
+            return await Self.small(fromDataURL: url)
+        case .page:
+            guard let page = item.pageParts,
+                  let url = await vm.knowledgeMapPagePicture(sourceID: page.sourceID, page: page.page) else { return nil }
+            return await Self.small(fromDataURL: url)
         default:
             return nil
         }
@@ -533,9 +545,19 @@ private struct SpaceCanvasCover: View {
 
     /// An image of the Images library, small.
     private static func libraryImage(_ id: String) async -> NSImage? {
+        await small { GeneratedImageStore.readShown(id: id)?.image.data }
+    }
+
+    private static func small(fromDataURL url: String) async -> NSImage? {
+        await small {
+            url.firstIndex(of: ",").flatMap { Data(base64Encoded: String(url[url.index(after: $0)...])) }
+        }
+    }
+
+    /// Read and decoded off the main actor.
+    private static func small(_ read: @escaping @Sendable () -> Data?) async -> NSImage? {
         let small = await Task.detached(priority: .userInitiated) { () -> CGImage? in
-            guard let shown = GeneratedImageStore.readShown(id: id),
-                  let source = CGImageSourceCreateWithData(shown.image.data as CFData, nil) else { return nil }
+            guard let data = read(), let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
             let options: [CFString: Any] = [
                 kCGImageSourceCreateThumbnailFromImageAlways: true,
                 kCGImageSourceCreateThumbnailWithTransform: true,
