@@ -85,7 +85,7 @@ final class CanvasAgentScreen {
         while let canvas = page.handle.coordinator, ContinuousClock.now - asked < .seconds(15) {
             try await Task.sleep(for: .milliseconds(100))
             let last = max(canvas.lastPicturesAt ?? asked, asked)
-            if !canvas.isPhotographing, ContinuousClock.now - last > .milliseconds(600) { return }
+            if !canvas.isMakingPictures, ContinuousClock.now - last > .milliseconds(600) { return }
         }
     }
 }
