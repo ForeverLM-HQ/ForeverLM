@@ -33,3 +33,12 @@ extension LibraryDecks {
         return item.id.lowercased()
     }
 }
+
+extension SlideNotes {
+    /// The notes of a card on a canvas: of a slide, or of a concept card, which
+    /// is a slide in its deck. Nil for any other card.
+    func text(ofCard ref: String) -> String? {
+        guard let item = KnowledgeMap.ItemRef(ref), item.kind == .slide || item.kind == .doc else { return nil }
+        return text(of: item.id)
+    }
+}

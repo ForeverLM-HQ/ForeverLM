@@ -1747,6 +1747,12 @@
       "synced": false
     },
     {
+      "name": "slides.notesShown",
+      "reason": "view state: whether this Mac's deck page shows the speaker notes under the slide",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "sourceIdeas.extractionFailures.v1",
       "reason": "device-local retry backoff for idea extraction",
       "scope": "device",

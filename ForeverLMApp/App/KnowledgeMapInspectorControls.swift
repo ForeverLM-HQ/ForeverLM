@@ -262,6 +262,48 @@ struct KnowledgeMapAnnotationField: View {
     }
 }
 
+/// A slide's speaker notes in the details: the slide's own, so the same on
+/// every canvas and in its decks (`SlideNotes`), and never drawn on the canvas.
+struct KnowledgeMapSlideNotesField: View {
+    @Environment(StudioViewModel.self) private var vm
+
+    let slideID: String
+
+    @State private var text = ""
+    @State private var hasRead = false
+    @FocusState private var focused: Bool
+
+    private var stored: String { vm.slideNotes.text(of: slideID) ?? "" }
+
+    var body: some View {
+        TextField("Speaker notes", text: $text, axis: .vertical)
+            .textFieldStyle(.roundedBorder)
+            .lineLimit(2...12)
+            .zoomedSystemFont(size: 12)
+            .focused($focused)
+            .onAppear {
+                text = stored
+                hasRead = true
+            }
+            .onChange(of: focused) { _, isFocused in
+                if !isFocused { keep() }
+            }
+            .onChange(of: stored) { _, notes in
+                if !focused { text = notes }
+            }
+            .onDisappear(perform: keep)
+            .modifier(StudioRunsWhenHidden { keep() })
+            .disabled(vm.isActiveLibraryReadOnly)
+            .help("What you say with this slide: not on the slide, and in the notes of an exported PowerPoint file")
+            .accessibilityIdentifier("knowledgeMap.selection.slideNotes")
+    }
+
+    private func keep() {
+        guard hasRead, (SlideNotes.cleaned(text) ?? "") != stored else { return }
+        vm.setSlideNotes(text, of: slideID)
+    }
+}
+
 /// **Open in ▸** for a card: beside the Canvas, in another window, and for a
 /// source the Reader (where a double-click opens it, over what the pane
 /// shows). Menu items, for the inspector's ⋯.

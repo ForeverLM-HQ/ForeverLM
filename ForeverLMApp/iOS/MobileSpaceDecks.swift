@@ -182,7 +182,8 @@ struct MobileSpaceDeckScreen: View {
                         let pictures = slides.map(\.slide).filter { !$0.isCard }
                         showing = MobileDeckShowing(
                             slides: pictures, index: pictures.firstIndex(of: item.slide) ?? 0,
-                            talks: pictures.reduce(into: [:]) { $0[$1.id] = store.slideTalks.url(ofSlide: $1.id, inDeck: deckID) }
+                            talks: pictures.reduce(into: [:]) { $0[$1.id] = store.slideTalks.url(ofSlide: $1.id, inDeck: deckID) },
+                            notes: pictures.reduce(into: [:]) { $0[$1.id] = store.slideNotes.text(of: $1.id) }
                         )
                     }
                 } label: {
@@ -264,6 +265,8 @@ struct MobileDeckShowing: Identifiable {
     let index: Int
     /// The talk each slide is from, by the slide's id.
     var talks: [String: URL] = [:]
+    /// The speaker notes of the slides that have them, by the slide's id.
+    var notes: [String: String] = [:]
 }
 
 /// A slide's small picture; its number until there is one.
@@ -306,15 +309,18 @@ private struct MobileSlideThumbnail: View {
 struct MobileDeckPlayer: View {
     let slides: [MobileSpaceSlide]
     private let talks: [String: URL]
+    private let notes: [String: String]
     /// Follows a link on a slide, once the player is closed.
     let follow: (URL) -> Void
     @State private var index: Int
+    @State private var showsNotes = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     init(showing: MobileDeckShowing, follow: @escaping (URL) -> Void) {
         slides = showing.slides
         talks = showing.talks
+        notes = showing.notes
         self.follow = follow
         _index = State(initialValue: showing.index)
     }
@@ -330,18 +336,32 @@ struct MobileDeckPlayer: View {
                         .foregroundStyle(.secondary)
                     closeButton
                         .frame(maxWidth: .infinity, alignment: .leading)
-                    if slides.indices.contains(index), let talk = talks[slides[index].id] {
-                        Button { follow(talk) } label: {
-                            Image(systemName: "play.rectangle")
-                                .font(.body.weight(.semibold))
-                                .frame(width: 44, height: 44)
-                                .contentShape(Rectangle())
+                    HStack(spacing: 0) {
+                        // Only in a deck with notes; there it stays put from slide to slide.
+                        if !notes.isEmpty {
+                            Button { showsNotes.toggle() } label: {
+                                Image(systemName: "note.text")
+                                    .font(.body.weight(.semibold))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .tint(.primary)
+                            .accessibilityLabel(showsNotes ? "Hide Speaker Notes" : "Show Speaker Notes")
+                            .accessibilityIdentifier("space.deck.player.notes")
                         }
-                        .tint(.primary)
-                        .accessibilityLabel("Open Talk")
-                        .accessibilityIdentifier("space.deck.player.talk")
-                        .frame(maxWidth: .infinity, alignment: .trailing)
+                        if slides.indices.contains(index), let talk = talks[slides[index].id] {
+                            Button { follow(talk) } label: {
+                                Image(systemName: "play.rectangle")
+                                    .font(.body.weight(.semibold))
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .tint(.primary)
+                            .accessibilityLabel("Open Talk")
+                            .accessibilityIdentifier("space.deck.player.talk")
+                        }
                     }
+                    .frame(maxWidth: .infinity, alignment: .trailing)
                 }
                 .padding(.horizontal, 8)
             }
@@ -362,6 +382,21 @@ struct MobileDeckPlayer: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
+            if showsNotes, !isOnItsSide, slides.indices.contains(index) {
+                let said = notes[slides[index].id]
+                ScrollView {
+                    Text(said ?? "No notes for this slide")
+                        .font(.body)
+                        .foregroundStyle(said == nil ? .secondary : .primary)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 20)
+                        .padding(.vertical, 12)
+                }
+                .containerRelativeFrame(.vertical) { height, _ in height * 0.4 }
+                .id(index)
+                .accessibilityIdentifier("space.deck.player.notes.text")
+            }
         }
         .overlay(alignment: .topLeading) {
             if isOnItsSide { closeButton }

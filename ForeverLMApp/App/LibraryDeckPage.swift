@@ -36,6 +36,9 @@ struct LibraryDeckPage: View {
     @State private var papers: [DeckPaper] = []
     @State private var showsPapers = false
     @FocusState private var keysFocused: Bool
+    /// The speaker notes under the slide, shown or not in this window.
+    @WindowStorage(Prefs.Readers.slideNotesShown) private var showsNotes
+    @FocusState private var notesFocused: Bool
 
     private static let listWidth: CGFloat = 232
     /// Under this the slide needs the whole pane.
@@ -70,7 +73,18 @@ struct LibraryDeckPage: View {
                                 .frame(width: Self.listWidth)
                             Divider()
                         }
-                        stage(rows, index: index)
+                        VStack(spacing: 0) {
+                            stage(rows, index: index)
+                            if showsNotes {
+                                Divider()
+                                SlideNotesEditor(
+                                    slideID: rows[index].id, isEditable: !deck.isTrashed && !vm.isActiveLibraryReadOnly,
+                                    focus: $notesFocused, done: { keysFocused = true }
+                                )
+                                .id(rows[index].id)
+                                .frame(height: min(max(space.size.height * 0.24, 96), 220))
+                            }
+                        }
                     }
                 }
             }
@@ -81,10 +95,10 @@ struct LibraryDeckPage: View {
         .focusable()
         .focusEffectDisabled()
         .focused($keysFocused)
-        .onKeyPress(keys: [.leftArrow, .upArrow, .pageUp]) { _ in step(-1, in: rows) }
-        .onKeyPress(keys: [.rightArrow, .downArrow, .pageDown, .space]) { _ in step(1, in: rows) }
-        .onKeyPress(.home) { step(-rows.count, in: rows) }
-        .onKeyPress(.end) { step(rows.count, in: rows) }
+        .onKeyPress(keys: [.leftArrow, .upArrow, .pageUp]) { _ in key(-1, in: rows) }
+        .onKeyPress(keys: [.rightArrow, .downArrow, .pageDown, .space]) { _ in key(1, in: rows) }
+        .onKeyPress(.home) { key(-rows.count, in: rows) }
+        .onKeyPress(.end) { key(rows.count, in: rows) }
         .onAppear {
             shownID = takeAskedSlide() ?? Self.leftAt[deck.id] ?? rows.first?.id
             // A book's first slide holds its chapters: those are listed.
@@ -158,6 +172,10 @@ struct LibraryDeckPage: View {
                 StudioChromeIconButton(systemImage: "doc.text", label: "Papers in This Deck") { showsPapers = true }
                     .popover(isPresented: $showsPapers, arrowEdge: .bottom) { papersList(rows) }
                     .accessibilityIdentifier("space.deck.papers")
+            }
+            if !rows.isEmpty {
+                StudioChromeIconButton(systemImage: "note.text", label: "Speaker Notes", isActive: showsNotes) { showsNotes.toggle() }
+                    .accessibilityIdentifier("space.deck.notes")
             }
             if rows.contains(where: \.slide.isCard) { reviewMenu(rows) }
             if !rows.isEmpty, !deck.isOneSlide {
@@ -472,6 +490,11 @@ struct LibraryDeckPage: View {
         keysFocused = true
     }
 
+    /// A key pressed on the page; one typed in the notes is the notes' own.
+    private func key(_ by: Int, in rows: [LibraryDeckRow]) -> KeyPress.Result {
+        notesFocused ? .ignored : step(by, in: rows)
+    }
+
     @discardableResult
     private func step(_ by: Int, in rows: [LibraryDeckRow]) -> KeyPress.Result {
         guard !rows.isEmpty else { return .ignored }
@@ -546,6 +569,84 @@ private struct LibraryDeckSlideMenu: View {
             // The slide stays in the library, and on the canvases it is on.
             Button("Remove from Deck", systemImage: "minus.circle", action: remove)
         }
+    }
+}
+
+// MARK: - Speaker notes
+
+/// What is said with a slide (`SlideNotes`), written under it on the deck's page
+/// and never on it. Kept a moment after the last letter, and at once when the
+/// field is left, another slide comes up or the pane goes.
+private struct SlideNotesEditor: View {
+    @Environment(StudioViewModel.self) private var vm
+    let slideID: String
+    let isEditable: Bool
+    let focus: FocusState<Bool>.Binding
+    /// Escape gives the keys back to the slides.
+    let done: () -> Void
+
+    @State private var text = ""
+    @State private var hasRead = false
+
+    private var stored: String { vm.slideNotes.text(of: slideID) ?? "" }
+
+    var body: some View {
+        Group {
+            if isEditable {
+                TextEditor(text: $text)
+                    .scrollContentBackground(.hidden)
+                    .focused(focus)
+                    .onKeyPress(.escape) {
+                        done()
+                        return .handled
+                    }
+                    .overlay(alignment: .topLeading) {
+                        if text.isEmpty {
+                            Text("Speaker notes")
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 5)
+                                .allowsHitTesting(false)
+                                .accessibilityHidden(true)
+                        }
+                    }
+            } else {
+                ScrollView {
+                    Text(stored.isEmpty ? "No speaker notes" : stored)
+                        .foregroundStyle(stored.isEmpty ? .secondary : .primary)
+                        .textSelection(.enabled)
+                        .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .font(.body)
+        .padding(.horizontal, StudioDesign.Spacing.large)
+        .padding(.vertical, StudioDesign.Spacing.medium)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .onAppear {
+            text = stored
+            hasRead = true
+        }
+        .onChange(of: focus.wrappedValue) { _, isFocused in
+            if !isFocused { keep() }
+        }
+        // Written elsewhere, by an assistant or on another Mac: shown here,
+        // unless they are being typed over.
+        .onChange(of: stored) { _, notes in
+            if !focus.wrappedValue { text = notes }
+        }
+        .task(id: text) {
+            try? await Task.sleep(for: .milliseconds(800))
+            if !Task.isCancelled { keep() }
+        }
+        .onDisappear(perform: keep)
+        .modifier(StudioRunsWhenHidden { keep() })
+        .accessibilityLabel("Speaker notes")
+        .accessibilityIdentifier("space.deck.notes.text")
+    }
+
+    private func keep() {
+        guard hasRead, isEditable, (SlideNotes.cleaned(text) ?? "") != stored else { return }
+        vm.setSlideNotes(text, of: slideID)
     }
 }
 

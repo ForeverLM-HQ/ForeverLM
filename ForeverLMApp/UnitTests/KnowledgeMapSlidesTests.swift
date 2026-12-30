@@ -366,6 +366,33 @@ struct KnowledgeMapSlidesTests {
         }
     }
 
+    @Test("Speaker notes go into PowerPoint's own notes, a line a paragraph, and a deck without any has no notes parts")
+    func speakerNotes() throws {
+        let slides: [KnowledgeMapSlide] = [
+            .init(ref: "slide:a", title: "First"),
+            .init(ref: "slide:b", title: "Second", notes: "Say A & B.\n\nThen wait."),
+        ]
+        let parts = KnowledgeMapSlides.package(slides, title: "Talk")
+        let text = Dictionary(uniqueKeysWithValues: parts.map { ($0.name, String(decoding: $0.data, as: UTF8.self)) })
+        let notes = try #require(text["ppt/notesSlides/notesSlide2.xml"])
+        #expect(notes.contains("<a:t>Say A &amp; B.</a:t>") && notes.contains("<a:t>Then wait.</a:t>"))
+        #expect(notes.components(separatedBy: "<a:p>").count == 4)
+        #expect(text["ppt/notesSlides/notesSlide1.xml"] == nil && text["ppt/slides/slide2.xml"]?.contains("Say A") == false)
+        #expect(text["ppt/slides/_rels/slide2.xml.rels"]?.contains("../notesSlides/notesSlide2.xml") == true)
+        #expect(text["ppt/slides/_rels/slide1.xml.rels"]?.contains("notesSlide") == false)
+        #expect(text["ppt/presentation.xml"]?.contains("<p:notesMasterId r:id=\"rId5\"/>") == true)
+        #expect(text["ppt/_rels/presentation.xml.rels"]?.contains("notesMasters/notesMaster1.xml") == true)
+        // Every part the file names is in it, and every one is well formed.
+        for part in parts where part.name.hasSuffix(".xml") || part.name.hasSuffix(".rels") {
+            #expect(XMLParser(data: part.data).parse(), "\(part.name)")
+        }
+        let types = try #require(text["[Content_Types].xml"])
+        for name in types.components(separatedBy: "PartName=\"/").dropFirst().compactMap({ $0.components(separatedBy: "\"").first }) {
+            #expect(text[name] != nil, "\(name)")
+        }
+        #expect(!KnowledgeMapSlides.package([slides[0]], title: "Talk").contains { $0.name.contains("notes") || $0.name.contains("theme2") })
+    }
+
     @Test("A site's slide fills its slide, with its title off it and no deck name")
     func wholeSlide() throws {
         let ref = "figure:s/index.html#why"
