@@ -113,10 +113,14 @@ enum MobileSpaceReadModel {
         /// The sets of concept cards, in their order (`ConceptSets.listed`): what the Mac's Add to
         /// Set or an assistant's `save_concept_set` wrote.
         var conceptSets: [ConceptSet] = []
+        /// The learner's decks of slides, and the slides in them this phone holds, by id.
+        var decks = LibraryDecks()
+        var slides: [String: MobileSpaceSlide] = [:]
     }
 
     static func snapshot(in replica: MobileReplica) throws -> Snapshot {
         let structure = try MobileProjection.notebookStructure(in: replica)
+        let decks = try decks(in: replica.connection)
         let pages = try pages(in: replica, spaces: structure.spaces, notebookIDs: Set(structure.notebooks.map(\.notebookID)))
         return Snapshot(pages: pages,
                         organization: try organization(in: replica.connection),
@@ -126,7 +130,32 @@ enum MobileSpaceReadModel {
                         libraryItems: try libraryItems(in: replica.connection, structure: structure),
                         conceptSourceTitles: try conceptSourceTitles(for: pages, in: replica.connection),
                         conceptOrder: try conceptOrder(in: replica.connection),
-                        conceptSets: try conceptSets(in: replica.connection))
+                        conceptSets: try conceptSets(in: replica.connection),
+                        decks: decks,
+                        slides: try slides(of: decks, in: replica.connection))
+    }
+
+    /// The learner's decks of slides, from the account's `slideDeck.<deck id>` Settings.
+    static func decks(in connection: SQLiteConnection) throws -> LibraryDecks {
+        let settings = try MobileProjection.settings(withPrefixes: [Prefs.Families.slideDeck.prefix], in: connection)
+        return LibraryDecks(rows: settings.compactMapValues { MobileSettingValue.plist($0) })
+    }
+
+    /// The slides in `decks` that are in the learner's library, by lowercased id: their titles and
+    /// the revision of their page. No other slide is read: a library has thousands, on canvases the
+    /// phone does not show.
+    static func slides(of decks: LibraryDecks, in connection: SQLiteConnection) throws -> [String: MobileSpaceSlide] {
+        let wanted = Set(decks.all.filter { !$0.isTrashed }.flatMap(\.slideIDs))
+        guard !wanted.isEmpty else { return [:] }
+        var slides: [String: MobileSpaceSlide] = [:]
+        try connection.query("""
+            SELECT id, title, body_hash FROM m_artifacts
+            WHERE zone_key = ? AND kind = 'slide' AND COALESCE(status, '') != 'archived'
+        """, [.text(libraryKey)]) { row in
+            guard let id = row.text(0), wanted.contains(id.lowercased()) else { return }
+            slides[id.lowercased()] = MobileSpaceSlide(id: id, title: row.text(1) ?? "", revision: row.text(2))
+        }
+        return slides
     }
 
     /// The sets of concept cards, from the account's `concept.set.<set id>` Settings.

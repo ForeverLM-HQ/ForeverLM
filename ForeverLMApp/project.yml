@@ -472,6 +472,9 @@ targets:
       - iOS/MobileSpaceExtras.swift
       - Shared/Models/NotebookTaskBoard.swift
       - Shared/Models/SpaceLists.swift
+      # Decks of slides: the Mac's rows (`slideDeck.`), listed and swiped through.
+      - iOS/MobileSpaceDecks.swift
+      - Shared/Models/LibraryDecks.swift
       # A concept card's links under it and Circle: the Mac's link graph, its
       # writing call and loop script (`ConceptBranchWriting`), and the phone's
       # strip, drawing and circling screen.

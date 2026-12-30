@@ -235,11 +235,13 @@ struct MobileSpaceSidebar: View {
     @ViewBuilder
     private var pinnedSection: some View {
         let pinned = MobileSpaceListing.pinned(store.pages, organization: store.organization)
-        if !pinned.isEmpty {
+        let decks = store.organization.pins.orderedPageIDs.compactMap(store.decks.deck).filter { !$0.isTrashed }
+        if !pinned.isEmpty || !decks.isEmpty {
             Section("Pinned") {
                 ForEach(pinned) { page in
                     pageRow(page, identifier: "space.sidebar.pinned.\(page.id)")
                 }
+                ForEach(decks) { MobileSpaceDeckRow(deck: $0) }
             }
         }
     }
@@ -287,13 +289,15 @@ struct MobileSpaceSidebar: View {
             + MobileSpaceListing.pages(in: .images, from: store.pages, organization: store.organization, query: query)
         let lists = store.lists.all.filter { !$0.isTrashed && $0.name.localizedCaseInsensitiveContains(query) }
         let items = store.libraryItems.filter { $0.title.localizedCaseInsensitiveContains(query) }
-        if found.isEmpty && lists.isEmpty && items.isEmpty {
+        let decks = store.decks.all.filter { !$0.isTrashed && $0.name.localizedCaseInsensitiveContains(query) }
+        if found.isEmpty && decks.isEmpty && lists.isEmpty && items.isEmpty {
             ContentUnavailableView.search(text: query)
                 .listRowBackground(Color.clear)
         } else {
             ForEach(found) { page in
                 pageRow(page, identifier: "space.search.\(page.id)")
             }
+            ForEach(decks) { MobileSpaceDeckRow(deck: $0) }
             ForEach(lists) { MobileSpaceIdeaListRow(list: $0) }
             ForEach(items) { MobileSpaceLibraryRow(item: $0) }
         }
@@ -342,6 +346,18 @@ struct MobileSpacePlaceList: View {
             default: false
             }
             return inPlace && (query.isEmpty || list.name.localizedCaseInsensitiveContains(query))
+        }
+    }
+
+    /// The decks of slides listed with the pages of All and of the space they are filed in.
+    private var decks: [LibraryDeck] {
+        store.decks.all.filter { deck in
+            let inPlace: Bool = switch place {
+            case .all: true
+            case .space(let id): store.organization.spaceID(ofPage: deck.id) == id
+            default: false
+            }
+            return inPlace && !deck.isTrashed && (query.isEmpty || deck.name.localizedCaseInsensitiveContains(query))
         }
     }
 
@@ -403,6 +419,7 @@ struct MobileSpacePlaceList: View {
         let reservesDisclosure = nests && entries.contains { $0.hasChildren }
         let ideas = ideaLists
         let items = libraryItems
+        let decks = decks
         List(selection: selection) {
             if let source {
                 MobileConceptSourceRow(source: source, change: { picksConceptSource = true }, clear: { conceptSource = nil })
@@ -439,6 +456,7 @@ struct MobileSpacePlaceList: View {
                     row(entry, reservesDisclosure: reservesDisclosure, conceptSource: source)
                 }
             }
+            ForEach(decks) { MobileSpaceDeckRow(deck: $0) }
             ForEach(ideas) { MobileSpaceIdeaListRow(list: $0) }
             ForEach(items) { MobileSpaceLibraryRow(item: $0) }
         }
@@ -446,7 +464,7 @@ struct MobileSpacePlaceList: View {
         // white, so that fill stays the system blue in Dark Mode.
         .tint(selection == nil ? nil : Color.blue)
         .overlay {
-            if entries.isEmpty && stories == nil && ideas.isEmpty && items.isEmpty { emptyState }
+            if entries.isEmpty && stories == nil && decks.isEmpty && ideas.isEmpty && items.isEmpty { emptyState }
         }
         .animation(.easeInOut(duration: 0.2), value: entries.map(\.id))
         .navigationTitle(title)
@@ -645,7 +663,7 @@ struct MobileSpacePlaceList: View {
                 ContentUnavailableView("No Google Docs linked", systemImage: "externaldrive")
             case .sites:
                 ContentUnavailableView("No sites yet", systemImage: "globe")
-            case .plan, .board, .notebooks, .list:
+            case .plan, .board, .notebooks, .list, .slides, .deck:
                 EmptyView()
             case .animations:
                 ContentUnavailableView("No concepts yet", systemImage: MobileSpacePlace.animations.symbolName)
@@ -949,7 +967,7 @@ struct MobileSpaceSplitView: View {
 
     private var usesDetailForPlace: Bool {
         switch place {
-        case .board, .notebooks, .list: return true
+        case .board, .notebooks, .list, .slides, .deck: return true
         default: return false
         }
     }

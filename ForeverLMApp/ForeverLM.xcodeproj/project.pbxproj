@@ -7,6 +7,9 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		59FF58B87D93E9D3A29BE30C /* LibraryDecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 511B7C0E15F96E6D4D742FE9 /* LibraryDecks.swift */; };
+		09EEC5937F6820744E37AEF2 /* LibraryDecks+Canvas.swift in Sources */ = {isa = PBXBuildFile; fileRef = ABDEAE9B3D36E727879AFDB9 /* LibraryDecks+Canvas.swift */; };
+		1D1CC00D5DFF99990892CA91 /* MobileSpaceDecks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68064269C75FBDCABE4687C1 /* MobileSpaceDecks.swift */; };
 		0026B79903E1A9C585359705 /* SittingProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9EAF167F603E11F1C1A44BB /* SittingProjection.swift */; };
 		006FD472813075A672225FD2 /* StudioViewModel+Search.swift in Sources */ = {isa = PBXBuildFile; fileRef = B313949BEE5A383006107A76 /* StudioViewModel+Search.swift */; };
 		007B13ADD1C0B6772623D503 /* SourceLevelsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3916B838427F93D7BC9C661 /* SourceLevelsTests.swift */; };
@@ -2595,6 +2598,8 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		ABDEAE9B3D36E727879AFDB9 /* LibraryDecks+Canvas.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "LibraryDecks+Canvas.swift"; sourceTree = "<group>"; };
+		68064269C75FBDCABE4687C1 /* MobileSpaceDecks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileSpaceDecks.swift; sourceTree = "<group>"; };
 		0003409E5E512FC0394F04A2 /* OpenAIRealtimeNarration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenAIRealtimeNarration.swift; sourceTree = "<group>"; };
 		0011406FEC619D90FE0C6B7D /* AutomaticCardDraftingPass.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AutomaticCardDraftingPass.swift; sourceTree = "<group>"; };
 		0019D61F2C89C51CF18A96F3 /* MobileAudioSessionArbiter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobileAudioSessionArbiter.swift; sourceTree = "<group>"; };
@@ -5325,6 +5330,7 @@
 				B06908F410F168166AD0F145 /* ToReadList.swift */,
 				54AA24012F048778E8AE2687 /* TransferModels.swift */,
 				511B7C0E15F96E6D4D742FE9 /* LibraryDecks.swift */,
+				ABDEAE9B3D36E727879AFDB9 /* LibraryDecks+Canvas.swift */,
 				E66541BA482C8A088D3FBC83 /* UnderstandingDocument.swift */,
 				D071F8AB3406E8FAA55BB398 /* VideoCitedPaper.swift */,
 				B2C7E93164AAE28BB0BCFE16 /* VideoGenerationCatalog.swift */,
@@ -6084,6 +6090,7 @@
 				BA89A5803BF7ADBC3C8BD78F /* MobileSourceVoiceFormatter.swift */,
 				7C3363AECE52BBC80C89D4EE /* MobileSpaceBoard.swift */,
 				275BC3552F64CAB92A129E54 /* MobileSpaceExtras.swift */,
+				68064269C75FBDCABE4687C1 /* MobileSpaceDecks.swift */,
 				BFA90739F5A12DAAFB5D7354 /* MobileSpaceHarness.swift */,
 				9139A8ED9A386137F4435691 /* MobileSpaceMenus.swift */,
 				348B80802EB709B42459F143 /* MobileSpaceModels.swift */,
@@ -8951,6 +8958,8 @@
 				55689FA65E9CDFDBBB8A6884 /* MobileSourceVoiceFormatter.swift in Sources */,
 				5C3AF792F87062A08A358CC8 /* MobileSpaceBoard.swift in Sources */,
 				252FD7FC38929E9909B21852 /* MobileSpaceExtras.swift in Sources */,
+				1D1CC00D5DFF99990892CA91 /* MobileSpaceDecks.swift in Sources */,
+				59FF58B87D93E9D3A29BE30C /* LibraryDecks.swift in Sources */,
 				6944D3A974D8B90C700ED31F /* MobileSpaceHarness.swift in Sources */,
 				C4726A64142667FD8554C883 /* MobileSpaceMenus.swift in Sources */,
 				96B64BCC21111EDCA8473E90 /* MobileSpaceModels.swift in Sources */,
@@ -10536,6 +10545,7 @@
 				9C78B14F92478B78B85CB5D2 /* TranscriptSurface.swift in Sources */,
 				F5246EF923A3832D5DA74FE2 /* TransferModels.swift in Sources */,
 				C891F56DDEE16C4B13F3B16C /* LibraryDecks.swift in Sources */,
+				09EEC5937F6820744E37AEF2 /* LibraryDecks+Canvas.swift in Sources */,
 				85DBE8C2D4070F6C0F8E2F99 /* TutorContract.swift in Sources */,
 				5CB42BC981D0288D03B38E18 /* TutorToolRequestDictionary.swift in Sources */,
 				ADB4838B1A60E228BA7CEA34 /* UIResponsivenessMonitor.swift in Sources */,
