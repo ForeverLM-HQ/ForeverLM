@@ -48,7 +48,7 @@ struct ReviewChatTranscriptStack<Row: View, ErrorView: View>: View {
     /// chat.
     let minContentHeight: CGFloat
     let columnMaxWidth: CGFloat
-    /// Width of one bubble; the queued rows draw at the same width as the sent ones.
+    /// Width of one bubble.
     let messageMaxWidth: CGFloat
     /// A name in the sources-added row: that source opens in the reader.
     let openContextSource: (String) -> Void
@@ -168,6 +168,16 @@ struct ReviewChatTranscriptStack<Row: View, ErrorView: View>: View {
                 }
             }
 
+            // Sent while the reply above was being written: ordinary bubbles.
+            if showsNewest {
+                ForEach(ReviewChatTranscriptBlock.grouping(manager.sentFollowUps)) { block in
+                    row(block, ReviewChatTranscriptRowContext(
+                        isLive: false, isLatest: false, isInsideAside: false, moreDetailsLaneID: nil
+                    ))
+                    .id(block.id)
+                }
+            }
+
             // Sources the learner brought in since their last message. The row
             // stands here until that message is sent, then moves up above it,
             // written beside it (`ChatContextAdditions`).
@@ -231,7 +241,7 @@ struct ReviewChatTranscriptStack<Row: View, ErrorView: View>: View {
             // its history). A fresh send leaves the user's message as the last
             // visible row: center it so the reply streams into the lower half
             // of the viewport. Loading history lands at the bottom instead.
-            guard let message = latestVisibleChatMessage else { return }
+            guard let message = manager.sentFollowUps.last ?? latestVisibleChatMessage else { return }
             // A card is dealt with the answer at its top and the reply
             // growing under it, so a sent answer that has pushed the card
             // past its height is read from there.
@@ -347,7 +357,7 @@ struct ReviewChatTranscriptStack<Row: View, ErrorView: View>: View {
     /// transcript scrolls once per submitted message instead of following every
     /// streamed token or appended tool row.
     private var latestUserMessageID: UUID? {
-        manager.chatMessages.last(where: { $0.role == .user })?.id
+        (manager.sentFollowUps.last ?? manager.chatMessages.last(where: { $0.role == .user }))?.id
     }
 
     private var latestVisibleChatMessage: ReviewSessionManager.Message? {

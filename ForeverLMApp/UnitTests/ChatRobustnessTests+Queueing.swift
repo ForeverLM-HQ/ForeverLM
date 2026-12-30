@@ -48,8 +48,8 @@ extension ChatRobustnessTests {
         let store = try KnowledgeStore(inMemory: true)
         try store.createReviewSession(id: "s1", topic: "Steering", sourceIDs: [])
 
-        // Message one's turn is cut short by Send now on message two before it
-        // produced any text; message two is admitted behind it.
+        // Message one's turn is stopped before it produced any text; message
+        // two is admitted behind it.
         try store.recordPendingReviewUserMessage(sessionID: "s1", answer: "message one", sourceRefs: [])
         let closed = try store.answerPendingReviewExchange(
             sessionID: "s1", answer: "message one", evaluation: "",
@@ -146,8 +146,8 @@ extension ChatRobustnessTests {
         try await manager.finishTurnForTesting(reply: reply, config: config)
     }
 
-    /// A quiz answer whose grade was cut short: the learner pressed ↑ on a
-    /// message queued under it, and the turn ended having said nothing.
+    /// A quiz answer whose grade was cut short: the learner pressed
+    /// Stop, and the turn ended having said nothing.
     @MainActor
     private static func cutShort(_ answer: String, in manager: ReviewSessionManager, config: AITaskConfig) async {
         await manager.saveLearnerMessageForTesting(answer)
@@ -155,7 +155,7 @@ extension ChatRobustnessTests {
         await manager.stopTurnBeforeReplyForTesting(streamedRowShown: false, config: config)
     }
 
-    @Test("A quiz grade cut short by Send now leaves its answer unanswered, and every later answer keeps its own reply")
+    @Test("A quiz grade cut short by Stop leaves its answer unanswered, and every later answer keeps its own reply")
     @MainActor
     func quizReplyPairsWithItsOwnAnswerAfterCutShortGrades() async throws {
         let root = FileManager.default.temporaryDirectory
@@ -270,6 +270,66 @@ extension ChatRobustnessTests {
         let pairs = try await Self.storedPairs(storage, sessionID: "chat")
         #expect(pairs.map { $0.answer } == ["one", "two", "three"])
         #expect(pairs.map { $0.reply } == ["reply to one", "reply to two", "reply to three"])
+    }
+
+    /// A chat with a row, answering `asked`, on a model named outright.
+    @MainActor
+    private static func runningChat(_ storage: StorageService, asked: String) async throws -> ReviewSessionManager {
+        try await storage.createReviewSession(id: "chat", topic: "Cristae", sourceIDs: [])
+        let manager = ReviewSessionManager(storage: storage)
+        manager.configureNavigationStateForTesting(sessionID: "chat", generationInFlight: false)
+        manager.modelOverride = pairingConfig
+        await manager.saveLearnerMessageForTesting(asked)
+        manager.beginTurnForTesting()
+        manager.isGenerating = true
+        return manager
+    }
+
+    @Test("A running turn reads the messages sent during it, and its reply is saved on the newest")
+    @MainActor
+    func sentFollowUpsJoinTheRunningTurn() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ChatJoin_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let storage = StorageService(storeRoot: root)
+        let manager = try await Self.runningChat(storage, asked: "make slides of this paper")
+
+        await manager.sendAnswer("i want to touch on those")
+        await manager.sendAnswer("and keep it short")
+        let joined = await manager.joinSentFollowUps(config: Self.pairingConfig, imagesReadable: true)
+        #expect(joined.count == 2)
+        #expect(joined.first?.hasPrefix("i want to touch on those") == true)
+        #expect(manager.queuedFollowUps.isEmpty)
+        #expect(manager.chatMessages.map(\.content) == ["make slides of this paper", "i want to touch on those", "and keep it short"])
+
+        try await manager.finishTurnForTesting(reply: "Three short slides.", config: Self.pairingConfig)
+        let pairs = try await Self.storedPairs(storage, sessionID: "chat")
+        #expect(pairs.map { $0.answer } == ["make slides of this paper", "i want to touch on those", "and keep it short"])
+        #expect(pairs.map { $0.reply } == ["", "", "Three short slides."])
+    }
+
+    @Test("A side question, a picture the model cannot see, and a stopped turn leave the message for its own turn")
+    @MainActor
+    func someFollowUpsWaitForTheirOwnTurn() async throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ChatJoin_\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let manager = try await Self.runningChat(StorageService(storeRoot: root), asked: "one")
+
+        manager.enqueueFollowUp("what is a crista?", contextualContent: ChatSideQuestion.contextContent(openQuestion: "Why?"))
+        #expect(!manager.nextFollowUpCanJoinTurn)
+        #expect(await manager.joinSentFollowUps(config: Self.pairingConfig, imagesReadable: true).isEmpty)
+        _ = manager.takeQueuedFollowUps()
+
+        let picture = try #require(AttachedImageReference(id: AttachedImageReference.newID()))
+        manager.enqueueFollowUp("and this?\n\n" + picture.markdown(alt: "Shot"))
+        #expect(await manager.joinSentFollowUps(config: Self.pairingConfig, imagesReadable: false).isEmpty)
+        _ = manager.takeQueuedFollowUps()
+
+        manager.enqueueFollowUp("two")
+        manager.userStoppedGeneration = true
+        #expect(await manager.joinSentFollowUps(config: Self.pairingConfig, imagesReadable: true).isEmpty)
+        #expect(manager.queuedFollowUps.map(\.text) == ["two"])
     }
 
     // MARK: - Streaming display

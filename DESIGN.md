@@ -15,6 +15,10 @@ Rules for what the learner sees, on every client (Mac, iPhone, web). The general
 - **Prof opens only on the learner's click:** its row under New chat, Prof's own buttons, or the daily reminder they turned on and clicked. Not when a window opens, not after an update or a restart, not in the night, and not from Home (a blank chat), and not late: a learner who has gone on to something else while it was loading stays there. Why: "please don't automatically open the prof; it should only be opened when i want to", said after it opened over a paper being read (product owner, 2026-12-30).
 - **What an assistant writes for the learner is a sentence or it is not shown.** A tool call, a command or JSON written out as text is dropped, never stored or drawn (`ProfNote`). Why: a morning's report once read `get_review_session_transcript(chat_id=…)`.
 
+## A sent message looks sent
+
+- **A message sent in Chat is in the conversation from that moment,** as an ordinary bubble, also while a reply is being written: no "Queued" label, no line of its own above the composer, no buttons to send it again. The chat reads it at its next step. Why: follow-ups should "just go through", not sit "in this pending state" (product owner, 2026-12-30).
+
 ## Text never widens its container
 
 - **Long content wraps or truncates inside the width it is given.** A long unbroken string (a URL, an address, a hash) must not push a card, column or row wider than its frame, where it spills under its neighbour. Give text that can hold one `.frame(minWidth: 0, maxWidth: .infinity)` and `.fixedSize(horizontal: false, vertical: true)`, and check a layout with such a string in it. Why: one long card's notes once widened the whole Board's To do column under In progress.

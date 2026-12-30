@@ -122,6 +122,13 @@ struct ReviewChatTranscriptPageHost: View {
             }
         }
 
+        // Sent while the reply above was being written: ordinary bubbles, and
+        // the reply stays the live block until the turn reads them.
+        for block in ReviewChatTranscriptBlock.grouping(manager.sentFollowUps) {
+            guard let user = block.userMessage else { continue }
+            pageBlocks.append(ChatTranscriptPage.userBlock(block, message: user, canEdit: false, isFindMatch: false))
+        }
+
         var tail = ChatTranscriptPage.Tail()
         tail.pending = ChatTranscriptPage.added(manager.pendingContextAdditions, inChat: Set(manager.linkedSourceIDs))
         if let last = blocks.last, last.userMessage == nil {
@@ -255,7 +262,7 @@ struct ReviewChatTranscriptPageHost: View {
 
     /// The newest learner message: a send, or a chat loading its history.
     private var latestUserMessageID: UUID? {
-        messages.last(where: { $0.role == .user })?.id
+        (manager.sentFollowUps.last ?? messages.last(where: { $0.role == .user }))?.id
     }
 
     private func requestScroll(to id: String?, _ position: ChatTranscriptPage.ScrollRequest.Position, animated: Bool = false, opensLane: Bool = false) {
@@ -331,6 +338,10 @@ struct ReviewChatTranscriptPageHost: View {
             // to stream under it; a chat loading its history lands at its end.
             // A More details press draws no bubble: its lane's heading is the
             // line it sent.
+            if let sent = manager.sentFollowUps.last {
+                requestScroll(to: sent.id.uuidString, .center)
+                return
+            }
             let blocks = ReviewChatTranscriptBlock.grouping(messages)
             guard let last = blocks.last else { return }
             if let user = last.userMessage, user.isMoreDetailsRequest,

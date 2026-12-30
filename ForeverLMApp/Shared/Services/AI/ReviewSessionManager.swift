@@ -78,7 +78,7 @@ final class ReviewSessionManager {
     /// "Thinking" counting from the send opened at 16s instead of 0s
     /// (product owner, 2026-11-20: "kind of weird to start at 16s?").
     var generationStartedAt: Date?
-    /// Messages waiting for the running turn to finish, oldest first.
+    /// Messages sent during the running turn that it has not read yet, oldest first.
     var queuedFollowUps: [QueuedFollowUp] = []
     var topic = ""
     /// True while `topic` is just the echoed opening message, pending the
@@ -437,7 +437,7 @@ final class ReviewSessionManager {
     /// as the turn began (`beginReplyPairing`), so a message saved while the
     /// turn runs waits for a turn of its own. A reply names its row rather
     /// than taking the oldest row still without one: a course
-    /// quiz's grade cut short by Send now saves nothing, its row stays open,
+    /// quiz's grade cut short by Stop saves nothing, its row stays open,
     /// the next reply would fill it, and every later answer would be stored
     /// with the reply to a later message.
     @ObservationIgnored var turnReplyRow: ReplyRow?
@@ -1483,6 +1483,8 @@ final class ReviewSessionManager {
         // Default Model selected in Settings.
         KeychainService.resetChatSessionSelection()
         sessionActive = false
+        // A message sent to this chat is not the next chat's.
+        queuedFollowUps = []
         chatMessages = []
         resetHistoryDigest()
         reviewPlan = nil

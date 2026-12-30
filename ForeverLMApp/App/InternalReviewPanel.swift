@@ -253,7 +253,7 @@ struct InternalReviewPanelContent: View {
     /// The chat panel's height, which the walkthrough card takes at most a
     /// share of.
     @State var transcriptPanelHeight: CGFloat = 0
-    /// The passage a queued message was asked about, kept so the × on its
+    /// The passage a queued message was asked about, kept so its
     /// bubble can hand the passage back along with the words.
     @State var queuedReaderSelections: [UUID: ReaderSelectionExplanationRequest] = [:]
     /// The learner's newest message while Edit has it in the composer: the

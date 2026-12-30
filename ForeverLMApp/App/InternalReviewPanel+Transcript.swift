@@ -152,7 +152,10 @@ extension InternalReviewPanelContent {
     @MainActor
     private func handleTranscriptPageAction(_ action: ChatTranscriptPage.Action) {
         let blocks = ReviewChatTranscriptBlock.grouping(transcriptMessages)
-        func block(_ id: UUID) -> ReviewChatTranscriptBlock? { blocks.first { $0.id == id } }
+        func block(_ id: UUID) -> ReviewChatTranscriptBlock? {
+            blocks.first { $0.id == id }
+                ?? ReviewChatTranscriptBlock.grouping(manager.sentFollowUps).first { $0.id == id }
+        }
         switch action {
         case .copyAnswer(let blockID):
             guard let block = block(blockID) else { return }

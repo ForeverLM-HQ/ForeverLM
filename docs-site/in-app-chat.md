@@ -38,7 +38,7 @@ In a [notebook](/studio#inside-a-notebook), the chat reads the sources ticked in
 
 On the Mac, any chat can take you somewhere: "open this notebook", "show me that paper" or "go to my Bioelectricity notebook" opens it in the window, as clicking it would. Chat says it opened, made or changed something only when it actually did.
 
-You never have to wait for a reply to finish before saying the next thing. A message sent while the tutor is still writing waits in a queue above the composer, one line each, and goes the moment the reply ends, as in Codex. Each queued message has **Send now** (the ↑: the reply stops where it is, keeping what it said, and this message is asked next), **Edit** (back into the composer) and **Delete**. **Stop** ends the reply and returns anything waiting to the composer. In Web Studio a queued message waits under the reply, with a × that hands it back.
+You never have to wait for a reply to finish before saying the next thing. A message sent while the chat is still working shows in the conversation at once, like any other. The chat reads it as soon as the step it is on is done (a search, a file, a command) and goes on with it in mind; if it is already writing its answer, your message is answered right after. A quiz, a review, a walkthrough and a side question answer one message at a time, so there it is always answered next. If a command is waiting for your **Allow**, sending a message instead means the command doesn't run. **Stop** ends the reply, and a message you sent during it is answered next.
 
 ## The composer and the transcript
 

@@ -66,9 +66,11 @@ extension ReviewSessionManager {
 
     // MARK: - Queued follow-ups
 
-    /// Files a message to be sent when the running turn is over. Its bubble is
-    /// drawn by the panel from `queuedFollowUps`; nothing is persisted until it
-    /// is admitted, so a message returned to the composer leaves no trace.
+    /// Takes a message sent during the running turn. The transcript draws its
+    /// bubble at once (`sentFollowUps`); nothing is persisted until the turn
+    /// reads it or ends. A command waiting for the learner's Allow would hold
+    /// the message back for as long as nobody answers, so sending one answers
+    /// the card: the command does not run, and the chat reads the message.
     @discardableResult
     func enqueueFollowUp(
         _ text: String,
@@ -81,9 +83,13 @@ extension ReviewSessionManager {
             id: UUID(),
             text: trimmed,
             contextualContent: contextualContent,
-            docAnchor: docAnchor
+            docAnchor: docAnchor,
+            sentAt: Date()
         )
         queuedFollowUps.append(item)
+        if pendingLocalApproval != nil, nextFollowUpCanJoinTurn {
+            answerLocalApproval(.deny)
+        }
         return item
     }
 
@@ -94,37 +100,12 @@ extension ReviewSessionManager {
         return queuedFollowUps.remove(at: index)
     }
 
-    /// Empties the queue and hands back what was in it. Stop calls this before
-    /// cancelling: a stop is "not that reply", not "not my next message", so
-    /// the words go back to the composer instead of being sent unread or lost.
+    /// Empties the queue and hands back what was in it, for the composer: a
+    /// first send that never made a session leaves these with no chat to go to.
     func takeQueuedFollowUps() -> [QueuedFollowUp] {
         let taken = queuedFollowUps
         queuedFollowUps.removeAll()
         return taken
-    }
-
-    /// The learner wants this message answered now, not after the reply being
-    /// written: the reply stops where it is, kept as far as it got, and this
-    /// message goes next, ahead of anything queued before it. The rest of the
-    /// queue keeps waiting in order — cutting a reply short for one message is
-    /// not Stop, which hands the whole queue back. With no turn to cut short
-    /// (the last one failed and left the queue under its Retry) it just sends.
-    func sendQueuedFollowUpNow(_ id: UUID) async {
-        guard let index = queuedFollowUps.firstIndex(where: { $0.id == id }) else { return }
-        if index != 0 {
-            let item = queuedFollowUps.remove(at: index)
-            queuedFollowUps.insert(item, at: 0)
-        }
-        if canStopGeneration {
-            // Only the reply is cut short. The turn's own loop admits the head
-            // of the queue once the stopped reply has been kept, so unlike
-            // `stopGeneration` this leaves the follow-up request standing.
-            pendingModelRestart = false
-            userStoppedGeneration = true
-            activeGenerationTask?.cancel()
-            return
-        }
-        await resumeQueuedFollowUps()
     }
 
     /// Sends the waiting messages when no turn is running to send them after:
@@ -148,15 +129,63 @@ extension ReviewSessionManager {
     func admitQueuedFollowUp(_ item: QueuedFollowUp) async {
         beginGenerationPreparation()
         defer { endGenerationPreparation() }
-        let contextualContent = await completeVideoMoments(
-            in: attachOnScreenSources(to: attachPendingContextAdditions(to: item.contextualContent))
-        )
-        chatMessages.append(Message(
-            role: .user,
-            content: item.text,
-            contextualContent: contextualContent
-        ))
+        // In the transcript before the first wait, under the id its bubble
+        // already has, so the bubble never leaves the screen.
+        let stamped = attachOnScreenSources(to: attachPendingContextAdditions(to: item.contextualContent))
+        var message = item.message
+        message.contextualContent = stamped
+        chatMessages.append(message)
+        let contextualContent = await completeVideoMoments(in: stamped)
+        if contextualContent != stamped, let index = chatMessages.firstIndex(where: { $0.id == item.id }) {
+            chatMessages[index].contextualContent = contextualContent
+        }
         await persistPendingUserMessage(item.text, contextContent: contextualContent, docAnchor: item.docAnchor)
+    }
+
+    /// Whether the running turn can read the oldest message sent during it.
+    /// A review, a quiz and a walk pair each message with its own graded or
+    /// carded reply, and a side question has a lane of its own, so there the
+    /// message is asked when the turn ends. So is one that carries a skill's
+    /// instructions, which the turn's system prompt is written for.
+    var nextFollowUpCanJoinTurn: Bool {
+        guard let next = queuedFollowUps.first?.message, sessionActive,
+              !isTutorLed, !isMemoryReviewSession, memoryCompanionPlan == nil,
+              stagedMemoryAttempt == nil, courseQuiz == nil, walkthroughPlayback == nil,
+              !nativeToolsDisabledForSession,
+              !next.isSideQuestion,
+              ChatSkillRequest.parse(contextContent: next.contextualContent).skill == nil,
+              let asked = chatMessages.last(where: { $0.role == .user }) else { return false }
+        return !asked.isSideQuestion
+    }
+
+    /// Between two steps of the running turn: moves the messages sent during
+    /// it into the transcript and returns them as the model reads them, so the
+    /// turn goes on with everything it has done so far and the new message.
+    /// The reply is then saved on the newest message's row; the rows before
+    /// it are closed without one. A message stays behind, to be asked when the
+    /// turn ends, when the learner has picked another model since, or when it
+    /// has a picture this model cannot see.
+    func joinSentFollowUps(config: AITaskConfig, imagesReadable: Bool) async -> [String] {
+        guard nextFollowUpCanJoinTurn, !userStoppedGeneration else { return [] }
+        if modelOverride == nil {
+            guard let selected = await Self.resolveChatConfig().config,
+                  selected.provider == config.provider, selected.model == config.model,
+                  selected.effort == config.effort, selected.speed == config.speed else { return [] }
+        }
+        var joined: [String] = []
+        while !userStoppedGeneration, nextFollowUpCanJoinTurn, let next = queuedFollowUps.first {
+            guard imagesReadable || AttachedImageReference.split(next.text).images.isEmpty else { break }
+            let answered = chatMessages.last(where: { $0.role == .user })?.content
+            queuedFollowUps.removeFirst()
+            await admitQueuedFollowUp(next)
+            if let answered { await closeTurnRowWithoutReply(message: answered) }
+            beginReplyPairing(isFirst: false)
+            if let message = chatMessages.first(where: { $0.id == next.id }),
+               let turn = providerMessages(from: [message]).last(where: { $0.role == "user" }) {
+                joined.append(turn.content)
+            }
+        }
+        return joined
     }
 
     // MARK: - Optimistic user bubble
@@ -422,7 +451,7 @@ extension ReviewSessionManager {
 
     func stopGeneration() {
         guard canStopGeneration else { return }
-        // Stop means stop everything, including any message queued mid-turn.
+        // Stop is "not that reply": a message sent during it is asked next.
         followUpGenerationRequested = false
         pendingModelRestart = false
         userStoppedGeneration = true

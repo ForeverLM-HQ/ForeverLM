@@ -134,13 +134,12 @@ struct MobileChatView: View {
                         .equatable()
                         .id(message.id)
                     }
-                    // Sent while the reply above was still streaming; they wait
-                    // here, dimmed, and move up as real turns when it ends.
+                    // Sent while the reply above was still streaming: sent
+                    // messages like any other, answered when it ends.
                     ForEach(viewModel.queuedMessages) { queued in
-                        MobileQueuedChatBubble(message: queued) {
-                            viewModel.returnQueuedMessageToDraft(queued.id)
-                        }
-                        .id(queued.id)
+                        MobileChatBubble(message: queued.message)
+                            .equatable()
+                            .id(queued.id)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -173,7 +172,7 @@ struct MobileChatView: View {
     }
 
     private func scrollToLastMessage(_ proxy: ScrollViewProxy, animated: Bool) {
-        guard let id = viewModel.messages.last?.id else { return }
+        guard let id = viewModel.lastShownMessageID else { return }
         if animated {
             withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .bottom) }
         } else {
@@ -526,45 +525,6 @@ struct MobileConversationCopyButton: View {
         .onDisappear {
             feedbackTask?.cancel()
         }
-    }
-}
-
-/// A message waiting for the streaming reply above it to finish. Dimmed so it
-/// reads as not yet sent; the × hands it back to the composer.
-struct MobileQueuedChatBubble: View {
-    let message: MobileQueuedChatMessage
-    let returnToDraft: () -> Void
-
-    var body: some View {
-        HStack(alignment: .top, spacing: MobileDesign.Spacing.small) {
-            Spacer(minLength: 48)
-            Button(action: returnToDraft) {
-                Image(systemName: "xmark")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(
-                        width: MobileDesign.Metrics.minimumTouchTarget,
-                        height: MobileDesign.Metrics.minimumTouchTarget
-                    )
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Take queued message back")
-            VStack(alignment: .trailing, spacing: 3) {
-                Text("Queued")
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-                Text(message.text.isEmpty ? "Explain this passage" : message.text)
-                    .padding(.horizontal, MobileDesign.Spacing.medium)
-                    .padding(.vertical, MobileDesign.Spacing.small)
-                    .background(
-                        Color.accentColor.opacity(0.12),
-                        in: RoundedRectangle(cornerRadius: 18, style: .continuous)
-                    )
-            }
-            .opacity(0.6)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("Queued message: \(message.text)")
     }
 }
 
