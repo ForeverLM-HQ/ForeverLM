@@ -339,10 +339,9 @@ struct TranscriptReaderView: View {
             let storedContent = content
             let rawSegments = await Task.detached(priority: .userInitiated) {
                 let rawSegments = PodcastTranscriptParser.parseTTML(rawTTML)
-                let storedSegments = YouTubeTranscriptDisplayParser.parse(storedContent).segments
                 let overrides = PodcastSpeakerNameInference.displayNameOverrides(
                     rawSegments: rawSegments,
-                    storedSegments: storedSegments
+                    storedTranscript: storedContent
                 )
                 guard !overrides.isEmpty else { return rawSegments }
                 return rawSegments.map { segment in

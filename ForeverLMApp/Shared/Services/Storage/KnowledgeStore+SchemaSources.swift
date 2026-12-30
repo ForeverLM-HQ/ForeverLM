@@ -156,6 +156,18 @@ extension KnowledgeStore {
             CREATE INDEX IF NOT EXISTS idx_podcast_transcript_detruncation_queue_order
             ON podcast_transcript_detruncation_queue(attempt_count, enqueued_at, source_id)
         """)
+        // Episodes whose speakers are still numbers after formatting, waiting
+        // for another look (`PodcastSpeakerNamingService`, schema 183). Local
+        // bookkeeping; the named transcript syncs as part of Source.
+        try exec("""
+            CREATE TABLE IF NOT EXISTS podcast_speaker_naming_queue (
+                source_id TEXT PRIMARY KEY REFERENCES sources(id) ON DELETE CASCADE,
+                enqueued_at REAL NOT NULL,
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                last_error TEXT,
+                retry_after REAL
+            )
+        """)
         // What the audit found for each episode (schema 167): `hydrated` (made
         // from a whole extraction of the TTML), `complete`, `restored`,
         // `unplaced` or `no_transcript`, and the TTML it measured. An episode

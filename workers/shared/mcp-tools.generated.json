@@ -5597,6 +5597,27 @@
     "readOnlyHint" : true
   },
   {
+    "description" : "Without source_id: every podcast episode whose transcript still shows numbers (SPEAKER_1) for some of its speakers, newest first, in pages of 100, and whether ForeverLM is about to look for their names. With source_id: that episode's speakers in the order they are first heard, how many turns and words each has, and for the numbered ones evidence of who they are: their first turns, who spoke just before, and turns from the middle and the end. It also names who speaks in the show's other episodes, usually its hosts. Use it before set_podcast_speakers.",
+    "inputSchema" : {
+      "properties" : {
+        "offset" : {
+          "description" : "Where to go on in the list, from next_offset.",
+          "type" : "integer"
+        },
+        "source_id" : {
+          "description" : "The episode. Omit it to list the episodes with numbered speakers.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "get_podcast_speakers",
+    "readOnlyHint" : true
+  },
+  {
     "description" : "Prof's morning, for running it in this client on this client's own model and credits instead of ForeverLM's AI: `instructions` (what ForeverLM's own Prof is told, its teaching method and the learner's saved learning style, after what differs out here; follow them), `briefing` (today's roundup as Prof posts it: what came in, the day to plan from the quarter's objectives, this week's deliverables and today's calendar, what is worth explaining, chats left open, the Board), `briefing_for_you` (the same with the ids the tools take), `draft_now` (this week's sources still without cards, the ones serving a Goal first, to draft here only when the learner asks for cards, and save with save_card_drafts), `quiz_style`, and `in_app_spend` (whether the app's own 3:00 drafting and note are on). Call it when the learner says good morning, asks for Prof or their morning, or wants to plan the day and do the review together. Reads only.",
     "inputSchema" : {
       "properties" : {
@@ -5929,6 +5950,30 @@
     },
     "name" : "get_walkthrough",
     "readOnlyHint" : true
+  },
+  {
+    "description" : "Have ForeverLM look for the names of episodes' numbered speakers in the background, on the model chosen for Podcast Speaker Identification and within the daily background limit. New episodes get this by themselves; use it for older ones, when the learner asks. Whoever isn't clear stays a number. Returns how many were queued; get_podcast_speakers shows what is left.",
+    "inputSchema" : {
+      "properties" : {
+        "all" : {
+          "description" : "true for every episode that shows numbers, instead of source_ids. One model request for each.",
+          "type" : "boolean"
+        },
+        "source_ids" : {
+          "description" : "The episodes.",
+          "items" : {
+            "type" : "string"
+          },
+          "type" : "array"
+        }
+      },
+      "required" : [
+
+      ],
+      "type" : "object"
+    },
+    "name" : "identify_podcast_speakers",
+    "readOnlyHint" : false
   },
   {
     "description" : "Import one paper for an ingest-only plugin through ForeverLM's complete paper pipeline. Supply either a public academic URL/DOI or a local PDF staged inside the directory returned by get_connector_inbox. The import is deduplicated by canonical URL and DOI, runs the required Paper Metadata and Source Content Cleanup model steps, and stamps the authenticated plugin name as provenance. Paid assistant work has a $3 per-operation ceiling by default. To continue beyond it, show the learner the estimate, obtain explicit approval, and pass that total as approved_spend_usd.",
@@ -12182,6 +12227,31 @@
       "type" : "object"
     },
     "name" : "set_podcast_show_import_blocked",
+    "readOnlyHint" : false
+  },
+  {
+    "description" : "Name the speakers of a podcast episode's transcript, or rename one. Each label is replaced over all of that speaker's turns, on every device; not a word of the transcript changes. Name a speaker only when it is clear who is talking, from get_podcast_speakers or the learner's word, and leave the others as numbers. Two numbers can be the same person. To undo a rename, name the new label back.",
+    "inputSchema" : {
+      "properties" : {
+        "names" : {
+          "additionalProperties" : {
+            "type" : "string"
+          },
+          "description" : "The label as get_podcast_speakers gives it, and the person's name: {\"SPEAKER_1\": \"Sam Harris\"}.",
+          "type" : "object"
+        },
+        "source_id" : {
+          "description" : "The episode, from get_podcast_speakers, list_sources or a search.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "source_id",
+        "names"
+      ],
+      "type" : "object"
+    },
+    "name" : "set_podcast_speakers",
     "readOnlyHint" : false
   },
   {

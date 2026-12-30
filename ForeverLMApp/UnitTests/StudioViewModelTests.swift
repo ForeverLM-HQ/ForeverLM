@@ -444,12 +444,18 @@ struct PodcastSpeakerNameInferenceTests {
             podcastSegment(index: 0, id: "SPEAKER_1", label: "Speaker 1", text: "Welcome to the show. Today I am joined by Alex."),
             podcastSegment(index: 1, id: "SPEAKER_2", label: "Speaker 2", text: "Thanks for inviting me. I am excited to talk."),
         ]
-        let stored = [
-            podcastSegment(index: 0, id: "DANIEL_SHIU", label: "Daniel Shiu", text: "Welcome to the show. Today I am joined by Alex."),
-            podcastSegment(index: 1, id: "ALEX_COLVILLE", label: "Alex Colville", text: "Thanks for inviting me. I am excited to talk."),
-        ]
+        let stored = """
+        [Daniel Shiu]
+        Welcome to the show.
 
-        #expect(PodcastSpeakerNameInference.displayNameOverrides(rawSegments: raw, storedSegments: stored) == [
+        Today I am joined by Alex.
+
+        **Alex Colville:**
+        [Alex Colville]
+        Thanks for inviting me. I am excited to talk.
+        """
+
+        #expect(PodcastSpeakerNameInference.displayNameOverrides(rawSegments: raw, storedTranscript: stored) == [
             "SPEAKER_1": "Daniel Shiu",
             "SPEAKER_2": "Alex Colville",
         ])

@@ -1511,25 +1511,6 @@ extension StudioViewModel {
     ) async throws -> [String: String] {
         let speakerIDs = PodcastSpeakerNameInference.speakerIDs(in: raw)
         guard !speakerIDs.isEmpty else { return [:] }
-        let system = """
-        You identify actual speaker names in podcast transcripts.
-
-        Return ONLY a JSON object whose keys are existing speaker IDs like "SPEAKER_1" and values are \
-        the actual person's name.
-
-        Rules:
-        - Include a mapping only when the transcript or metadata makes the name clear.
-        - Use real names only, such as "Dwarkesh Patel", "Nick Lane", or "Dwarkesh".
-        - Do not use role labels like Host, Guest, Interviewer, Interviewee, Narrator, or Speaker 1.
-        - Align the name to the speaker ID that actually says the turn. A person mentioned by a speaker \
-        is not necessarily that speaker.
-        - Intro clues like "I'm your host, X" identify the current speaker. Guest introductions like \
-        "today's guest is Y" usually identify the next different speaker who responds to the welcome.
-        - For multiple hosts, co-hosts, or guests, map each diarized speaker ID separately only when a \
-        turn belongs to that person.
-        - Do not invent names. Omit uncertain speakers.
-        - Output valid JSON only, no commentary, no markdown fences.
-        """
         let userMessage = podcastSpeakerInferenceUserMessageOffMain(
             speakerIDs: speakerIDs,
             episodeTitle: episodeTitle,
@@ -1543,9 +1524,9 @@ extension StudioViewModel {
         do {
             let response = try await aiService.call(
                 config: config,
-                system: system,
+                system: Prompts.podcastSpeakerNaming,
                 user: userMessage,
-                maxTokens: 800,
+                maxTokens: 4_000,
                 temperature: 0,
                 disablesReasoning: true,
                 sourceTitle: StudioViewModel.transcriptLedgerTitle(episodeTitle, podcastName),
@@ -1553,7 +1534,7 @@ extension StudioViewModel {
                 subjectType: "podcast_episode",
                 activityID: activityID
             )
-            return parsePodcastSpeakerNameMappingOffMain(response, validSpeakerIDs: speakerIDs, log: log)
+            return parsePodcastSpeakerNameMappingOffMain(response, validSpeakerIDs: speakerIDs, transcript: raw, log: log) ?? [:]
         } catch where AITransientErrorClassifier.isCancellation(error) {
             // Stopped, not failed: the transcript waits to be formatted whole,
             // names and all, rather than going on without them.
@@ -1601,48 +1582,38 @@ extension StudioViewModel {
         """
     }
 
+    /// The names in a model's answer; nil when it is not the JSON object asked for.
     nonisolated static func parsePodcastSpeakerNameMappingOffMain(
         _ response: String,
         validSpeakerIDs: Set<String>,
+        transcript: String,
         log: Logger
-    ) -> [String: String] {
+    ) -> [String: String]? {
         let json = Self.unfencedModelJSON(response)
 
         guard let data = json.data(using: .utf8),
-              let decoded = try? JSONDecoder().decode([String: String].self, from: data) else {
+              let decoded = try? JSONDecoder().decode([String: String?].self, from: data) else {
             log.warning("Could not parse podcast speaker-name mapping")
-            return [:]
+            return nil
         }
 
         var result: [String: String] = [:]
-        for (speakerID, name) in decoded {
-            let trimmedID = speakerID.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        for case let (speakerID, name?) in decoded {
+            let trimmedID = PodcastSpeakerNameInference.canonicalLabel(speakerID)
             let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard validSpeakerIDs.contains(trimmedID),
                   PodcastSpeakerNameInference.isValidPersonName(trimmedName) else { continue }
             result[trimmedID] = trimmedName
         }
 
-        return withoutDuplicatePodcastSpeakerNamesOffMain(result)
-    }
-
-    nonisolated static func withoutDuplicatePodcastSpeakerNamesOffMain(_ mapping: [String: String]) -> [String: String] {
-        let duplicateNames = Dictionary(grouping: mapping) { $0.value.lowercased() }
-            .filter { $0.value.count > 1 }
-            .keys
-        guard !duplicateNames.isEmpty else { return mapping }
-        return mapping.filter { !duplicateNames.contains($0.value.lowercased()) }
+        return PodcastSpeakerNameInference.withoutMixedUpNames(result, transcript: transcript)
     }
 
     nonisolated static func applyPodcastSpeakerNameMappingOffMain(
         _ mapping: [String: String],
         to text: String
     ) -> String {
-        mapping.reduce(text) { partial, entry in
-            partial
-                .replacingOccurrences(of: "[\(entry.key)]", with: "[\(entry.value)]")
-                .replacingOccurrences(of: "**\(entry.key.replacingOccurrences(of: "_", with: " ").capitalized):**", with: "**\(entry.value):**")
-        }
+        PodcastSpeakerNameInference.naming(mapping, in: text)
     }
 
     nonisolated static func podcastTranscriptAdRemovalCandidatesOffMain(
