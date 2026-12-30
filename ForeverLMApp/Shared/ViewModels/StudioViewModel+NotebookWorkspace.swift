@@ -189,6 +189,15 @@ extension StudioViewModel {
         }
     }
 
+    /// The Home icon: the window leaves its notebook for a blank chat. One
+    /// already there comes forward as it is, with what is typed in it.
+    func goHome(in window: StudioWindowState) {
+        closeNotebook(in: window)
+        reviewChatPanelMode = .chat
+        isChatTabActive = true
+        if window.chatSessionID != nil { requestNewChat() }
+    }
+
     /// The notebook a saved chat belongs in (`NotebookWorkspace.home`), or
     /// the library. Nil while the chat's record is not loaded, when nothing
     /// is known about where it is filed.
