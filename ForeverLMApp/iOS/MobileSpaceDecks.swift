@@ -175,6 +175,8 @@ struct MobileSpaceDeckScreen: View {
                     .contentShape(Rectangle())
                 }
                 .tint(.primary)
+                // No line under the title.
+                .listRowSeparator(index == 0 ? .hidden : .automatic, edges: .top)
                 .accessibilityIdentifier("space.deck.slide.\(index + 1)")
             }
         }
@@ -419,7 +421,20 @@ struct MobileSlidePage: UIViewRepresentable {
         guard let value = value as? [String: Any] else { return nil }
         func number(_ key: String) -> CGFloat { CGFloat((value[key] as? NSNumber)?.doubleValue ?? 0) }
         let rect = CGRect(x: number("x"), y: number("y"), width: number("w"), height: number("h"))
-        return rect.width >= 20 && rect.height >= 20 ? rect : nil
+        return rect.width >= 20 && rect.height >= 20 ? trimmed(rect) : nil
+    }
+
+    /// A slide is 16:9. One whose drawing stands on a line of text is a few points taller, and the
+    /// page shows in that strip along its foot.
+    static func trimmed(_ slide: CGRect) -> CGRect {
+        let height = slide.width * 9 / 16
+        guard slide.height > height, slide.height - height <= height * 0.02 else { return slide }
+        return CGRect(x: slide.minX, y: slide.minY, width: slide.width, height: height)
+    }
+
+    /// How tall the page is laid out for the whole slide to be on it.
+    static func pageHeight(for slide: CGRect) -> CGFloat {
+        min(max(layout.height, slide.maxY.rounded(.up)), tallest)
     }
 
     /// Sets a web view's configuration up to lay a slide's page out as the Mac does.
@@ -582,7 +597,7 @@ struct MobileSlidePage: UIViewRepresentable {
             guard let slide, bounds.width > 0, bounds.height > 0 else { return }
             zoomScale = 1
             let scale = min(bounds.width / slide.width, bounds.height / slide.height)
-            let height = min(max(MobileSlidePage.layout.height, slide.maxY.rounded(.up)), MobileSlidePage.tallest)
+            let height = MobileSlidePage.pageHeight(for: slide)
             webView.transform = .identity
             webView.bounds = CGRect(x: 0, y: 0, width: MobileSlidePage.layout.width, height: height)
             webView.transform = CGAffineTransform(scaleX: scale, y: scale)
