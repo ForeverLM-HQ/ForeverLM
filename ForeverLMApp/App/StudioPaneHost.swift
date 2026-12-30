@@ -297,6 +297,8 @@ final class StudioMenuRowView: NSView {
         self.isTicked = isTicked
         self.opensSubmenu = opensSubmenu
         super.init(frame: NSRect(x: 0, y: 0, width: width, height: Self.height))
+        // A heading or another view can make the menu wider than its rows.
+        autoresizingMask = [.width]
         setAccessibilityElement(true)
         setAccessibilityRole(.menuItem)
         setAccessibilityLabel([title, detail].compactMap { $0 }.joined(separator: ", "))
@@ -436,6 +438,9 @@ enum QuietMenuStyle {
                 opensSubmenu: item.submenu != nil,
                 width: width
             )
+            // The row says it now. Left on the item, a closed menu's size still
+            // counts a second line, and a menu placed by that size opens too high.
+            if details[index] != nil, #available(macOS 14.4, *) { item.subtitle = nil }
         }
     }
 
