@@ -151,7 +151,26 @@ export FOREVERLM_BUILD_GATE_HELD=1
 # The utility QoS clamp ranks every compiler (and anything else xcodebuild
 # spawns; taskpolicy's policies are inherited) below interactive work and
 # throttles its disk I/O. An idle machine still gives the build every core.
-if [ -x /usr/sbin/taskpolicy ]; then
+#
+# That was not enough (2026-12-30): one build under the utility clamp still held
+# load at 25-62 and stopped ForeverLM for up to 10 s at a time. In the background
+# band with 4 jobs, load stayed under 12 without one stop, but a build takes much
+# longer. So a build is gentle while someone is at the Mac (input in the last 10
+# minutes) and quick otherwise. FOREVERLM_BUILD_PACE=gentle|quick decides instead.
+pace="${FOREVERLM_BUILD_PACE:-}"
+if [ -z "${pace}" ]; then
+    idle_ns=$(/usr/sbin/ioreg -c IOHIDSystem -r -d 1 2>/dev/null | awk '/"HIDIdleTime"/ {print $NF; exit}' || true)
+    pace=quick
+    if [[ "${idle_ns}" =~ ^[0-9]+$ ]] && (( idle_ns < 600000000000 )); then pace=gentle; fi
+fi
+if [ -x /usr/sbin/taskpolicy ] && [ "${pace}" = gentle ]; then
+    jobs=(-jobs 4)
+    for arg in "${args[@]}"; do
+        if [ "${arg}" = "-jobs" ]; then jobs=(); fi
+    done
+    echo "[xcb] someone is at the Mac: building gently (FOREVERLM_BUILD_PACE=quick to override)" >&2
+    /usr/sbin/taskpolicy -b xcodebuild ${jobs[@]+"${jobs[@]}"} "${args[@]}"
+elif [ -x /usr/sbin/taskpolicy ]; then
     /usr/sbin/taskpolicy -c utility xcodebuild "${args[@]}"
 else
     xcodebuild "${args[@]}"
