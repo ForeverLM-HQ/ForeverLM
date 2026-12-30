@@ -1091,7 +1091,7 @@ private struct MobileNotebookComposer: View {
                 } label: {
                     Image(systemName: isListening ? "stop.fill" : "mic")
                         .font(.body.weight(.medium))
-                        .foregroundStyle(isListening ? Color.red : Color.secondary)
+                        .foregroundStyle(isListening ? Color.stopRed : Color.secondary)
                         .frame(
                             width: MobileDesign.Metrics.minimumTouchTarget,
                             height: MobileDesign.Metrics.minimumTouchTarget

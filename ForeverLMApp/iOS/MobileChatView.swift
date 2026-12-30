@@ -241,7 +241,7 @@ struct MobileChatView: View {
                     } label: {
                         Image(systemName: isListening ? "stop.fill" : "mic")
                             .font(.body.weight(.medium))
-                            .foregroundStyle(isListening ? Color.red : Color.secondary)
+                            .foregroundStyle(isListening ? Color.stopRed : Color.secondary)
                             .frame(
                                 width: MobileDesign.Metrics.minimumTouchTarget,
                                 height: MobileDesign.Metrics.minimumTouchTarget
@@ -298,7 +298,7 @@ struct MobileChatView: View {
         HStack(spacing: 6) {
             Image(systemName: "waveform")
                 .font(.caption.weight(.semibold))
-                .foregroundStyle(Color.red)
+                .foregroundStyle(Color.stopRed)
             Text("Listening…")
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -317,7 +317,7 @@ struct MobileChatView: View {
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                 Button("Sign In") { onNeedsSignIn() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.mainAction)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 4)
@@ -335,7 +335,7 @@ struct MobileChatView: View {
         HStack(alignment: .top, spacing: 8) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.warningText)
             // Clamped at the boundary as well as at the source: a failure that
             // hands back a payload instead of a sentence must never be able to
             // paste it into the chat.
@@ -520,7 +520,7 @@ struct MobileConversationCopyButton: View {
             Image(systemName: didCopy ? "checkmark" : "doc.on.doc")
         }
         .disabled(text.isEmpty)
-        .foregroundStyle(didCopy ? Color.green : Color.primary)
+        .foregroundStyle(didCopy ? Color.successText : Color.primary)
         .accessibilityLabel(didCopy ? "Conversation copied" : "Copy conversation")
         .accessibilityIdentifier("chat.copyConversation")
         .onDisappear {

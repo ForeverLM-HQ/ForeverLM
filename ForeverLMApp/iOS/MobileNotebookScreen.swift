@@ -1129,7 +1129,7 @@ struct MobileNotebookSourcesTab: View {
     private func errorRow(_ message: String, retry: (() -> Void)?) -> some View {
         HStack(alignment: .top, spacing: MobileDesign.Spacing.small) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .foregroundStyle(.orange)
+                .foregroundStyle(.warningText)
             Text(message)
                 .font(.footnote)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -1467,7 +1467,7 @@ struct MobileNotebookAddSourcesSheet: View {
                     .accessibilityLabel("Added")
             case .failed:
                 Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.warningText)
                     .accessibilityLabel("Not added")
             case nil:
                 EmptyView()

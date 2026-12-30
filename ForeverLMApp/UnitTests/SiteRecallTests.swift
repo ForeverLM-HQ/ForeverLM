@@ -364,14 +364,63 @@ struct SiteRecallTests {
         #expect(isRed(await store.pictures(for: [red])[red.ref]) == true)
         let blue = try paint("#0000ff")
         #expect(blue.liveAddress != red.liveAddress)
-        #expect(store.readyPicture(for: blue) == nil)
+        #expect(await store.readyPictures(for: [blue]).isEmpty)
         // Asked for as the red page was, after a save made it blue again.
         var outdated = red
         outdated.contentStamp = "outdated"
         #expect(await store.pictures(for: [outdated]).isEmpty)
         #expect(!store.isMissing(outdated))
         #expect(isRed(await store.pictures(for: [blue])[blue.ref]) == false)
-        #expect(isRed(store.readyPicture(for: blue)) == false)
+        let ready = await store.readyPictures(for: [blue])
+        let encoded = try #require(ready[blue.ref]?.dataURL?.split(separator: ",").last)
+        let bytes = try #require(Data(base64Encoded: String(encoded)))
+        #expect(isRed(NSImage(data: bytes)) == false)
+    }
+
+    @Test("A slide's kept picture goes to the canvas as its file holds it, with its shape; a file that is no picture is not one")
+    @MainActor
+    func keptSlidePictures() async throws {
+        func card(_ id: String) -> KnowledgeMapFigureCard {
+            KnowledgeMapFigureCard(artifactID: "kept-\(UUID().uuidString)", siteID: "s", siteTitle: "S", revision: 1, page: "index.html", figureID: id, question: "Q")
+        }
+        let kept = card("kept"), broken = card("broken"), never = card("never")
+        let bitmap = try #require(NSBitmapImageRep(
+            bitmapDataPlanes: nil, pixelsWide: 320, pixelsHigh: 180, bitsPerSample: 8, samplesPerPixel: 3,
+            hasAlpha: false, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0
+        ))
+        let jpeg = try #require(bitmap.representation(using: .jpeg, properties: [:]))
+        let keptFile = ThumbnailDiskCache.shared.cacheFileURL(for: KnowledgeMapFigurePictures.cacheKey(kept))
+        let brokenFile = ThumbnailDiskCache.shared.cacheFileURL(for: KnowledgeMapFigurePictures.cacheKey(broken))
+        try FileManager.default.createDirectory(at: keptFile.deletingLastPathComponent(), withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: keptFile)
+            try? FileManager.default.removeItem(at: brokenFile)
+        }
+        try jpeg.write(to: keptFile)
+        try Data("no picture".utf8).write(to: brokenFile)
+
+        let ready = await KnowledgeMapFigurePictures.shared.readyPictures(for: [kept, broken, never])
+        #expect(Set(ready.keys) == [kept.ref])
+        let picture = try #require(ready[kept.ref])
+        let expected = "data:image/jpeg;base64," + jpeg.base64EncodedString()
+        #expect(picture.dataURL == expected)
+        #expect(picture.width == 320)
+        #expect(picture.aspect == 320.0 / 180.0)
+    }
+
+    @Test("The shapes of many kept pictures build the cards again once, not at each few")
+    @MainActor
+    func shapesNotedTogether() {
+        let map = KnowledgeMapModel(mapID: KnowledgeMap.firstCanvasID)
+        let before = map.figureShapesRevision
+        map.noteFigureAspects(["figure:a": 1.5], rebuilds: false)
+        map.noteFigureAspects(["figure:b": 1.5], rebuilds: false)
+        #expect(map.figureShapesRevision == before)
+        #expect(map.figureAspects["figure:a"] == 1.5)
+        map.noteFigureAspects([:])
+        #expect(map.figureShapesRevision == before + 1)
+        map.noteFigureAspects(["figure:b": 1.5])
+        #expect(map.figureShapesRevision == before + 1)
     }
     #endif
 

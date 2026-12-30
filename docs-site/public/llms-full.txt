@@ -7135,8 +7135,6 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
-- **A canvas that grows too large to sync says so.** A canvas holds about 5,000 cards before iCloud stops taking it, and nothing used to tell you. Settings › Data & Privacy › iCloud now names a canvas that is nearly full, and a note in the app says when one has stopped syncing, so its latest changes are only on that Mac.
-- **Changes made to one canvas in two places at the same moment are both kept.** An edit on your Mac could replace one an assistant had just made while the Mac was asleep or busy.
 - **On the iPhone and in the car, the voice assistant talks on OpenAI's newest voice model, GPT-Live.** It listens while it speaks, looks things up in your library, canvases and slides while you go on talking, and on the iPhone what is said shows on screen as text. It has voices of its own to pick from. If your OpenAI key can't use GPT-Live, voice works as before. Conversations about one source, card reviews and the Mac keep the model they had.
 - **On the iPhone, voice finishes its sentences.** On the phone's own speaker or in the car, the microphone took ForeverLM's own voice for yours and cut it off. It now waits while a reply plays, and **Interrupt** stops the reply when you want to talk. With headphones you still just talk over it. The voice screen shows a still symbol in place of the moving logo, and voice no longer asks you to open a canvas so it can look at it.
 - **On the iPhone, a talk's transcript ends where the talk does.** A video whose slides were taken on the Mac showed the list of its picture files under the transcript, and Listen read it aloud.
@@ -7176,7 +7174,18 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 - **Links in a page on the iPhone are the app's blue**, not the web's old default.
 - **iPhone Home follows the text size you set in iOS.** Its menu, suggestions and composer stayed one size under Larger Text.
 - **iPhone Home in dark mode shows its edges:** the menu slides out from under a visible sheet, and the composer and round buttons are raised from the black. The composer grows up to five lines for a long question; Return starts a new line.
+
+## 1.7.25 (build 425) — 2026-12-30
+
+**Highlights:**
+- **The canvas stays smooth while an assistant adds slides,** also with thousands of them on it.
+- **Changes made to one canvas in two places at the same moment are both kept.**
+- **A canvas that is getting too large to sync says so,** in **Settings ▸ Data & Privacy ▸ iCloud**.
+
+- **A canvas that grows too large to sync says so.** A canvas holds about 5,000 cards before iCloud stops taking it, and nothing used to tell you. Settings › Data & Privacy › iCloud now names a canvas that is nearly full, and a note in the app says when one has stopped syncing, so its latest changes are only on that Mac.
+- **Changes made to one canvas in two places at the same moment are both kept.** An edit on your Mac could replace one an assistant had just made while the Mac was asleep or busy.
 - **A slide lists every source it links.** A source linked as `https://foreverlm.com/open/source/…`, the way ChatGPT writes it, was left out of the slide's sources; it is added when the slide is saved now.
+- **The canvas stays smooth while an assistant adds slides.** On a canvas of thousands of slides, each call that put slides under others held up the app for a second or more. All of a call's slides now go down in one step, and if one of them can't, none moves.
 
 ## 1.7.24 (build 424) — 2026-12-29
 

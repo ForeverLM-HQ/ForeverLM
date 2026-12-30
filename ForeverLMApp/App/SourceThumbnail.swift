@@ -341,20 +341,35 @@ enum SourceArtwork {
     }
 
     nonisolated static func jpegDataURL(from image: NSImage, quality: CGFloat = 0.82) -> String? {
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              let jpeg = NSBitmapImageRep(cgImage: cgImage).representation(
-                using: .jpeg,
-                properties: [.compressionFactor: quality]
-              ) else { return nil }
-        return "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
+        image.cgImage(forProposedRect: nil, context: nil, hints: nil).flatMap { jpegDataURL(from: $0, quality: quality) }
+    }
+
+    nonisolated static func jpegDataURL(from image: CGImage, quality: CGFloat) -> String? {
+        NSBitmapImageRep(cgImage: image)
+            .representation(using: .jpeg, properties: [.compressionFactor: quality])
+            .map(jpegDataURL(of:))
+    }
+
+    /// A JPEG file's own bytes, as they are.
+    nonisolated static func jpegDataURL(of jpeg: Data) -> String {
+        "data:image/jpeg;base64,\(jpeg.base64EncodedString())"
+    }
+
+    /// The same made off the main actor, for many pictures or large ones:
+    /// encoding them there holds up the app. `transparent` keeps a picture
+    /// that can be seen through as it is (`transparentDataURL`).
+    nonisolated static func encodedDataURL(from image: NSImage, quality: CGFloat = 0.82, transparent: Bool = false) async -> String? {
+        guard let snapshot = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        return await Task.detached(priority: .userInitiated) {
+            (transparent ? transparentDataURL(from: snapshot) : nil) ?? jpegDataURL(from: snapshot, quality: quality)
+        }.value
     }
 
     /// A picture that can be seen through in places, as a logo often is, as a
     /// PNG: a JPEG would fill those places in black. Nil for any other picture.
-    nonisolated static func transparentDataURL(from image: NSImage) -> String? {
-        guard let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
-              [.first, .last, .premultipliedFirst, .premultipliedLast].contains(cgImage.alphaInfo),
-              let png = NSBitmapImageRep(cgImage: cgImage).representation(using: .png, properties: [:]) else { return nil }
+    nonisolated static func transparentDataURL(from image: CGImage) -> String? {
+        guard [.first, .last, .premultipliedFirst, .premultipliedLast].contains(image.alphaInfo),
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]) else { return nil }
         return "data:image/png;base64,\(png.base64EncodedString())"
     }
 }

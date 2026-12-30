@@ -657,35 +657,59 @@ extension MCPDataStore {
     /// canvas_region's create with `under`: slides set down small under a slide.
     @MainActor
     static func putCanvasSlides(_ arguments: [String: Any], map: KnowledgeMapModel) throws -> [String: Any] {
-        let slide = try cardRef(arguments["under"], named: "under", in: map)
-        guard map.isSlideCard(slide), map.layout.placements[slide] != nil else {
-            throw MCPError.invalidInput("under is a slide on the Canvas; \(map.title(of: slide)) is not one. Place it first (place_on_canvas), or draw a named region for other cards.")
-        }
         guard ["name", "color", "notebook_id"].allSatisfy({ ((arguments[$0] as? String) ?? "").isEmpty }) else {
             throw MCPError.invalidInput("The slides under a slide have no name or color of their own: leave out name, color and notebook_id.")
         }
-        let (refs, unknown) = cardRefs(arguments["item_ids"] as? [String] ?? [], in: map)
-        guard !refs.isEmpty else { throw MCPError.invalidInput("item_ids names the slides to put under \(map.title(of: slide)).") }
-        guard refs.allSatisfy({ $0 != slide && map.isSlideCard($0) }) else {
-            throw MCPError.invalidInput("Only other slides go under a slide. For notes and papers, draw a named region.")
+        let under = arguments["under"] as? String ?? ""
+        guard let made = try putCanvasSlides([(under: under, names: arguments["item_ids"] as? [String] ?? [])], map: map).first else {
+            throw MCPError.invalidInput("The slides could not be set down.")
         }
-        // A slide does not go under one that is under it.
-        var above: String? = slide
-        var seen: Set<String> = []
-        while let ref = above, seen.insert(ref).inserted {
-            guard !refs.contains(ref) else { throw MCPError.invalidInput("\(map.title(of: ref)) is over \(map.title(of: slide)) already, so it cannot go under it.") }
-            above = map.regionID(containing: ref).flatMap { map.layout.regions[$0]?.slide }
-        }
-        let held = (refs + [slide]).filter { map.layout.placements[$0] != nil && map.lockedRegionID(holding: $0) != nil }
-        guard held.isEmpty else { throw lockedRefusal(held, in: map) }
-        guard map.layout.regions.values.first(where: { $0.slide == slide })?.isLocked != true else {
-            throw MCPError.invalidInput("The slides under \(map.title(of: slide)) are locked; unlock their region first (canvas_region (action update) with locked false).")
-        }
-        guard let id = map.putSlides(refs, under: slide) else { throw MCPError.invalidInput("The slides could not be set down.") }
-        map.send(.mark(refs: refs))
-        var result: [String: Any] = ["created": true, "region": regionEntry(id, in: map), "placed": refs.map { card($0, in: map) }]
-        if !unknown.isEmpty { result["not_in_library"] = Array(unknown.prefix(50)) }
+        var result: [String: Any] = ["created": true, "region": regionEntry(made.region, in: map), "placed": made.refs.map { card($0, in: map) }]
+        if !made.unknown.isEmpty { result["not_in_library"] = Array(made.unknown.prefix(50)) }
         return result
+    }
+
+    /// Sets slides down small under others in one write of the canvas; a slide
+    /// may go under one that an earlier step sets down. Every step is checked
+    /// before any slide moves.
+    @MainActor
+    static func putCanvasSlides(
+        _ steps: [(under: String, names: [String])], map: KnowledgeMapModel
+    ) throws -> [(region: String, refs: [String], unknown: [String])] {
+        let layout = map.layout, standing = map.standing
+        var checked: [(slide: String, refs: [String])] = [], unknowns: [[String]] = []
+        /// The slide each one goes under in the steps before.
+        var over: [String: String] = [:]
+        for step in steps {
+            let slide = try cardRef(step.under, named: "under", in: map)
+            guard map.isSlideCard(slide), layout.placements[slide] != nil || over[slide] != nil else {
+                throw MCPError.invalidInput("under is a slide on the Canvas; \(map.title(of: slide)) is not one. Place it first (place_on_canvas), or draw a named region for other cards.")
+            }
+            let (refs, unknown) = cardRefs(step.names, in: map)
+            guard !refs.isEmpty else { throw MCPError.invalidInput("item_ids names the slides to put under \(map.title(of: slide)).") }
+            guard refs.allSatisfy({ $0 != slide && map.isSlideCard($0) }) else {
+                throw MCPError.invalidInput("Only other slides go under a slide. For notes and papers, draw a named region.")
+            }
+            // A slide does not go under one that is under it.
+            var above: String? = slide
+            var seen: Set<String> = []
+            while let ref = above, seen.insert(ref).inserted {
+                guard !refs.contains(ref) else { throw MCPError.invalidInput("\(map.title(of: ref)) is over \(map.title(of: slide)) already, so it cannot go under it.") }
+                above = over[ref] ?? standing.home(of: ref).flatMap { layout.regions[$0]?.slide }
+            }
+            let held = (refs + [slide]).filter { layout.placements[$0] != nil && map.lockedRegionID(holding: $0) != nil }
+            guard held.isEmpty else { throw lockedRefusal(held, in: map) }
+            guard layout.regions.values.first(where: { $0.slide == slide })?.isLocked != true else {
+                throw MCPError.invalidInput("The slides under \(map.title(of: slide)) are locked; unlock their region first (canvas_region (action update) with locked false).")
+            }
+            for ref in refs { over[ref] = slide }
+            checked.append((slide: slide, refs: refs))
+            unknowns.append(unknown)
+        }
+        let made = map.putSlides(checked).compactMap { $0 }
+        guard made.count == checked.count else { throw MCPError.invalidInput("The slides could not be set down.") }
+        if !checked.isEmpty { map.send(.mark(refs: checked.flatMap(\.refs))) }
+        return checked.indices.map { (region: made[$0], refs: checked[$0].refs, unknown: unknowns[$0]) }
     }
 
     @MainActor

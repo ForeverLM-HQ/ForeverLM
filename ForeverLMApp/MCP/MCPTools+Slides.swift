@@ -594,9 +594,7 @@ extension MCPDataStore {
             if below[under] == nil { parents.append(under) }
             below[under, default: []].append(step.ref)
         }
-        for parent in parents {
-            _ = try putCanvasSlides(["under": parent, "item_ids": below[parent] ?? []], map: map)
-        }
+        _ = try putCanvasSlides(parents.map { (under: $0, names: below[$0] ?? []) }, map: map)
         var answer: [String: Any] = canvasNamed(map.mapID, studio.openCanvasName)
         answer["placed"] = steps.count
         if let first = steps.first { answer["give_the_learner"] = learnerLink(CanvasCardLink.address(canvasID: map.mapID, card: first.ref)) }

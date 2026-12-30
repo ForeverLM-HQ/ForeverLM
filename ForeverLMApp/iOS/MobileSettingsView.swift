@@ -792,7 +792,7 @@ private struct MobileAccountDeletionAuthorizationView: View {
             VStack(spacing: 20) {
                 Image(systemName: "person.crop.circle.badge.minus")
                     .font(.system(size: 48))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.stopRed)
 
                 Text("Confirm with Apple")
                     .font(.title2.bold())
@@ -1059,7 +1059,7 @@ struct MobileCreditsRequiredSheet: View {
             Button("OK") {
                 dismiss()
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.mainAction)
             .controlSize(.large)
             .accessibilityIdentifier("creditsRequired.dismiss")
 

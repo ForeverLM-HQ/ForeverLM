@@ -371,7 +371,7 @@ struct MobileCompactPlaybackBar: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "hammer.fill")
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.warningText)
             Text("Test build: this is iCloud's test library, not yours. Install ForeverLM from TestFlight or the App Store to see your library.")
                 .font(.caption)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -388,7 +388,7 @@ struct MobileCompactPlaybackBar: View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.caption)
-                .foregroundStyle(.orange)
+                .foregroundStyle(.warningText)
             Text(message)
                 .font(.caption)
                 .lineLimit(3)
@@ -547,15 +547,15 @@ struct MobileCompactPlaybackBar: View {
                             )
                             .contentShape(Rectangle())
                     }
-                    .foregroundStyle(.secondary)
                     .accessibilityLabel("Close player")
                     .accessibilityIdentifier("listen.closePlayer")
                 }
             }
 
             ProgressView(value: vm.progress)
-                .tint(.accentColor)
         }
+        // Black on light, white on dark: seen under any screen filter.
+        .tint(.primary)
         .padding(.horizontal, MobileDesign.Spacing.large)
         .padding(.vertical, MobileDesign.Spacing.small)
         .mobileFloatingSurface(cornerRadius: MobileDesign.Radius.card)
@@ -656,6 +656,9 @@ struct MobileFullScreenPlaybackView: View {
                 }
             }
         }
+        // The controls are black on light and white on dark, so they are seen
+        // under any screen filter; blue goes black under a red one.
+        .tint(.primary)
         .onChange(of: vm.currentItem?.id) { _, currentID in
             if currentID == nil {
                 dismiss()
@@ -679,12 +682,12 @@ struct MobileFullScreenPlaybackView: View {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .fill(
                     LinearGradient(
-                        colors: [Color.accentColor.opacity(0.95), Color.accentColor.opacity(0.45)],
+                        colors: [Color.blue.opacity(0.95), Color.blue.opacity(0.45)],
                         startPoint: .topLeading,
                         endPoint: .bottomTrailing
                     )
                 )
-                .shadow(color: Color.accentColor.opacity(0.22), radius: 30, y: 16)
+                .shadow(color: Color.blue.opacity(0.22), radius: 30, y: 16)
             if let figure = vm.narrationFigure, figure.sourceID == displayedItem.id {
                 // The figure the narration is on, in place of the cover
                 // while the voice reads it.
@@ -939,7 +942,7 @@ struct MobileFullScreenPlaybackView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, MobileDesign.Spacing.small)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.mainAction)
                 .accessibilityIdentifier(
                     isReady ? "listen.playNextChapter" : "listen.generateNextChapter"
                 )
@@ -1198,13 +1201,13 @@ enum MobileSourceTypeStyle {
     static func color(for sourceType: String) -> Color {
         switch sourceType {
         case "paper": return .purple
-        case "podcast": return .orange
-        case "book": return .green
+        case "podcast": return .warningText
+        case "book": return .successText
         case "course": return .indigo
-        case "meeting": return .teal
-        case "video": return .red
+        case "meeting": return .tealText
+        case "video": return .stopRed
         case xPost: return .primary
-        default: return .blue
+        default: return .accentColor
         }
     }
 }
@@ -1377,7 +1380,7 @@ private struct MobileBookChapterThumbnail: View {
     let chapterNumber: Int?
     let isActive: Bool
 
-    private var tint: Color { isActive ? .accentColor : .green }
+    private var tint: Color { isActive ? .accentColor : .successText }
 
     var body: some View {
         VStack(spacing: 4) {
@@ -2345,7 +2348,7 @@ struct MobileBrowserSourceLink: View {
             } label: {
                 Label(listenActionTitle, systemImage: listenActionIcon)
             }
-            .tint(.blue)
+            .tint(.swipeBlue)
             .disabled(vm.isPreparingAudio(sourceID: source.id))
 
         }
@@ -2355,7 +2358,7 @@ struct MobileBrowserSourceLink: View {
             } label: {
                 Label("Share", systemImage: "square.and.arrow.up")
             }
-            .tint(.accentColor)
+            .tint(.swipeBlue)
             .disabled(sharing.preparingSourceIDs.contains(source.id))
             if let onRemoveFromNotebook {
                 Button("Remove", systemImage: "folder.badge.minus", role: .destructive) {
