@@ -99,6 +99,7 @@ enum MobileStreamingChat {
             guard let data = payload.data(using: .utf8),
                   let event = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { continue }
             let chunk = OpenAIDirect.chatChunk(from: event)
+            ClaudeSpendGuard.shared.finished(answer: chunk)
 
             if let served = AIUsageParser.servedModel(from: chunk) {
                 servedModel = served

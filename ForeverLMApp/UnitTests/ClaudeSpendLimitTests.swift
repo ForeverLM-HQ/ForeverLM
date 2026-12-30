@@ -2,9 +2,9 @@ import Foundation
 import Testing
 @testable import ForeverLM
 
-/// The learner's monthly limits on Claude: when a month of a limit starts, how
-/// OpenRouter's count becomes what that month has cost, and that a call which
-/// could pass a limit never leaves the device.
+/// The learner's monthly limits on Claude: when a month of a limit starts, that
+/// only Claude calls add up to what that month has cost, on every device, and
+/// that a call which could pass a limit never leaves the device.
 @Suite("Claude spend limits", .serialized)
 struct ClaudeSpendLimitTests {
     private static func date(_ text: String) -> Date {
@@ -27,42 +27,123 @@ struct ClaudeSpendLimitTests {
         }
     }
 
-    @Test("A month's spend is never counted lower than it was")
-    func spendSinceRenewal() {
-        let start = Self.date("2026-12-15T00:00:00Z")
-        let now = ClaudeSpendReading(keyTag: "a", at: Self.date("2026-12-30T12:00:00Z"), totalUSD: 30, monthUSD: 9)
-        // Nothing seen before the 15th: December's figure covers it.
-        #expect(now.spentUSD(since: start, earlier: []) == 9)
-        // The last total before the 15th; one after it, or another key's, says nothing.
-        let earlier = [
-            ClaudeSpendReading(keyTag: "a", at: Self.date("2026-12-10T00:00:00Z"), totalUSD: 22),
-            ClaudeSpendReading(keyTag: "a", at: Self.date("2026-12-14T09:00:00Z"), totalUSD: 25),
-            ClaudeSpendReading(keyTag: "a", at: Self.date("2026-12-20T09:00:00Z"), totalUSD: 28),
-            ClaudeSpendReading(keyTag: "b", at: Self.date("2026-12-14T09:00:00Z"), totalUSD: 29),
+    /// The guard with a storage of its own, two limits and the ledger read.
+    private func withGuard(rows: [String] = [], _ body: (ClaudeSpendGuard) throws -> Void) rethrows {
+        ManagedAI.ownKeyOverrideForTesting = .some(ManagedAI.OwnKey(router: .openRouter, key: "sk-or-test-key"))
+        defer { ManagedAI.ownKeyOverrideForTesting = nil }
+        try Preferences.withStorage(UserDefaults(suiteName: "ClaudeSpendLimitTests-\(UUID().uuidString)")!) {
+            Preferences.set(["40@1", "40@15"], for: Prefs.Spend.claudeLimits)
+            Preferences.set(rows, for: Prefs.Spend.claudeReadings)
+            let gate = ClaudeSpendGuard.shared
+            gate.reloadForTesting()
+            defer { gate.reloadForTesting() }
+            try body(gate)
+        }
+    }
+
+    private func request(_ model: String) throws -> URLRequest {
+        var request = URLRequest(url: OpenRouterAPI.chatCompletions)
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "model": model, "max_tokens": 50_000, "messages": [["role": "user", "content": "Hello"]],
+        ])
+        return request
+    }
+
+    @Test("Each limit adds up its own days, of every device")
+    func daysOfEveryDevice() throws {
+        let now = Self.date("2027-01-03T12:00:00Z")
+        try withGuard(rows: [
+            "phone|2026-12-14|9", "phone|2026-12-15|2", "phone|2027-01-01|3",
+            // What 1.7.34 kept: OpenRouter's total for every maker's key.
+            "0123456789|1798650000|39.36",
+        ]) { gate in
+            #expect(gate.status(now: now) == nil)
+            gate.accept(ledger: [
+                (Self.date("2026-12-14T23:59:59Z"), 5), (Self.date("2026-12-15T00:00:00Z"), 1),
+                (Self.date("2027-01-02T08:00:00Z"), 0.5), (Self.date("2027-01-02T09:00:00Z"), 0.25),
+            ])
+            let status = try #require(gate.status(now: now))
+            #expect(status.map(\.limit.renewalDay) == [1, 15])
+            #expect(status.map(\.spentUSD) == [3.75, 6.75])
+            // Reading the ledger again counts nothing twice.
+            gate.accept(ledger: [(Self.date("2027-01-02T08:00:00Z"), 0.75)])
+            #expect(gate.status(now: now)?.map(\.spentUSD) == [3.75, 6.75])
+
+            // Shared with the account: the other device's days stay, the old rows go.
+            let shared = try #require(gate.rowsToShare(over: gate.settings.rows, now: now))
+            #expect(shared.count == 6)
+            #expect(shared.filter { $0.device == "phone" }.count == 3)
+            #expect(shared.compactMap { ClaudeSpendRow(stored: $0.stored) } == shared)
+            #expect(gate.rowsToShare(over: shared, now: now) == nil)
+            // A device that wrote over them gets them back.
+            #expect(gate.rowsToShare(over: shared.filter { $0.device == "phone" }, now: now) == shared)
+        }
+    }
+
+    @Test("Only Claude's calls are taken from the ledger, and none OpenRouter's credits paid")
+    func ledgerCharges() throws {
+        let store = try KnowledgeStore(inMemory: true)
+        let byok = #"{"cost":0,"is_byok":true}"#
+        let rows: [(String, String, String)] = [
+            ("claude", "anthropic/claude-opus-5.6", byok),
+            ("gpt", "openai/gpt-6.1-terra", byok),
+            ("image", "openai/gpt-image-2.6-flare", byok),
+            ("gemini", "google/gemini-4-neon", byok),
+            ("credits", "anthropic/claude-opus-5.6", #"{"cost":0.5,"is_byok":false}"#),
         ]
-        #expect(now.spentUSD(since: start, earlier: earlier) == 5)
-        // In January the calendar month no longer covers the 15th of December.
-        let january = ClaudeSpendReading(keyTag: "a", at: Self.date("2027-01-03T00:00:00Z"), totalUSD: 31, monthUSD: 1)
-        #expect(january.spentUSD(since: start, earlier: []) == 31)
-        #expect(january.spentUSD(since: start, earlier: earlier) == 6)
+        for (id, model, raw) in rows {
+            try store.execForTesting("""
+                INSERT INTO ai_usage_events (id, provider, model, operation, task, created_at, provider_reported_cost, raw_usage_json)
+                VALUES ('\(id)', 'OpenRouter', '\(model)', 'chat_completion', 'chat', 100.0, 0.5, '\(raw)')
+            """)
+        }
+        let charges = try store.loadClaudeCharges(since: Date(timeIntervalSinceReferenceDate: 50))
+        #expect(charges.map(\.usd) == [0.5])
+        #expect(try store.loadClaudeCharges(since: Date(timeIntervalSinceReferenceDate: 150)).isEmpty)
     }
 
-    @Test("One count is kept a day, and only when it says something new")
-    func history() throws {
-        let morning = ClaudeSpendReading(keyTag: "a", at: Self.date("2026-12-30T08:00:00Z"), totalUSD: 3)
-        let kept = try #require(morning.added(to: []))
-        #expect(kept.map(\.stored).compactMap(ClaudeSpendReading.init(stored:)) == [morning])
-        #expect(ClaudeSpendReading(keyTag: "a", at: Self.date("2026-12-30T09:00:00Z"), totalUSD: 3.1).added(to: kept) == nil)
-        let evening = ClaudeSpendReading(keyTag: "a", at: Self.date("2026-12-30T20:00:00Z"), totalUSD: 5)
-        #expect(evening.added(to: kept) == [evening])
+    @Test("A call that never said its cost counts at what OpenRouter's total grew by")
+    func interruptedCall() throws {
+        let claude = "anthropic/claude-opus-5.5"
+        let start = Self.date("2027-01-03T12:00:00Z")
+        func total(_ usd: Double) -> ClaudeSpendGuard.Total { .init(keyTag: "a", usd: usd) }
+        try withGuard { gate in
+            gate.accept(ledger: [])
+            gate.accept(total(100), now: start)
+            #expect(try gate.refusal(for: request(claude), now: start) == nil)
+            #expect(try gate.refusal(for: request("anthropic/claude-sonnet-5.6"), now: start + 1) == nil)
+            // One is stopped; the other finishes and says its cost.
+            gate.finished(model: "anthropic/claude-sonnet-5.6", costUSD: 0.2, paidByOwnKey: true, now: start + 30)
+            // The app starts again: the stopped one isn't forgotten.
+            gate.reloadForTesting()
+            gate.accept(ledger: [])
+            gate.accept(total(100.5), now: start + 60)
+            #expect(gate.status(now: start + 60)?.first?.spentUSD == 0.2)
+            gate.accept(total(100.5), now: start + 16 * 60)
+            let settled = try #require(gate.status(now: start + 16 * 60)?.first?.spentUSD)
+            #expect(abs(settled - 0.5) < 0.000_1)
+            // However much the total grew, a call never counts for more than it could cost.
+            #expect(try gate.refusal(for: request(claude), now: start + 1000) == nil)
+            gate.accept(total(130), now: start + 2000)
+            let capped = try #require(gate.status(now: start + 2000)?.first?.spentUSD)
+            #expect(capped > 1.4 && capped < 1.7)
+        }
     }
 
-    @Test("OpenRouter's key answer gives the count")
-    func parsing() {
+    @Test("OpenRouter's key answer gives its total, and an iPhone's answer its cost")
+    func parsing() throws {
         let body = Data(#"{"data":{"label":"x","byok_usage":12.5,"byok_usage_monthly":4}}"#.utf8)
-        let reading = ClaudeSpendReading.parse(keyInfo: body, keyTag: "a", at: .distantPast)
-        #expect(reading?.totalUSD == 12.5 && reading?.monthUSD == 4)
-        #expect(ClaudeSpendReading.parse(keyInfo: Data("{}".utf8), keyTag: "a", at: Date()) == nil)
+        #expect(ClaudeSpendGuard.total(keyInfo: body, keyTag: "a") == .init(keyTag: "a", usd: 12.5))
+        #expect(ClaudeSpendGuard.total(keyInfo: Data("{}".utf8), keyTag: "a") == nil)
+        withGuard { gate in
+            gate.accept(ledger: [])
+            let usage: [String: Any] = ["cost": 0, "is_byok": true, "cost_details": ["upstream_inference_cost": 0.3]]
+            gate.finished(answer: ["model": "openai/gpt-6.1-terra", "usage": usage])
+            gate.finished(answer: ["model": "anthropic/claude-opus-5.6"])
+            #expect(gate.status()?.first?.spentUSD == 0)
+            gate.finished(answer: ["model": "anthropic/claude-opus-5.6", "usage": usage])
+            #expect(gate.status()?.first?.spentUSD == 0.3)
+        }
     }
 
     @Test("The most a call can cost doubles in fast mode, and a picture isn't priced by its bytes")
@@ -79,31 +160,19 @@ struct ClaudeSpendLimitTests {
 
     @Test("A call that could pass a limit goes nowhere, and says so")
     func refusal() throws {
-        ManagedAI.ownKeyOverrideForTesting = .some(ManagedAI.OwnKey(router: .openRouter, key: "sk-or-test-key"))
-        defer { ManagedAI.ownKeyOverrideForTesting = nil }
-        try Preferences.withStorage(UserDefaults(suiteName: "ClaudeSpendLimitTests-\(UUID().uuidString)")!) {
-            func send(_ model: String) throws -> URLRequest {
-                var request = URLRequest(url: OpenRouterAPI.chatCompletions)
-                request.httpBody = try JSONSerialization.data(withJSONObject: [
-                    "model": model, "max_tokens": 50_000, "messages": [["role": "user", "content": "Hello"]],
-                ])
-                ManagedAI.rewrite(&request)
-                return request
-            }
-            let claude = "anthropic/claude-opus-5.5"
-            // No limit: nothing is checked.
-            #expect(try send(claude).url?.host == "openrouter.ai")
-
-            Preferences.set(["40@1", "40@15"], for: Prefs.Spend.claudeLimits)
-            let gate = ClaudeSpendGuard.shared
-            let tag = String("sk-or-test-key".sha256Hex.prefix(10))
-            gate.accept(ClaudeSpendReading(keyTag: "other", at: Date(), totalUSD: 0, monthUSD: 0))
-            // No count for this key: Claude waits, other models don't.
+        let claude = "anthropic/claude-opus-5.5"
+        func send(_ model: String) throws -> URLRequest {
+            var request = try request(model)
+            ManagedAI.rewrite(&request)
+            return request
+        }
+        try withGuard { gate in
+            // Nothing counted yet: Claude waits, other models don't.
             #expect(ManagedAI.blockedRouteError(for: try send(claude).url)?.code == ClaudeSpendGuard.errorCode)
             #expect(try send("x-ai/grok-4").url?.host == "openrouter.ai")
 
             // $1 a call at most (50,000 tokens at $20 a million): room for one, not two.
-            gate.accept(ClaudeSpendReading(keyTag: tag, at: Date(), totalUSD: 38.5, monthUSD: 38.5))
+            gate.accept(ledger: [(Date(), 38.5)])
             #expect(try send(claude).url?.host == "openrouter.ai")
             let second = try send(claude)
             let error = try #require(ManagedAI.blockedRouteError(for: second.url))
@@ -121,6 +190,10 @@ struct ClaudeSpendLimitTests {
             gate.finished(model: claude, costUSD: 0.1, paidByOwnKey: false)
             #expect(gate.settings.isPaused)
             #expect(ManagedAI.blockedRouteError(for: try send(claude).url)?.message == ClaudeSpendGuard.pausedMessage)
+
+            // No limit: nothing is checked.
+            Preferences.set(nil, for: Prefs.Spend.claudeLimits)
+            #expect(try send(claude).url?.host == "openrouter.ai")
         }
     }
 }

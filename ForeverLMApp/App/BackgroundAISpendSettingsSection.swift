@@ -111,7 +111,7 @@ struct ClaudeSpendLimitRows: View {
         }
         return limits.isEmpty
             ? "Off. A monthly limit on what Claude may cost on your Anthropic keys"
-            : "Every Claude answer counts against each limit, since OpenRouter doesn't say which key paid. Use of your keys outside ForeverLM isn't counted unless it goes through the same OpenRouter key."
+            : "Every Claude answer counts against each limit, since OpenRouter doesn't say which key paid. Only Claude in ForeverLM is counted, on all your devices."
     }
 
     private func row(_ index: Int) -> some View {
@@ -120,7 +120,7 @@ struct ClaudeSpendLimitRows: View {
         return BillingRow(
             title: isReached ? "Monthly limit reached" : "Monthly limit",
             detail: status.map { "\(ClaudeSpendGuard.dollars($0.spentUSD)) used · renews \(ClaudeSpendGuard.day($0.period.end))" }
-                ?? (hasRead ? "OpenRouter couldn't say what Claude has cost, so Claude waits" : "Checking what Claude has cost"),
+                ?? (hasRead ? "ForeverLM couldn't read what Claude has cost, so Claude waits" : "Checking what Claude has cost"),
             isWarning: isReached || (hasRead && status == nil)
         ) {
             TextField("Amount", value: Binding(

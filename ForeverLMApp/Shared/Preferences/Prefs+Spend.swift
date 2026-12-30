@@ -14,15 +14,18 @@ extension Prefs {
         /// (`ClaudeSpendLimit`): about the account's keys, so every device
         /// keeps to them.
         static let claudeLimits = AccountKey<[String]?>("aiSpend.claudeLimits")
-        /// OpenRouter's count of what the learner's own provider keys were
-        /// charged, one row a day (`ClaudeSpendReading`), so a month from the
-        /// 15th can be told from the month before it. Synced because any
-        /// device may be the one that was open on the 14th.
+        /// What Claude cost, one row a device a day (`ClaudeSpendRow`). Synced
+        /// because the limits are about the account's calls, whichever device
+        /// made them, and each device's usage ledger stays on it.
         static let claudeReadings = AccountKey<[String]?>("aiSpend.claudeReadings")
         /// OpenRouter charged its own credits for a Claude call while a limit
         /// was set (`ClaudeSpendGuard.finished`): no device calls Claude until
         /// the learner says so.
         static let claudePaused = AccountKey<Bool?>("aiSpend.claudePaused")
+        /// This device's own Claude calls (`ClaudeSpendGuard`): what its days
+        /// cost, from which it puts its rows in `claudeReadings` right, and
+        /// the calls under way.
+        static let claudeCalls = DeviceKey<Data?>("aiSpend.claudeCalls", reason: "this device's own Claude calls; the days they cost are shared in aiSpend.claudeReadings")
         /// The background steps the learner stopped until they resume them
         /// (`AIInFlightCalls.stoppedStepsKey`): every Mac of the account runs
         /// the same queues, and a stop is meant for all of them.
@@ -41,6 +44,7 @@ extension Prefs {
             claudeLimits.erased,
             claudeReadings.erased,
             claudePaused.erased,
+            claudeCalls.erased,
             stoppedSteps.erased,
             dismissedStoppedSteps.erased,
             backgroundDailyCapNoticeDay.erased,

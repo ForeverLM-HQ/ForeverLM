@@ -80,13 +80,20 @@ actor MobileModelPreferenceStore {
         guard ClaudeSpendGuard.isClaude(route.model) else { return }
         let limits = (try await valueOrDefault(for: Prefs.Spend.claudeLimits) ?? []).compactMap(ClaudeSpendLimit.init(stored:))
         guard !limits.isEmpty else { return ClaudeSpendGuard.shared.use(.init()) }
-        let readings = (try await valueOrDefault(for: Prefs.Spend.claudeReadings) ?? []).compactMap(ClaudeSpendReading.init(stored:))
+        let rows = (try await valueOrDefault(for: Prefs.Spend.claudeReadings) ?? []).compactMap(ClaudeSpendRow.init(stored:))
         let isPaused = try await valueOrDefault(for: Prefs.Spend.claudePaused) ?? false
-        ClaudeSpendGuard.shared.use(.init(limits: limits, readings: readings, isPaused: isPaused))
-        guard let history = await ClaudeSpendGuard.shared.refresh() else { return }
-        ClaudeSpendGuard.shared.use(.init(limits: limits, readings: history, isPaused: isPaused))
-        // Another device's row does as well, so a write iCloud refuses is let go.
-        try? await set(history.map(\.stored), for: Prefs.Spend.claudeReadings)
+        ClaudeSpendGuard.shared.use(.init(limits: limits, rows: rows, isPaused: isPaused))
+        await ClaudeSpendGuard.shared.refresh()
+    }
+
+    /// Puts what this iPhone's Claude calls cost in the account, for the other
+    /// devices' limits. A write iCloud refuses is made good by the next one:
+    /// the iPhone keeps its own count.
+    func shareClaudeSpend(paused: Bool) async {
+        if paused { try? await set(true, for: Prefs.Spend.claudePaused) }
+        guard let stored = try? await valueOrDefault(for: Prefs.Spend.claudeReadings) ?? [],
+              let rows = ClaudeSpendGuard.shared.rowsToShare(over: stored.compactMap(ClaudeSpendRow.init(stored:))) else { return }
+        try? await set(rows.map(\.stored), for: Prefs.Spend.claudeReadings)
     }
 
     /// The models a chat's model chip offers: the account's default chat model
