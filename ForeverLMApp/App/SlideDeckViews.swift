@@ -256,6 +256,8 @@ struct SlideDeckShelfView: View {
                 CanvasChoiceMenu(title: "Put All \(deck.count) on Canvas", suggestion: deck.title) { canvasID in
                     vm.task(in: windowState) { await vm.putDeckSlides(deck.slides, of: deck, onCanvas: canvasID, in: windowState) }
                 }
+                Divider()
+                SlideExportMenu { vm.exportDeckSlides(deck.slides, of: deck, as: $0) }
             }
         }
     }
@@ -274,6 +276,8 @@ struct SlideDeckShelfView: View {
             CanvasChoiceMenu(title: "Put Slide on Canvas", suggestion: deck.title) { canvasID in
                 vm.task(in: windowState) { await vm.putDeckSlides([slide], of: deck, onCanvas: canvasID, in: windowState) }
             }
+            Divider()
+            SlideExportMenu { vm.exportDeckSlides([slide], of: deck, as: $0) }
         }
     }
 }

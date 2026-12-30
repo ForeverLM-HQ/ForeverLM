@@ -448,6 +448,7 @@ struct LibraryDeckPage: View {
 /// A slide's menu in its deck. A view of its own, so a row scrolled into sight
 /// does not work out what its menu would say.
 private struct LibraryDeckSlideMenu: View {
+    @Environment(StudioViewModel.self) private var vm
     let deck: LibraryDeck
     let slideID: String
     let isCard: Bool
@@ -461,6 +462,9 @@ private struct LibraryDeckSlideMenu: View {
         if !deck.isTrashed {
             Divider()
             SlideTalkMenuItems(id: slideID, open: openTalk, link: linkTalk)
+            Divider()
+            // With the slides under it, as on a canvas.
+            SlideExportMenu { vm.exportLibraryDeck(deck, from: slideID, as: $0) }
         }
         if !deck.isTrashed, !deck.isOneSlide {
             Divider()
@@ -601,6 +605,36 @@ enum LibraryDeckPictures {
     /// The same photograph as a JPEG file's bytes, for a page or a model.
     static func jpeg(of slide: Slide) async -> Data? {
         guard let figure = await LibraryDeckCard.figure(of: slide) else { return nil }
+        return await jpeg(of: figure)
+    }
+
+    /// The card and the photograph of each of `slides`, in their order, a few
+    /// at once; `progress` is told how many are done.
+    static func drawn(_ slides: [Slide], progress: (Int) -> Void) async -> [(figure: KnowledgeMapFigureCard?, picture: Data?)] {
+        var drawn = [(figure: KnowledgeMapFigureCard?, picture: Data?)](repeating: (nil, nil), count: slides.count)
+        await withTaskGroup(of: (Int, KnowledgeMapFigureCard?, Data?).self) { group in
+            var next = 0, done = 0
+            func start() {
+                guard next < slides.count else { return }
+                let index = next, slide = slides[next]
+                next += 1
+                group.addTask { @MainActor in
+                    guard let figure = await LibraryDeckCard.figure(of: slide) else { return (index, nil, nil) }
+                    return (index, figure, await jpeg(of: figure))
+                }
+            }
+            for _ in 0..<3 { start() }
+            while let (index, figure, picture) = await group.next() {
+                drawn[index] = (figure, picture)
+                done += 1
+                progress(done)
+                start()
+            }
+        }
+        return drawn
+    }
+
+    private static func jpeg(of figure: KnowledgeMapFigureCard) async -> Data? {
         let pictures = KnowledgeMapFigurePictures.shared, width = KnowledgeMapFigureFiles.wholeWidth
         if let kept = await pictures.readyPictures(for: [figure], width: width)[figure.ref] { return kept.jpeg }
         guard let image = await pictures.smallPicture(for: figure, width: width) else { return nil }
@@ -866,6 +900,8 @@ struct LibraryDeckMenuItems: View {
                 vm.setPagePinned(deck.id, pinned: !pinned)
             }
             PageSpaceMenu(itemIDs: [deck.id])
+            Divider()
+            SlideExportMenu { vm.exportLibraryDeck(deck, as: $0) }
             Divider()
             Button("Move to Trash", systemImage: "trash", role: .destructive) {
                 vm.moveLibraryDecksToTrash([deck.id])
