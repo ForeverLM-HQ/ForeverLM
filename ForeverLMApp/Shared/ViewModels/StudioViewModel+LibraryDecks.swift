@@ -46,10 +46,19 @@ extension StudioViewModel {
 
     /// The slides of a deck the library holds, in order, each with its level.
     func slides(ofDeck deck: LibraryDeck) -> [(slide: Slide, level: Int)] {
-        let byID = Dictionary(slides.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
-        return deck.entries { byID[$0] != nil }.compactMap { entry in
+        let byID = slidesByID
+        if let read = deckSlidesCache[deck.id], read.deck == deck { return read.slides }
+        let read = deck.entries { byID[$0] != nil }.compactMap { entry in
             byID[entry.slideID].map { (slide: $0, level: entry.level) }
         }
+        deckSlidesCache[deck.id] = (deck, read)
+        return read
+    }
+
+    /// The first slide of a deck the library holds, which is its cover.
+    func firstSlide(ofDeck deck: LibraryDeck) -> Slide? {
+        let byID = slidesByID
+        return deck.entries.lazy.compactMap { byID[$0.slideID] }.first
     }
 
     /// Shows a deck in the window's Space, as `openSpaceList` does a list.
