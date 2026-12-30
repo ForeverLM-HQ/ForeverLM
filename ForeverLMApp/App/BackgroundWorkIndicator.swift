@@ -94,7 +94,7 @@ final class BackgroundWorkMonitor: ObservableObject {
     /// Steps the learner stopped that this Mac still lists, until they resume
     /// them or clear the row. A cleared row stays stopped; it is `dismissedHeld`.
     @Published private(set) var stopped: [AIInFlightCalls.StoppedStep] = []
-    /// Stopped steps whose row this Mac has cleared. Resume is in the Stop menu.
+    /// Stopped steps whose row this Mac has cleared. One line says so and lists them again.
     @Published private(set) var dismissedHeld: [AIInFlightCalls.StoppedStep] = []
 
     private var timer: Timer?
@@ -191,7 +191,8 @@ final class BackgroundWorkMonitor: ObservableObject {
     /// Holds a step that runs on its own, whether or not it is running now
     /// (product owner, 2026-12-03: "also need the ability to stop stuff when
     /// needed"): a step only lists while a request is in flight, so between
-    /// requests its row and its Stop are not there to press.
+    /// requests its row and its Stop are not there to press. Its Activity row has
+    /// one too (`ActivityStopControl`).
     func stop(step: String) {
         // A stop the learner just made shows its row, even if an older one was cleared.
         loadDismissalsIfNeeded()
@@ -204,20 +205,15 @@ final class BackgroundWorkMonitor: ObservableObject {
         refresh()
     }
 
-    /// Steps that run on their own and are not held now, by name, for the Stop menu.
-    var stoppableSteps: [AIInFlightCalls.StoppedStep] {
-        let held = Set(stopped.map(\.step)).union(dismissedHeld.map(\.step))
-        return AIInFlightCalls.backgroundSteps
-            .filter { !held.contains($0) }
-            .map { AIInFlightCalls.StoppedStep(step: $0) }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+    /// Whether a step waits until it is resumed, its row cleared or not.
+    func isHeld(_ step: String) -> Bool {
+        stopped.contains { $0.step == step } || dismissedHeld.contains { $0.step == step }
     }
 
-    /// Stops everything running now and holds every step that runs on its own,
-    /// until the learner resumes them.
-    func stopEverything() {
-        for item in items { stop(item) }
-        for step in stoppableSteps { stop(step: step.step) }
+    /// Lists the cleared rows under Stopped again, each with its Resume.
+    func showDismissed() {
+        dismissedStopped = []
+        persistDismissals()
         refresh()
     }
 
@@ -697,37 +693,30 @@ struct BackgroundWorkList: View {
                     stoppedRow(step)
                 }
             }
-            Divider()
-            stopMenu
+            if !monitor.dismissedHeld.isEmpty {
+                Divider()
+                clearedLine
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// Stop for any task that runs on its own, running or not, and for all of
-    /// it at once. A stopped task waits under Stopped until it is resumed.
-    private var stopMenu: some View {
-        Menu {
-            Button("Stop Everything") { monitor.stopEverything() }
-                .help("Stop what is running and hold every background task until you resume it")
-            Divider()
-            ForEach(monitor.stoppableSteps) { step in
-                Button(step.name) { monitor.stop(step: step.step) }
-            }
-            if !monitor.dismissedHeld.isEmpty {
-                Divider()
-                ForEach(monitor.dismissedHeld) { step in
-                    Button("Resume \(step.name)") { monitor.resume(step) }
-                }
-            }
-        } label: {
-            Text("Stop a Background Task")
-                .font(.system(size: 11.5, weight: .medium))
+    /// Stopped tasks whose rows were cleared here: one quiet line, so a task
+    /// that is held can always be found and resumed.
+    private var clearedLine: some View {
+        HStack(spacing: 8) {
+            Text(monitor.dismissedHeld.count == 1
+                ? "1 cleared task is still stopped"
+                : "\(monitor.dismissedHeld.count) cleared tasks are still stopped")
+                .font(.system(size: 11.5))
+                .foregroundStyle(.secondary)
+            Button("Show") { monitor.showDismissed() }
+                .buttonStyle(.link)
+                .font(.system(size: 11.5))
+                .help("List them under Stopped, to resume them")
+                .accessibilityLabel("Show cleared tasks")
+                .accessibilityIdentifier("rail.backgroundWork.showCleared")
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.visible)
-        .fixedSize()
-        .help("Hold a task that runs on its own, or resume one cleared from this list")
-        .accessibilityIdentifier("rail.backgroundWork.stopMenu")
     }
 
     /// What Stop does, where it does more than stop the row.

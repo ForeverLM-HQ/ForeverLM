@@ -426,8 +426,10 @@ listed; it has its own Stop. Stopping a step stops it for every source, since
 its queue would otherwise move on to the next one. A step that runs on its
 own, and automatic audio, then waits under **Stopped**, on every Mac of your
 account, until you press **Resume**. **✕** on that row clears it from the
-list; the step stays stopped, and **Stop a Background Task** still offers
-**Resume** for it. What you ask for yourself, such as Listen, still runs. A step you asked for, such as a report, is only stopped,
+list; the step stays stopped, and a line under the list says so, with **Show**
+to list it again. Between its requests a step has no row here; its line under
+**Activity** has **Stop** too, or **Turn Off…** where Settings has a switch for
+it, and **Resume** while it is stopped. What you ask for yourself, such as Listen, still runs. A step you asked for, such as a report, is only stopped,
 and asking again runs it.
 
 Beside a chat or the Reader, outside a notebook, a sidebar joins the strip:
@@ -7240,6 +7242,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **AI Usage lists only what is running.** The **Stop a Background Task** menu under Running now is gone, and **Stop Everything** with it. **✕** on a row still stops that task until you resume it. Under **Activity**, a task that runs on its own and has no switch in Settings now has **Stop** on its line, and **Resume** once stopped. If you cleared a stopped task from the list, a line says it is still stopped, with **Show**.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.
 - **Your decks of slides are on the iPhone and iPad.** **Slides** in the Space lists them. Open a deck for its slides in order, each under the one it goes deeper into, tap one, and swipe through the rest, one slide at a time and nothing over it. Turn the phone on its side for a larger one, or enlarge it with two fingers.
