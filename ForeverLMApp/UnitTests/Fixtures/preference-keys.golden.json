@@ -247,6 +247,24 @@
       "traits": []
     },
     {
+      "name": "aiSpend.claudeLimits",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "aiSpend.claudePaused",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
+      "name": "aiSpend.claudeReadings",
+      "scope": "account",
+      "synced": true,
+      "traits": []
+    },
+    {
       "name": "aiSpend.dismissedStoppedSteps",
       "reason": "Stopped rows this Mac has cleared from Running now; the stop itself still syncs",
       "scope": "device",

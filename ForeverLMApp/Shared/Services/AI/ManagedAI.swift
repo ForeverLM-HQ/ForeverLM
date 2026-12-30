@@ -698,6 +698,14 @@ enum ManagedAI {
         // made the call.
         //
         if sendsOwnKeyDirect(toHost: host), let own = ownKey {
+            // A Claude call past the learner's monthly limit goes nowhere.
+            if let reason = ClaudeSpendGuard.shared.refusal(for: request) {
+                request.url = ClaudeSpendGuard.blockedURL(reason)
+                for header in providerCredentialHeaders {
+                    request.setValue(nil, forHTTPHeaderField: header)
+                }
+                return
+            }
             for header in providerCredentialHeaders {
                 request.setValue(nil, forHTTPHeaderField: header)
             }
@@ -739,6 +747,9 @@ enum ManagedAI {
 
     static func blockedRouteError(for url: URL?) -> ServiceError? {
         guard url?.scheme == noKeyURL.scheme else { return nil }
+        if let reason = ClaudeSpendGuard.reason(in: url) {
+            return ServiceError(code: ClaudeSpendGuard.errorCode, message: reason)
+        }
         if url?.host == appLockedURL.host {
             return ServiceError(
                 code: "app_locked",

@@ -10,6 +10,19 @@ extension Prefs {
         /// (`BackgroundAIDailyCap.preferenceKey`): a decision about the
         /// account's spend, and every Mac reads the same synced ledger.
         static let backgroundDailyCapUSD = AccountKey<Double?>("aiSpend.backgroundDailyCapUSD")
+        /// The learner's monthly limits on Claude, as "dollars@renewal day"
+        /// (`ClaudeSpendLimit`): about the account's keys, so every device
+        /// keeps to them.
+        static let claudeLimits = AccountKey<[String]?>("aiSpend.claudeLimits")
+        /// OpenRouter's count of what the learner's own provider keys were
+        /// charged, one row a day (`ClaudeSpendReading`), so a month from the
+        /// 15th can be told from the month before it. Synced because any
+        /// device may be the one that was open on the 14th.
+        static let claudeReadings = AccountKey<[String]?>("aiSpend.claudeReadings")
+        /// OpenRouter charged its own credits for a Claude call while a limit
+        /// was set (`ClaudeSpendGuard.finished`): no device calls Claude until
+        /// the learner says so.
+        static let claudePaused = AccountKey<Bool?>("aiSpend.claudePaused")
         /// The background steps the learner stopped until they resume them
         /// (`AIInFlightCalls.stoppedStepsKey`): every Mac of the account runs
         /// the same queues, and a stop is meant for all of them.
@@ -25,6 +38,9 @@ extension Prefs {
 
         static let all: [AnyPreferenceKey] = [
             backgroundDailyCapUSD.erased,
+            claudeLimits.erased,
+            claudeReadings.erased,
+            claudePaused.erased,
             stoppedSteps.erased,
             dismissedStoppedSteps.erased,
             backgroundDailyCapNoticeDay.erased,
