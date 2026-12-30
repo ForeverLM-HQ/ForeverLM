@@ -408,8 +408,8 @@ extension StudioViewModel {
 }
 
 extension StudioViewModel {
-    /// A Space place's name as the learner reads it: a team's, a space's and a
-    /// list's are their own; every other place's is its fixed title.
+    /// A Space place's name as the learner reads it: a team's, a space's, a
+    /// list's and a deck's are their own; every other place's is its fixed title.
     func spacePlaceTitle(_ destination: SpaceDestination) -> String {
         switch destination {
         case .team(let id):
@@ -418,6 +418,8 @@ extension StudioViewModel {
             return pageSpaces.space(id)?.name ?? "Space"
         case .list(let id):
             return spaceLists.list(id)?.name ?? "List"
+        case .deck(let id):
+            return libraryDecks.deck(id)?.name ?? "Slides"
         default:
             return destination.title
         }

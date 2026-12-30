@@ -191,7 +191,7 @@ struct SpaceGridCard<Menu: View>: View {
         VStack(alignment: .leading, spacing: 8) {
             Button(action: open) {
                 SpaceItemPicture(item: item, previews: previews, loadExcerpt: loadExcerpt)
-                    .aspectRatio(item.kind == .image ? 1 : 16 / 10, contentMode: .fit)
+                    .aspectRatio(item.kind == .image ? 1 : item.kind == .slideDeck ? 16 / 9 : 16 / 10, contentMode: .fit)
                     .frame(maxWidth: .infinity)
                     .clipShape(shape)
                     .overlay {
@@ -282,6 +282,8 @@ private struct SpaceItemPicture: View {
                     }
                 } else if let courseID = item.courseID {
                     CourseCoverImage(artworkURL: vm.courseArtworkURL(courseID))
+                } else if let deck = item.deck {
+                    LibraryDeckCover(deck: deck)
                 } else if item.kind == .page || item.kind == .reading {
                     pageSheet
                 } else if let image = previews.image(for: previewKey) {
@@ -401,6 +403,7 @@ enum SpaceKindStyle {
         case .animation: return .pink
         case .reading: return .purple
         case .canvas: return .orange
+        case .slideDeck: return .orange
         case .goalList: return .green
         case .ideaList: return Color(red: 0.86, green: 0.62, blue: 0.0)
         case .image: return Color(red: 0.81, green: 0.25, blue: 0.58)
@@ -418,6 +421,7 @@ enum SpaceKindStyle {
         case .animation: return ArtifactKind.animation.symbolName
         case .reading: return "text.book.closed.fill"
         case .canvas: return "rectangle.3.group.fill"
+        case .slideDeck: return Slide.symbolName
         case .goalList: return "target"
         case .ideaList: return "lightbulb.fill"
         case .image: return "photo"

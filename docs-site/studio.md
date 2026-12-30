@@ -390,7 +390,28 @@ first: talks and meeting recordings whose slides were taken from the video, and
 PDFs whose pages are slides. The search finds a deck by its title and a slide by
 what is written on it. A click opens the deck; right-click to put one slide, or
 the whole deck, on a canvas. A PowerPoint or Keynote file can't be added itself:
-save it as a PDF and add that.
+save it as a PDF and add that. The Space's **Slides** has them too, under **Talks and PDFs**.
+
+### Slides
+
+**Slides** in the Space's sidebar holds your decks: the slides of one book or
+topic, in order, the deeper ones under the ones they go into. A canvas is for
+the bigger picture; a slide can be in a deck and on a canvas at once, and it is
+the same slide in both.
+
+Open a deck to see its slides small on the left and one large beside them. What
+moves or can be clicked on a slide works there. The arrow keys, **Page Up** and
+**Page Down**, **Home** and **End** go through the whole deck, and the arrow
+beside a small slide shows or hides the slides under it. Drag a small slide to
+move it: between two others, or onto one to put it under that one, with
+everything under it. Right-click for the same moves, **Add to Canvas**, and
+**Remove from Deck**, which leaves the slide in your library.
+
+A deck is made by an assistant: ask it to save the slides of a book as a deck,
+to make one from a slide on a canvas with everything under it, or from a PDF of
+slides, each page a slide. Rename it, pin it, put it in a space or move it to
+Trash from its menu, or by right-clicking it in the sidebar. Its slides stay in
+your library when the deck goes.
 
 ### Pages, Goals and Not in a Notebook
 
