@@ -23,7 +23,7 @@ struct StudioAssistantSessionStoreTests {
         #expect(!manager.hasGenerationWorkInFlight)
     }
 
-    @Test("A message sent straight to the manager mid-turn waits in the queue, not in the transcript")
+    @Test("A message sent straight to the manager mid-turn is held apart from the messages the turn writes under")
     func directSendDuringTurnIsQueued() async {
         let manager = ReviewSessionManager()
         manager.chatMessages = [
@@ -43,7 +43,7 @@ struct StudioAssistantSessionStoreTests {
         #expect(manager.queuedFollowUps.first?.contextualContent == "ctx")
     }
 
-    @Test("A send during a turn is queued, not appended, and Stop hands it back")
+    @Test("A send during a turn is held apart from the messages, and can be handed back")
     func sendDuringTurnIsQueued() {
         let manager = ReviewSessionManager()
         #expect(!manager.queuesSendsNow)
@@ -78,30 +78,6 @@ struct StudioAssistantSessionStoreTests {
         #expect(returned.map(\.text) == ["the ones that are published"])
         #expect(manager.queuedFollowUps.isEmpty)
         #expect(!manager.queuesSendsNow)
-    }
-
-    @Test("Send now moves a queued message to the head of the queue and keeps the rest waiting")
-    func sendNowJumpsTheQueue() async {
-        let manager = ReviewSessionManager()
-        manager.isGenerating = true
-        manager.canStopGeneration = true
-        let first = manager.enqueueFollowUp("first")!
-        let second = manager.enqueueFollowUp("second")!
-        let third = manager.enqueueFollowUp("third")!
-
-        await manager.sendQueuedFollowUpNow(second.id)
-        // The chosen message goes next; the others keep their order behind it.
-        // Nothing goes back to the composer: this is not Stop.
-        #expect(manager.queuedFollowUps.map(\.id) == [second.id, first.id, third.id])
-        #expect(manager.queuesSendsNow)
-
-        // An id that is not queued changes nothing.
-        await manager.sendQueuedFollowUpNow(UUID())
-        #expect(manager.queuedFollowUps.map(\.id) == [second.id, first.id, third.id])
-
-        // Already at the head: the order stands.
-        await manager.sendQueuedFollowUpNow(second.id)
-        #expect(manager.queuedFollowUps.map(\.id) == [second.id, first.id, third.id])
     }
 
     @Test("Only work outside a turn holds the composer")
@@ -962,19 +938,36 @@ struct ChatPastedTextTests {
     }
 }
 
-/// The queue above the composer, as Codex's.
-@Suite("Queued messages above the composer")
+/// A message sent while a reply is being written shows as sent at once
+/// (product owner, 2026-12-30: follow-ups "just go through").
+@Suite("Messages sent during a reply")
 @MainActor
-struct ChatQueuedMessagesTests {
-    @Test("A queued message reads on one line; Delete drops it without touching the rest")
-    func oneLineAndDelete() {
-        #expect(ReviewChatQueuedMessages.oneLine("first line\n\n  second line ") == "first line second line")
+struct ChatSentFollowUpsTests {
+    @Test("Each shows as an ordinary message, in order, and keeps its bubble when the turn takes it")
+    func shownAtOnceUnderOneID() async {
         let manager = ReviewSessionManager()
-        let first = manager.enqueueFollowUp("why does LTP need calcium?")
-        let second = manager.enqueueFollowUp("and NMDA?")
-        #expect(manager.queuedFollowUps.count == 2)
-        manager.removeQueuedFollowUp(first!.id)
-        #expect(manager.queuedFollowUps.map(\.id) == [second!.id])
+        manager.isGenerating = true
+        let first = manager.enqueueFollowUp("why does LTP need calcium?")!
+        let second = manager.enqueueFollowUp("and NMDA?")!
+        #expect(manager.sentFollowUps.map(\.id) == [first.id, second.id])
+        #expect(manager.sentFollowUps.allSatisfy { $0.role == .user })
+
+        manager.removeQueuedFollowUp(first.id)
+        await manager.admitQueuedFollowUp(first)
+        #expect(manager.chatMessages.map(\.id) == [first.id])
+        #expect(manager.chatMessages.map(\.content) == ["why does LTP need calcium?"])
+        #expect(manager.sentFollowUps.map(\.id) == [second.id])
+    }
+
+    @Test("A More details press draws no bubble")
+    func moreDetailsDrawsNone() {
+        let manager = ReviewSessionManager()
+        manager.enqueueFollowUp(
+            ChatSideQuestion.moreDetailsQuestion,
+            contextualContent: ChatSideQuestion.contextContent(openQuestion: nil, aboutReply: "A reply.", moreDetails: true)
+        )
+        #expect(manager.queuedFollowUps.count == 1)
+        #expect(manager.sentFollowUps.isEmpty)
     }
 }
 

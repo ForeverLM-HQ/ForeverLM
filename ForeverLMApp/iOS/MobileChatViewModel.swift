@@ -49,13 +49,18 @@ struct MobileChatMessage: Identifiable, Equatable {
     var walkStepID: String? = nil
 }
 
-/// A message sent while a reply was still streaming. It waits outside
-/// `messages` — a user turn appended under a streaming reply would be sent as
+/// A message sent while a reply was still streaming. The transcript shows it
+/// at once as any sent message, but it is kept outside `messages` — a user turn appended under a streaming reply would be sent as
 /// history with the next request — and is sent, in order, once the stream ends.
 struct MobileQueuedChatMessage: Identifiable, Equatable {
     let id: UUID
     let text: String
     let selection: MobileReaderSelection?
+
+    /// The bubble, under the id the message keeps once it is asked.
+    var message: MobileChatMessage {
+        MobileChatMessage(id: id, role: .user, content: text.isEmpty ? "Explain this passage" : text, isStreaming: false)
+    }
 }
 
 @MainActor
@@ -73,7 +78,7 @@ final class MobileChatViewModel: ObservableObject {
     @Published private(set) var messages: [MobileChatMessage] = []
     @Published var draft = ""
     @Published private(set) var isResponding = false
-    /// Messages waiting for the streaming reply to finish, oldest first.
+    /// Messages sent while the reply was streaming, asked in order when it ends.
     @Published private(set) var queuedMessages: [MobileQueuedChatMessage] = []
     @Published var errorMessage: String?
     /// The passage the user selected in the reader, shown as a chip above the
@@ -354,8 +359,8 @@ final class MobileChatViewModel: ObservableObject {
 
     func send() {
         if isResponding {
-            // A reply is still streaming: the message waits under it and goes
-            // the moment the stream ends, instead of the tap doing nothing.
+            // A reply is still streaming: the message shows under it at once
+            // and is asked the moment the stream ends.
             enqueueDraft()
             return
         }
@@ -377,7 +382,7 @@ final class MobileChatViewModel: ObservableObject {
     /// send clears it in `send()`, a queued one was never in it. Returns the
     /// id of the reply it opened; nil when there was nothing to send.
     @discardableResult
-    private func sendNow(typed: String, selection: MobileReaderSelection?) -> UUID? {
+    private func sendNow(typed: String, selection: MobileReaderSelection?, id: UUID = UUID()) -> UUID? {
         let contextBlock = selection.map {
             MobileReaderText.contextBlock(selection: $0.text, sourceTitle: source.title)
         } ?? ""
@@ -411,7 +416,7 @@ final class MobileChatViewModel: ObservableObject {
             }
         }
 
-        messages.append(MobileChatMessage(id: UUID(), role: .user, content: visibleContent, isStreaming: false))
+        messages.append(MobileChatMessage(id: id, role: .user, content: visibleContent, isStreaming: false))
 
         var history = messages.dropLast().map { (role: $0.role.rawValue, content: Self.modelContent(of: $0)) }
         history.append((role: MobileChatMessage.Role.user.rawValue, content: modelContent))
@@ -587,7 +592,12 @@ final class MobileChatViewModel: ObservableObject {
         return message.role == .assistant ? MobileChatTranscriptTurns.modelLine(content) : content
     }
 
-    // MARK: - Queued messages
+    // MARK: - Messages sent while a reply streams
+
+    /// The last bubble on screen, which the transcript keeps in view.
+    var lastShownMessageID: UUID? {
+        queuedMessages.last?.id ?? displayedMessages.last?.id
+    }
 
     private func enqueueDraft() {
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -599,21 +609,11 @@ final class MobileChatViewModel: ObservableObject {
     }
 
     /// The oldest waiting message becomes the next send. Called when a stream
-    /// ends well; a failed stream leaves the queue waiting under the error.
+    /// ends well; a failed one hands the queue back to the composer.
     private func sendNextQueuedMessage() {
         guard !isResponding, !queuedMessages.isEmpty else { return }
         let next = queuedMessages.removeFirst()
-        sendNow(typed: next.text, selection: next.selection)
-    }
-
-    /// The × on a queued bubble: its words go back into the composer, ahead of
-    /// anything typed since, and its passage becomes the pending one again.
-    func returnQueuedMessageToDraft(_ id: UUID) {
-        guard let index = queuedMessages.firstIndex(where: { $0.id == id }) else { return }
-        let item = queuedMessages.remove(at: index)
-        let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-        draft = typed.isEmpty ? item.text : "\(item.text)\n\(typed)"
-        if pendingSelection == nil { pendingSelection = item.selection }
+        sendNow(typed: next.text, selection: next.selection, id: next.id)
     }
 
     // MARK: - Streaming
@@ -693,11 +693,17 @@ final class MobileChatViewModel: ObservableObject {
             // a retry is one tap. The real error is surfaced verbatim — never
             // substitute an answer of our own (CLAUDE.md).
             removeTrailingUserMessage()
-            if draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                draft = restoringDraft
-            }
+            // So do the messages sent after it, in order, ahead of anything
+            // typed since: none may stand in the transcript as sent when
+            // nothing is going to answer it.
+            let unanswered = queuedMessages
+            queuedMessages.removeAll()
+            draft = ([restoringDraft] + unanswered.map(\.text) + [draft])
+                .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+                .joined(separator: "\n")
             if pendingSelection == nil {
-                pendingSelection = restoringSelection
+                pendingSelection = restoringSelection ?? unanswered.lazy.compactMap(\.selection).first
             }
             if let chatError = error as? MobileStreamingChatError, case .notSignedIn = chatError {
                 // The session aged out mid-chat; swap the composer for the

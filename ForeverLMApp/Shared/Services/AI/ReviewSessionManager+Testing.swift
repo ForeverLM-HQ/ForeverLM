@@ -109,8 +109,7 @@ extension ReviewSessionManager {
         return (manager.offersFollowUpQuestions, prompt.stableWithSources, prompt.volatile)
     }
 
-    /// Stop, or Send now on a queued message, before the running turn has
-    /// said anything: the cancellation path of `performGenerationTurn`. With
+    /// Stop before the running turn has said anything: the cancellation path of `performGenerationTurn`. With
     /// `streamedRowShown` false the reply's row is already gone, as it is
     /// while a tool such as a quiz grade runs.
     func stopTurnBeforeReplyForTesting(streamedRowShown: Bool, config: AITaskConfig) async {

@@ -971,10 +971,9 @@ private struct MobileNotebookConversation: View {
                             .id(message.id)
                     }
                     ForEach(chat.queuedMessages) { queued in
-                        MobileQueuedChatBubble(message: queued) {
-                            chat.returnQueuedMessageToDraft(queued.id)
-                        }
-                        .id(queued.id)
+                        MobileChatBubble(message: queued.message)
+                            .equatable()
+                            .id(queued.id)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -984,16 +983,20 @@ private struct MobileNotebookConversation: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: chat.messages.count) { _, _ in
-                guard let id = chat.messages.last?.id else { return }
+                guard let id = chat.lastShownMessageID else { return }
+                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .bottom) }
+            }
+            .onChange(of: chat.queuedMessages.count) { _, _ in
+                guard let id = chat.lastShownMessageID else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .bottom) }
             }
             .onChange(of: chat.messages.last?.content) { _, _ in
-                guard let id = chat.messages.last?.id else { return }
+                guard let id = chat.lastShownMessageID else { return }
                 proxy.scrollTo(id, anchor: .bottom)
             }
             // A finished reply grows its footer: keep it in view.
             .onChange(of: chat.messages.last?.isStreaming) { _, _ in
-                guard let id = chat.messages.last?.id else { return }
+                guard let id = chat.lastShownMessageID else { return }
                 withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(id, anchor: .bottom) }
             }
         }
