@@ -549,7 +549,7 @@ struct YouTubeVideoReaderView: View {
         slideDeckOpening = SlideDeckOpening(seconds: seconds ?? playbackTime)
     }
 
-    /// The Library's Slides list asked for this video's slides. They come up
+    /// The Space's Slides asked for this video's slides. They come up
     /// once its text is read.
     private func openRequestedSlideDeck() {
         guard let request = windowState.slideDeckToOpen, request.sourceID == article.id else { return }

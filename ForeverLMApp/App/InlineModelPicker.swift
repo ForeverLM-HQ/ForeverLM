@@ -1230,6 +1230,43 @@ private struct UpwardMenuAnchorView: NSViewRepresentable {
 
 // MARK: - Effort slider
 
+/// A slider with stops that follows the mouse in an open menu. On macOS 27
+/// AppKit's own slider took the first drag in a menu and none after it, and
+/// one that only passed `mouseDown` on took the first not at all (measured
+/// 2026-12-30), so this one follows the press itself until it is let go,
+/// wherever the pointer is by then.
+final class EffortSlider: NSSlider {
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled, let window else { return }
+        move(to: event)
+        window.trackEvents(
+            matching: [.leftMouseDragged, .leftMouseUp],
+            timeout: NSEvent.foreverDuration,
+            mode: .eventTracking
+        ) { [weak self] event, stop in
+            guard let self, let event else {
+                stop.pointee = true
+                return
+            }
+            self.move(to: event)
+            if event.type == .leftMouseUp { stop.pointee = true }
+        }
+    }
+
+    /// Puts the thumb on the stop nearest the pointer, and says so when that is
+    /// another one than before.
+    private func move(to event: NSEvent) {
+        let x = convert(event.locationInWindow, from: nil).x
+        guard let stop = (0..<numberOfTickMarks).min(by: {
+            abs(rectOfTickMark(at: $0).midX - x) < abs(rectOfTickMark(at: $1).midX - x)
+        }) else { return }
+        let value = tickMarkValue(at: stop)
+        guard value != doubleValue else { return }
+        doubleValue = value
+        sendAction(action, to: target)
+    }
+}
+
 /// The model menu's Effort row: the level by name, and a slider with one stop
 /// per level the model takes, fastest at the leading end. A slider moves
 /// without closing the menu, so the level can be tried and changed in one go.
@@ -1242,7 +1279,7 @@ final class EffortSliderRowView: NSView {
     static let height: CGFloat = 72
     private static let minimumWidth: CGFloat = 240
 
-    let slider = NSSlider()
+    let slider: NSSlider = EffortSlider()
     private let name = NSTextField(labelWithString: EffortSliderRowView.itemTitle)
     private let level = NSTextField(labelWithString: "")
     private let fastest = NSTextField(labelWithString: "Faster")

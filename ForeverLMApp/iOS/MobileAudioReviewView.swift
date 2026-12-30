@@ -60,6 +60,7 @@ struct MobileAudioReviewView: View {
         .environment(MobileSpaceRecents.shared)
         .environment(\.spaceNavigation, .stack($path))
         .environment(\.spaceNotebookTitles, Dictionary(vm.notebooks.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first }))
+        .environment(\.spaceBooks, vm.collections.booksByID)
         .fullScreenCover(item: $spaceCover) { request in
             MobileSpaceSplitView(
                 request: request,
@@ -77,6 +78,7 @@ struct MobileAudioReviewView: View {
             .environment(MobileSpaceStore.shared)
             .environment(MobileSpaceRecents.shared)
             .environment(\.spaceNotebookTitles, Dictionary(vm.notebooks.map { ($0.id, $0.title) }, uniquingKeysWith: { first, _ in first }))
+            .environment(\.spaceBooks, vm.collections.booksByID)
             .environmentObject(vm)
         }
         // A link tapped in a chat or a Doc (a citation, a notebook's address)

@@ -107,6 +107,15 @@ enum UnattendedUpdatePolicy {
     /// How long since an assistant's last tool call. Between two calls it is
     /// thinking, not done.
     static let assistantQuietSeconds: TimeInterval = 2 * 60
+    /// How long assistants' calls may hold back an update that nothing else
+    /// does. An agent at work all day, or several in turn, never pauses for two
+    /// minutes, and the update would never come. After this the restart makes
+    /// its own pause: `MCPRunningWork.drainCalls`.
+    static let maximumAssistantWait: TimeInterval = 10 * 60
+    /// How long new calls wait for the running ones to finish before a restart.
+    /// Well under the minute after which a caller's own request times out. A
+    /// call that has run longer already is work to wait for, not to wait out.
+    static let callDrainSeconds: TimeInterval = 20
     /// How often a waiting update looks whether it may install now.
     static let checkInterval: TimeInterval = 60
     /// How often a Mac signed up for beta releases asks the feed for one: a
@@ -119,13 +128,45 @@ enum UnattendedUpdatePolicy {
     /// When it is on offer again, the install did not take, and trying it
     /// every few minutes would restart the app all night: it waits for a click.
     static func mayInstall(build: String, lastTriedBuild: String?, conditions: UnattendedUpdateConditions) -> Bool {
+        mayInstallButForAssistants(build: build, lastTriedBuild: lastTriedBuild, conditions: conditions)
+            && (conditions.secondsSinceAssistantCall >= assistantQuietSeconds
+                || conditions.secondsHeldByAssistants >= maximumAssistantWait)
+    }
+
+    private static func mayInstallButForAssistants(
+        build: String, lastTriedBuild: String?, conditions: UnattendedUpdateConditions
+    ) -> Bool {
         conditions.isOn
             && build != lastTriedBuild
             && conditions.canReplaceApp
-            && conditions.secondsSinceInput.isFinite
-            && conditions.secondsSinceInput >= (conditions.isScreenOff ? screenOffIdleSeconds : screenOnIdleSeconds)
-            && conditions.secondsSinceAssistantCall >= assistantQuietSeconds
+            && isNobodyThere(conditions)
             && !conditions.isBusy
+    }
+
+    private static func isNobodyThere(_ conditions: UnattendedUpdateConditions) -> Bool {
+        conditions.secondsSinceInput.isFinite
+            && conditions.secondsSinceInput >= (conditions.isScreenOff ? screenOffIdleSeconds : screenOnIdleSeconds)
+    }
+
+    /// Since when assistants alone have held the update back, as of a look at
+    /// `now`. Other work in between does not start the count again; someone
+    /// coming back to the Mac does.
+    static func heldByAssistants(
+        since: Date?, now: Date, build: String, lastTriedBuild: String?, conditions: UnattendedUpdateConditions
+    ) -> Date? {
+        guard isNobodyThere(conditions) else { return nil }
+        if let since { return since }
+        guard conditions.secondsSinceAssistantCall < assistantQuietSeconds,
+              mayInstallButForAssistants(build: build, lastTriedBuild: lastTriedBuild, conditions: conditions)
+        else { return nil }
+        return now
+    }
+
+    /// Whether this registered work keeps an update waiting: work a tool left
+    /// running after its answer, and a call too long to wait out. A short call
+    /// only makes the assistant count as at work.
+    static func isLongWork(_ entry: MCPRunningWork.Entry, now: Date) -> Bool {
+        entry.kind == .background || now.timeIntervalSince(entry.startedAt) >= callDrainSeconds
     }
 
     static func looksForBeta(isSignedUp: Bool, secondsSinceLastLook: TimeInterval) -> Bool {
@@ -161,8 +202,11 @@ struct UnattendedUpdateConditions: Equatable {
     var secondsSinceInput: TimeInterval
     /// The screen is locked or asleep, or shows another account's desktop.
     var isScreenOff: Bool
-    /// Infinite when no assistant has called since launch.
+    /// Zero while a call runs; infinite when none was made since launch.
     var secondsSinceAssistantCall: TimeInterval
+    /// How long assistants alone have held the update back
+    /// (`UnattendedUpdatePolicy.heldByAssistants`).
+    var secondsHeldByAssistants: TimeInterval = 0
     /// Something runs, plays or records that a restart would cut off.
     var isBusy: Bool
 
@@ -176,8 +220,9 @@ struct UnattendedUpdateConditions: Equatable {
                 eventType: CGEventType(rawValue: ~0)!
             ),
             isScreenOff: isScreenOffNow,
-            secondsSinceAssistantCall: MCPRunningWork.shared.lastCallEndedAt
-                .map { Date().timeIntervalSince($0) } ?? .infinity,
+            secondsSinceAssistantCall: MCPRunningWork.shared.snapshot.isEmpty
+                ? MCPRunningWork.shared.lastCallEndedAt.map { Date().timeIntervalSince($0) } ?? .infinity
+                : 0,
             isBusy: isBusyNow
         )
     }
@@ -207,12 +252,14 @@ struct UnattendedUpdateConditions: Equatable {
         // A dialog or sheet waits for an answer, and holds the quit back.
         if NSApp.modalWindow != nil || NSApp.windows.contains(where: { $0.attachedSheet != nil }) { return true }
         if StudioAssistantSessionStore.isAnyChatRunning { return true }
-        if !MCPRunningWork.shared.snapshot.isEmpty { return true }
+        let now = Date()
+        if MCPRunningWork.shared.snapshot.contains(where: { UnattendedUpdatePolicy.isLongWork($0, now: now) }) { return true }
         if #available(macOS 26.0, *), LiveMeetingController.shared.isActive { return true }
         let speech = ArticleSpeechService.shared
         if speech.isPlaying && !speech.isPaused { return true }
         BackgroundWorkMonitor.shared.refresh()
-        if BackgroundWorkMonitor.shared.items.contains(where: { $0.kind != .modelCall }) { return true }
+        // An assistant's calls were judged above.
+        if BackgroundWorkMonitor.shared.items.contains(where: { $0.kind != .modelCall && $0.kind != .assistantCall }) { return true }
         if MacAudioDevice.isMicrophoneInUse { return true }
         return UnattendedUpdatePolicy.isDisplayHeld(byProcesses: processesHoldingTheDisplay())
     }
@@ -279,6 +326,11 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
     /// Whether this build may install now with nobody there. Asked when a
     /// check finds it, and again just before the restart.
     var mayInstallUnattended: (_ build: String) -> Bool = { _ in false }
+    /// Lets assistants' running calls finish and holds new ones, just before
+    /// an unattended restart. False when they took too long: no restart now.
+    var makeWayForRestart: @MainActor () async -> Bool = { true }
+    /// The restart that way was made for is not coming after all.
+    var onRestartCalledOff: () -> Void = {}
     /// The unattended install of this build is about to quit the app.
     var onUnattendedRestart: ((_ build: String) -> Void)?
     /// An unattended install ended in an error, which nobody was shown.
@@ -374,13 +426,52 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
         if mayInstallUnattended(build) {
             endUnattendedInstall()
             unattendedBuild = build
+            guard stage == .installing else {
+                reply(.install)
+                return
+            }
             // A staged build has no step left between this answer and the quit.
-            if stage == .installing { onUnattendedRestart?(build) }
-            reply(.install)
+            restartUnattended(into: build, reply: reply) { [standardDriver] in
+                standardDriver.showUpdateFound(with: appcastItem, state: state, reply: reply)
+            } otherwise: { [weak self] in
+                self?.onPillOwnedUpdate?(appcastItem, stage)
+            }
             return
         }
         onPillOwnedUpdate?(appcastItem, stage)
         reply(.dismiss)
+    }
+
+    /// The last step of an unattended install: makes way for the restart, looks
+    /// once more whether nobody is there, and answers Sparkle. `show` draws
+    /// this step if the learner asks for the update meanwhile, and then Sparkle
+    /// gets its answer from them; `otherwise` runs when it does not restart.
+    private func restartUnattended(
+        into build: String,
+        reply: @escaping (SPUUserUpdateChoice) -> Void,
+        show: @escaping () -> Void,
+        otherwise: @escaping () -> Void = {}
+    ) {
+        undrawnSteps.append(show)
+        Task { @MainActor in
+            let isClear = await makeWayForRestart()
+            guard unattendedBuild == build else {
+                if isClear { onRestartCalledOff() }
+                return
+            }
+            if isClear, mayInstallUnattended(build) {
+                onUnattendedRestart?(build)
+                reply(.install)
+                return
+            }
+            // Someone is back, or something started meanwhile. Dismissing
+            // leaves the installer waiting: the pill says Restart, the next
+            // quit installs it, and the next quiet moment tries again.
+            if isClear { onRestartCalledOff() }
+            endUnattendedInstall()
+            otherwise()
+            reply(.dismiss)
+        }
     }
 
     /// Draws a step of an install, or keeps it while the install is unattended.
@@ -466,15 +557,13 @@ final class AppUpdateUserDriver: NSObject, SPUUserDriver {
 
     func showReady(toInstallAndRelaunch reply: @escaping (SPUUserUpdateChoice) -> Void) {
         if let build = unattendedBuild {
-            if mayInstallUnattended(build) {
-                onUnattendedRestart?(build)
-                reply(.install)
-            } else {
-                // Someone is back, or something started meanwhile. Dismissing
-                // leaves the installer waiting: the pill says Restart, the next
-                // quit installs it, and the next quiet moment tries again.
+            guard mayInstallUnattended(build) else {
                 endUnattendedInstall()
                 reply(.dismiss)
+                return
+            }
+            restartUnattended(into: build, reply: reply) { [standardDriver] in
+                standardDriver.showReady(toInstallAndRelaunch: reply)
             }
             return
         }

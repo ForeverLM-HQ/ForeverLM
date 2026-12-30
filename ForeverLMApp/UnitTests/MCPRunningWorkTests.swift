@@ -28,6 +28,49 @@ struct MCPRunningWorkTests {
         return nil
     }
 
+    // MARK: - Making way for an update
+
+    @Test("Before a restart a running call finishes, and one that comes meanwhile is told to come back")
+    func drainFinishesRunningCalls() async {
+        let work = MCPRunningWork()
+        #expect(await work.admitCall())
+        let drain = Task { await work.drainCalls(within: 10, answerTime: .zero) }
+        try? await Task.sleep(for: .milliseconds(150))
+        let late = Task { await work.admitCall() }
+        try? await Task.sleep(for: .milliseconds(150))
+        work.callLeft()
+        #expect(await drain.value)
+        #expect(await late.value == false)
+        #expect(await work.admitCall() == false)
+        work.reopen()
+        #expect(await work.admitCall())
+    }
+
+    @Test("A call that outlasts the wait keeps running, and the ones held behind it run too")
+    func drainGivesUp() async {
+        let work = MCPRunningWork()
+        #expect(await work.admitCall())
+        let drain = Task { await work.drainCalls(within: 0.5, answerTime: .zero) }
+        try? await Task.sleep(for: .milliseconds(150))
+        let late = Task { await work.admitCall() }
+        #expect(await drain.value == false)
+        #expect(await late.value)
+        // Both are counted: the next restart waits for the two of them.
+        work.callLeft()
+        #expect(await work.drainCalls(within: 0.1, answerTime: .zero) == false)
+        work.callLeft()
+        #expect(await work.drainCalls(within: 0.1, answerTime: .zero))
+    }
+
+    @Test("A restart that never comes lets calls in again")
+    func reopensByItself() async {
+        let work = MCPRunningWork()
+        #expect(await work.drainCalls(within: 1, answerTime: .zero, reopensAfter: .milliseconds(100)))
+        #expect(await work.admitCall() == false)
+        try? await Task.sleep(for: .milliseconds(600))
+        #expect(await work.admitCall())
+    }
+
     // MARK: - The tools
 
     @Test("list_running_ai_work and cancel_ai_work are registered, off the store gate, and the list only reads")

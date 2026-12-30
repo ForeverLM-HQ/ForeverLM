@@ -121,6 +121,23 @@ final class MCPRunningWork: @unchecked Sendable {
     private var entries: [String: Entry] = [:]
     private var lastCallEnded: Date?
 
+    /// Whether new tool calls start, wait, or are turned away. See `drainCalls`.
+    private enum Door {
+        case open
+        /// New calls wait for the ones running to finish.
+        case holding
+        /// The app is about to quit; a new call is told to come back.
+        case restarting
+    }
+
+    private var door = Door.open
+    /// Calls let in and not yet answered. Counted from the moment a call is let
+    /// in, before its entry exists, so none slips past `drainCalls`.
+    private var admittedCalls = 0
+    private var heldCalls: [CheckedContinuation<Bool, Never>] = []
+    /// Counts the drains, so an old one's safety net leaves a newer one alone.
+    private var drainNumber = 0
+
     /// When a tool call last answered, whoever made it; nil before the first.
     /// An assistant between two calls is still at work.
     var lastCallEndedAt: Date? { lock.withLock { lastCallEnded } }
@@ -154,6 +171,91 @@ final class MCPRunningWork: @unchecked Sendable {
             return reached
         }
         if shouldStop { _ = stop(id, by: .spendLimit) }
+    }
+
+    // MARK: Making way for an update
+
+    /// Lets one tool call in, after a wait while an update makes way for its
+    /// restart. False when the app is about to quit: the call must not run.
+    /// Every true is paired with one `callLeft`.
+    func admitCall() async -> Bool {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Bool, Never>) in
+            let answer: Bool? = lock.withLock {
+                switch door {
+                case .open:
+                    admittedCalls += 1
+                    return true
+                case .holding:
+                    heldCalls.append(continuation)
+                    return nil
+                case .restarting:
+                    return false
+                }
+            }
+            if let answer { continuation.resume(returning: answer) }
+        }
+    }
+
+    func callLeft() {
+        lock.withLock { admittedCalls = max(0, admittedCalls - 1) }
+    }
+
+    /// Makes way for a restart: new calls wait while the running ones finish,
+    /// which cuts none of them off. True once none runs; the calls that waited
+    /// have then been told to come back, and so is every later one until
+    /// `reopen`. False when a call outlasted `limit`: everything goes on as if
+    /// nothing had happened.
+    ///
+    /// `answerTime` is for the last answers to reach their callers before the
+    /// app quits. A restart that never comes reopens by itself after
+    /// `reopensAfter`.
+    func drainCalls(
+        within limit: TimeInterval,
+        answerTime: Duration = .seconds(2),
+        reopensAfter: Duration = .seconds(60)
+    ) async -> Bool {
+        let number: Int? = lock.withLock {
+            guard door == .open else { return nil }
+            door = .holding
+            drainNumber += 1
+            return drainNumber
+        }
+        guard let number else { return false }
+        let deadline = Date().addingTimeInterval(limit)
+        while true {
+            let turnedAway: [CheckedContinuation<Bool, Never>]? = lock.withLock {
+                guard admittedCalls == 0 else { return nil }
+                door = .restarting
+                defer { heldCalls = [] }
+                return heldCalls
+            }
+            if let turnedAway {
+                for call in turnedAway { call.resume(returning: false) }
+                break
+            }
+            if Date() >= deadline {
+                reopen()
+                return false
+            }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        try? await Task.sleep(for: answerTime)
+        Task {
+            try? await Task.sleep(for: reopensAfter)
+            if self.lock.withLock({ self.drainNumber == number }) { self.reopen() }
+        }
+        return true
+    }
+
+    /// Lets calls in again, the ones that waited first.
+    func reopen() {
+        let waiting: [CheckedContinuation<Bool, Never>] = lock.withLock {
+            door = .open
+            admittedCalls += heldCalls.count
+            defer { heldCalls = [] }
+            return heldCalls
+        }
+        for call in waiting { call.resume(returning: true) }
     }
 
     /// Runs one tool call as a task of its own, listed until it returns.

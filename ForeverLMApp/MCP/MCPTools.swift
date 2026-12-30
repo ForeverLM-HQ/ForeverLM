@@ -291,6 +291,17 @@ final class MCPToolRegistry: @unchecked Sendable {
         if Self.runningWorkToolNames.contains(name) {
             return await performToolCall(name: name, arguments: arguments, hostSessionID: hostSessionID, access: access, canvasCaller: canvasCaller)
         }
+        // An update about to restart the app lets running calls finish and
+        // starts no new one. A call made inside another is part of that one,
+        // which would otherwise wait for itself.
+        let isOwnCall = MCPRunningWork.currentCallID == nil
+        if isOwnCall, !(await MCPRunningWork.shared.admitCall()) {
+            return ToolCallOutcome(
+                text: "Error: ForeverLM is restarting to install an update, so \(name) did not run and nothing was changed. Call it again in about 15 seconds.",
+                isError: true
+            )
+        }
+        defer { if isOwnCall { MCPRunningWork.shared.callLeft() } }
         let spendLimitUSD: Double?
         if Self.paidWorkToolNames.contains(name) {
             if let raw = arguments["approved_spend_usd"] {

@@ -41,6 +41,40 @@ struct LibraryDecksTests {
         #expect(LibraryDecks.deck(id: "deck-1", rowValue: LibraryDecks.rowValue(made))?.names == ["b": "Why it matters"])
     }
 
+    // MARK: The talk slides are from
+
+    @Test("A talk's row is no deck, holds for a deck and a slide alike, and a slide without its own goes by its deck's")
+    func talks() {
+        let web = "https://www.youtube.com/watch?v=abcdefghijk"
+        let rows: [String: Any] = [
+            LibraryDecks.key(deckID: "deck-1"): LibraryDecks.rowValue(deck([("a", 0)])),
+            LibraryDecks.key(deckID: SlideTalks.rowID("deck-1")): "foreverlm://source/src_1?t=90",
+            LibraryDecks.key(deckID: SlideTalks.rowID("B")): web,
+        ]
+        #expect(LibraryDecks(rows: rows).all.map(\.id) == ["deck-1"])
+        let talks = SlideTalks(rows: rows)
+        #expect(talks.addresses.count == 2)
+        #expect(talks.url(of: "deck-1").flatMap(SlideTalks.sourceID) == "src_1")
+        #expect(talks.url(ofSlide: "a", inDeck: "deck-1") == talks.url(of: "deck-1"))
+        #expect(talks.url(ofSlide: "b", inDeck: "deck-1")?.absoluteString == web)
+        #expect(talks.setting(nil, for: "b").url(ofSlide: "b", inDeck: "deck-1") == talks.url(of: "deck-1"))
+        #expect(SlideTalks.address(ofSource: "src_1", seconds: 90.4) == "foreverlm://source/src_1?t=90")
+        #expect(SlideTalks.address(ofSource: "src_1") == "foreverlm://source/src_1")
+        #expect(SlideTalks.webAddress(web) == web)
+        #expect(SlideTalks.webAddress("mitochondria") == nil && SlideTalks.webAddress("file:///tmp/a.b") == nil)
+    }
+
+    @Test("A deck with a book's title is that book's; one that only holds the title, or fits two books, is none")
+    func book() {
+        let titles = ["1": "Cell Physics", "2": "Principles of Cell Physics", "3": "The Turtle\u{2019}s Shell", "4": "Energy", "5": "Energy"]
+        #expect(deck([], name: "Cell Physics").bookID(titles: titles) == "1")
+        #expect(deck([], name: "principles of cell physics ").bookID(titles: titles) == "2")
+        #expect(deck([], name: "The Turtle's Shell").bookID(titles: titles) == "3")
+        #expect(deck([], name: "Cell Physics 4").bookID(titles: titles) == nil)
+        #expect(deck([], name: "Energy").bookID(titles: titles) == nil)
+        #expect(deck([], name: "").bookID(titles: ["6": ""]) == nil)
+    }
+
     // MARK: Concept cards into decks
 
     private func card(_ id: String, source: String? = nil, at: Double = 0) -> ConceptDeckMove.Card {

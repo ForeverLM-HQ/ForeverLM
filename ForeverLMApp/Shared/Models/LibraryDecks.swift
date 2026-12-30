@@ -58,6 +58,25 @@ struct LibraryDeck: Identifiable, Equatable, Hashable, Sendable {
 
     var isTrashed: Bool { trashedAt != nil }
 
+    // MARK: A book's deck
+
+    /// The book this is the deck of, whose cover is its picture (product owner,
+    /// 2026-12-30: "can the book slides have the book cover in there?"): the one
+    /// with the deck's name as its title. Nil for a deck of anything else, and
+    /// where two books have that title. `titles` are the books' by their ids.
+    func bookID(titles: [String: String]) -> String? {
+        let name = Self.comparable(name)
+        guard !name.isEmpty else { return nil }
+        let books = titles.filter {
+            Self.comparable($0.value).compare(name, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame
+        }
+        return books.count == 1 ? books.first?.key : nil
+    }
+
+    private static func comparable(_ name: String) -> String {
+        name.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: "\u{2019}", with: "'")
+    }
+
     // MARK: A slide in no deck
 
     /// A slide in no deck is shown on the same page a deck is, as a deck of
@@ -261,7 +280,7 @@ struct LibraryDecks: Equatable, Sendable {
     static func deckID(fromKey key: String) -> String? {
         guard key.hasPrefix(Prefs.Families.slideDeck.prefix) else { return nil }
         let id = String(key.dropFirst(Prefs.Families.slideDeck.prefix.count))
-        return id.isEmpty ? nil : id
+        return id.isEmpty || id.hasPrefix(SlideTalks.idPrefix) ? nil : id
     }
 
     static func newDeckID() -> String { idPrefix + UUID().uuidString.lowercased() }
@@ -336,5 +355,69 @@ struct LibraryDecks: Equatable, Sendable {
         var copy = self
         copy.decks[id] = deck
         return copy
+    }
+}
+
+/// The talk that slides are from: one address a deck, or a single slide, kept in
+/// a row of the decks' family that is no deck itself, `slideDeck.talk.<id>`, so
+/// a slide in no deck has one too. A slide without its own goes by its deck's.
+///
+/// This is the one place the link is kept. What a talk lists as its slides is
+/// read from here, so the two ways can't disagree.
+struct SlideTalks: Equatable, Sendable {
+    static let idPrefix = "talk."
+
+    /// By the id of the deck or the slide, in lower case.
+    private(set) var addresses: [String: String]
+
+    init(addresses: [String: String] = [:]) { self.addresses = addresses }
+
+    /// The talks in a set of preference rows, the rest ignored.
+    init(rows: [String: Any]) {
+        let prefix = Prefs.Families.slideDeck.prefix + Self.idPrefix
+        var addresses: [String: String] = [:]
+        for (key, value) in rows where key.hasPrefix(prefix) {
+            if let address = value as? String, URL(string: address) != nil { addresses[String(key.dropFirst(prefix.count))] = address }
+        }
+        self.init(addresses: addresses)
+    }
+
+    /// The name in the family of the row of a deck or a slide.
+    static func rowID(_ id: String) -> String { idPrefix + id.lowercased() }
+
+    /// A deck's or a slide's own talk.
+    func url(of id: String) -> URL? { addresses[id.lowercased()].flatMap { URL(string: $0) } }
+
+    /// The talk a slide is from as it is shown in a deck: its own, else the deck's.
+    func url(ofSlide slideID: String, inDeck deckID: String) -> URL? { url(of: slideID) ?? url(of: deckID) }
+
+    func setting(_ address: String?, for id: String) -> SlideTalks {
+        var copy = self
+        copy.addresses[id.lowercased()] = address
+        return copy
+    }
+
+    // MARK: Addresses
+
+    /// A talk in the library, as every row writes it; `seconds` where in it.
+    static func address(ofSource sourceID: String, seconds: Double? = nil) -> String? {
+        var parts = URLComponents()
+        parts.scheme = "foreverlm"
+        parts.host = "source"
+        parts.path = "/" + sourceID
+        if let seconds, seconds >= 1 { parts.queryItems = [URLQueryItem(name: "t", value: String(Int(seconds)))] }
+        return parts.string
+    }
+
+    /// The source a row's address names; nil for one on the web.
+    static func sourceID(in url: URL) -> String? {
+        guard url.scheme == "foreverlm", url.host == "source" else { return nil }
+        return url.pathComponents.dropFirst().first
+    }
+
+    /// An address on the web as it is kept; nil for anything else.
+    static func webAddress(_ raw: String) -> String? {
+        guard let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased()), url.host?.contains(".") == true else { return nil }
+        return url.absoluteString
     }
 }

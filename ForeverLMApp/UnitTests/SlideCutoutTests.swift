@@ -176,6 +176,29 @@ struct SlideCutoutTests {
         #expect(!SlideCutout.isSameScene(try look(nil, slide: true), people))
     }
 
+    @Test("Knows a black slide by its writing, and not a curtain with a name on it")
+    func tellsWrittenPage() throws {
+        let image = Self.draw { context in
+            context.setFillColor(gray: 0, alpha: 1)
+            context.fill(Self.frame)
+        }
+        let pixels = try #require(SlideCutout.Pixels(image, width: SlideCutout.measuringWidth))
+        func isPage(_ words: [String]) -> Bool {
+            var look = SlideCutout.Look(width: 1920, edges: .init(pixels), tiles: .init(pixels))
+            look.text = words.enumerated().map { place, text in
+                var line = SlideCutout.TextLine(text: text, box: CGRect(x: 0.1, y: 0.1 * Double(place), width: 0.3, height: 0.04))
+                // As on slides that share their labels.
+                line.isScene = true
+                return line
+            }
+            return SlideCutout.isWrittenPage(look)
+        }
+
+        #expect(isPage(["Mitochondrial respiration", "The problem", "Matrix", "NADH", "Nuclear encoded"]))
+        #expect(!isPage(["Jane Doe", "Professor of Biology", "The Science Show"]))
+        #expect(!isPage(Array(repeating: "AGING MEETING", count: 8)))
+    }
+
     @Test("Knows the same words read twice")
     func matchesReadings() {
         #expect(SlideCutout.isSameText("DRUG DISCOVERY MEETING", "DRUG DISC0VERY MEETlNG"))
