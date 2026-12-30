@@ -1165,6 +1165,12 @@ final class StudioWindowState: Identifiable {
         let deckID: String
         let slideID: String
     }
+    /// The slide this window's deck page shows, for its tab dragged to another
+    /// window to open there at the same one. No view draws from it.
+    @ObservationIgnored var deckSlideShown: DeckSlideAsk?
+    /// A picture the Space's Images is asked to open: one dropped on a pane.
+    /// Images takes it and clears it. Presentation, so not in `Snapshot`.
+    var imageAsk: String?
     /// The Page, Site or animation each Pages, Sites or Space view in this
     /// window shows right now, by the view (`ArtifactCanvas`'s own key), with
     /// the pane it stands in (`StudioCenterTabGroups.Group.id`). Each canvas

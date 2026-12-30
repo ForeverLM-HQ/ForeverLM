@@ -501,6 +501,15 @@ extension StudioViewModel {
         }
     }
 
+    /// What a deck, or one slide of it, opens as where it is dropped: the same
+    /// place `openSlideDeck` opens it in.
+    func dragDestination(of deck: SlideDeck, at slide: DeckSlide? = nil) -> StudioWindowDestination {
+        let request = SlideDeckRequest(sourceID: canonicalSourceID(deck.sourceID), seconds: slide?.seconds)
+        guard deck.kind == .document else { return .sourceSlides(request, page: nil) }
+        guard let slide, slide.number > 1 else { return .source(deck.sourceID) }
+        return .sourceSlides(request, page: slide.number)
+    }
+
     // MARK: On a canvas
 
     /// **Put on Canvas ▸ <canvas>**: opens that canvas in the window and sets

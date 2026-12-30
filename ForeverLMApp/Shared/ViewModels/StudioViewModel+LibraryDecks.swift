@@ -126,7 +126,25 @@ extension StudioViewModel {
         } else {
             return false
         }
-        let key = SpaceDestination.deck(place).key
+        showDeckPlace(place, in: window, beside: companion)
+        return true
+    }
+
+    /// Shows a slide in the deck it was taken from, which need not be the first
+    /// that holds it; as `showSlideOrDeck` does once it has left that deck.
+    func showSlide(_ slideID: String, inDeck deckID: String, in window: StudioWindowState) {
+        let slideID = slideID.lowercased()
+        guard shownLibraryDeck(deckID)?.index(of: slideID) != nil else {
+            showSlideOrDeck(slideID, in: window)
+            return
+        }
+        window.deckSlideAsk = .init(deckID: deckID, slideID: slideID)
+        showDeckPlace(deckID, in: window, beside: nil)
+    }
+
+    /// The Space on a deck, beside `companion` or a chat that is on screen.
+    private func showDeckPlace(_ deckID: String, in window: StudioWindowState, beside companion: StudioCenterTab?) {
+        let key = SpaceDestination.deck(deckID).key
         if window.spaceDestinationKey != key { window.spaceDestinationKey = key }
         let chat: StudioCenterTab? = window.centerTabGroups.groups.contains { $0.activeTab == .chat } ? .chat : nil
         if let companion = companion ?? chat {
@@ -134,7 +152,6 @@ extension StudioViewModel {
         } else {
             activateCenterTab(.artifacts, in: window)
         }
-        return true
     }
 
     // MARK: Changing decks

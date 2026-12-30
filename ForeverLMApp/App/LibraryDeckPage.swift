@@ -98,6 +98,7 @@ struct LibraryDeckPage: View {
         .onChange(of: paneTabIsShown) { _, isShown in keysFocused = isShown }
         .onChange(of: shownID) { _, shown in
             Self.leftAt[deck.id] = shown
+            windowState?.deckSlideShown = shown.map { .init(deckID: deck.id, slideID: $0) }
             guard let slide = rows.first(where: { $0.id == shown })?.slide else { return }
             LibraryDeckPictures.logger.info("SLIDE_CHOSEN picture=\(LibraryDeckPictures.known(slide), privacy: .public)")
         }
@@ -243,26 +244,26 @@ struct LibraryDeckPage: View {
             .disabled(!row.holdsSlides)
             .accessibilityLabel(opened.contains(row.id) ? "Hide the slides under this one" : "Show the slides under this one")
             .accessibilityHidden(!row.holdsSlides)
-            Button {
-                show(row.id)
-            } label: {
-                LibraryDeckThumb(slide: row.slide)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .strokeBorder(Color.primary.opacity(isShown ? 0.85 : 0.15), lineWidth: isShown ? 2 : 1)
-                    }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel(row.slide.title)
-            .accessibilityAddTraits(isShown ? .isSelected : [])
+            // A tap, not a Button: a Button can keep the press the drag needs.
+            LibraryDeckThumb(slide: row.slide)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(isShown ? 0.85 : 0.15), lineWidth: isShown ? 2 : 1)
+                }
+                .contentShape(Rectangle())
+                .onTapGesture { show(row.id) }
+                .accessibilityElement()
+                .accessibilityLabel(row.slide.title)
+                .accessibilityAddTraits(isShown ? [.isButton, .isSelected] : .isButton)
+                .accessibilityAction { show(row.id) }
             .contextMenu { slideMenu(row.id) }
         }
         .padding(.leading, Self.indent(level: row.level))
         .padding(.vertical, Self.rowPadding)
         .overlay { LibraryDeckDropMark(place: dropAt?.rowID == row.id ? dropAt?.place : nil) }
-        .onDrag { LibraryDeckDrag.provider(row.id) }
+        .onDrag { LibraryDeckDrag.provider(row.id, ofDeck: deck.id) }
         .onDrop(of: [.deckSlide], delegate: LibraryDeckDropDelegate(
-            rowID: row.id, holdsOpenSlides: row.holdsSlides && opened.contains(row.id),
+            deckID: deck.id, rowID: row.id, holdsOpenSlides: row.holdsSlides && opened.contains(row.id),
             isAllowed: !deck.isTrashed, height: Self.rowHeight(level: row.level), drop: $dropAt, move: { move($0, to: $1) }
         ))
     }
@@ -329,7 +330,8 @@ struct LibraryDeckPage: View {
                     askedAt = nil
                     LibraryDeckPictures.logger.info("SLIDE_PAGE_DRAWN after=\(String(describing: ContinuousClock.now - asked), privacy: .public)")
                 },
-                menu: { stageMenu(row.id) }
+                menu: { stageMenu(row.id) },
+                dragged: { (.slide(row.id, deckID: deck.id), LibraryDeckPictures.now(row.slide)) }
             )
             // Its picture at once, until its own page is drawn over there.
             if !isLive(row) {
@@ -762,15 +764,19 @@ struct LibraryDeckDrop: Equatable {
 enum LibraryDeckDrag {
     /// The slide being dragged, which a row reads before the drop is made.
     static var slideID: String?
+    /// The deck it is dragged in: only that deck's list moves it.
+    static var deckID: String?
 
-    static func provider(_ slideID: String) -> NSItemProvider {
+    static func provider(_ slideID: String, ofDeck deckID: String) -> NSItemProvider {
         self.slideID = slideID
+        self.deckID = deckID
         let provider = NSItemProvider()
         provider.registerDataRepresentation(forTypeIdentifier: UTType.deckSlide.identifier, visibility: .ownProcess) { completion in
             completion(Data(slideID.utf8), nil)
             return nil
         }
-        return provider
+        // Dropped on another pane or another window, it opens there.
+        return StudioItemDragPayload.carry(.slide(slideID, deckID: deckID), on: provider)
     }
 }
 
@@ -798,6 +804,7 @@ private struct LibraryDeckDropMark: View {
 }
 
 private struct LibraryDeckDropDelegate: DropDelegate {
+    let deckID: String
     let rowID: String
     /// Its slides are listed right below it: a drop at its foot goes there.
     let holdsOpenSlides: Bool
@@ -807,7 +814,7 @@ private struct LibraryDeckDropDelegate: DropDelegate {
     let move: (String, LibraryDeck.Place) -> Void
 
     func validateDrop(info: DropInfo) -> Bool {
-        isAllowed && LibraryDeckDrag.slideID != rowID && info.hasItemsConforming(to: [.deckSlide])
+        isAllowed && LibraryDeckDrag.deckID == deckID && LibraryDeckDrag.slideID != rowID && info.hasItemsConforming(to: [.deckSlide])
     }
 
     func dropUpdated(info: DropInfo) -> DropProposal? {

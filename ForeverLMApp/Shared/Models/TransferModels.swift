@@ -50,6 +50,10 @@ extension UTType {
     /// Custom UTType for a slide dragged in its deck's list (`LibraryDeckPage`):
     /// its id.
     static let deckSlide = UTType(exportedAs: "com.foreverlm.deck-slide")
+    /// Custom UTType for a thing dragged as itself, which the pane it is
+    /// dropped on opens: a deck, a slide, a canvas, a list, a course
+    /// (`StudioItemDragPayload`). A token, read back in this process only.
+    static let windowItem = UTType(exportedAs: "com.foreverlm.window-item")
     /// Custom UTType for a Board card dragged to another column or another
     /// place in its column (`SpaceBoardDropDelegate`): the task's id.
     static let boardCard = UTType(exportedAs: "com.foreverlm.board-card")

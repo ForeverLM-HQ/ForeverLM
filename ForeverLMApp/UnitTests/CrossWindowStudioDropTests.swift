@@ -5,6 +5,8 @@ import Foundation
 import UniformTypeIdentifiers
 import AppKit
 import SQLite3
+import SwiftUI
+import WebKit
 @testable import ForeverLM
 
 @Suite("Cross-window Studio Drops")
@@ -109,6 +111,113 @@ struct CrossWindowStudioDropTests {
         let before = right.centerTabGroups
         vm.moveCenterTab(.tasks, fromGroup: right.centerTabGroups.groups[0].id, of: right, arriving: .edge(leading: false), in: right)
         #expect(right.centerTabGroups == before)
+    }
+
+    @Test("A tab opens in the other window at what it showed, not at its place's first page")
+    func tabBringsWhatItShows() throws {
+        let restoreTemplate = capturedStudioWindowTemplate()
+        defer { restoreTemplate() }
+        let vm = makeViewModel()
+        func window(_ tab: StudioCenterTab) -> StudioWindowState {
+            let state = StudioWindowState()
+            state.centerTabGroups = StudioCenterTabGroups(groups: [
+                .init(tabs: StudioCenterTab.permanentTabs, activeTab: tab, openTabs: [tab]),
+            ])
+            return state
+        }
+        func moved(_ tab: StudioCenterTab, _ arrange: (StudioWindowState) -> Void) throws -> StudioWindowState {
+            let right = window(tab), left = window(.tasks)
+            arrange(right)
+            let pane = try #require(right.centerTabGroups.groups.first?.id)
+            vm.moveCenterTab(tab, fromGroup: pane, of: right, arriving: .strip(group: 0, position: .max), in: left)
+            return left
+        }
+
+        // The Space on a deck, at the slide shown.
+        let slide = StudioWindowState.DeckSlideAsk(deckID: "deck-cells", slideID: "slide-7")
+        let deck = try moved(.artifacts) {
+            $0.spaceDestinationKey = SpaceDestination.deck("deck-cells").key
+            $0.deckSlideShown = slide
+        }
+        #expect(deck.centerTabGroups.groups[0].activeTab == .artifacts)
+        #expect(SpaceDestination(key: deck.spaceDestinationKey).deckID == "deck-cells")
+        #expect(deck.deckSlideAsk == slide)
+
+        // A slide left behind in another deck is not brought along.
+        let other = try moved(.artifacts) {
+            $0.spaceDestinationKey = SpaceDestination.deck("deck-genes").key
+            $0.deckSlideShown = slide
+        }
+        #expect(other.deckSlideAsk == nil)
+
+        // The same deck shown by the Pages place opens as the Space.
+        let pages = try moved(.notepad) { $0.spaceDestinationKey = SpaceDestination.deck("deck-cells").key }
+        #expect(pages.centerTabGroups.groups[0].activeTab == .artifacts)
+        #expect(SpaceDestination(key: pages.spaceDestinationKey).deckID == "deck-cells")
+
+        #expect(try moved(.courses) { $0.coursePageID = "course-1" }.coursePageID == "course-1")
+        #expect(try moved(.plugins) { $0.pluginsLocation = .plugin(.slack) }.pluginsLocation == .plugin(.slack))
+        #expect(try moved(.memory) { $0.memoryPaneSection = .toCheck }.memoryPaneSection == .toCheck)
+    }
+
+    @Test("Anything dragged from a list names what the pane it is dropped on opens")
+    func draggedThingsNameWhatOpens() async throws {
+        func opened(_ provider: NSItemProvider) async -> StudioWindowDestination? {
+            await withCheckedContinuation { continuation in
+                if !StudioItemDragPayload.load(from: [provider], { continuation.resume(returning: $0) }) {
+                    continuation.resume(returning: nil)
+                }
+            }
+        }
+        for destination: StudioWindowDestination in [
+            .deck("deck-cells"), .slide("slide-7", deckID: "deck-cells"), .canvas("canvas-1"), .spaceList("list-1"),
+            .course("course-1"), .notebook("bio"), .image("image-1"),
+        ] {
+            #expect(await opened(StudioItemDragPayload.carry(destination, on: NSItemProvider())) == destination)
+        }
+        #expect(await opened(LibraryDeckDrag.provider("slide-7", ofDeck: "deck-cells")) == .slide("slide-7", deckID: "deck-cells"))
+        #expect(await opened(NSItemProvider()) == nil)
+
+        // What a source, a chat, a page and a notebook already carry.
+        let encoder = JSONEncoder()
+        let chat = try encoder.encode(ReviewSessionTransfer(sessionID: "chat-1", title: "Cells", sourceIDs: []))
+        #expect(StudioItemDragPayload.destination(.reviewSession, chat) == .chat("chat-1"))
+        let page = try encoder.encode(StudioArtifactTransfer(artifactID: "page-1", title: "Notes"))
+        #expect(StudioItemDragPayload.destination(.studioArtifact, page) == .doc("page-1"))
+        let book = try encoder.encode(StudioGroupTransfer(groupName: "A book", sourceIDs: ["chapter-1", "chapter-2"]))
+        #expect(StudioItemDragPayload.destination(.studioGroup, book) == .source("chapter-1"))
+        #expect(StudioItemDragPayload.destination(.studioSourceID, Data("paper-1".utf8)) == .source("paper-1"))
+    }
+
+    @Test("A drop on a pane opens a thing from elsewhere, leaves a chat what it takes, and ignores its own rows")
+    func paneTakesWhatItCanOpen() throws {
+        let pasteboard = NSPasteboard(name: .init("window-item-\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        let view = StudioPaneReplaceDropView(frame: .zero)
+        let pane = UUID()
+        view.paneID = pane
+        pasteboard.clearContents()
+        pasteboard.setData(Data("paper-1".utf8), forType: .init(UTType.studioSourceID.identifier))
+
+        // A chat attaches a paper itself; a deck or a browser opens it.
+        #expect(view.dropped(on: pasteboard) == nil)
+        view.takesContent = true
+        #expect(view.dropped(on: pasteboard) == .item(.source("paper-1")))
+        #expect(view.registeredDraggedTypes.contains(.init(UTType.studioSourceID.identifier)))
+
+        // Let go over the pane it was picked up in, it opens nothing.
+        StudioPressedPane.note(at: 1, isIn: pane)
+        StudioPressedPane.note(at: 1, isIn: nil)
+        #expect(view.dropped(on: pasteboard) == nil)
+        StudioPressedPane.note(at: 2, isIn: nil)
+        #expect(view.dropped(on: pasteboard) != nil)
+    }
+
+    @Test("A canvas card let go over a window without a canvas is the one held")
+    func carriedCardThatOpens() {
+        #expect(KnowledgeMapCarriedCards.opened(refs: ["slide:1", "slide:2"], chosen: ["slide:2"]) == "slide:2")
+        #expect(KnowledgeMapCarriedCards.opened(refs: ["slide:1", "slide:2"], chosen: []) == "slide:1")
+        #expect(KnowledgeMapCarriedCards.opened(refs: [], chosen: []) == nil)
     }
 
     @Test("Dragging the Library, which fills the window, to an edge docks it and gives the rest to Chat")
@@ -873,5 +982,84 @@ struct DocsFreshChatNavigationTests {
             selectionRange: nil,
             contextExcerpt: nil
         )
+    }
+}
+
+/// The mouse itself, from one window to the other: what a drop handler called
+/// by a test can't show is whether the drag starts, and reaches the pane at all.
+/// It takes the pointer, so it runs on a cloud machine only.
+@Suite("Dragging between two windows with the mouse", .serialized, .enabled(if: NSUserName() == "runner"))
+@MainActor
+struct WindowMouseDragTests {
+    enum Held: String, CaseIterable { case row, button, slideOnStage }
+
+    @Test("A thing picked up in one window opens in the pane of the other it is let go on", arguments: Held.allCases)
+    func dragsAcross(_ held: Held) async throws {
+        let dragged = StudioWindowDestination.slide("slide-7", deckID: "deck-cells")
+        var opened: StudioPaneDropDestination?
+        let from = window(at: 100), to = window(at: 560)
+        defer { from.close(); to.close() }
+        var dragOut: SlideDragOut?
+        switch held {
+        case .row:
+            from.contentView = NSHostingView(rootView: Color.blue.contentShape(Rectangle()).onTapGesture {}
+                .onDrag { StudioItemDragPayload.carry(dragged, on: NSItemProvider()) })
+        case .button:
+            from.contentView = NSHostingView(rootView: Button {} label: { Color.blue.contentShape(Rectangle()) }.buttonStyle(.plain)
+                .onDrag { StudioItemDragPayload.carry(dragged, on: NSItemProvider()) })
+        case .slideOnStage:
+            let page = WKWebView(frame: .zero)
+            page.loadHTMLString("<body style='background:#ccc'>", baseURL: nil)
+            from.contentView = page
+            let out = SlideDragOut { (dragged, nil) }
+            out.watch(page)
+            dragOut = out
+        }
+        defer { dragOut?.stop() }
+        // A web page fills the pane, as a deck does: it would take the drag.
+        let pane = NSView(), under = WKWebView(frame: .zero), over = StudioPaneReplaceDropView(frame: .zero)
+        to.contentView = pane
+        for view in [under, over] as [NSView] {
+            view.frame = pane.bounds
+            view.autoresizingMask = [.width, .height]
+            pane.addSubview(view)
+        }
+        over.paneID = UUID()
+        over.onDrop = { destination, _ in opened = destination }
+        NSApp.activate(ignoringOtherApps: true)
+        for window in [to, from] { window.makeKeyAndOrderFront(nil) }
+        try await Task.sleep(for: .seconds(1))
+
+        let start = point(in: from), end = point(in: to)
+        post(.mouseMoved, start)
+        try await Task.sleep(for: .milliseconds(200))
+        post(.leftMouseDown, start)
+        try await Task.sleep(for: .milliseconds(200))
+        dragOut?.arm()
+        for step in 1...30 {
+            let part = CGFloat(step) / 30
+            post(.leftMouseDragged, CGPoint(x: start.x + (end.x - start.x) * part, y: start.y + (end.y - start.y) * part))
+            try await Task.sleep(for: .milliseconds(30))
+        }
+        try await Task.sleep(for: .milliseconds(300))
+        post(.leftMouseUp, end)
+        for _ in 0..<30 where opened == nil { try await Task.sleep(for: .milliseconds(100)) }
+        #expect(opened == .item(dragged))
+    }
+
+    private func window(at x: CGFloat) -> NSWindow {
+        let window = NSWindow(contentRect: NSRect(x: x, y: 200, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        return window
+    }
+
+    /// The middle of a window, from the top left of the screen.
+    private func point(in window: NSWindow) -> CGPoint {
+        CGPoint(x: window.frame.midX, y: (NSScreen.screens.first?.frame.maxY ?? 0) - window.frame.midY)
+    }
+
+    private func post(_ type: CGEventType, _ point: CGPoint) {
+        CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
     }
 }

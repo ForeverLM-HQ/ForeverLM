@@ -251,6 +251,10 @@ extension StorageService {
         try knowledgeStore().aiUsageEventTotals(filter: filter)
     }
 
+    func claudeCharges(since: Date) throws -> [(at: Date, usd: Double)] {
+        try knowledgeStore().loadClaudeCharges(since: since)
+    }
+
     /// Prices stored usage rows that have no cost yet but can now get one.
     /// See `KnowledgeStore.repriceUnpricedAIUsageEvents`.
     @discardableResult

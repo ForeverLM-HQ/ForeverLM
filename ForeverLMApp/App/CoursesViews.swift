@@ -272,7 +272,8 @@ struct CourseCard: View {
         .onDrag {
             let sourceIDs = vm.sourceIDsForGroupInOrder(courseID)
             StudioDragVisibility.shared.begin(articleIDs: sourceIDs, groupName: courseID)
-            return groupDragProvider(for: StudioGroupTransfer(groupName: courseID, sourceIDs: sourceIDs))
+            let provider = groupDragProvider(for: StudioGroupTransfer(groupName: courseID, sourceIDs: sourceIDs))
+            return StudioItemDragPayload.carry(.course(courseID), on: provider, besideContent: true)
         }
         .onDrop(of: CourseDropHandler.types, isTargeted: $isTargeted) { providers in
             StudioDragVisibility.shared.endSoon()

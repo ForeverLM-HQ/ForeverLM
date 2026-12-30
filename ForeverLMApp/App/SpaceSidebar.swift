@@ -788,6 +788,17 @@ struct SpaceSidebar: View {
         var list: SpaceList? = nil
         var deck: LibraryDeck? = nil
         var id: String { "\(item.kind.rawValue):\(item.id)" }
+
+        /// What the row opens, for a drag of it to a pane or another window.
+        @MainActor func destination(vm: StudioViewModel) -> StudioWindowDestination {
+            switch item.kind {
+            case .artifact: return artifact?.teamID != nil && vm.activeTeamID == nil ? .teamArtifact(item.id) : .doc(item.id)
+            case .image: return .image(item.id)
+            case .canvas: return .canvas(item.id)
+            case .list: return .spaceList(item.id)
+            case .deck: return .deck(item.id)
+            }
+        }
     }
 
     /// What this Mac opened last, that the open library still holds and has
@@ -853,6 +864,17 @@ struct SpaceSidebar: View {
             case .deck(let deck): return deck.id
             }
         }
+
+        /// What the row opens, for a drag of it to another pane or window.
+        @MainActor func destination(vm: StudioViewModel) -> StudioWindowDestination {
+            switch self {
+            case .page(let artifact):
+                return artifact.teamID != nil && vm.activeTeamID == nil ? .teamArtifact(artifact.id) : .doc(artifact.id)
+            case .canvas(let canvas): return .canvas(canvas.id)
+            case .list(let list): return .spaceList(list.id)
+            case .deck(let deck): return .deck(deck.id)
+            }
+        }
     }
 
     /// The pinned pages, canvases and lists, in the order their pin rows
@@ -886,7 +908,9 @@ struct SpaceSidebar: View {
                             completion(data, nil)
                             return nil
                         }
-                        return provider
+                        // Dropped on a pane, here or in another window, it
+                        // opens there.
+                        return StudioItemDragPayload.carry(row.destination(vm: vm), on: provider)
                     }
                     .overlay(alignment: pinDropEdge(onto: row.id, in: rows) == .bottom ? .bottom : .top) {
                         if pinDropTargetID == row.id {
@@ -1134,34 +1158,37 @@ struct SpaceSidebar: View {
                     // Every Recents row can leave Recents, as Codex's can;
                     // the thing itself stays where it is.
                     let forget = { recents.forget(entry.item.kind, id: entry.item.id) }
-                    if let artifact = entry.artifact {
-                        pageRow(
-                            artifact,
-                            identifier: "space.sidebar.recent.\(entry.item.id)",
-                            onRemoveFromRecents: forget,
-                            open: { onOpenRecent(entry.item) }
-                        )
-                    } else if let canvas = entry.canvas {
-                        canvasRow(canvas, identifier: "space.sidebar.recent.\(entry.item.id)", onRemoveFromRecents: forget)
-                    } else if let list = entry.list {
-                        listRow(list, identifier: "space.sidebar.recent.\(entry.item.id)", onRemoveFromRecents: forget)
-                    } else if let deck = entry.deck {
-                        deckRow(deck, identifier: "space.sidebar.recent.\(entry.item.id)", onRemoveFromRecents: forget)
-                    } else {
-                        SpaceSidebarRow(
-                            title: entry.title,
-                            isSelected: false,
-                            accessibilityIdentifier: "space.sidebar.recent.\(entry.item.id)",
-                            action: { onOpenRecent(entry.item) }
-                        ) {
-                            SpaceItemGlyph(artifact: nil, isImage: entry.item.kind == .image, size: 13)
-                        } trailing: {
-                            EmptyView()
-                        }
-                        .contextMenu {
-                            SpaceRemoveFromRecentsItem(action: forget)
+                    Group {
+                        if let artifact = entry.artifact {
+                            pageRow(
+                                artifact,
+                                identifier: "space.sidebar.recent.\(entry.item.id)",
+                                onRemoveFromRecents: forget,
+                                open: { onOpenRecent(entry.item) }
+                            )
+                        } else if let canvas = entry.canvas {
+                            canvasRow(canvas, identifier: "space.sidebar.recent.\(entry.item.id)", onRemoveFromRecents: forget)
+                        } else if let list = entry.list {
+                            listRow(list, identifier: "space.sidebar.recent.\(entry.item.id)", onRemoveFromRecents: forget)
+                        } else if let deck = entry.deck {
+                            deckRow(deck, identifier: "space.sidebar.recent.\(entry.item.id)", onRemoveFromRecents: forget)
+                        } else {
+                            SpaceSidebarRow(
+                                title: entry.title,
+                                isSelected: false,
+                                accessibilityIdentifier: "space.sidebar.recent.\(entry.item.id)",
+                                action: { onOpenRecent(entry.item) }
+                            ) {
+                                SpaceItemGlyph(artifact: nil, isImage: entry.item.kind == .image, size: 13)
+                            } trailing: {
+                                EmptyView()
+                            }
+                            .contextMenu {
+                                SpaceRemoveFromRecentsItem(action: forget)
+                            }
                         }
                     }
+                    .onDrag { StudioItemDragPayload.carry(entry.destination(vm: vm), on: NSItemProvider()) }
                 }
             }
         }
