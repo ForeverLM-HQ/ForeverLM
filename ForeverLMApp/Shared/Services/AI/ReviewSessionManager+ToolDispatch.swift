@@ -513,7 +513,7 @@ extension ReviewSessionManager {
                 } else if let removed = ChatWrittenPage.removedID(toolName: activity.toolName, result: trimmed) {
                     dropWrittenPage(removed)
                 }
-            case ChatWrittenPage.deleteToolName, ChatWrittenPage.deleteAnimationToolName:
+            case _ where ChatWrittenPage.deleteToolNames.contains(activity.toolName):
                 if let removed = ChatWrittenPage.removedID(toolName: activity.toolName, result: trimmed) {
                     dropWrittenPage(removed)
                 }

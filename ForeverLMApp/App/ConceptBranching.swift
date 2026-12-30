@@ -872,6 +872,8 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     /// Where the card stands in its set, with the set's name, while the list
     /// is under the sets' headings: shown in place of its number in the list.
     var setPlace: ConceptPlace?
+    /// False in a deck, whose head says where the card stands.
+    var showsPlace = true
     /// The sets as a web: the rows of cards over the page.
     var web = ConceptWeb([])
     /// Shows the whole web the card is in.
@@ -1029,6 +1031,7 @@ struct ConceptViewer<CardMenu: View, ListMenu: View>: View {
     /// The card's place in its set, or among the cards listed; nil for a
     /// card alone.
     private var place: ConceptPlace? {
+        guard showsPlace else { return nil }
         if let setPlace { return setPlace }
         guard let index, listed.count > 1 else { return nil }
         return ConceptPlace(number: index + 1, count: listed.count)

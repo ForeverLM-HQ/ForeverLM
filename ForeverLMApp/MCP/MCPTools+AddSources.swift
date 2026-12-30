@@ -43,7 +43,7 @@ extension MCPDataStore {
         }
         // A path on this Mac is read later as the source's text, so it is held to the folders a
         // client may read (a client could otherwise file ~/.ssh and read it back).
-        if Self.isLocalPathURL(url) { _ = try validateClientProvidedPath(url) }
+        if Self.isLocalPathURL(url) { _ = try validateClientProvidedPath(url, readWhole: !Self.isPDFPath(url)) }
         // A playlist is a course, never a source. Asked to ingest one, an
         // assistant with only this tool builds the course by hand: the
         // playlist page becomes a course source, the course takes its title

@@ -412,7 +412,7 @@ extension MCPDataStore {
                 id: "updates.install_automatically",
                 pane: "Settings sidebar › Automatic updates",
                 title: "Install updates automatically",
-                detail: "Whether a new version of ForeverLM installs by itself on the learner's Macs. While on (the default), a Mac nobody has touched for five minutes downloads the update, restarts ForeverLM and puts its windows back; it waits while something records, plays, is being generated, or an assistant is at work in ForeverLM. While off, the update waits for the learner to click Update. Either way a click installs it at once. It follows the account to the learner's other Macs. Ask the learner before changing it.",
+                detail: "Whether a new version of ForeverLM installs by itself on the learner's Macs. While on (the default), a Mac whose screen is locked or asleep, or that nobody has touched for an hour, downloads the update, restarts ForeverLM and puts its windows back; it waits while something records, plays, is being generated, or an assistant is at work in ForeverLM. While off, the update waits for the learner to click Update. Either way a click installs it at once. It follows the account to the learner's other Macs. Ask the learner before changing it.",
                 reach: .account,
                 kind: .boolean,
                 preferenceKeys: [Prefs.Lifecycle.installsUpdatesAutomatically.name],

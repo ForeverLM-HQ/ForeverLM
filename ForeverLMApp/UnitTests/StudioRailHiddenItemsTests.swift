@@ -22,9 +22,10 @@ struct StudioRailHiddenItemsTests {
         // the Notebooks home it opened: the Space lists every notebook.
         // Plugins came out of Settings onto the strip on 2026-10-13.
         // Concepts (2026-12-18) is a row of Home's sidebar, never a top row.
-        #expect(StudioRailItem.allCases == [.home, .newChat, .concepts, .memory, .space, .browser, .library, .plugins])
+        #expect(StudioRailItem.allCases == [.home, .newChat, .profPage, .concepts, .memory, .space, .browser, .library, .plugins])
         let rows = StudioRailHiddenItems().visibleTopItems.map(\.rawValue)
         #expect(!rows.contains("concepts"))
+        #expect(!rows.contains("profPage"), "Prof is a row of Home's sidebar")
         #expect(!rows.contains("activity"))
         #expect(!rows.contains("courses"))
         #expect(!rows.contains("artifacts"))
@@ -157,7 +158,7 @@ struct BetaFeaturesCanvasGateTests {
     @Test("A production Mac's Space lists no Canvases place; a beta Mac's lists it after Sites")
     func spacePlace() {
         #expect(!SpaceDestination.places(listsCanvases: false).contains(.canvases))
-        #expect(SpaceDestination.places(listsCanvases: true) == [.all, .notebooks, .board, .plan, .pages, .sites, .animations, .canvases, .images, .drive])
+        #expect(SpaceDestination.places(listsCanvases: true) == [.all, .notebooks, .board, .plan, .pages, .slides, .sites, .animations, .canvases, .images, .drive])
     }
 
     @Test("A layout showing the Canvas or the Atlas shows another tab instead, the Space first, and nothing else moves")
@@ -253,7 +254,7 @@ struct StudioRailShortcutsTests {
     @Test("The places offered follow the Space sidebar: Notebooks, Courses, then the rest; Canvases only where listed")
     func offeredPlaces() {
         #expect(StudioRailShortcut.offered(listsCanvases: true).map(\.key)
-            == ["notebooks", "courses", "board", "plan", "pages", "sites", "animations", "canvases", "images", "drive", "feynmanTechnique"])
+            == ["notebooks", "courses", "board", "plan", "pages", "slides", "sites", "animations", "canvases", "images", "drive", "feynmanTechnique"])
         #expect(!StudioRailShortcut.offered(listsCanvases: false).contains(.place(.canvases)))
         let kept = StudioRailShortcuts([.place(.canvases), .place(.images)])
         #expect(kept.shown(listsCanvases: false) == [.place(.images)], "a kept Canvases waits where canvases are not listed")

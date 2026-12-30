@@ -111,6 +111,8 @@ struct ReviewChatTranscriptChooser<Native: View, Page: View>: View {
 struct ChatTranscriptLookups {
     /// A Page's title as the library holds it now, else the one the tool gave.
     let pageTitle: (ChatWrittenPage) -> String
+    /// The picture and the words under a card of slides, as they are now.
+    let slideCard: (ChatWrittenPage) -> ChatTranscriptPage.SlideCard
     /// The name a walk's resume row gives its source or animation.
     let walkTitle: (String) -> String
     /// "2 of 5": a reviewed source's place in the day, when it has one.

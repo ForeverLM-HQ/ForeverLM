@@ -699,6 +699,41 @@ struct ChatWrittenPageTests {
         #expect(ChatWrittenPage.split("[a page](https://example.com/doc/1?card=page)") == [.text("[a page](https://example.com/doc/1?card=page)")])
     }
 
+    static func savedSlides(_ ids: [String], deck: String? = nil) -> String {
+        let rows = ids.map { #"{"slide_id":"\#($0)","title":"Slide \#($0)","status":"created"}"# }.joined(separator: ",")
+        return #"{"slides":[\#(rows)]"# + (deck.map { #","deck":{"deck_id":"\#($0)","name":"Allostasis","in_trash":false}"# } ?? "") + "}"
+    }
+
+    @Test("Slides a chat makes are one card: the slide, or the deck they went into (product owner, 2026-12-30)")
+    func slidesAreACardOfTheirDeck() throws {
+        let one = try #require(ChatWrittenPage.parse(toolName: "save_slides", result: Self.savedSlides(["s1"], deck: "deck-1")))
+        #expect(one.kind == .slide && one.id == "s1" && one.title == "Slide s1" && one.deck?.id == "deck-1")
+        let several = try #require(ChatWrittenPage.parse(toolName: "save_slides", result: Self.savedSlides(["s1", "s2"], deck: "deck-1")))
+        #expect(several == ChatWrittenPage(id: "deck-1", title: "Allostasis", kind: .deck))
+        // Several on the open canvas are in sight there.
+        #expect(ChatWrittenPage.parse(toolName: "save_slides", result: Self.savedSlides(["s1", "s2"])) == nil)
+        let made = #"{"deck":{"deck_id":"deck-1","name":"Allostasis","in_trash":false},"status":"created"}"#
+        #expect(ChatWrittenPage.parse(toolName: "save_slide_deck", result: made) == several)
+
+        // Two calls into one deck, the deck made first or last, and a change
+        // to one of its slides: still the deck alone.
+        let two = try #require(ChatWrittenPage.parse(toolName: "save_slides", result: Self.savedSlides(["s2"], deck: "deck-1")))
+        let changed = try #require(ChatWrittenPage.parse(toolName: "edit_slide", result: #"{"slide_id":"s2","files":1}"#))
+        #expect(ChatWrittenPage.adding(two, to: [one]) == [several])
+        #expect(ChatWrittenPage.adding(several, to: [one]) == [several])
+        #expect(ChatWrittenPage.adding(one, to: [several]) == [several])
+        #expect(ChatWrittenPage.adding(changed, to: [several]) == [several])
+        // A slide changed on its own keeps the title it had.
+        #expect(ChatWrittenPage.adding(changed, to: [two]) == [two])
+
+        // Stored and read back; taken away with the slide or the deck.
+        let slide = ChatWrittenPage(id: "s1", title: "Slide s1", kind: .slide)
+        let stored = ChatWrittenPage.storing("Done.", with: [several, one])
+        #expect(ChatWrittenPage.split(stored) == [.page(several), .page(slide), .text("Done.")])
+        #expect(ChatWrittenPage.removedID(toolName: "delete_slide", result: #"{"status":"deleted","slide_id":"s1"}"#) == "s1")
+        #expect(ChatWrittenPage.removedID(toolName: "save_slide_deck", result: made.replacingOccurrences(of: #""in_trash":false"#, with: #""in_trash":true"#)) == "deck-1")
+    }
+
     static let savedAnimation = #"{"status":"saved","animation_id":"anim-1","site_id":"anim-1","url":"foreverlm-site://anim-1/","doc":{"id":"anim-1","title":"Seahorse trace","kind":"animation","is_archived":false,"is_hidden":false},"message":"Saved."}"#
 
     @Test("An animation save_animation saved is a card that plays it, stored as its own line (product owner, 2026-11-08: \"make sure they can be rendered from a chat also\")")

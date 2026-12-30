@@ -247,6 +247,46 @@ struct ProfBriefingTests {
         #expect(Prof.linkingIDs(in: other, briefing: briefing) == other)
     }
 
+    @Test("A tool call written out as the overnight note is neither stored nor shown")
+    @MainActor
+    func overnightNoteIsNeverACommand() {
+        let call = "get_review_session_transcript(chat_id=\u{201C}F3DFECD0-2F70-4678-9FEF-418046DDADED\u{201D})"
+        let day = Date(timeIntervalSince1970: 1_797_000_000)
+        for text in [call, "`\(call)`", "```\n\(call)\n```", "- \(call)", "functions.list_cards()", "list_cards(\n  status=\"to_check\"\n)",
+                     "{\"name\": \"get_plan\", \"arguments\": {}}", "<tool_call>\n{\"name\": \"get_plan\"}\n</tool_call>"] {
+            #expect(ProfNote.withoutToolCalls(text).isEmpty, "\(text)")
+            #expect(ProfNote.isUnreadable(Prof.noteMessage(text, day: day)), "\(text)")
+        }
+        let note = "Aging clocks ended on a question (why do they agree?).\n\n- [Cells](foreverlm://source/a_b) (2024) is new."
+        #expect(ProfNote.withoutToolCalls(note) == note)
+        #expect(ProfNote.withoutToolCalls("\(call)\n\n\(note)") == note)
+        #expect(!ProfNote.isUnreadable(Prof.noteMessage(note, day: day)))
+        // Only the overnight note is judged, not a chat about code.
+        #expect(!ProfNote.isUnreadable(call))
+        // Such a note does not count as the day's.
+        #expect(!Prof.hasNote(for: day, inAssistantMessages: [Prof.noteMessage(call, day: day)]))
+
+        var briefing = Prof.Briefing(day: day)
+        briefing.openChats = [.init(id: "chat-1", title: "Aging clocks", note: "it asked you \u{201C}why?\u{201D}")]
+        briefing.toCheck = 3
+        for text in [Prof.nightlySystem, Prof.nightlyRequest(briefing, excerpts: [:])] {
+            for tool in ["get_review_session_transcript", "list_notebook_tasks", "list_cards", "get_plan"] {
+                #expect(!text.contains(tool), "\(tool)")
+            }
+        }
+        #expect(Prof.modelBriefing(briefing).contains("get_review_session_transcript"))
+    }
+
+    @Test("A click on Prof gives way to a chat asked for after it")
+    @MainActor
+    func laterChatWins() {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("ProfBriefingTests-" + UUID().uuidString)
+        let studio = StudioViewModel(storageService: StorageService(storeRoot: root), observeCloudKitChanges: false)
+        studio.latestProfRequestID = UUID()
+        studio.reviewChatResetRequestID = UUID()
+        #expect(studio.latestProfRequestID == nil)
+    }
+
     @Test("A printed UUID reads as the title of what it names, linked; one nothing knows is gone")
     func printedRecordIDs() {
         let id = "F3DFECD0-2F70-4678-9FEF-418046DDADED"

@@ -29,7 +29,7 @@ extension StudioViewModel {
               !Self.videosWithoutSlides.contains(sourceID) else { return }
         if let content = article.content, SlideFrameExtraction.containsSlideSection(content) {
             // Taken before slides were cut out: the one on screen does not wait its turn.
-            if SlideDeckCutting.isAutomatic, opened, !content.contains(SlideDeckCutting.marker) {
+            if SlideDeckCutting.cutsStoredTalks, opened, !content.contains(SlideDeckCutting.marker) {
                 Task(priority: .utility) { await self.cutOutStoredSlides(of: sourceID) }
             }
             return
@@ -154,7 +154,7 @@ extension StudioViewModel {
             let frames = try await automaticSlideCapture.readSlides(article)
             await saveSlides(SlideFrameExtraction.formatSlideMarkdown(frames), for: sourceID, over: content)
             automaticSlideCapture.outcomes[sourceID] = .done
-            slideCitationLogger.info("Took \(frames.count) slide(s) of \(sourceID, privacy: .public)")
+            slideCitationLogger.info("Took \(frames.filter(\.isShown).count) slide(s) of \(sourceID, privacy: .public)")
         } catch SlideExtractionError.videoShowsNoSlides {
             automaticSlideCapture.outcomes[sourceID] = .done
             slideCitationLogger.info("\(sourceID, privacy: .public) shows no slides")

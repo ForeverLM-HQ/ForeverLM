@@ -24,6 +24,17 @@ enum LibraryDeckRows {
             override: PageSpaceRows.overrideDefaults?.defaults
         )
     }
+
+    /// The concept cards that were moved into decks (`ConceptDeckMove`).
+    static var movedConcepts: ConceptDeckMove.Moved {
+        get { ConceptDeckMove.Moved(rowValue: PageSpaceRows.storedRows(of: Prefs.Families.slideDeck, in: defaults)[ConceptDeckMove.Moved.key]) }
+        set {
+            PageSpaceRows.writeRow(
+                newValue.rowValue, for: Prefs.Families.slideDeck.key("concepts"),
+                override: PageSpaceRows.overrideDefaults?.defaults
+            )
+        }
+    }
 }
 
 extension StudioViewModel {
@@ -46,10 +57,11 @@ extension StudioViewModel {
 
     /// The slides of a deck the library holds, in order, each with its level.
     func slides(ofDeck deck: LibraryDeck) -> [(slide: Slide, level: Int)] {
-        let byID = slidesByID
+        // Both read first, so whoever draws from this is drawn again when they change.
+        let byID = slidesByID, cards = conceptSlidesByID
         if let read = deckSlidesCache[deck.id], read.deck == deck { return read.slides }
-        let read = deck.entries { byID[$0] != nil }.compactMap { entry in
-            byID[entry.slideID].map { (slide: $0, level: entry.level) }
+        let read = deck.entries { byID[$0] != nil || cards[$0] != nil }.compactMap { entry in
+            (byID[entry.slideID] ?? cards[entry.slideID]).map { (slide: $0, level: entry.level) }
         }
         deckSlidesCache[deck.id] = (deck, read)
         return read
@@ -57,8 +69,8 @@ extension StudioViewModel {
 
     /// The first slide of a deck the library holds, which is its cover.
     func firstSlide(ofDeck deck: LibraryDeck) -> Slide? {
-        let byID = slidesByID
-        return deck.entries.lazy.compactMap { byID[$0.slideID] }.first
+        let byID = slidesByID, cards = conceptSlidesByID
+        return deck.entries.lazy.compactMap { byID[$0.slideID] ?? cards[$0.slideID] }.first
     }
 
     /// Shows a deck in the window's Space, as `openSpaceList` does a list.
@@ -67,6 +79,53 @@ extension StudioViewModel {
         let key = SpaceDestination.deck(deckID).key
         if window.spaceDestinationKey != key { window.spaceDestinationKey = key }
         openArtifactsInReader(in: window)
+    }
+
+    /// The deck a place of the Space shows: one of the learner's, or the slide
+    /// in no deck it stands for.
+    func shownLibraryDeck(_ deckID: String) -> LibraryDeck? {
+        guard let slideID = LibraryDeck.slideID(ofOneSlideDeck: deckID) else {
+            return listedLibraryDecks.first { $0.id == deckID }
+        }
+        guard let slide = slide(id: slideID) else { return nil }
+        return LibraryDeck(
+            id: deckID, name: slide.title.isEmpty ? Slide.kindName : slide.title,
+            createdAt: slide.createdAt, updatedAt: slide.updatedAt, entries: [.init(slide.id)]
+        )
+    }
+
+    /// Shows a slide or a deck by its id where slides are shown, in the
+    /// window's Space, never as a page in the Browser (product owner,
+    /// 2026-12-30: "it should just natively be able to render a slide"). A
+    /// slide comes up in the deck that holds it, the one on screen first, and
+    /// alone when none does. It stands beside a chat that is on screen, so the
+    /// conversation it was opened from stays. False when the id is neither.
+    @discardableResult
+    func showSlideOrDeck(
+        _ id: String, in destinationWindowState: StudioWindowState? = nil, beside companion: StudioCenterTab? = nil
+    ) -> Bool {
+        let window = destinationWindowState ?? activeWindowState
+        let place: String
+        if listedLibraryDecks.contains(where: { $0.id == id }) {
+            place = id
+        } else if let slide = slide(id: id), siteRecallRequest?.artifactID != slide.id {
+            let slideID = slide.id.lowercased()
+            let holding = listedLibraryDecks.filter { !$0.isTrashed && $0.index(of: slideID) != nil }
+            let onScreen = SpaceDestination(key: window.spaceDestinationKey).deckID
+            place = (holding.first { $0.id == onScreen } ?? holding.first)?.id ?? LibraryDeck.oneSlideDeckID(slideID)
+            window.deckSlideAsk = .init(deckID: place, slideID: slideID)
+        } else {
+            return false
+        }
+        let key = SpaceDestination.deck(place).key
+        if window.spaceDestinationKey != key { window.spaceDestinationKey = key }
+        let chat: StudioCenterTab? = window.centerTabGroups.groups.contains { $0.activeTab == .chat } ? .chat : nil
+        if let companion = companion ?? chat {
+            revealCenterTab(.artifacts, beside: companion, in: window)
+        } else {
+            activateCenterTab(.artifacts, in: window)
+        }
+        return true
     }
 
     // MARK: Changing decks
@@ -192,5 +251,232 @@ extension StudioViewModel {
         try await reloadSlides()
         let entries = LibraryDeck.settled(read.refs.compactMap { LibraryDecks.slideID(of: $0).map { .init($0) } })
         return (entries, read.reached - entries.count, deck.slides.count - read.reached)
+    }
+}
+
+// MARK: - Concept cards into decks
+
+/// Which decks the learner's concept cards go into: "all those individual
+/// slide decks in the canvases should be stored as slides. and the existing
+/// concepts can perhaps also be stored that way", "have to migrate those to
+/// slides" (product owner, 2026-12-30). Each web of sets becomes a deck, a set
+/// that opens from a card going under that card with its name kept; cards in no
+/// set go into one deck, a source's together under its title. A story is a deck
+/// of its own already.
+///
+/// A card is moved once. After that the deck is the learner's to change, and a
+/// card made since goes in beside the ones it was filed with. The cards, their
+/// links, what was graded and the sets are left as they are.
+enum ConceptDeckMove {
+    struct Card: Equatable, Sendable {
+        let id: String
+        let title: String
+        /// The source it is listed with.
+        let source: String?
+        let createdAt: Date
+    }
+
+    /// Where each moved card went, in a row of the decks' family that is no deck
+    /// itself: a deck deleted forever does not come back.
+    struct Moved: Codable, Equatable, Sendable {
+        static let key = LibraryDecks.key(deckID: "concepts")
+        /// Cards of a set, and cards that were in none, by lowercased id.
+        var sets: Set<String> = []
+        var single: Set<String> = []
+
+        var isEmpty: Bool { sets.isEmpty && single.isEmpty }
+
+        init() {}
+
+        init(rowValue: Any?) {
+            guard let text = rowValue as? String,
+                  let read = try? JSONDecoder().decode(Moved.self, from: Data(text.utf8)) else { return }
+            self = read
+        }
+
+        var rowValue: String {
+            let row = ["sets": sets.sorted(), "single": single.sorted()]
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            return (try? encoder.encode(row)).map { String(decoding: $0, as: UTF8.self) } ?? "{}"
+        }
+    }
+
+    static let singleDeckID = LibraryDecks.idPrefix + "single-slides"
+    static let singleDeckName = "Single Slides"
+
+    static func deckID(ofSet setID: String) -> String { LibraryDecks.idPrefix + setID }
+
+    /// A card of a web in the order it is read, and what it stands beside.
+    struct Place: Equatable, Sendable {
+        let id: String
+        let level: Int
+        /// The set it begins, for one that opens from a card.
+        let name: String?
+        let under: String?
+        let after: String?
+    }
+
+    static func places(of setID: String, in web: ConceptWeb) -> [Place] {
+        var out: [Place] = []
+        func add(_ cards: [ConceptMapCard], level: Int, name: String?, under: String?) {
+            var previous: String?
+            for card in cards {
+                let id = card.id.lowercased()
+                out.append(Place(id: id, level: level, name: previous == nil ? name : nil, under: under, after: previous))
+                for row in card.rows { add(row.cards, level: level + 1, name: row.name, under: id) }
+                previous = id
+            }
+        }
+        add(web.map(of: setID), level: 0, name: nil, under: nil)
+        return out
+    }
+
+    /// The decks that are made or changed, and what is moved after them. `cards`
+    /// are every card but the stories in no set, a source's together.
+    static func decks(
+        sets: [ConceptSet], cards: [Card], moved before: Moved, decks held: LibraryDecks,
+        sourceTitle: (String) -> String?, now: Date
+    ) -> (changed: [LibraryDeck], moved: Moved) {
+        let byID = Dictionary(cards.map { ($0.id.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        let web = ConceptWeb(sets, held: Set(byID.keys))
+        var decks = held
+        var moved = before
+        var changed: [String] = []
+
+        /// A deck that is there and not in Trash, else a new one: a card made
+        /// since never lands in Trash.
+        func deck(_ id: String, name: String, holding ids: [String]) -> LibraryDeck {
+            var tried = id
+            var number = 2
+            while decks.deck(tried)?.isTrashed == true {
+                tried = "\(id)-\(number)"
+                number += 1
+            }
+            return decks.deck(tried) ?? LibraryDeck(
+                id: tried, name: LibraryDecks.cleanedName(name) ?? LibraryDecks.newName,
+                createdAt: ids.compactMap { byID[$0]?.createdAt }.max() ?? now, updatedAt: now
+            )
+        }
+        func keep(_ deck: LibraryDeck) {
+            guard deck != decks.deck(deck.id) else { return }
+            decks = decks.setting(deck, for: deck.id)
+            if !changed.contains(deck.id) { changed.append(deck.id) }
+        }
+
+        for top in web.top {
+            let new = places(of: top.id, in: web).filter { !moved.sets.contains($0.id) }
+            guard !new.isEmpty else { continue }
+            var target = deck(deckID(ofSet: top.id), name: top.name, holding: new.map(\.id))
+            for place in new {
+                let entry = [LibraryDeck.Entry(place.id)]
+                if let after = place.after, target.insert(entry, at: .after(after)) {
+                } else if let under = place.under, target.insert(entry, at: .under(under)) {
+                } else {
+                    target.insert(entry, at: .end)
+                }
+                if let name = place.name { target.names[place.id] = name }
+                moved.sets.insert(place.id)
+                // Filed since it was moved on its own.
+                if moved.single.remove(place.id) != nil, var single = decks.deck(singleDeckID), single.index(of: place.id) != nil {
+                    single.remove([place.id])
+                    keep(single)
+                }
+            }
+            keep(target)
+        }
+
+        let single = cards.filter { card in
+            let id = card.id.lowercased()
+            return web.home(of: id) == nil && !moved.sets.contains(id) && !moved.single.contains(id)
+        }
+        if !single.isEmpty {
+            var target = deck(singleDeckID, name: singleDeckName, holding: single.map { $0.id.lowercased() })
+            for card in single {
+                let id = card.id.lowercased()
+                let beside = card.source.flatMap { source in target.slideIDs.last { byID[$0]?.source == source } }
+                target.insert([.init(id)], at: beside.map { .after($0) } ?? .end)
+                if beside == nil, let title = card.source.flatMap(sourceTitle) { target.names[id] = title }
+                moved.single.insert(id)
+            }
+            keep(target)
+        }
+        return (changed.compactMap { decks.deck($0) }, moved)
+    }
+}
+
+extension StudioViewModel {
+    /// What a deck can hold: the library's slides, and the learner's concept cards.
+    var deckableSlides: [Slide] { slides + (activeTeamID == nil ? conceptCards.compactMap(Slide.init(card:)) : []) }
+
+    /// Everything some deck in use holds, by lowercased id.
+    var slideIDsInDecks: Set<String> { Set(listedLibraryDecks.filter { !$0.isTrashed }.flatMap(\.slideIDs)) }
+
+    /// Puts the concept cards that are in no deck yet into theirs, a moment after
+    /// the last change to a card or a set.
+    func moveConceptsIntoDecksSoon() {
+        guard !ForeverLMRuntimeIdentity.isTestHost else { return }
+        conceptDeckMove?.cancel()
+        conceptDeckMove = Task { [weak self] in
+            var wait = 3
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled, let self, await !self.moveConceptsIntoDecks() else { return }
+                wait = 30
+            }
+        }
+    }
+
+    /// False when the library is not all here yet, to try again later.
+    func moveConceptsIntoDecks() async -> Bool {
+        // The next read of the learner's own library asks again.
+        guard activeTeamID == nil, screenRecordScope == nil, !ScreenRecordMode.isEffective else { return true }
+        guard hasLoadedArtifactsOnce, !artifactsReadFailed, hasCompletedInitialQueueLoad else { return false }
+        let refs = ConceptReview.refs(in: artifacts.filter { $0.teamID == nil })
+        guard !refs.isEmpty else { return true }
+        let moved = LibraryDeckRows.movedConcepts
+        // The first move waits for what other devices have: a library still
+        // arriving would write half a deck over a whole one.
+        if moved.isEmpty, let session = MacSyncSession.current {
+            let phase = await session.snapshot().phase
+            guard phase == .upToDate || phase == .noAccount else { return false }
+        }
+        let sets = ConceptSetStore.stored()
+        let filed = Set(sets.flatMap(\.cardIDs).map { $0.lowercased() })
+        let unfiled = refs.filter { !filed.contains($0.id.lowercased()) }.map(\.id)
+        let stories = await Self.storyIDs(among: unfiled)
+        guard !Task.isCancelled else { return true }
+        let cards = ConceptOrder.listing(refs, chosen: ConceptOrder.chosen(rows: Prefs.Families.conceptOrder.rows()))
+            .filter { !stories.contains($0.id) }
+            .map { ConceptDeckMove.Card(id: $0.id, title: $0.title, source: $0.sourceIDs.first, createdAt: $0.createdAt) }
+        refreshLibraryDecksFromRows()
+        let made = ConceptDeckMove.decks(
+            sets: sets, cards: cards, moved: moved, decks: libraryDecks,
+            sourceTitle: { conceptSourceTitle($0) }, now: Date()
+        )
+        guard made.moved != moved else { return true }
+        for deck in made.changed {
+            var deck = deck
+            deck.updatedAt = Date()
+            writeLibraryDeck(deck)
+        }
+        LibraryDeckRows.movedConcepts = made.moved
+        logger.info("Moved concept cards into \(made.changed.count) decks of slides")
+        return true
+    }
+
+    /// The cards that are stories (`ConceptStory`), or whose files are not on
+    /// this Mac yet, which does not tell.
+    private nonisolated static func storyIDs(among ids: [String]) async -> Set<String> {
+        await Task.detached(priority: .utility) {
+            let root = URL(fileURLWithPath: StorageService.libraryRootPath, isDirectory: true)
+                .appendingPathComponent("Artifacts", isDirectory: true)
+            return Set(ids.filter { id in
+                let site = root.appendingPathComponent(id, isDirectory: true)
+                    .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
+                func has(_ name: String) -> Bool { FileManager.default.fileExists(atPath: site.appendingPathComponent(name).path) }
+                return has(ConceptStory.fileName) || !has(SiteFilePath.entryFile)
+            })
+        }.value
     }
 }
