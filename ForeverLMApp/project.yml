@@ -488,6 +488,10 @@ targets:
       - Shared/Models/SlideReview.swift
       - Shared/Views/SlideReviewView.swift
       - Shared/Views/SlideSittingView.swift
+      # Prof's morning: the new slides, those to explain, and the phone's own reading of them.
+      - Shared/Models/ProfMorning.swift
+      - Shared/Views/ProfMorningView.swift
+      - iOS/MobileProfMorning.swift
       - iOS/MobileSlideReview.swift
       - Shared/Models/ConceptStorySample.swift
       - Shared/Utilities/ConceptStoryStage.swift

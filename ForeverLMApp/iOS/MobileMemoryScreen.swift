@@ -89,16 +89,7 @@ struct MobileMemoryScreen: View {
                     isExplaining = false
                     if toCards { open(.cardReview) }
                 }
-                .simultaneousGesture(TapGesture().onEnded { goal.noteActivity() })
-                .onAppear {
-                    goal.setSceneActive(scenePhase == .active)
-                    goal.present()
-                }
-                .onDisappear {
-                    goal.dismiss()
-                    if let celebration = goal.celebration { goal.acknowledgeCelebration(celebration.id) }
-                }
-                .onChange(of: scenePhase) { _, phase in goal.setSceneActive(phase == .active) }
+                .modifier(MobileSlideSittingClock())
             }
             // The day's minutes, every device's: what the promise, Keep Going
             // and the grid read. Coalesced, and a read only.

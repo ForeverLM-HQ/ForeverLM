@@ -815,6 +815,12 @@
       "traits": []
     },
     {
+      "name": "learning.prof.morningSuggestion.v1",
+      "reason": "which of Prof's slides for a canvas were answered on this Mac",
+      "scope": "device",
+      "synced": false
+    },
+    {
       "name": "learning.prof.nightly",
       "scope": "account",
       "synced": true,
