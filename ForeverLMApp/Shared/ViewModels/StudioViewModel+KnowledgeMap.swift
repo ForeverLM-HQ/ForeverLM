@@ -120,18 +120,23 @@ extension StudioViewModel {
         // The placed figures by site, and the cards shown for them so far.
         let placed = Dictionary(grouping: map.layout.placements.keys.sorted().compactMap { KnowledgeMap.ItemRef($0)?.figureParts }, by: \.artifactID)
         let shown = map.figureCards
-        let wanted: [(record: ArtifactRecord, siteID: String, folder: URL, state: SiteRecallState)] = sites.compactMap { site in
+        let wanted: [(record: ArtifactRecord, siteID: String, folder: URL)] = sites.compactMap { site in
             guard let siteID = LinkedPage.localSiteID(fromURLString: site.linkedURL) else { return nil }
             let folder = root
                 .appendingPathComponent("Artifacts", isDirectory: true)
                 .appendingPathComponent(siteID, isDirectory: true)
                 .appendingPathComponent(KnowledgeStore.localSiteFolderName, isDirectory: true)
-            return (site, siteID, folder, SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key(site.id))))
+            return (site, siteID, folder)
         }
-        let ownSlides = slides.map { ($0, SiteRecallState(storedValue: Preferences.value(Prefs.Families.siteRecall.key($0.id)))) }
+        let preferences = Preferences.binding
         let cards: [KnowledgeMapFigureCard] = await Task.detached(priority: .utility) {
+            // All the grades at once: one read for each of thousands of slides
+            // took seconds.
+            let grades = Prefs.Families.siteRecall.rows(in: preferences.backing)
+            func recallState(_ id: String) -> SiteRecallState { SiteRecallState(storedValue: grades[id] ?? nil) }
             var cards: [KnowledgeMapFigureCard] = []
             for site in wanted {
+                let state = recallState(site.record.id)
                 let title = site.record.title.isEmpty ? (site.record.isAnimation ? "Untitled animation" : "Untitled site") : site.record.title
                 // Every card of a story is a slide, whatever its page marks.
                 let slides = site.record.isAnimation ? ConceptStorySlide.all(inSite: site.folder) : []
@@ -162,7 +167,7 @@ extension StudioViewModel {
                             question: figure.question,
                             // Called due only once graded: a figure never
                             // reviewed is due everywhere, which says nothing.
-                            isDue: figure.recalls && site.state.entries[figure.key] != nil && site.state.isDue(figure, at: now),
+                            isDue: figure.recalls && state.entries[figure.key] != nil && state.isDue(figure, at: now),
                             recalls: figure.recalls,
                             contentStamp: contents[page],
                             story: !slides.isEmpty && figure.id != KnowledgeMap.wholePageFigureID ? true : nil,
@@ -184,7 +189,8 @@ extension StudioViewModel {
                     }
                 }
             }
-            for (slide, state) in ownSlides {
+            for slide in slides {
+                let state = recallState(slide.id)
                 let folder = root
                     .appendingPathComponent("Artifacts", isDirectory: true)
                     .appendingPathComponent(slide.id, isDirectory: true)
