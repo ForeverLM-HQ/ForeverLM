@@ -89,33 +89,42 @@ extension KnowledgeStore {
 
     /// The wishes still worth trying, oldest first; a record that failed five times waits for a later
     /// launch (a newer version of it, which saves its wish again, starts it over).
+    ///
+    /// One that failed five times is tried again once this library holds the same bytes under another
+    /// source. The files held are walked once for all such wishes: once for each, the walk kept a core busy
+    /// after every start, inside the sync (1.7.43).
     func dueSatelliteWishes(limit: Int = 20) throws -> [SatelliteWish] {
         var wishes: [SatelliteWish] = []
         let kinds = Self.satelliteWishKinds
         try query("""
+            WITH failed AS MATERIALIZED (
+                SELECT id, json_extract(payload_json, '$.text.hash') AS text_hash, json_extract(payload_json, '$.pdf.hash') AS pdf_hash
+                FROM ck_backfill_queue WHERE kind = ? AND attempts >= 5
+            ),
+            wanted AS MATERIALIZED (
+                SELECT id, text_hash AS hash FROM failed WHERE text_hash IS NOT NULL
+                UNION ALL SELECT id, pdf_hash FROM failed WHERE pdf_hash IS NOT NULL
+            )
             SELECT q.id, q.kind, q.target, q.payload_json FROM ck_backfill_queue q
             WHERE q.kind IN (\(kinds.map { _ in "?" }.joined(separator: ", ")))
               AND (
                   q.attempts < 5
-                  OR (q.kind = ? AND EXISTS (
-                      SELECT 1 FROM source_files held
-                      WHERE json_extract(held.file_ref, '$.hash') IN (
-                          json_extract(q.payload_json, '$.text.hash'),
-                          json_extract(q.payload_json, '$.pdf.hash')
+                  OR q.id IN (
+                      SELECT id FROM wanted WHERE hash IN (
+                          SELECT json_extract(held.file_ref, '$.hash') FROM source_files held
+                          WHERE json_extract(held.file_ref, '$.hash') IN (SELECT hash FROM wanted)
+                            AND (
+                                (held.role = 'text' AND EXISTS (
+                                    SELECT 1 FROM source_content c
+                                    WHERE c.source_id = held.source_id AND TRIM(c.content) != ''
+                                ))
+                                OR (held.role = 'pdf' AND COALESCE(held.local_path, '') != '')
+                            )
                       )
-                        AND (
-                            (held.role = 'text' AND EXISTS (
-                                SELECT 1 FROM source_content c
-                                WHERE c.source_id = held.source_id AND TRIM(c.content) != ''
-                            ))
-                            OR (held.role = 'pdf' AND COALESCE(held.local_path, '') != '')
-                        )
-                  ))
+                  )
               )
             ORDER BY q.attempts, q.id LIMIT ?
-        """, kinds.map { SQLiteValue.text($0) } + [
-            .text(InboundSourceFiles.queueKind), .integer(Int64(limit)),
-        ]) { row in
+        """, [SQLiteValue.text(InboundSourceFiles.queueKind)] + kinds.map { SQLiteValue.text($0) } + [.integer(Int64(limit))]) { row in
             guard let id = row.integer(0), let kind = row.text(1), let target = row.text(2) else { return }
             let object = row.text(3).flatMap { try? SyncJSON(parsing: Data($0.utf8)) }?.objectValue ?? [:]
             let files = object.compactMapValues { FileRef(json: $0) }
