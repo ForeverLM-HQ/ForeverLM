@@ -621,7 +621,7 @@ enum SlideFrameExtraction {
         var lines = [slideSectionHeader]
         lines.append("")
         lines.append("Representative slide screenshots extracted from this video's frames. Each bracketed range is a stretch of the video during which the slide is on screen. Image paths are relative to the ForeverLM content root.")
-        if SlideCutout.isAutomatic { lines.append(SlideDeckCutting.marker) }
+        if SlideDeckCutting.isAutomatic { lines.append(SlideDeckCutting.marker) }
 
         for frame in frames {
             // Windows are the on-screen truth; the representative capture time stands in

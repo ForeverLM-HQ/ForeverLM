@@ -712,12 +712,12 @@ extension MCPDataStore {
 
     /// `extract_video_slides` with `cuts`: the slides of a captured deck cut out as someone
     /// who looked at its frames says.
-    func cutVideoSlides(sourceID rawSourceID: String, cuts: Any) async throws -> String {
-        let verdicts = try Self.slideCuts(cuts)
+    func cutVideoSlides(sourceID rawSourceID: String, cuts: Any?, judged: Bool) async throws -> String {
+        let verdicts = try cuts.map { try Self.slideCuts($0) } ?? [:]
         guard let id = try await notebookFileStorage.resolveSourceID(forLinkToken: rawSourceID) else {
             throw MCPError.notFound("No source has source_id \(rawSourceID).")
         }
-        let shown = try await Self.cutSlides(of: id, as: verdicts)
+        let shown = try await Self.cutSlides(of: id, as: verdicts, judged: judged)
         return try jsonString([
             "source_id": id,
             "slide_count": shown,
@@ -728,8 +728,8 @@ extension MCPDataStore {
     }
 
     @MainActor
-    private static func cutSlides(of sourceID: String, as verdicts: [Int: SlideCutout.Verdict]) async throws -> Int {
-        try await AppModelBridge.requireStudio().cutSlides(of: sourceID, as: verdicts)
+    private static func cutSlides(of sourceID: String, as verdicts: [Int: SlideCutout.Verdict], judged: Bool) async throws -> Int {
+        try await AppModelBridge.requireStudio().cutSlides(of: sourceID, as: verdicts, judged: judged)
     }
 
     /// `[{"slides": "1-4,7", "corners": [x, y, …]}, {"slides": "5", "no_slide": true}, {"slides": "6", "whole": true}]`.

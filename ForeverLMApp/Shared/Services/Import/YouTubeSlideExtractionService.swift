@@ -310,7 +310,7 @@ actor YouTubeSlideExtractionService {
         }
         // The slides themselves, out of the room they were filmed in.
         let taken = frames
-        let slides = SlideCutout.isAutomatic ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: taken) }.value : taken
+        let slides = SlideDeckCutting.isAutomatic ? await Task.detached(priority: .utility) { SlideDeckCutting.slides(among: taken) }.value : taken
         if slides.isEmpty, onlyIfTalkHasSlides {
             // People talking: nothing of it is kept.
             for frame in taken {

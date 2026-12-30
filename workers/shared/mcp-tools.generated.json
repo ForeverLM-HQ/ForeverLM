@@ -3760,6 +3760,10 @@
           },
           "type" : "array"
         },
+        "find_slides" : {
+          "description" : "Find the slide in every frame of a captured video that cuts does not name, and cut it out. A first go, which can be wrong: look at the deck afterwards (show_source_image with sheet) and correct it with cuts.",
+          "type" : "boolean"
+        },
         "source_id" : {
           "description" : "Video source ID",
           "type" : "string"

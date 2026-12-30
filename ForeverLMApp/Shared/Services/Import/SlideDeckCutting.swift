@@ -12,6 +12,11 @@ import ImageIO
 /// is cut keeps its file name, since papers and clips are known by it, and the whole
 /// frame stays beside it in `Whole`, so a cut can be made again or taken back.
 enum SlideDeckCutting {
+    /// Whether `SlideCutout.judge` cuts without anyone looking: new captures, and the decks
+    /// stored before. Off until it is good enough on talks it has not seen; until then it
+    /// only proposes, to someone who checks (`StudioViewModel.cutSlides(of:as:judged:)`).
+    static let isAutomatic = false
+
     /// In every slide block whose frames went through here. A block without it is an
     /// older one, which `StudioViewModel.cutOutSlidesOfStoredTalks()` still has to do.
     static let marker = "Slides cut out: 1"
