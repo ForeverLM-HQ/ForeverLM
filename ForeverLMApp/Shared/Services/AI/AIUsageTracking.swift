@@ -153,6 +153,12 @@ actor AIUsageTracker {
             latencyMilliseconds: usage.latencyMilliseconds,
             ownKey: ownKey ?? Self.wentDirectOnOwnKey(providerShortName: cleanProvider)
         )
+        ClaudeSpendGuard.shared.finished(
+            model: cleanModel,
+            costUSD: event.accountedCostUSD,
+            paidByOwnKey: AIUsageParser.paidByOwnProviderKey(rawUsageJSON: usage.rawUsageJSON),
+            now: createdAt
+        )
         do {
             // A lock another writer holds past the busy timeout clears on its
             // own; losing the row would drop its spend from every total.

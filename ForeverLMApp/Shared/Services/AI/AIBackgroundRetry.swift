@@ -236,6 +236,8 @@ enum AIBackupModels {
         if AITransientErrorClassifier.isCancellation(error) { return false }
         // The connection, not the model.
         if error is URLError { return false }
+        // Past the learner's Claude limit nothing else is charged instead.
+        if (error as? ManagedAI.ServiceError)?.code == ClaudeSpendGuard.errorCode { return false }
         switch error {
         case AIError.missingAPIKey, AIError.serviceUnreachable:
             return false

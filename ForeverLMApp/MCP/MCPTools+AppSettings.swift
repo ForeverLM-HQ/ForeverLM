@@ -749,6 +749,35 @@ extension MCPDataStore {
                     BackgroundAIDailyCap.setCapUSD(amount == 0 ? nil : amount)
                 }
             ),
+            AppSettingEntry(
+                id: "billing.claude_limits",
+                pane: "AI Usage › Spending",
+                title: "Claude limits",
+                detail: "The learner's monthly limits on what Claude models may cost on their own Anthropic keys stored at OpenRouter, each as \"dollars@renewal day\": [\"40@1\", \"40@15\"] is $40 a calendar month and $40 from each 15th to the next. Every Claude call counts against every limit, because OpenRouter doesn't say which key paid. A call that could pass a limit is refused, and no other key or model is charged instead. The count is OpenRouter's own and covers every device on this OpenRouter key; it can't see the Anthropic keys used elsewhere. Pass the whole list; [] turns the limits off. It changes what the account may spend, so ask the learner before setting it.",
+                reach: .account,
+                kind: .stringList,
+                preferenceKeys: [Prefs.Spend.claudeLimits.name],
+                read: { ClaudeSpendGuard.shared.settings.limits.map(\.stored) },
+                write: { value in
+                    let rows = try AppSettingEntry.strings(value, "billing.claude_limits")
+                    let limits = rows.compactMap(ClaudeSpendLimit.init(stored:))
+                    guard limits.count == rows.count else {
+                        throw MCPError.invalidInput("billing.claude_limits takes rows like \"40@15\": dollars above 0, then the day of the month the limit renews, 1 to 31.")
+                    }
+                    ClaudeSpendGuard.setLimits(limits)
+                }
+            ),
+            AppSettingEntry(
+                id: "billing.claude_paused",
+                pane: "AI Usage › Spending",
+                title: "Claude paused",
+                detail: "True once OpenRouter charged its own credits for a Claude call, instead of the learner's Anthropic key, while a Claude limit was set: every Claude call is then refused. false lets Claude run again. Ask the learner first; the cause is usually the key's shared capacity fallback at OpenRouter.",
+                reach: .account,
+                kind: .boolean,
+                preferenceKeys: [Prefs.Spend.claudePaused.name],
+                read: { ClaudeSpendGuard.shared.settings.isPaused },
+                write: { ClaudeSpendGuard.setPaused(try AppSettingEntry.bool($0, "billing.claude_paused")) }
+            ),
         ]
     }
 
