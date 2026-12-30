@@ -1487,7 +1487,12 @@ and all of them in a strip at the bottom. The arrow keys and Space go from slide
 to slide, **Play from 12:03** closes the slides and plays the talk from there,
 and Escape closes them. Right-click a slide beside the transcript for **Browse
 Slides from Here**. For a video that was passed over, **⋯ › Video › Show Slides**
-takes its frames anyway. A meeting recording has **Show Slides**, then **Browse
+takes its frames anyway. ForeverLM reads a YouTube talk's slides for the papers they
+show by itself: first on your Mac, then with a free AI model from OpenRouter, and
+with Claude when that one can't answer and you set a monthly limit for Claude in
+**AI Usage › Spending**. Only slides that seem to show a paper are sent, each once.
+What it finds is under **⋯ › Video › Papers**. A meeting's slides are never sent by
+themselves. A meeting recording has **Show Slides**, then **Browse
 Slides**, in the bar above its transcript.
 
 The Reader's title drags its source into a chat, so its words do not select;
@@ -7235,6 +7240,7 @@ ForeverLM follows [semantic versioning](https://semver.org) against its public s
 
 ## Unreleased
 
+- **AI reads every talk's slides for papers by itself.** Papers shown only by their title, or as a picture of their first page, now join a YouTube talk's **Papers** list too, for new talks and those you have. A free model from OpenRouter reads them, and Claude when that one can't answer and you set a monthly limit for Claude. Only slides that seem to show a paper are sent, each once, and a meeting's slides never are.
 - **A paper's figures go on slides in one step.** Ask a chat for a paper's figures in a deck and all of them go in at once, in the paper's order, each cut sharply from the PDF, titled by its caption and with a link back to the figure. The chat used to open every figure one by one and had no way to put them on slides, so it could say it was adding them and save none. A slide a chat writes itself can now hold any picture from your library too.
 - **The ForeverLM logo is on the opening screen of the iPhone and iPad app.** The screen shown while the app starts now names the logo itself instead of the app icon, which iOS may not draw there.
 - **On the iPhone, buttons stay visible under a red screen filter.** With the red Color Filter some people read with at night, blue and green buttons went black on a dark screen. The player's controls are now white on dark and black on light, the app's blue is a pale blue in Dark Mode, and main buttons carry dark text on it. Marks for done, warnings and recording changed shade the same way.

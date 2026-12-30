@@ -276,7 +276,7 @@ enum AIBackupModels {
         return stored(slot: slot).compactMap { config(for: $0, task: task) }
     }
 
-    private static func config(for route: AITaskModelRoute, task: AITask) -> AITaskConfig? {
+    static func config(for route: AITaskModelRoute, task: AITask) -> AITaskConfig? {
         if AIModelDefaults.isRetiredChatModel(provider: route.provider, model: route.model) { return nil }
         if task.requiresVision,
            KeychainService.modelSupportsVision(provider: route.provider, model: route.model) != true {
