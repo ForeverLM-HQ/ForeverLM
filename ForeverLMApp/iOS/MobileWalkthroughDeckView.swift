@@ -323,7 +323,7 @@ struct MobileWalkthroughDeckView: View {
                     Text("Begin")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.mainAction)
                 .controlSize(.large)
                 .padding(.top, MobileDesign.Spacing.small)
             }
@@ -937,7 +937,7 @@ private struct MobileWalkthroughQuestionCard: View {
                     } label: {
                         Label(isPredict ? "Guess" : "Answer", systemImage: "square.and.pencil")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.mainAction)
                     .accessibilityHint("Type or dictate your answer; the tutor grades it")
                     .accessibilityIdentifier("walkthrough.answer")
                 }
@@ -949,7 +949,7 @@ private struct MobileWalkthroughQuestionCard: View {
 
     private var back: some View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.large) {
-            MobileWalkthroughCardEyebrow(text: "Answer", tint: .green)
+            MobileWalkthroughCardEyebrow(text: "Answer", tint: .successText)
             if isPredict || isFind { figure }
             if let answer = step.answer {
                 Text(answer)
@@ -992,7 +992,7 @@ private struct MobileWalkthroughQuestionCard: View {
                                 .frame(maxWidth: .infinity)
                         }
                         .buttonStyle(.bordered)
-                        .tint(.orange)
+                        .tint(.warningText)
                         .accessibilityIdentifier("walkthrough.forgot")
                         Button {
                             onGrade(true)
@@ -1000,8 +1000,8 @@ private struct MobileWalkthroughQuestionCard: View {
                             Label("Remembered", systemImage: "checkmark")
                                 .frame(maxWidth: .infinity)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.green)
+                        .buttonStyle(.mainAction)
+                        .tint(.successText)
                         .accessibilityIdentifier("walkthrough.remembered")
                     }
                     .padding(.top, MobileDesign.Spacing.small)

@@ -211,7 +211,7 @@ struct MobilePageScreen: View {
                         .buttonStyle(.bordered)
                         .accessibilityIdentifier("page.conflict.useTheirs")
                     Button("Keep Mine") { model.keepMine() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.mainAction)
                         .accessibilityIdentifier("page.conflict.keepMine")
                 }
                 .controlSize(.small)

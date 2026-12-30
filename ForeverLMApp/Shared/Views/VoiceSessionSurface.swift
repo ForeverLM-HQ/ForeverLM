@@ -408,7 +408,7 @@ struct VoiceSessionSurface: View {
     private var controls: some View {
         if state.phase == .failed, recoveryActionTitle == nil {
             Button("Close", action: onEnd)
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.mainAction)
                 .controlSize(.large)
                 .accessibilityIdentifier("\(identifierPrefix).end")
         } else {
@@ -417,14 +417,14 @@ struct VoiceSessionSurface: View {
                    let recoveryActionTitle,
                    let onRecovery {
                     Button(recoveryActionTitle, action: onRecovery)
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.mainAction)
                         .controlSize(.large)
                         .accessibilityIdentifier("\(identifierPrefix).resume")
                 } else if let onToggleMute {
                     Button(action: onToggleMute) {
                         Image(systemName: state.isMicrophoneMuted ? "mic.slash.fill" : "mic.fill")
                             .font(.system(size: 18, weight: .semibold))
-                            .foregroundStyle(state.isMicrophoneMuted ? Color.white : Color.primary)
+                            .foregroundStyle(state.isMicrophoneMuted ? Color.onAccent : Color.primary)
                             .frame(width: 54, height: 54)
                             .background(
                                 state.isMicrophoneMuted ? Color.accentColor : Color.primary.opacity(0.08),
@@ -443,9 +443,9 @@ struct VoiceSessionSurface: View {
                 Button(action: onEnd) {
                     Image(systemName: "xmark")
                         .font(.system(size: 19, weight: .semibold))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.onAccent)
                         .frame(width: 64, height: 64)
-                        .background(Color.red, in: Circle())
+                        .background(Color.stopRed, in: Circle())
                         .shadow(color: Color.red.opacity(0.24), radius: 10, y: 5)
                 }
                 .buttonStyle(.plain)
@@ -1607,7 +1607,7 @@ struct VoiceOwnKeyPrompt: View {
                 } label: {
                     if saving { ProgressView().controlSize(.small) } else { Text("Save and Start") }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.mainAction)
                 .disabled(trimmed.isEmpty || saving)
                 .accessibilityIdentifier("voice.ownKey.save")
             }

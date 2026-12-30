@@ -16,9 +16,14 @@ import SwiftUI
 // - `-foreverlm-uitest-app-open <url>` follows a link once the library is made, as a tap on a widget
 //   would: `foreverlm://review`, `foreverlm://notebook/<id>`, `foreverlm://source/<id>`. The sample
 //   ids are `harness-notebook` and `harness-src-…` below.
+// - `-foreverlm-uitest-app-player bar` shows a source part-way through its audio in the bar under the
+//   app, `full` in the full player. Nothing sounds.
+// - `-foreverlm-uitest-app-buttons` shows the app's kinds of buttons on one sheet.
 enum MobileAppHarness {
     static let launchArgument = "-foreverlm-uitest-app"
     static let openArgument = "-foreverlm-uitest-app-open"
+    static let playerArgument = "-foreverlm-uitest-app-player"
+    static let buttonsArgument = "-foreverlm-uitest-app-buttons"
 
     static var isEnabled: Bool {
         ProcessInfo.processInfo.arguments.contains(launchArgument)
@@ -59,6 +64,16 @@ enum MobileAppHarness {
         }
         backend = Backend(projection: library.projection, writer: library.writer, satellites: library.satellites)
     }
+
+    /// Audio for a sample source, enough for the player to show it.
+    static func audioItem(for source: MobileCloudSource) -> MobileAudioItem {
+        MobileAudioItem(manifest: SyncedArticleAudioManifest(
+            schemaVersion: SyncedArticleAudioManifest.schemaVersion, sourceID: source.id, title: source.title,
+            subtitle: nil, sourceType: source.sourceType, sourceURL: "", provider: "", model: "", voice: "sample",
+            voiceLabel: "", contentSignature: "", totalCharacters: 0, createdAt: Date(), chunks: [],
+            sourceTextFileName: nil
+        ))
+    }
 }
 
 /// The preview on screen: the shell, once its library is made and loaded.
@@ -68,6 +83,8 @@ struct MobileAppHarnessView: View {
     @EnvironmentObject private var viewModel: MobileAudioReviewViewModel
     @State private var isReady = false
     @State private var failure: String?
+    @State private var fullPlayerItem: MobileAudioItem?
+    @State private var showsButtons = false
 
     var body: some View {
         Group {
@@ -96,12 +113,50 @@ struct MobileAppHarnessView: View {
                     MobileSpaceStore.shared.notePart(of: link, from: url)
                     viewModel.pendingDeepLink = link
                 }
+                if let player = MobileSpaceHarness.value(of: MobileAppHarness.playerArgument),
+                   let source = viewModel.allSources.first {
+                    let item = MobileAppHarness.audioItem(for: source)
+                    viewModel.currentItem = item
+                    viewModel.duration = 1_260
+                    viewModel.currentTime = 460
+                    if player == "full" { fullPlayerItem = item }
+                }
+                showsButtons = ProcessInfo.processInfo.arguments.contains(MobileAppHarness.buttonsArgument)
             } catch {
                 Self.logger.error("app harness: \(String(describing: error), privacy: .public)")
                 failure = String(describing: error)
             }
         }
+        .fullScreenCover(item: $fullPlayerItem) { MobileFullScreenPlaybackView(item: $0) }
+        .sheet(isPresented: $showsButtons) { MobileButtonsHarnessView() }
         .accessibilityIdentifier("app.harness")
+    }
+}
+
+/// The kinds of buttons the app has, to be looked at in light and dark and under a screen filter.
+private struct MobileButtonsHarnessView: View {
+    @State private var isOn = true
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Button("Plain Button", systemImage: "plus") {}
+                Button("Main Button", systemImage: "play.fill") {}.buttonStyle(.mainAction)
+                Button("Main Button, Off") {}.buttonStyle(.mainAction).disabled(true)
+                Button("Remembered", systemImage: "checkmark") {}.buttonStyle(.mainAction).tint(.successText)
+                Button("Forgot", systemImage: "xmark") {}.buttonStyle(.bordered).tint(.warningText)
+                Button("Bordered Button") {}.buttonStyle(.bordered)
+                Button("Delete", systemImage: "trash", role: .destructive) {}
+                Toggle("Switch", isOn: $isOn)
+                Label("Recording", systemImage: "stop.fill").foregroundStyle(.stopRed)
+            }
+            .navigationTitle("Buttons")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") {} }
+                ToolbarItem(placement: .confirmationAction) { Button("Done") {} }
+            }
+        }
     }
 }
 

@@ -224,7 +224,7 @@ struct MobileCoursePageScreen: View {
         VStack(alignment: .leading, spacing: MobileDesign.Spacing.medium) {
             if !counted.isEmpty {
                 ProgressView(value: Double(finished.count), total: Double(counted.count))
-                    .tint(next == nil ? .green : .accentColor)
+                    .tint(next == nil ? .successText : .accentColor)
                 Text([
                     lectures.isEmpty ? nil : "\(lectures.filter { gate.state(of: $0) == .finished }.count) of \(lectures.count) lectures",
                     quizzes.isEmpty ? nil : "\(quizzes.filter { gate.state(of: $0) == .finished }.count) of \(quizzes.count) quizzes completed",
@@ -242,7 +242,7 @@ struct MobileCoursePageScreen: View {
                     Label(started ? "Continue" : "Start", systemImage: "play.fill")
                         .frame(maxWidth: .infinity)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.mainAction)
                 .accessibilityIdentifier("course.continue")
                 Text(continueName(next))
                     .font(.footnote)
@@ -541,7 +541,7 @@ struct MobileCoursePathRowLabel: View {
                 MobileCourseQuizScoreRing(score: quizScore)
             } else {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.successText)
                     .accessibilityLabel("Done")
             }
         case .locked:
@@ -568,7 +568,7 @@ private struct MobileCourseQuizScoreRing: View {
         Group {
             if score.isFullyRight {
                 Image(systemName: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
+                    .foregroundStyle(.successText)
             } else {
                 ZStack {
                     Circle()
@@ -876,7 +876,7 @@ struct MobileCourseQuizSittingView: View {
 
                     switch sitting.phase {
                     case .followUp(let followUp):
-                        bubble(followUp, systemImage: "questionmark.bubble", tint: .orange)
+                        bubble(followUp, systemImage: "questionmark.bubble", tint: .warningText)
                     case .graded(let grade):
                         gradeCard(grade, question: question)
                     default:
@@ -884,7 +884,7 @@ struct MobileCourseQuizSittingView: View {
                     }
 
                     if let error = sitting.errorMessage {
-                        bubble(error, systemImage: "exclamationmark.triangle", tint: .red)
+                        bubble(error, systemImage: "exclamationmark.triangle", tint: .stopRed)
                     }
                 }
                 .padding(MobileDesign.Spacing.large)
@@ -948,7 +948,7 @@ struct MobileCourseQuizSittingView: View {
                 Text(sitting.index + 1 < sitting.quiz.questions.count ? "Next Question" : "See Results")
                     .frame(maxWidth: .infinity)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.mainAction)
             .controlSize(.large)
             .accessibilityIdentifier("courseQuiz.next")
         default:
@@ -976,7 +976,7 @@ struct MobileCourseQuizSittingView: View {
                     } label: {
                         Image(systemName: isListening ? "stop.fill" : "mic.fill")
                             .font(.body.weight(.semibold))
-                            .foregroundStyle(isListening ? Color.red : Color.secondary)
+                            .foregroundStyle(isListening ? Color.stopRed : Color.secondary)
                             .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: MobileDesign.Metrics.minimumTouchTarget)
                     }
                     .buttonStyle(.plain)
@@ -1026,7 +1026,7 @@ struct MobileCourseQuizSittingView: View {
             VStack(spacing: MobileDesign.Spacing.large) {
                 Image(systemName: score.hasPassed ? "checkmark.seal.fill" : "arrow.counterclockwise.circle")
                     .font(.system(size: 64))
-                    .foregroundStyle(score.hasPassed ? .green : .orange)
+                    .foregroundStyle(score.hasPassed ? .successText : .warningText)
                 Text(score.label)
                     .font(.title.weight(.semibold))
                 if sitting.skippedCount > 0 {
@@ -1038,13 +1038,13 @@ struct MobileCourseQuizSittingView: View {
                     .multilineTextAlignment(.center)
                     .foregroundStyle(.secondary)
                 if let error = sitting.errorMessage {
-                    bubble(error, systemImage: "exclamationmark.icloud", tint: .red)
+                    bubble(error, systemImage: "exclamationmark.icloud", tint: .stopRed)
                 }
                 if !saved {
                     Button("Save Score Again") {
                         Task { await sitting.saveScore(score) }
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.mainAction)
                 }
                 Button(saved ? "Done" : "Close Without Saving") { dismiss() }
                     .buttonStyle(.bordered)
@@ -1079,9 +1079,9 @@ struct MobileCourseQuizSittingView: View {
 
     private func verdictTint(_ verdict: VideoQuizVerdict) -> Color {
         switch verdict {
-        case .correct: return .green
-        case .partial: return .orange
-        case .incorrect: return .red
+        case .correct: return .successText
+        case .partial: return .warningText
+        case .incorrect: return .stopRed
         }
     }
 }

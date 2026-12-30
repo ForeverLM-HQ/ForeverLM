@@ -542,7 +542,7 @@ struct MobileConceptCircleScreen: View {
                 ) {
                     Image(systemName: "lasso")
                         .font(.body.weight(.medium))
-                        .foregroundStyle(hasLoops ? Color.orange : Color.secondary)
+                        .foregroundStyle(hasLoops ? Color.warningText : Color.secondary)
                         .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: MobileDesign.Metrics.minimumTouchTarget)
                         .accessibilityHidden(true)
                 }
@@ -634,7 +634,7 @@ struct MobileConceptComposer<Leading: View>: View {
                     } label: {
                         Image(systemName: isListening ? "stop.fill" : "mic")
                             .font(.body.weight(.medium))
-                            .foregroundStyle(isListening ? Color.red : Color.secondary)
+                            .foregroundStyle(isListening ? Color.stopRed : Color.secondary)
                             .frame(width: MobileDesign.Metrics.minimumTouchTarget, height: MobileDesign.Metrics.minimumTouchTarget)
                             .contentShape(Rectangle())
                     }
@@ -765,7 +765,7 @@ struct MobileConceptDrawingBanner: View {
                 ForEach(coordinator.outcomes) { outcome in
                     row {
                         Image(systemName: outcome.succeeded ? "checkmark.circle" : "exclamationmark.circle")
-                            .foregroundStyle(outcome.succeeded ? Color.orange : Color.secondary)
+                            .foregroundStyle(outcome.succeeded ? Color.warningText : Color.secondary)
                             .accessibilityHidden(true)
                         Text(outcome.message)
                             .lineLimit(3)

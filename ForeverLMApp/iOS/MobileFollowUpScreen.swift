@@ -139,7 +139,7 @@ private struct MobileFollowUpRow: View {
             } label: {
                 Label("Followed Up", systemImage: "checkmark.circle")
             }
-            .tint(.accentColor)
+            .tint(.swipeBlue)
         }
         .contextMenu {
             Button("Followed Up", systemImage: "checkmark.circle") { settle() }

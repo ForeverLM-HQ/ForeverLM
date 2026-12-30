@@ -200,7 +200,7 @@ struct MobileLearningBoutCard: View {
                 Button("Back to Work") {
                     Task { await timer.endBreak() }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.mainAction)
                 .controlSize(.small)
             } else if phase == .writing || phase == .earned {
                 Text(phase == .writing
@@ -225,8 +225,8 @@ struct MobileLearningBoutCard: View {
 
     private func tint(_ phase: LearningBoutPhase) -> Color {
         switch phase {
-        case .resting, .earned: return .green
-        case .writing: return .orange
+        case .resting, .earned: return .successText
+        case .writing: return .warningText
         default: return .accentColor
         }
     }
